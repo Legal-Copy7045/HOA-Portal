@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6556
+# highest issued: SCN-6569
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6557,3 +6557,16 @@ SCN-996: "scenarios: register_homes_083::test_nobody_off_the_board_sets_an_email
 SCN-997: "scenarios: register_homes_083::test_nobody_off_the_board_sets_an_email_on_record[sysadmin]"
 SCN-998: "scenarios: register_homes_083::test_nobody_off_the_board_sets_an_email_on_record[tenant]"
 SCN-999: "scenarios: register_homes_083::test_once_signed_up_the_email_is_the_persons_own"
+SCN-6557: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[arc_reviewer]"
+SCN-6558: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[auditor]"
+SCN-6559: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[director]"
+SCN-6560: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[former_owner]"
+SCN-6561: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[manager]"
+SCN-6562: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[president]"
+SCN-6563: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[secretary]"
+SCN-6564: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[sole_owner]"
+SCN-6565: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[sysadmin]"
+SCN-6566: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[tenant]"
+SCN-6567: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[treasurer]"
+SCN-6568: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[view_only]"
+SCN-6569: "scenarios: help_assistant::test_a_visitor_is_sent_to_sign_in"

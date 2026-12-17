@@ -1299,6 +1299,12 @@ _SPECS = [
         "delayed_id",
     ),
     _spec(
+        "assistant.synonym_set",
+        "A learned help assistant word stopped or used again",
+        "synonym_id",
+        "stopped",
+    ),
+    _spec(
         "core.ai_usage_warned",
         "AI use reached 80% or 100% of the monthly limit; the board was told",
         "percent",

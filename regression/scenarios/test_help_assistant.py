@@ -31,7 +31,7 @@ ASKS = {
 }
 REFUSED = {"auditor", "sysadmin", "former_owner"}
 REVIEWS = {"president", "treasurer", "secretary", "director"}
-FENCE = "No fence may be taller than five (5) feet (fictional persona text)."
+FENCE = "No fence may be taller than five (5) feet (fictional text)."
 DECLARATION = f"DECLARATION (FICTIONAL PERSONA TEST)\n\n5.1\nUse of Lots.\n\n(c)\n{FENCE}\n"
 
 

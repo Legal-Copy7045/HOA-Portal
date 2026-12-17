@@ -296,6 +296,7 @@ PROTECTED = {
     # otherwise); What people asked is the board's (no names).
     "assistant_feedback": ("POST", None),
     "assistant_asked": ("GET", None),
+    "assistant_synonym": ("POST", None),
     "background_status": ("GET", "background_b"),
     # D203: bulk actions for low-risk items. The confirm step needs the single
     # action's permission (owners get 403 for the board's actions); the result
@@ -1210,6 +1211,7 @@ PROTECTED = {
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
     "assistant_feedback",
+    "assistant_synonym",
     "renewal_policy",
     "renewal_declarations_file",
     "records_disposal_decide",

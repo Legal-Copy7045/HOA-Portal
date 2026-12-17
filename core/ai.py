@@ -681,3 +681,43 @@ def answer_question(question: str, passages: list[dict], pages: list[str]) -> di
     if not isinstance(result, dict):
         raise AIError("The assistant returned something unexpected.")
     return result
+
+
+SYNONYM_SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "word": {"type": "STRING"},
+            "terms": {"type": "ARRAY", "items": {"type": "STRING"}},
+        },
+        "required": ["word", "terms"],
+    },
+}
+
+SYNONYM_SYSTEM = (
+    "Homeowners in a US planned community asked a help assistant questions using the words "
+    "below, and the assistant's search found nothing. For each word, list up to 6 single "
+    "lowercase words with the same or a broader meaning that a declaration, bylaws, rules "
+    "or a homeowners' portal help guide would use instead (for example chickens: poultry, "
+    "fowl, livestock, animals). Give an empty list when there are none. Use no other "
+    "sources and add nothing else."
+)
+
+
+def suggest_synonyms(words: list[str]) -> list[dict]:
+    """The help assistant's daily learning (D-ASSISTANT-SYNONYMS): single
+    words only, never a question or anything about who asked. Returns
+    ``[{"word", "terms"}]`` for the caller to check against the library.
+    Raises AIError."""
+    result = _generate_json(
+        [{"text": "WORDS:\n" + "\n".join(words)}],
+        SYNONYM_SCHEMA,
+        timeout=30,
+        feature="assistant",
+        system=SYNONYM_SYSTEM,
+        max_output_tokens=1200,
+    )
+    if not isinstance(result, list):
+        raise AIError("The assistant returned something unexpected.")
+    return result

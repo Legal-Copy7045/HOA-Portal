@@ -59,5 +59,19 @@ tests every provider.
 `AssistantQuestion`: the scrubbed question without who asked, kept
 `assistant.keep_days` (30) days, for the board's "What people asked"
 (`assistant_asked`, permission `assistant.review`); `AssistantUse` deleted after 40 days
-(`community.tasks.assistant_purge`). Audit `assistant.asked` holds the outcome and the
-passage count only.
+(`community.tasks.assistant_purge`), its asked day kept, not the time. No audit event per
+question (nothing about who asked is kept anywhere).
+
+## Synonyms (D-ASSISTANT-SYNONYMS)
+
+`assistant.SYNONYMS` maps everyday words to the documents' words ("chickens" also
+searches "poultry livestock"); search only, never sent to the AI. The daily task
+`community.tasks.assistant_learn_synonyms` (22:40 community time) adds more: the words of the
+last two days' unanswered or not-helpful questions that the library doesn't use, no synonym
+covers, and that aren't register names or streets, at most 25, go to Gemini in ONE request
+as single words (`ai.suggest_synonyms`, counted as the assistant's use, skipped when the AI
+can't be used). Only suggested words that appear in the library are kept
+(`AssistantSynonym`; a word with none is kept empty so it isn't asked again). What people asked
+lists them; a board member stops one or uses it again (`assistant_synonym`, audited
+`assistant.synonym_set`); a stopped word is never learned again. No vector search (owner
+2026-12-17): pgvector only if the weekly 40-question check shows misses.

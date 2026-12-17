@@ -3715,6 +3715,11 @@ Owner: "Allow the board to decide if paper documents get a paper fee ... for doc
 - It never performs an action: it links to the page where the person acts (owner 2026-12-17: "it shouldn't be able to create an ARC"); "send me my statement" shows the download link the person taps.
 - The note under the box: "AI answers can be wrong, so don't treat them as fact: check the linked source. Not legal advice or a board decision." Questions kept without names for the board's "What people asked", deleted after `assistant.keep_days`.
 
+## D-ASSISTANT-SYNONYMS. The assistant learns the documents' words for everyday ones (owner, 2026-12-17)
+
+**Decision.** Owner: "Can you auto populate the synonym list?" A fixed list covers common words; once a day the words of unanswered or not-helpful questions that the library doesn't use go to Gemini as single words in one request, and only suggestions that appear in the library are kept. The board sees them on What people asked and can stop any.
+**Why.** Search finds nothing when an owner's word differs from the documents' word; learning from real misses fixes that without a vector database. Keeping only library words means a wrong suggestion can at worst widen the search, never add text; answers still quote passages and pass the support check. Single words and no register names keep anything identifying away from the AI; one request a day stays well inside the free limits and the monthly AI limit.
+
 ## D-AI-USAGE. Every AI request is counted and the month has a limit (owner, 2026-12-17)
 - Every AI feature records tokens and an estimated cost (counts only, no text) shown on System status; `ai.monthly_limit_cents` ($5 default) covers them all; the board is emailed at 80% and 100%; at 100% the help assistant hides and the other AI features fall back to the manual way. Per person: 10 questions a day, 60 a month.
 - Gemini's provider test runs by day only (every 30 minutes, 7 a.m.-10 p.m.), skipped when a real request just worked (recorded as the test), so a quiet day costs at most 30 requests.

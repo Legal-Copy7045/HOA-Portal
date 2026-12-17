@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -649,8 +650,8 @@ SYNONYMS = {
     "renting": "lease leasing tenant",
     "solar": "panel panels energy",
     "satellite": "antenna dish",
-    "trash": "garbage refuse rubbish",
-    "garbage": "refuse rubbish trash",
+    "trash": "garbage refuse",
+    "garbage": "refuse trash",
     "noise": "nuisance",
     "loud": "nuisance noise",
     "business": "commercial trade",
@@ -675,8 +676,100 @@ def terms(question: str) -> list[str]:
     for pattern in NAMED.values():
         text = pattern.sub(" ", text)
     words = [w for w in WORD.findall(text) if w not in STOP and len(w) > 1 and w != "removed"]
-    extra = [x for w in words for x in SYNONYMS.get(w, "").split()]
+    known = learned()
+    extra = [x for w in words for x in (SYNONYMS.get(w) or known.get(w, "")).split()]
     return list(dict.fromkeys(words + extra))[:30]
+
+
+def learned() -> dict[str, str]:
+    """Words the assistant learned (D-ASSISTANT-SYNONYMS), not stopped."""
+    from community.models import AssistantSynonym
+
+    return dict(
+        AssistantSynonym.objects.filter(stopped=False)
+        .exclude(terms="")
+        .values_list("word", "terms")
+    )
+
+
+# --- Learning synonyms (owner 2026-12-17: "auto populate the synonym list") ------------------
+
+LEARN_MAX_WORDS = 25  # words sent in the one daily request
+LEARN_MAX_TERMS = 6
+
+
+def _library_words() -> set[str]:
+    from community.models import AssistantPassage
+
+    words: set[str] = set()
+    for label, text in AssistantPassage.objects.values_list("label", "text").iterator():
+        words.update(WORD.findall(f"{label} {text}".lower()))
+    return words
+
+
+def learn_synonyms(now=None) -> int:
+    """Daily: the words of yesterday's and today's unanswered or "not
+    helpful" questions that the library doesn't use and that no synonym
+    covers go to the AI in ONE request (single words, never a question);
+    only suggested words found in the library are kept. Skipped when the AI
+    can't be used or nothing is new. Returns the words learned."""
+    from community.models import AssistantQuestion, AssistantSynonym
+    from core import ai, ai_usage
+
+    now = now or timezone.now()
+    if not ai_usage.usable(now):
+        return 0
+    asked = AssistantQuestion.objects.filter(asked_at__gte=now - datetime.timedelta(days=2)).filter(
+        Q(outcome=AssistantQuestion.Outcome.NOT_FOUND) | Q(helpful=False)
+    )
+    library = _library_words()
+    if not library:
+        return 0
+    seen = set(SYNONYMS) | set(AssistantSynonym.objects.values_list("word", flat=True))
+    streets, _names, people = _register_words()
+    private = {w.lower() for w in [*people, *streets]}
+    new: list[str] = []
+    for text in asked.values_list("text", flat=True):
+        for w in WORD.findall(text.lower()):
+            if (
+                len(w) < 3
+                or len(w) > 40
+                or not w.isalpha()
+                or w in STOP
+                or w in library
+                or w in seen
+                or w in private
+                or w == "removed"
+            ):
+                continue
+            seen.add(w)
+            new.append(w)
+    new = new[:LEARN_MAX_WORDS]
+    if not new:
+        return 0
+    try:
+        suggested = ai.suggest_synonyms(new)
+    except ai.AIError:
+        log.info("assistant synonyms not learned: AI call failed")
+        return 0
+    by_word = {}
+    for item in suggested:
+        if isinstance(item, dict) and str(item.get("word", "")).lower() in new:
+            by_word[str(item["word"]).lower()] = item.get("terms") or []
+    made = 0
+    for w in new:
+        keep = []
+        for t in by_word.get(w, []):
+            t = str(t).lower().strip()
+            if t in library and t != w and t not in keep:
+                keep.append(t)
+        keep = keep[:LEARN_MAX_TERMS]
+        AssistantSynonym.objects.get_or_create(
+            word=w, defaults={"terms": " ".join(keep), "learned_on": timezone.localdate(now)}
+        )
+        made += bool(keep)
+    log.info("assistant synonyms learned", extra={"asked": len(new), "learned": made})
+    return made
 
 
 def allowed(user, request=None) -> dict:
@@ -975,3 +1068,24 @@ def purge(now=None) -> int:
         at__lt=now - datetime.timedelta(days=USE_KEEP_DAYS)
     ).delete()
     return gone + used
+
+
+def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
+    """A board member stops a learned word, or uses it again (audited)."""
+    from audit.services import record_event
+    from community.models import AssistantSynonym
+    from core import policy
+
+    policy.require(actor, "assistant.review")
+    row = AssistantSynonym.objects.filter(pk=pk).first()
+    if row is None:
+        raise Http404
+    if row.stopped != stopped:
+        row.stopped = stopped
+        row.save(update_fields=["stopped"])
+        record_event(
+            "assistant.synonym_set",
+            actor=actor,
+            request=request,
+            metadata={"synonym_id": row.pk, "stopped": stopped},
+        )

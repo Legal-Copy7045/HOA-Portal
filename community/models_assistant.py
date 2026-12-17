@@ -94,3 +94,24 @@ class AssistantUse(models.Model):
 
     def __str__(self) -> str:
         return f"assistant use #{self.pk}"
+
+
+class AssistantSynonym(models.Model):
+    """An everyday word people asked with and the library's own words for it
+    (D-ASSISTANT-SYNONYMS, owner 2026-12-17: "auto populate the synonym
+    list"). Learned once a day from questions the assistant couldn't answer
+    or that were marked not helpful: only the single word goes to the AI,
+    and only suggested words that appear in the library are kept. A word
+    with no useful match is kept with no terms so it isn't asked again. A
+    board member may stop one; it stays stopped and is never learned again."""
+
+    word = models.CharField(max_length=40, unique=True)
+    terms = models.CharField(max_length=200, blank=True)  # space separated
+    learned_on = models.DateField(default=timezone.localdate)
+    stopped = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["word"]
+
+    def __str__(self) -> str:
+        return f"synonym {self.word}"

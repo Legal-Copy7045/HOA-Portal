@@ -85,7 +85,7 @@ def assistant_asked(request):
     without who asked (the board), so the guides and documents can fill the
     gaps the assistant couldn't answer."""
     policy.require(request.user, "assistant.review")
-    from community.models import AssistantQuestion
+    from community.models import AssistantQuestion, AssistantSynonym
 
     outcome = request.GET.get("outcome", "")
     rows = AssistantQuestion.objects.all()
@@ -104,5 +104,17 @@ def assistant_asked(request):
             outcomes=AssistantQuestion.Outcome.choices,
             totals=totals,
             unhelpful=AssistantQuestion.objects.filter(helpful=False).count(),
+            synonyms=AssistantSynonym.objects.exclude(terms=""),
         ),
     )
+
+
+@login_required
+@require_POST
+def assistant_synonym(request, pk: int):
+    """Stop a learned word (or use it again): What people asked's list."""
+    policy.require(request.user, "assistant.review")
+    assistant.set_synonym(
+        pk, stopped=request.POST.get("stopped") == "1", actor=request.user, request=request
+    )
+    return redirect("assistant_asked")

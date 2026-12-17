@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27526
+# highest issued: UNIT-27539
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19167,3 +19167,16 @@ UNIT-27523: "core/tests/test_url_matrix.py::test_member_pages_require_sign_in[gu
 UNIT-27524: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[assistant]"
 UNIT-27525: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[guides]"
 UNIT-27526: "core/tests/test_approval_rules.py::test_starter_could_finish_follows_the_rule_and_its_fallbacks"
+UNIT-27527: "community/tests/test_assistant_b.py::test_scrub_removes_short_forms_of_names_addresses_and_numbers"
+UNIT-27528: "community/tests/test_assistant_b.py::test_the_manager_gets_settings_but_never_approval_rules"
+UNIT-27529: "community/tests/test_assistant_b.py::test_questions_are_kept_to_the_day_and_never_name_a_kind_of_one"
+UNIT-27530: "community/tests/test_assistant_b.py::test_a_failed_ai_call_does_not_use_up_a_question"
+UNIT-27531: "community/tests/test_assistant_b.py::test_a_summary_resting_on_the_question_alone_is_dropped"
+UNIT-27532: "community/tests/test_assistant_b.py::test_an_old_amendment_found_alone_brings_the_newer_one"
+UNIT-27533: "community/tests/test_assistant_b.py::test_the_amended_section_is_the_one_named_beside_amended"
+UNIT-27534: "community/tests/test_assistant_b.py::test_a_late_failed_gemini_test_hides_the_button_for_15_minutes_only"
+UNIT-27535: "community/tests/test_assistant_b.py::test_agreeing_after_the_proposer_lost_the_right_fails_plainly"
+UNIT-27536: "community/tests/test_assistant_b.py::test_everyday_words_also_search_the_documents_words"
+UNIT-27537: "community/tests/test_assistant_b.py::test_words_are_learned_from_unanswered_questions_and_kept_to_the_library"
+UNIT-27538: "community/tests/test_assistant_b.py::test_no_learning_when_the_ai_cannot_be_used"
+UNIT-27539: "community/tests/test_assistant_b.py::test_the_board_can_stop_a_learned_word"

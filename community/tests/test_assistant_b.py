@@ -315,3 +315,75 @@ def test_agreeing_after_the_proposer_lost_the_right_fails_plainly(board):
 def test_everyday_words_also_search_the_documents_words():
     words = assistant.terms("Can I keep chickens?")
     assert "chickens" in words and "poultry" in words and "livestock" in words
+
+
+# --- Learned synonyms (owner 2026-12-17: "auto populate the synonym list") ---------------
+
+
+def _unanswered(text):
+    return AssistantQuestion.objects.create(audience="resident", text=text, outcome="not_found")
+
+
+def test_words_are_learned_from_unanswered_questions_and_kept_to_the_library(on, owner):
+    from community.models import AssistantSynonym
+
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola near Hillcrest?")
+    AssistantQuestion.objects.create(
+        audience="resident", text="Is a gazebo ok?", outcome="answered", helpful=True
+    )
+    reply = [{"word": "pergola", "terms": ["fence", "Fence", "spaceship", "pergola"]}]
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms", return_value=reply) as ai,
+    ):
+        assert assistant.learn_synonyms() == 1
+    sent = ai.call_args.args[0]
+    # Single words only: never the question, a street or an answered question's words.
+    assert "pergola" in sent and "hillcrest" not in sent and "gazebo" not in sent
+    assert all(" " not in w for w in sent)
+    assert AssistantSynonym.objects.get(word="pergola").terms == "fence"
+    assert "fence" in assistant.terms("pergola rules?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as again,
+    ):
+        assert assistant.learn_synonyms() == 0
+    again.assert_not_called()  # nothing new: no request
+
+
+def test_no_learning_when_the_ai_cannot_be_used(on):
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=False),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assert assistant.learn_synonyms() == 0
+    ai.assert_not_called()
+
+
+def test_the_board_can_stop_a_learned_word(client, on, owner):
+    from audit.models import AuditEvent
+    from community.models import AssistantSynonym
+
+    row = AssistantSynonym.objects.create(word="pergola", terms="fence")
+    client.force_login(on)
+    page = client.get(reverse("assistant_asked")).content.decode()
+    assert 'data-testid="word-pergola"' in page
+    url = reverse("assistant_synonym", args=[row.pk])
+    client.force_login(owner)
+    assert client.post(url, {"stopped": "1"}).status_code == 403
+    client.force_login(on)
+    assert client.post(url, {"stopped": "1"}).status_code == 302
+    assert "fence" not in assistant.terms("pergola rules?")
+    assert AuditEvent.objects.filter(action="assistant.synonym_set").exists()
+    _unanswered("pergola again?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assistant.learn_synonyms()
+    ai.assert_not_called()  # a stopped word is never learned again
+    client.post(url, {"stopped": "0"})
+    assert "fence" in assistant.terms("pergola rules?")

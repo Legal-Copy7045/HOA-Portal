@@ -231,7 +231,7 @@ def login_background_renditions(timestamp: int) -> int:
     return branding.make_missing_renditions()
 
 
-@app.periodic(cron="23 4 * * *")  # daily
+@schedule.local("23 4 * * *")  # daily, 04:23 community time
 @app.task(queue="maintenance", queueing_lock="assistant_purge")
 def assistant_purge(timestamp: int) -> int:
     """The help assistant (D-ASSISTANT): delete questions older than
@@ -239,3 +239,14 @@ def assistant_purge(timestamp: int) -> int:
     from community import assistant
 
     return assistant.purge()
+
+
+@schedule.local("40 22 * * *")  # daily, 22:40 community time
+@app.task(queue="maintenance", queueing_lock="assistant_learn_synonyms")
+def assistant_learn_synonyms(timestamp: int) -> int:
+    """The help assistant (D-ASSISTANT-SYNONYMS): learn the library's words
+    for the everyday words in today's unanswered questions. At most one AI
+    request a day, none when nothing is new or the AI can't be used."""
+    from community import assistant
+
+    return assistant.learn_synonyms()

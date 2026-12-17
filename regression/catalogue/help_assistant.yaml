@@ -23,3 +23,11 @@
   since: "0.129.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_provider_checks\\.py::test_gemini"]
+- feature: "Synonyms: everyday words also search the documents' words; words learned once a day from unanswered or not-helpful questions (single words to the AI, only library words kept, one request at most), listed on What people asked where the board can stop one"
+  since: "0.129.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_(everyday_words|words_are_learned|no_learning|the_board_can_stop)"]
+- feature: "Security review fixes: short forms of names and addresses removed, the manager never gets approval rules, questions kept to the day, a failed AI call not counted, amendments found alone bring the newer one, a failed Gemini test hides the button for 15 minutes"
+  since: "0.129.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_(scrub_removes|the_manager_gets|questions_are_kept|a_failed_ai_call|a_summary_resting|an_old_amendment|the_amended_section|a_late_failed|agreeing_after)"]
