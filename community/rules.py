@@ -1784,7 +1784,12 @@ REGISTRY.update(
                 BOOL,
                 "false",
                 INTEREST_GROUP,
-                "Off (the default): interest only on the past-due {term} itself.",
+                "Off (the default): interest only on the past-due {term} itself. On only where "
+                "the Declaration charges interest on fees and on interest itself (many, such as "
+                "one charging interest on sums assessed as a regular or special assessment, do "
+                "not): interest on interest compounds. Needs that section as its citation.",
+                # D-FEES (owner 2026-12-17): interest only where allowed.
+                citation_required_for=("true",),
             ),
             RuleSpec(
                 "interest.posting_day",

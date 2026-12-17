@@ -81,6 +81,8 @@ GL_LABELS = {
     # Finance options (D80, D82)
     "interest": "Interest charged on overdue balances",
     "legal_cost": "Collection costs and attorney fees recovered",
+    # Fees and fines (D-FEES)
+    "returned_check_fee": "Returned check fees",
     # Bad-debt write-offs (0.55.0)
     "bad_debt": "Bad debt (charges written off)",
     "bad_debt_recovered": "Recovered bad debt",
@@ -104,7 +106,11 @@ GL_GROUPS = [
             ("assessment", "Monthly {terms} owners are charged."),
             ("late_fee", "Late fees posted on overdue accounts."),
             ("resale_fee", "Fees for resale certificates when a home is sold."),
-            ("other_charge", "Any other charge posted to an owner's account."),
+            (
+                "other_charge",
+                "Costs charged back to an owner (charge-backs) and any other owner charge "
+                "without an account of its own.",
+            ),
             ("special_assess", "Special assessment installments (D75)."),
             (
                 "capital_contrib",
@@ -113,6 +119,7 @@ GL_GROUPS = [
             ),
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
+            ("returned_check_fee", "The fee for a check or bank payment returned unpaid."),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
             (
                 "credit",
@@ -166,6 +173,7 @@ def standard_accounts() -> dict[str, str]:
         CAPITAL_GL,
         DEFAULT_GL,
         DISBURSEMENT_GL,
+        FEE_GL,
         ONLINE_GL,
         OWNER_FINANCE_GL,
         SPECIAL_ASSESSMENT_GL,
@@ -182,6 +190,7 @@ def standard_accounts() -> dict[str, str]:
         **DISBURSEMENT_GL,
         **SPECIAL_ASSESSMENT_GL,
         **OWNER_FINANCE_GL,
+        **FEE_GL,
         **CAPITAL_GL,
         **WRITE_OFF_GL,
     }
@@ -470,6 +479,10 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     from ledger import capital_contribution
 
     capital_funds = capital_contribution.fund_of_entries(end)
+    from ledger import returned_checks
+
+    # D-FEES: a returned-check fee is income of its own (and so is its reversal).
+    returned_fees = returned_checks.fee_entry_ids(end)
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
@@ -589,6 +602,8 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             # legal costs D82 included); a special assessment installment is
             # income of the levy's fund (D75), owed in operating receivables.
             income = gl.get(kind, gl["other_charge"])
+            if kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in returned_fees:
+                income = gl["returned_check_fee"]
             pair(
                 e.posted_on,
                 "Owner charges",

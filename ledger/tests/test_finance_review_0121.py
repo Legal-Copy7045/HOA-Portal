@@ -215,8 +215,14 @@ def test_every_income_account_maps_to_a_source():
     assert gl["capital_contrib"] in table[IncomeSource.CAPITAL]
     assert "4500 Interest income" in table[IncomeSource.OTHER]
     assert gl["interest"] in table[IncomeSource.OTHER]
-    every = [a for accounts in table.values() for a in accounts]
-    assert len(every) == len(set(every))  # each account counts once
+    # Each account counts once; a fee's own line (D-FEES) is the alternative
+    # to Other income for its account (budget_vs_actual reads it first).
+    from ledger.models import FEE_INCOME_KEYS
+
+    every = [a for s, accounts in table.items() if s not in FEE_INCOME_KEYS for a in accounts]
+    assert len(every) == len(set(every))
+    for source in FEE_INCOME_KEYS:
+        assert set(table[source]) <= set(table[IncomeSource.OTHER])
 
 
 # --- F17: accounts with a job of their own ------------------------------------------------------

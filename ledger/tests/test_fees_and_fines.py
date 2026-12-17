@@ -1,0 +1,317 @@
+"""Fees and fines (D-FEES, owner 2026-12-17): every owner charge in one
+schedule (board page, owners' read-only page, resale certificate item 3),
+and each fee booked by the most appropriate practice: the returned-check fee
+in its own income account (closed months keep the old one), each fee its own
+budget line if the board wants one, interest on fees only with a citation."""
+
+from __future__ import annotations
+
+import datetime
+import importlib
+
+import pytest
+from django.apps import apps
+from django.urls import reverse
+from django.utils import timezone
+
+from community import services as community
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core.policy import SYSTEM
+from core.scoping import system_access
+from ledger import fee_schedule, resale
+from ledger import returned_checks as rc
+from ledger import services as ledger
+from ledger.books import statements
+from ledger.models import EntryKind, IncomeSource, LedgerEntry
+from ledger.models_collect import ReturnedCheck
+from ledger.tests.test_finance_fix2 import (  # noqa: F401  (the books world fixture)
+    NOV,
+    _accounts_in,
+    _closed_october,
+    w,
+)
+
+pytestmark = pytest.mark.django_db
+CITE = "Board resolution 2026-07 (test)"
+RETURNED = "4120 Returned check fees"
+OTHER = "4910 Other owner charges"
+
+
+def _set(key, value, board, citation=CITE):
+    community.set_rule(key=key, value=value, citation=citation, actor=board)
+
+
+@pytest.fixture
+def homes():
+    board = make_member(board=True)
+    lot = LotFactory(street_address="1 Fee Lane")
+    owner = make_member(lots=[lot], email="owner-fees@example.test")
+    manager = make_member(roles=[Role.MANAGER])
+    return {"board": board, "lot": lot, "owner": owner, "manager": manager}
+
+
+def _bounced(lot, manager, board):
+    """A paid charge, its check returned with the fee (posted today)."""
+    _set("collections.returned_check_fee_cents", "3500", board)
+    ledger.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=15000,
+        description="Gate repair (test)",
+        posted_on=timezone.localdate() - datetime.timedelta(days=20),
+        actor=SYSTEM,
+    )
+    payment = ledger.record_payment(
+        lot=lot,
+        amount_cents=15000,
+        received_on=timezone.localdate() - datetime.timedelta(days=5),
+        method="check",
+        reference="1042",
+        actor=manager,
+    )
+    return rc.record(payment, actor=manager)
+
+
+def _credits(lines):
+    return {(x.account, x.credit) for x in lines if x.credit}
+
+
+# --- Accounting ------------------------------------------------------------------------------
+
+
+def test_returned_check_fee_is_income_of_its_own_and_its_reversal_follows(homes):
+    from ledger.accounting import journal_lines
+
+    returned = _bounced(homes["lot"], homes["manager"], homes["board"])
+    today = timezone.localdate()
+    start = today - datetime.timedelta(days=30)
+    lines = journal_lines(start, today)
+    fee_lines = [x for x in lines if x.account == RETURNED]
+    assert [(x.credit, x.debit) for x in fee_lines] == [(3500, 0)]
+    # The charge-back stays one of the other owner charges.
+    assert (OTHER, 15000) in _credits(lines)
+    ledger.reverse_entry(returned.fee, reason="Waived (test)", actor=homes["board"])
+    lines = journal_lines(start, today)
+    fee_lines = [x for x in lines if x.account == RETURNED]
+    assert sorted((x.credit, x.debit) for x in fee_lines) == [(0, 3500), (3500, 0)]
+    assert rc.fee_entry_ids() == {returned.fee_id}
+
+
+def test_closed_months_keep_returned_check_fees_on_the_old_account(w):  # noqa: F811
+    """Ledger migration 0080: a returned-check fee in a month closed before
+    the new account stays where it was (closed months never change); from
+    the first open day the fee is booked to its own account."""
+    from ledger.books import closed_figures
+    from ledger.books.models import GLMappingChange
+
+    _closed_october(w)
+    october_fee = LedgerEntry.objects.unscoped("test").get(description="Gate repair")
+    # Make the October charge a returned-check fee, as one recorded then.
+    payment = ledger.record_payment(
+        lot=w["lot_b"],
+        amount_cents=100,
+        received_on=datetime.date(2026, 11, 2),
+        method="check",
+        reference="77",
+        actor=w["manager"],
+    )
+    reversal = ledger.reverse_entry(payment, reason="Check returned", actor=w["board"])
+    with system_access("test"):
+        ReturnedCheck.objects.create(
+            payment=payment, reversal=reversal, fee=october_fee, recorded_by=w["manager"]
+        )
+    assert closed_figures.drift() != []  # without the migration October would move
+    migration = importlib.import_module("ledger.migrations.0080_fees_and_fines")
+    migration.keep_closed_months(apps, None)
+    change = GLMappingChange.objects.get(key="returned_check_fee")
+    assert change.effective_from == datetime.date(2026, 11, 1)
+    assert change.new_account == RETURNED
+    assert closed_figures.drift() == []
+    migration.keep_closed_months(apps, None)  # once only
+    assert GLMappingChange.objects.filter(key="returned_check_fee").count() == 1
+    october = _accounts_in(datetime.date(2026, 10, 1), datetime.date(2026, 10, 31))
+    assert RETURNED not in october
+    # A November returned-check fee goes to the new account.
+    nov_fee = ledger.post_charge(
+        lot=w["lot_b"],
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=2500,
+        description="Returned check fee",
+        posted_on=datetime.date(2026, 11, 3),
+        actor=SYSTEM,
+    )
+    payment2 = ledger.record_payment(
+        lot=w["lot_b"],
+        amount_cents=100,
+        received_on=datetime.date(2026, 11, 2),
+        method="check",
+        reference="78",
+        actor=w["manager"],
+    )
+    reversal2 = ledger.reverse_entry(payment2, reason="Check returned", actor=w["board"])
+    with system_access("test"):
+        ReturnedCheck.objects.create(
+            payment=payment2, reversal=reversal2, fee=nov_fee, recorded_by=w["manager"]
+        )
+    november = _accounts_in(datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
+    assert RETURNED in november
+    assert NOV  # the month the new account starts in
+    # The tax worksheet counts both as members' income.
+    from ledger.models import AccountingSetup
+
+    assert {OTHER, RETURNED} <= closed_figures.accounts_of(
+        "returned_check_fee", AccountingSetup.get().accounts()
+    )
+
+
+def test_migration_does_nothing_while_no_month_is_closed(homes):
+    from ledger.books.models import GLMappingChange
+
+    migration = importlib.import_module("ledger.migrations.0080_fees_and_fines")
+    migration.keep_closed_months(apps, None)
+    assert not GLMappingChange.objects.exists()
+
+
+def test_each_fee_can_have_its_own_budget_line_and_is_otherwise_other_income():
+    table = statements.income_accounts()
+    assert RETURNED in table[IncomeSource.RETURNED_CHECKS]
+    assert RETURNED in table[IncomeSource.OTHER]
+    assert "4100 Late fee income" in table[IncomeSource.LATE_FEES]
+    assert "4150 Interest on overdue balances" in table[IncomeSource.INTEREST]
+    assert "4250 Collection costs recovered" in table[IncomeSource.COLLECTION_COSTS]
+    assert "4300 Credit card surcharge income" in table[IncomeSource.CARD_SURCHARGE]
+
+
+def test_before_the_books_other_income_counts_every_fee_without_its_own_line(homes):
+    """Pre-books budget actuals: interest and collection costs were left out
+    of Other income before 0.126; a fee with its own line leaves it."""
+    lot = homes["lot"]
+    for kind, cents in (
+        (EntryKind.LATE_FEE, 2500),
+        (EntryKind.INTEREST, 300),
+        (EntryKind.OTHER_CHARGE, 1000),
+    ):
+        LedgerEntry.objects.create(
+            lot=lot,
+            posted_on=timezone.localdate(),
+            kind=kind,
+            amount_cents=cents,
+            description="test",
+        )
+
+    def total(source, present):
+        with system_access("test"):
+            return sum(
+                LedgerEntry.objects.filter(ledger.income_entries(source, present)).values_list(
+                    "amount_cents", flat=True
+                )
+            )
+
+    assert total(IncomeSource.OTHER, {IncomeSource.OTHER}) == 3800
+    present = {IncomeSource.OTHER, IncomeSource.LATE_FEES}
+    assert total(IncomeSource.OTHER, present) == 1300
+    assert total(IncomeSource.LATE_FEES, present) == 2500
+    assert total(IncomeSource.CARD_SURCHARGE, present) == 0
+
+
+def test_interest_on_fees_needs_its_citation(homes):
+    with pytest.raises(Exception, match="citation"):
+        _set("interest.include_fees", "true", homes["board"], citation="")
+    _set("interest.include_fees", "true", homes["board"], citation="Declaration § 9.9 (test)")
+
+
+# --- The schedule ----------------------------------------------------------------------------
+
+
+def _row(key):
+    return next(f for f in fee_schedule.schedule() if f.key == key)
+
+
+def test_schedule_reads_each_fee_from_its_setting_with_its_citation(homes):
+    board = homes["board"]
+    _set("late_fee.cents", "2500", board)
+    _set("late_fee.grace_days", "15", board)
+    _set("resale.fee_cents", "15000", board, citation="Resale fee resolution (test)")
+    late = _row("late_fee")
+    assert late.charged and late.amount == "$25.00" and late.authority == CITE
+    assert "15 days after its due date" in late.applies
+    assert late.account == "4100 Late fee income" and late.earns_interest == "No"
+    resale_row = _row("resale_fee")
+    assert resale_row.who_pays == "The seller"
+    assert resale_row.authority == "Resale fee resolution (test)"
+    returned = _row("returned_check_fee")
+    assert not returned.charged and returned.why_not
+    assert returned.account == RETURNED
+    fines = _row("fines")
+    assert not fines.charged and "5302(a)(11)" in fines.why_not
+    capital = _row("capital_contribution")
+    assert capital.fund == "reserve" and not capital.on_certificate
+    surcharge = _row("card_surcharge")
+    assert surcharge.lien.startswith("Never owed")
+    # Charged fees first.
+    rows = fee_schedule.schedule()
+    assert [r.charged for r in rows] == sorted((r.charged for r in rows), reverse=True)
+
+
+def test_certificate_item_3_lists_the_fees_charged_today(homes):
+    text = fee_schedule.certificate_text()
+    assert "Late fee" not in text
+    _set("late_fee.cents", "2500", homes["board"])
+    _set("collections.returned_check_fee_cents", "3500", homes["board"])
+    text = fee_schedule.certificate_text()
+    assert "Late fee: $25.00." in text and CITE in text
+    assert "Returned check fee: $35.00." in text
+    assert "Fines" not in text and "Capital contribution" not in text
+
+
+def test_resale_prefill_takes_item_3_from_the_schedule(homes):
+    _set("late_fee.cents", "2500", homes["board"])
+    with system_access("test"):
+        req = ledger.request_resale(lot=homes["lot"], requester_name="Seller", actor=homes["owner"])
+    values, source = resale.prefill(req)
+    assert values["other_fees"] == fee_schedule.certificate_text()
+    assert "Late fee: $25.00." in values["other_fees"]
+    assert resale.FEES_SOURCE in source
+
+
+# --- The page --------------------------------------------------------------------------------
+
+
+def test_owners_read_the_schedule_without_the_books(client, homes):
+    _set("late_fee.cents", "2500", homes["board"])
+    client.force_login(homes["owner"])
+    page = client.get(reverse("fees_and_fines"))
+    assert page.status_code == 200
+    body = page.content.decode()
+    assert "Fees and fines" in body and "$25.00" in body and CITE in body
+    assert 'data-testid="fee-account"' not in body
+    assert "Booked to" not in body
+    # Payment screens never name the payment supplier.
+    assert "Stripe" not in body
+
+
+def test_board_sees_accounts_budget_lines_and_settings(client, homes):
+    _set("late_fee.cents", "2500", homes["board"])
+    client.force_login(homes["board"])
+    body = client.get(reverse("fees_and_fines")).content.decode()
+    assert "4100 Late fee income" in body and RETURNED in body
+    assert 'data-testid="fee-budget"' in body
+    assert f"{reverse('community_settings')}#rule-late_fee.cents" in body
+    assert "Stripe" not in body
+
+
+def test_manager_sees_the_books_but_no_setting_links(client, homes):
+    client.force_login(homes["manager"])
+    body = client.get(reverse("fees_and_fines")).content.decode()
+    assert 'data-testid="fee-account"' in body
+    assert "#rule-late_fee.cents" not in body
+
+
+def test_budget_and_money_and_finance_overview_link_the_schedule(client, homes):
+    client.force_login(homes["owner"])
+    body = client.get(reverse("owner_budget"), follow=True).content.decode()
+    assert reverse("fees_and_fines") in body
+    client.force_login(homes["board"])
+    body = client.get(reverse("finance_overview")).content.decode()
+    assert reverse("fees_and_fines") in body

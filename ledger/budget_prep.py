@@ -38,7 +38,7 @@ from community.terms import term_text
 from core.policy import require
 from core.scoping import system_access
 from ledger import services
-from ledger.models import Budget, BudgetLine, EntryKind, IncomeSource, LedgerEntry, LineKind
+from ledger.models import Budget, BudgetLine, IncomeSource, LedgerEntry, LineKind
 
 BASES = {
     "budget": "This year's budget",
@@ -79,19 +79,24 @@ def expense_actuals(fiscal_year: int) -> dict[int, int]:
     return totals
 
 
-def income_actuals(fiscal_year: int) -> dict[str, int]:
-    kinds = {
-        IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
-        IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
-        IncomeSource.OTHER: [EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE],
-    }
-    out = dict.fromkeys(kinds, 0)
+def income_actuals(fiscal_year: int, present=None) -> dict[str, int]:
+    """Each income source's owner charges in the fiscal year (before the
+    books: ``services.income_entries``). ``present``: the sources the budget
+    has lines for; a fee with no line of its own counts in Other income."""
+    present = set(IncomeSource.values if present is None else present)
+    sources = [
+        IncomeSource.ASSESSMENTS,
+        IncomeSource.RESALE_FEES,
+        IncomeSource.OTHER,
+        *(s for s in services.FEE_ENTRY_SOURCES if s in present),
+    ]
+    out = dict.fromkeys(sources, 0)
     with system_access("budget preparation income"):
         for year, month in _fiscal_range(fiscal_year):
-            for source, ks in kinds.items():
+            for source in sources:
                 out[source] += sum(
                     LedgerEntry.objects.filter(
-                        kind__in=ks,
+                        services.income_entries(source, present),
                         posted_on__year=year,
                         posted_on__month=month,
                         reversed_by__isnull=True,
@@ -383,7 +388,10 @@ def prepare_next(
     if Budget.objects.filter(fiscal_year=year).exists():
         raise BudgetPrepError(f"FY{year} already has a budget.")
     actuals = expense_actuals(source.fiscal_year)
-    income = income_actuals(source.fiscal_year)
+    income = income_actuals(
+        source.fiscal_year,
+        {x.income_source for x in source.lines.all() if x.kind == LineKind.INCOME},
+    )
     reserve_cents, _snapshot = reserve_contribution() if include_reserve else (None, None)
     # The reserve contribution is a transfer between the funds (3900), never
     # an expense line (owner 2026-12-16): before 0.121 it was carried by an
@@ -532,7 +540,10 @@ def comparison(budget: Budget) -> dict:
     line (matched by expense category or income source), with the change."""
     prior = Budget.objects.filter(fiscal_year=budget.fiscal_year - 1).first()
     actuals = expense_actuals(budget.fiscal_year - 1)
-    income = income_actuals(budget.fiscal_year - 1)
+    income = income_actuals(
+        budget.fiscal_year - 1,
+        {x.income_source for x in budget.lines.all() if x.kind == LineKind.INCOME},
+    )
     prior_lines = list(prior.lines.select_related("category")) if prior else []
 
     def key(line):

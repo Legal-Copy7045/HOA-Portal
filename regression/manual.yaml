@@ -2314,3 +2314,7 @@
   check: "On the POC as a board member: Month and year close for a fiscal year with balances over 90 days old shows the Allowance for uncollectible assessments warning with Propose the adjusting entry; proposing it lists the entry on Adjusting entries for another board member to approve, after which the warning is gone and the balance sheet shows 1250 Allowance for uncollectible assessments. Coding a money-in bank line as Refund from a vendor asks for the expense and lowers that expense on the statements; an Adjustments line without a note is refused (MAN-1025, finance review F10, F13)."
   steps: "POC demo data; two board logins; a fictional bank line for a refund."
   last: "not done yet"
+- key: "fees and fines: one schedule for the board and owners"
+  check: "On the POC, desktop and phone: as a board member, Finance overview → Fees and fines lists every owner charge (late fee, interest, returned check fee, mailing costs, collection costs, resale certificate fee, credit card surcharge, capital contribution, charge-backs, fines), charged ones first, each with its amount, when it applies, its citation, its income account and fund, its budget line and links to the setting; as an owner, Budget and money → Fees and fines shows the same fees without accounts or settings, and no page names the payment supplier; a new resale certificate's item 3 starts from the fees charged today (D-FEES)."
+  steps: "POC demo data; a board login and an owner login; desktop and phone."
+  last: "not done yet"

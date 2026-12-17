@@ -59,14 +59,16 @@ ACCOUNT = "a"  # expense:a<chart account id>: an account not yet an expense line
 def _income_options() -> list[tuple[str, str]]:
     """The income sources, each with the chart account its money is booked to
     (owner 2026-12-16: the budget's categories are the chart's)."""
-    from ledger.models import AccountingSetup
+    from ledger.models import FEE_INCOME_KEYS, AccountingSetup
 
     gl = AccountingSetup.get().accounts()
     accounts = {
         IncomeSource.ASSESSMENTS: gl.get("assessment"),
         IncomeSource.RESALE_FEES: gl.get("resale_fee"),
         IncomeSource.SPECIAL: gl.get("special_assess"),
-        IncomeSource.OTHER: "late fees, other charges, interest",
+        IncomeSource.OTHER: "every other owner fee and income without a line of its own",
+        # D-FEES: each fee's own account.
+        **{source: gl.get(keys[0]) for source, keys in FEE_INCOME_KEYS.items()},
     }
     out = []
     for value, label in IncomeSource.choices:

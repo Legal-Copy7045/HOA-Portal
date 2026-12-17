@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
@@ -2200,10 +2200,53 @@ def _reserve_transfers(months) -> list[int]:
     return out
 
 
+# D-FEES (owner 2026-12-17): the fees a budget may give a line of their own,
+# with the owner charges each reads before the books start (the card surcharge
+# is not an owner charge: only the books have it).
+FEE_ENTRY_SOURCES = {
+    IncomeSource.LATE_FEES: (EntryKind.LATE_FEE,),
+    IncomeSource.INTEREST: (EntryKind.INTEREST,),
+    IncomeSource.COLLECTION_COSTS: (EntryKind.LEGAL_COST,),
+    IncomeSource.RETURNED_CHECKS: (),
+    IncomeSource.CARD_SURCHARGE: (),
+}
+
+
+def income_entries(source: str, present) -> Q:
+    """The owner charges an income line of ``source`` reads before the books
+    start. ``present``: the sources the budget has lines for; a fee without
+    a line of its own is part of Other income (late fees, interest, collection
+    costs, returned-check fees and charge-backs)."""
+    from ledger import returned_checks
+
+    present = set(present)
+    if source == IncomeSource.RETURNED_CHECKS:
+        return Q(kind=EntryKind.OTHER_CHARGE, pk__in=returned_checks.fee_entry_ids())
+    if source in FEE_ENTRY_SOURCES:
+        return Q(kind__in=FEE_ENTRY_SOURCES[source]) if FEE_ENTRY_SOURCES[source] else Q(pk__in=[])
+    if source == IncomeSource.OTHER:
+        kinds = {EntryKind.OTHER_CHARGE}
+        for fee, fee_kinds in FEE_ENTRY_SOURCES.items():
+            if fee not in present:
+                kinds |= set(fee_kinds)
+        q = Q(kind__in=sorted(kinds))
+        if IncomeSource.RETURNED_CHECKS in present:
+            q &= ~Q(pk__in=returned_checks.fee_entry_ids())
+        return q
+    kinds = {
+        IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
+        IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
+        # A special assessment line (Balance to Zero, D115; BUG-001).
+        IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
+    }
+    return Q(kind__in=kinds.get(source, []))
+
+
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
 
+    present = {x.income_source for x in line.budget.lines.all() if x.kind == LineKind.INCOME}
     out = []
     if line.kind == LineKind.EXPENSE and line.role:
         # The reserve contribution (no category): what the books moved to the
@@ -2221,16 +2264,9 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
                 or 0
             )
         else:
-            kinds = {
-                IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
-                IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
-                IncomeSource.OTHER: [EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE],
-                # A special assessment line (Balance to Zero, D115; BUG-001).
-                IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
-            }
             total = (
                 LedgerEntry.objects.filter(
-                    kind__in=kinds.get(line.income_source, []),
+                    income_entries(line.income_source, present),
                     posted_on__year=year,
                     posted_on__month=month,
                     reversed_by__isnull=True,

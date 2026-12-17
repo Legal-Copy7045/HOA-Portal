@@ -47,6 +47,16 @@ class ReturnedCheckError(ValueError):
     """A refusal the page shows."""
 
 
+def fee_entry_ids(end=None) -> set[int]:
+    """The ledger entries that are returned-check fees (posted on or before
+    ``end``): the journal books them to their own income account (D-FEES,
+    Accounting setup ``returned_check_fee``), not to other owner charges."""
+    rows = ReturnedCheck.objects.unscoped("returned check fees").exclude(fee=None)
+    if end is not None:
+        rows = rows.filter(fee__posted_on__lte=end)
+    return set(rows.values_list("fee_id", flat=True))
+
+
 def method_of(entry) -> str:
     """The method recorded on a payment ("Payment (check)" -> "check")."""
     text = entry.description or ""

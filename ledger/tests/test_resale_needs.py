@@ -217,7 +217,11 @@ def test_the_first_certificate_starts_from_the_old_settings(w):  # noqa: F811
             key="resale.cert.hazardous", value="none_known", citation="Board (test)"
         )
     values, source = resale.prefill(_fresh(w))
-    assert values["judgments"] == "None" and values["other_fees"] == "Transfer fee $100 (test)"
+    assert values["judgments"] == "None"
+    # Item 3 always starts from today's Fees and fines schedule (D-FEES).
+    from ledger import fee_schedule
+
+    assert values["other_fees"] == fee_schedule.certificate_text()
     assert values["hazardous_answer"] == "none_known"
     assert source
 

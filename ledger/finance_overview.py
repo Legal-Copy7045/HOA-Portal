@@ -310,6 +310,13 @@ def _interest(ctx) -> str:
     return f"{interest.monthly_rate_text(policy.rate_bp)}% a month on balances past due."
 
 
+def _fees(ctx) -> str:
+    from ledger import fee_schedule
+
+    n = sum(1 for f in fee_schedule.schedule(ctx.request, with_accounts=False) if f.charged)
+    return f"{_n(n, 'fee')} charged today, each with its rule and account."
+
+
 def _cashflow(ctx) -> str:
     return "The next 12 months of operating and reserve cash, with what-ifs."
 
@@ -427,6 +434,7 @@ WHEN = {
     "special_assessments": "When the owners must pay a one-time extra charge.",
     "online_payments": "When an online or automatic payment failed or needs a review.",
     "interest": "When overdue balances should be charged interest.",
+    "fees_and_fines": "When you want every fee owners can be charged, its rule and its account.",
     "opening_statements": "Once, when the portal starts: the first statement to every home.",
     "double_payments": "When an owner may have paid the same charge twice.",
     "resales": "When a home is being sold and the buyer needs a certificate.",
@@ -526,6 +534,8 @@ CARDS: tuple[Card, ...] = (
         _online_payments,
         ("online_payments",),
     ),
+    # D-FEES (owner 2026-12-17): every owner charge in one schedule.
+    Card(OWED_TO_US, "Fees and fines", "fees_and_fines", "coins", "finance.view", _fees),
     Card(
         OWED_TO_US,
         "Interest on overdue balances",

@@ -248,6 +248,14 @@ class IncomeSource(models.TextChoices):
     # fund is rule ``resale.capital_contribution_fund``: in the reserve fund
     # (the default) it never lowers the operating {term}.
     CAPITAL = "capital", "Capital contributions"
+    # Fees and fines (D-FEES, owner 2026-12-17): each owner fee may have its
+    # own budget line, read from its own income account; without one, the
+    # fee stays part of "Other income".
+    LATE_FEES = "late_fees", "Late fees"
+    INTEREST = "interest", "Interest on overdue balances"
+    COLLECTION_COSTS = "collection_costs", "Collection costs recovered"
+    RETURNED_CHECKS = "returned_checks", "Returned check fees"
+    CARD_SURCHARGE = "card_surcharge", "Credit card surcharges"
 
 
 class LineRole(models.TextChoices):
@@ -639,6 +647,23 @@ OWNER_FINANCE_GL = {
     "legal_cost": "4250 Collection costs recovered",
 }
 
+# Fees and fines (D-FEES, owner 2026-12-17: "the most appropriate accounting
+# practice" for every fee): the returned-check fee is income of its own, not
+# one of the other owner charges (it was 4910 before 0.126; ledger migration
+# 0080 keeps closed months on the old account).
+FEE_GL = {"returned_check_fee": "4120 Returned check fees"}
+# Each fee's budget income source and the Accounting setup keys its actual is
+# read from (ledger.books.statements.income_accounts). A source not listed
+# here (assessments, resale fees, special assessments, capital contributions)
+# keeps its own table entry there.
+FEE_INCOME_KEYS = {
+    "late_fees": ("late_fee",),
+    "interest": ("interest",),
+    "collection_costs": ("legal_cost",),
+    "returned_checks": ("returned_check_fee",),
+    "card_surcharge": ("card_surcharge",),
+}
+
 # Bad-debt write-offs (0.55.0, ledger/writeoffs.py): the expense a write-off
 # posts to, in the fund of the charge's income, and the income a recovery of
 # a charge written off in an earlier fiscal year posts to (accrual: the
@@ -688,6 +713,7 @@ class AccountingSetup(models.Model):
             **DISBURSEMENT_GL,
             **SPECIAL_ASSESSMENT_GL,
             **OWNER_FINANCE_GL,
+            **FEE_GL,
             **CAPITAL_GL,
             **WRITE_OFF_GL,
             **out,

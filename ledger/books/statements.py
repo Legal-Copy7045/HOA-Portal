@@ -294,6 +294,8 @@ def income_accounts() -> dict[str, list[str]]:
             "key", "account"
         )
     )
+    from ledger.models import FEE_INCOME_KEYS
+
     table = {
         IncomeSource.ASSESSMENTS: [gl.get("assessment"), gl.get("credit")],
         IncomeSource.RESALE_FEES: [gl.get("resale_fee")],
@@ -305,10 +307,15 @@ def income_accounts() -> dict[str, list[str]]:
             gl.get("interest"),
             gl.get("legal_cost"),
             gl.get("card_surcharge"),
+            gl.get("returned_check_fee"),
             gl.get("bad_debt_recovered"),
             cats.get("interest_income"),
             cats.get("other_income"),
         ],
+        # D-FEES: a fee with its own budget line reads its own account; the
+        # budget comparison takes it out of Other income then (budget_vs_actual
+        # reads those lines first).
+        **{source: [gl.get(k) for k in keys] for source, keys in FEE_INCOME_KEYS.items()},
     }
     from ledger import chart
     from ledger.books import closed_figures
@@ -327,10 +334,12 @@ def income_accounts() -> dict[str, list[str]]:
 def _budget_account(line, gl: dict) -> str | None:
     """The one account a line is named by (its first, for an income source
     reading several): insights' grouping key."""
-    from ledger.models import IncomeSource, LineKind
+    from ledger.models import FEE_INCOME_KEYS, IncomeSource, LineKind
 
     if line.kind == LineKind.EXPENSE and line.category_id:
         return f"{line.category.code} {line.category.name}".strip()
+    if line.income_source in FEE_INCOME_KEYS:
+        return gl.get(FEE_INCOME_KEYS[line.income_source][0])
     return {
         IncomeSource.ASSESSMENTS: gl["assessment"],
         IncomeSource.RESALE_FEES: gl["resale_fee"],
@@ -396,7 +405,12 @@ def budget_vs_actual(
     transfers = list(income_statement(start, end, Fund.RESERVE, basis)["transfers"])
     contribution = None
     if budget is not None:
-        for line in budget.lines.select_related("category"):
+        lines = list(budget.lines.select_related("category"))
+        # D-FEES: a fee's own line (late fees, interest...) reads its account
+        # before Other income does, whatever the order of the lines; the rows
+        # keep the budget's order.
+        by_line: dict[int, dict] = {}
+        for line in sorted(lines, key=lambda x: x.income_source == IncomeSource.OTHER):
             planned = line.monthly_cents()[:n]
             months = [0] * n
             if line.kind == LineKind.EXPENSE and (
@@ -417,18 +431,17 @@ def budget_vs_actual(
                         if other:
                             from_operating.add(a)
                         months = [x + y for x, y in zip(months, read[a]["months"], strict=True)]
-            rows.append(
-                {
-                    "line": line,
-                    "name": line.name,
-                    "kind": line.kind,
-                    "planned": planned,
-                    "actual": months,
-                    "planned_total": sum(planned),
-                    "actual_total": sum(months),
-                    "variance": sum(months) - sum(planned),
-                }
-            )
+            by_line[id(line)] = {
+                "line": line,
+                "name": line.name,
+                "kind": line.kind,
+                "planned": planned,
+                "actual": months,
+                "planned_total": sum(planned),
+                "actual_total": sum(months),
+                "variance": sum(months) - sum(planned),
+            }
+        rows = [by_line[id(line)] for line in lines]
     unbudgeted = [
         {"name": r["account"], "actual_total": r["total"], "kind": kind, "months": r["months"]}
         for kind, key in ((LineKind.INCOME, "income_rows"), (LineKind.EXPENSE, "expense_rows"))
@@ -601,6 +614,7 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
             "other_charge",
             "credit",
             "card_surcharge",
+            "returned_check_fee",  # D-FEES: its own account from 0.126
             # Charged to members as members (D75, D80, D82): special
             # assessments, interest on their overdue balances and collection
             # costs recovered. Bank interest (a bank category) is not.
