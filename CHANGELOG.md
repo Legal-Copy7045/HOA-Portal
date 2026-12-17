@@ -19,6 +19,18 @@ The catch-up release: polish and the low findings queued from reviews, the full 
 - Change (owner 2026-12-17): Dependabot no longer proposes Python minor or major jumps for the image base (it stays on 3.13 until the Django 6.2 LTS upgrade; digests and patches still arrive).
 - Change (tooling, owner 2026-12-16): a change to the walk's own tools runs every flow; CI pulls the Postgres image through Google's free Docker Hub mirror (Docker Hub when the mirror has no copy); the weekly run posts its failing tests as one notice; flaky flows stay on the morning list; a repository variable (`PINS_ON_PC`) can send this repository's own workflow-changing pull requests to the PC while GitHub's runners are blocked; every server script passes shellcheck 0.12 (SC2337: no `| grep -q` under pipefail).
 
+## 0.125.1 — 2026-12-17
+
+The weekly full check runs to the end again, and the overdue one is logged (owner, 2026-12-17: "21 days for now, run check tonight").
+
+- Fix: the hourly record chain seal reads every table's keys and columns in three queries instead of three per table, and skips tables with nothing new since the last seal. The same tables are sealed with the same chain; an hourly seal with nothing new drops from about 2.8 seconds to under 0.1. The 18-month simulation, which runs the hourly seal 24 times a simulated day, no longer runs out of time.
+- Fix: the weekly full check removes the walk's made-up upload files (flow-files) before it saves its results, so the results are kept; they are kept three days instead of one, and the simulation stage may run five hours. GitHub often starts the Sunday run many hours late, so the review of its results moved to Monday morning.
+- Fix: opening a file attached to an email in the association inbox is now in the audit log, like every other private file, and the file is sent private, never cached and sandboxed (2026-12-17 full check, SEC-001 medium).
+- Fix: the simulation's check that a resale certificate for a home in collections states its balance reads the certificate's own wording (assessments due, other charges due beside them, any account credit); it still looked for wording changed in 0.89.0. The certificate itself was right.
+- Fix: the weekly security scan (ZAP and Nuclei, new in 0.124.0) runs its scanners from script files with plain arguments, and ZAP gets a home folder it can write, so Sunday's scan completes (a run by hand on the fix is green).
+- Change: a full check is due again 14 days after the last one (21 was for one night, until tonight's overdue full check was logged).
+- Full check logged on 0.121.0 (regression and walkthrough reports linked in RUNS.md and WALKTHROUGHS.md); its findings go in the next releases.
+
 ## 0.125.0 — 2026-12-17
 
 The tax worksheet says which federal return the association files (owner, 2026-12-16).
