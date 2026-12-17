@@ -19005,3 +19005,5 @@ UNIT-25718: "regression/tests/test_walk_scope.py::test_the_walks_own_tools_run_e
 UNIT-25719: "ledger/tests/test_finance_fix2.py::test_a_different_change_of_the_same_amount_is_asked_again"
 UNIT-25720: "ledger/tests/test_finance_fix2.py::test_a_note_made_before_the_key_named_what_moved_still_stands_that_month"
 UNIT-25721: "ledger/tests/test_finance_fix2.py::test_two_closes_at_once_take_turns_keeping_older_months"
+UNIT-26150: "core/tests/test_email_theme.py::test_the_logo_and_the_name_sit_in_their_own_middle_cells_with_a_gap"
+UNIT-26151: "core/tests/test_email_theme.py::test_without_a_logo_the_name_stands_alone_with_no_empty_cell"
