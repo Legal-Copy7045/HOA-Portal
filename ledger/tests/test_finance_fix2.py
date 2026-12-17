@@ -449,6 +449,12 @@ def test_allowance_is_suggested_and_proposed_as_an_adjusting_entry():
     year = close.evaluate_year(2025)
     check = next(c for c in year.checks if c.key == "allowance")
     assert not check.blocking and check.status == "warn"
+    # Aikido 2026-12-17: offered on the year's last month too, while that month
+    # is open, so the entry can still be dated the year's last day.
+    month = close.evaluate_month("2025-12")
+    in_month = next(c for c in month.checks if c.key == "allowance")
+    assert in_month.items and in_month.items[0].obj["can_propose"]
+    assert not any(c.key == "allowance" for c in close.evaluate_month("2025-11").checks)
     entry = allowance.propose(2025, actor=board)
     assert entry.entry_on == datetime.date(2025, 12, 31) and entry.basis == "accrual"
     lines = {x.account: (x.debit_cents, x.credit_cents) for x in entry.lines.all()}
@@ -458,4 +464,35 @@ def test_allowance_is_suggested_and_proposed_as_an_adjusting_entry():
     assert allowance.held(datetime.date(2025, 12, 31)) == 30000
     assert allowance.suggestion(2025)["change"] == 0
     with pytest.raises(allowance.AllowanceError):
+        allowance.propose(2025, actor=board)
+
+
+def test_allowance_after_the_last_month_closed_is_not_proposed(monkeypatch):
+    """Aikido 2026-12-17: once the year's last month is closed, the entry can't
+    be dated in it, so no proposal is offered or entered; the item says to
+    record the change in the first open month."""
+    from community.tests.factories import owned_lot
+    from ledger.books import allowance, close, funds, periods
+    from ledger.models import AccountingSetup
+
+    funds.ensure_default_categories()
+    board = make_member(board=True)
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = datetime.date(2025, 6, 30)
+    setup.opening_cash_cents = 0
+    setup.save()
+    lot = owned_lot(street_address="8 Late Lane")
+    ledger.post_charge(
+        lot=lot,
+        kind="other_charge",
+        amount_cents=20000,
+        description="Repair charged back",
+        posted_on=datetime.date(2025, 8, 1),
+        actor=SYSTEM,
+    )
+    monkeypatch.setattr(periods, "is_closed", lambda day: day <= datetime.date(2025, 12, 31))
+    check = next(c for c in close.evaluate_year(2025).checks if c.key == "allowance")
+    item = check.items[0]
+    assert not item.obj["can_propose"] and "first open month" in item.title
+    with pytest.raises(allowance.AllowanceError, match="first open month"):
         allowance.propose(2025, actor=board)

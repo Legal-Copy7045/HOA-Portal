@@ -231,10 +231,11 @@ def books_action(request):
             # entry (a proposal a different board member approves).
             from ledger.books import allowance
 
-            if not period.startswith("FY") or not period[2:].isdigit():
+            fy = request.POST.get("fiscal_year", "")
+            if not fy.isdigit():
                 raise Http404
             try:
-                entry = allowance.propose(int(period[2:]), actor=user, request=request)
+                entry = allowance.propose(int(fy), actor=user, request=request)
             except allowance.AllowanceError as exc:
                 raise BooksError(str(exc)) from exc
             messages.success(

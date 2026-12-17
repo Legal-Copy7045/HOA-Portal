@@ -74,8 +74,12 @@ def suggestion(fiscal_year: int) -> dict:
 
 
 def check(fiscal_year: int):
-    """The year close's reminder (a warning): the allowance differs from
-    the suggested figure."""
+    """The reminder (a warning) that the allowance differs from the suggested
+    figure: on the close of the fiscal year's last month, while that month is
+    open and the adjusting entry can still be dated the year's last day, and
+    again on the year close. Once the last month is closed the entry can't be
+    dated in it (D70), so the item says to record the change in the first open
+    month instead and offers no proposal."""
     from ledger.books.close import Check, Item
 
     c = Check(
@@ -96,12 +100,19 @@ def check(fiscal_year: int):
         c.skipped = "Checked once the fiscal year has ended."
         return c
     s = suggestion(fiscal_year)
+    s["can_propose"] = not periods.is_closed(end)
     if s["change"]:
+        late = (
+            ""
+            if s["can_propose"]
+            else f". {end:%B %Y} is closed: enter the change as an adjusting entry "
+            "in the first open month"
+        )
         c.items.append(
             Item(
                 "allowance",
                 f"Suggested {format_cents(s['suggested'])} (balances over 90 days at "
-                f"{end:%B %-d, %Y}); the books hold {format_cents(s['held'])}",
+                f"{end:%B %-d, %Y}); the books hold {format_cents(s['held'])}{late}",
                 amount_cents=s["change"],
                 show_amount=False,
                 obj=s,
@@ -121,6 +132,11 @@ def propose(fiscal_year: int, *, actor, request=None):
     end = s["as_of"]
     if end >= timezone.localdate():
         raise AllowanceError("The allowance is proposed after the fiscal year has ended.")
+    if periods.is_closed(end):
+        raise AllowanceError(
+            f"{end:%B %Y} is closed, so the entry can't be dated the year's last day: "
+            "enter the change as an adjusting entry in the first open month."
+        )
     if not s["change"]:
         raise AllowanceError("The allowance already matches the suggested figure.")
     allowance = _account()

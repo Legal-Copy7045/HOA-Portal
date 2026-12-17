@@ -1013,6 +1013,12 @@ def evaluate_month(key: str) -> Evaluation:
         _journal_check(start, end),
         _closed_unchanged_check(),
     ]
+    if end.month == periods.year_bounds(periods.fiscal_year_of(end))[1].month:
+        # Finance review F13: the allowance is set before the year's last
+        # month closes, so its adjusting entry can be dated the year end.
+        from ledger.books import allowance
+
+        checks.append(allowance.check(periods.fiscal_year_of(end)))
     checks = [_explain(c, notes) for c in checks]
     _mark_waiting_for_setup(checks)
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)
