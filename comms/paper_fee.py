@@ -1,41 +1,33 @@
-"""The paper mail fee (D-PAPERFEE, owner 2026-12-17).
+"""The paper statement fee (D-PAPERFEE, owner 2026-12-17).
 
-The owner asked (2026-12-17): "Allow the board to decide if paper documents
-get a paper fee ... the fee is for documents that don't have to be sent, but
-isn't there for official notices"; "don't charge a convenience fee for
-[what is legally required], or for necessary paper mailing such as invite
-emails, but if they request paper statements for example, there's a fee";
-owners who chose paper *and* owners who never turned on email pay it; it
-must be obvious before they choose, and every letter that carries the fee
-prints the "get these by email" box.
+The owner asked (2026-12-17) for a fee on paper the association does not have
+to send, never on official notices or necessary mail, made obvious to owners,
+with the "get these by email" box on every letter that carries it; then
+narrowed it: "the fee should probably be a paper statement fee where it's
+charged if the HO opts to receive a statement by mail each month, as opposed
+to electronically".
 
 * **Off by default.** Nothing is charged until the board records, each with
   its board resolution as the citation, the fee (``notices.paper_fee_cents``)
   and the first mailing day it applies to (``notices.paper_fee_from``).
-  ``notices.paper_fee_documents`` says which optional documents carry it.
-* **Only optional documents** (``DOCUMENTS``): a document the Act, the
-  Declaration or the association's own processes require it to send is
-  official and never carries the fee, whatever the board sets. A document
-  type that is unclear is official until the owner decides
-  (``UNCLEAR``). Today the optional ones are the periodic paper statements
-  and announcements the board marks optional when it writes them (a
-  newsletter).
-* **Who pays.** A letter of an optional document carries the fee when no
-  owner named on it has chosen email (they chose paper, never answered, or
-  have no sign-in). A paper copy sent because an email bounced never does.
+* **Statements only** (``DOCUMENTS``): every other kind of paper the portal
+  mails is official and never carries it (meeting, budget and other notices,
+  letters, invitations, copies after a bounce).
+* **Who pays.** Only an owner on paper who asked for a statement every month
+  (My profile, ``ContactProfile.statement_every_month``): a statement mailed
+  because a home owes, to an owner who did not ask, is free.
 * **When.** The charge is posted when the letter is recorded mailed (by hand,
   through the print-and-mail service, or with the combined mailing that
   carried it), on or after the start day; a test-mode send or a mailing
   marked not sent charges nothing. One charge per letter (append-only
   ``PaperMailFee``, unique per mailing and letter), an other charge on the
-  home's account described "Paper mail fee: <document> (<citation>)", priced
-  by the rule (``ledger.services.RULE_PRICED_FEES``), posted by the system:
-  the rule decides, not the person who clicked. A charge that cannot post (a
-  closed month) is skipped with an audit line, never blocking the mailing.
-* **Telling owners.** ``owner_words`` for the delivery choice, My profile and
-  My items; ``letter_words`` for the box printed on each optional letter:
-  before the start day it says when the fee starts, from then that this
-  copy added the fee and that email is free.
+  home's account described "Paper statement fee (<citation>)", priced by the
+  rule (``ledger.services.RULE_PRICED_FEES``), posted by the system: the rule
+  decides, not the person who clicked. A charge that cannot post (a closed
+  month) is skipped with an audit line, never blocking the mailing.
+* **Telling owners.** ``owner_words`` and the price on the "every month"
+  choice; ``dashboard_notice`` before the start day; ``letter_words`` for the
+  box printed on each charged statement.
 
 Audit: ids and amounts only.
 """
@@ -58,10 +50,9 @@ log = logging.getLogger(__name__)
 
 FEE_RULE = "notices.paper_fee_cents"
 FROM_RULE = "notices.paper_fee_from"
-DOCS_RULE = "notices.paper_fee_documents"
 MAX_FEE_CENTS = 2_500  # $25 a letter: a typo guard, far above any printing cost
 
-STATEMENTS, NEWSLETTERS = "statements", "newsletters"
+STATEMENTS = "statements"
 
 
 @dataclass(frozen=True)
@@ -166,13 +157,8 @@ DOCUMENTS: tuple[DocumentType, ...] = (
         "Account statements mailed on paper",
         False,
         "No section of the Act or the Declaration requires periodic statements: the "
-        "association sends them as a service (owner 2026-12-08), by email for free.",
-    ),
-    DocumentType(
-        NEWSLETTERS,
-        "Announcements the board marks optional (newsletters)",
-        False,
-        "Optional reading the board chose to mail; marked when it is written.",
+        "association sends them as a service (owner 2026-12-08), by email for free; the fee "
+        "only for owners who ask for one by mail every month (owner 2026-12-17).",
     ),
 )
 BY_KEY = {d.key: d for d in DOCUMENTS}
@@ -189,7 +175,6 @@ class Fee:
     cents: int
     starts: datetime.date
     citation: str
-    documents: frozenset[str]
 
     @property
     def amount(self) -> str:
@@ -199,33 +184,22 @@ class Fee:
         return on >= self.starts
 
     def applies_to(self, doc: str) -> bool:
-        d = BY_KEY.get(doc)
-        return d is not None and not d.official and doc in self.documents
+        return doc == STATEMENTS
 
 
 def current() -> Fee | None:
     """The board's fee, or None while any part is missing (amount, start day,
-    the resolution cited for both) or it applies to no document."""
+    the resolution cited for both)."""
     from community.rules import rule_with_citation
 
     cents, citation = rule_with_citation(FEE_RULE)
     starts, from_citation = rule_with_citation(FROM_RULE)
-    docs, _c = rule_with_citation(DOCS_RULE)
     citation = (citation or "").strip()
     if not cents or int(cents) <= 0 or not citation:
         return None
     if not isinstance(starts, datetime.date) or not (from_citation or "").strip():
         return None
-    chosen = frozenset(
-        k for k in str(docs or "").split(",") if k.strip() in BY_KEY and not BY_KEY[k].official
-    )
-    if not chosen:
-        return None
-    return Fee(cents=int(cents), starts=starts, citation=citation, documents=chosen)
-
-
-def chosen_labels(fee: Fee) -> list[str]:
-    return [d.label for d in DOCUMENTS if d.key in fee.documents]
+    return Fee(cents=int(cents), starts=starts, citation=citation)
 
 
 # --- Which document a mailing is -------------------------------------------------------
@@ -251,10 +225,6 @@ def document_of(mailing) -> str:
         return ""
     comm = communication_of(mailing)
     if comm is not None:
-        from comms.services import ANNOUNCEMENT_KIND
-
-        if comm.kind == ANNOUNCEMENT_KIND and (comm.options or {}).get("optional"):
-            return NEWSLETTERS
         if comm.kind == "special_assessment":
             return "special_assessment"
         if comm.kind in ("budget_proposed", "budget_adopted"):
@@ -287,21 +257,24 @@ def optional_for(mailing, fee: Fee | None = None) -> bool:
 # --- Who pays --------------------------------------------------------------------------
 
 
-def _chose_email(person_ids) -> bool:
-    """Has any of these people chosen email (the one delivery choice)?"""
+def _asked(person_ids) -> bool:
+    """Has any of these people, on paper, asked for a statement every month?"""
     from community.models import ContactProfile
     from community.services import EMAIL, delivery_choice
 
     with system_access("paper fee delivery choice"):
-        profiles = ContactProfile.objects.filter(person_id__in=list(person_ids))
-        return any(delivery_choice(p) == EMAIL for p in profiles)
+        profiles = ContactProfile.objects.filter(
+            person_id__in=list(person_ids), statement_every_month=True
+        )
+        return any(delivery_choice(p) != EMAIL for p in profiles)
 
 
 def letter_pays(group: dict) -> bool:
-    """A letter of an optional document carries the fee when nobody on it
-    chose email (owner 2026-12-17: chose paper, or never turned on email)."""
+    """A statement carries the fee when an owner on it asked for a paper
+    statement every month (owner 2026-12-17: "charged if the HO opts to
+    receive a statement by mail each month, as opposed to electronically")."""
     people = [int(p) for p in group.get("people", [])]
-    return bool(people) and not _chose_email(people)
+    return bool(people) and _asked(people)
 
 
 # --- Words -------------------------------------------------------------------------------
@@ -330,49 +303,34 @@ def letter_words(mailing, group: dict | None = None, *, on=None) -> tuple[str, .
 
 def box_lines(fee: Fee | None = None, *, on=None) -> tuple[str, ...]:
     """Two short lines for the printed box (each fits the box's text column):
-    the fee this copy added, or, before the start day, when it starts."""
+    the fee this statement added, or, before the start day, when it starts."""
     fee = current() if fee is None else fee
     if fee is None:
         return ()
     on = on or timezone.localdate()
     if fee.in_force(on):
         return (
-            f"Paper fee: mailing this copy added {fee.amount} to your account.",
-            "Choose email and future copies are free.",
+            f"Paper statement fee: this copy added {fee.amount} to your account.",
+            "Choose email, or stop monthly paper, and it is free.",
         )
     return (
-        f"From {_long(fee.starts)}, each paper copy adds a {fee.amount} fee",
-        "to your account. Choose email and they are free.",
+        f"From {_long(fee.starts)}, each monthly paper statement adds",
+        f"a {fee.amount} fee. Choose email and it is free.",
     )
-
-
-def per_noun(fee: Fee) -> str:
-    """ "statement", "newsletter" or "statement or newsletter"."""
-    nouns = {STATEMENTS: "statement", NEWSLETTERS: "newsletter"}
-    return " or ".join(nouns[k] for k in (STATEMENTS, NEWSLETTERS) if k in fee.documents)
 
 
 def owner_words(fee: Fee | None = None) -> str:
-    """The warning an owner reads before choosing paper (the delivery
-    choice, My profile, My items), or "" with no fee."""
+    """The fee, stated where an owner asks for a paper statement every month,
+    or "" with no fee."""
     fee = current() if fee is None else fee
     if fee is None:
         return ""
-    when = "" if fee.in_force(timezone.localdate()) else f" from {_long(fee.starts)}"
+    start = "Each" if fee.in_force(timezone.localdate()) else f"From {_long(fee.starts)}, each"
     return (
-        f"Paper costs extra{when}: each {per_noun(fee)} mailed to you on paper adds a "
-        f"{fee.amount} paper fee to your account. You pay it if you choose paper, and also if "
-        "you have not chosen email. Email is free. Official notices, such as meeting and "
-        "budget notices, are always free on paper."
+        f"{start} statement mailed to you because you asked for one every month adds a "
+        f"{fee.amount} paper statement fee to your account. Email is free, and so are "
+        "official notices and letters."
     )
-
-
-def button_suffix(fee: Fee | None = None) -> str:
-    """ " ($2.00 per statement or newsletter)" for the paper button, or ""."""
-    fee = current() if fee is None else fee
-    if fee is None:
-        return ""
-    return f" ({fee.amount} per {per_noun(fee)})"
 
 
 # --- Charging ----------------------------------------------------------------------------
@@ -410,8 +368,7 @@ def _sent_groups(mailing) -> set[int] | None:
 
 
 def description(doc: str, citation: str) -> str:
-    noun = {STATEMENTS: "statement mailed on paper", NEWSLETTERS: "newsletter mailed on paper"}
-    return f"Paper mail fee: {noun.get(doc, 'paper copy')} ({citation})"[:200]
+    return f"Paper statement fee ({citation})"[:200]
 
 
 def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
@@ -525,8 +482,8 @@ def dashboard_notice(user) -> dict | None:
     """The dismissable dashboard warning while a fee the board set is not in
     force yet (owner 2026-12-17: "I could decide to turn it on in 60 days
     time and a warning would show for that time period (that can be
-    dismissed)"): for an owner on the deed who has not chosen email, until
-    the first day or until they dismiss it. None otherwise."""
+    dismissed)"): for an owner on the deed, on paper, who asked for a
+    statement every month, until the first day or until they dismiss it."""
     from accounts import reminders
     from community.models import ContactProfile
     from community.services import EMAIL, delivery_choice
@@ -539,15 +496,13 @@ def dashboard_notice(user) -> dict | None:
     if not roles.owned_lot_ids or not roles.person_id:
         return None
     profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
-    if delivery_choice(profile) == EMAIL:
+    if profile is None or not profile.statement_every_month or delivery_choice(profile) == EMAIL:
         return None
     if reminders.dismissed(user, reminders.PAPER_FEE):
         return None
     return {
         "starts": _long(fee.starts),
         "amount": fee.amount,
-        "noun": per_noun(fee),
-        "answered": bool(profile and profile.consent_changed_at),
         "can_dismiss": reminders.may_dismiss(user),
         "key": reminders.PAPER_FEE,
     }

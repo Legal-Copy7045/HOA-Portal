@@ -8,7 +8,6 @@
     <p>Official notices, statements and letters will be mailed to:</p>
     {% if address %}<p><strong>{{ address|linebreaksbr }}</strong></p>{% else %}<p class="muted">We don't have a mailing address for you yet.</p>{% endif %}
     <p class="small muted">Is this right? You can change where post goes, or switch to email, at any time.</p>
-    {% include "partials/paper_fee_warning.html" %}
     <div class="form-actions">
       <a class="btn secondary" href="{% url 'my_profile' %}#mailing">Change my mailing address on My profile</a>
       <a class="btn" href="{{ next_url|default:'/' }}">Continue</a>

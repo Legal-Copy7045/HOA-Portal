@@ -504,7 +504,6 @@ def _context(request, person, profile, forms) -> dict:
         "notice_text": notices.CONSENT_TEXT,
         "yes_label": notices.YES_LABEL,
         "no_label": notices.NO_LABEL,
-        **_paper_fee_context(),
         **_statement_every_context(),
         "post_address": home_address,
         "post_source": source,
@@ -676,36 +675,23 @@ def prefer_email(request):
 # --- Official notices step (D44) ----------------------------------------------------------
 
 
-def _paper_fee_context() -> dict:
-    """The board's paper fee, shown before an owner chooses paper (D-PAPERFEE,
-    owner 2026-12-17: "make it obvious"): the warning and the button's price."""
-    from comms import paper_fee
-
-    fee = paper_fee.current()
-    return {
-        "paper_fee_words": paper_fee.owner_words(fee),
-        "paper_fee_suffix": paper_fee.button_suffix(fee),
-    }
-
-
 def _statement_every_context() -> dict:
-    """The "paper statement every time" choice: offered unless the board
-    already mails every paper home; its price when the fee covers statements."""
+    """The "paper statement every month" choice (D-PAPERFEE, owner
+    2026-12-17: "a paper statement fee where it's charged if the HO opts to
+    receive a statement by mail each month"): offered unless the board
+    already mails every paper home; the fee's price on the choice itself."""
     from comms import paper_fee, paper_statements
 
     if paper_statements.every_paper_home():
         return {"statement_every_offered": False}
     fee = paper_fee.current()
     period = "quarter" if paper_statements.frequency() == paper_statements.QUARTERLY else "month"
-    price = (
-        f" ({fee.amount} paper fee each)"
-        if fee is not None and fee.applies_to(paper_fee.STATEMENTS)
-        else ""
-    )
+    price = f" ({fee.amount} paper statement fee each)" if fee is not None else ""
     return {
         "statement_every_offered": True,
         "statement_every_label": f"Mail me a statement every {period}, even when I owe "
         f"nothing{price}",
+        "paper_fee_words": paper_fee.owner_words(fee),
     }
 
 
@@ -735,12 +721,7 @@ def notice_choice(request):
         return render(
             request,
             "community/notice_choice_done.html",
-            {
-                "address": address,
-                "person": person,
-                "next_url": after_setup_url(user, request),
-                **_paper_fee_context(),
-            },
+            {"address": address, "person": person, "next_url": after_setup_url(user, request)},
         )
     if request.method == "GET" and answered:
         # Answered already (here or on My profile): never asked again.
@@ -774,7 +755,6 @@ def notice_choice(request):
             "notice_text": notices.CONSENT_TEXT,
             "yes_label": notices.YES_LABEL,
             "no_label": notices.NO_LABEL,
-            **_paper_fee_context(),
         },
     )
 

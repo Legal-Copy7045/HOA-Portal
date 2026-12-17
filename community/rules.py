@@ -1025,55 +1025,38 @@ REGISTRY: dict[str, RuleSpec] = {
                 "Only homes with a balance owed",
             ),
         ),
-        # D-PAPERFEE (owner 2026-12-17): "Allow the board to decide if paper
-        # documents get a paper fee", only on documents the association does
-        # not have to send (comms/paper_fee.py classifies every kind); off
-        # until the board records the fee and its first day with the
-        # resolution. Owners who chose paper and owners who never chose
-        # email pay it; official notices and invitations never do.
+        # D-PAPERFEE (owner 2026-12-17): "a paper statement fee where it's
+        # charged if the HO opts to receive a statement by mail each month,
+        # as opposed to electronically"; off until the board records the fee
+        # and its first day with the resolution. Statements only (comms/
+        # paper_fee.py classifies every kind of paper); official notices and
+        # letters never carry it.
         RuleSpec(
             "notices.paper_fee_cents",
-            "Paper mail fee per optional paper document",
+            "Paper statement fee",
             CENTS,
             None,
             "Notices",
-            "Blank (the default): no fee. A fee is added to the home's account for each optional "
-            "document mailed on paper (the documents chosen below), when it is recorded mailed, if "
-            "no owner on the letter chose email: owners who chose paper and owners who never "
-            "chose email both pay. Official notices (meetings, budgets, special assessments, "
-            "votes, collection and violation letters, ARC decisions, resale certificates) and "
-            "invitations never carry it. Owners see the fee before they choose paper, and every "
-            "letter that carries it says so and how to switch to email. Enter the board "
-            "resolution as the citation.",
+            "Blank (the default): no fee. Charged on each paper statement mailed to an owner "
+            "who asked on My profile for a statement every month, when it is recorded mailed. "
+            "A statement mailed because a home owes, to an owner who did not ask, is free, and "
+            "so are official notices and letters. Owners see the price where they ask, and every "
+            "statement that carries it says so. Enter the board resolution as the citation.",
             maximum=2500,
             citation_required=True,
             optional=True,  # D205: blank (no fee) is a complete answer
         ),
         RuleSpec(
             "notices.paper_fee_from",
-            "Paper mail fee: first mailing day it applies to",
+            "Paper statement fee: first mailing day it applies to",
             DATE,
             None,
             "Notices",
-            "Give owners notice first: optional letters mailed before this day print when the "
-            "fee starts and how to avoid it. Blank: no fee is charged. Enter the board "
-            "resolution as the citation.",
+            "Give owners notice first: until this day owners who asked for monthly paper "
+            "statements see a warning, and their statements print when the fee starts. Blank: "
+            "no fee is charged. Enter the board resolution as the citation.",
             citation_required=True,
             optional=True,
-        ),
-        RuleSpec(
-            "notices.paper_fee_documents",
-            "Paper mail fee: optional documents it applies to",
-            TEXT,
-            "statements,newsletters",
-            "Notices",
-            "Only documents the association does not have to send can be chosen. Newsletters "
-            "are announcements the board marks optional when it writes them.",
-            choices=(
-                ("statements", "Account statements mailed on paper"),
-                ("newsletters", "Announcements marked optional (newsletters)"),
-            ),
-            multiple=True,
         ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
         # limit, not a fee.
@@ -2930,8 +2913,6 @@ def rule_origin(key: str) -> str:
 BOARD_CALL_KEYS: frozenset[str] = frozenset(
     {
         "dues.prorate_first_month",
-        # D-PAPERFEE: which optional documents; the fee and its day need the resolution.
-        "notices.paper_fee_documents",
         "collections.notice_days",
         "invoice.dual_approval_cents",
         "arc.approvals_required",

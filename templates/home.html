@@ -38,10 +38,10 @@
     </div>
   </section>{% endif %}
   {% if paper_fee_notice %}<section class="card tone-warning" id="paper-fee-notice" role="status" data-testid="paper-fee-notice">
-    <div class="card-head"><h2>{% icon "alert" %} From {{ paper_fee_notice.starts }}, paper costs {{ paper_fee_notice.amount }}</h2></div>
-    <p><strong>From {{ paper_fee_notice.starts }}, each {{ paper_fee_notice.noun }} mailed to you on paper adds a {{ paper_fee_notice.amount }} paper fee to your account.</strong> This applies if you chose paper and also if you have not chosen email. Choose email and they stay free. Official notices, such as meeting and budget notices, are always free.</p>
+    <div class="card-head"><h2>{% icon "alert" %} From {{ paper_fee_notice.starts }}, paper statements cost {{ paper_fee_notice.amount }}</h2></div>
+    <p><strong>You asked for a paper statement every month. From {{ paper_fee_notice.starts }}, each one adds a {{ paper_fee_notice.amount }} paper statement fee to your account.</strong> Choose email, or turn off monthly paper statements, and there is no fee. Official notices and letters are always free.</p>
     <div class="inline-form">
-      <a class="btn" href="{% if paper_fee_notice.answered %}{% url 'my_profile' %}#notices{% else %}{% url 'notice_choice' %}{% endif %}">Choose how to get them</a>
+      <a class="btn" href="{% url 'my_profile' %}#notices">Change my choice</a>
       {% if paper_fee_notice.can_dismiss %}<form method="post" action="{% url 'mfa_reminder_dismiss' paper_fee_notice.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Dismiss</button></form>{% endif %}
     </div>
   </section>{% endif %}

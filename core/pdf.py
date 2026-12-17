@@ -1005,7 +1005,7 @@ PREFER_EMAIL_PAD = 6
 PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
 PE_TITLE = "Save the association money: get these notices by email"
-PE_FEE_TITLE = "Avoid the paper fee: get these by email"  # D-PAPERFEE
+PE_FEE_TITLE = "Avoid the fee: get statements by email"  # D-PAPERFEE
 _PE_TITLE_SIZE = 12.5
 
 
