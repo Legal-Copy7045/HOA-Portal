@@ -1123,13 +1123,17 @@ def inbox_attachment(request, pk, file_id):
 
     stream = att.file.open("rb")
     # Every file opened from the inbox is in the audit log, as other private files are.
-    record_event(
-        "inbox.attachment_downloaded",
-        request=request,
-        actor=request.user,
-        target=email,
-        metadata={"email_id": email.pk, "attachment_id": att.pk},
-    )
+    try:
+        record_event(
+            "inbox.attachment_downloaded",
+            request=request,
+            actor=request.user,
+            target=email,
+            metadata={"email_id": email.pk, "attachment_id": att.pk},
+        )
+    except Exception:
+        stream.close()
+        raise
     response = FileResponse(
         stream,
         as_attachment=True,

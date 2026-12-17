@@ -266,20 +266,23 @@ def _certificate(n) -> list[str]:
         text = " ".join(pdf_text(fh.read()).split())
     # The certificate's own wording (0.89.0, B-6 and C-8): item 2 states the
     # assessments currently due, other charges due (fees, fines, interest) are
-    # totalled beside it, and any other credit is named on the account statement.
+    # totalled beside it, the section 5313 surplus credit is in item 2 and any other
+    # credit is named on the account statement.
     # Together they must come to the balance stated at issue.
     stated_total = _cents_in(text, r"selling unit owner: (\$[\d,]+\.\d\d|None)")
     other_total = _cents_in(
         text, r"\(not common expense or special assessments\): .*?; total (\$[\d,]+\.\d\d)"
     )
+    surplus = _cents_in(text, r"section 5313: (\$[\d,]+\.\d\d|None)")
     credit = _cents_in(text, r"Account credit \(not a surplus fund credit\): (\$[\d,]+\.\d\d)")
     if stated_total is None:
         return [f"resale certificate {r.number_label} states no unpaid assessments line"]
-    shown = stated_total + (other_total or 0) - (credit or 0)
+    shown = stated_total + (other_total or 0) - (credit or 0) - (surplus or 0)
     if shown != n["stated"]:
         return [
             f"resale certificate {r.number_label} states {shown} cents due "
-            f"(assessments {stated_total}, other {other_total or 0}, credit {credit or 0}), "
+            f"(assessments {stated_total}, other {other_total or 0}, credit {credit or 0}, "
+            f"surplus {surplus or 0}), "
             f"not the balance of {n['stated']} cents"
         ]
     return []
