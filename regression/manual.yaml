@@ -2321,4 +2321,7 @@
 - key: "finance fix 2: allowance and refunds"
   check: "On the POC as a board member: Month and year close for a fiscal year with balances over 90 days old shows the Allowance for uncollectible assessments warning with Propose the adjusting entry; proposing it lists the entry on Adjusting entries for another board member to approve, after which the warning is gone and the balance sheet shows 1250 Allowance for uncollectible assessments. Coding a money-in bank line as Refund from a vendor asks for the expense and lowers that expense on the statements; an Adjustments line without a note is refused (MAN-1025, finance review F10, F13)."
   steps: "POC demo data; two board logins; a fictional bank line for a refund."
+- key: working buttons on a slow phone connection
+  check: "On a phone with a slow connection, pressing a button that sends (for example Issue the certificate, or Save on any form) greys it out with a spinner at once, a second tap does nothing, and a 'Still working on it' note appears if it takes a few seconds."
+  steps: "Phone browser, developer tools or a weak signal; press a slow action once, then again; check one result only (one certificate, one entry)."
   last: "not done yet"

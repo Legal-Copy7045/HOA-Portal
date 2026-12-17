@@ -153,19 +153,108 @@ var portalContent = (function () {
     if (message && !window.confirm(message)) e.preventDefault();
   }, true);
 
-  // <form data-busy="Checking the file…"> shows that text on its button while
-  // the upload and malware check run, and stops a second press.
+  // D-WORKING (owner 2026-12-17: "anything that would make the user think
+  // they didn't do something ... grey out buttons and disable repeat
+  // clicks"). Every form that sends (method post, or any form with
+  // data-busy) greys out its buttons the moment it is sent, so a second
+  // press or Enter does nothing; the pressed button shows a spinner (and the
+  // data-busy text in place of its label, e.g. "Sending…"). After a few
+  // seconds a note under the buttons says it is still working. The next page
+  // replaces all of this. A download (data-download) stays on the page, so
+  // its buttons come back after a moment; any other form comes back after
+  // RELEASE_MS with a note, in case the network dropped the answer. Opt out:
+  // data-no-busy. Forms the upload script or live autosave take over are not
+  // touched (they show their own progress).
+  var WORKING = { NOTE_MS: 2500, DOWNLOAD_MS: 4000, RELEASE_MS: 60000 };
+  function workingButtons(form) {
+    return Array.prototype.filter.call(form.elements || [], function (el) {
+      return el.tagName === "BUTTON" ? (el.type || "submit") === "submit" : el.type === "submit" || el.type === "image";
+    });
+  }
+  function workingNote(form, create) {
+    var note = form.workingNote;
+    if (!note && create) {
+      note = document.createElement("p");
+      note.className = "working-note small muted";
+      note.setAttribute("role", "status");
+      note.setAttribute("data-testid", "working-note");
+      var buttons = workingButtons(form);
+      var anchor = buttons.length ? (buttons[buttons.length - 1].closest(".form-actions, .actions") || buttons[buttons.length - 1]) : null;
+      if (anchor && form.contains(anchor)) anchor.insertAdjacentElement("afterend", note); else form.appendChild(note);
+      form.workingNote = note;
+    }
+    return note;
+  }
+  function releaseWorking(form, message) {
+    if (!form.workingTimers) return;
+    form.workingTimers.forEach(window.clearTimeout);
+    form.workingTimers = null;
+    form.removeAttribute("aria-busy");
+    workingButtons(form).forEach(function (b) {
+      if (!b.hasAttribute("data-working-disabled")) return;
+      b.disabled = false;
+      b.removeAttribute("data-working-disabled");
+      b.classList.remove("is-working");
+      b.removeAttribute("aria-busy");
+      if (b.workingLabel) { b.textContent = ""; b.appendChild(b.workingLabel); b.workingLabel = null; }
+    });
+    var note = workingNote(form, false);
+    if (note) {
+      if (message) note.textContent = message; else { note.remove(); form.workingNote = null; }
+    }
+  }
+  function startWorking(form, submitter) {
+    if (form.workingTimers) return;
+    var isDownload = form.hasAttribute("data-download") || (submitter && submitter.hasAttribute("data-download")) ||
+      (form.target && form.target !== "_self") || (submitter && submitter.getAttribute("formtarget"));
+    form.setAttribute("aria-busy", "true");
+    var pressed = submitter && form.contains(submitter) ? submitter : workingButtons(form)[0];
+    workingButtons(form).forEach(function (b) {
+      if (b.disabled) return;
+      b.disabled = true;
+      b.setAttribute("data-working-disabled", "1");
+    });
+    if (pressed && pressed.hasAttribute("data-working-disabled")) {
+      pressed.classList.add("is-working");
+      pressed.setAttribute("aria-busy", "true");
+      var text = form.getAttribute("data-busy");
+      if (text && pressed.tagName === "BUTTON") {
+        var label = document.createDocumentFragment();
+        while (pressed.firstChild) label.appendChild(pressed.firstChild);
+        pressed.workingLabel = label;
+        pressed.textContent = text;
+      }
+    }
+    var later = form.getAttribute("data-busy-note") ||
+      (isDownload ? "Preparing your file…" : "Still working on it. Please keep this page open.");
+    form.workingTimers = [
+      window.setTimeout(function () { var n = workingNote(form, true); n.textContent = later; }, WORKING.NOTE_MS),
+      window.setTimeout(function () {
+        releaseWorking(form, isDownload ? "" : "No answer yet. If nothing has changed in a minute, reload the page to check before pressing again.");
+      }, isDownload ? WORKING.DOWNLOAD_MS : WORKING.RELEASE_MS)
+    ];
+  }
+  // A form that is already working ignores another submit (Enter in a field,
+  // a second button), before any other handler sees it.
   document.addEventListener("submit", function (e) {
     var form = e.target;
-    if (e.defaultPrevented || !form.getAttribute || !form.hasAttribute("data-busy")) return;
-    var button = form.querySelector("button[type=submit], button:not([type])");
-    if (!button) return;
-    var text = form.getAttribute("data-busy");
-    window.setTimeout(function () {
-      button.disabled = true;
-      button.textContent = text;
-      button.setAttribute("aria-busy", "true");
-    }, 0);
+    if (form && form.workingTimers) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute || form.hasAttribute("data-no-busy") || form.hasAttribute("data-autosave")) return;
+    var submitter = e.submitter || null;
+    var method = ((submitter && submitter.getAttribute("formmethod")) || form.getAttribute("method") || "get").toLowerCase();
+    if (method !== "post" && !form.hasAttribute("data-busy")) return;
+    // Wait until every handler has run: one that stops the submit (a
+    // dismissed confirm, the upload script) leaves the buttons alone, and
+    // the pressed button's name and value are already in what is sent.
+    window.setTimeout(function () { if (!e.defaultPrevented) startWorking(form, submitter); }, 0);
+  });
+  // Back to this page from the browser's cache: the buttons work again.
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) return;
+    Array.prototype.forEach.call(document.forms, function (form) { releaseWorking(form, ""); });
   });
 
   // <input type="checkbox" data-show-password="id1 id2"> shows or hides those passwords.

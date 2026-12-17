@@ -6,7 +6,7 @@
   <section class="card" id="export">
     <div class="card-head"><h2>{% icon "download" %} Export for support</h2></div>
     <p class="small muted">{{ data.groups }} type{{ data.groups|pluralize }} of problem since {{ data.since|date:"M j, g:i A" }}. Older entries are removed every night.</p>
-    <form method="post" action="{% url 'error_reports_export' %}" class="inline-form" data-testid="error-report-export">{% csrf_token %}
+    <form method="post" action="{% url 'error_reports_export' %}" class="inline-form" data-testid="error-report-export" data-download>{% csrf_token %}
       <button type="submit" name="format" value="json">Download (JSON)</button>
       <button type="submit" name="format" value="text" class="secondary">Download as text</button>
     </form>

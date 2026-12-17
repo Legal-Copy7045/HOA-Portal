@@ -1,0 +1,5 @@
+# D-WORKING (owner 2026-12-17): every button that sends shows it is working and takes one press.
+# `match` runs over "<stage>:<check>".
+- feature: "Sending forms: every form that posts greys out its buttons when sent, the pressed one shows a spinner or its data-busy words, a second press or Enter sends nothing, a still-working note after a few seconds; downloads come back by themselves; data-no-busy opts out"
+  since: "next"
+  match: ["^unit:core/tests/test_working_buttons_browser\\.py::", "^manual:working buttons on a slow phone connection"]
