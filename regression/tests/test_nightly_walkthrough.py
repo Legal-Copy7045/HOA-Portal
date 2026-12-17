@@ -267,7 +267,8 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     service = job["services"]["postgres"]
     assert "ports" not in service and "--tmpfs /var/lib/postgresql/data" in service["options"]
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    assert service["image"] == ci["jobs"]["pages"]["services"]["postgres"]["image"]
+    (pages_db,) = [s for s in ci["jobs"]["pages"]["steps"] if s.get("name") == "Database"]
+    assert service["image"] == pages_db["env"]["PG_IMAGE"]
     assert job["env"]["PGHOST"] == job["env"]["REGRESSION_PG_HOST"] == "postgres"
     walk = _step("regression/run.py --stage walkthrough")
     assert walk["continue-on-error"] is True

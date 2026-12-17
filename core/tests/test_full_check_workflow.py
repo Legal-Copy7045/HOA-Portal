@@ -90,7 +90,11 @@ def test_actions_are_pinned_by_commit_like_ci():
 def test_same_database_and_browser_set_up_as_the_page_crawl():
     job = _job()
     pages = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["pages"]
-    assert job["services"] == pages["services"]
+    # The page crawl starts the same Postgres image as a step (through the Docker Hub
+    # mirror, 0.126.0); the full check keeps it as a job service.
+    (db,) = [s for s in pages["steps"] if s.get("name") == "Database"]
+    assert job["services"]["postgres"]["image"] == db["env"]["PG_IMAGE"]
+    assert job["services"]["postgres"]["env"]["POSTGRES_PASSWORD"] == pages["env"]["PGPASSWORD"]
     for key, value in pages["env"].items():
         assert job["env"][key] == value, key
     runs = " ".join(s.get("run", "") for s in job["steps"])

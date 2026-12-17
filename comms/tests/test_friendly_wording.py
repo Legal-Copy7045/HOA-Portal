@@ -102,6 +102,10 @@ def test_no_internal_terms_in_email_templates():
         for path in sorted(ROOT.glob(pattern)):
             text = re.sub(r"\{% comment %\}.*?\{% endcomment %\}", "", path.read_text(), flags=re.S)
             text = re.sub(r"\{[{%#].*?[}%#]\}", "", text, flags=re.S)
+            # Mail-program markup nobody reads (D-EMAIL-THEME): Outlook's conditional
+            # comments and the style block's attribute selectors.
+            text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+            text = re.sub(r"<style\b.*?</style>", "", text, flags=re.S | re.I)
             for term in _problems(text):
                 bad.append(f"{path.relative_to(ROOT)}: {term!r}")
             for m in TEMPLATE_BRACKET.finditer(text):
