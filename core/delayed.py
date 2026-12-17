@@ -116,6 +116,9 @@ def _handlers() -> dict[str, Handler]:
         from core import setup_mode
 
         setup_mode.register_delayed()
+        from core import features
+
+        features.register_delayed()
     return HANDLERS
 
 

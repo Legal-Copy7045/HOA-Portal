@@ -1516,7 +1516,13 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     actor=request.user, request=request, **area_form.cleaned_data
                 )
             for key, on in changes.items():
-                features.set_feature(key, on, actor=request.user, request=request)
+                waiting = features.set_feature(key, on, actor=request.user, request=request)
+                if waiting is not None:
+                    messages.info(
+                        request,
+                        f"{features.BY_KEY[key].label} goes on once another board member "
+                        "agrees (it is in their My items).",
+                    )
     except CommunityError as exc:
         form = profile_form or rule_form or area_form
         if form is not None:

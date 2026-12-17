@@ -19,7 +19,11 @@ now, plus a few of their own:
 * the file store: write, read back and delete a probe object under
   ``PROBE_PREFIX``;
 * ClamAV: PING and a scan of a harmless probe that must come back clean;
-* Gemini: the model lookup (no data); USPS: the sign-in;
+* Gemini: the model lookup (no data), every 30 minutes from 7 a.m. to 10 p.m.
+  community time, skipped when a real AI request worked in the last 30 minutes
+  (owner 2026-12-17: each test is one request against the free key's daily
+  limit; a real AI request that worked counts as the test,
+  ``core.ai_usage.record``); USPS: the sign-in;
 * the off-site backup bucket: a listing of one name (nothing written: the
   bucket is locked).
 
@@ -354,12 +358,59 @@ def _offsite() -> Outcome:
     return ok("Listed the off-site backup bucket (nothing written).")
 
 
+# Gemini (owner 2026-12-17): tested every 30 minutes from 7 a.m. to 10 p.m.
+# community time (its own task, core.tasks.gemini_check), skipped when a real
+# AI request worked in the last 30 minutes; never at night.
+GEMINI_HOURS = (7, 22)
+GEMINI_STALE_HOURS = 12  # covers the quiet night
+GEMINI_GAP = datetime.timedelta(minutes=25)  # a newer result: no test
+GEMINI_USED = datetime.timedelta(minutes=30)  # a real request this recent: no test
+
+
+def _gemini_due(newest, now) -> bool:
+    from community import site_time
+    from core.models import AIUsage
+
+    local = now.astimezone(site_time.zone())
+    if not GEMINI_HOURS[0] <= local.hour < GEMINI_HOURS[1]:
+        return False
+    if newest is not None and now - newest.at < GEMINI_GAP:
+        return False
+    return not AIUsage.objects.filter(at__gte=now - GEMINI_USED, ok=True).exists()
+
+
+def ai_request_worked(now=None) -> None:
+    """A real AI request worked: record it as Gemini's test when the newest
+    result is older than an hour (no extra request is made)."""
+    from core.models import ProviderCheck
+
+    now = now or timezone.now()
+    newest = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
+    if newest is not None and now - newest.at < GEMINI_GAP:
+        return
+    ProviderCheck.objects.create(
+        provider="gemini",
+        ok=True,
+        code="in_use",
+        words="A real AI request worked, so no separate test was needed.",
+        duration_ms=0,
+        at=now,
+    )
+
+
 @dataclass(frozen=True)
 class Provider:
     key: str
     label: str
     configured: object
     run: object
+    # Whether its scheduled task tests it now: (newest result, now) -> bool;
+    # None: every hour. "Test providers now" tests every configured provider.
+    due: object = None
+    # Tested by its own task, not the hourly run (Gemini: every 30 minutes).
+    own_task: bool = False
+    # A result older than this shows as "not tested for N h".
+    stale_hours: int = STALE_HOURS
 
 
 PROVIDERS = [
@@ -370,7 +421,17 @@ PROVIDERS = [
     Provider("bank_feed", "Bank feed", _bank_feed_on, _bank_feed),
     Provider("storage", "File store", _always, _storage),
     Provider("clamav", "Malware scanner", _clamav_on, _clamav),
-    Provider("gemini", "Gemini", _ai_on, lambda: _from_test("ai")),
+    # Owner 2026-12-17: each test is one request against the free key's daily
+    # limit, so daytime only and only when nothing else used the AI that hour.
+    Provider(
+        "gemini",
+        "Gemini",
+        _ai_on,
+        lambda: _from_test("ai"),
+        due=lambda newest, now: _gemini_due(newest, now),
+        stale_hours=GEMINI_STALE_HOURS,
+        own_task=True,
+    ),
     Provider("usps", "USPS", _usps_on, lambda: _from_test("usps")),
     Provider("postgrid", "Print and mail (PostGrid)", _postgrid_on, lambda: _from_test("postgrid")),
     Provider("docupost", "Print and mail (DocuPost)", _docupost_on, lambda: _from_test("docupost")),
@@ -393,13 +454,28 @@ def _configured(provider: Provider) -> bool:
         return False
 
 
-def run_all(*, now=None) -> list:
-    """Check every configured provider once and store the results."""
+def _due(provider: Provider, newest, now) -> bool:
+    return True if provider.due is None else bool(provider.due(newest, now))
+
+
+def run_all(*, now=None, force: bool = False, only: str = "") -> list:
+    """Check every configured provider that is due (all of them with
+    ``force``: "Test providers now") and store the results. ``only``: that
+    provider (its own task); otherwise providers with their own task are
+    left to it unless forced."""
     from core.models import ProviderCheck
 
     rows = []
+    newest = latest()
+    when = now or timezone.now()
     for provider in PROVIDERS:
         if not _configured(provider):
+            continue
+        if only and provider.key != only:
+            continue
+        if not force and not only and provider.own_task:
+            continue
+        if not force and not _due(provider, newest.get(provider.key), when):
             continue
         started = time.monotonic()
         try:
@@ -460,7 +536,8 @@ def overview(*, now=None) -> list[dict]:
                 "key": provider.key,
                 "label": provider.label,
                 "row": row,
-                "stale": row is None or now - row.at > datetime.timedelta(hours=STALE_HOURS),
+                "stale": row is None
+                or now - row.at > datetime.timedelta(hours=provider.stale_hours),
                 "configured": _configured(provider),
                 "history": history,
                 "summary": history_summary(history),
@@ -507,8 +584,9 @@ def health_results(*, now=None) -> list:
         row = newest.get(provider.key)
         key, label = HEALTH_PREFIX + provider.key, f"{provider.label} (provider test)"
         if row is None:
-            out.append(Result(key, label, True, "Not tested yet (every hour)"))
-        elif now - row.at > datetime.timedelta(hours=STALE_HOURS):
+            every = "every hour" if provider.due is None else "every 30 minutes by day"
+            out.append(Result(key, label, True, f"Not tested yet ({every})"))
+        elif now - row.at > datetime.timedelta(hours=provider.stale_hours):
             hours = int((now - row.at).total_seconds() // 3600)
             out.append(
                 Result(key, label, False, f"Not tested for {hours} h: is the worker running?")
@@ -552,7 +630,7 @@ def request_run(*, actor, request=None) -> bool:
         from core.tasks import provider_checks
 
         try:
-            provider_checks.defer(timestamp=int(time.time()))
+            provider_checks.defer(timestamp=int(time.time()), force=True)
             queued = True
         except AlreadyEnqueued:
             queued = False

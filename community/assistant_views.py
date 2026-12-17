@@ -1,0 +1,79 @@
+"""The help assistant's pages (D-ASSISTANT; ``community/assistant.py``).
+
+``assistant``: the page (and, with ``?panel=1``, the side panel's inside, which
+static/js/assistant.js opens from the floating button). Asking posts here, or
+to ``assistant_ask`` from the panel (an HTML fragment back). Feedback is
+accepted only for a question asked in this session.
+"""
+
+from __future__ import annotations
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponseNotAllowed
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from community import assistant
+from core import policy
+
+SESSION_KEY = "assistant_asked"
+
+
+def _context(request, **extra) -> dict:
+    from community.rules import rule
+
+    return {
+        "assistant_state": assistant.state(request.user, request),
+        "used_up_words": assistant.used_up_words(request.user),
+        "keep_days": int(rule("assistant.keep_days") or 0),
+        **extra,
+    }
+
+
+def _remember(request, answer) -> None:
+    if answer.question_id:
+        asked = [i for i in request.session.get(SESSION_KEY, []) if isinstance(i, int)]
+        request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
+
+
+def _ask(request):
+    question = (request.POST.get("question") or "").strip()
+    try:
+        answer = assistant.ask(question, actor=request.user, request=request)
+    except assistant.AssistantError as exc:
+        return {"question": question, "refusal": str(exc)}
+    _remember(request, answer)
+    return {"question": question, "answer": answer}
+
+
+@login_required
+def assistant_page(request):
+    policy.require(request.user, assistant.PERMISSION)
+    if request.method == "POST":
+        return render(request, "community/assistant/page.html", _context(request, **_ask(request)))
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET", "POST"])
+    if request.GET.get("panel") == "1":
+        return render(request, "community/assistant/panel_body.html", _context(request))
+    return render(request, "community/assistant/page.html", _context(request))
+
+
+@login_required
+@require_POST
+def assistant_ask(request):
+    """The panel's question: the question and its answer as an HTML fragment."""
+    policy.require(request.user, assistant.PERMISSION)
+    return render(request, "community/assistant/exchange.html", _context(request, **_ask(request)))
+
+
+@login_required
+@require_POST
+def assistant_feedback(request, pk: int):
+    policy.require(request.user, assistant.PERMISSION)
+    if pk not in request.session.get(SESSION_KEY, []):
+        raise Http404
+    helpful = request.POST.get("helpful") == "yes"
+    assistant.feedback(pk, helpful, actor=request.user, request=request)
+    if request.headers.get("X-Assistant") == "1":
+        return render(request, "community/assistant/thanks.html", {})
+    return redirect("assistant")

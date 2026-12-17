@@ -1292,6 +1292,25 @@ _SPECS = [
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
+        "feature.switch_proposed",
+        "Switching a feature on waits for a second board member",
+        "feature",
+        "delayed_id",
+    ),
+    _spec(
+        "assistant.asked",
+        "A question was asked of the help assistant (no text)",
+        "outcome",
+        "passages",
+    ),
+    _spec(
+        "core.ai_usage_warned",
+        "AI use reached 80% or 100% of the monthly limit; the board was told",
+        "percent",
+        "cost_micros",
+        "limit_cents",
+    ),
+    _spec(
         "feature.switch_refused",
         "Sign-in feature switch refused (no fresh second factor)",
         "feature",

@@ -229,3 +229,13 @@ def login_background_renditions(timestamp: int) -> int:
     from community import branding
 
     return branding.make_missing_renditions()
+
+
+@app.periodic(cron="23 4 * * *")  # daily
+@app.task(queue="maintenance", queueing_lock="assistant_purge")
+def assistant_purge(timestamp: int) -> int:
+    """The help assistant (D-ASSISTANT): delete questions older than
+    ``assistant.keep_days`` and the per-person counts older than 40 days."""
+    from community import assistant
+
+    return assistant.purge()

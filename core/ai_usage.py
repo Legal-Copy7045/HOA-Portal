@@ -1,0 +1,342 @@
+"""AI usage and the portal's monthly AI limit (owner 2026-12-17, D-AI-USAGE).
+
+The owner's words: "Maybe we limit how many times the button appears for
+people if usage is ridiculous - i don't want to run up a huge AI bill", and
+yes to recording the usage of every AI feature.
+
+Every call to the AI service (``core.ai``: signed forms, governing
+documents, bank statements, insurance declarations, the Annual Board
+Letter and the help assistant) records one ``core.AIUsage`` row: the
+feature, the model, the token counts the provider reported in its answer
+and the cost those tokens would have at the provider's paid prices
+(:data:`PRICES`, an estimate: on Google's free tier nothing is billed).
+Never the text sent or returned, never who asked.
+
+The limit is one operational rule, ``ai.monthly_limit_cents`` (Server
+warnings, no citation; $5.00 by default). At 80% and again at 100% of it the
+board is emailed once for that month (``core.AIUsageNotice``, unique). At
+100% every AI feature stops for the rest of the month: :func:`guard` raises
+``core.ai.AIError`` before anything is sent, so each feature falls back to
+its manual path (the help assistant's button is hidden). The month is the
+calendar month in the community's time zone, as for email use
+(``comms.usage``).
+"""
+
+from __future__ import annotations
+
+import logging
+
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+log = logging.getLogger(__name__)
+
+LIMIT_RULE = "ai.monthly_limit_cents"
+THRESHOLDS = (80, 100)
+
+# The features that call the AI service: key -> plain name (System status).
+FEATURES = {
+    "signed_form": "Signed ARC sign-off forms",
+    "governing": "Governing documents (setup wizard)",
+    "bank_statement": "Bank statements",
+    "declarations": "Insurance declarations pages",
+    "letter": "Annual Board Letter",
+    "assistant": "Help assistant",
+}
+
+# Paid prices in dollars per million tokens (input, output), checked
+# 2026-12-17 on ai.google.dev/pricing. The first entry whose text is part of
+# the model id applies; :data:`FALLBACK` (deliberately high) otherwise, so an
+# unknown model never looks cheap. Thinking tokens count as output.
+PRICES = (
+    ("2.5-flash-lite", (0.10, 0.40)),
+    ("2.0-flash-lite", (0.075, 0.30)),
+    ("flash-lite", (0.30, 2.50)),  # the "latest" alias and 3.x Flash-Lite
+    ("flash", (0.50, 3.00)),
+)
+FALLBACK = (2.50, 15.00)
+
+
+def price(model: str) -> tuple[float, float]:
+    for part, value in PRICES:
+        if part in (model or ""):
+            return value
+    return FALLBACK
+
+
+def cost_micros(model: str, input_tokens: int, output_tokens: int) -> int:
+    """Millionths of a dollar, rounded up ($/1M tokens = millionths per token)."""
+    p_in, p_out = price(model)
+    nanos = round(input_tokens * p_in * 1000) + round(output_tokens * p_out * 1000)
+    return -(-nanos // 1000)
+
+
+def _tokens(usage) -> tuple[int, int]:
+    """(input, output) from a Gemini answer's ``usageMetadata``."""
+    if not isinstance(usage, dict):
+        return 0, 0
+
+    def n(key):
+        value = usage.get(key)
+        return value if isinstance(value, int) and value > 0 else 0
+
+    return n("promptTokenCount"), n("candidatesTokenCount") + n("thoughtsTokenCount")
+
+
+def month_start(now=None):
+    from comms import usage
+
+    p = usage.periods(now)["month"]
+    return p[0], p[1], p[2]
+
+
+def spent_micros(now=None) -> int:
+    from core.models import AIUsage
+
+    _first, start, end = month_start(now)
+    total = AIUsage.objects.filter(at__gte=start, at__lt=end).aggregate(n=Sum("cost_micros"))["n"]
+    return int(total or 0)
+
+
+def limit_cents() -> int:
+    from community.rules import rule
+
+    try:
+        return max(0, int(rule(LIMIT_RULE) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _percent(spent: int, limit: int) -> int:
+    if limit <= 0:
+        return 100
+    return (spent * 100) // (limit * 10_000)
+
+
+def percent(now=None) -> int:
+    return _percent(spent_micros(now), limit_cents())
+
+
+def available(now=None) -> bool:
+    """Whether this month's AI allowance is not used up."""
+    return percent(now) < 100
+
+
+# Owner 2026-12-17: "If the API is unavailable, the 'Ask a question'
+# shouldn't show." After a failed call the help assistant is hidden this long,
+# then offered again (the next question tries the service once more).
+RETRY_MINUTES = 15
+
+
+def recently_failed(now=None) -> bool:
+    """Whether the newest AI call in the last :data:`RETRY_MINUTES` failed."""
+    import datetime
+
+    from core.models import AIUsage
+
+    now = now or timezone.now()
+    newest = (
+        AIUsage.objects.filter(at__gte=now - datetime.timedelta(minutes=RETRY_MINUTES))
+        .order_by("-at", "-id")
+        .first()
+    )
+    return newest is not None and not newest.ok
+
+
+def provider_test_failing() -> bool:
+    """Whether the newest daily Gemini provider test failed (core.provider_checks)."""
+    from core.models import ProviderCheck
+
+    row = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
+    return row is not None and not row.ok
+
+
+def usable(now=None) -> bool:
+    """The AI service can be offered now: a key, this month's allowance not
+    used up, the daily provider test not failing and no call failed in the
+    last few minutes."""
+    from core import ai
+
+    try:
+        return (
+            bool(ai.api_key())
+            and available(now)
+            and not provider_test_failing()
+            and not recently_failed(now)
+        )
+    except Exception as exc:  # never breaks a page
+        log.warning("ai availability unknown", extra={"exc_type": type(exc).__name__})
+        return False
+
+
+def guard(feature: str) -> None:
+    """Refuse an AI call once this month's limit is reached (raises
+    ``core.ai.AIError``, whose words the features already show)."""
+    from core.ai import AIError
+
+    if not available():
+        log.info("ai call refused: monthly limit reached", extra={"feature": feature})
+        raise AIError(
+            "This month's AI allowance is used up, so this is done by hand until next "
+            "month. The board can raise the limit (Community setup, Server warnings)."
+        )
+
+
+def record(feature: str, model: str, usage=None, *, ok: bool = True):
+    """Record one call (counts only) and tell the board when a threshold is
+    crossed. Never raises: usage keeping must not break a feature."""
+    from core.models import AIUsage
+
+    try:
+        inp, out = _tokens(usage)
+        row = AIUsage.objects.create(
+            feature=feature if feature in FEATURES else "other",
+            model=(model or "")[:64],
+            input_tokens=inp,
+            output_tokens=out,
+            cost_micros=cost_micros(model, inp, out),
+            ok=ok,
+        )
+        check()
+        if ok and inp:
+            from core import provider_checks
+
+            provider_checks.ai_request_worked()
+        return row
+    except Exception as exc:  # never breaks the feature that called
+        log.warning("ai usage not recorded", extra={"exc_type": type(exc).__name__})
+        return None
+
+
+def check(now=None) -> list:
+    """Tell the board once per month and threshold. Returns the notices made."""
+    from core.models import AIUsageNotice
+
+    now = now or timezone.now()
+    limit = limit_cents()
+    if limit <= 0:
+        return []
+    spent = spent_micros(now)
+    pct = _percent(spent, limit)
+    reached = [t for t in THRESHOLDS if pct >= t]
+    if not reached:
+        return []
+    first, _s, _e = month_start(now)
+    made = []
+    for threshold in reached:  # a jump straight to 100% also settles 80%
+        try:
+            with transaction.atomic():
+                made.append(
+                    AIUsageNotice.objects.create(
+                        month=first,
+                        percent=threshold,
+                        cost_micros=spent,
+                        limit_cents=limit,
+                        told_at=now,
+                    )
+                )
+        except IntegrityError:
+            continue
+    if made:
+        _tell_board(max(made, key=lambda r: r.percent))
+    return made
+
+
+def dollars(micros: int) -> str:
+    return f"${micros / 1_000_000:,.2f}"
+
+
+def _tell_board(notice) -> None:
+    from django.urls import reverse
+
+    from audit.models import Channel
+    from audit.services import record_event
+    from core import delayed
+
+    spent, limit = dollars(notice.cost_micros), f"${notice.limit_cents / 100:,.2f}"
+    if notice.percent >= 100:
+        subject = "The portal's AI allowance for this month is used up"
+        what = (
+            "Every AI feature has stopped until the 1st of next month: the help assistant's "
+            "button is hidden, and reading scans, statements and documents is done by hand."
+        )
+    else:
+        subject = f"AI use reached {notice.percent}% of this month's limit"
+        what = "Nothing has stopped yet. At 100% every AI feature stops until next month."
+    body = (
+        f"The portal's estimated AI cost this month is {spent} of its {limit} limit "
+        f"({notice.percent}%). {what}\n\nThe estimate uses the AI provider's paid prices; on "
+        "a free key nothing is billed. The board can change the limit in Community setup, "
+        "Server warnings; System status shows the use by feature."
+    )
+    delayed.tell_board(subject, body, reverse("system_status"))
+    record_event(
+        "core.ai_usage_warned",
+        actor=None,
+        channel=Channel.WORKER,
+        metadata={
+            "percent": notice.percent,
+            "cost_micros": notice.cost_micros,
+            "limit_cents": notice.limit_cents,
+        },
+    )
+
+
+def overview(now=None) -> dict:
+    """System status's AI usage card: this month by feature, counts only."""
+    from core.models import AIUsage
+
+    _first, start, end = month_start(now)
+    rows = (
+        AIUsage.objects.filter(at__gte=start, at__lt=end)
+        .values("feature")
+        .annotate(
+            calls=models_count(),
+            input_tokens=Sum("input_tokens"),
+            output_tokens=Sum("output_tokens"),
+            cost=Sum("cost_micros"),
+        )
+        .order_by("feature")
+    )
+    by_feature = [
+        {
+            "label": FEATURES.get(r["feature"], "Other"),
+            "calls": r["calls"],
+            "input_tokens": r["input_tokens"] or 0,
+            "output_tokens": r["output_tokens"] or 0,
+            "cost": dollars(r["cost"] or 0),
+        }
+        for r in rows
+    ]
+    spent, limit = spent_micros(now), limit_cents()
+    return {
+        "by_feature": by_feature,
+        "calls": sum(r["calls"] for r in by_feature),
+        "spent": dollars(spent),
+        "limit": f"${limit / 100:,.2f}",
+        "percent": _percent(spent, limit),
+    }
+
+
+def models_count():
+    from django.db.models import Count
+
+    return Count("id")
+
+
+def health(now=None):
+    """core.health "AI usage": hidden while nothing used AI this month;
+    failing at 80% of the monthly limit or more."""
+    view = overview(now)
+    if not view["calls"]:
+        return None
+    words = f"{view['spent']} of {view['limit']} this month ({view['percent']}%)"
+    if view["percent"] >= 100:
+        return False, (
+            f"AI use reached its monthly limit: {words}. Every AI feature has stopped until "
+            "next month; the board was told and can raise the limit"
+        )
+    if view["percent"] >= THRESHOLDS[0]:
+        return False, f"AI use is near its monthly limit: {words}. The board was told"
+    return True, f"Estimated {words}, {view['calls']} calls"

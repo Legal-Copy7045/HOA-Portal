@@ -313,7 +313,7 @@ def test_only_the_file_and_a_fixed_instruction_are_sent(monkeypatch):
     """core.ai.read_declarations sends the prompt and the file, nothing else."""
     sent = {}
 
-    def fake_generate(parts, schema, *, timeout):
+    def fake_generate(parts, schema, *, timeout, **kwargs):
         sent["parts"] = parts
         return answer()
 

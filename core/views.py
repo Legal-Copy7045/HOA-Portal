@@ -743,8 +743,19 @@ def system_status(request):
             # The email usage counter's limits (0.87.0): a sysadmin sets them here.
             "can_set_email_limits": policy.can(request.user, "email.usage_limits"),
             "email_limit_rules": _email_limit_rules(),
+            "ai_usage": _ai_usage_card(),
         },
     )
+
+
+def _ai_usage_card() -> dict | None:
+    """D-AI-USAGE: this month's AI use by feature (counts and estimates only)."""
+    from core import ai_usage
+
+    try:
+        return ai_usage.overview()
+    except Exception:  # never breaks the page
+        return None
 
 
 def _email_limit_rules() -> dict:
@@ -808,6 +819,7 @@ _CHECK_SECTION = {
     "email": "email",
     "email_delivery": "email",
     "email_usage": "email",
+    "ai_usage": "ai",
     "bounce_mailbox": "email",
     "dr_test": "dr-test",
     "record_chain": "record-chain",

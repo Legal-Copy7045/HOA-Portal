@@ -582,6 +582,33 @@ button.is-working::after { content: ""; display: inline-block; width: .9em; heig
 @media (prefers-reduced-motion: reduce) { button.is-working::after { animation: none; border-right-color: currentColor; opacity: .6; } }
 .working-note { margin: .4rem 0 0; }
 
+/* Shared, every page (D-ASSISTANT, static/js/assistant.js): the help assistant's floating
+   "Ask a question" button and its side panel (full screen on a phone), and its answers. */
+.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
+.assistant-fab.is-off { opacity: .75; }
+.assistant-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 60; }
+.assistant-panel[hidden] { display: none; }
+.assistant-head { display: flex; align-items: center; gap: .6rem; padding: .85rem 1rem; border-bottom: 1px solid var(--line); }
+.assistant-head .assistant-close { margin-left: auto; }
+.assistant-body { flex: 1; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; background: var(--bg); }
+.assistant-foot { border-top: 1px solid var(--line); padding: .75rem 1rem; background: var(--surface); }
+.assistant-ask { display: flex; gap: .5rem; }
+.assistant-ask input { flex: 1; max-width: none; }
+.assistant-fine { font-size: .76rem; color: var(--muted); margin: .45rem 0 0; }
+.assistant-q { align-self: flex-end; background: var(--green-50); border: 1px solid var(--line); color: var(--ink); padding: .55rem .85rem; border-radius: 14px 14px 4px 14px; max-width: 85%; }
+.assistant-a { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: .85rem .95rem; box-shadow: var(--shadow); }
+.assistant-a p { margin: 0 0 .6rem; }
+.assistant-a p:last-child { margin-bottom: 0; }
+.assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
+.assistant-quote p { font-style: italic; color: var(--ink-2); white-space: pre-line; }
+.assistant-quote footer { margin-top: .35rem; font-size: .8rem; font-weight: 650; }
+.assistant-feedback { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-top: .55rem; }
+.assistant-panel .assistant-page-only { display: none; }
+@media (max-width: 760px) {
+  .assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
+  .assistant-panel { border-left: 0; }
+}
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.

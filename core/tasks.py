@@ -34,14 +34,26 @@ def health_alerts(timestamp: int) -> int:
 
 @app.periodic(cron="41 * * * *")  # hourly
 @app.task(queue="maintenance", queueing_lock="provider_checks")
-def provider_checks(timestamp: int) -> int:
+def provider_checks(timestamp: int, force: bool = False) -> int:
     """Automated provider tests (D107): every configured outside service is
-    checked once an hour; results older than 90 days are removed. The
-    10-minute health alerts email any change of state."""
+    checked once an hour (Gemini by its own task, gemini_check); results older than 90 days are
+    removed. The 10-minute health alerts email any change of state.
+    ``force`` ("Test providers now"): every configured provider."""
     from core import provider_checks as checks
 
     checks.purge()
-    return len(checks.run_all())
+    return len(checks.run_all(force=force))
+
+
+@app.periodic(cron="*/30 * * * *")
+@app.task(queue="maintenance", queueing_lock="gemini_check")
+def gemini_check(timestamp: int) -> int:
+    """The Gemini provider test (owner 2026-12-17): every 30 minutes from 7 a.m.
+    to 10 p.m. community time, skipped when a real AI request worked in the
+    last 30 minutes (core.provider_checks._gemini_due). One request each."""
+    from core import provider_checks as checks
+
+    return len(checks.run_all(only="gemini"))
 
 
 @app.periodic(cron="47 * * * *")  # hourly

@@ -111,6 +111,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "help.view": "Read the help pages",
             "help.checklist": "Use the getting-started checklist",
             "guide.owners": "Read the illustrated guide for owners and residents",
+            "assistant.ask": "Ask the help assistant a question",
             "guide.board": "Read the illustrated guide for board members",
             "guide.manager": "Read the illustrated guide for the manager",
             "guide.arc": "Read the illustrated guide for ARC reviewers",

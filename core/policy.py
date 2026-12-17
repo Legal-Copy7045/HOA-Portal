@@ -487,6 +487,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Illustrated guides in Help (owner 2026-12-12, community/guides.py): each role
     # reads its own guide; the board reads every guide so it can help the others.
     "guide.owners": RESIDENTS | {BOARD, MANAGER},
+    # The help assistant (D-ASSISTANT, feature "help_assistant"): whoever reads
+    # the owners' guide may ask it; answers come from that guide and the
+    # adopted governing documents only.
+    "assistant.ask": RESIDENTS | {BOARD, MANAGER},
     "guide.board": frozenset({BOARD}),
     "guide.manager": frozenset({BOARD, MANAGER}),
     "guide.arc": frozenset({BOARD, ARC_REVIEWER}),

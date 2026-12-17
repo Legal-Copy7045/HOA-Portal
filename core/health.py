@@ -297,6 +297,13 @@ def _email_usage():
     return health()
 
 
+def _ai_usage():
+    """D-AI-USAGE: this month's estimated AI cost against the monthly limit."""
+    from core.ai_usage import health
+
+    return health()
+
+
 def _association_inbox():
     from comms.inbox_reader import health
 
@@ -517,6 +524,8 @@ CHECKS = [
     ("email_delivery", "Email delivery reports", _email_delivery),
     # 0.87.0: today's and this month's email against the limits (a warning).
     ("email_usage", "Email usage", _email_usage),
+    # D-AI-USAGE (owner 2026-12-17): the AI features' estimated monthly cost.
+    ("ai_usage", "AI usage", _ai_usage),
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
     ("inbox", "Association inbox", _association_inbox),
     ("backups", "Backups", _backups),

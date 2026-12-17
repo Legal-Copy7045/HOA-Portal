@@ -541,6 +541,20 @@ _ENTRIES: tuple[Entry, ...] = (
         note="Never offered on the production site. Turning it off never asks. The board is "
         "emailed when a sysadmin turns it on.",
     ),
+    # D-ASSISTANT (owner 2026-12-17, plan choice 3): switching the AI help
+    # assistant on needs a second board member; switching it off never asks.
+    _entry(
+        "assistant.turn_on",
+        A_KEYS,
+        "Turn on the AI help assistant",
+        "One board member sending residents' questions to an AI service without the board "
+        "agreeing.",
+        approvers=OTHER,
+        fresh=False,
+        escalate=False,
+        decision="D-ASSISTANT",
+        note="Switching it off is one board member's, at once.",
+    ),
     _entry(
         "server.backups_fewer",
         A_KEYS,

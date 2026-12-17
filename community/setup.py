@@ -93,6 +93,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "requests",
             "common_areas",
             "vendor_reviews",
+            "help_assistant",
             "records",
         ),
     ),
@@ -643,6 +644,17 @@ STEPS: list[Step] = [
         requires=("vendor_reviews",),
     ),
     Step(
+        "help_assistant",
+        "Help assistant",
+        "Whether people may ask questions in plain words and get answers quoted from the Help "
+        "guides and the governing documents (AI; off until you switch it on, and a second "
+        "board member agrees), how many questions one person may ask, and how long questions "
+        "are kept without names. The monthly AI limit is on Server warnings.",
+        groups=("Help assistant",),
+        features=("help_assistant",),
+        requires=("help_assistant",),
+    ),
+    Step(
         "records",
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
@@ -807,6 +819,7 @@ SKIP_NOTES: dict[str, str] = {
     "resale": "Resale certificates and the capital contribution use the defaults.",
     "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
+    "help_assistant": "Nobody can ask the help assistant; it stays off.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
     "committees": "Committees stay general; their emails go out under the association's name.",
@@ -936,6 +949,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Print and mail service": ("print_mail_service",),
     "Violations": ("violations",),
     "Vendor reviews": ("vendor_reviews",),
+    "Help assistant": ("help_assistant",),
     "Renewals": ("renewals",),
     "Insurance requirements": ("renewals",),
     "Document retention": ("records_retention",),
