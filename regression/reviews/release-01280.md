@@ -17,4 +17,5 @@ Release 0.128.0 (owner 2026-12-17): the paper statement fee (D-PAPERFEE, folded 
 ## Aikido (PR 208)
 
 - Medium (fixed): a fee changed after a batch was printed charged the new amount, and a fee set after printing charged letters that never mentioned it. The batch now keeps the fee it was printed with (`Mailing.shared_values["paper_fee"]`, `paper_fee.snapshot` / `fee_of`); its letters print it and recording it mailed charges exactly it; a batch printed with no fee never charges. Tests `test_a_fee_changed_after_printing_charges_what_the_letters_printed`, `test_a_batch_printed_before_any_fee_is_never_charged`.
+- Medium (round 2, fixed): the batch page's expected charge read the live rule; it now reads the fee kept on the batch (`expected_for`). Test `test_the_mailing_page_expects_the_fee_the_batch_was_printed_with`.
 - Low (queued for catch-up): the board's sign-up warnings count a phone-code number as working without a fresh line check; sign-in itself still runs the line check and fails closed, so this only affects the board's warning labels.

@@ -523,3 +523,15 @@ def test_a_batch_printed_before_any_fee_is_never_charged(w):
     papermail.record_mailed(printed, actor=w["manager"], mailed_on=TODAY)
     assert not PaperMailFee.objects.unscoped("t").exists()
     assert paper_fee.letter_words(printed) == ()
+
+
+def test_the_mailing_page_expects_the_fee_the_batch_was_printed_with(w):
+    """Aikido PR 208: the expected charge on the batch's page reads the fee
+    kept on the batch, not the rule as it stands later."""
+    _fee("200")
+    printed = paper_statements.prepare(actor=w["board"])
+    _rule(paper_fee.FEE_RULE, "500", RESOLUTION)
+    expected = paper_fee.expected_for(printed)
+    assert expected["amount"] == "$2.00" and expected["letters"] == 1
+    _rule(paper_fee.FEE_RULE, "0", RESOLUTION)
+    assert paper_fee.expected_for(printed)["amount"] == "$2.00"

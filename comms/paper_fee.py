@@ -565,10 +565,12 @@ def charged_for(mailing) -> dict:
 def expected_for(mailing) -> dict | None:
     """Before mailing: how many letters would carry the fee if mailed today
     (the mailing's page and the paper statements card), or None."""
-    fee = current()
+    fee = fee_of(mailing)  # the fee kept on the batch, as its letters print it
     if fee is None or not optional_for(mailing, fee):
         return None
-    paying = sum(1 for g in (mailing.groups or []) if letter_pays(g))
+    if not fee.in_force(getattr(mailing, "letter_date", None) or timezone.localdate()):
+        return None  # printed before the first day: never charged
+    paying = sum(1 for g in (mailing.groups or []) if letter_pays(g, lot_id=_lot_id(g)))
     return {
         "letters": paying,
         "amount": fee.amount,
