@@ -402,3 +402,67 @@ def test_a_board_member_who_owns_a_home_sees_the_warning_without_dismiss(w):
     member = make_member(board=True, lots=[LotFactory()])
     notice = paper_fee.dashboard_notice(member)
     assert notice is not None and notice["can_dismiss"] is False
+
+
+# --- A paper statement every month, asked for by the owner (owner 2026-12-17) ------------
+
+
+def _paper_owner_owing_nothing():
+    lot = LotFactory(street_address="5 Example Lane\nAnytown, PA 19380")
+    owner = make_member(lots=[lot])
+    _profile(_person(owner), electronic_notice_consent=False, consent_changed_at=timezone.now())
+    return lot, owner
+
+
+def _letter_lots(groups):
+    return {g["lot"].pk if hasattr(g["lot"], "pk") else g["lot"] for g in groups}
+
+
+def test_an_owner_on_paper_can_ask_for_a_statement_every_month_and_pays_the_fee(w, client):
+    _fee()
+    lot, owner = _paper_owner_owing_nothing()
+    period = paper_statements.current()
+    assert lot.pk not in _letter_lots(paper_statements.recipients(period))  # owes nothing
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="statement-every"' in page
+    assert "Mail me a statement every month, even when I owe nothing ($2.00 paper fee each)" in (
+        page
+    )
+    response = client.post(
+        reverse("my_profile"), {"section": "statement_every", "statement_every_month": "on"}
+    )
+    assert response.status_code == 302
+    assert _profile(_person(owner)).statement_every_month
+    event = AuditEvent.objects.filter(action="profile.updated").latest("pk")
+    assert event.metadata["statement_every_month"] is True
+    assert lot.pk in _letter_lots(paper_statements.recipients(period))
+    assert paper_statements.asked_lots({lot.pk, w["lots"][0].pk}) == {lot.pk}
+    mailing = paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+    assert len(_fees(lot)) == 1
+    # Turned off again: back to statements only when something is owed.
+    client.post(reverse("my_profile"), {"section": "statement_every"})
+    assert not _profile(_person(owner)).statement_every_month
+
+
+def test_the_every_month_choice_is_only_for_owners_on_paper(w, client):
+    _lot, owner = _paper_owner_owing_nothing()
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    # No fee set: offered without a price.
+    assert "Mail me a statement every month, even when I owe nothing<" in page.replace(
+        "</label>", "<"
+    )
+    client.force_login(w["emailed"])
+    assert 'data-testid="statement-every"' not in client.get(reverse("my_profile")).content.decode()
+    # The board already mails every paper home: nothing to ask for.
+    _rule("statements.paper_every_home", "true")
+    client.force_login(owner)
+    assert 'data-testid="statement-every"' not in client.get(reverse("my_profile")).content.decode()
+    # Someone who owns no home cannot set it.
+    client.force_login(make_member())
+    response = client.post(
+        reverse("my_profile"), {"section": "statement_every", "statement_every_month": "on"}
+    )
+    assert response.status_code == 403

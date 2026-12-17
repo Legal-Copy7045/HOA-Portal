@@ -428,6 +428,7 @@
   "communication_of": {uses: 1, reason: "paper fee: the mailing's owner communication"}
   "on_mailed": {uses: 2, reason: "paper fee charge posted by the portal itself"}
 "comms/paper_statements.py":
+  "_owing_or_asked": {uses: 1, reason: "owners who asked for a statement every period"}
   "_skipped_for": {uses: 1, reason: "paper statements for a home"}
   "batch_for": {uses: 1, reason: "paper statement batches"}
   "for_lot": {uses: 1, reason: "paper statements for a home"}

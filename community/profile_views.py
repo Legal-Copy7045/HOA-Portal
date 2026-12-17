@@ -131,6 +131,13 @@ class UpdatesForm(ProfileForm):
         super().__init__(*args, board_member=board_member, owner=False, **kwargs)
 
 
+class StatementEveryForm(djforms.Form):
+    """D-PAPERFEE (owner 2026-12-17): an owner on paper may ask for a paper
+    statement every period even when they owe nothing."""
+
+    statement_every_month = djforms.BooleanField(required=False)
+
+
 class NoticeChoiceForm(djforms.Form):
     choice = djforms.ChoiceField(
         choices=[("email", notices.YES_LABEL), ("post", notices.NO_LABEL)],
@@ -244,6 +251,7 @@ SECTIONS = (
     "directory",
     "resident_directory",
     "updates",
+    "statement_every",
 )
 
 
@@ -300,6 +308,7 @@ def my_profile(request):
         initial = {f: getattr(profile, f) for f in ProfileForm.base_fields if f != "hide_details"}
         initial["hide_details"] = not profile.in_directory
         initial["resident_in_directory"] = profile.resident_in_directory
+        initial["statement_every_month"] = profile.statement_every_month
         initial.setdefault("board_email_mode", profile.board_email_mode)
         initial["weekly_digest"] = "weekly" if profile.weekly_digest else "now"
     homes = services.current_homes(person) if person else []
@@ -323,6 +332,11 @@ def my_profile(request):
     posted = request.POST if request.method == "POST" else None
     forms = {
         "notices": NoticeChoiceForm(posted if section == "notices" else None),
+        "statement_every": StatementEveryForm(
+            posted if section == "statement_every" else None, initial=initial
+        )
+        if _is_owner(person)
+        else None,
         "email_add": EmailAddForm(posted if section == "email_add" else None),
         "phone_add": PhoneAddForm(posted if section == "phone_add" else None),
         "mailing": MailingForm(
@@ -384,6 +398,18 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
             user=user, consent=data["choice"] == "email", via="profile", request=request
         )
         return "Your choice for notices, statements and letters is saved.", "#notices"
+    if section == "statement_every":
+        services.update_my_profile(
+            user=user,
+            request=request,
+            in_directory=None,
+            statement_every_month=data["statement_every_month"],
+        )
+        if data["statement_every_month"]:
+            return "Saved: you get a paper statement every time, even when you owe nothing.", (
+                "#notices"
+            )
+        return "Saved: paper statements only when you owe something.", "#notices"
     if section == "email_add":
         if person is None:
             raise services.CommunityError("Your login is not linked to a person yet.")
@@ -479,6 +505,7 @@ def _context(request, person, profile, forms) -> dict:
         "yes_label": notices.YES_LABEL,
         "no_label": notices.NO_LABEL,
         **_paper_fee_context(),
+        **_statement_every_context(),
         "post_address": home_address,
         "post_source": source,
         "old_address": old,
@@ -658,6 +685,27 @@ def _paper_fee_context() -> dict:
     return {
         "paper_fee_words": paper_fee.owner_words(fee),
         "paper_fee_suffix": paper_fee.button_suffix(fee),
+    }
+
+
+def _statement_every_context() -> dict:
+    """The "paper statement every time" choice: offered unless the board
+    already mails every paper home; its price when the fee covers statements."""
+    from comms import paper_fee, paper_statements
+
+    if paper_statements.every_paper_home():
+        return {"statement_every_offered": False}
+    fee = paper_fee.current()
+    period = "quarter" if paper_statements.frequency() == paper_statements.QUARTERLY else "month"
+    price = (
+        f" ({fee.amount} paper fee each)"
+        if fee is not None and fee.applies_to(paper_fee.STATEMENTS)
+        else ""
+    )
+    return {
+        "statement_every_offered": True,
+        "statement_every_label": f"Mail me a statement every {period}, even when I owe "
+        f"nothing{price}",
     }
 
 

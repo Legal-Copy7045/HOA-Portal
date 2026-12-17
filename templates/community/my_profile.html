@@ -87,6 +87,14 @@
               <div class="form-actions"><button type="submit">Save my choice</button></div>
             </form>
             {% endwith %}
+            {% if is_owner and not consent and statement_every_offered and forms.statement_every %}{% with form=forms.statement_every %}
+            {# D-PAPERFEE (owner 2026-12-17): a paper statement every time, priced. #}
+            <form method="post" action="{% url 'my_profile' %}#notices" class="statement-every" data-testid="statement-every">{% csrf_token %}<input type="hidden" name="section" value="statement_every">
+              <p class="small">On paper, a statement comes only when you owe something. My account always shows it.</p>
+              <label class="choice" for="{{ form.statement_every_month.auto_id }}">{{ form.statement_every_month }} {{ statement_every_label }}</label>
+              <div class="form-actions"><button type="submit" class="secondary">Save</button></div>
+            </form>
+            {% endwith %}{% endif %}
           {% else %}
             <p class="small muted">Official notices go to the owners on the deed.</p>
           {% endif %}

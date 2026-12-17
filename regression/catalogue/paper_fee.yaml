@@ -23,3 +23,7 @@
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(a_future_fee_warns|no_dashboard_warning|a_board_member_who_owns)"]
+- feature: "A paper statement every period, asked for by the owner: offered on My profile to owners on paper (priced when the fee covers statements, hidden when the board mails every paper home), audited, adds their home to the batch with nothing owed and carries the fee"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(an_owner_on_paper_can_ask|the_every_month_choice)"]

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24678
+# highest issued: UNIT-24680
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18879,3 +18879,5 @@ UNIT-24675: "comms/tests/test_paper_fee.py::test_no_fee_is_a_complete_answer_in_
 UNIT-24676: "comms/tests/test_paper_fee.py::test_a_future_fee_warns_owners_on_the_dashboard_until_they_dismiss_it"
 UNIT-24677: "comms/tests/test_paper_fee.py::test_no_dashboard_warning_for_email_owners_or_once_the_fee_is_in_force"
 UNIT-24678: "comms/tests/test_paper_fee.py::test_a_board_member_who_owns_a_home_sees_the_warning_without_dismiss"
+UNIT-24679: "comms/tests/test_paper_fee.py::test_an_owner_on_paper_can_ask_for_a_statement_every_month_and_pays_the_fee"
+UNIT-24680: "comms/tests/test_paper_fee.py::test_the_every_month_choice_is_only_for_owners_on_paper"
