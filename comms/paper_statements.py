@@ -263,6 +263,14 @@ def asked_lots(lot_ids) -> set[int]:
     return paper_statement_lots()[2] & set(lot_ids)
 
 
+def _fee_snapshot() -> dict:
+    """The paper statement fee as it stands, kept on the batch (Aikido PR
+    208): its letters print it and recording it mailed charges it."""
+    from comms import paper_fee
+
+    return paper_fee.snapshot()
+
+
 def _saved_groups(groups: list[dict]) -> list[dict]:
     """The batch's letters as saved: the home, its people, and the account
     open when it was prepared (Aikido #53). A batch printed after a sale
@@ -318,6 +326,7 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
             body=body(),
             audience=MailingAudience.PAPER,
             statement_period=period["key"],
+            shared_values=_fee_snapshot(),
             groups=_saved_groups(groups),
             homes_count=len({g["lot"].pk for g in groups}),
             letters_count=len(groups),
@@ -359,7 +368,7 @@ def prepare_opening(groups: list[dict], *, opening_on, actor, request=None) -> M
         body=body(),
         audience=MailingAudience.PAPER,
         statement_period=OPENING,
-        shared_values={"opening_on": opening_on.isoformat()},
+        shared_values={"opening_on": opening_on.isoformat(), **_fee_snapshot()},
         groups=_saved_groups(groups),
         homes_count=len({g["lot"].pk for g in groups}),
         letters_count=len(groups),

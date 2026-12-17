@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27418
+# highest issued: UNIT-27420
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19059,3 +19059,5 @@ UNIT-27415: "comms/tests/test_paper_fee.py::test_while_the_board_mails_every_pap
 UNIT-27416: "comms/tests/test_paper_fee.py::test_a_letter_printed_before_the_first_day_is_never_charged"
 UNIT-27417: "comms/tests/test_paper_fee.py::test_a_piece_the_service_reported_failed_or_sandbox_is_never_charged"
 UNIT-27418: "ledger/tests/test_notice_email.py::test_the_collection_copy_never_says_the_owner_chose_email"
+UNIT-27419: "comms/tests/test_paper_fee.py::test_a_fee_changed_after_printing_charges_what_the_letters_printed"
+UNIT-27420: "comms/tests/test_paper_fee.py::test_a_batch_printed_before_any_fee_is_never_charged"

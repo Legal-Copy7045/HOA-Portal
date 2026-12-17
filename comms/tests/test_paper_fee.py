@@ -503,3 +503,23 @@ def test_a_piece_the_service_reported_failed_or_sandbox_is_never_charged(w):
     assert 0 not in went
     if len(pieces) > 1:
         assert 1 not in went and len(pieces) - 1 in went
+
+
+def test_a_fee_changed_after_printing_charges_what_the_letters_printed(w):
+    """Aikido PR 208: the batch keeps the fee it was printed with; a later
+    change to the amount, or a fee set after printing, never charges an
+    amount the letters did not state."""
+    _fee("200")
+    printed = paper_statements.prepare(actor=w["board"])
+    _rule(paper_fee.FEE_RULE, "500", RESOLUTION)
+    papermail.record_mailed(printed, actor=w["manager"], mailed_on=TODAY)
+    assert [e.amount_cents for e in _fees(w["lots"][2])] == [200]
+    assert paper_fee.letter_words(printed)[0].endswith("$2.00 to your account.")
+
+
+def test_a_batch_printed_before_any_fee_is_never_charged(w):
+    printed = paper_statements.prepare(actor=w["board"])
+    _fee()
+    papermail.record_mailed(printed, actor=w["manager"], mailed_on=TODAY)
+    assert not PaperMailFee.objects.unscoped("t").exists()
+    assert paper_fee.letter_words(printed) == ()

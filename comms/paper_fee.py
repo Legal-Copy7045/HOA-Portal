@@ -203,6 +203,37 @@ def current() -> Fee | None:
     return Fee(cents=int(cents), starts=starts, citation=citation)
 
 
+SNAPSHOT = "paper_fee"
+
+
+def snapshot() -> dict:
+    """The fee as it stands, saved on a statement batch when it is prepared
+    (Aikido PR 208): what its letters print and what recording it mailed
+    charges, whatever the board changes later. {} with no fee."""
+    fee = current()
+    if fee is None:
+        return {}
+    return {
+        SNAPSHOT: {"cents": fee.cents, "starts": fee.starts.isoformat(), "citation": fee.citation}
+    }
+
+
+def fee_of(mailing) -> Fee | None:
+    """The fee saved on a batch when it was prepared, or None: a batch
+    prepared with no fee (or before 0.128.0) never carries or charges one."""
+    saved = (getattr(mailing, "shared_values", None) or {}).get(SNAPSHOT)
+    if not saved:
+        return None
+    try:
+        return Fee(
+            cents=int(saved["cents"]),
+            starts=datetime.date.fromisoformat(saved["starts"]),
+            citation=str(saved["citation"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 # --- Which document a mailing is -------------------------------------------------------
 
 
@@ -314,7 +345,7 @@ def letter_words(mailing, group: dict | None = None, *, on=None) -> tuple[str, .
     """The fee lines for the "get these by email" box on one letter, or ()
     when the letter carries no fee (official, the fee off, someone on it
     chose email)."""
-    fee = current()
+    fee = fee_of(mailing)
     if fee is None or not optional_for(mailing, fee):
         return ()
     if group is not None and "people" not in group and "index" in group:
@@ -422,7 +453,7 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
     Called by ``papermail.record_mailed`` inside its transaction; each charge
     in its own savepoint, so a refusal never undoes the mailing. Returns the
     number of letters charged."""
-    fee = current()
+    fee = fee_of(mailing)
     if fee is None or not fee.in_force(mailed_on):
         return 0
     # Only letters printed with the fee in force: each says what it added

@@ -13,3 +13,8 @@ Release 0.128.0 (owner 2026-12-17): the paper statement fee (D-PAPERFEE, folded 
 - CLM-001 (low, fixed): a letter printed before the fee's first day (saying when it starts) could be charged if recorded mailed after it; only letters printed with the fee in force are charged now. Test `test_a_letter_printed_before_the_first_day_is_never_charged`.
 - CLM-002 (low, fixed): docs/claude/comms.md said "the home's current account"; it now describes the letter's account and the other fixes.
 - EXP-002 (info): verified no widening. `working_user_ids` excludes staff, superusers and any elevated role now or in the last 30 days and feeds only the board's warnings and labels; `has_strong_authenticator`, `core.policy_mfa` and fresh checks are unchanged. Collection emails go only to current owners of that home (`Ownership.objects.active()` on the case's lot). The fee posts only inside `record_mailed` (`mail.print`, as SYSTEM); the owner's choice saves only on their own profile and is locked after a recovery.
+
+## Aikido (PR 208)
+
+- Medium (fixed): a fee changed after a batch was printed charged the new amount, and a fee set after printing charged letters that never mentioned it. The batch now keeps the fee it was printed with (`Mailing.shared_values["paper_fee"]`, `paper_fee.snapshot` / `fee_of`); its letters print it and recording it mailed charges exactly it; a batch printed with no fee never charges. Tests `test_a_fee_changed_after_printing_charges_what_the_letters_printed`, `test_a_batch_printed_before_any_fee_is_never_charged`.
+- Low (queued for catch-up): the board's sign-up warnings count a phone-code number as working without a fresh line check; sign-in itself still runs the line check and fails closed, so this only affects the board's warning labels.

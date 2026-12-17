@@ -245,6 +245,7 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
     values.pop(CERTIFIED, None)
     values.pop(DOCUMENT, None)
     values.pop(RECEIPT, None)
+    values.pop("paper_fee", None)  # the statement fee kept on the batch, not a placeholder
     values.update(
         {
             "owner_names": letter["owner_names"],
