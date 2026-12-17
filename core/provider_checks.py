@@ -376,6 +376,13 @@ def _gemini_due(newest, now) -> bool:
         return False
     if newest is not None and now - newest.at < GEMINI_GAP:
         return False
+    from core import ai_usage
+
+    # The test reads the model's description (no tokens, nothing billed), but
+    # no request at all goes out once AI use is off or the month's allowance
+    # is used up (Aikido 2026-12-17, PR 211).
+    if not ai_usage.available(now):
+        return False
     return not AIUsage.objects.filter(at__gte=now - GEMINI_USED, ok=True).exists()
 
 

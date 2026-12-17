@@ -45,7 +45,14 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 only); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
 board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask a question"
 shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
-failing, no failed call in the last 15 minutes.
+failing, no failed call in the last 15 minutes. Every Gemini request first reserves its
+largest likely cost (`ai_usage.reserve`, body bytes / 3 as tokens plus the whole output
+allowance) under one advisory lock, so concurrent calls can't pass the limit together; the
+reservation is the call's `AIUsage` row, corrected to the reported tokens (a failed call keeps
+no cost). The Gemini test (a model lookup, no tokens) is skipped once the allowance is used up.
+Switching the assistant off cancels any turn-on still waiting for a second board member.
+Passages are rebuilt when the register changes (it is part of the library fingerprint), and
+labels and settings are scrubbed before they are sent too.
 
 ## Gemini's provider test
 

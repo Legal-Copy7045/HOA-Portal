@@ -31,3 +31,7 @@
   since: "0.129.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_(scrub_removes|the_manager_gets|questions_are_kept|a_failed_ai_call|a_summary_resting|an_old_amendment|the_amended_section|a_late_failed|agreeing_after)"]
+- feature: "Aikido fixes: each AI request reserves its likely cost under one lock before it is sent (no overshooting the monthly limit), passages rebuilt when the register changes, names that are everyday words removed when written as names, labels and settings scrubbed, switching off ends a waiting turn-on, no Gemini test once the allowance is used up, What people asked shows only the kept days"
+  since: "0.129.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:core/tests/test_ai_usage\\.py::test_(a_call_that_would|a_failed_call_gives|every_gemini_request|no_gemini_test)", "^unit:community/tests/test_assistant_b\\.py::test_(a_new_name|a_name_that|labels_and|what_people_asked_shows_only|switching_it_off)"]

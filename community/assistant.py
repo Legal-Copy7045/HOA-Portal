@@ -212,7 +212,17 @@ def _register_words() -> tuple[list[str], list[str], list[str]]:
     return order(streets), order(names), order(words)
 
 
-# Name words that are also everyday words in questions: never removed alone.
+def _common_names(names: list[str]) -> list[str]:
+    """The register's name words that are also everyday words (:data:`COMMON`)."""
+    return sorted(
+        {w for n in names for w in re.findall(r"[A-Za-z]+", n) if w.lower() in COMMON},
+        key=len,
+        reverse=True,
+    )
+
+
+# Name words that are also everyday words in questions: never removed alone
+# in lower case (``_common_names`` removes them written with a capital).
 COMMON = frozenset(
     """fence fences pool shed deck dog dogs cat cats tree trees lane court way park
     hill dale wood woods rose lake brook stone street road drive board lot lots house
@@ -231,6 +241,7 @@ def scrub(text: str, register=None) -> str:
     text = SHORT_PHONE.sub(REMOVED, text)
     text = MONEY.sub(REMOVED, text)
     streets, names, words = register if register is not None else _register_words()
+    common = _common_names(names)
     for street in streets:
         text = re.sub(rf"\b\d+[a-z]?\s+{re.escape(street)}\b", REMOVED, text, flags=re.I)
     # Any house number followed by a street-like word ("14 Elm Dr").
@@ -244,6 +255,10 @@ def scrub(text: str, register=None) -> str:
         text = re.sub(rf"\b{re.escape(name)}\b", REMOVED, text, flags=re.I)
     for word in words + [s for s in streets if " " not in s]:
         text = re.sub(rf"\b{re.escape(word)}(?:'s)?\b", REMOVED, text, flags=re.I)
+    # A name that is also an everyday word ("Grant", "Bill") goes when it is
+    # written as a name, with a capital (Aikido 2026-12-17, PR 211).
+    for word in common:
+        text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
@@ -550,7 +565,10 @@ def _amendments_of(passage, sent: list) -> list:
     return sorted(found, key=lambda p: p.dated or datetime.date.min, reverse=True)
 
 
-def fingerprint(settings: list[dict] | None = None) -> str:
+def fingerprint(settings: list[dict] | None = None, register=None) -> str:
+    """Changes when a guide, a document, a setting or the register changes:
+    passages are scrubbed with the register's names and streets, so a new or
+    renamed person rebuilds them (Aikido 2026-12-17, PR 211)."""
     from community import docread, guides
 
     h = hashlib.sha256()
@@ -565,6 +583,7 @@ def fingerprint(settings: list[dict] | None = None) -> str:
         )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
+    h.update(repr(register if register is not None else _register_words()).encode())
     return h.hexdigest()
 
 
@@ -573,12 +592,12 @@ def ensure_library(*, force: bool = False) -> None:
     from community.models import AssistantLibrary, AssistantPassage
 
     settings = _setting_passages()
-    want = fingerprint(settings)
+    register = _register_words()
+    want = fingerprint(settings, register)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
     passages, unreadable = _guide_passages(), 0
-    register = _register_words()
     for kind, document in documents():
         found = _document_passages(kind, document, register)
         if found is None:
@@ -978,8 +997,16 @@ def ask(question: str, *, actor, request=None) -> Answer:
     cited: list = []
     if passages or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
+        # Labels, titles and settings are scrubbed too (Aikido 2026-12-17, PR
+        # 211): a document title or a setting could hold a name or address.
+        register = _register_words()
         sent = [
-            {"id": f"P{i + 1}", "label": p.label, "text": p.text} for i, p in enumerate(passages)
+            {
+                "id": f"P{i + 1}",
+                "label": scrub(p.label, register),
+                "text": scrub_passage(p.text, register),
+            }
+            for i, p in enumerate(passages)
         ]
         try:
             result = ai.answer_question(clean, sent, pages_for(actor, request))

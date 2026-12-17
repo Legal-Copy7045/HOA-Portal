@@ -178,7 +178,8 @@ def usable(now=None) -> bool:
 
 def guard(feature: str) -> None:
     """Refuse an AI call once this month's limit is reached (raises
-    ``core.ai.AIError``, whose words the features already show)."""
+    ``core.ai.AIError``, whose words the features already show). Calls also
+    :func:`reserve` their likely cost before they are sent."""
     from core.ai import AIError
 
     if not available():
@@ -189,21 +190,72 @@ def guard(feature: str) -> None:
         )
 
 
-def record(feature: str, model: str, usage=None, *, ok: bool = True):
+# Aikido 2026-12-17 (PR 211): concurrent calls could each pass the limit
+# check and together overshoot it. Each call now reserves its largest likely
+# cost under one lock before it is sent; the reservation is the call's own
+# usage row, corrected to the reported tokens when the answer comes back.
+RESERVE_LOCK = 7_310_019
+BYTES_PER_TOKEN = 3  # deliberately low, so the estimate is high
+
+
+def estimate_micros(model: str, body_bytes: int, max_output_tokens: int) -> int:
+    """The most a request is likely to cost: its body as tokens (generously)
+    plus the whole output allowance."""
+    return cost_micros(model, -(-body_bytes // BYTES_PER_TOKEN), max_output_tokens or 8192)
+
+
+def reserve(feature: str, model: str, estimate: int):
+    """Hold ``estimate`` of this month's allowance before a call is sent, or
+    raise ``core.ai.AIError`` when it would pass the limit. One lock for every
+    AI feature, so two calls can't both take the last of the allowance.
+    Returns the usage row to pass to :func:`record`."""
+    from django.db import connection
+
+    from core.ai import AIError
+    from core.models import AIUsage
+
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", [RESERVE_LOCK])
+        limit = limit_cents() * 10_000
+        if limit <= 0 or spent_micros() + estimate > limit:
+            log.info("ai call refused: monthly limit reached", extra={"feature": feature})
+            raise AIError(
+                "This month's AI allowance is used up, so this is done by hand until next "
+                "month. The board can raise the limit (Community setup, Server warnings)."
+            )
+        return AIUsage.objects.create(
+            feature=feature if feature in FEATURES else "other",
+            model=(model or "")[:64],
+            cost_micros=estimate,
+        )
+
+
+def record(feature: str, model: str, usage=None, *, ok: bool = True, held=None):
     """Record one call (counts only) and tell the board when a threshold is
-    crossed. Never raises: usage keeping must not break a feature."""
+    crossed. ``held`` is the call's reservation (:func:`reserve`), corrected
+    in place to what the provider reported. Never raises: usage keeping must
+    not break a feature."""
     from core.models import AIUsage
 
     try:
         inp, out = _tokens(usage)
-        row = AIUsage.objects.create(
-            feature=feature if feature in FEATURES else "other",
-            model=(model or "")[:64],
-            input_tokens=inp,
-            output_tokens=out,
-            cost_micros=cost_micros(model, inp, out),
-            ok=ok,
-        )
+        values = {
+            "feature": feature if feature in FEATURES else "other",
+            "model": (model or "")[:64],
+            "input_tokens": inp,
+            "output_tokens": out,
+            "cost_micros": cost_micros(model, inp, out),
+            "ok": ok,
+        }
+        if held is not None and held.pk:
+            # A failed call keeps no cost; a reply without counts keeps the estimate.
+            if ok and not (inp or out):
+                values["cost_micros"] = held.cost_micros
+            AIUsage.objects.filter(pk=held.pk).update(**values)
+            row = AIUsage.objects.get(pk=held.pk)
+        else:
+            row = AIUsage.objects.create(**values)
         check()
         if ok and inp:
             from core import provider_checks

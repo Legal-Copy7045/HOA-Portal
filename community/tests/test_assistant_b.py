@@ -387,3 +387,66 @@ def test_the_board_can_stop_a_learned_word(client, on, owner):
     ai.assert_not_called()  # a stopped word is never learned again
     client.post(url, {"stopped": "0"})
     assert "fence" in assistant.terms("pergola rules?")
+
+
+def test_a_new_name_in_the_register_rebuilds_the_scrubbed_library(on):
+    from community.models import Person
+    from core.scoping import system_access
+
+    assistant.ensure_library()
+    text = DECLARATION.replace("Use of Lots.", "Use of Lots by Quillfeather.")
+    docread.upload("declaration", _txt(text, "d2.txt"), actor=on)
+    assistant.ensure_library()
+    assert AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
+    with system_access("test"):
+        Person.objects.filter(pk=on.person.pk).update(display_name="Jordan Quillfeather")
+    assistant.ensure_library()  # nothing else changed: the register did
+    assert not AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
+
+
+def test_a_name_that_is_an_everyday_word_goes_when_written_as_a_name():
+    from community.models import Person
+    from core.scoping import system_access
+
+    grant = make_member(lots=[LotFactory(street_address="3 Hillcrest Lane")])
+    with system_access("test"):
+        Person.objects.filter(pk=grant.person.pk).update(
+            display_name="Grant Quillfeather", legal_name="Grant Quillfeather"
+        )
+    clean = assistant.scrub("Can Grant build a shed? Does the board grant approval?")
+    assert "Grant" not in clean and "grant approval" in clean
+
+
+def test_labels_and_settings_are_scrubbed_before_they_are_sent(on):
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("test"):
+        Person.objects.filter(pk=on.person.pk).update(display_name="Jordan Quillfeather")
+    assistant.ensure_library()
+    AssistantPassage.objects.filter(label__contains="5.1(c)").update(
+        label="Declaration § 5.1(c) per Quillfeather"
+    )
+    _reply, sent = _ask("How tall can a fence be?", on)
+    assert sent["passages"] and not any("Quillfeather" in p["label"] for p in sent["passages"])
+
+
+def test_what_people_asked_shows_only_the_kept_days(client, on):
+    old = AssistantQuestion.objects.create(audience="resident", text="Old one?", outcome="answered")
+    AssistantQuestion.objects.filter(pk=old.pk).update(
+        asked_at=old.asked_at - datetime.timedelta(days=60)
+    )
+    client.force_login(on)
+    assert "Old one?" not in client.get(reverse("assistant_asked")).content.decode()
+
+
+def test_switching_it_off_ends_a_waiting_request_to_turn_it_on(board):
+    from core import delayed
+
+    second = make_member(board=True)
+    features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
+    proposal = features.set_feature(assistant.FEATURE, True, actor=board)
+    assert proposal is not None and delayed.state(proposal).is_open
+    features.set_feature(assistant.FEATURE, False, actor=second)
+    assert not delayed.state(proposal).is_open
+    assert not features.enabled(assistant.FEATURE)

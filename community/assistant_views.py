@@ -8,9 +8,12 @@ accepted only for a question asked in this session.
 
 from __future__ import annotations
 
+import datetime
+
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community import assistant
@@ -86,13 +89,19 @@ def assistant_asked(request):
     gaps the assistant couldn't answer."""
     policy.require(request.user, "assistant.review")
     from community.models import AssistantQuestion, AssistantSynonym
+    from community.rules import rule
 
+    # Only the kept days, even if the daily purge hasn't run (Aikido 2026-12-17).
+    keep = int(rule("assistant.keep_days") or 0)
+    recent = AssistantQuestion.objects.filter(
+        asked_at__gte=timezone.now() - datetime.timedelta(days=keep)
+    )
     outcome = request.GET.get("outcome", "")
-    rows = AssistantQuestion.objects.all()
+    rows = recent
     if outcome in AssistantQuestion.Outcome.values:
         rows = rows.filter(outcome=outcome)
     totals = dict.fromkeys(AssistantQuestion.Outcome.values, 0)
-    for o in AssistantQuestion.objects.values_list("outcome", flat=True):
+    for o in recent.values_list("outcome", flat=True):
         totals[o] = totals.get(o, 0) + 1
     return render(
         request,
@@ -103,7 +112,7 @@ def assistant_asked(request):
             outcome=outcome,
             outcomes=AssistantQuestion.Outcome.choices,
             totals=totals,
-            unhelpful=AssistantQuestion.objects.filter(helpful=False).count(),
+            unhelpful=recent.filter(helpful=False).count(),
             synonyms=AssistantSynonym.objects.exclude(terms=""),
         ),
     )

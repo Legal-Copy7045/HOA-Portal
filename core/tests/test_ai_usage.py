@@ -123,3 +123,49 @@ def test_the_hourly_run_leaves_gemini_to_its_own_task_unless_forced():
         assert ran == [1]
         provider_checks.run_all(now=_at(23), force=True)
         assert ran == [1, 1]  # Test providers now: every provider, any hour
+
+
+# --- Aikido 2026-12-17 (PR 211): calls reserve their likely cost first --------------------
+
+
+def test_a_call_that_would_pass_the_limit_is_refused_before_it_is_sent():
+    with mock.patch.object(ai_usage, "limit_cents", return_value=1):  # $0.01 = 10,000 micros
+        held = ai_usage.reserve("assistant", MODEL, 6_000)
+        with pytest.raises(ai.AIError):
+            ai_usage.reserve("letter", MODEL, 6_000)  # the first call holds its share
+        ai_usage.record("assistant", MODEL, _usage(1000, 10), held=held)
+        row = AIUsage.objects.get(pk=held.pk)
+        assert row.input_tokens == 1000 and row.cost_micros < 6_000
+        assert AIUsage.objects.count() == 1  # corrected in place, not a second row
+        assert ai_usage.reserve("letter", MODEL, 6_000)  # the room came back
+
+
+def test_a_failed_call_gives_its_reservation_back():
+    with mock.patch.object(ai_usage, "limit_cents", return_value=1):
+        held = ai_usage.reserve("assistant", MODEL, 9_000)
+        ai_usage.record("assistant", MODEL, None, ok=False, held=held)
+        row = AIUsage.objects.get(pk=held.pk)
+        assert (row.ok, row.cost_micros) == (False, 0)
+
+
+def test_every_gemini_request_reserves_before_it_is_sent():
+    calls = []
+
+    def fake_open(req, timeout):
+        calls.append(AIUsage.objects.count())  # the reservation exists before sending
+        raise ai.urllib.error.URLError("offline")
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        pytest.raises(ai.AIError),
+    ):
+        ai.answer_question("How tall can a fence be?", [], [])
+    assert calls == [1]
+    assert AIUsage.objects.get().ok is False
+
+
+def test_no_gemini_test_once_the_allowance_is_used_up():
+    with mock.patch.object(ai_usage, "limit_cents", return_value=0):
+        assert not provider_checks._gemini_due(None, _at(12))
+    assert provider_checks._gemini_due(None, _at(12))

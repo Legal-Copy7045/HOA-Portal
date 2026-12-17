@@ -1032,6 +1032,13 @@ def _apply_turn_on(action) -> str:
         return "The board member who asked is no longer there."
     if enabled(key):
         return "It is already on."
+    from core.models import FeatureSetting
+
+    switched = FeatureSetting.objects.filter(key=key).values_list("updated_at", flat=True).first()
+    if switched is not None and switched > action.proposed_at:
+        # Switched off after this was asked (Aikido 2026-12-17, PR 211): the
+        # board's later choice stands; asking again starts a new proposal.
+        return "It was switched off after this was asked. Ask again to turn it on."
     from core import request_cache
 
     request_cache.forget("features")
@@ -1040,6 +1047,25 @@ def _apply_turn_on(action) -> str:
     except PermissionDenied:  # NarrowedError too (review BUG-004)
         return "The board member who asked can no longer switch features."
     return ""
+
+
+def _cancel_turn_on(key: str, actor, request=None) -> None:
+    """Switching a feature off ends any request to turn it on that is still
+    waiting for a second board member (Aikido 2026-12-17, PR 211)."""
+    from core import delayed
+
+    for action in delayed.open_actions(TURN_ON_KIND):
+        if (action.payload or {}).get("feature") == key:
+            try:
+                delayed.cancel(
+                    action,
+                    actor=actor,
+                    request=request,
+                    note="The feature was switched off.",
+                    _system=True,
+                )
+            except delayed.DelayedError:
+                continue
 
 
 def _turn_on_url(action) -> str:
@@ -1103,6 +1129,8 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
             "updated_at": timezone.now(),
         },
     )
+    if key in SECOND_PERSON_ON and not enabled_:
+        _cancel_turn_on(key, actor, request)
     if key in SECOND_PERSON_ON and enabled_ and not was and actor is not SYSTEM and not _agreed:
         from core import approval_rules
 

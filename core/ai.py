@@ -208,9 +208,13 @@ def _generate_json(
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     url = ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
+    data = json.dumps(body).encode()
+    held = ai_usage.reserve(
+        feature, model, ai_usage.estimate_micros(model, len(data), max_output_tokens)
+    )
     req = http_request(
         url,
-        data=json.dumps(body).encode(),
+        data=data,
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
@@ -222,14 +226,17 @@ def _generate_json(
         payload = json.loads(raw)
     except urllib.error.HTTPError as exc:
         log.warning("gemini request failed", extra={"status": exc.code})
-        ai_usage.record(feature, model, None, ok=False)
+        ai_usage.record(feature, model, None, ok=False, held=held)
         raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record(feature, model, None, ok=False)
+        ai_usage.record(feature, model, None, ok=False, held=held)
         raise AIError("The reading service could not be reached.") from exc
     ai_usage.record(
-        feature, model, payload.get("usageMetadata") if isinstance(payload, dict) else None
+        feature,
+        model,
+        payload.get("usageMetadata") if isinstance(payload, dict) else None,
+        held=held,
     )
     try:
         text = payload["candidates"][0]["content"]["parts"][0]["text"]
@@ -405,9 +412,11 @@ def write_letter(brief: str, facts_json: str) -> str:
         "contents": [{"role": "user", "parts": [{"text": "FACTS SHEET (JSON):\n" + facts_json}]}],
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096},
     }
+    data = json.dumps(body).encode()
+    held = ai_usage.reserve("letter", model, ai_usage.estimate_micros(model, len(data), 4096))
     req = http_request(
         ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
-        data=json.dumps(body).encode(),
+        data=data,
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
@@ -416,14 +425,17 @@ def write_letter(brief: str, facts_json: str) -> str:
             payload = json.loads(resp.read(2 * 1024 * 1024))
     except urllib.error.HTTPError as exc:
         log.warning("gemini letter request failed", extra={"status": exc.code})
-        ai_usage.record("letter", model, None, ok=False)
+        ai_usage.record("letter", model, None, ok=False, held=held)
         raise AIError(_refusal("writing", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record("letter", model, None, ok=False)
+        ai_usage.record("letter", model, None, ok=False, held=held)
         raise AIError("The writing service could not be reached.") from exc
     ai_usage.record(
-        "letter", model, payload.get("usageMetadata") if isinstance(payload, dict) else None
+        "letter",
+        model,
+        payload.get("usageMetadata") if isinstance(payload, dict) else None,
+        held=held,
     )
     try:
         parts = payload["candidates"][0]["content"]["parts"]
