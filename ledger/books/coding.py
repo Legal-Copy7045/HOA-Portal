@@ -88,6 +88,32 @@ def unhandled_lines(*, through=None, since=None, connection_ids=None):
 # --- Coding one line --------------------------------------------------------------------------
 
 
+# Finance review F10 (2026-12-16): a vendor refund reduces the expense it
+# refunds (income would inflate both sides and count as non-exempt income on
+# Form 1120-H); the catch-all adjustment needs a note.
+REFUND_CATEGORY = "refunds_received"
+ADJUSTMENT_CATEGORY = "adjustments"
+
+
+def refund_accounts() -> list[str]:
+    """The expense accounts a refund can go back to (the chart's active
+    expense accounts, as an adjusting entry offers them)."""
+    from ledger.books import adjustments
+
+    return [c.account for c in adjustments.account_choices() if c.kind == "expense"]
+
+
+def _refund_account(account: str) -> str:
+    account = " ".join((account or "").split())
+    if not account:
+        raise BooksError(
+            "Choose the expense this refund is for: it goes back to that expense, not to income."
+        )
+    if account not in refund_accounts():
+        raise BooksError("Choose the expense from the list.")
+    return account
+
+
 def _correction_reference(day) -> str:
     return f"Correction for {day:%B %Y} (bank line of {day:%Y-%m-%d})"
 
@@ -103,11 +129,14 @@ def code_line(
     automatic: str = "",
     fund: str = "",
     reserved_ok: bool = False,
+    refund_of: str = "",
 ) -> GLEntry:
     """Code ``line`` to ``category``: a GL entry dated like the line, or
     today with a reference when the line's month is closed. ``automatic``:
     why SYSTEM codes it without a rule (a year-end sweep's expected transfer
-    line, 0.48.0)."""
+    line, 0.48.0). A vendor refund names the expense it refunds
+    (``refund_of``, finance review F10): it is credited back to that expense,
+    never booked as income. An adjustment needs a note saying what it is."""
     if actor is SYSTEM:
         if rule_obj is None and not automatic:
             raise BooksError("Automatic coding needs a rule.")
@@ -127,6 +156,19 @@ def code_line(
     start = funds.books_start()
     if start is None or line.posted_on <= start:
         raise BooksError("This line is from before the books' start date.")
+    category_account = category.account
+    if category.key == REFUND_CATEGORY:
+        category_account = _refund_account(refund_of)
+    elif (
+        category.key == ADJUSTMENT_CATEGORY
+        and rule_obj is None
+        and not automatic
+        and len((memo or "").strip()) < 3
+    ):
+        raise BooksError(
+            "Say what the adjustment is for in the note: it is kept with the line "
+            "(or record an adjusting entry instead)."
+        )
     with transaction.atomic():
         from ledger.models import AccountingSetup
 
@@ -147,7 +189,7 @@ def code_line(
             fund=fund or category.fund or setup.fund,
             cash_fund=setup.fund,
             cash_account=setup.gl_account,
-            category_account=category.account,
+            category_account=category_account,
             amount_cents=line.amount_cents,
             memo=(memo or "").strip()[:200],
             reference=reference,
@@ -289,6 +331,10 @@ def save_rule(
         raise BooksError("That category is switched off.")
     if category.key in funds.RESERVED_CATEGORIES:
         raise BooksError("Loans between funds are recorded on their own page, never by a rule.")
+    if category.key == REFUND_CATEGORY:
+        raise BooksError(
+            "A refund names the expense it refunds each time, so it is never coded by a rule."
+        )
     if min_cents is not None and max_cents is not None and min_cents > max_cents:
         raise BooksError("The smallest amount is above the largest.")
     if category.kind == CategoryKind.TRANSFER and sign == LineSign.ANY:

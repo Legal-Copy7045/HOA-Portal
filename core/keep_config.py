@@ -281,7 +281,8 @@ _RESET = {
         DisbursementCheckEvent BankFeedFetch StatementImport
         StatementImportLine ImportBatch ImportReversalRequest ImportReversal
         BankLineVoid OpeningBalance OpeningCorrection
-        OpeningCorrectionAgreement GLEntry PeriodClose PeriodReopenRequest
+        OpeningCorrectionAgreement GLEntry PeriodClose ClosedFigures GLMappingChange
+        PeriodReopenRequest
         PeriodReopenDecision ExceptionNote ExceptionAgreement CloseRun YearEndPackage
         InvoiceAccrual BooksStartRequest
         BooksStartDecision BooksStartFromHistory HistoryCloseRequest HistoryCloseDecision

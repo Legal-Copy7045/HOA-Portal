@@ -378,6 +378,7 @@ def test_accounting_shows_a_summary_and_setup_has_its_own_tab(client, w):
     for heading in (
         "Money coming in",
         "Money owed to the association",
+        "Costs",  # finance review F9: bad debt is an expense
         "Bank and card payments",
         "Money paid back to owners",  # D52 surplus fund
     ):

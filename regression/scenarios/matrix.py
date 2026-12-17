@@ -1634,14 +1634,19 @@ FUNCTIONS += (
         "books.pages",
         "Books",
         "Books and finance pages: board/manager/auditor as the policy says; everyone else refused",
-        ("books.yaml", "financial_controls_055.yaml", "month_end_statements.yaml"),
+        (
+            "books.yaml",
+            "financial_controls_055.yaml",
+            "month_end_statements.yaml",
+            "finance_fix2.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(
         "books.close",
         "Books",
         "Month close: closed month refuses postings, two board members reopen; manager codes, board makes rules",
-        ("books.yaml",),
+        ("books.yaml", "finance_fix2.yaml"),
         _BOOKS_WALKED,
     ),
     F(
