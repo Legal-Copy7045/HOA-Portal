@@ -271,20 +271,20 @@ def _tax(ctx) -> str:
     from ledger.books import periods, tax
     from operations.models import ComplianceItem
 
+    form = tax.chosen_form()  # Aikido PR 186: the board's recorded form
     item = ComplianceItem.objects.filter(title=tax.DEADLINES[0][0], active=True).first()
     if item is not None:
         if item.due_on < ctx.today:
-            return f"Form 1120-H was due {item.due_on:%b %-d, %Y}: not marked filed."
+            return f"{form} was due {item.due_on:%b %-d, %Y}: not marked filed."
         if item.last_done_on:
             return (
-                f"Form 1120-H filed {item.last_done_on:%b %-d, %Y}; "
-                f"next due {item.due_on:%b %-d, %Y}."
+                f"{form} filed {item.last_done_on:%b %-d, %Y}; next due {item.due_on:%b %-d, %Y}."
             )
-        return f"Form 1120-H due {item.due_on:%b %-d, %Y}."
+        return f"{form} due {item.due_on:%b %-d, %Y}."
     year = periods.fiscal_year_of(ctx.today) - 1
     if tax.filing_due(year) < ctx.today:
         year += 1
-    return f"Form 1120-H for fiscal year {year} due {tax.filing_due(year):%b %-d, %Y}."
+    return f"{form} for fiscal year {year} due {tax.filing_due(year):%b %-d, %Y}."
 
 
 def _special_assessments(ctx) -> str:

@@ -32,10 +32,24 @@ from core.policy import SYSTEM, require
 from core.scoping import internal
 from ledger.books import periods, statements
 
-CAVEAT = (
-    "Worksheet only: confirm the form (1120-H or 1120) and every figure with your tax "
-    "preparer. The portal files nothing."
-)
+CAVEAT = "Worksheet only: confirm every figure with your tax preparer. The portal files nothing."
+FORM_LABELS = {"1120h": "Form 1120-H", "1120": "Form 1120"}
+# The IRS's current fillable form (owner 2026-12-16): the worksheet's boxes and
+# lines follow it; copy each figure onto it.
+FORM_URL = "https://www.irs.gov/pub/irs-pdf/f1120h.pdf"
+ASSOCIATION_TYPE = "Residential real estate association"
+
+
+def chosen_form() -> str:
+    """The federal return the association files, for reminders and headings
+    (rule ``tax.federal_form``; Aikido PR 186: one source for every place)."""
+    chosen = rule("tax.federal_form")
+    return FORM_LABELS.get(chosen if isinstance(chosen, str) else "", FORM_LABELS["1120h"])
+
+
+def line_ref(n: str) -> str:
+    """ "Box B" for the lettered boxes at the top of the form, else "Line 2"."""
+    return f"Box {n}" if n.isalpha() else f"Line {n}"
 
 
 def _user(actor):
@@ -63,7 +77,9 @@ def form_1120h(fiscal_year: int) -> dict:
     tests (IRC § 528(c)): at least 60% of gross income is exempt-function
     income, and at least 90% of expenditures are for acquiring, building,
     managing, maintaining and caring for association property (amounts set
-    aside in reserves for that count, Treas. Reg. § 1.528-6)."""
+    aside in reserves for that count, Treas. Reg. § 1.528-6); and the 85%
+    test (Treas. Reg. § 1.528-4(c)): at least 85% of the lots are for
+    residences. ``choice`` says which form the association files."""
     t = statements.tax_worksheet(fiscal_year)
     basis = t["basis"]  # the year's official basis (D138)
     start, end = periods.year_bounds(fiscal_year)
@@ -112,7 +128,13 @@ def form_1120h(fiscal_year: int) -> dict:
     receipts = t["exempt_function_cents"] + gross
     sixty = receipts == 0 or t["exempt_function_cents"] * 100 >= 60 * receipts
     ninety = total_spent == 0 or qualifying * 100 >= 90 * total_spent
+    homes = residential_test()
+    # Boxes and lines as numbered on the 2026 Form 1120-H (checked against
+    # FORM_URL, 2026-12-16; the IRS may renumber a later revision).
     lines = [
+        ("B", "Total exempt function income (60% gross income test)", t["exempt_function_cents"]),
+        ("C", "Total expenditures for the 90% expenditure test", qualifying),
+        ("D", "Association's total expenditures for the tax year", total_spent),
         ("2", "Taxable interest", interest),
         ("7", "Other income (non-exempt)", other),
         ("8", "Gross income (lines 1 through 7)", gross),
@@ -122,6 +144,7 @@ def form_1120h(fiscal_year: int) -> dict:
         ("18", "Specific deduction (at most $100)", specific),
         ("19", "Taxable income", taxable),
         ("20", f"Tax ({rate_bp / 100:g}% of line 19)", tax),
+        ("22", "Total tax (line 20 less any tax credits on line 21)", tax),
     ]
     result = {
         "fiscal_year": fiscal_year,
@@ -147,13 +170,25 @@ def form_1120h(fiscal_year: int) -> dict:
             "reserves_cents": reserves,
             "excluded_cents": not_property,
         },
+        "eighty_five": homes,
         "bad_debt_cents": bad_debt,
-        "qualifies": sixty and ninety,
+        "qualifies": sixty and ninety and homes["passes"],
         "basis": basis,
         "basis_note": t["basis_note"],
         "caveat": CAVEAT,
+        "form_url": FORM_URL,
+        "line_rows": [(line_ref(n), label, cents) for n, label, cents in lines],
+        "association_type": ASSOCIATION_TYPE,
         "due": filing_due(fiscal_year),
     }
+    result["choice"] = form_choice(result)
+    # Aikido PR 186: with Form 1120 recorded, every heading says these 1120-H
+    # figures are for reference only.
+    result["title"] = (
+        "Form 1120-H worksheet"
+        if result["choice"]["key"] == "1120h"
+        else "Form 1120-H reference worksheet (the association files Form 1120)"
+    )
     result["comparison"] = compare_forms(
         result,
         expense_total=stmt["expense_total"],
@@ -164,6 +199,75 @@ def form_1120h(fiscal_year: int) -> dict:
     return result
 
 
+def _lot_numbers(text: str) -> set[int]:
+    # ASCII digits only (0.125 review EXP-001: int() refuses "²", which isdigit accepts).
+    return {int(p) for p in _prefixes(text) if p.isascii() and p.isdigit()}
+
+
+def residential_test() -> dict:
+    """The 85% test (IRC § 528(c)(1), Treas. Reg. § 1.528-4(c)): at least
+    85% of the lots are for residences. Every lot counts as one unless the
+    rule ``tax.nonresidential_lots`` lists its number."""
+    from community.models import Lot
+
+    numbers = set(Lot.objects.unscoped("tax: lot count").values_list("number", flat=True))
+    listed = _lot_numbers(rule("tax.nonresidential_lots") or "")
+    other = listed & numbers
+    homes = len(numbers) - len(other)
+    total = len(numbers)
+    return {
+        "passes": total == 0 or homes * 100 >= 85 * total,
+        # Rounded down (0.125 review BUG-001): a failing share never reads as 85%.
+        "percent": homes * 100 // total if total else None,
+        "homes": homes,
+        "lots": total,
+        "unknown": sorted(listed - numbers),
+    }
+
+
+def form_choice(w: dict) -> dict:
+    """The federal form the association files (rule ``tax.federal_form``)
+    and what the year's tests say about it, in one sentence for the top of
+    the worksheet (D-TAX-FORM, owner 2026-12-16)."""
+    from community.rules import rule_origin
+
+    chosen, citation = rule_with_citation("tax.federal_form")
+    chosen = chosen if chosen in FORM_LABELS else "1120h"
+    recorded = rule_origin("tax.federal_form") == "recorded"
+    form = FORM_LABELS[chosen]
+    who = "the board's choice" if recorded else "the portal's default until the board records one"
+    failing = [
+        name
+        for name, test in (("60%", w["sixty"]), ("90%", w["ninety"]), ("85%", w["eighty_five"]))
+        if not test["passes"]
+    ]
+    if chosen == "1120h" and not failing:
+        tone = "success"
+        text = f"Files {form} ({who}): all three tests pass this year."
+    elif chosen == "1120h":
+        tone = "warning"
+        text = (
+            f"{form} is not available this year: the {' and '.join(failing)} "
+            f"{'test fails' if len(failing) == 1 else 'tests fail'}. File Form 1120 instead, "
+            "and ask the tax preparer."
+        )
+    else:
+        tone = "info"
+        text = (
+            f"Files {form} ({who}). The Form 1120-H figures below are for reference; the "
+            "Form 1120 estimates are under Compare with Form 1120."
+        )
+    return {
+        "form": form,
+        "key": chosen,
+        "recorded": recorded,
+        "citation": citation if recorded else "",
+        "tone": tone,
+        "text": text,
+        "failing": failing,
+    }
+
+
 # --- Form 1120 against Form 1120-H (0.55) ---------------------------------------------------------
 
 CORPORATE_RATE_BP = 2100  # IRC § 11(b): 21% flat
@@ -171,7 +275,7 @@ CORPORATE_RATE_CITE = "IRC § 11(b)"
 ASK_ACCOUNTANT = (
     "Estimates only, to talk through with your accountant: the choice between Form 1120-H and "
     "Form 1120 is made each year, and Form 1120 depends on elections and facts the books do not "
-    "hold. The portal chooses and files nothing."
+    "hold. The board records the form the association files; the portal files nothing."
 )
 
 
@@ -206,7 +310,7 @@ def compare_forms(
             "rate_bp": w["rate_bp"],
             "tax_cents": w["tax_cents"],
             "assumptions": [
-                "The association qualifies (the 60% and 90% tests above)"
+                "The association qualifies (the 60%, 90% and 85% tests above)"
                 + ("" if w["qualifies"] else ": a test fails this year"),
                 "Only non-exempt income is taxed (bank interest and other income), less the "
                 "$100 specific deduction",
@@ -290,20 +394,36 @@ def filing_due(fiscal_year: int) -> datetime.date:
     return day.replace(day=15)
 
 
+def _homes_text(h: dict) -> str:
+    return f"{h['homes']} of {h['lots']} lots" if h["lots"] else "no lots yet"
+
+
+def _homes_row(w: dict) -> list[str]:
+    h = w["eighty_five"]
+    return [
+        f"85% test: lots for residences ({_homes_text(h)})",
+        f"{h['percent']}%" if h["percent"] is not None else "",
+        "pass" if h["passes"] else "FAIL",
+    ]
+
+
 def worksheet_rows(w: dict) -> list[list[str]]:
     rows = [
         [
-            "Form 1120-H worksheet",
+            w.get("title", "Form 1120-H worksheet"),
             f"Fiscal year {w['fiscal_year']}",
             "closed" if w["closed"] else "not closed",
         ],
+        [w["choice"]["text"]],
         [w["caveat"]],
         [w["basis_note"]],
         [],
         ["Exempt-function income (not reported as gross income)", _c(w["exempt_function_cents"])],
-        ["Line", "Description", "Amount"],
+        [f"Box A (type of association): {w['association_type']}"],
+        [f"Copy each figure to its box or line on the IRS form: {w['form_url']}"],
+        ["Form 1120-H box or line", "Description", "Amount"],
     ]
-    rows += [[n, label, _c(cents)] for n, label, cents in w["lines"]]
+    rows += [[line_ref(n), label, _c(cents)] for n, label, cents in w["lines"]]
     s, n = w["sixty"], w["ninety"]
     rows += [
         [],
@@ -317,6 +437,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             f"{n['percent']}%" if n["percent"] is not None else "",
             "pass" if n["passes"] else "FAIL",
         ],
+        _homes_row(w),
         ["Spending counted", _c(n["total_cents"]), ""],
         ["Of which not for association property", _c(n["excluded_cents"]), ""],
         [
@@ -327,8 +448,6 @@ def worksheet_rows(w: dict) -> list[list[str]]:
         ["Rate", f"{w['rate_bp'] / 100:g}%", w["rate_citation"]],
         ["Due", w["due"].isoformat(), "IRC § 6072(a); Form 1120-H instructions"],
     ]
-    if not w["qualifies"]:
-        rows.append(["A test fails: Form 1120 may be needed instead of Form 1120-H."])
     if w["insurance_proceeds_cents"]:
         rows.append(
             [
@@ -350,15 +469,18 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
 
     out = [
         *pdf.letterhead(CommunityProfile.get().legal_name),
-        ("heading", f"Form 1120-H worksheet, fiscal year {w['fiscal_year']}"),
+        ("heading", f"{w.get('title', 'Form 1120-H worksheet')}, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
+        ("normal", w["choice"]["text"]),
         ("small", w["caveat"]),
         ("small", w["basis_note"]),
         ("normal", ""),
         ("row", row("Exempt-function income", format_cents(w["exempt_function_cents"]))),
         ("normal", ""),
     ]
-    out += [("row", row(f"Line {n}: {label}", format_cents(c))) for n, label, c in w["lines"]]
+    out.append(("row", row("Box A: type of association", w["association_type"])))
+    out += [("row", row(f"{line_ref(n)}: {label}", format_cents(c))) for n, label, c in w["lines"]]
+    out.append(("small", f"Copy each figure to its box or line on the IRS form: {w['form_url']}"))
     s, n = w["sixty"], w["ninety"]
     out += [
         ("normal", ""),
@@ -384,6 +506,16 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         (
             "row",
             row(
+                f"85% lots for residences ({_homes_text(w['eighty_five'])})",
+                f"{w['eighty_five']['percent']}% "
+                + ("pass" if w["eighty_five"]["passes"] else "FAIL")
+                if w["eighty_five"]["percent"] is not None
+                else "pass",
+            ),
+        ),
+        (
+            "row",
+            row(
                 "Bad debt written off (not in the 90% test)",
                 format_cents(w.get("bad_debt_cents", 0)),
             ),
@@ -395,8 +527,6 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
             + ".",
         ),
     ]
-    if not w["qualifies"]:
-        out.append(("normal", "A test fails: Form 1120 may be needed instead of Form 1120-H."))
     c = w.get("comparison")
     if c:
         out += [("normal", ""), ("subheading", "Form 1120 against Form 1120-H (estimates)")]
