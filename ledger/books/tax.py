@@ -40,6 +40,13 @@ FORM_URL = "https://www.irs.gov/pub/irs-pdf/f1120h.pdf"
 ASSOCIATION_TYPE = "Residential real estate association"
 
 
+def chosen_form() -> str:
+    """The federal return the association files, for reminders and headings
+    (rule ``tax.federal_form``; Aikido PR 186: one source for every place)."""
+    chosen = rule("tax.federal_form")
+    return FORM_LABELS.get(chosen if isinstance(chosen, str) else "", FORM_LABELS["1120h"])
+
+
 def line_ref(n: str) -> str:
     """ "Box B" for the lettered boxes at the top of the form, else "Line 2"."""
     return f"Box {n}" if n.isalpha() else f"Line {n}"
@@ -238,7 +245,10 @@ def form_choice(w: dict) -> dict:
         )
     else:
         tone = "info"
-        text = f"Files {form} ({who})."
+        text = (
+            f"Files {form} ({who}). The Form 1120-H figures below are for reference; the "
+            "Form 1120 estimates are under Compare with Form 1120."
+        )
     return {
         "form": form,
         "key": chosen,

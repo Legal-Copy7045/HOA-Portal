@@ -166,7 +166,9 @@ def test_each_figure_names_its_box_or_line_on_the_2026_form(client, w):
 
 
 @pytest.mark.parametrize(
-    "value", ["12-14", "12A", "1 \u00b2", "x"], ids=["range", "suffix", "other-digit", "word"]
+    "value",
+    ["12-14", "12A", "1 \u00b2", "x", ","],
+    ids=["range", "suffix", "other-digit", "word", "punctuation"],
 )
 def test_only_plain_lot_numbers_are_saved(w, value):
     # 0.125 review EXP-001 / BUG-004: ranges, suffixes and other digits are refused.
@@ -199,3 +201,26 @@ def test_a_failing_year_heading_names_no_form_and_the_csv_has_the_link(client, w
     assert "<h2>Federal tax return</h2>" in page
     flat = [" ".join(r) for r in tax.worksheet_rows(tax.form_1120h(w["fy"]))]
     assert any(tax.FORM_URL in r for r in flat)
+
+
+def test_a_recorded_form_1120_reaches_the_exports_calendar_and_overview(w):
+    # Aikido PR 186: every reminder names the board's recorded form.
+    import datetime as dt
+
+    from governance import govcal
+    from ledger import finance_overview as fo
+
+    _set("tax.federal_form", "1120")
+    assert tax.chosen_form() == "Form 1120"
+    sheet = tax.form_1120h(w["fy"])
+    flat = " ".join(" ".join(r) for r in tax.worksheet_rows(sheet))
+    assert "Files Form 1120 (the board's choice)" in flat and "for reference" in flat
+    paras = " ".join(str(p[1]) for p in tax.worksheet_paragraphs(sheet))
+    assert "Files Form 1120 (the board's choice)" in paras
+    due = govcal._tax_return(dt.date(2027, 2, 1))[0]
+    assert due.title.endswith("(Form 1120)")
+
+    class Ctx:
+        today = dt.date(2027, 2, 1)
+
+    assert fo._tax(Ctx()).startswith("Form 1120 for fiscal year")

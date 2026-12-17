@@ -18800,3 +18800,5 @@ UNIT-25114: "ledger/tests/test_tax_form_choice.py::test_a_failing_share_never_re
 UNIT-25115: "ledger/tests/test_tax_form_choice.py::test_a_recorded_form_1120_raises_no_close_items"
 UNIT-25116: "ledger/tests/test_tax_form_choice.py::test_a_failing_year_heading_names_no_form_and_the_csv_has_the_link"
 UNIT-25117: "community/tests/test_rule_text_values.py::test_a_lot_number_list_takes_only_lot_numbers"
+UNIT-25118: "ledger/tests/test_tax_form_choice.py::test_only_plain_lot_numbers_are_saved[punctuation]"
+UNIT-25119: "ledger/tests/test_tax_form_choice.py::test_a_recorded_form_1120_reaches_the_exports_calendar_and_overview"

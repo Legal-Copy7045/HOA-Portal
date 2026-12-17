@@ -116,6 +116,6 @@ def test_a_lot_number_list_takes_only_lot_numbers():
     assert {"tax.nonresidential_lots"} == LOT_NUMBER_RULES
     assert validate_value("tax.nonresidential_lots", "12 40, 41") == "12 40, 41"
     assert validate_value("tax.nonresidential_lots", "") == ""
-    for bad in ("12-14", "12A", "Plain words", "1 \u00b2"):
+    for bad in ("12-14", "12A", "Plain words", "1 \u00b2", ",", " , "):
         with pytest.raises(ValueError):
             validate_value("tax.nonresidential_lots", bad)

@@ -2774,7 +2774,8 @@ def validate_value(key: str, raw: str) -> str:
 
 # Free-text rules whose value is a list of lot numbers (0.125).
 LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
-LOT_NUMBERS = re.compile(r"[ ,]*(?:[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
+# Blank, or at least one lot number (Aikido PR 186: "," alone is refused).
+LOT_NUMBERS = re.compile(r"(?:[ ,]*[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
 
 # Control (Cc), invisible formatting (Cf: direction overrides, zero-width
