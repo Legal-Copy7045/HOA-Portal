@@ -1014,7 +1014,9 @@ def _approved_chargeback(chargeback, actor) -> bool:
 
 # Fees priced by a governing rule with its citation that post as other charges
 # (a fee the rule sets is not a free-form charge, D146 addendum A).
-RULE_PRICED_FEES = frozenset({"collections.returned_check_fee_cents"})
+RULE_PRICED_FEES = frozenset(
+    {"collections.returned_check_fee_cents", "notices.paper_fee_cents"}  # D-PAPERFEE
+)
 
 
 def _priced_by_rule(key: str, amount_cents: int) -> bool:
@@ -3566,6 +3568,7 @@ def paper_statement_paragraphs(
     address: str,
     opening_on: datetime.date | None = None,
     account: int | None = None,
+    paper_fee: tuple = (),
 ) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
@@ -3583,9 +3586,10 @@ def paper_statement_paragraphs(
             opening=opening_statements.intro_paragraphs(lot, opening_on),
             mailed=True,
             account=account,
+            paper_fee=paper_fee,
         )
     return letters.statement_paragraphs(
-        lot, recipient=(names, address), mailed=True, account=account
+        lot, recipient=(names, address), mailed=True, account=account, paper_fee=paper_fee
     )
 
 

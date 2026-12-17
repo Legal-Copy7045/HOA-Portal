@@ -192,7 +192,7 @@ def notice_emailed_message(case, kind) -> str:
     count = letter.emailed_to if letter else 0
     if count:
         return (
-            f"Emailed to {count} owner address(es) that accepted email notice; print and mail "
-            "the paper copy, which is the official notice."
+            f"Emailed to {count} owner address(es) on file; print and mail the paper copy, "
+            "which is the official notice."
         )
-    return "No owner of this home accepted email notice: the paper copy is the only one."
+    return "No owner of this home has an email on file: the paper copy is the only one."

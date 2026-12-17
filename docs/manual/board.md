@@ -198,6 +198,8 @@ Formal notices to owners are written once and approved once; then they go out by
 
 Every paper letter that could have come by email carries, on its first page, a box inviting the owner to choose email notices (it saves the association postage and printing; the cost per letter shows when a print-and-mail service is chosen). It only invites: nothing changes until the owner chooses email themselves.
 
+**Paper statement fee** (D-PAPERFEE, optional): the board can charge owners who ask for a paper statement every month. Setup guide → Statements and notices: **Paper statement fee** and **first mailing day it applies to**, each with the board resolution as the citation. Owners on paper ask on My profile ("Mail me a statement every month, even when I owe nothing", with the price); their home is then in each statement batch, and the fee is charged to the home's account when the batch is marked mailed (by hand, by the print-and-mail service or with a combined mailing). Statements mailed because a home owes, to owners who did not ask, are free, and so are all notices, letters and announcements. Every charged statement says so in the "get statements by email" box. Statements mailed before the first day print when the fee starts, and until that day the owners who asked see a warning on their dashboard (they can dismiss it), so you can set the fee to start, say, 60 days after the resolution. A mailing's page shows how many homes it will be or was charged to. Reverse a charge like any other owner charge.
+
 ## Paper mail (D55)
 
 **Where:** Board Mode → Association → **Paper mail** (board and manager). Recipients are owners on the deed who have not agreed to email notices, one letter per home, at their mailing address.

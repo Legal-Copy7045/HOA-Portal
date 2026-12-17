@@ -509,6 +509,13 @@ def person_detail(request, pk):
         messages.info(request, f"{person.display_name} is merged into this record.")
         return redirect("person_detail", pk=person.merged_into_id)
     has_mfa = bool(person.user_id and has_strong_authenticator(person.user))
+    # D164: a homeowner-side login whose codes by phone work has its second
+    # factor (never a board or staff login: those need a passkey or app).
+    mfa_by_phone = False
+    if person.user_id and not has_mfa:
+        from accounts import phone_signin
+
+        mfa_by_phone = phone_signin.works_for(person.user)
     setup_again = None
     if person.user_id and not has_mfa and policy.can(user, "invite.send"):
         # D59: a login that never finished setting up gets a new setup link;
@@ -536,6 +543,7 @@ def person_detail(request, pk):
             and policy.can(user, "portal.preview_as_owner")
             and not preview_refusal(person, user),
             "has_mfa": has_mfa,
+            "mfa_by_phone": mfa_by_phone,
             # Why codes by phone would not be offered (owner 2026-12-08), for
             # someone not yet signed up with a passkey or app; never a number.
             "phone_note": [] if has_mfa else _phone_note(person),

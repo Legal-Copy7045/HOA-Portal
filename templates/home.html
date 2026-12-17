@@ -37,6 +37,14 @@
       <form method="post" action="{% url 'mfa_reminder_dismiss' stronger.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Not now (hide for 30 days)</button></form>
     </div>
   </section>{% endif %}
+  {% if paper_fee_notice %}<section class="card tone-warning" id="paper-fee-notice" role="status" data-testid="paper-fee-notice">
+    <div class="card-head"><h2>{% icon "alert" %} From {{ paper_fee_notice.starts }}, paper statements cost {{ paper_fee_notice.amount }}</h2></div>
+    <p><strong>You asked for a paper statement every month. From {{ paper_fee_notice.starts }}, each one adds a {{ paper_fee_notice.amount }} paper statement fee to your account.</strong> Choose email, or turn off monthly paper statements, and there is no fee. Official notices and letters are always free.</p>
+    <div class="inline-form">
+      <a class="btn" href="{% url 'my_profile' %}#notices">Change my choice</a>
+      {% if paper_fee_notice.can_dismiss %}<form method="post" action="{% url 'mfa_reminder_dismiss' paper_fee_notice.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Dismiss</button></form>{% endif %}
+    </div>
+  </section>{% endif %}
   {% if dash.welcome %}<section class="card welcome">{% icon "home" %}<div class="prose">{{ dash.welcome|linebreaks }}</div></section>{% endif %}
   {% with o=dash.owner s=dash.staff %}
   {% if user|can:"history.view_own" and not o and not s %}

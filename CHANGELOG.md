@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.128.0 — 2026-12-17
+
+The paper statement fee, collection letters by email to every owner, and phone-code homeowners no longer flagged as unable to sign in.
+
+- New (owner 2026-12-17): the board may set a paper statement fee (Setup guide, Statements and notices; amount and first day each cite a board resolution; off until set). Only an owner on paper who asks on My profile for "a statement every month, even when I owe nothing" pays it, once per statement recorded mailed; a statement mailed because a home owes, to an owner who did not ask, is free. Notices, letters, announcements, voting notices and the annual board letter never carry a fee. Each charged statement says how to avoid it (statements by email); a fee with a future first day shows owners who asked a dismissable dashboard warning until it starts (D-PAPERFEE). Posted as an other charge for now; the fees and fines release gives it its own income account.
+- Change (owner 2026-12-17: "hit from all angles"): every collection letter is also emailed to every owner email on file for the home, whether or not the owner has a login or chose email notices; the paper (and certified) letter stays the official one.
+- Fix (owner report 2026-12-17): homeowners who sign in with phone codes are no longer listed as "can't sign in yet" on My items, show "MFA: codes by phone" on their person page, count as signed up on Invitations and the onboarding list, and are left out of the weekly "haven't signed up" nudge, only while phone codes are on, Twilio Verify is connected, their number works now and the pre-launch hold does not hold their codes. Board and staff logins still need a passkey or app.
+- Security review (regression/reviews/release-01280.md): 2 medium and 4 low fixed before release: the fee goes on the account the statement was printed for and is never charged after a sale closes it, nobody pays for the monthly choice while the board mails every paper home, failed or test pieces and letters printed before the first day are never charged, and the collection email copy no longer says the owner chose email.
+
 ## 0.127.0 — 2026-12-17
 
 Board pages draw in under a second (owner, 2026-12-17: yes to a speed-up release after the catch-up).

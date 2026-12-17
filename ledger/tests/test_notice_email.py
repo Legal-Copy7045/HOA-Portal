@@ -43,9 +43,12 @@ def w():
     board2 = make_member(board=True)
     lot = LotFactory(street_address="1 Alpha Way")
     yes = make_member(lots=[lot], email="yes-owner@example.test")
-    no = make_member(lots=[lot], email="no-owner@example.test")
+    # An owner on paper with no email on file: paper only (owner 2026-12-17).
+    no = PersonFactory(email="")
+    community.record_ownership(person=no, lot=lot, start_date=ago(400), actor=SYSTEM)
+    with system_access("t"):
+        ContactProfile.objects.create(person=no, electronic_notice_consent=False)
     consent(yes)
-    consent(no, yes=False)
     with system_access("t"):
         account = Account.objects.get(lot=lot, closed_on__isnull=True)
     for kind, email in (
@@ -132,12 +135,22 @@ def test_case_page_letter_says_how_many_were_emailed(w, client):
     assert r["Content-Type"] == "application/pdf"
     page = client.get(reverse("collection_detail", args=[case.pk])).content.decode()
     assert "Emailed to 1 owner address" in page
-    assert "emailed to 1 address that accepted email notice" in page
+    assert "emailed to 1 address" in page
 
 
-def test_nobody_consenting_means_paper_only(w, client, django_capture_on_commit_callbacks):
-    consent(w["yes"], yes=False)
-    case = services.open_case(lot=w["lot"], actor=w["manager"])
+def test_no_owner_email_on_file_means_paper_only(w, client, django_capture_on_commit_callbacks):
+    lot = LotFactory(street_address="2 Alpha Way")
+    owner = PersonFactory(email="")
+    community.record_ownership(person=owner, lot=lot, start_date=ago(400), actor=SYSTEM)
+    services.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=15000,
+        description="Assessment share (test)",
+        posted_on=ago(40),
+        actor=SYSTEM,
+    )
+    case = services.open_case(lot=lot, actor=w["manager"])
     client.force_login(w["manager"])
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
@@ -210,3 +223,38 @@ def test_case_page_history_and_letters_are_laid_out_to_read(w, client):
     assert ".case-history .timeline li { display: block; }" in css
     assert ".case-letters > li { flex-wrap: wrap;" in css
     assert ".case-letters > li > form.inline { flex: 1 1 100%; }" in css
+
+
+def test_every_owner_email_on_file_also_gets_the_collection_copy(
+    w, django_capture_on_commit_callbacks
+):
+    """Owner 2026-12-17: collection letters "can go by email as well (hit
+    from all angles)", and a login is the owner's choice: an owner on paper
+    with a login gets it at their sign-in email, one without a login at the
+    email on file; one with no email gets paper only."""
+    paper = make_member(lots=[w["lot"]], email="paper-login@example.test")
+    consent(paper, yes=False)
+    nologin = PersonFactory(email="paper-nologin@example.test")
+    community.record_ownership(person=nologin, lot=w["lot"], start_date=ago(400), actor=SYSTEM)
+    case = _letter(w, django_capture_on_commit_callbacks)
+    sent = sorted(a for m in mail.outbox for a in m.to)
+    assert sent == [
+        "paper-login@example.test",
+        "paper-nologin@example.test",
+        "yes-owner@example.test",
+    ]
+    with system_access("t"):
+        assert CollectionLetter.objects.get(case=case).emailed_to == 3
+
+
+def test_the_collection_copy_never_says_the_owner_chose_email(
+    w, django_capture_on_commit_callbacks
+):
+    """0.128.0 review BUG-004: the copy now goes to every owner email on
+    file, so it says why without claiming a choice the owner never made."""
+    nologin = PersonFactory(email="nologin-words@example.test")
+    community.record_ownership(person=nologin, lot=w["lot"], start_date=ago(400), actor=SYSTEM)
+    _letter(w, django_capture_on_commit_callbacks)
+    body = next(m.body for m in mail.outbox if "nologin-words@example.test" in m.to)
+    assert "chose to receive official notices by email" not in body
+    assert "your email address is on file for this home" in body

@@ -190,6 +190,9 @@ NOT_CONTROLS = frozenset(
         "reserves.sweep_month",
         "vendor.onboarding_link_days",
         "vendor.w9_retention_years",
+        # D-PAPERFEE: a charge owners on paper pay, set by board resolution
+        # with a citation; it limits nobody's action.
+        "notices.paper_fee_cents",
     }
 )
 NUMERIC_KINDS = frozenset({"cents", "percent", "int", "days", "bp"})
