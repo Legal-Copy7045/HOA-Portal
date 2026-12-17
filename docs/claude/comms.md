@@ -1,5 +1,7 @@
 # Email, paper mail, alerts and the installable app
 
+Every outgoing email's HTML part uses one theme (D-EMAIL-THEME, `core/email_html.py` `theme_blocks` + `templates/email/base.html`): bold green header with the kind of email and the subject as title, legal name (short name on a phone) from the community settings, fact panels for "Label: value" lines, large codes, link rows, phone layout and dark mode; write plain text with "Label: value" lines for facts and a link alone on its line for a button.
+
 Every outgoing email, with its trigger, recipients, subject, what it says and where it is sent from: `docs/emails.md` (0.60.0; each email names the item, the outcome, what to do and the link; `comms/tests/test_email_inventory.py` fails on a sender without a row).
 
 Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and reference, unchanged, read when a task touches this area. A rule here binds exactly as one in CLAUDE.md, which stays the source of truth (if a task conflicts with either, stop and ask).

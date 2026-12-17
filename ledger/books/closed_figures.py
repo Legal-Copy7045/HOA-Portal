@@ -24,6 +24,8 @@ chart (``chart.canonical``), so it never counts as a change.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 from collections import defaultdict
 
 from django.utils import timezone
@@ -145,17 +147,53 @@ def _figures_by_month(closes: list[PeriodClose]) -> dict[str, dict[str, dict[str
     return out
 
 
+def backfill() -> int:
+    """Keep the figures of months closed before they were kept (before
+    0.122.0), as the books read them now: once, at the next month close
+    (0.122.0 review BUG-004 / SEC-001: never on a page view). How many.
+    Two closes at once take turns, so neither adds a month the other just
+    added (0.126.0 Aikido review)."""
+    from django.db import transaction
+
+    from core.locks import lock
+
+    closes = sorted(periods.own_closes().values(), key=lambda c: c.starts_on)
+    if not closes or funds.books_start() is None:
+        return 0
+    with transaction.atomic():
+        lock(ClosedFigures, "backfill")
+        have = set(
+            ClosedFigures.objects.filter(close__in=closes).values_list("close_id", flat=True)
+        )
+        missing = [c for c in closes if c.pk not in have]
+        if not missing:
+            return 0
+        now = _figures_by_month(missing)
+        for c in missing:
+            ClosedFigures.objects.create(
+                close=c, figures=now[c.period], backfilled=True, recorded_at=timezone.now()
+            )
+    return len(missing)
+
+
 def drift() -> list[dict]:
     """Every closed month whose figures differ from the books now: the
     month, the basis, and each fund and account that moved (now less then).
-    A month closed before these figures were kept gets them now."""
+    Read once per request (the close page asks for it more than once); a
+    month whose figures were not kept yet is left for ``backfill`` (BUG-004)."""
+    from core import request_cache
+
+    return request_cache.remember("closed_figures.drift", _drift)
+
+
+def _drift() -> list[dict]:
     closes = sorted(periods.own_closes().values(), key=lambda c: c.starts_on)
     if not closes or funds.books_start() is None:
         return []
     kept = {f.close_id: f for f in ClosedFigures.objects.filter(close__in=closes)}
-    for c in closes:
-        if c.pk not in kept:
-            kept[c.pk] = record(c, backfilled=True)
+    closes = [c for c in closes if c.pk in kept]
+    if not closes:
+        return []
     now = _figures_by_month(closes)
     out = []
     for c in closes:
@@ -189,11 +227,17 @@ def drift_check():
     )
     for d in drift():
         c = d["close"]
+        # The key names the month and every fund and account that moved and by
+        # how much, so an agreed note carries forward only to the same
+        # difference (0.126.0 Aikido review): a different change of the same
+        # largest amount is asked again.
+        identity = json.dumps([d["basis"], sorted(d["moved"].items())], sort_keys=True)
+        fingerprint = hashlib.sha256(identity.encode()).hexdigest()[:12]
         accounts = sorted({k.partition(KEY_SEP)[2] for k in d["moved"]})
         largest = max(d["moved"].values(), key=abs)
         check.items.append(
             Item(
-                f"drift:{c.period}",
+                f"drift:{c.period}:{fingerprint}",
                 f"{c.starts_on:%B %Y} changed since it closed: "
                 + ", ".join(accounts[:4])
                 + (f" and {len(accounts) - 4} more" if len(accounts) > 4 else ""),

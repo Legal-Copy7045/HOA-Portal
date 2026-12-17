@@ -174,3 +174,25 @@ def test_an_email_due_says_sending_then_late_with_the_background_state(w, kinds)
     # The applicant and anyone else never see it.
     assert notify.unsent_for(req, w["owner"]) == {}
     assert notify.unsent_for(req, w["stranger"]) == {}
+
+
+def test_permits_help_escapes_typed_names():
+    """Full check 2026-12-17 EXP-001: the permits box's help is shown as
+    markup, so board-typed project-type names and file names are escaped."""
+    from types import SimpleNamespace
+
+    from arc.views import _permits_help
+
+    bad = '<a href="//evil.example">Fence</a>'
+    state = {
+        "names": [bad],
+        "missing": [bad],
+        "required": True,
+        "files": [SimpleNamespace(original_filename="<b>permit</b>.pdf", counts=True)],
+    }
+    text = _permits_help(state)
+    assert "<a" not in text and "<b>" not in text
+    assert "&lt;a href=&quot;//evil.example&quot;&gt;Fence&lt;/a&gt;" in text
+    assert "&lt;b&gt;permit&lt;/b&gt;.pdf" in text
+    state["missing"] = []
+    assert "<a" not in _permits_help(state)

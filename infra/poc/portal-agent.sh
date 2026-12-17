@@ -411,7 +411,7 @@ soak_refusal() {
   [ -n "$version" ] || return 0
   out="$("${COMPOSE[@]}" exec -T web python manage.py release_soak_check --release "$version" 2>&1)" \
     && return 0
-  out="$(printf '%s' "$out" | LC_ALL=C tr -cd '\40-\176\n' | grep -m1 -o 'Not installed.*' | cut -c1-300)" || true
+  out="$(grep -m1 -o 'Not installed.*' <<<"$(printf '%s' "$out" | LC_ALL=C tr -cd '\40-\176\n')" | cut -c1-300)" || true
   printf '%s' "$out"
 }
 

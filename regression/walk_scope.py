@@ -22,7 +22,8 @@ How a changed file counts:
 - a flow's own files (regression/flows/<key>.flow.js, scene_<key>.py): that flow; the flows'
   shared files (run.js, lib.js, scene.py...): every flow. A flow also runs when a page it opens
   is in the plan;
-- the walk's own tools (walkthrough.js, the rules, run.py...): every role's home page;
+- the walk's own tools (walkthrough.js, the rules, run.py, walk_baseline.py...): every flow
+  and every role's home page (owner 2026-12-16: the flow runner lives in them);
 - the Help guides' pictures (guide_pictures.py, guide_shots.yaml, community/guide_files/): the
   guide checks;
 - tests, docs, the changelog and the regression IDs and catalogue: nothing.
@@ -294,8 +295,11 @@ def plan(files: list[str], view_files: set[str] | None = None) -> dict:
             result["why"].append(f"{path}: every flow")
             continue
         if _any(TOOLS, path):
+            # Owner 2026-12-16 ("yes"): the flow runner and the walk's checks
+            # are in these files, so every flow runs with the home pages.
+            result["flows"].update(keys)
             result["home"] = True
-            result["why"].append(f"{path}: the walk's own tools (home pages as a quick check)")
+            result["why"].append(f"{path}: the walk's own tools (every flow and the home pages)")
             continue
         if _any(NOTHING, path):
             continue

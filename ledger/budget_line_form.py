@@ -110,12 +110,13 @@ def category_value(line) -> str:
     return f"{EXPENSE}{line.category_id}" if line.category_id else ""
 
 
-def resolve(kind: str, value: str, *, keep=None, actor=None, request=None):
+def resolve(kind: str, value: str, *, keep=None, actor=None, request=None, create=True):
     """(category, income_source) for a line of type ``kind`` from the one
     Category value; a value from the other list, or none, is refused with the
     message for the type. ``keep`` is an edited line's current category (kept
     even if since retired). A chart account not yet an expense line becomes
-    one for ``actor`` (``chart.expense_line_for``)."""
+    one for ``actor`` (``chart.expense_line_for``); with ``create=False``
+    (showing a refused form again) it is only checked, never made."""
     from operations.models import ExpenseCategory
 
     value = (value or "").strip()
@@ -131,8 +132,10 @@ def resolve(kind: str, value: str, *, keep=None, actor=None, request=None):
             from ledger import chart
 
             account = chart.get(int(pk[len(ACCOUNT) :]))
-            if account is None or actor is None:
+            if account is None or (actor is None and create):
                 raise LedgerError(NEEDS[LineKind.EXPENSE])
+            if not create:
+                return None, ""
             try:
                 return chart.expense_line_for(account, actor=actor, request=request), ""
             except chart.ChartError as exc:
@@ -236,10 +239,14 @@ def new_line_rows(typed: list[dict] | None = None) -> list[dict]:
     return rows
 
 
-def parse_new_lines(post, *, actor=None, request=None) -> tuple[list[dict], list[dict], bool]:
+def parse_new_lines(
+    post, *, actor=None, request=None, create=True
+) -> tuple[list[dict], list[dict], bool]:
     """(new_lines for ``budget_versions.restate``, the rows as typed, any
     refused). A row with no name, amount or category is blank and ignored;
-    the category comes only from the list matching the row's Type."""
+    the category comes only from the list matching the row's Type.
+    ``create=False`` checks the rows without making any expense line (a
+    refused restatement shown again, full check 2026-12-17 BUG-001)."""
     specs, typed, refused = [], [], False
     for n in range(1, MAX_NEW_ROWS + 1):
         keys = [f"new{n}_{k}" for k in ("kind", "name", "annual", "category")]
@@ -260,7 +267,9 @@ def parse_new_lines(post, *, actor=None, request=None) -> tuple[list[dict], list
             cents = parse_cents(row["annual"]) if row["annual"] else 0
             if cents <= 0:
                 raise LedgerError("A new line needs an amount for the year.")
-            category, source = resolve(row["kind"], row["category"], actor=actor, request=request)
+            category, source = resolve(
+                row["kind"], row["category"], actor=actor, request=request, create=create
+            )
         except LedgerError as exc:  # before ValueError: LedgerError is one
             row["error"] = str(exc)
             refused = True

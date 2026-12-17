@@ -989,24 +989,23 @@ def verify(published: PublishedLetter) -> bool:
 # --- Email -------------------------------------------------------------------------------
 
 
-def email_html(published: PublishedLetter, link: str) -> str:
-    """INTEGRATOR: send this through core.email_html (branded, with the logo)
-    once it is merged. Until then a small self-contained HTML page with the
-    same escaped content."""
+def email_html(published: PublishedLetter, link: str, logo_src: str = "") -> str:
+    """The letter in the branded email layout (core.email_html, D-EMAIL-THEME):
+    the title as the header, the letter's escaped text inside, the logo when
+    the message carries it."""
     from django.template.loader import render_to_string
 
-    from community.models import CommunityProfile
+    from core import email_html as branded
 
-    return render_to_string(
+    inner = render_to_string(
         "governance/email/presidents_letter.html",
         {
-            "association": CommunityProfile.get().legal_name,
-            "title": published.title,
             "letter_html": letter_draft.highlighted(published.body),
             "signature": published.signature,
             "link": link,
         },
     )
+    return branded.render_html(published.title, "", "notice", logo_src=logo_src, content_html=inner)
 
 
 def send_emails(published_id: int) -> dict:
@@ -1015,6 +1014,7 @@ def send_emails(published_id: int) -> dict:
     from django.core.mail import EmailMultiAlternatives
 
     from community.services import owner_notice_recipients
+    from core import email_html as branded
     from core.email import NOTICE, mail_about, mail_kind
 
     with transaction.atomic():
@@ -1030,13 +1030,14 @@ def send_emails(published_id: int) -> dict:
             f"{published.signature}\n\nYou can read it again in Documents (sign in first):\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         )
-        html = email_html(published, link)
         subject = f"[{short_name()}] {published.title}"
         sent = 0
         with mail_kind(NOTICE), mail_about("presidents_letter", published.pk):
             for address in emails:
                 message = EmailMultiAlternatives(subject, text, None, [address])
-                message.attach_alternative(html, "text/html")
+                message.attach_alternative(
+                    email_html(published, link, branded.logo_src(message)), "text/html"
+                )
                 sent += message.send(fail_silently=True)
         PublishedLetterDelivery.objects.create(published=published, emailed=sent, paper=len(paper))
         record_event(

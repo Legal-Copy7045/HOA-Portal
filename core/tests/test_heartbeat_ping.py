@@ -46,6 +46,7 @@ def _opener(monkeypatch, *, status=200, error=None, seen=None):
 
     monkeypatch.setattr(heartbeat_ping.urllib.request, "build_opener", lambda *a: Opener())
     monkeypatch.setattr(credential_checks, "host_problem", lambda host: "")
+    monkeypatch.setattr(credential_checks, "resolve", lambda host: ["93.184.216.34"])
 
 
 def _saved(monkeypatch, url=URL):
@@ -149,3 +150,28 @@ def test_the_keys_page_shows_the_last_ping_to_a_sysadmin_only(client):
     assert "period to 5 minutes and the grace to 10 minutes" in page
     client.force_login(make_member(board=True))
     assert client.get(reverse("keys_service", args=["heartbeat"])).status_code in (403, 404)
+
+
+def test_the_host_is_resolved_once_and_an_internal_answer_is_refused(monkeypatch):
+    """0.122.0 review EXP-001: the ping's host is resolved once and must lead
+    only to public addresses; the connection goes to the checked address."""
+    seen = []
+    _opener(monkeypatch, seen=seen)
+    monkeypatch.setattr(credential_checks, "resolve", lambda host: ["10.0.0.5"])
+    ok, words = heartbeat_ping.send(URL)
+    assert not ok and "public address" in words and seen == []
+    assert "ping.example.org" not in words
+
+
+def test_the_connection_goes_to_the_checked_address_with_the_host_name_for_tls(monkeypatch):
+    connected = []
+
+    def fake_connect(addresses, port, timeout, source_address=None):
+        connected.append((tuple(addresses), port))
+        raise OSError("stop here")
+
+    monkeypatch.setattr(credential_checks, "_connect_any", fake_connect)
+    monkeypatch.setattr(credential_checks, "host_problem", lambda host: "")
+    monkeypatch.setattr(credential_checks, "resolve", lambda host: ["93.184.216.34"])
+    ok, _words = heartbeat_ping.send(URL)
+    assert not ok and connected == [(("93.184.216.34",), 443)]

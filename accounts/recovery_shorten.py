@@ -213,7 +213,8 @@ def propose(
     request,
 ) -> RecoveryShortening:
     """A board member who confirmed it is really the person proposes ending
-    the wait early. Nothing changes until a second board member approves."""
+    the wait early. Nothing changes until it is approved (by a second board
+    member unless the Approval rules page lets the proposer approve)."""
     policy.require(actor, "account_recovery.shorten_propose")
     _refuse_real_login(recovery)
     _check_fresh(request)
@@ -237,21 +238,34 @@ def propose(
             identity_note=identity_note,
             expires_at=min(now + PROPOSAL_TTL, row.ready_at),
         )
+        # Full check 2026-12-17 SEC-004: the notice says what the Approval
+        # rules page asks for now (a second board member, or the proposer's
+        # own approval when one is enough), never more than is true.
+        from core import approval_rules
+
+        if approval_rules.needs_second(RULE):
+            who_agrees = "A second board member must agree before anything changes."
+            board_who = "A different board member must approve or decline it"
+        else:
+            who_agrees = (
+                "Nothing changes until it is approved; under the board's approval rules "
+                "the same board member may approve it."
+            )
+            board_who = "A board member must approve or decline it"
         emails, sms, board = _notify(
             row,
             actor,
             person_subject="The board was asked to shorten your account recovery",
             person_text=(
                 "A board member says they confirmed with you that you asked to recover the "
-                "sign-in to your account, and asked to shorten the waiting period. A second "
-                "board member must agree before anything changes."
+                "sign-in to your account, and asked to shorten the waiting period. " + who_agrees
             ),
             sms_what="a board member asked to shorten the wait to recover your sign-in",
             board_subject="Approve or decline: shorten an account recovery's wait",
             board_text=(
                 "{actor} confirmed who it is ({check}) and asked to shorten the wait of the "
-                "account recovery for {who}. A different board member must approve or "
-                "decline it, with a fresh passkey or authenticator check:"
+                "account recovery for {who}. " + board_who + ", with a fresh passkey or "
+                "authenticator check:"
             ),
             check=IdentityCheck(identity_check).label,
         )

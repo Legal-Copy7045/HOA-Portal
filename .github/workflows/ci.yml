@@ -69,6 +69,10 @@ jobs:
           OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+          # PINS_ON_PC "on" (set by the owner only while GitHub's runners are blocked, owner
+          # 2026-12-16): this repository's own pull requests that change pinned files run on the
+          # PC too. Never for a fork's or Dependabot's.
+          PINS_ON_PC: ${{ vars.PINS_ON_PC }}
           EVENT: ${{ github.event_name }}
           PINS: ${{ steps.c.outputs.pins }}
           REF: ${{ github.ref }}
@@ -80,7 +84,7 @@ jobs:
           # GitHub's runners take four shards (0.91.1, was two).
           if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ] && [ "$PINS" != false ]; then
             echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
-          elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
+          elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ] && ! { [ "${PINS_ON_PC,,}" = on ] && [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; }; then
             echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
             echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'; echo 'walk_runner=["self-hosted","hoa-walk"]'
@@ -275,6 +279,11 @@ jobs:
       - name: Remove the throwaway database
         if: always()
         run: docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+      # The weekly run's failing tests as one notice (0.120.2, owner 2026-12-16: the whole
+      # suite weekly; regression/weekly_tests.py prints test ids only).
+      - name: Weekly tests notice
+        if: always() && github.event_name == 'schedule'
+        run: python regression/weekly_tests.py pytest-output.txt affected-output.txt
       - name: Test summary
         if: always()
         shell: bash
@@ -400,15 +409,6 @@ jobs:
     if: needs.changes.outputs.pages == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    services:
-      postgres:
-        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-        env:
-          POSTGRES_PASSWORD: ci-superuser
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials. run.py uses hoa_owner/hoa_owner.
       PGHOST: localhost
@@ -426,6 +426,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+      # Postgres as a plain container rather than a job service, so its image comes through
+      # Google's Docker Hub mirror first (owner 2026-12-16; .github/scripts/pull_image.sh).
+      - name: Database
+        env:
+          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        run: |
+          image="$(bash .github/scripts/pull_image.sh "$PG_IMAGE")"
+          docker run -d --name hoa-pages-postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_PASSWORD="$PGPASSWORD" "$image" >/dev/null
+          for _ in $(seq 1 60); do pg_isready -h localhost -U postgres && break; sleep 2; done
+          pg_isready -h localhost -U postgres
       - name: Create database roles
         run: bash docker/postgres/init-roles.sh
       # The Playwright package from the committed lock file (npm ci, no install scripts; zizmor adhoc-packages,

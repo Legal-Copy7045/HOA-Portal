@@ -15,7 +15,7 @@
     {% if not fresh %}<p data-testid="config-export-confirm">The file can hold keys, so first <a class="btn" href="{{ confirm_url }}">Confirm it's you</a> with your passkey or authenticator app.</p>{% else %}
     {% include "partials/form_errors.html" %}
     {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-    <form method="post" autocomplete="off">{% csrf_token %}
+    <form method="post" autocomplete="off" data-download>{% csrf_token %}
       {% for f in form %}{% if f.name == "include_keys" %}<div class="field"><label class="check">{{ f }} {{ f.label }}</label><p class="small muted">Anyone with the file and its passphrase can read these keys. Leave it unchecked unless the new portal needs them.</p></div>{% else %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="small muted">{{ f.help_text }}</p>{% endif %}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endif %}{% endfor %}
       <div class="form-actions"><button type="submit">{% icon "download" %} Export</button><a class="btn secondary" href="{% url 'settings_hub' %}">Cancel</a></div>
     </form>{% endif %}

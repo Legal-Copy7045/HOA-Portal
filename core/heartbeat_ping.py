@@ -47,13 +47,42 @@ def url_problem(url: str) -> str:
     return host_problem(parts.hostname.lower())
 
 
+def _pinned_https(addresses):
+    """An HTTPS handler that connects only to the checked ``addresses`` while
+    TLS still checks the URL's host name (0.122.0 review EXP-001: resolved
+    once and pinned, as the mail-server tests do, so a second lookup cannot
+    turn the ping toward an internal address)."""
+    import http.client
+    import ssl
+
+    from core.credential_checks import _connect_any
+
+    class PinnedHTTPSConnection(http.client.HTTPSConnection):
+        def connect(self):
+            sock = _connect_any(addresses, self.port, self.timeout)
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+    class PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(PinnedHTTPSConnection, req, context=self._context)
+
+    return PinnedHTTPSHandler(context=ssl.create_default_context())
+
+
 def send(url: str) -> tuple[bool, str]:
     """GET ``url`` once. (ok, words) - the words never hold the URL."""
+    from core.credential_checks import public_addresses
     from core.outbound import http_request
 
     if url_problem(url):
         return False, "The ping URL is not a public https:// address."
-    opener = urllib.request.build_opener(_NoRedirect)
+    addresses = public_addresses(urlsplit(url).hostname.lower())
+    if not addresses:
+        return False, "The ping URL's host does not lead to a public address."
+    # No proxy: the connection goes straight to the checked address.
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirect, _pinned_https(addresses)
+    )
     try:
         with opener.open(http_request(url), timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             status = response.status

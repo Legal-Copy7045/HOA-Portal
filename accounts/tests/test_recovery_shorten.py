@@ -508,3 +508,27 @@ def test_the_owner_status_page_says_the_wait_was_shortened(client, world):
     page = client.get(reverse("account_recovery_status")).content.decode()
     assert "shortened the wait" in page and "Cancel the recovery" in page
     assert NOTE not in page and REASON not in page
+
+
+@pytest.mark.parametrize("second", [True, False])
+def test_the_notice_says_who_must_agree_as_the_rules_stand(
+    world, monkeypatch, second, django_capture_on_commit_callbacks
+):
+    """Full check 2026-12-17 SEC-004: the account holder's notice and the
+    board's email say a second board member must agree only when the
+    Approval rules page asks for one."""
+    from core import approval_rules
+
+    monkeypatch.setattr(approval_rules, "needs_second", lambda key, amount_cents=None: second)
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        _propose(world["row"], world["a"])
+    to_owner = [m for m in mail.outbox if "owner@example.com" in m.to]
+    to_board = [m for m in mail.outbox if "board-b@example.com" in m.to]
+    assert to_owner and to_board
+    owner_text, board_text = to_owner[0].body, to_board[0].body
+    assert ("A second board member must agree" in owner_text) is second
+    assert ("A different board member must approve" in board_text) is second
+    if not second:
+        assert "the same board member may approve it" in owner_text
+        assert "A board member must approve or decline it" in board_text
