@@ -78,7 +78,17 @@ class Person {
     Object.assign(this, { flow, key, creds, ctx, page, width });
     this.name = creds.name || key;
     this.visited = new Map(); // page type -> a real path, for the dark-mode pass
+    // For a failure's detail: the last requests that set a new session cookie (a sign-in, a
+    // session started again) and the last pages, ids and codes left out.
+    this.sessionSets = [];
+    page.on('response', (r) => {
+      const set = r.headers()['set-cookie'] || '';
+      if (/(^|\n)sessionid=/.test(set)) this.sessionSets.push(`${r.request().method()} ${pattern(new URL(r.url()).pathname).replace(/\d+\.[0-9a-f]+/, "{code}")} ${r.status()}`.slice(0, 120));
+    });
   }
+
+  // Where this person's session cookie was last set, for a failure's detail.
+  sessionTrail() { return this.sessionSets.slice(-6).join(' | ') || 'none'; }
 
   get url() { return this.page.url(); }
   get path() { const u = new URL(this.page.url()); return u.pathname + u.search; }
