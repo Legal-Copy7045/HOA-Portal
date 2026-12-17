@@ -622,7 +622,10 @@ ONLINE_GL = {
     "processing_fees": "6150 Payment processing fees",
 }
 # Disbursements (D52): where a surplus distribution is paid from.
-DISBURSEMENT_GL = {"surplus_fund": "3100 Reserve and surplus fund"}
+# Finance review F9 (2026-12-16): the operating surplus credited to owners,
+# posted in the operating fund (0.109.0: nothing is paid from the reserve).
+# Was "3100 Reserve and surplus fund" (renamed by ledger migration 0079).
+DISBURSEMENT_GL = {"surplus_fund": "3100 Surplus credited to owners"}
 # Special assessments (D75): their income account, in the fund of
 # SpecialAssessment.fund (ledger.accounting.journal_lines).
 SPECIAL_ASSESSMENT_GL = {"special_assess": "4400 Special assessment income"}

@@ -42,6 +42,9 @@ module.exports = {
       for (const p of [...members, chair]) {
         await p.go(live);
         await p.see('Send this question to an owner vote');
+        if (!(await p.page.locator('[data-testid=live-vote]').count())) {
+          fail(`${p.name} has no vote buttons; bar: "${(await p.text('[data-testid=live-bar]')).slice(0, 120)}"; session set by: ${p.sessionTrail()}`);
+        }
         await p.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       }
       await chair.submit({}, { button: 'Close the vote', expectPath: live });

@@ -647,25 +647,26 @@ GUIDES["resale.capital_contribution_cents"] = Guide(
     f"The Act does not require a capital contribution; an association may collect one only "
     f"if the Declaration provides for it. The resale certificate states the fees due on the "
     f"sale ({ACT} § 5407).",
-    "$500.00: Declaration §8.12 (capital contribution on each transfer, paid by the buyer).",
+    "$200.00: Declaration §8.7 (collected from each buyer at settlement to start the reserve).",
 )
 GUIDES["resale.capital_contribution_months"] = Guide(
     DECLARATION,
     "As for the fixed amount: only where the Declaration provides for it. Many Declarations "
     "set it as a number of months of the regular assessment.",
-    "2 months: Declaration §8.12 (two months of the regular assessment).",
+    "Leave empty when the Declaration sets a fixed amount (Declaration §8.7 sets $200.00).",
 )
 GUIDES["resale.capital_contribution_fund"] = Guide(
     DECLARATION,
     "The Declaration usually says where the contribution goes; most put it in the reserves "
     "and say it is not an advance payment of assessments.",
-    "Reserve fund: Declaration §8.12.",
+    'Reserve fund: Declaration §8.7 ("to initiate such reserve").',
 )
 GUIDES["resale.capital_contribution_exemptions"] = Guide(
     DECLARATION,
     "Exemptions come from the Declaration: commonly transfers between spouses, to the "
     "owner's own trust, and to heirs or an estate.",
-    "Spouse, trust, estate: Declaration §8.12(b).",
+    "None listed: Declaration §8.7 names no exemptions, so record only what your Declaration "
+    "allows.",
 )
 
 # The resale certificate's answers (0.89.0, D192; docs/reference/pa-68-5407.txt). No

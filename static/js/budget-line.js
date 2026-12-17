@@ -153,19 +153,33 @@
     var form = select.form;
     var type = form && form.elements[select.getAttribute("data-budget-category")];
     if (!type) return;
+    // Each list keeps its headings (owner 2026-12-16: the expense accounts
+    // under the chart of accounts' headings): a list is its option groups,
+    // each with the options that belong to that list.
     var blank = null, lists = { income: [], expense: [] };
-    Array.prototype.slice.call(select.querySelectorAll("option")).forEach(function (opt) {
-      var kind = opt.value.split(":")[0];
-      if (opt.value === "") blank = opt;
-      else if (lists[kind]) lists[kind].push(opt);
+    Array.prototype.slice.call(select.children).forEach(function (child) {
+      if (child.tagName === "OPTION") {
+        if (child.value === "") blank = child;
+        return;
+      }
+      var opts = Array.prototype.slice.call(child.querySelectorAll("option"));
+      ["income", "expense"].forEach(function (kind) {
+        var mine = opts.filter(function (o) { return o.value.split(":")[0] === kind; });
+        if (!mine.length) return;
+        var group = child.cloneNode(false);
+        mine.forEach(function (o) { group.appendChild(o); });
+        lists[kind].push(group);
+      });
     });
     function swap() {
       var chosen = select.value;
-      var options = lists[type.value] || [];
+      var groups = lists[type.value] || [];
       select.replaceChildren();
       if (blank) select.appendChild(blank);
-      options.forEach(function (opt) { select.appendChild(opt); });
-      var keep = options.some(function (opt) { return opt.value === chosen; });
+      groups.forEach(function (g) { select.appendChild(g); });
+      var keep = groups.some(function (g) {
+        return Array.prototype.some.call(g.children, function (o) { return o.value === chosen; });
+      });
       select.value = keep ? chosen : "";
     }
     type.addEventListener("change", swap);

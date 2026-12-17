@@ -348,6 +348,7 @@ def test_the_importers_own_home_is_left_for_another_board_member(client):
     as an own-matter refusal); the other board member's upload fills it."""
     lot = LotFactory(number=1, street_address="100 Fictional Lane")
     importer = make_member(board=True, lots=[lot])
+    make_member(board=True)  # a colleague: the D65 guard applies, not the sole member's D177
     with system_access("t"):
         mine = Person.objects.get(user=importer)
     spouse = _owner(lot, "Lee Imaginary")

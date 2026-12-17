@@ -1210,6 +1210,8 @@ def fund_cards(fund: dict, bank: dict | None) -> dict:
             else "Not in the books yet",
             "books": f["bank_cash"] if f else None,
             "invested": f["invested"] if f else 0,
+            "fund_balance": f.get("fund_balance") if f else None,
+            "held_elsewhere": f.get("held_elsewhere", 0) if f else 0,
             "books_label": fund.get("funds_label", ""),
             "url": f["url"] if f else "",
             "bank": sum(r["bank"].cents for r in known) if known else None,
@@ -1257,6 +1259,11 @@ def _fund_strip(request) -> dict:
                 "cash": f.total,
                 "bank_cash": f.cash,
                 "invested": f.investments,
+                # The fund balance, with what another fund holds for it (F3,
+                # owner chose 2026-12-16: the reserve as its fund balance,
+                # cash beneath).
+                "fund_balance": f.fund_balance,
+                "held_elsewhere": f.held_elsewhere,
                 "url": url,
             }
             for f in pos.funds.values()

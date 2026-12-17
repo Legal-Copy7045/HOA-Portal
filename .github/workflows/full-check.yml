@@ -87,9 +87,10 @@ jobs:
             -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
       - name: Browser (Playwright and Chromium)
         if: steps.due.outputs.run == 'true'
+        # From the committed lock file, no install scripts (zizmor adhoc-packages, 0.124.0).
         run: |
-          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-          npx playwright install --with-deps chromium
+          npm ci --prefix regression --ignore-scripts --no-audit --no-fund
+          npx --prefix regression playwright install --with-deps chromium
       - name: Every stage and the walkthrough (/full-check step 2)
         id: stages
         if: steps.due.outputs.run == 'true'

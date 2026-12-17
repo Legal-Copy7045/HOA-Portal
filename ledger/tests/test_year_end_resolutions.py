@@ -191,7 +191,7 @@ def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
     assert "Room under the reserve target" in labels
     # Owner 2026-12-15: the working reads in sections, accounts before and after.
     assert [x for x in labels if x.startswith(year_end.SECTION)] == [
-        "## 1. The operating account",
+        "## 1. The operating fund",
         "## 2. The reserve account",
         "## 3. The board's decisions",
         "## 4. What moves where",

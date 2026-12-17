@@ -1,9 +1,9 @@
 // A live board meeting, end to end (D201; the chair's live meeting D195, QR check-in D196):
 // the president chairs from the live page; the treasurer (desktop) checks in on their own
-// device, the secretary scans the QR code on a phone (counted present, lands on the live
-// page), then checks in there to vote; the director is recused on the private item about
-// their own home; two owners scan the check-in QR code on their phones, sign in and tap
-// "I'm here"; the chair adds a walk-in and marks them "Not present"; the meeting ends, the
+// device, the secretary scans the QR code on the screen share with a phone (counted present,
+// lands on the live page), then checks in there to vote; the director is recused on the
+// private item about their own home; two owners scan the code on their phones and sign in,
+// which checks them in (owner 2026-12-16: no extra tap); the chair adds a walk-in and marks them "Not present"; the meeting ends, the
 // minutes are reviewed, approved by the board on their own devices and published; an owner
 // reads them, without the executive session.
 const { fail, freshCode } = require('./lib.js');
@@ -17,6 +17,8 @@ module.exports = {
   async run(t, f) {
     const live = `/meetings/${f.meeting}/live/`;
     const checkin = `/meetings/${f.meeting}/check-in/`;
+    const present = `/meetings/${f.meeting}/present/`;
+    const meetingPage = `/meetings/${f.meeting}/`;
     let chair; let treasurer; let secretary; let director; let owner; let owner2;
     const bar = (p) => p.text('[data-testid=live-bar]');
 
@@ -43,46 +45,45 @@ module.exports = {
     });
 
     let here;
-    await t.step('president', 'shows the check-in QR code', async () => {
+    // Owner 2026-12-16: board and owners' meetings show the code only on the screen share.
+    await t.step('president', 'shows the check-in QR code on the screen share', async () => {
       await chair.go(checkin);
-      await chair.see('Check in with your phone');
-      here = await readQr(chair.page.locator('[data-testid=checkin-code] .checkin-code').first(), t);
+      await chair.see('The check-in code is on the', { within: '[data-testid=checkin-code-note]' });
+      if (await chair.page.locator('[data-testid=checkin-code]').count()) fail('the check-in code still shows on the chair\'s Attendance page');
+      await chair.go(present);
+      await chair.see('Check in', { within: '[data-testid=present-qr]' });
+      here = await readQr(chair.page.locator('[data-testid=present-qr] .present-qr-code').first(), t);
       if (!here.startsWith(`/meetings/${f.meeting}/here/`)) fail(`the QR code leads to ${here.replace(/\d+\.[0-9a-f]+/, '{code}')}, not this meeting's check-in`);
     });
 
     // Owner 2026-12-12: a board member who checks in by QR code is present (Who's here and the
     // quorum) and lands on the live page; voting there still takes "I'm here" on the device.
-    await t.step('secretary', 'scans the code on a phone, taps "I\'m here", lands on the live page and is counted present', async () => {
-      secretary = await onPhoneFromQr(t, 'secretary', here, freshCode);
-      await secretary.submit({}, { button: "I'm here", expectPath: live });
+    await t.step('secretary', 'scans the code on a phone, signs in, lands on the live page and is counted present', async () => {
+      secretary = await onPhoneFromQr(t, 'secretary', here, freshCode, live);
       await secretary.see("You're checked in");
       await secretary.see('You\'re counted as present');
       await chair.go(live);
       const row = chair.page.locator('[data-testid=live-attendance-list] li').filter({ hasText: secretary.name }).first();
       if ((await row.getAttribute('data-present')) !== 'yes') fail('the secretary checked in by QR code is not shown as present');
-      if (!/Checked in by QR code/.test(await row.innerText())) fail('the secretary\'s row does not say "Checked in by QR code"');
+      if (!/Here/.test(await row.innerText())) fail('the secretary\'s row does not say "Here"');
       await secretary.submit({}, { button: "I'm here", expectPath: live });
       if (!/You're checked in/.test(await bar(secretary))) fail('the secretary is not shown as checked in on the phone');
     });
 
-    await t.step('owner', 'scans the code on a phone, signs in, taps "I\'m here" and lands on the meeting', async () => {
-      owner = await onPhoneFromQr(t, 'owner', here, freshCode);
-      await owner.see("Tap \"I'm here\"");
-      await owner.submit({}, { button: "I'm here", expectPath: `/meetings/${f.meeting}/` });
+    await t.step('owner', 'scans the code on a phone, signs in and lands on the meeting, checked in', async () => {
+      owner = await onPhoneFromQr(t, 'owner', here, freshCode, meetingPage);
       await owner.see("You're checked in");
       await owner.refused(live);
       await owner.refused(checkin);
       await owner.refused(`/meetings/${f.meeting}/minutes/review/`);
     });
 
-    await t.step('owner2', 'scans the code on a phone, signs in and taps "I\'m here"', async () => {
-      owner2 = await onPhoneFromQr(t, 'owner2', here, freshCode);
-      await owner2.submit({}, { button: "I'm here", expectPath: `/meetings/${f.meeting}/` });
+    await t.step('owner2', 'scans the code on a phone and signs in, checked in', async () => {
+      owner2 = await onPhoneFromQr(t, 'owner2', here, freshCode, meetingPage);
       await owner2.see("You're checked in");
-      // A second tap records nothing new.
+      // A second scan records nothing new.
       await owner2.go(here);
-      await owner2.see("You're checked in");
-      await owner2.notSee("Tap \"I'm here\"");
+      await owner2.see("You're checked in", { within: '[data-testid=here-done]' });
     });
 
     await t.step('president', 'adds a walk-in by hand, then marks them "Not present"', async () => {
@@ -90,15 +91,17 @@ module.exports = {
       await chair.go(checkin);
       await chair.see(t.people.owner.name);
       await chair.see(t.people.owner2.name);
+      await chair.page.locator('[data-testid=checkin-fix] summary').click();
       const value = await optionFor(chair, '#ck-walkin', o3);
-      await chair.submit({ person: value }, { button: 'Add to the attendance', expectPath: checkin });
-      await chair.see(o3);
-      const row = chair.page.locator('[data-testid=checkin-list] li').filter({ hasText: o3 }).first();
-      await row.locator('summary').click();
-      await chair.submit({ reason: 'Added by mistake (walk)' }, { form: row.locator('form'), button: 'Mark not present', expectPath: checkin });
+      await chair.submit({ person: value }, { form: chair.page.locator('form').filter({ has: chair.page.locator('#ck-walkin') }), button: 'Add to the attendance', expectPath: checkin });
+      await chair.see(o3, { within: '[data-testid=checkin-people]' });
+      await chair.page.locator('[data-testid=checkin-fix] summary').click();
+      const arrival = await optionFor(chair, '#ck-np', o3);
+      await chair.submit({ arrival, reason: 'Added by mistake (walk)' }, { form: chair.page.locator('form').filter({ has: chair.page.locator('#ck-np') }), button: 'Mark not present', expectPath: checkin });
       await chair.see('Marked not present');
-      await chair.see('Checked in (3)'); // the secretary and two owners
-      if ((await chair.text('[data-testid=checkin-list]')).includes(o3)) fail('the walk-in marked not present is still listed');
+      const people = await chair.text('[data-testid=checkin-people]');
+      for (const n of [t.people.owner.name, t.people.owner2.name, secretary.name]) if (!people.includes(n)) fail(`${n} is not listed as checked in`);
+      if (people.includes(o3)) fail('the walk-in marked not present is still listed');
     });
 
     await t.step('president', 'discusses the open item and asks the board to approve its motion', async () => {
@@ -126,6 +129,10 @@ module.exports = {
 
     await t.step('president', 'votes, closes the vote and sees the result', async () => {
       await chair.go(live);
+      if (!(await chair.page.locator('[data-testid=live-vote]').count())) {
+        const card = (await chair.page.locator('[data-testid=live-vote-card]').count()) ? await chair.text('[data-testid=live-vote-card]') : '(no vote card)';
+        fail(`the chair has no vote buttons; bar: "${(await bar(chair)).slice(0, 120)}"; session set by: ${chair.sessionTrail()}; card: "${card.replace(/\s+/g, ' ').slice(0, 200)}"`);
+      }
       await chair.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.submit({}, { button: 'Close the vote', expectPath: live });
       await chair.see('Vote closed');
@@ -161,6 +168,10 @@ module.exports = {
       await treasurer.go(live);
       await treasurer.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.go(live);
+      if (!(await chair.page.locator('[data-testid=live-vote]').count())) {
+        const card = (await chair.page.locator('[data-testid=live-vote-card]').count()) ? await chair.text('[data-testid=live-vote-card]') : '(no vote card)';
+        fail(`the chair has no vote buttons; bar: "${(await bar(chair)).slice(0, 120)}"; session set by: ${chair.sessionTrail()}; card: "${card.replace(/\s+/g, ' ').slice(0, 200)}"`);
+      }
       await chair.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.submit({}, { button: 'Close the vote', expectPath: live });
       await chair.submit({}, { button: 'End the executive session', expectPath: live });

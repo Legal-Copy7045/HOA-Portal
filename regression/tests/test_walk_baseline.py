@@ -4,6 +4,8 @@ comparison reports, and the walkthrough stage's warning check."""
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 from regression import run, walk_baseline
 
@@ -81,9 +83,10 @@ def test_the_stage_warns_never_fails_on_new_failures(tmp_path, monkeypatch):
     assert added == [("baseline: no new failures", "warn")]
 
 
-def test_the_gate_stops_on_any_layout_failure_and_on_new_other_failures(tmp_path):
-    """0.110 (D-WALK-GATE): a layout failure always stops the release, old or new; any other
-    check stops it only when it passed in the baseline and fails now."""
+def test_the_gate_stops_on_new_failures_and_lists_low_findings(tmp_path):
+    """D-WALK-LOWS (owner 2026-12-16): a check about how a page looks never stops the release,
+    old or new; it is listed for the next one. Any other check stops it when it passed in the
+    baseline and fails now."""
     before = _results(
         ("desktop: board /arc/ buttons keep a gap above the next section", "fail", ""),
         ("flow: Autopay", "fail", ""),
@@ -94,18 +97,140 @@ def test_the_gate_stops_on_any_layout_failure_and_on_new_other_failures(tmp_path
     now = _results(
         ("desktop: board /arc/ buttons keep a gap above the next section", "fail", ""),
         ("phone: owner /account/ every icon draws", "fail", ""),
+        (
+            "phone: board /finance/accounting/chart/ no text is cut off inside a narrow box",
+            "fail",
+            "",
+        ),
+        ("phone: owner /account/ has no console or CSP errors", "fail", ""),
         ("flow: Autopay", "fail", ""),
         ("flow: Lot map", "fail", ""),
         ("flow layout: Lot map", "fail", ""),
         ("flow: Statute", "pass", ""),
     )
-    stops = walk_baseline.gate(_write(tmp_path, now), baseline, scoped=False)
-    assert sorted(stops) == [
-        "layout: desktop: board /arc/ buttons keep a gap above the next section",
-        "layout: flow layout: Lot map",
-        "layout: phone: owner /account/ every icon draws",
+    path = _write(tmp_path, now)
+    assert sorted(walk_baseline.gate(path, baseline, scoped=False)) == [
         "new: flow: Lot map",
+        "new: phone: owner /account/ has no console or CSP errors",
     ]
+    assert walk_baseline.lows(path, baseline) == [
+        "flow layout: Lot map",
+        "phone: board /finance/accounting/chart/ no text is cut off inside a narrow box",
+        "phone: owner /account/ every icon draws",
+    ]
+
+
+def test_every_layout_rule_is_a_low_finding_and_what_pages_do_is_not():
+    """D-WALK-LOWS: every rule in regression/layout_rules.js RULE_CHECKS is low, so a new rule
+    cannot stop a release by being left off the list; errors, downloads, access and flows stop."""
+    source = (Path(run.__file__).parent / "layout_rules.js").read_text(encoding="utf-8")
+    block = source[
+        source.index("const RULE_CHECKS") : source.index("];", source.index("const RULE_CHECKS"))
+    ]
+    words = re.findall(r"\['\w+', '([^']+)'\]", block)
+    assert len(words) >= 16
+    for w in words:
+        assert walk_baseline.low(f"board phone: /arc/ {w}"), w
+    for check in (
+        "board desktop: /arc/ has no console or CSP errors",
+        "owner desktop: Homeowner Mode shows no board section",
+        "board: statement downloads a file (HTTP 200, application/pdf)",
+        "owner phone: the menu opens from the Menu button",
+        "flow: Live meeting",
+        "flows: live_meeting ran",
+        'owner task "pay" is reached in at most 3 clicks',
+        "guide pictures: the capture ran",
+    ):
+        assert not walk_baseline.low(check), check
+
+
+def test_a_flow_that_passed_when_retried_is_listed_never_a_stop(tmp_path):
+    rows = _results(
+        ("flow: Live meeting", "pass", ""),
+        ("flow retried: Live meeting", "warn", "first try: step 10 timed out"),
+    )
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(_write(tmp_path, _results(("flow: Live meeting", "pass", ""))), baseline)
+    path = _write(tmp_path, rows)
+    assert walk_baseline.gate(path, baseline, scoped=False) == []
+    assert walk_baseline.flaky(path) == ["flow retried: Live meeting"]
+
+
+def test_the_notice_names_the_low_findings_only_on_github(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    walk_baseline.notice(["a"])
+    assert capsys.readouterr().out == ""
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    walk_baseline.notice(["phone: /x/ 100% wide", "b\nc"])
+    out = capsys.readouterr().out
+    assert out.startswith("::notice title=Low findings for the next release (2)::")
+    assert "100%25 wide%0Ab c" in out and out.count("\n") == 1
+
+
+def _flows(tmp_path, name, flows, dark=()):
+    path = tmp_path / name
+    flows = [{"seconds": 5, "steps": [], **f} for f in flows]
+    path.write_text(json.dumps({"flows": flows, "dark": list(dark)}), encoding="utf-8")
+    return path
+
+
+def test_failed_and_missing_flows_are_retried_unless_too_many_failed(tmp_path):
+    out = _flows(
+        tmp_path,
+        "f.json",
+        [
+            {"key": "arc", "status": "pass"},
+            {"key": "live_meeting", "status": "fail"},
+        ],
+    )
+    assert run.flows_to_retry(out, ["arc", "live_meeting", "resale_cert"]) == [
+        "live_meeting",
+        "resale_cert",
+    ]
+    many = _flows(tmp_path, "m.json", [{"key": k, "status": "fail"} for k in "abcd"])
+    assert run.flows_to_retry(many, list("abcd")) == []
+    assert run.flows_to_retry(tmp_path / "none.json", ["arc"]) == []
+
+
+def test_a_retry_that_passes_replaces_the_failure_and_is_marked(tmp_path):
+    out = _flows(
+        tmp_path,
+        "f.json",
+        [
+            {"key": "arc", "title": "ARC", "status": "pass"},
+            {"key": "live", "title": "Live", "status": "fail", "detail": "step 10 timed out"},
+            {"key": "vote", "title": "Vote", "status": "fail", "detail": "step 4 no form"},
+        ],
+        dark=[{"who": "a"}],
+    )
+    again = _flows(
+        tmp_path,
+        "r.json",
+        [
+            {"key": "live", "title": "Live", "status": "pass", "detail": ""},
+            {"key": "vote", "title": "Vote", "status": "fail", "detail": "step 4 no form"},
+            {"key": "resale", "title": "Resale", "status": "pass", "detail": ""},
+        ],
+        dark=[{"who": "b"}],
+    )
+    run.merge_retry(out, again)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    by = {f["key"]: f for f in data["flows"]}
+    assert by["live"]["status"] == "pass" and by["live"]["retried"] == "step 10 timed out"
+    assert by["vote"]["status"] == "fail" and by["vote"]["retried"] == "step 4 no form"
+    assert by["resale"]["retried"] == "planned but no result"
+    assert "retried" not in by["arc"] and len(data["dark"]) == 2
+
+    st = run.Stage.__new__(run.Stage)
+    added = []
+    st.add = lambda check, status, detail="", evidence="": added.append((check, status, detail))
+    run._flow_results(st, out)
+    got = {c: (s, d) for c, s, d in added}
+    assert got["flow retried: Live"] == ("warn", "first try: step 10 timed out")
+    assert (
+        got["flow: Vote"][0] == "fail" and "failed again when retried alone" in got["flow: Vote"][1]
+    )
+    assert "flow retried: Vote" not in got
 
 
 def test_the_gate_is_clear_on_a_clean_walk(tmp_path):

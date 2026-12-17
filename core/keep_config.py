@@ -253,7 +253,8 @@ _RESET = {
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery LetterSkip
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
-        LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal
+        LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal AttendanceEvent
+        AttendancePing MeetingPlace
         LiveMinutes LiveMinutesApproval MinutesWithheld ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
@@ -281,7 +282,8 @@ _RESET = {
         DisbursementCheckEvent BankFeedFetch StatementImport
         StatementImportLine ImportBatch ImportReversalRequest ImportReversal
         BankLineVoid OpeningBalance OpeningCorrection
-        OpeningCorrectionAgreement GLEntry PeriodClose PeriodReopenRequest
+        OpeningCorrectionAgreement GLEntry PeriodClose ClosedFigures GLMappingChange
+        PeriodReopenRequest
         PeriodReopenDecision ExceptionNote ExceptionAgreement CloseRun YearEndPackage
         InvoiceAccrual BooksStartRequest
         BooksStartDecision BooksStartFromHistory HistoryCloseRequest HistoryCloseDecision

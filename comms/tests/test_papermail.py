@@ -168,16 +168,17 @@ def test_meeting_notice_is_prefilled_with_join_link(w):
         actor=w["board"],
     )
     defaults = papermail.source_defaults(meeting=meeting)
-    assert (
-        defaults["values"]["meeting_where"]
-        == "Clubhouse, or online: https://meet.example.com/j/123"
-    )
+    # Owner 2026-12-16 (D-JOIN): the portal's join page, never the video link.
+    join = governance.portal_join_url(meeting)
+    assert defaults["values"]["meeting_where"] == f"Clubhouse, or online: {join}"
+    assert defaults["values"]["join_link"] == join
     assert f"/meetings/{meeting.pk}/" in defaults["values"]["agenda_link"]
     mailing = _mailing(w, defaults=defaults, subject=defaults["subject"], body=defaults["body"])
     data, _pages = papermail.letters_pdf(mailing, duplex=False)
     text = pdf_text(data)
     assert "RE: Notice of annual owners' meeting: Annual meeting" in text
-    assert "https://meet.example.com/j/123" in text
+    assert f"/meetings/{meeting.pk}/join/" in text
+    assert "https://meet.example.com/j/123" not in text
     executive = governance.create_meeting(
         title="Exec",
         kind="executive",

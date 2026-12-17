@@ -361,7 +361,8 @@ def test_im_here_after_sign_in_once_per_person_and_refused_after_the_end(w):
     anon = Client().get(url)
     assert anon.status_code == 302 and "/accounts/" in anon.url  # no anonymous page (D79)
     owner = _client(w["owner"])
-    assert "I'm here" in owner.get(url).content.decode()
+    # Owner 2026-12-16: signing in checks in; the page sends itself.
+    assert "data-submit-on-load" in owner.get(url).content.decode()
     owner.post(url, {"code": code})
     owner.post(url, {"code": code})
     arrivals = MeetingArrival.objects.filter(meeting=m)
@@ -429,7 +430,7 @@ def test_a_committee_meeting_has_a_code_only_when_its_chair_turns_it_on(w):
     assert checkin.applies(m)
     checkin.arrive(m, checkin.current_code(m), actor=w["owner2"])
     page = chair.get(reverse("meeting_checkin", args=[m.pk])).content.decode()
-    assert w["owner2"].person.display_name in page and "Check in with your phone" in page
+    assert w["owner2"].person.display_name in page and 'aria-label="Check-in QR code"' in page
     # The member sees the list, never the code.
     page = member.get(reverse("meeting_checkin", args=[m.pk])).content.decode()
     assert w["owner2"].person.display_name in page

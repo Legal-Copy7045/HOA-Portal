@@ -1,0 +1,234 @@
+# The weekly outside scan (0.124.0, owner 2026-12-16: free tools only; "ZAP plus Nuclei weekly"): OWASP ZAP's
+# baseline scan (passive: it spiders and reads the answers, signed out and signed in as a board member) and Nuclei
+# (known-weakness probes: exposed files, default pages, misconfigurations, known CVEs; denial-of-service and fuzzing
+# templates left out) against the fictional demo site, started inside this job (regression/weekly_scan.py). It never
+# reaches the test site, production or Cloudflare: no WAF skip, no Access token. The edge itself is checked by
+# infra/cloudflare/apply.py --check.
+#
+# When: Sundays, after the night's walk, as the last job of nightly-walkthrough.yml (the walk is started reliably by
+# a scheduled task at 06:30 UTC, and GitHub starts this repository's own schedules hours late, so this workflow has
+# no schedule of its own), and by hand (Run workflow). Never on pull requests or pushes, not part of ci-result, blocks
+# no merge: no time on any release.
+#
+# Where: the walk's runner on Bruce (self-hosted, hoa-walk) for main only, from the workflow on main, while the
+# repository variable LOCAL_RUNNER is not "off"; anything else on GitHub's runner. Job "where" decides that before
+# anything is checked out. The job runs inside the walk's Playwright image (pinned by digest, already on Bruce) with
+# Postgres as a job service; ZAP and Nuclei run as Docker steps on the job's own network, each pinned by digest
+# (.github/upstreams.yaml: the Monday maintenance session moves them). Nothing listens on the PC.
+#
+# Result: the run's summary and the artifact weekly-scan-<date> (findings.json and summary.md only: the scanner, the
+# rule, the risk, how many places and page paths; never a host, an address, a cookie or the scanners' evidence),
+# kept 14 days. Red when a scanner did not run or a finding is high or critical. One notice line ("Weekly scan: ...")
+# for the morning summary.
+name: weekly scan
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: pc
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Where main runs: the owner's PC (pc, the hoa-walk runner) or GitHub's runner (github)"
+        type: choice
+        options: [pc, github]
+        default: pc
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-scan
+  cancel-in-progress: false
+
+jobs:
+  where:
+    # This repository only (a fork's copy never reaches the PC).
+    if: github.repository == 'legal-copy7045/hoa-portal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      pc: ${{ steps.where.outputs.pc }}
+    steps:
+      - name: Where
+        id: where
+        shell: bash
+        env:
+          SCAN_RUNNER: ${{ inputs.runner || 'pc' }}
+          WORKFLOW_REF: ${{ github.ref }}
+          LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+        run: |
+          pc=false
+          if [ "$WORKFLOW_REF" = refs/heads/main ] && [ "$SCAN_RUNNER" = pc ] && [ "${LOCAL_RUNNER,,}" != off ]; then
+            pc=true
+          fi
+          echo "pc=$pc" >> "$GITHUB_OUTPUT"
+          echo "Scanning $WORKFLOW_REF on $([ "$pc" = true ] && echo "the owner's PC (hoa-walk)" || echo "GitHub's runner")."
+
+  scan:
+    needs: [where]
+    runs-on: ${{ needs.where.outputs.pc == 'true' && fromJSON('["self-hosted","hoa-walk"]') || 'ubuntu-24.04' }}
+    # Owner 2026-12-04: no limit under 3 hours. A scan takes about 20 minutes; the limit only stops a hung one.
+    timeout-minutes: 180
+    container:
+      # The nightly walk's image (the same pin; regression/tests/test_weekly_scan.py keeps them equal).
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+    services:
+      # Reached as host "postgres" on the job's own network; nothing listens on the PC. Data in memory.
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=4g
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # CI-only throwaway credentials for a disposable database.
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: hoa_owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      REGRESSION_PG_HOST: postgres
+    steps:
+      - name: Start
+        shell: bash
+        run: |
+          # What is in the runner's tool cache now; anything the job adds is removed at the end.
+          find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 2>/dev/null | sort > "$RUNNER_TEMP/tool-cache-before.txt" || true
+      # Inside the image only, from Ubuntu's signed archive (as the nightly walk does).
+      - name: Tools in the container (git, psql)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git postgresql-client >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.13"}
+      - name: Python packages (a venv in the workspace)
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Database roles
+        run: bash docker/postgres/init-roles.sh
+      - name: Demo site on the job's network
+        id: site
+        run: python regression/weekly_scan.py start
+      # ZAP's baseline scan, signed out. -I: warnings do not fail the step (the report decides the colour);
+      # exit 3 means ZAP itself failed, and then no report is kept, so the result says it did not run.
+      - name: ZAP baseline (signed out)
+        continue-on-error: true
+        uses: docker://zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
+        env:
+          SCAN_URL: ${{ steps.site.outputs.url }}
+        with:
+          entrypoint: bash
+          args: >-
+            -c 'out="$GITHUB_WORKSPACE/regression/out/scan"; mkdir -p /zap/wrk; cd /zap;
+            zap-baseline.py -t "$SCAN_URL" -m 3 -T 15 -I -s -J zap-anon.json; rc=$?;
+            if [ "$rc" -lt 3 ] && [ -f /zap/wrk/zap-anon.json ]; then cp /zap/wrk/zap-anon.json "$out/"; fi; exit 0'
+      # The same, signed in as a board member of the demo community (the session goes in each request's
+      # Cookie header through ZAP's replacer; masked in the log).
+      - name: ZAP baseline (signed in as a board member)
+        continue-on-error: true
+        uses: docker://zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
+        env:
+          SCAN_URL: ${{ steps.site.outputs.url }}
+          SCAN_COOKIE: ${{ steps.site.outputs.cookie }}
+        with:
+          entrypoint: bash
+          args: >-
+            -c 'out="$GITHUB_WORKSPACE/regression/out/scan"; mkdir -p /zap/wrk; cd /zap;
+            r="-config replacer.full_list(0)";
+            zap-baseline.py -t "$SCAN_URL/" -m 3 -T 15 -I -s -J zap-board.json
+            -z "$r.description=board $r.enabled=true $r.matchtype=REQ_HEADER $r.matchstr=Cookie $r.regex=false $r.replacement=$SCAN_COOKIE";
+            rc=$?;
+            if [ "$rc" -lt 3 ] && [ -f /zap/wrk/zap-board.json ]; then cp /zap/wrk/zap-board.json "$out/"; fi; exit 0'
+      # Nuclei's community templates at one reviewed commit (Aikido on PR 184: never the newest templates
+      # unreviewed), fetched by commit and checked; the Monday maintenance session moves the pin
+      # (.github/upstreams.yaml).
+      - name: Nuclei templates (pinned commit)
+        env:
+          TEMPLATES_COMMIT: e7a2f7f0267cc447568b0463bf398a85685e6793  # v10.5.4
+        run: |
+          dir=regression/out/scan-templates
+          rm -rf "$dir" && mkdir -p "$dir"
+          git -C "$dir" init -q
+          git -C "$dir" fetch -q --depth 1 https://github.com/projectdiscovery/nuclei-templates "$TEMPLATES_COMMIT"
+          git -C "$dir" checkout -q FETCH_HEAD
+          test "$(git -C "$dir" rev-parse HEAD)" = "$TEMPLATES_COMMIT"
+          rm -rf "$dir/.git"
+      # Nuclei: HTTP templates only (-pt http; no code, headless, file, DNS or network templates), no
+      # out-of-band interaction server (-ni), denial-of-service and fuzzing templates left out, info-only
+      # findings (technology detection) left out, at most 50 requests a second.
+      - name: Nuclei
+        continue-on-error: true
+        uses: docker://projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb  # v3.11.1
+        env:
+          SCAN_URL: ${{ steps.site.outputs.url }}
+        with:
+          entrypoint: sh
+          args: >-
+            -c 'out="$GITHUB_WORKSPACE/regression/out/scan";
+            nuclei -u "$SCAN_URL" -t "$GITHUB_WORKSPACE/regression/out/scan-templates/http"
+            -pt http -ni -duc -es info -etags dos,fuzz,fuzzing
+            -rl 50 -c 10 -timeout 10 -nc -silent -jsonl -o "$out/nuclei.jsonl" &&
+            touch "$out/nuclei.jsonl" || rm -f "$out/nuclei.jsonl"; exit 0'
+      - name: Stop the demo site
+        if: always()
+        run: python regression/weekly_scan.py stop
+      - name: Results in plain words
+        id: report
+        if: always() && steps.site.outcome == 'success'
+        continue-on-error: true
+        run: python regression/weekly_scan.py report
+      # Only the cleaned results are kept (no host, address, cookie or evidence).
+      - name: Keep only the cleaned results
+        if: always()
+        run: python regression/weekly_scan.py clean
+      - name: Date
+        id: date
+        if: always()
+        run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Upload the results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always() && steps.report.outcome != 'skipped'
+        with:
+          name: weekly-scan-${{ steps.date.outputs.today }}
+          path: |
+            regression/out/scan/findings.json
+            regression/out/scan/summary.md
+          retention-days: 14
+          if-no-files-found: error
+      - name: Result (red when a scanner did not run or a finding is high or critical)
+        if: always()
+        env:
+          REPORT: ${{ steps.report.outcome }}
+        run: |
+          if [ "$REPORT" != success ]; then
+            echo "::error::The weekly scan has a high or critical finding, or a scanner did not run (see the summary)."
+            exit 1
+          fi
+      # The venv and the demo site's sign-in file go with the job (a self-hosted runner keeps its work folder),
+      # and so does anything the job added to the tool cache; the container and the database are removed by the runner.
+      - name: Clean up
+        if: always()
+        shell: bash
+        run: |
+          rm -f regression/out/scan-sessions.json regression/out/scan-secrets.json
+          rm -rf .venv regression/out/scan regression/out/scan-templates
+          if [ -d "$RUNNER_TOOL_CACHE" ] && [ -f "$RUNNER_TEMP/tool-cache-before.txt" ]; then
+            find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 | sort | comm -13 "$RUNNER_TEMP/tool-cache-before.txt" - \
+              | while IFS= read -r added; do
+                  case "$added" in "${RUNNER_TOOL_CACHE:?}"/?*) rm -rf -- "$added" ;; esac
+                done
+          fi

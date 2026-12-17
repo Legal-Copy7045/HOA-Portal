@@ -222,7 +222,9 @@ def test_reserve_bought_from_the_operating_account_gets_interfund_lines(w):
     net, dr, cr, lines = _net()
     assert dr == cr
     _assert_each_fund_balances(lines)
-    assert net[(Fund.RESERVE, funds.INTERFUND_ACCOUNT)] == -5_000_000
+    # The reserve owes operating for the cash it used (finance review F1).
+    assert net[(Fund.RESERVE, funds.DUE_TO_OPERATING_ACCOUNT)] == -5_000_000
+    assert net[(Fund.OPERATING, funds.DUE_FROM_RESERVE_ACCOUNT)] == 5_000_000
 
 
 def test_investment_accounts_are_in_the_chart(w):

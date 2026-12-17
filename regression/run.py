@@ -301,6 +301,11 @@ def stage_ci(st: Stage) -> None:
         ("ruff lint", [str(tools / "ruff"), "check", "."]),
         ("ruff format", [str(tools / "ruff"), "format", "--check", "."]),
         ("bandit security scan", [str(tools / "bandit"), "-q", "-c", "pyproject.toml", "-r", "."]),
+        # The workflows and dependabot.yml (0.124.0): offline, under a second.
+        (
+            "workflow security (zizmor)",
+            [str(tools / "zizmor"), "--offline", "--no-progress", "."],
+        ),
         (
             "migrations up to date",
             [
@@ -393,7 +398,11 @@ def stage_ci(st: Stage) -> None:
         f"{w.name}: {u}"
         for w in workflows
         for u in re.findall(r"uses:\s*(\S+)", w.read_text(encoding="utf-8"))
+        # An action by commit; a container step by image digest (0.124.0 weekly scan); this
+        # repository's own reusable workflow runs at the caller's commit.
         if not re.search(r"@[0-9a-f]{40}$", u)
+        and not re.fullmatch(r"docker://[\w./-]+@sha256:[0-9a-f]{64}", u)
+        and not u.startswith("./.github/workflows/")
     ]
     st.add("CI actions pinned to commits", "fail" if unpinned else "pass", "; ".join(unpinned))
     perms = all("permissions:" in w.read_text(encoding="utf-8") for w in workflows)
@@ -627,18 +636,24 @@ def _port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-def _start_server(port: int, env: dict, log: str, workers: int = 1) -> subprocess.Popen:
-    """The demo site's server on `port`, waited for until it answers on the port."""
+def _start_server(
+    port: int, env: dict, log: str, workers: int = 1, host: str = "127.0.0.1"
+) -> subprocess.Popen:
+    """The demo site's server on `port`, waited for until it answers on the port.
+
+    `host` is the address it listens on: loopback, except the weekly scan's site
+    (regression/weekly_scan.py), which the scanners' containers reach over the job's
+    own network."""
     # 0.110 (owner 2026-12-14: "I'd want it to run as fast as possible"): the walk serves its
     # browsers from several server processes (gunicorn, no --preload: each worker starts its own
     # fake services), so its parallel crawlers are not queued behind one Python process.
     if workers > 1:
         cmd = [
-            PY, "-m", "gunicorn", "core.wsgi:application", "-b", f"127.0.0.1:{port}",
+            PY, "-m", "gunicorn", "core.wsgi:application", "-b", f"{host}:{port}",
             "-w", str(workers), "--threads", "2", "--timeout", "300", "--graceful-timeout", "5",
         ]  # fmt: skip
     else:
-        cmd = [PY, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"]
+        cmd = [PY, "manage.py", "runserver", f"{host}:{port}", "--noreload"]
     server = subprocess.Popen(  # nosec B603
         cmd,
         cwd=ROOT,
@@ -665,6 +680,7 @@ def _demo_site(
     prefix="",
     extra: dict | None = None,
     workers: int = 1,
+    host: str = "127.0.0.1",
 ):
     """Fresh demo database (or the simulation `snapshot`), one session per
     role, and a server on `port`.
@@ -713,7 +729,7 @@ def _demo_site(
     if not _port_free(port):
         st.add(f"{prefix}setup: server port free", "fail", f"port {port} is in use")
         return None
-    server = _start_server(port, env, log, workers)
+    server = _start_server(port, env, log, workers, host)
     return env, server
 
 
@@ -839,8 +855,13 @@ def stage_walkthrough(st: Stage) -> None:
     scope = walk_scope_plan(st)
     if scope is False:
         return
-    if scope is not None and not (scope["pages"] or scope["flows"] or scope["guides"]):
-        st.add("walk scope: something to walk", "pass", "nothing people see changed: no walk")
+    # The page crawl is the nightly whole walk's only (D-WALK-LOWS, owner 2026-12-16: "yes" to
+    # "move the crawl to the nightly run only, and keep the scoped flows per release"): a pull
+    # request's walk runs its flows and guide checks; its pages wait for the night (their layout
+    # findings could not stop it anyway). WALK_CRAWL=on crawls the scope's pages too (a builder).
+    crawl = scope is None or os.environ.get("WALK_CRAWL", "").lower() == "on"
+    if scope is not None and not ((crawl and scope["pages"]) or scope["flows"] or scope["guides"]):
+        st.add("walk scope: something to walk", "pass", "no flow or guide in this change's scope")
         return
     shots = OUT / "walkthrough"
     shutil.rmtree(shots, ignore_errors=True)
@@ -885,34 +906,39 @@ def stage_walkthrough(st: Stage) -> None:
             print(shown, flush=True)
 
     try:
-        _code, text = run_streaming(
-            [
-                "node",
-                str(HERE / "walkthrough.js"),
-                f"http://127.0.0.1:{WALK_PORT}",
-                str(OUT / "walk-sessions.json"),
-                str(OUT / "walkthrough.json"),
-                str(shots),
-                str(OUT / "walkthrough-crawl.json"),
-            ],
-            log="walk-crawl.log",
-            env=node_env,
-            on_line=show,
-        )
-        print(
-            f"walkthrough stage took {walk_progress.clock(int(time.time() - started))}", flush=True
-        )
-        crawl = OUT / "walkthrough-crawl.json"
-        if not crawl.exists():
-            st.add("walkthrough ran", "fail", tail(text), "regression/out/logs/walk-crawl.log")
-            return
-        for item in json.loads(crawl.read_text(encoding="utf-8")):
-            st.add(
-                item["check"],
-                item["status"],
-                item.get("detail", ""),
-                item.get("evidence") or "regression/out/logs/walk-crawl.log",
+        if not crawl:
+            # A printed line, not a check: a new skip would read as "new since the baseline".
+            print("walk: no page crawl (pages are crawled by the nightly whole walk)", flush=True)
+        else:
+            _code, text = run_streaming(
+                [
+                    "node",
+                    str(HERE / "walkthrough.js"),
+                    f"http://127.0.0.1:{WALK_PORT}",
+                    str(OUT / "walk-sessions.json"),
+                    str(OUT / "walkthrough.json"),
+                    str(shots),
+                    str(OUT / "walkthrough-crawl.json"),
+                ],
+                log="walk-crawl.log",
+                env=node_env,
+                on_line=show,
             )
+            print(
+                f"walkthrough stage took {walk_progress.clock(int(time.time() - started))}",
+                flush=True,
+            )
+            crawled = OUT / "walkthrough-crawl.json"
+            if not crawled.exists():
+                st.add("walkthrough ran", "fail", tail(text), "regression/out/logs/walk-crawl.log")
+                return
+            for item in json.loads(crawled.read_text(encoding="utf-8")):
+                st.add(
+                    item["check"],
+                    item["status"],
+                    item.get("detail", ""),
+                    item.get("evidence") or "regression/out/logs/walk-crawl.log",
+                )
         # The Help guides' pictures and words (owner 2026-12-12) on a demo site of their own,
         # side by side with the flows: on the walk's site the effort pass has approved the
         # invoice they picture and the flows' scene signs board and committee members out
@@ -1216,13 +1242,16 @@ def walk_flows(
     lane_sites = [(env, base)]
     cloned: list[str] = []
 
-    def lane_run(i: int) -> Path:
+    def lane_run(i: int, again: list[str] | None = None) -> Path:
+        """Lane i's flows, or (``again``) those flows retried alone on lane 1 (D-WALK-LOWS)."""
         lane_env, lane_base = lane_sites[i]
         people = OUT / (FLOW_PEOPLE if i == 0 else f"flow-people-lane{i + 1}.json")
         out = flows_out if len(lanes) == 1 else OUT / f"walk-flows-lane{i + 1}.json"
-        out.unlink(missing_ok=True)
         subset = ",".join(lanes[i])
         tag = "" if i == 0 else f"-lane{i + 1}"
+        if again is not None:
+            out, subset, tag = OUT / "walk-flows-retry.json", ",".join(again), "-retry"
+        out.unlink(missing_ok=True)
         try:
             code, text = run(
                 [PY, "regression/page_setup.py", "flow-scene", str(people), subset],
@@ -1239,7 +1268,7 @@ def walk_flows(
                 return out
             run_streaming(
                 ["node", str(HERE / "flows" / "run.js"), lane_base, str(people), str(out),
-                 str(shots), "--only", subset],
+                 str(shots / "retry" if again is not None else shots), "--only", subset],
                 log=f"walk-flows{tag}.log",
                 env=lane_env,
                 on_line=lambda line: line.startswith("FLOW ") and print(line, flush=True),
@@ -1308,6 +1337,13 @@ def walk_flows(
                 order = {k: n for n, (_o, k) in enumerate(_flow_keys())}
                 merged["flows"].sort(key=lambda f: order.get(f["key"], 999))
                 flows_out.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+        # A flow that failed (or never reported) runs once more, alone, on lane 1 (D-WALK-LOWS,
+        # owner 2026-12-16): a flake costs minutes, not a second walk. Passing the second time
+        # is listed as flaky ("flow retried:"); failing again stops the release as before.
+        again = flows_to_retry(flows_out, keys)
+        if again:
+            print(f"flows retried alone: {','.join(again)}", flush=True)
+            merge_retry(flows_out, lane_run(0, again))
     finally:
         # Whatever happened, no lane server or database copy is left behind (0.110 review BUG-002).
         for name in [n for n in servers if n.startswith("lane")]:
@@ -1325,11 +1361,15 @@ def walk_flows(
     for key in keys:
         if flows and key not in ran:
             st.add(f"flows: {key} ran", "fail", "planned but no result", "regression/out/logs/")
-    dark_run()
+    # Without a crawl (a pull request's walk, D-WALK-LOWS) only the flows' own pages are
+    # checked in dark mode.
+    crawled = (OUT / "walkthrough.json").exists()
+    if crawled:
+        dark_run()
     pages = flows.get("dark", [])
     if dark_out.exists():
         pages = json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []) + pages
-    else:
+    elif crawled:
         st.add(
             "dark phone: the pass ran", "fail", "no results", "regression/out/logs/walk-dark.log"
         )
@@ -1338,7 +1378,10 @@ def walk_flows(
 
 
 def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
-    """The dark-mode phone pass over the crawl's pages, with no flows before it."""
+    """The dark-mode phone pass over the crawl's pages, with no flows before it (nothing to do
+    when nothing was crawled)."""
+    if not (OUT / "walkthrough.json").exists():
+        return
     run(
         [
             "node",
@@ -1360,6 +1403,45 @@ def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
         st.add(*dark_check(page), "regression/out/logs/walk-dark.log")
 
 
+# At most this many flows are retried: more failures than that is not a flake (D-WALK-LOWS).
+FLOW_RETRIES = 3
+
+
+def flows_to_retry(flows_out: Path, keys: list[str]) -> list[str]:
+    """The planned flows that failed or never reported, in plan order; none when more than
+    FLOW_RETRIES did, or when there are no results at all (a crash is not a flake)."""
+    if not flows_out.exists():
+        return []
+    got = {f.get("key"): f for f in json.loads(flows_out.read_text(encoding="utf-8"))["flows"]}
+    again = [k for k in keys if k not in got or got[k].get("status") != "pass"]
+    return again if len(again) <= FLOW_RETRIES else []
+
+
+def merge_retry(flows_out: Path, retry_out: Path) -> None:
+    """Fold the retry's results into the walk's: a flow that passed the second time takes the
+    second run's record, marked ``retried`` with the first try's detail; one that failed again
+    keeps the first record, marked the same. The retry's dark pages join the rest."""
+    data = json.loads(flows_out.read_text(encoding="utf-8"))
+    if not retry_out.exists():
+        return
+    again = json.loads(retry_out.read_text(encoding="utf-8"))
+    by_key = {f["key"]: n for n, f in enumerate(data["flows"])}
+    for rec in again.get("flows", []):
+        n = by_key.get(rec["key"])
+        first = data["flows"][n] if n is not None else None
+        why = (first or {}).get("detail") or "planned but no result"
+        if rec.get("status") == "pass" or first is None:
+            rec["retried"] = why
+            if n is None:
+                data["flows"].append(rec)
+            else:
+                data["flows"][n] = rec
+        else:
+            first["retried"] = why
+    data["dark"] = data.get("dark", []) + again.get("dark", [])
+    flows_out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
 def _flow_results(st: Stage, flows_out: Path) -> dict:
     if not flows_out.exists():
         st.add("flows ran", "fail", "no results", "regression/out/logs/walk-flows.log")
@@ -1367,9 +1449,19 @@ def _flow_results(st: Stage, flows_out: Path) -> dict:
     data = json.loads(flows_out.read_text(encoding="utf-8"))
     for flow in data.get("flows", []):
         detail = flow.get("detail") or f"{len(flow.get('steps', []))} steps in {flow['seconds']} s"
+        if flow.get("retried") and flow["status"] != "pass":
+            detail += " (failed again when retried alone)"
         st.add(
             f"flow: {flow['title']}", flow["status"], detail, "regression/out/logs/walk-flows.log"
         )
+        if flow.get("retried") and flow["status"] == "pass":
+            # The first try's failure, kept beside the pass (D-WALK-LOWS): flaky, fix the cause.
+            st.add(
+                f"{walk_baseline.RETRIED}{flow['title']}",
+                "warn",
+                f"first try: {flow['retried']}",
+                "regression/out/logs/walk-flows.log",
+            )
         # 0.110: every page the flow's people landed on, after every step, passes the layout
         # rules (regression/layout_rules.js; the states the crawl of the seed never sees).
         layout = flow.get("layout") or []

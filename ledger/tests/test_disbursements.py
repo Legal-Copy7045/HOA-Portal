@@ -507,7 +507,7 @@ def _balanced(rows):
 
 def test_journal_lines_for_each_kind_balance(w):
     gl = accounting.AccountingSetup.get().accounts()
-    assert gl["surplus_fund"] == "3100 Reserve and surplus fund"
+    assert gl["surplus_fund"] == "3100 Surplus credited to owners"
     _old, refund = _approved_refund(w)
     (check,) = disb.issue_checks(refund, first_number="900", issued_on=TODAY, actor=w["manager"])
     batch = _surplus(w, total=1000, by_check=[w["lots"][1].pk])

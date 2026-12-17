@@ -329,6 +329,9 @@ class Facts:
     gov_requirements_details: str = ""
     hazardous: str | None = None
     hazardous_details: str = ""
+    # Of the reserve fund balance, what the operating account holds for it
+    # until the annual transfer (finance review F3, owner 2026-12-16).
+    reserve_held_cents: int = 0
     leaseholds: str | None = None
     voting: str | None = None
     termination: str | None = None
@@ -482,6 +485,7 @@ def facts(
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
         reserve_cents=pos.reserve if plan_typed else None,
+        reserve_held_cents=pos.reserve_held_in_operating if plan_typed else 0,
         reserve_source=services.resale_source_clause(pos),
         designations=designations,
         statements_label=statements["period"]["label"] if statements else None,

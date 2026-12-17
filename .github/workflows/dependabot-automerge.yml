@@ -3,7 +3,9 @@
 # `workflows:` must name this project's CI workflow exactly.
 name: Dependabot auto-merge
 on:
-  workflow_run:
+  # zizmor flags every workflow_run trigger. Accepted (0.124.0): the job below runs only for Dependabot's own
+  # branch in this repository, checks out nothing and only merges a PR whose ci-result passed.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: [CI]
     types: [completed]
 permissions:

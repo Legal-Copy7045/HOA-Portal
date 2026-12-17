@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.125.0 — 2026-12-16
+## 0.125.0 — 2026-12-17
 
 The tax worksheet says which federal return the association files (owner, 2026-12-16).
 
@@ -15,6 +15,80 @@ The tax worksheet says which federal return the association files (owner, 2026-1
 - Change: the Form 1120 comparison is a fold-out under the worksheet, open only in a year when a test fails.
 - New: every worksheet figure names its box or line on the 2026 Form 1120-H (Box A to D, lines 2 to 22), on the page, the PDF and CSV, with a link to the IRS's fillable form, so the figures can be copied straight onto it.
 - Security review (0 high, 0 medium; 3 low and 5 info fixed, 1 low accepted): "Lots not for residences" takes only lot numbers (a stray character could stop the worksheet loading; ranges were silently ignored), a share just under 85% no longer reads "85%", the heading names no form in a year a test fails, a board that files Form 1120 gets no Form 1120-H items at year close, and the CSV carries the form link. PR review (Aikido): a value of only commas or spaces in "Lots not for residences" is refused, and a board that records Form 1120 sees Form 1120 on the worksheet downloads, the governance calendar and the Finance overview. Accepted: an earlier year's worksheet reads today's form choice (regression/reviews/release-01250.md).
+## 0.124.0 — 2026-12-17
+
+Free security tools (owner, 2026-12-16: free only, no time added to a release).
+
+- New: zizmor checks the repository's GitHub workflows for security mistakes on every pull request (in the lint job, under a second) and in the local checks.
+- Fix (zizmor's first run): the private-terms check gets only the one secret it reads instead of every secret; the page crawl and the weekly full check install the browser package from the committed lock file; Dependabot waits 7 days after a new version is published before proposing it (security updates still come at once).
+- New: a weekly outside scan on Sundays after the night's walk: OWASP ZAP's baseline scan (signed out and signed in as a board member) and Nuclei against a throwaway copy of the portal with the demo community, on the walk's runner. Nothing touches the test site, production or Cloudflare. The run's summary lists findings by risk with page paths only; it turns red on a high or critical finding.
+- New: SECURITY.md tells people how to report a security problem privately.
+- Fix (owner 2026-12-16): the setup wizard's capital contribution help examples cite Declaration § 8.7 ($200.00, collected from each buyer at settlement to start the reserve) instead of § 8.12, which is Interest and Charges.
+
+## 0.123.0 — 2026-12-17
+
+Meeting attendance by home, the attendance log, and joining online through the portal (owner, 2026-12-16: "show and log all the people that signed in and their property", and "the link is a proxy link through our portal that has them log in").
+
+- New: the check-in and live pages show each attendee's name, the first line of their address in small text, and "X of Y homes represented"; lists keep their own scroll with a name filter. Owners see only their own status, I'm leaving and the homes count; the screen share shows counts only.
+- New: an append-only attendance log (joined and left, how, in the room or online, phone or computer, role and homes on the day; never IP addresses, browser or location), read by the board and manager as a PDF or spreadsheet beside the minutes.
+- New: meetings say In person, Online or Both and pick a saved meeting place (a street address entered once). Notices, paper notices, calendar files and pages carry the portal's "Join the online meeting" page, never the video link: it signs the person in, logs them and opens the video link in a new window (D-JOIN, replaces D49's amendment).
+- Change: having the live meeting's page open counts as present (a page quiet for 10 minutes is logged as left); presence by any route counts toward the quorum and still counts after leaving; the chair's Not present takes someone out.
+- Change: the QR code shows only on the screen share ("Check in") and checks in by itself after sign-in; the chair's page is now Attendance. "I'm in the room" shows only for a meeting with a place.
+- Fix: the walk's reimbursement flow dates its claim and check in the community's time zone (after 7 PM Eastern, today in UTC is tomorrow there and was refused); the Board agenda's query budget counts the Forms 1099 topic that comes due from December 17.
+- Migrations governance 0048 and 0049.
+
+## 0.122.0 — 2026-12-17
+
+Finance fix 2: closed months never change, the statements show each fund, and refunds, the allowance and owner balances follow standard practice (owner, 2026-12-16: "fix all of them" for the finance review; F11 left as is, F12 waits for the CPA).
+
+- Change: a closed month's figures are kept when it closes, and the next close is blocked if they would read differently (F7). Changing which account an income or expense line posts to applies from the first open day; a balance sheet account can't change once a month is closed. Renaming an account in the chart is not a change.
+- Change: Financial statements show revenues, expenses and changes in fund balances with Operating fund, Reserve fund and Total columns, "Excess (deficiency) of revenues over expenses", transfers between funds and each fund's balance at the beginning and end of the period; the PDF and CSV match (F8).
+- Change: Accounting setup's groups put credits and recovered bad debt with income and bad debt with costs; 3100 is "Surplus credited to owners" (F9).
+- Change: a refund from a vendor is coded back to the expense it refunds, chosen each time (never by a rule), not booked as income; coding a line to Adjustments needs a note (F10).
+- New: an optional year-end allowance for uncollectible assessments: the close of the year's last month and the year close suggest the balances more than 90 days old, and a board member proposes the adjusting entry for another to approve (F13).
+- Fix: homes owing are counted per ownership account, not per home (F14); investments bought before the books started open as an asset in their fund (F15).
+- Migration ledger 0079.
+
+## 0.121.0 — 2026-12-16
+
+Finance fix 1: the chart of accounts and the budget use one list, and money one fund owes the other is shown as owed, not as fund balance (owner, 2026-12-16: "I'd expect them to be the same", and "Yes, fix all of them" for the finance review).
+
+- Change: a budget line's Category list is the chart of accounts' expense accounts, by number, under their headings (5000 Operating expenses, 6000 Fees, taxes and adjustments); picking an account with no expense line yet makes one. Income lines name the account they read.
+- Change: the reserve contribution is a transfer between funds (3900), never an expense. 1960 Due from the operating fund, 2960 Due to the reserve fund, 1970 Due from the reserve fund and 2970 Due to the operating fund are standard accounts on every chart. A one-time update retires the old "RESERVE Reserve contribution" expense line (it no longer shows under Needs a number) and moves draft budgets' lines on it to the one reserve contribution line.
+- Change: when one fund holds the other's money (a reserve special assessment collected into operating, the contribution held until the annual transfer), the books show it as due to / due from in each fund. The balance sheet adds an All funds table whose totals leave those amounts out.
+- Change: the reserve is reported as its fund balance, with the cash in its own accounts beneath, on the Finance overview, the resale certificate and percent funded.
+- Change: the November sweep measures the operating fund balance: cash plus what homes owe, less bills approved but not yet paid and prepayments. It moves reserve money operating holds to the reserve, whatever the target, as far as cash allows.
+- Change: one budget versus actual from the books everywhere: each account counted once, the reserve contribution line's actual is the contribution set aside (other transfers on their own row), every income account maps to a budget source, and interest the reserve earns stays out of operating's other income.
+- Fix: accounts with a job of their own (the books' own, owner ledger, loans between funds) can no longer be merged into another account.
+- Fix: the books read the association's bank accounts once per statement instead of once per line, so pages that build statements (the resale certificate, Finance overview) are several times faster.
+
+## 0.120.2 — 2026-12-16
+
+Releases are no longer held up by cosmetic findings (owner, 2026-12-16: "when we find a low severity issue, such as cut-off text or non-functional issues, can we let the test pass, and build the fix into a future release?").
+
+- Change: in a pull request's walk, a problem with how a page looks (cut-off text, spacing, alignment, wrapping, sizes, label wording) is a low finding. It no longer fails the merge check; the run lists it in a notice, the next morning's list keeps it until it is fixed, and the next release fixes it. Anything about what a page or flow does (errors, downloads, who sees what, a flow that does not finish) still stops the merge (D-WALK-LOWS).
+- Change: a release's walk no longer crawls pages; it runs only the multi-person flows its changes touch (and the guide checks). Every page is still crawled every night on main, and what that finds goes on the morning list (owner, 2026-12-16). Measured: the release walk drops from 30-58 minutes to about 10.
+- Change: a multi-person flow that fails in the walk is tried once more on its own before it counts (at most three flows; more failures than that is not a flake). One that passes the second time is listed as flaky and stays on the morning list until its cause is fixed; one that fails again stops the merge as before.
+- Change: the weekly full CI run on main (Sundays) gets a script that lists its failing tests in one notice for the Monday release check, so they are fixed in the next release (owner, 2026-12-16: weekly, not nightly, so no release waits behind it); the CI step that runs it comes with the next release that changes workflows, so this release's CI could run on Bruce. It had been red since 2026-11-29 on one test that read the weekly run's own simulation setting; that test is fixed.
+- Change (release steps, owner 2026-12-16): releases no longer wait for the owner's screenshot review. Screenshots are sent only for meaningful visual changes, with or after the merge, and tweaks go into a later catch-up release.
+- Change (release steps, owner 2026-12-16): when Aikido comments on a release that has just been marked ready, the release goes back to draft and its CI run is cancelled, all the comments are fixed in one push, and then it is marked ready again, so the full CI runs once. After that first round, only a real security issue or a genuine medium-or-higher weakness holds the merge; low-risk and hardening comments go to the catch-up release.
+- Expected time: nothing added to a clean walk; about 5 to 15 minutes saved on every release from the shorter walk, about 1 to 1.5 hours saved whenever a cosmetic finding would have meant another full CI round, and 35 to 60 minutes per flaky flow.
+
+## 0.120.1 — 2026-12-16
+
+Test fix only: the test suite no longer fails when a run crosses midnight in the community's time zone (owner, 2026-12-16; 0.115.0's CI failed that way at 05:00 UTC and held up the night's releases). Nothing on screen changes and nothing needs doing.
+
+- Fix: a test that starts in the last half hour before midnight now runs on that day throughout (it read one day before midnight and another after).
+- Fix: the persona world and the demo seed are built on one day, and their tests run on that day after midnight (the sale "30 days ago" and a check issued "today" moved by a day).
+- Fix: the co-owner deed test reads its date once.
+
+## 0.120.0 — 2026-12-16
+
+A single board member can do all of setup alone (owner, 2026-12-16: "the home owners import needs to allow the single member to import themselves as well"; "the setup mode needs to allow a single board member to do everything, and not have to wait for other board members").
+
+- Fix: the only board member's own home in Import homes and owners. Before, it was imported only if their passkey or app check was still fresh when they opened the check page; once the check had lapsed, the home was quietly marked "Lists you: left for another board member" and skipped. Now it is always planned like any other home (its owners, collection stage and emails), shown as "Your home: you confirm it's you when you import", and Import asks for the passkey or app first, then records it as approved alone. With a second board member, one's own home is still left for them (D65).
+- Change: five steps that needed another board member even in setup mode can now be done alone, after a passkey or app check, in initial setup mode or by the only board member: approving the Annual Board Letter you sent, a committee's sender name you proposed, counting petty cash as its custodian, deciding an owner or contacts change you asked for (for the only board member, also one that removes or renames them; a request that adds them still goes to another board member), and correcting an opening balance with no 24-hour notice. Each is recorded and shown to the next board member, as before.
+- Unchanged (owner's choice): setup mode still refuses anything that moves real money (live payment keys, a live bank connection, real automatic charges and checks). Also unchanged: an owner's account recovery wait, the owners' vote on a special assessment (Declaration § 8.6), no board seat for oneself, and two people to reopen setup mode after it ends.
 
 ## 0.119.1 — 2026-12-16
 

@@ -59,6 +59,9 @@
 - feature: "Dates are Eastern local dates (America/New_York): no UTC .date() or server date.today() in product code"
   since: M4
   match: ["^unit:core/tests/test_local_dates"]
+- feature: "Tests stay on one day when a run crosses midnight: a test begun in the last half hour is put back to its start; the persona world and the demo seed are built on one day and read on it (0.120.1)"
+  since: "0.120.1"
+  match: ["^unit:core/tests/test_clock\\.py::test_"]
 - feature: "Deployment scripts (review R2): restore drill uses only its own empty file store and checks every file restored; backups carry a stamped keyed checksum with a derived key, never on a command line, required before restoring; move to R2 keeps the secret off command lines and compares counts; updates install only from main; every .env.example setting reaches the containers"
   since: M4
   docs: docs/runbook.md
