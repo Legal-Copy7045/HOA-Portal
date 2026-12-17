@@ -1,0 +1,29 @@
+# Catch-up release 0.126.0 (owner 2026-12-16/17: lows and polish batched into one release). `match` runs over "<stage>:<check>".
+- feature: "Static files and pages are for this site only: no Access-Control-Allow-Origin: * on /static/, Cross-Origin-Resource-Policy same-origin everywhere, Cross-Origin-Embedder-Policy credentialless on pages that did not load the board's optional Clarity script (weekly scan 2026-12-17, D-SCAN-HEADERS)"
+  since: "0.126"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_scan_headers\\.py::"]
+- feature: "A refused budget restatement shown again keeps the rows as typed but makes no expense line or audit event (full check 2026-12-17 BUG-001)"
+  since: "0.126"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_budget_restate_lines\\.py::test_a_refused_restatement_shown_again"]
+- feature: "The ARC permits box's help escapes board-typed project-type names and file names (full check 2026-12-17 EXP-001)"
+  since: "0.126"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_permit_pending_form\\.py::test_permits_help_escapes_typed_names"]
+- feature: "Shortening an account recovery: the account holder's notice and the board's email say a second board member must agree only when the Approval rules page asks for one (full check 2026-12-17 SEC-004)"
+  since: "0.126"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_recovery_shorten\\.py::test_the_notice_says_who_must_agree"]
+- feature: "Month close: an agreed note on a closed month's difference stands at later closes while the same difference stands (same accounts, same amounts; 0.126.0 Aikido review); the closed-months check writes nothing on a page view (figures of months closed before 0.122 are kept at the next close) and reads the journal once per page (0.122.0 review BUG-003, BUG-004/SEC-001)"
+  since: "0.126"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finance_fix2\\.py::test_(an_agreed_note_on_a_closed_months_difference|the_check_never_writes|a_different_change_of_the_same_amount|a_note_made_before_the_key_named|two_closes_at_once_take_turns)"]
+- feature: "The outside heartbeat ping resolves its host once, refuses an internal answer and connects to the checked address with the host name for TLS, no proxy (0.122.0 review EXP-001)"
+  since: "0.126"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_heartbeat_ping\\.py::test_(the_host_is_resolved_once|the_connection_goes_to_the_checked_address)"]
+- feature: "A release that changes the walk's own tools (run.py, walk_baseline.py, walkthrough.js, the rules, the browser package) runs every flow with the home pages (owner 2026-12-16)"
+  since: "0.126"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_walk_scope\\.py::test_the_walks_own_tools_run_every_flow"]

@@ -62,9 +62,8 @@ def test_headers_match_the_vendored_standard():
 
 def test_settings_read_without_yaml_match_the_profile():
     data = yaml.safe_load((run.HERE / "profile.yaml").read_text())["full_check"]
-    # TEMPORARY (owner 2026-12-17): the profile allows 21 days until tonight's
-    # full check is logged; it goes back to 14 then.
-    assert SETTINGS.max_age_days == data["max_age_days"] == 21
+    # Back to 14 (2026-12-17) once the overdue full check was logged; 21 was temporary.
+    assert SETTINGS.max_age_days == data["max_age_days"] == 14
     assert SETTINGS.every_releases == data["every_releases"] == 0  # off (owner 2026-12-01, D159)
     assert list(SETTINGS.material_paths) == data["material_paths"]
     assert list(SETTINGS.not_material) == data["not_material"]

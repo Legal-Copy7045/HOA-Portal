@@ -9,7 +9,8 @@ regression/RUNS.md (regression/release_logs.py: full_check_covers_head; only run
 
 `artifact`: the repository is public, so the artifact is checked before upload even though it holds the
 fictional demo community only. The sign-in material of the throwaway demo sites (session keys, the passkey
-user's password, authenticator secrets) and the simulation's database snapshots and stored files are removed;
+user's password, authenticator secrets), the simulation's database snapshots and stored files, and the walk flows'
+made-up upload files are removed;
 then every file left must be one of the expected types (results, logs, reports, briefs, screenshots), and the
 repository's privacy guard (.github/scripts/privacy_guard.py) checks the text for anything that looks like a
 credential (and the private terms when PRIVACY_DENYLIST is set) and the screenshots for camera or location
@@ -33,9 +34,16 @@ import release_logs  # noqa: E402
 
 # Written by regression/page_setup.py for the browser stages: sign-in to a demo site that is gone once the job
 # ends, but never published.
-SIGN_IN_FILES = ("page-sessions.json", "walk-sessions.json", "walk-secrets.json", "passkey-user.json")
+SIGN_IN_FILES = (
+    "page-sessions.json",
+    "walk-sessions.json",
+    "walk-secrets.json",
+    "passkey-user.json",
+)
 # Database snapshots (pg_dump) and stored files: the reviewers read the results, not the databases.
-REMOVED_DIRS = ("simulation", "media", "previous")
+# flow-files: the made-up PDFs the walk's flows upload (regression/flows/scene_vendor_onboarding.py); inputs,
+# not results (the 2026-12-13 run refused them as an unexpected file type and uploaded nothing).
+REMOVED_DIRS = ("simulation", "media", "previous", "flow-files")
 EXPECTED_SUFFIXES = frozenset({".json", ".md", ".html", ".log", ".xml", ".txt", ".yaml", ".png"})
 
 

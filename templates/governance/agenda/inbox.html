@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load static portal %}
 {% block title %}Board agenda · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Board agenda</h1>
@@ -18,7 +18,7 @@
     <p class="help">Schedule the meeting and choose which waiting items go on its agenda, in one step. It goes on the calendar like any meeting (executive sessions never do).</p>
     <form method="post" action="{% url 'board_agenda' %}#schedule">{% csrf_token %}<input type="hidden" name="action" value="schedule">
       {% include "partials/form_errors.html" with form=schedule_form %}
-      <div class="form-grid">{{ schedule_form.as_div }}</div>
+      <div class="form-grid">{% include "governance/_meeting_fields.html" with form=schedule_form %}</div>
       <fieldset class="field" data-testid="schedule-items"><legend>Items for this meeting</legend>
         {% if schedule_items %}<ul class="list check-list">{% for r in schedule_items %}<li><label><input type="checkbox" name="items" value="{{ r.item.pk }}"{% if r.ticked %} checked{% endif %}> <strong>{{ r.item.title }}</strong> <span class="small muted">{{ r.kind }}{% if r.item.private %} · Private: executive session{% endif %}{% if r.item.due_on %} · due by {{ r.item.due_on|short_date }}{% endif %}</span>{% if not r.executive_ok %} <span class="small muted" data-testid="board-meeting-only">· Board meeting only: {{ r.why_not_executive|lower }}</span>{% endif %}</label></li>{% endfor %}</ul>
         {% else %}<p class="small muted">No item is waiting for a meeting. You can still schedule the meeting and add items later.</p>{% endif %}
@@ -35,3 +35,4 @@
       <div class="form-actions"><button type="submit">Add to the agenda</button></div></form>
   </div></details>{% endif %}
 {% endblock %}
+{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script>{% endblock %}

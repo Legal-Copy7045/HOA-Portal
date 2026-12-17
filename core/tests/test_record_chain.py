@@ -595,3 +595,120 @@ def test_an_emptied_chain_beside_older_off_site_anchors_is_announced(
     with django_capture_on_commit_callbacks(execute=True):
         assert record_chain.notice_new_epoch() is True
     assert any("started again" in m.subject for m in mail.outbox)
+
+
+# --- 0.125.1: the hourly seal reads every table at once and skips idle chains ---------------
+# One table at a time it cost about 2.8 s an hour for the 384 chained tables (three catalog
+# queries and five more per table), which the 18-month simulation runs 24 times a simulated day:
+# about 15 hours, so the weekly full check's simulation timed out from early December.
+
+
+def _table_info_one_by_one(table: str):
+    """The pre-0.125.1 reading, kept here to show the batched one gives the same answer."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = current_schema() AND table_name = %s ORDER BY column_name",
+            [table],
+        )
+        columns = [row[0] for row in cursor.fetchall()]
+        cursor.execute(
+            "SELECT a.attname FROM pg_index i JOIN pg_attribute a"
+            " ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)"
+            " WHERE i.indrelid = %s::regclass AND i.indisprimary",
+            [f'"{table}"'],
+        )
+        (pk,) = [row[0] for row in cursor.fetchall()]
+        cursor.execute(
+            "SELECT data_type, column_default, is_identity FROM information_schema.columns"
+            " WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s",
+            [table, pk],
+        )
+        data_type, default, identity = cursor.fetchone()
+    sequential = data_type in ("integer", "bigint", "smallint") and (
+        identity == "YES" or str(default or "").startswith("nextval(")
+    )
+    return record_chain.TableInfo(table, pk, sequential, columns)
+
+
+def test_reading_every_table_at_once_gives_the_same_keys_and_columns():
+    tables = record_chain.chained_tables()
+    infos = record_chain.table_infos([*tables, "no_such_table"])
+    assert "no_such_table" not in infos
+    assert set(infos) == set(tables)
+    for table in tables:
+        assert infos[table] == _table_info_one_by_one(table), table
+        assert record_chain.table_info(table) == infos[table]
+    with pytest.raises(record_chain.ChainError, match="missing"):
+        record_chain.table_info("no_such_table")
+
+
+def test_an_hourly_seal_with_nothing_new_is_a_few_queries_for_every_table(
+    django_assert_max_num_queries,
+):
+    """Fast enough for the simulation: a run where no chain has new rows reads
+    the catalog, the seals, the watermarks and every table's highest key in a
+    few queries, whatever the number of tables (was about 3,500)."""
+    import datetime
+
+    from django.utils import timezone
+
+    _events(2)
+    now = timezone.now()
+    record_chain.seal_all(now=now)  # takes the marks
+    record_chain.seal_all(now=now + record_chain.SETTLE)  # seals what was there
+    record_chain.seal_all(now=now + 2 * record_chain.SETTLE)  # marks see nothing new
+    assert len(record_chain.chained_tables()) > 300
+    marks = dict(ChainWatermark.objects.values_list("chain", "observed_at"))
+    steps = ChainSeal.objects.count()
+    with django_assert_max_num_queries(50):  # 37 today: the five key-list chains read their keys
+        result = record_chain.seal_all(now=now + 3 * record_chain.SETTLE)
+    assert result["rows"] == 0
+    assert ChainSeal.objects.count() == steps
+    # The idle chains' watermarks are left alone (an older mark only lets a later run seal
+    # sooner what it already waited for); only the unkeyed-by-sequence chains are read again.
+    assert dict(ChainWatermark.objects.values_list("chain", "observed_at")) == marks
+    # A chain that gets rows again seals them exactly as before: seen first, sealed one run later.
+    later = now + 3 * record_chain.SETTLE + datetime.timedelta(hours=5)
+    _events(3)
+    assert record_chain.seal_all(now=later)["rows"] == 0
+    assert ChainWatermark.objects.get(chain=AUDIT).observed_at == later
+    assert record_chain.seal_all(now=later + record_chain.SETTLE)["rows"] >= 3
+    last = ChainSeal.objects.filter(chain=AUDIT).order_by("-seq").first()
+    assert last.to_pk == AuditEvent.objects.order_by("-pk").first().pk
+    assert _verify().ok
+
+
+def test_the_batched_seal_makes_the_same_chain_as_one_table_at_a_time():
+    """Same tables, same steps, same rows: seal_all (batched, idle chains skipped) and
+    seal_table on each table in turn seal identical ranges, and both chains verify."""
+    from django.utils import timezone
+
+    first = record_chain.current_epoch() or record_chain.start_epoch("first")
+    batched_run = record_chain.start_epoch("restore")  # now the current run (audited first)
+    _events(3)
+    tables = record_chain.chained_tables()
+    record_chain.seal_all(settle=record_chain.NO_WAIT)
+    record_chain.seal_all(settle=record_chain.NO_WAIT)  # nothing new: no second step anywhere
+
+    def steps(epoch):
+        return {
+            s.chain: (
+                s.seq,
+                s.mode,
+                s.from_pk,
+                s.to_pk,
+                sorted(s.pks or []),
+                s.row_count,
+                s.columns,
+            )
+            for s in ChainSeal.objects.filter(epoch=epoch)
+        }
+
+    batched = steps(batched_run.epoch)
+    assert AUDIT in batched and all(v[0] == 1 for v in batched.values())
+    for table in tables:
+        record_chain.seal_table(table, first.epoch, settle=record_chain.NO_WAIT, now=timezone.now())
+    assert steps(first.epoch) == batched
+    report = record_chain.verify(use_offsite=False)
+    assert report.ok, report.problems

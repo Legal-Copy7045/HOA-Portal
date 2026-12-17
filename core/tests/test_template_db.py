@@ -136,7 +136,15 @@ def test_the_store_is_off_unless_asked_and_names_dumps_by_fingerprint(monkeypatc
 
 
 def test_the_container_tools_get_the_password_from_the_environment_only(tmp_path):
-    store = template_db.Store(tmp_path, connection, container="hoa-ci-postgres-7")
+    # A password unlike the user name, host or database: a local database whose
+    # password equals its user name (hoa_owner:hoa_owner) put the password in
+    # "-U <user>" and failed this check (full check 2026-12-17, UNIT-20389).
+    from types import SimpleNamespace
+
+    settings = dict(connection.settings_dict, PASSWORD="pw-only-in-the-environment")  # nosec B106 - a throwaway test value
+    store = template_db.Store(
+        tmp_path, SimpleNamespace(settings_dict=settings), container="hoa-ci-postgres-7"
+    )
     command, env = store._command("pg_dump", ["-Fc", "-d", "test_hoa_template"])
     assert command[1:7] == ["exec", "-i", "-e", "PGPASSWORD", "hoa-ci-postgres-7", "pg_dump"]
     assert command[-2:] == ["-d", "test_hoa_template"]

@@ -23,3 +23,6 @@
   since: "0.90.0"
   docs: docs/claude/inbox.md
   match: ["^unit:comms/tests/test_inbox_views_090.py::test_(rows_show_sender_role|match_link_only_for_those_who_sort|waiting_turns_red|waiting_follows_the_reply_time|bulk_checkboxes_stay|phone_view_select_lists)", "^scenarios:scenarios: area_comms_inbox::test_inbox_views_090", "^manual:inbox views and toolbar on desktop and phone"]
+- feature: "0.125.1 (2026-12-17 full check SEC-001): opening an inbox email's file is audited (inbox.attachment_downloaded, email and file IDs only) and sent private, never cached, never sniffed and sandboxed; an owner is refused and nothing is logged"
+  since: "0.125.1"
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_an_inbox_file_download_is_audited"]

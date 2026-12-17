@@ -3,6 +3,17 @@ import uuid
 
 from django.http import HttpRequest, HttpResponse
 
+from core.static_headers import CORP
+
+COEP = "credentialless"
+
+
+def _loaded_clarity(request) -> bool:
+    from community import clarity
+
+    return bool(getattr(request, clarity.LOADED_FLAG, False))
+
+
 PERMISSIONS_POLICY = (
     "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
     "microphone=(), payment=(), usb=(), browsing-topics=()"
@@ -45,6 +56,14 @@ class RequestIDMiddleware:
         # Browser features the portal never uses (review E10). Passkeys
         # (publickey-credentials-*) are deliberately left allowed.
         response.setdefault("Permissions-Policy", PERMISSIONS_POLICY)
+        # Weekly scan 2026-12-17 (D-SCAN-HEADERS): nothing the portal answers
+        # is for another site to load, and a page loads only what agrees to be
+        # loaded. A page that loaded Clarity (the board's optional analytics,
+        # third-party script and pictures) keeps no embedder policy, so the
+        # board's choice keeps working.
+        response.setdefault("Cross-Origin-Resource-Policy", CORP)
+        if not _loaded_clarity(request):
+            response.setdefault("Cross-Origin-Embedder-Policy", COEP)
         return response
 
     def process_exception(self, request, exception):

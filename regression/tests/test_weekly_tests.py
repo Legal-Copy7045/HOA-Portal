@@ -22,15 +22,19 @@ def _script():
 weekly_tests = _script()
 
 
-def test_the_whole_suite_runs_weekly_and_its_notice_waits_for_a_workflow_release():
-    # The "Weekly tests notice" step in ci.yml ships with the next release that changes
-    # workflows (owner 2026-12-16: 0.120.2 left ci.yml alone so its CI ran on Bruce).
+def test_the_whole_suite_runs_weekly_and_posts_its_notice():
+    # The "Weekly tests notice" step shipped in 0.126.0, the first release after 0.120.2 to
+    # change workflows (owner 2026-12-16): only on the schedule, after pytest.
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     on = ci.get("on") or ci.get(True)
     assert on["schedule"] == [{"cron": "17 3 * * 0"}]  # Sundays, unchanged
     assert not (ROOT / ".github" / "workflows" / "nightly-tests.yml").exists()
-    roadmap = (ROOT / "docs" / "claude" / "roadmap.md").read_text()
-    assert "Weekly tests notice" in roadmap
+    steps = ci["jobs"]["test-shard"]["steps"]
+    names = [s.get("name") for s in steps]
+    notice = steps[names.index("Weekly tests notice")]
+    assert names.index("pytest") < names.index("Weekly tests notice") < names.index("Test summary")
+    assert notice["if"] == "always() && github.event_name == 'schedule'"
+    assert "regression/weekly_tests.py pytest-output.txt affected-output.txt" in notice["run"]
 
 
 def test_the_list_names_failing_tests_by_id_only():

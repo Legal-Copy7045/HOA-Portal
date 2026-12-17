@@ -200,34 +200,61 @@ def chained_tables() -> list[str]:
 
 
 def table_info(table: str) -> TableInfo:
+    info = table_infos([table]).get(table)
+    if info is None:
+        raise ChainError(f"{table}: the table is missing")
+    if isinstance(info, ChainError):
+        raise info
+    return info
+
+
+def table_infos(tables: list[str]) -> dict[str, TableInfo | ChainError]:
+    """Each table's key, columns and whether its key is sequential, in three
+    catalog queries for all of them (0.125.1: one table at a time cost three
+    queries per table, about 2 s an hour for the 384 chained tables, and most
+    of the simulation's time). A missing table is left out; a table without a
+    single-column primary key maps to its ChainError."""
+    tables = list(dict.fromkeys(tables))
+    if not tables:
+        return {}
+    columns: dict[str, list[str]] = {}
+    keys: dict[str, list[str]] = {}
+    kinds: dict[tuple[str, str], tuple] = {}
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT column_name FROM information_schema.columns"
-            " WHERE table_schema = current_schema() AND table_name = %s ORDER BY column_name",
-            [table],
+            "SELECT table_name, column_name, data_type, column_default, is_identity"
+            " FROM information_schema.columns"
+            " WHERE table_schema = current_schema() AND table_name = ANY(%s)"
+            " ORDER BY table_name, column_name",
+            [tables],
         )
-        columns = [row[0] for row in cursor.fetchall()]
-        if not columns:
-            raise ChainError(f"{table}: the table is missing")
+        for name, column, data_type, default, identity in cursor.fetchall():
+            columns.setdefault(name, []).append(column)
+            kinds[(name, column)] = (data_type, default, identity)
         cursor.execute(
-            "SELECT a.attname FROM pg_index i JOIN pg_attribute a"
-            " ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)"
-            " WHERE i.indrelid = %s::regclass AND i.indisprimary",
-            [f'"{table}"'],
+            "SELECT c.relname, a.attname FROM pg_index i"
+            " JOIN pg_class c ON c.oid = i.indrelid"
+            " JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)"
+            " WHERE c.relnamespace = current_schema()::regnamespace AND c.relname = ANY(%s)"
+            " AND i.indisprimary ORDER BY c.relname, a.attname",
+            [tables],
         )
-        keys = [row[0] for row in cursor.fetchall()]
-        if len(keys) != 1:
-            raise ChainError(f"{table}: no single-column primary key")
-        cursor.execute(
-            "SELECT data_type, column_default, is_identity FROM information_schema.columns"
-            " WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s",
-            [table, keys[0]],
+        for name, column in cursor.fetchall():
+            keys.setdefault(name, []).append(column)
+    out: dict[str, TableInfo | ChainError] = {}
+    for table in tables:
+        if table not in columns:
+            continue
+        pk = keys.get(table) or []
+        if len(pk) != 1:
+            out[table] = ChainError(f"{table}: no single-column primary key")
+            continue
+        data_type, default, identity = kinds[(table, pk[0])]
+        sequential = data_type in ("integer", "bigint", "smallint") and (
+            identity == "YES" or str(default or "").startswith("nextval(")
         )
-        data_type, default, identity = cursor.fetchone()
-    sequential = data_type in ("integer", "bigint", "smallint") and (
-        identity == "YES" or str(default or "").startswith("nextval(")
-    )
-    return TableInfo(table, keys[0], sequential, columns)
+        out[table] = TableInfo(table, pk[0], sequential, columns[table])
+    return out
 
 
 def _select(info_table: str, pk: str, columns: list[str]) -> sql.Composed:
@@ -309,15 +336,18 @@ def _sealed_keys(epoch: str, table: str) -> set[str]:
     return keys
 
 
-def seal_table(table: str, epoch: str, *, settle=SETTLE, now=None) -> int:
-    """Seal one table's new rows as one step. Returns the rows sealed."""
+def seal_table(table: str, epoch: str, *, settle=SETTLE, now=None, info=None) -> int:
+    """Seal one table's new rows as one step. Returns the rows sealed.
+    ``info``: the table's TableInfo when the caller has it (seal_all reads every
+    table's in one go); read here otherwise."""
     from core.locks import lock
     from core.models import ChainSeal
 
     now = now or timezone.now()
     with transaction.atomic():
         lock("core_chainseal", table)
-        info = table_info(table)
+        if info is None:
+            info = table_info(table)
         last = ChainSeal.objects.filter(epoch=epoch, chain=table).order_by("-seq").first()
         head = last.head if last is not None else genesis(epoch, table)
         query = _select(table, info.pk, info.columns)
@@ -373,13 +403,58 @@ def seal_table(table: str, epoch: str, *, settle=SETTLE, now=None) -> int:
     return count
 
 
+def _idle_tables(epoch: str, infos: dict) -> set[str]:
+    """The sequential chains with nothing to do this run: no key above the
+    last seal's, and a watermark that already saw that same highest key. For
+    those seal_table would only refresh the watermark's time, and an older
+    watermark only lets a later run seal sooner what it has already waited
+    for (``ChainWatermark``: changing it only delays sealing), so the run
+    skips them; three queries in all, not five per table (0.125.1)."""
+    from core.models import ChainSeal, ChainWatermark
+
+    seq = sorted(t for t, i in infos.items() if isinstance(i, TableInfo) and i.sequential)
+    if not seq:
+        return set()
+    last = dict(
+        ChainSeal.objects.filter(epoch=epoch, chain__in=seq)
+        .order_by("chain", "-seq")
+        .distinct("chain")
+        .values_list("chain", "to_pk")
+    )
+    marks = dict(
+        ChainWatermark.objects.filter(epoch=epoch, chain__in=seq).values_list(
+            "chain", "observed_max"
+        )
+    )
+    query = sql.SQL(" UNION ALL ").join(
+        sql.SQL("SELECT {name}, max({pk}) FROM {table}").format(
+            name=sql.Literal(t), pk=sql.Identifier(infos[t].pk), table=sql.Identifier(t)
+        )
+        for t in seq
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(query)
+        highest = {name: value or 0 for name, value in cursor.fetchall()}
+    return {t for t in seq if t in marks and (last.get(t) or 0) == marks[t] == highest.get(t, -1)}
+
+
 def seal_all(*, settle=SETTLE, tables=None, now=None) -> dict:
     """Seal every chain's new rows. Returns {"epoch", "tables", "rows"}."""
     epoch = current_epoch() or start_epoch("first")
     rows = sealed = 0
-    for table in tables if tables is not None else chained_tables():
+    tables = list(tables) if tables is not None else chained_tables()
+    infos = table_infos(tables)
+    idle = _idle_tables(epoch.epoch, infos)
+    for table in tables:
+        if table in idle:
+            continue
         try:
-            n = seal_table(table, epoch.epoch, settle=settle, now=now)
+            info = infos.get(table)
+            if info is None:
+                raise ChainError(f"{table}: the table is missing")
+            if isinstance(info, ChainError):
+                raise info
+            n = seal_table(table, epoch.epoch, settle=settle, now=now, info=info)
         except ChainError as exc:
             logger.warning("record_chain.not_sealed", extra={"table": table, "why": str(exc)})
             continue

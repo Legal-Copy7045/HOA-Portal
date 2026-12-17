@@ -1180,6 +1180,9 @@ _SPECS = [
     ),
     _spec("inbox.moved_to_topic", "Other email moved to a topic address", "email_id", "topic_id"),
     _spec("inbox.filed", "Inbound email filed", "email_id", "tag_ids"),
+    _spec(
+        "inbox.attachment_downloaded", "Inbound email file downloaded", "email_id", "attachment_id"
+    ),
     _spec("inbox.retagged", "Tags changed on a filed email", "email_id", "tag_ids"),
     _spec("inbox.tag_created", "Inbox tag created", "tag_id"),
     _spec("inbox.tag_archived", "Inbox tag archived", "tag_id"),
@@ -1741,6 +1744,26 @@ _SPECS = [
         "meeting_id",
         "arrival_id",
         "how",
+    ),
+    _spec(
+        "meeting.attendance_joined",
+        "Meeting attendance log: someone joined",
+        "meeting_id",
+        "event_id",
+        "how",
+    ),
+    _spec(
+        "meeting.attendance_left",
+        "Meeting attendance log: someone left",
+        "meeting_id",
+        "event_id",
+        "how",
+    ),
+    _spec(
+        "meeting.attendance_log_read",
+        "Meeting attendance log downloaded",
+        "meeting_id",
+        "format",
     ),
     _spec(
         "meeting.arrival_reversed",

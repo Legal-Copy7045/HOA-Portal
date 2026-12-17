@@ -233,9 +233,11 @@ rotate_kek() {
 # --- Cloudflare tunnel --------------------------------------------------------------
 
 tunnel_connected() {
-  local i
+  local i logs
   for i in $(seq 1 24); do
-    "${COMPOSE[@]}" logs --since 3m cloudflared 2>/dev/null | grep -q 'Registered tunnel connection' && return 0
+    # A failed log read never counts as connected (0.126.0 Aikido review).
+    logs="$("${COMPOSE[@]}" logs --since 3m cloudflared 2>/dev/null)" \
+      && grep -q 'Registered tunnel connection' <<<"$logs" && return 0
     sleep 5
   done
   return 1

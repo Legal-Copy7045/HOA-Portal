@@ -6,6 +6,62 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.126.0 — 2026-12-17
+
+The catch-up release: polish and the low findings queued from reviews, the full check and the first weekly scan (owner, 2026-12-16: ship functionality fast, polish in a catch-up release).
+
+- New: every button that sends a form greys out, shows a spinner and takes one press; after 2.5 seconds it says it is still working; download buttons come back by themselves (D-WORKING, owner 2026-12-17: "anything that would make the user think they didn't do something").
+- New: every HTML email uses the new bold theme: the brand header with the association's name from the community settings (the short name on a phone), facts lined up label beside value, one main button, a footer saying why the person got it; the plain text is unchanged (D-EMAIL-THEME).
+- Fix (nightly walk 2026-12-17): the invoice page's "Spent so far" note wraps inside the Before you approve card.
+- Fix (weekly scan): static files no longer allow any site to read them, and pages and files say they are for this site only (Cross-Origin-Resource-Policy; Cross-Origin-Embedder-Policy on pages without Clarity) (D-SCAN-HEADERS).
+- Fix (full check 2026-12-17): a refused budget restatement shown again no longer makes expense categories; board-typed project-type names are escaped in the ARC permits help; the recovery-shortening notice says a second board member must agree only when the Approval rules ask for one; a test no longer fails on a local database whose password equals its user name.
+- Fix (0.122.0 review): an agreed note on a closed month's difference is not asked again at every later close while the same difference stands (the same accounts moved by the same amounts); the closed-months check writes nothing when the close page is viewed and reads the books once per page; the outside heartbeat ping resolves its host once and connects only to a checked public address.
+- Change (owner 2026-12-17): Dependabot no longer proposes Python minor or major jumps for the image base (it stays on 3.13 until the Django 6.2 LTS upgrade; digests and patches still arrive).
+- Change (tooling, owner 2026-12-16): a change to the walk's own tools runs every flow; CI pulls the Postgres image through Google's free Docker Hub mirror (Docker Hub when the mirror has no copy); the weekly run posts its failing tests as one notice; flaky flows stay on the morning list; a repository variable (`PINS_ON_PC`) can send this repository's own workflow-changing pull requests to the PC while GitHub's runners are blocked; every server script passes shellcheck 0.12 (SC2337: no `| grep -q` under pipefail; a command that fails still never counts as a match).
+
+## 0.125.1 — 2026-12-17
+
+The weekly full check runs to the end again, and the overdue one is logged (owner, 2026-12-17: "21 days for now, run check tonight").
+
+- Fix: the hourly record chain seal reads every table's keys and columns in three queries instead of three per table, and skips tables with nothing new since the last seal. The same tables are sealed with the same chain; an hourly seal with nothing new drops from about 2.8 seconds to under 0.1. The 18-month simulation, which runs the hourly seal 24 times a simulated day, no longer runs out of time.
+- Fix: the weekly full check removes the walk's made-up upload files (flow-files) before it saves its results, so the results are kept; they are kept three days instead of one, and the simulation stage may run five hours. GitHub often starts the Sunday run many hours late, so the review of its results moved to Monday morning.
+- Fix: opening a file attached to an email in the association inbox is now in the audit log, like every other private file, and the file is sent private, never cached and sandboxed (2026-12-17 full check, SEC-001 medium).
+- Fix: the simulation's check that a resale certificate for a home in collections states its balance reads the certificate's own wording (assessments due, other charges due beside them, any account credit); it still looked for wording changed in 0.89.0. The certificate itself was right.
+- Fix: the weekly security scan (ZAP and Nuclei, new in 0.124.0) runs its scanners from script files with plain arguments, and ZAP gets a home folder it can write, so Sunday's scan completes (a run by hand on the fix is green).
+- Change: a full check is due again 14 days after the last one (21 was for one night, until tonight's overdue full check was logged).
+- Full check logged on 0.121.0 (regression and walkthrough reports linked in RUNS.md and WALKTHROUGHS.md); its findings go in the next releases.
+
+## 0.125.0 — 2026-12-17
+
+The tax worksheet says which federal return the association files (owner, 2026-12-16).
+
+- New: the Tax worksheet opens with "Files Form 1120-H" and whether this year's tests allow it. The form is a setting (Settings, Books and close: "Federal tax return the association files"), Form 1120-H unless the board records Form 1120; the board's recorded choice shows its minute beside it. A warning appears only when a test fails, saying to file Form 1120 that year.
+- New: the 85% test (at least 85% of the lots are for homes, Treas. Reg. § 1.528-4(c)) beside the 60% and 90% tests, on the page, the PDF and CSV, and the year-close checks. Every lot counts as a home unless listed in "Lots not for residences".
+- Change: the Form 1120 comparison is a fold-out under the worksheet, open only in a year when a test fails.
+- New: every worksheet figure names its box or line on the 2026 Form 1120-H (Box A to D, lines 2 to 22), on the page, the PDF and CSV, with a link to the IRS's fillable form, so the figures can be copied straight onto it.
+- Security review (0 high, 0 medium; 3 low and 5 info fixed, 1 low accepted): "Lots not for residences" takes only lot numbers (a stray character could stop the worksheet loading; ranges were silently ignored), a share just under 85% no longer reads "85%", the heading names no form in a year a test fails, a board that files Form 1120 gets no Form 1120-H items at year close, and the CSV carries the form link. PR review (Aikido): a value of only commas or spaces in "Lots not for residences" is refused, and a board that records Form 1120 sees Form 1120 on the worksheet downloads, the governance calendar and the Finance overview. Accepted: an earlier year's worksheet reads today's form choice (regression/reviews/release-01250.md).
+## 0.124.0 — 2026-12-17
+
+Free security tools (owner, 2026-12-16: free only, no time added to a release).
+
+- New: zizmor checks the repository's GitHub workflows for security mistakes on every pull request (in the lint job, under a second) and in the local checks.
+- Fix (zizmor's first run): the private-terms check gets only the one secret it reads instead of every secret; the page crawl and the weekly full check install the browser package from the committed lock file; Dependabot waits 7 days after a new version is published before proposing it (security updates still come at once).
+- New: a weekly outside scan on Sundays after the night's walk: OWASP ZAP's baseline scan (signed out and signed in as a board member) and Nuclei against a throwaway copy of the portal with the demo community, on the walk's runner. Nothing touches the test site, production or Cloudflare. The run's summary lists findings by risk with page paths only; it turns red on a high or critical finding.
+- New: SECURITY.md tells people how to report a security problem privately.
+- Fix (owner 2026-12-16): the setup wizard's capital contribution help examples cite Declaration § 8.7 ($200.00, collected from each buyer at settlement to start the reserve) instead of § 8.12, which is Interest and Charges.
+
+## 0.123.0 — 2026-12-17
+
+Meeting attendance by home, the attendance log, and joining online through the portal (owner, 2026-12-16: "show and log all the people that signed in and their property", and "the link is a proxy link through our portal that has them log in").
+
+- New: the check-in and live pages show each attendee's name, the first line of their address in small text, and "X of Y homes represented"; lists keep their own scroll with a name filter. Owners see only their own status, I'm leaving and the homes count; the screen share shows counts only.
+- New: an append-only attendance log (joined and left, how, in the room or online, phone or computer, role and homes on the day; never IP addresses, browser or location), read by the board and manager as a PDF or spreadsheet beside the minutes.
+- New: meetings say In person, Online or Both and pick a saved meeting place (a street address entered once). Notices, paper notices, calendar files and pages carry the portal's "Join the online meeting" page, never the video link: it signs the person in, logs them and opens the video link in a new window (D-JOIN, replaces D49's amendment).
+- Change: having the live meeting's page open counts as present (a page quiet for 10 minutes is logged as left); presence by any route counts toward the quorum and still counts after leaving; the chair's Not present takes someone out.
+- Change: the QR code shows only on the screen share ("Check in") and checks in by itself after sign-in; the chair's page is now Attendance. "I'm in the room" shows only for a meeting with a place.
+- Fix: the walk's reimbursement flow dates its claim and check in the community's time zone (after 7 PM Eastern, today in UTC is tomorrow there and was refused); the Board agenda's query budget counts the Forms 1099 topic that comes due from December 17.
+- Migrations governance 0048 and 0049.
+
 ## 0.122.0 — 2026-12-17
 
 Finance fix 2: closed months never change, the statements show each fund, and refunds, the allowance and owner balances follow standard practice (owner, 2026-12-16: "fix all of them" for the finance review; F11 left as is, F12 waits for the CPA).

@@ -301,6 +301,11 @@ def stage_ci(st: Stage) -> None:
         ("ruff lint", [str(tools / "ruff"), "check", "."]),
         ("ruff format", [str(tools / "ruff"), "format", "--check", "."]),
         ("bandit security scan", [str(tools / "bandit"), "-q", "-c", "pyproject.toml", "-r", "."]),
+        # The workflows and dependabot.yml (0.124.0): offline, under a second.
+        (
+            "workflow security (zizmor)",
+            [str(tools / "zizmor"), "--offline", "--no-progress", "."],
+        ),
         (
             "migrations up to date",
             [
@@ -393,7 +398,11 @@ def stage_ci(st: Stage) -> None:
         f"{w.name}: {u}"
         for w in workflows
         for u in re.findall(r"uses:\s*(\S+)", w.read_text(encoding="utf-8"))
+        # An action by commit; a container step by image digest (0.124.0 weekly scan); this
+        # repository's own reusable workflow runs at the caller's commit.
         if not re.search(r"@[0-9a-f]{40}$", u)
+        and not re.fullmatch(r"docker://[\w./-]+@sha256:[0-9a-f]{64}", u)
+        and not u.startswith("./.github/workflows/")
     ]
     st.add("CI actions pinned to commits", "fail" if unpinned else "pass", "; ".join(unpinned))
     perms = all("permissions:" in w.read_text(encoding="utf-8") for w in workflows)
@@ -627,18 +636,24 @@ def _port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-def _start_server(port: int, env: dict, log: str, workers: int = 1) -> subprocess.Popen:
-    """The demo site's server on `port`, waited for until it answers on the port."""
+def _start_server(
+    port: int, env: dict, log: str, workers: int = 1, host: str = "127.0.0.1"
+) -> subprocess.Popen:
+    """The demo site's server on `port`, waited for until it answers on the port.
+
+    `host` is the address it listens on: loopback, except the weekly scan's site
+    (regression/weekly_scan.py), which the scanners' containers reach over the job's
+    own network."""
     # 0.110 (owner 2026-12-14: "I'd want it to run as fast as possible"): the walk serves its
     # browsers from several server processes (gunicorn, no --preload: each worker starts its own
     # fake services), so its parallel crawlers are not queued behind one Python process.
     if workers > 1:
         cmd = [
-            PY, "-m", "gunicorn", "core.wsgi:application", "-b", f"127.0.0.1:{port}",
+            PY, "-m", "gunicorn", "core.wsgi:application", "-b", f"{host}:{port}",
             "-w", str(workers), "--threads", "2", "--timeout", "300", "--graceful-timeout", "5",
         ]  # fmt: skip
     else:
-        cmd = [PY, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"]
+        cmd = [PY, "manage.py", "runserver", f"{host}:{port}", "--noreload"]
     server = subprocess.Popen(  # nosec B603
         cmd,
         cwd=ROOT,
@@ -665,6 +680,7 @@ def _demo_site(
     prefix="",
     extra: dict | None = None,
     workers: int = 1,
+    host: str = "127.0.0.1",
 ):
     """Fresh demo database (or the simulation `snapshot`), one session per
     role, and a server on `port`.
@@ -713,7 +729,7 @@ def _demo_site(
     if not _port_free(port):
         st.add(f"{prefix}setup: server port free", "fail", f"port {port} is in use")
         return None
-    server = _start_server(port, env, log, workers)
+    server = _start_server(port, env, log, workers, host)
     return env, server
 
 
@@ -1541,7 +1557,13 @@ def stage_simulation(st: Stage) -> None:
         cmd.append("--keep-going")
     results = OUT / "simulation.json"
     results.unlink(missing_ok=True)
-    _code, text = run(cmd, log="simulation.log")
+    # The weekly full check on GitHub gives the simulation the job's time (REGRESSION_SIM_TIMEOUT,
+    # full-check.yml); elsewhere the usual dead-task limit.
+    _code, text = run(
+        cmd,
+        log="simulation.log",
+        timeout=int(os.environ.get("REGRESSION_SIM_TIMEOUT") or DEAD_TASK_SECONDS),
+    )
     if not results.exists():
         st.add("simulation ran", "fail", tail(text), "regression/out/logs/simulation.log")
         return

@@ -647,25 +647,26 @@ GUIDES["resale.capital_contribution_cents"] = Guide(
     f"The Act does not require a capital contribution; an association may collect one only "
     f"if the Declaration provides for it. The resale certificate states the fees due on the "
     f"sale ({ACT} § 5407).",
-    "$500.00: Declaration §8.12 (capital contribution on each transfer, paid by the buyer).",
+    "$200.00: Declaration §8.7 (collected from each buyer at settlement to start the reserve).",
 )
 GUIDES["resale.capital_contribution_months"] = Guide(
     DECLARATION,
     "As for the fixed amount: only where the Declaration provides for it. Many Declarations "
     "set it as a number of months of the regular assessment.",
-    "2 months: Declaration §8.12 (two months of the regular assessment).",
+    "Leave empty when the Declaration sets a fixed amount (Declaration §8.7 sets $200.00).",
 )
 GUIDES["resale.capital_contribution_fund"] = Guide(
     DECLARATION,
     "The Declaration usually says where the contribution goes; most put it in the reserves "
     "and say it is not an advance payment of assessments.",
-    "Reserve fund: Declaration §8.12.",
+    'Reserve fund: Declaration §8.7 ("to initiate such reserve").',
 )
 GUIDES["resale.capital_contribution_exemptions"] = Guide(
     DECLARATION,
     "Exemptions come from the Declaration: commonly transfers between spouses, to the "
     "owner's own trust, and to heirs or an estate.",
-    "Spouse, trust, estate: Declaration §8.12(b).",
+    "None listed: Declaration §8.7 names no exemptions, so record only what your Declaration "
+    "allows.",
 )
 
 # The resale certificate's answers (0.89.0, D192; docs/reference/pa-68-5407.txt). No
@@ -869,6 +870,20 @@ GUIDES["tax.nonqualifying_accounts"] = Guide(
     "association property; amounts put in reserves for that purpose count. The preparer "
     "decides which accounts do not qualify.",
     "6400 6900: tax preparer's advice, 2027 (income taxes and penalties).",
+)
+GUIDES["tax.federal_form"] = Guide(
+    BOARD,
+    "Federal, not the Act: a homeowners association that meets the tests of IRC § 528(c) may "
+    "elect each year to file Form 1120-H (the election is made by filing it); otherwise, or by "
+    "choice, it files Form 1120. Have the tax preparer confirm the form each year.",
+    "Form 1120-H: board decision recorded in the minutes (e.g. from fiscal year 2026).",
+)
+GUIDES["tax.nonresidential_lots"] = Guide(
+    DECLARATION,
+    "Federal, not the Act: Treas. Reg. § 1.528-4(c) counts a subdivision's lots as residential "
+    "when at least 85% of them are zoned for residences. The Declaration's use restrictions "
+    "say which lots may be used for homes.",
+    "Blank (every lot is for a home): Declaration, use restrictions.",
 )
 GUIDES["tax.1099_misc_categories"] = Guide(
     BOARD,

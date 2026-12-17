@@ -226,3 +226,42 @@ def test_only_board_members_with_budget_adopt_restate(client, w):
     client.force_login(w["manager"])
     html = client.get(reverse("budget_detail", args=[w["budget"].pk])).content.decode()
     assert 'data-testid="restate-budget"' not in html
+
+
+def test_a_refused_restatement_shown_again_makes_no_expense_line(client, w):
+    """Full check 2026-12-17 BUG-001: a refused restatement whose new row
+    picks a chart account not yet an expense line comes back with the row as
+    typed, but makes no expense line and no audit event when it is shown."""
+    from ledger import chart
+    from ledger.books import funds
+    from ledger.models_chart import ChartAccount
+
+    funds.ensure_default_categories()
+    chart.sync()
+    heading = ChartAccount.objects.get(number="5000")
+    postage = ChartAccount.objects.create(
+        number="5250", name="Postage", kind="expense", parent=heading
+    )
+    client.force_login(w["board"])
+    rows = [
+        {
+            "kind": "expense",
+            "category": f"expense:a{postage.pk}",
+            "name": "Postage",
+            "annual": "300",
+        },
+        {
+            "kind": "income",
+            "category": f"expense:{w['pond'].pk}",
+            "name": "Rentals",
+            "annual": "300",
+        },
+    ]
+    r = client.post(reverse("budget_action", args=[w["budget"].pk]), _post(w, rows))
+    assert r.status_code == 200
+    html = r.content.decode()
+    assert "Income lines need an income source." in html
+    assert 'value="Postage"' in html
+    assert not ExpenseCategory.objects.filter(code="5250").exists()
+    assert not AuditEvent.objects.filter(action="category.created").exists()
+    assert BudgetVersion.objects.filter(budget=w["budget"]).count() == 1
