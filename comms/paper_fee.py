@@ -102,7 +102,8 @@ DOCUMENTS: tuple[DocumentType, ...] = (
         "voting",
         "Voting notices",
         True,
-        "Unclear, so official: a vote's notice is part of the vote's record (§ 5308, the Bylaws).",
+        "Official (owner 2026-12-17: no fee): a vote's notice is part of the vote's record "
+        "(§ 5308, the Bylaws).",
     ),
     DocumentType(
         "annual_accounting",
@@ -158,7 +159,7 @@ DOCUMENTS: tuple[DocumentType, ...] = (
         "board_letter",
         "The annual board letter",
         True,
-        "Unclear, so official until the board decides it is optional.",
+        "Official (owner 2026-12-17: no fee).",
     ),
     DocumentType(
         STATEMENTS,
@@ -176,7 +177,7 @@ DOCUMENTS: tuple[DocumentType, ...] = (
 )
 BY_KEY = {d.key: d for d in DOCUMENTS}
 # The types listed for the owner to decide (official until then).
-UNCLEAR = ("voting", "letters", "board_letter")
+UNCLEAR = ("letters",)
 
 
 class PaperFeeError(ValueError):
