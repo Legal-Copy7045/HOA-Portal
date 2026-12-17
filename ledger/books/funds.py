@@ -66,6 +66,13 @@ def interfund_accounts(owes: str, owed: str) -> tuple[str, str]:
 # class, as for cash).
 PAYABLE_ACCOUNT = "2100 Accounts payable"
 PREPAID_ACCOUNT = "1400 Prepaid expenses"
+# Startup costs and other expenses a board or committee member paid out of
+# their own pocket (D-ADVANCES, owner 2026-12-17): owed to that person, not
+# to a vendor, so the approved claim is a liability of its own (amounts due
+# to officers are shown apart from trade payables) until the association
+# pays them back. Only reimbursement claims post here.
+DUE_TO_MEMBERS_ACCOUNT = "2150 Due to board and committee members"
+PAYABLE_ACCOUNTS = (PAYABLE_ACCOUNT, DUE_TO_MEMBERS_ACCOUNT)
 
 # Finance extras (0.55). Insurance claim proceeds are income in the fund that
 # pays the repair (shown gross, beside the repair expense). A loan between
