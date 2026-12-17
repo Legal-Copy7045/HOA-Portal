@@ -67,7 +67,7 @@ def rename_surplus_account(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0076_history_close"),
+        ("ledger", "0078_reserve_contribution_accounts"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

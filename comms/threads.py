@@ -32,6 +32,7 @@ from django.conf import settings
 from django.db import transaction
 from django.http import Http404
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.services import record_event
 from comms.models import ThreadMessage
@@ -353,7 +354,7 @@ def post_from_email(
 def is_board_message(message) -> bool:
     """Written with the board's or staff's powers. Messages without the flag
     (before 0.70.0, or written by the inbox's receiving code): decided from
-    how they were written."""
+    how they were written, and the writer's roles when they wrote it."""
     if message.as_board is not None:
         return bool(message.as_board)
     if message.subject_kind in COMMITTEE_KINDS:
@@ -364,7 +365,13 @@ def is_board_message(message) -> bool:
         # thread, and mail a staff member adds for someone who cannot post is
         # an internal note under their own name.
         return bool(message.internal)
-    groups = policy.roles_for(message.author).groups
+    # The writer's roles on the day it was written, not today's (Aikido #56):
+    # a member who later left the board keeps the board's voice on what they
+    # wrote with its powers. Role history is kept, so no data step is needed.
+    if message.author is None:
+        return False
+    on = timezone.localdate(message.created_at)
+    groups = policy._compute_roles(message.author, on).groups
     return bool(groups & {policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
 
 

@@ -240,7 +240,8 @@ def opening_balances(today: datetime.date) -> Opening:
         source = "books (last closed month)" if pos.closed else "books (not closed yet)"
     else:
         source = money.TYPED_LABEL
-    return Opening(pos.operating, pos.reserve, pos.as_of, pos.closed, source, pos.label)
+    # Cash moves: the reserve's own cash, not what operating holds for it (F3).
+    return Opening(pos.operating, pos.reserve_cash, pos.as_of, pos.closed, source, pos.label)
 
 
 def _plan_rows() -> dict:

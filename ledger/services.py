@@ -165,7 +165,11 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     default; D33-acctfix-1), entries from their ownership start, with any
     earlier balance on that account shown as one 'brought forward' line (not
     the detail). Another account's money (a former owner's) is never in it,
-    nor an entry moved to another account with its reversal (D34-fixmoney-1)."""
+    nor an entry moved to another account with its reversal (D34-fixmoney-1).
+    A home with no account today shows nothing: its money is no owner's
+    (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
+    if account == CURRENT and accounts.current_account_id(lot_id) is None:
+        return OwnerStatement(0, [], 0)
     qs = (
         LedgerEntry.objects.filter(lot_id=lot_id)
         .filter(account_q(lot_id, account))
@@ -1122,7 +1126,12 @@ def post_credit(
         "post_credit",
         request,
     )
-    if actor is not SYSTEM and not can(actor, "ledger.credit_owner"):
+    if actor is not SYSTEM and not can(
+        actor,
+        "ledger.credit_owner",
+        matter=lot,
+        since=credit_request.proposed_at if credit_request is not None else None,
+    ):
         raise LedgerError(
             "A board member approves a credit on an owner's account: propose the credit with "
             "its reason instead."
@@ -1231,14 +1240,18 @@ def own_same_day(actor, entry: LedgerEntry) -> bool:
     )
 
 
-def reverses_alone(actor, entry: LedgerEntry) -> bool:
+def reverses_alone(actor, entry: LedgerEntry, *, since=None) -> bool:
     """May ``actor`` reverse ``entry`` without a second person (D146)? The
     board (``ledger.reverse_charge``) and the system may; on an owner's
     charge anyone else (the manager) only an entry they posted today, and
     otherwise proposes the reversal (``ledger.charge_reversals``)."""
     if actor is SYSTEM or entry.kind not in CHARGE_KINDS:
         return True
-    return can(actor, "ledger.reverse_charge") or own_same_day(actor, entry)
+    # The matter and its waiting time let the board permissions' fallback
+    # judge (D170, Aikido #61): an approved proposal passes when it was made.
+    return can(actor, "ledger.reverse_charge", matter=entry, since=since) or own_same_day(
+        actor, entry
+    )
 
 
 @internal("ledger service")
@@ -1262,7 +1275,8 @@ def reverse_entry(
     # An owner's charge (D146): a board decision; the manager proposes it,
     # except their own entry posted today. Returned bank payments
     # (payments.sync, as SYSTEM) are not charges and are unchanged.
-    if not reverses_alone(actor, entry):
+    since = reversal_request.proposed_at if reversal_request is not None else None
+    if not reverses_alone(actor, entry, since=since):
         raise LedgerError(
             "A board member approves reversing an owner's charge: propose the reversal "
             "with its reason instead."
@@ -1272,7 +1286,11 @@ def reverse_entry(
     if reversal_request is not None:
         how = {"how": "approved", "reversal_request_id": reversal_request.pk}
     elif actor is not SYSTEM and entry.kind in CHARGE_KINDS:
-        how = {"how": "board" if can(actor, "ledger.reverse_charge") else "own_same_day"}
+        how = {
+            "how": "board"
+            if can(actor, "ledger.reverse_charge", matter=entry, since=since)
+            else "own_same_day"
+        }
     if not reason.strip():
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
@@ -1355,6 +1373,7 @@ def account_periods_change(lot_id: int, *, actor, request=None):
             before = accounts.periods(lot_id)
             yield
             move_entries(lot_id, before, actor=actor, request=request)
+            detach_before_ownership(lot_id, actor=actor, request=request)
             # Automatic payments end with the ownership account (D46).
             from payments.services import ownership_changed
 
@@ -1364,7 +1383,9 @@ def account_periods_change(lot_id: int, *, actor, request=None):
 
 
 @internal("ledger service")
-def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[LedgerEntry]:
+def move_entries(
+    lot_id: int, before: list | None, *, actor, request=None, plan: list | None = None
+) -> list[LedgerEntry]:
     """Move to the right ownership account every entry the old account
     periods (``before``) had put on another one (ledger.accounts.
     moves_after_change). Each move is two new entries and never changes an
@@ -1379,7 +1400,8 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
     from ledger import allocation
     from ledger.models import EntryMoveNotice
 
-    plan = accounts.moves_after_change(lot_id, before)
+    if plan is None:
+        plan = accounts.moves_after_change(lot_id, before)
     if not plan:
         return []
     numbers = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "number"))
@@ -1403,7 +1425,7 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 kind=EntryKind.REVERSAL,
                 amount_cents=-entry.amount_cents,
                 reverses=entry,
-                description=f"Moved to account {numbers.get(target, target)}: #{entry.pk}"[:200],
+                description=f"Moved to {_account_words(numbers, target)}: #{entry.pk}"[:200],
                 posted_by=_user(actor),
             )
         copies: dict[int, LedgerEntry] = {}
@@ -1421,6 +1443,7 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 posted_by=_user(actor),
             )
             copy._defer_allocation = True  # applied below, all together
+            copy._no_account = target is None
             copy.save()
             copies[entry.pk] = copy
         allocation.post_moved(
@@ -1432,14 +1455,17 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
         )
         out = list(copies.values())
         old_ids = sorted({e.account_id for e, _t in plan if e.account_id})
-        new_ids = sorted({t for _e, t in plan})
+        new_ids = sorted({t for _e, t in plan if t is not None})
+        nowhere = any(t is None for _e, t in plan)
         EntryMoveNotice.objects.create(
             lot_id=lot_id,
             copy_ids=[c.pk for c in out],
             from_accounts=(", ".join(numbers.get(a, str(a)) for a in old_ids) or "no account")[
                 :200
             ],
-            to_accounts=", ".join(numbers.get(a, str(a)) for a in new_ids)[:200],
+            to_accounts=", ".join(
+                [numbers.get(a, str(a)) for a in new_ids] + ([NO_OWNER_WORDS] if nowhere else [])
+            )[:200],
         )
         record_event(
             "ledger.entries_moved",
@@ -1449,10 +1475,39 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 "lot_id": lot_id,
                 "count": len(out),
                 "from_accounts": ",".join(str(a) for a in old_ids),
-                "to_accounts": ",".join(str(a) for a in new_ids),
+                "to_accounts": ",".join([str(a) for a in new_ids] + (["none"] if nowhere else [])),
             },
         )
     return out
+
+
+# Where an entry goes when nobody on record owned the home on its date
+# (D-OWN-ERA): no owner's account.
+NO_OWNER_WORDS = "no owner on record"
+
+
+def _account_words(numbers: dict, target) -> str:
+    if target is None:
+        return NO_OWNER_WORDS
+    return f"account {numbers.get(target, target)}"
+
+
+@internal("ledger service")
+def detach_before_ownership(lot_id: int, *, actor, request=None) -> list[LedgerEntry]:
+    """Take off every ownership account what is dated before that account
+    opened (``accounts.before_opening``, D-OWN-ERA, owner 2026-12-15: an
+    owner is never liable for charges from before their ownership). Moves
+    them to no account, the home's "no owner on record" group the board
+    collects or writes off, by the usual move (reversal + copy, nothing
+    edited). Run after every change of account periods and once a day for
+    what older releases placed (idempotent)."""
+    with transaction.atomic():
+        with system_access("lock lot for account periods"):
+            list(Lot.objects.select_for_update().filter(pk=lot_id).values_list("pk"))
+        plan = accounts.before_opening(lot_id)
+        if not plan:
+            return []
+        return move_entries(lot_id, None, actor=actor, request=request, plan=plan)
 
 
 REASSIGNABLE = {EntryKind.PAYMENT, EntryKind.CREDIT}
@@ -2096,9 +2151,18 @@ def adopt_budget(
             "The draft changed after the board was asked to adopt it: send it for board "
             "approval again."
         )
+    # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
+    # or today's amount kept) is the one adoption schedules, never re-rounded
+    # to the rounding step once adopted.
+    from ledger.budget_prep import per_home
+
+    modeled = per_home(budget)
     with transaction.atomic():
         Budget.objects.filter(pk=budget.pk).update(
-            status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
+            status=BudgetStatus.ADOPTED,
+            adopted_on=timezone.localdate(),
+            adopted_by=actor,
+            proposed_monthly_cents=modeled["monthly_cents"] if modeled["homes"] else None,
         )
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)
@@ -2179,7 +2243,35 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
 
 @internal("ledger service")
 def budget_vs_actual(budget: Budget) -> dict:
+    """The budget against the year's actuals. While the books are in use, the
+    books' own figures (``statements.budget_vs_actual``, the one calculation,
+    finance review F5, owner 2026-12-16), whether or not a month is closed;
+    before the books start, invoices and owner charges by date."""
+    from ledger.books import close
+
     months = fiscal_months(budget.fiscal_year)
+    if close.books_in_use():
+        from ledger.books import statements
+
+        data = statements.budget_vs_actual(budget.fiscal_year, budget=budget)
+        n = len(months)
+
+        def full(values):
+            return (list(values) + [0] * n)[:n]
+
+        return {
+            "months": months,
+            "rows": [
+                {
+                    **r,
+                    "planned": full(r["planned"]),
+                    "actual": full(r["actual"]),
+                }
+                for r in data["rows"]
+            ],
+            "unbudgeted": data["unbudgeted"],
+            "from_books": True,
+        }
     rows = []
     for line in budget.lines.select_related("category"):
         planned = line.monthly_cents()
@@ -2231,6 +2323,39 @@ def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoi
     )
     if exclude_invoice_id:
         spent = spent.exclude(pk=exclude_invoice_id)
+    from ledger.books import close
+
+    if close.books_in_use():
+        # The books' own figure (finance review F5, owner 2026-12-16), on the
+        # accrual basis so bills approved and not yet paid count, as here
+        # before, and spending coded from the bank (an insurance debit) too.
+        from ledger import chart
+        from ledger.books import statements
+        from operations.models import ExpenseCategory
+
+        cat = ExpenseCategory.objects.filter(pk=category_id).first()
+        account = chart.canonical(f"{cat.code} {cat.name}") if cat else ""
+        stmt = statements.income_statement(start, end, basis="accrual")
+        books = sum(r["total"] for r in stmt["expense_rows"] if r["account"] == account)
+        if exclude_invoice_id:
+            books -= (
+                Invoice.objects.filter(
+                    pk=exclude_invoice_id,
+                    category_id=category_id,
+                    state__in=["approved", "paid"],
+                    invoice_date__gte=start,
+                    invoice_date__lte=end,
+                ).aggregate(s=Sum("amount_cents"))["s"]
+                or 0
+            )
+        return {
+            "fiscal_year": fiscal_year,
+            "adopted": True,
+            "budget_id": budget.pk,
+            "lines": [line.name for line in lines],
+            "budget_cents": sum(line.annual_cents for line in lines),
+            "spent_cents": books,
+        }
     return {
         "fiscal_year": fiscal_year,
         "adopted": True,
@@ -3352,7 +3477,8 @@ def insurance_fidelity_basis(today: datetime.date) -> tuple[int | None, int]:
     pos = money.position(today)
     known = pos.from_books or reserve_plan.starting_balance().source != "none"
     homes = Lot.objects.unscoped("insurance fidelity requirement: number of homes").count()
-    return (pos.reserve if known else None), homes * monthly_assessment_cents(today)
+    # Money in the association's custody: the reserve's own cash (F3).
+    return (pos.reserve_cash if known else None), homes * monthly_assessment_cents(today)
 
 
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------
@@ -3394,7 +3520,12 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 
 @internal("ledger service")
 def paper_statement_paragraphs(
-    lot: Lot, *, names: str, address: str, opening_on: datetime.date | None = None
+    lot: Lot,
+    *,
+    names: str,
+    address: str,
+    opening_on: datetime.date | None = None,
+    account: int | None = None,
 ) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
@@ -3411,11 +3542,16 @@ def paper_statement_paragraphs(
             recipient=(names, address),
             opening=opening_statements.intro_paragraphs(lot, opening_on),
             mailed=True,
+            account=account,
         )
-    return letters.statement_paragraphs(lot, recipient=(names, address), mailed=True)
+    return letters.statement_paragraphs(
+        lot, recipient=(names, address), mailed=True, account=account
+    )
 
 
-def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+def notice_statement_paragraphs(
+    lot: Lot, *, names: str, address: str, account: int | None = None
+) -> tuple[list, int]:
     """The account statement a delinquency notice encloses (its "attached
     statement of your account", ``letters.notice_pdf`` page 2), addressed to
     the owners on one Paper mail letter: printed after each letter of a
@@ -3424,7 +3560,7 @@ def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[
     prefer-email box."""
     from ledger import letters
 
-    return letters.statement_paragraphs(lot, recipient=(names, address))
+    return letters.statement_paragraphs(lot, recipient=(names, address), account=account)
 
 
 @internal("ledger service")

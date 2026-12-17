@@ -11,8 +11,10 @@ redirects refused (urllib would carry the Basic credentials to another host):
 * ``GET lookups /v2/PhoneNumbers/{number}`` with ``line_type_intelligence``,
   ``sim_swap`` and ``reassigned_number``: the number is refused when Twilio
   reports it as VoIP, a SIM change in its recent period, or a number given
-  to someone else since it was last verified. A package the account does not
-  have answers with an error code inside its field: no data, not a refusal.
+  to someone else since it was last verified. A package that gives no answer
+  (an error code inside its field, a missing field, or the account not
+  approved for it) refuses the code: the checks fail closed (Aikido #1,
+  owner 2026-12-16). The Keys and connections test says which checks answer.
 
 Keys come only from Keys and connections (``core.credentials.get``; the
 service ``twilio_verify``: Account SID, auth token, Verify Service SID); there
@@ -39,6 +41,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.utils import timezone
 
 from core.outbound import http_request
 
@@ -50,6 +53,24 @@ TIMEOUT_SECONDS = 10
 SMS, CALL = "sms", "call"
 CHANNELS = (SMS, CALL)
 VOIP_TYPES = frozenset({"nonFixedVoip", "fixedVoip"})
+# The line types Lookup names (Twilio Line Type Intelligence). An answer
+# without one of them is no answer (0.118, Aikido PR comment): "unknown" or
+# a missing type refuses like a check that did not answer.
+LINE_TYPES = frozenset(
+    {
+        "landline",
+        "mobile",
+        "fixedVoip",
+        "nonFixedVoip",
+        "personal",
+        "tollFree",
+        "premium",
+        "sharedCost",
+        "uan",
+        "voicemail",
+        "pager",
+    }
+)
 
 
 class VerifyError(Exception):
@@ -64,7 +85,7 @@ class VerifyError(Exception):
 @dataclass(frozen=True)
 class LineCheck:
     ok: bool
-    code: str = "ok"  # ok, voip, sim_swap, reassigned, invalid, unavailable
+    code: str = "ok"  # ok, voip, sim_swap, reassigned, invalid, unavailable, checks_missing
     landline: bool = False  # texts cannot reach it: voice calls only
 
 
@@ -232,20 +253,40 @@ class TwilioVerify(Provider):
         if last_verified is not None:
             fields.append("reassigned_number")
             params["LastVerifiedDate"] = last_verified.strftime("%Y%m%d")
+        status, data = self._lookup(real, fields, params)
+        if status is None:  # BUG-003: unreachable is a refusal, not a 500
+            return LineCheck(False, data or "unreachable")
+        if 200 <= status < 300:
+            return read_lookup(data, reassigned_asked=last_verified is not None)
         # A package the account was not approved for can refuse the whole
-        # request: then ask for the line type alone.
-        for wanted in (fields, ["line_type_intelligence"]):
-            query = urllib.parse.urlencode({"Fields": ",".join(wanted), **params})
-            url = f"{LOOKUP_BASE}/v2/PhoneNumbers/{urllib.parse.quote(real, safe='')}?{query}"
-            try:
-                status, data = self._request(url)
-            except VerifyError as exc:  # BUG-003: unreachable is a refusal, not a 500
-                return LineCheck(False, exc.code or "unreachable")
-            if 200 <= status < 300:
-                return read_lookup(data)
-            if status not in (400, 403):
-                break
-        return LineCheck(False, "unavailable")
+        # request: no code without every check (Aikido #1).
+        return LineCheck(False, "checks_missing" if status in (400, 403) else "unavailable")
+
+    def _lookup(self, number: str, fields: list[str], params: dict):
+        """(HTTP status, answer) for one Lookup; (None, error code) when
+        Twilio could not be reached."""
+        query = urllib.parse.urlencode({"Fields": ",".join(fields), **params})
+        url = f"{LOOKUP_BASE}/v2/PhoneNumbers/{urllib.parse.quote(number, safe='')}?{query}"
+        try:
+            return self._request(url)
+        except VerifyError as exc:
+            return None, exc.code or "unreachable"
+
+    def lookup_checks(self) -> dict[str, bool] | None:
+        """The Keys and connections test: which line checks answer for this
+        account (line type, SIM change, reassigned number), asked about the
+        test phone; None when no test phone is set (no real person's number
+        is ever used for this)."""
+        from comms import testphone
+
+        number = testphone.number()
+        if not self.available or not number:
+            return None
+        params = {"LastVerifiedDate": timezone.localdate().strftime("%Y%m%d")}
+        status, data = self._lookup(number, list(PACKAGES), params)
+        if status is None or not 200 <= status < 300:
+            return dict.fromkeys(PACKAGES, False)
+        return {key: _answered(data.get(key), key) for key in PACKAGES}
 
     def check_service(self) -> bool:
         """The Keys and connections test: Twilio accepts the keys and knows
@@ -256,21 +297,45 @@ class TwilioVerify(Provider):
         return 200 <= status < 300 and str(data.get("sid") or "").startswith("VA")
 
 
-def read_lookup(data: dict) -> LineCheck:
-    """Lookup's answer as a refusal or a pass (pure, for tests)."""
+# Lookup's packages, in the words Keys and connections uses.
+PACKAGES = {
+    "line_type_intelligence": "Line type (internet phone numbers)",
+    "sim_swap": "Recent SIM card change",
+    "reassigned_number": "Number given to someone else",
+}
+
+
+def _answered(field, key: str = "") -> bool:
+    if not (isinstance(field, dict) and field and not field.get("error_code")):
+        return False
+    return key != "line_type_intelligence" or field.get("type") in LINE_TYPES
+
+
+def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
+    """Lookup's answer as a refusal or a pass (pure, for tests). A check
+    that did not answer refuses (fail closed, Aikido #1)."""
     if data.get("valid") is False:
         return LineCheck(False, "invalid")
-    line = data.get("line_type_intelligence") or {}
-    kind = line.get("type") if not line.get("error_code") else None
+    line = data.get("line_type_intelligence")
+    if not _answered(line, "line_type_intelligence"):
+        return LineCheck(False, "checks_missing")
+    kind = line.get("type")
     if kind in VOIP_TYPES:
         return LineCheck(False, "voip")
-    swap = data.get("sim_swap") or {}
-    last = (swap.get("last_sim_swap") or {}) if not swap.get("error_code") else {}
-    if last.get("swapped_in_period") is True:
+    swap = data.get("sim_swap")
+    if not _answered(swap):
+        # A landline has no SIM card: nothing to change, nothing to check.
+        if kind != "landline":
+            return LineCheck(False, "checks_missing")
+        swap = {}
+    if (swap.get("last_sim_swap") or {}).get("swapped_in_period") is True:
         return LineCheck(False, "sim_swap")
-    reassigned = data.get("reassigned_number") or {}
-    if not reassigned.get("error_code") and reassigned.get("is_number_reassigned") == "yes":
-        return LineCheck(False, "reassigned")
+    if reassigned_asked:
+        reassigned = data.get("reassigned_number")
+        if not _answered(reassigned):
+            return LineCheck(False, "checks_missing")
+        if reassigned.get("is_number_reassigned") == "yes":
+            return LineCheck(False, "reassigned")
     return LineCheck(True, "ok", landline=kind == "landline")
 
 

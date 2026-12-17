@@ -14,3 +14,7 @@
 - feature: "Sign-in methods on People and its CSV, Error reports on the VM (groups, export, failed jobs, the purge), and the stronger sign-in note read and work as intended (a person checks)"
   since: "0.82.0"
   match: ["^manual:(sign-in methods column and csv|error reports page and export|failed background job in error reports|error reports purge after eight days|stronger sign-in note for a phone-code homeowner)$"]
+- feature: "Passkeys page buttons (owner 2026-12-16, 0.119): Edit and Remove are two portal buttons in an actions cell (spaced by td.actions), Add a passkey is a button; allauth's button element renders links as portal buttons (danger, small, secondary, text link by tag) and a button group as form-actions, so two links never read as one"
+  since: "0.119.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_allauth_buttons\\.py::test_"]

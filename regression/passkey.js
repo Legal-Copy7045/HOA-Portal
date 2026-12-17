@@ -3,11 +3,13 @@
 //   node regression/passkey.js <base url on localhost> <user.json> <totp command>
 // Prints one JSON result line per check.
 const { chromium } = require('playwright');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const [base, userFile, totpCmd] = process.argv.slice(2);
 const u = JSON.parse(fs.readFileSync(userFile, 'utf8'));
-const code = () => execSync(totpCmd + ' ' + u.secret).toString().trim().split('\n').pop();
+// No shell (Aikido 0.117): the command's words and the secret go as arguments.
+const [totpExe, ...totpArgs] = totpCmd.trim().split(/\s+/);
+const code = () => execFileSync(totpExe, [...totpArgs, u.secret]).toString().trim().split('\n').pop();
 const report = (check, ok, detail = '') =>
   console.log(JSON.stringify({ check: `passkey: ${check}`, status: ok ? 'pass' : 'fail', detail }));
 (async () => {

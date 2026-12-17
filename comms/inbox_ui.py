@@ -646,12 +646,17 @@ def pending_addresses(user) -> list[dict]:
     if not policy.can(user, "inbox.view"):
         return []
     out = []
+    visible = None
     for action in delayed.open_actions(SAVE_ADDRESS_KIND):
         with system_access("inbox pending addresses"):
             proposal = InboxAction.objects.filter(pk=action.payload.get("proposal_id")).first()
             person = Person.objects.filter(pk=action.payload.get("person_id")).first()
         if proposal is None or person is None:
             continue
+        if visible is None:
+            visible = set(visible_emails(user).values_list("pk", flat=True))
+        if proposal.email_id not in visible:
+            continue  # only about an email this viewer may open (Aikido #26)
         out.append(
             {
                 "proposal": proposal,

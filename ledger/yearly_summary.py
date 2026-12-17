@@ -205,8 +205,8 @@ def _owner_windows(user, lot) -> list[tuple]:
         if lot.pk in roles.account_lot_ids:
             account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
             if account is not None:
-                since = roles.lot_since.get(lot.pk) or account.opened_on
-                out.append((account, max(since, account.opened_on), None))
+                # The household's whole account (D-OWN-ERA).
+                out.append((account, account.opened_on, None))
         periods = [p for p in roles.former_periods if p[0] == lot.pk]
         if periods:
             mine = list(

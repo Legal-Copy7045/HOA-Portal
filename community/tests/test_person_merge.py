@@ -213,6 +213,51 @@ def test_history_needs_a_second_board_member_and_ownership_moves(rf, w):
     assert _get(dup.pk).merged_into_id == w["keeper"].pk
 
 
+def test_an_ended_overlapping_row_never_costs_the_keeper_the_current_home(rf, w):
+    """Aikido #21: the keeper held the home once, ending after the
+    duplicate's (still open) ownership began. The merge used to skip the new
+    row and end the duplicate's, leaving the home with no current owner."""
+    dup = _twin_with_history(w)  # owns other_lot from 100 days ago, open
+    earlier = services.record_ownership(
+        person=w["keeper"], lot=w["other_lot"], start_date=days_ago(300), actor=SYSTEM
+    )
+    with system_access("t"):
+        Ownership.objects.filter(pk=earlier.pk).update(end_date=days_ago(50))
+    _done, proposal = merges.start(dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"]))
+    merges.decide(proposal, decision="approve", actor=w["board2"], request=_req(rf, w["board2"]))
+    with system_access("t"):
+        current = Ownership.objects.active().get(person=w["keeper"], lot=w["other_lot"])
+        assert not Ownership.objects.active().filter(person=dup).exists()
+    assert current.start_date == days_ago(50)
+
+
+def test_the_chosen_mailing_home_moves_with_the_address_and_comes_back_on_undo(rf, w):
+    """Aikido #59: the duplicate's mailing choice keeps its home (mail_lot)."""
+    from community.models import ContactProfile
+
+    dup = _twin_with_history(w)
+    with system_access("t"):
+        ContactProfile.objects.create(
+            person=dup,
+            mail_street="9 Forwarding Rd",
+            mail_city="Anytown",
+            mail_state="PA",
+            mail_zip="19380",
+            mail_to_home=True,
+            mail_lot=w["other_lot"],
+        )
+    _done, proposal = merges.start(dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"]))
+    merge = merges.decide(
+        proposal, decision="approve", actor=w["board2"], request=_req(rf, w["board2"])
+    )
+    with system_access("t"):
+        assert ContactProfile.objects.get(person=w["keeper"]).mail_lot_id == w["other_lot"].pk
+    _done, undo = merges.start_undo(merge, actor=w["board2"], request=_req(rf, w["board2"]))
+    merges.decide(undo, decision="approve", actor=w["board"], request=_req(rf, w["board"]))
+    with system_access("t"):
+        assert ContactProfile.objects.get(person=w["keeper"]).mail_lot_id is None
+
+
 def test_seats_move_as_new_records_with_a_citation(rf, w):
     dup = _twin_with_history(w)
     services.record_board_seat(

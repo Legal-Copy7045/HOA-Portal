@@ -548,6 +548,8 @@ def update_item(
     """Edit an item's draft (board or manager) until it is decided. A written
     consent already sent keeps the text the board was asked to approve."""
     require(actor, "agenda.prepare")
+    # Nobody edits the motion or text of their own matter (D65, Aikido #7).
+    _refuse_own(actor, item, "edit", request)
     if item.state not in EDITABLE or _open_consent(item) is not None:
         raise AgendaError("This item can no longer be changed.")
     title = single_line(title)[:200]
@@ -558,6 +560,11 @@ def update_item(
     )
     refuse_public_on_executive(private, item.meeting)
     with transaction.atomic():
+        # Again under the item's lock, which a written consent's send takes
+        # too: an edit never follows a consent sent meanwhile (Aikido #36).
+        locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        if locked is None or locked.state not in EDITABLE or _open_consent(item) is not None:
+            raise AgendaError("This item can no longer be changed.")
         _items().filter(pk=item.pk).update(
             title=title,
             description=(description or "").strip()[:5000],
@@ -887,6 +894,7 @@ def topic_status(req) -> str:
 
 def withdraw_item(item, *, actor, request=None) -> AgendaItem:
     require(actor, "agenda.send")
+    _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
     if item.state not in OPEN_STATES or item.state == AgendaState.ADOPTED:
         raise AgendaError("This item is already closed.")
     with transaction.atomic():
@@ -1126,9 +1134,7 @@ def _send_consent(item, text, actor, request):
             )
     days = int(rule("board.consent_days") or 7)
     with transaction.atomic():
-        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        if _open_consent(item) is not None:
-            raise AgendaError("A written consent is already open for this item.")
+        _lock_sendable(item)
         decision = BoardDecision.objects.create(
             item=item,
             path=DecisionPath.CONSENT,
@@ -1228,6 +1234,7 @@ def _send_to_meeting(item, text, meeting, actor, request):
     refuse_closed_meeting(item.kind, meeting)
     _check_meeting_open(meeting)
     with transaction.atomic():
+        _lock_sendable(item)
         _items().filter(pk=item.pk).update(
             motion_text=text,
             meeting=meeting,
@@ -1252,6 +1259,17 @@ def _send_to_meeting(item, text, meeting, actor, request):
 
 
 SENDABLE_STATES = (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED)
+
+
+def _lock_sendable(item) -> None:
+    """Under the item's row lock, inside the send's transaction: the item is
+    still waiting to be sent and no written consent is open, so two sends at
+    once (two tabs, two members) never put it on both paths (Aikido #39)."""
+    locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+    if locked is None or locked.state not in SENDABLE_STATES:
+        raise AgendaError("This item has already been sent or decided.")
+    if _open_consent(item) is not None:
+        raise AgendaError("A written consent is already open for this item.")
 
 
 def waiting_for_a_meeting(user) -> list:
@@ -1363,6 +1381,7 @@ def schedule_with_items(
 def remove_from_meeting(item, *, actor, request=None):
     """Take an item off a meeting's agenda before its vote is recorded."""
     require(actor, "agenda.send")
+    _refuse_own(actor, item, "remove", request)  # D65, Aikido #7
     if item.meeting_id is None or item.state not in (AgendaState.SENT, AgendaState.PROPOSED):
         raise AgendaError("This item is not waiting on a meeting.")
     _items().filter(pk=item.pk).update(meeting=None)
@@ -1567,6 +1586,13 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
             actor, _subject(item) or item, area="agenda", action="sign", request=request
         )
         raise AgendaError("This is your own matter: you abstain and are not counted.")
+    if me is not None and _is_own(me, item):
+        # Became a party since the consent opened (bought or joined the home,
+        # became a contact): recusal is a test of today (D65, Aikido #14).
+        conflicts.audit_refusal(
+            actor, _subject(item) or item, area="agenda", action="sign", request=request
+        )
+        raise AgendaError("This is your own matter: you abstain and are not counted.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if BoardDecisionResult.objects.filter(decision=decision).exists():
@@ -1748,6 +1774,11 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             .exists()
         ):
             raise AgendaError("This item has already been decided.")
+        if _open_consent(item) is not None:
+            # Never decided on both paths at once (Aikido #39).
+            raise AgendaError(
+                "A written consent is open for this item: it is decided there, or withdrawn first."
+            )
         decision = BoardDecision.objects.create(
             item=item,
             path=DecisionPath.MEETING,
@@ -2624,6 +2655,9 @@ def publish(
             private_document=private_doc,
             published_by=actor,
         )
+        from governance.minutes_withheld import withhold_from_recused
+
+        withhold_from_recused(meeting, private_doc)
         for item in meeting_items(meeting):
             if not item.needs_decision and item.state in (AgendaState.PROPOSED, AgendaState.SENT):
                 _set_state(item, AgendaState.NOTED, "Discussed at the meeting")

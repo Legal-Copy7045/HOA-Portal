@@ -1261,6 +1261,15 @@ def send_conflict_of_interest(*, year: int, due_on: datetime.date | None = None)
         return None
 
 
+def coi_not_sent(on: datetime.date | None = None) -> list[str]:
+    """Serving board members the yearly conflict-of-interest envelope can't
+    reach (no active login), by name: the agenda item lists them (Aikido
+    #42, owner 2026-12-16: send it and flag who is missing)."""
+    _signers, warnings = resolve([("board", None)], on)
+    suffix = " has no portal login, so was left out."
+    return [w[: -len(suffix)] for w in warnings if w.endswith(suffix)]
+
+
 def standing_sweep() -> int:
     """Daily: seats that started since (a future-dated seat, a person who got
     a login later) get their standing acknowledgements."""
@@ -1276,10 +1285,22 @@ def standing_sweep() -> int:
 # --- Lists, My items and the pages' lookups ----------------------------------------------
 
 
+def _board_may_read(user):
+    """The envelopes whose document this board member may read in the
+    library: a recused member's packet copy, or the full packet of a meeting
+    they are recused from, never reaches them through a signature envelope
+    (D197, Aikido #52)."""
+    from documents.models import Document
+
+    return Document.objects.for_user(user).values("pk")
+
+
 def envelopes(user):
     policy.require(user, "esign.view")
-    return SignatureEnvelope.objects.select_related("document", "created_by").order_by(
-        "-created_at", "-id"
+    return (
+        SignatureEnvelope.objects.filter(document__in=_board_may_read(user))
+        .select_related("document", "created_by")
+        .order_by("-created_at", "-id")
     )
 
 
@@ -1298,8 +1319,12 @@ def slot_for(user, pk: int) -> SignerSlot:
 
 
 def may_open(user, envelope: SignatureEnvelope) -> bool:
-    """The board, and the envelope's own signers (any of their slots)."""
-    if policy.can(user, "esign.view"):
+    """The board (an envelope whose document they may read), and the
+    envelope's own signers (any of their slots)."""
+    if (
+        policy.can(user, "esign.view")
+        and _board_may_read(user).filter(pk=envelope.document_id).exists()
+    ):
         return True
     return SignerSlot.objects.filter(envelope=envelope, user_id=getattr(user, "pk", None)).exists()
 

@@ -35,7 +35,8 @@ def w():
         "board": board,
         "lot": lot,
         "lot_b": lot_b,
-        "owner": make_member(lots=[lot]),
+        # Owned since before the dated entries (D-OWN-ERA).
+        "owner": make_member(lots=[lot], since=datetime.date(2025, 1, 1)),
         "owner_b": make_member(lots=[lot_b]),
         "manager": make_member(roles=[Role.MANAGER]),
         "auditor": make_member(roles=[Role.AUDITOR]),

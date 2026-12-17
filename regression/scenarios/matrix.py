@@ -1667,7 +1667,7 @@ FUNCTIONS += (
         "books.chart",
         "Books",
         "Chart of accounts: board changes, manager/auditor read; general ledger CSV audited",
-        ("chart_of_accounts_054.yaml",),
+        ("chart_of_accounts_054.yaml", "finance_fix_0121.yaml"),
         _BOOKS_WALKED,
     ),
     F(
@@ -1757,6 +1757,7 @@ FUNCTIONS += (
         (
             "assessment_split_0101.yaml",
             "finance_049.yaml",
+            "propose_amount_0115.yaml",
         ),
         _BOOKS_WALKED,
     ),
@@ -2136,7 +2137,7 @@ FUNCTIONS += (
         "board.sole_member",
         "Board",
         "D177: a sole board member completes own-matter steps alone with a fresh check, listed for the next member",
-        ("sole_board_084.yaml",),
+        ("sole_board_084.yaml", "setup_alone_0120.yaml"),
         ("president", "treasurer", "manager", "sysadmin", "auditor", "sole_owner"),
     ),
     F(

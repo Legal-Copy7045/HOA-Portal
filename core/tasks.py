@@ -15,6 +15,10 @@ def worker_heartbeat(timestamp: int) -> None:
     # The scheduler reads the daily jobs' clock times in the community's
     # zone (0.48.0): a zone saved on Community settings reaches it here.
     schedule.apply_zone()
+    # The outside heartbeat (0.119.0): a monitor alerts when these pings stop.
+    from core import heartbeat_ping
+
+    heartbeat_ping.ping()
 
 
 @app.periodic(cron="*/10 * * * *")

@@ -774,6 +774,9 @@ def fund_positions(as_of: datetime.date, basis: str | None = None) -> dict[str, 
         out[fund] = {
             "cash": sum(v for a, v in assets.items() if a in cash_accounts),
             "balance": b.total(funds.ASSET, fund) + b.total(funds.LIABILITY, fund),
+            # What other funds owe this one, less what it owes them (due to /
+            # due from and loans between funds; finance review F3).
+            "between": sum(b.net.get((fund, a), 0) for a in funds.INTERFUND_BALANCE_ACCOUNTS),
         }
     return out
 

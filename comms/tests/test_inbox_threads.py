@@ -556,3 +556,28 @@ def test_reply_after_closed_skips_the_board_members_own_matter(w, inbox_on):
     titles = [i.title for i in items_for(member)]
     assert not any(f"#{req.pk}" in t and t.startswith("Reply after") for t in titles)
     assert any(f"#{req.pk}" in i.title for i in items_for(w["board"]) if "Reply after" in i.title)
+
+
+# --- One email, one thread (Aikido #49, 0.118) ---------------------------------------------
+
+
+def test_a_second_add_that_read_the_state_before_the_first_one_is_refused(w, inbox_on, monkeypatch):
+    """Two staff members at once, or a double submit: the second add read
+    "waiting" before the first one committed. Under the email's advisory lock
+    the state is read again, so the email lands on one thread only."""
+    from comms import inbox as inbox_module
+
+    email = _email(person=w["owner"].person, subject_id=w["req"].pk, text="Only once")
+    inbox.add_to_thread(email, w["board"])
+    real = inbox_module.current_state
+    calls = []
+
+    def stale_first(e):
+        calls.append(e.pk)
+        return InboxState.INBOX if len(calls) == 1 else real(e)
+
+    monkeypatch.setattr(inbox_module, "current_state", stale_first)
+    with pytest.raises(inbox.InboxError, match="already on a thread"):
+        inbox.add_to_thread(email, w["board"])
+    assert len(calls) >= 2
+    assert ThreadMessage.objects.filter(inbound_email=email).count() == 1

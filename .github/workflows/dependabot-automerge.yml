@@ -10,7 +10,14 @@ permissions:
   contents: read
 jobs:
   automerge:
-    if: github.event.workflow_run.actor.login == 'dependabot[bot]'
+    # Dependabot's own branch in this repository only (Aikido scan, 0.117): this
+    # repository is public, and a fork can get Dependabot to start a run, so the
+    # actor alone is not enough. A fork's run has a different head repository.
+    if: >-
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     permissions:
       contents: write
       pull-requests: write

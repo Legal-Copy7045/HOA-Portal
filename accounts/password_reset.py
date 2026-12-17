@@ -52,6 +52,21 @@ class ResetFromKeyView(PasswordResetFromKeyView):
         passkey_form = AuthenticateWebAuthnForm(user=user)
         error = None
         if request.method == "POST" and request.POST.get("step") == "verify":
+            from allauth.core import ratelimit
+
+            # 0.117 (Aikido scan): a few tries an hour per login and per client,
+            # so the reset link cannot be used to guess app codes.
+            limited = ratelimit.consume_or_429(
+                request, action="password_reset_verify", key=str(user.pk)
+            )
+            if limited:
+                record_event(
+                    "password.reset_verify_limited",
+                    request=request,
+                    target=user,
+                    outcome=Outcome.FAILURE,
+                )
+                return limited
             if "code" in request.POST:
                 posted = code_form = AuthenticateForm(user=user, data=request.POST)
             else:

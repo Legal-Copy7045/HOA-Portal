@@ -35,8 +35,11 @@ from django.utils import timezone
 
 from core import policy
 
-# Who may open the page: anyone with one of these (board, manager, auditor;
-# an ARC reviewer sees the ARC rows only). Owners have none: 404.
+# Who may open the page: anyone with one of these (board, manager, auditor,
+# ARC reviewer). Owners have none: 404. Each row is gated by its own
+# permission: an ARC reviewer sees the ARC rows plus what every owner reads
+# anyway (votes, meetings, open resolutions, announcements), never money,
+# requests, imports, books or people (Aikido #30).
 PERMISSIONS = ("lot.view_all", "finance.view", "request.manage", "arc.view_all")
 
 # The filter chips (``?kind=``), in this order.

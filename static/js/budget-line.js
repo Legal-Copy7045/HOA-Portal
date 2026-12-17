@@ -61,6 +61,53 @@
     form.addEventListener("input", function () { update(form); });
   });
 
+  // Restating a line (owner, 2026-12-15): months that have begun are locked
+  // as budgeted. Changing the year spreads what the locked months (and any
+  // open month before the effective month) do not already hold over the
+  // months from the effective month on, the cents remainder in the last, as
+  // the server does (budget_versions._restated_months); "Spread over open
+  // months" does it again; changing a month makes the year follow. Without
+  // this file the server spreads a changed year itself.
+  var effective = document.getElementById("reff");
+  document.querySelectorAll("[data-restate-line]").forEach(function (row) {
+    var year = row.querySelector("[data-restate-year]");
+    var button = row.querySelector("[data-restate-spread]");
+    var open = Array.prototype.slice.call(row.querySelectorAll("[data-restate-month]"));
+    var locked = Array.prototype.slice.call(row.querySelectorAll("[data-restate-locked]"));
+    if (!year || !open.length) return;
+    function plain(c) {
+      var rest = (c % 100).toString();
+      return Math.floor(c / 100) + "." + (rest.length < 2 ? "0" + rest : rest);
+    }
+    function spread() {
+      var total = cents(year.value);
+      if (total === null || isNaN(total)) return;
+      var skip = effective ? Math.max(0, Math.min(effective.selectedIndex, open.length - 1)) : 0;
+      var held = 0;
+      locked.forEach(function (box) { held += cents(box.value) || 0; });
+      open.slice(0, skip).forEach(function (box) { held += cents(box.value) || 0; });
+      var rest = total - held;
+      if (rest < 0) { year.setCustomValidity("Less than the locked months already budget (" + money(held) + ")."); year.reportValidity(); return; }
+      year.setCustomValidity("");
+      var boxes = open.slice(skip), base = Math.floor(rest / boxes.length);
+      boxes.forEach(function (box, i) {
+        box.value = plain(i === boxes.length - 1 ? rest - base * (boxes.length - 1) : base);
+      });
+    }
+    function follow() {
+      var total = 0, bad = false;
+      locked.concat(open).forEach(function (box) {
+        var c = cents(box.value);
+        if (c === null) return;
+        if (isNaN(c)) bad = true; else total += c;
+      });
+      if (!bad) { year.value = plain(total); year.setCustomValidity(""); }
+    }
+    year.addEventListener("change", spread);
+    open.forEach(function (box) { box.addEventListener("change", follow); });
+    if (button) { button.hidden = false; button.addEventListener("click", spread); }
+  });
+
   // A restatement's "Add another line" (owner, 2026-11-30): three blank rows
   // come from the server (they work without this file); the button, hidden
   // without script, adds a copy of a pristine row, numbered on.
@@ -106,19 +153,33 @@
     var form = select.form;
     var type = form && form.elements[select.getAttribute("data-budget-category")];
     if (!type) return;
+    // Each list keeps its headings (owner 2026-12-16: the expense accounts
+    // under the chart of accounts' headings): a list is its option groups,
+    // each with the options that belong to that list.
     var blank = null, lists = { income: [], expense: [] };
-    Array.prototype.slice.call(select.querySelectorAll("option")).forEach(function (opt) {
-      var kind = opt.value.split(":")[0];
-      if (opt.value === "") blank = opt;
-      else if (lists[kind]) lists[kind].push(opt);
+    Array.prototype.slice.call(select.children).forEach(function (child) {
+      if (child.tagName === "OPTION") {
+        if (child.value === "") blank = child;
+        return;
+      }
+      var opts = Array.prototype.slice.call(child.querySelectorAll("option"));
+      ["income", "expense"].forEach(function (kind) {
+        var mine = opts.filter(function (o) { return o.value.split(":")[0] === kind; });
+        if (!mine.length) return;
+        var group = child.cloneNode(false);
+        mine.forEach(function (o) { group.appendChild(o); });
+        lists[kind].push(group);
+      });
     });
     function swap() {
       var chosen = select.value;
-      var options = lists[type.value] || [];
+      var groups = lists[type.value] || [];
       select.replaceChildren();
       if (blank) select.appendChild(blank);
-      options.forEach(function (opt) { select.appendChild(opt); });
-      var keep = options.some(function (opt) { return opt.value === chosen; });
+      groups.forEach(function (g) { select.appendChild(g); });
+      var keep = groups.some(function (g) {
+        return Array.prototype.some.call(g.children, function (o) { return o.value === chosen; });
+      });
       select.value = keep ? chosen : "";
     }
     type.addEventListener("change", swap);

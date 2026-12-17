@@ -27,3 +27,7 @@
   since: 0.72.1
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_incidents_top_0711\\.py::"]
+- feature: "Outside heartbeat: the worker pings a saved Checkly heartbeat URL every 5 minutes (Keys and connections, sysadmin only, worker-only secret, public HTTPS only, 5 s timeout, no redirects); a failed ping never fails the job or logs the URL; Last ping on the service page reads Working, Waiting, Late or Failing (owner 2026-12-16)"
+  since: 0.119.0
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_heartbeat_ping\\.py::"]

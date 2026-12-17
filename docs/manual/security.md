@@ -19,7 +19,7 @@ A password alone never signs anyone in, and an emailed code never counts as a se
 
 **Where:** the account block at the bottom of the menu → **My profile** → **Sign-in and security**.
 
-- **Passkeys**: add one per device (**Manage passkeys**). Recommended.
+- **Passkeys**: add one per device (**Manage passkeys**, then **Add a passkey**; each passkey has its own **Edit** and **Remove** buttons, and the only one cannot be removed). Recommended. A passkey works only on the web address it was made on: if the portal moves to a new address, sign in once with your authenticator app or a recovery code and add a passkey again.
 - **Authenticator app**: **Set up an authenticator app**. It cannot be turned off while it is your only second step.
 - **Recovery codes**: **Make recovery codes**, shown only once; **Make new codes** replaces them. My items asks for new ones when two or fewer are left.
 - **Change password**.

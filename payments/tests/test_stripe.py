@@ -249,7 +249,7 @@ def test_paid_card_session_is_recorded_once_against_the_chosen_charge(
 def test_unpaid_session_records_nothing(client, w):
     checkout = _start(client, w)
     page = _return(client, checkout)
-    assert b"Waiting for Stripe" in page.content
+    assert b"Waiting for the payment provider" in page.content
     assert _refresh(checkout).state == CheckoutState.OPEN
     with system_access("t"):
         assert not StripePayment.objects.exists()

@@ -241,6 +241,9 @@ def test_income_account_changed_after_a_close_applies_from_the_first_open_day(w)
     )
     # Aikido 2026-12-17: the budget comparison counts the old account too.
     assert closed_figures.earlier_accounts([OTHER_NEW], AccountingSetup.get().accounts()) == {old}
+    from ledger.models import IncomeSource
+
+    assert {old, OTHER_NEW} <= set(statements.income_accounts()[IncomeSource.OTHER])
 
 
 def test_balance_sheet_account_cannot_change_once_a_month_is_closed(w):
@@ -360,7 +363,7 @@ def test_migration_renames_the_standard_surplus_account():
     from ledger import chart
     from ledger.models import AccountingSetup, ChartAccount
 
-    migration = importlib.import_module("ledger.migrations.0077_finance_fix2")
+    migration = importlib.import_module("ledger.migrations.0079_finance_fix2")
     account = ChartAccount.objects.create(
         number="3100", name="Reserve and surplus fund", kind="equity"
     )

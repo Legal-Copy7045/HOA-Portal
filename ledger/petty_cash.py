@@ -353,11 +353,20 @@ def count(
         raise PettyCashError("Set up the petty cash fund first.")
     from core import approval_rules
 
+    by_rule = ""
     if setup.custodian_id == actor.pk and approval_rules.needs_second(COUNT_RULE):
-        raise PettyCashError("Someone other than the custodian counts the box.")
+        # Its fallbacks (setup mode D112, the sole board member D177; owner
+        # 2026-12-16): the custodian counts alone, recorded.
+        by_rule = approval_rules.fallback(COUNT_RULE, actor, request)
+        if not by_rule:
+            raise PettyCashError(
+                approval_rules.refusal(
+                    COUNT_RULE, "Someone other than the custodian counts the box."
+                )
+            )
     # The row set to one person: the custodian counts alone, with a fresh
     # check, recorded by name and emailed to the board (B4).
-    by_rule = approval_rules.starter_alone(
+    by_rule = by_rule or approval_rules.starter_alone(
         COUNT_RULE,
         actor,
         request,

@@ -229,8 +229,15 @@ SQL
 }
 
 check() {
-  if ! g fetch --quiet --tags origin "$TRACK"; then
-    record_check_error "Could not fetch ${TRACK:0:60} from GitHub, so the newest release shown may be out of date."
+  local fetch_out moved
+  if ! fetch_out="$(g fetch --tags origin "$TRACK" 2>&1)"; then
+    moved="$(clobbered_tag "$fetch_out")"
+    if [ -n "$moved" ]; then
+      # 0.118 review EXP-001: never "out of date" for a moved release tag.
+      record_check_error "Release $moved on GitHub points at different code than this server's copy: updates are refused until someone checks it."
+    else
+      record_check_error "Could not fetch ${TRACK:0:60} from GitHub, so the newest release shown may be out of date."
+    fi
     return 0
   fi
   record_check_error ""

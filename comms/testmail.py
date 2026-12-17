@@ -344,6 +344,12 @@ def holds_board_or_staff_role(user_id) -> bool:
     user = get_user_model()._base_manager.filter(pk=user_id, is_active=True).first()
     if user is None:
         return False
+    from core import elevation
+
+    if elevation.mail_held(user):
+        # The elevation guard holds their role mail (D164): no role mail
+        # through cause routing either (Aikido #24).
+        return False
     return bool(policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS)
 
 
