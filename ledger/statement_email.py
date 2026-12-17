@@ -7,9 +7,10 @@ line, links to My account (and to Pay online when it works), how to stop
 these emails, and the account statement PDF attached.
 
 * Who: owners on the deed and authorized or view-only contacts of the
-  account, with an active login, unless their one choice for notices,
-  statements and letters on My profile is mail while the association mails
-  statements (D183, 0.86.0; never answered still gets the email, D42). Never tenants, former owners
+  account who chose email for notices, statements and letters (0.88.0),
+  at their email on file, login or not (D-NOLOGIN, owner 2026-12-17: a
+  login is the owner's choice; without one the email says how to sign up
+  instead of linking signed-in pages). Never tenants, former owners
   or another home's people (a former owner who still owes on their dormant
   account gets its own statement: ledger/former_owners.py).
 * Once per account per month: a ``StatementEmail`` row is written first
@@ -61,6 +62,9 @@ def autopay_line(account) -> str | None:
 class Recipient:
     email: str
     may_pay: bool  # owners and household members; view-only contacts may not
+    # D-NOLOGIN: False for someone emailed at the email on file without a
+    # login (no signed-in links; how to sign up instead).
+    has_login: bool = True
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:
@@ -92,13 +96,24 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
             ).values_list("person_id", flat=True)
         )
         from community.models import Person
+        from community.services import email_on_file
 
-        rows = Person.objects.filter(
-            pk__in=[p for p in people if p in chose_email],
-            user__isnull=False,
-            user__is_active=True,
-        ).values_list("pk", "user__email")
-        out = {email: Recipient(email, people[pk]) for pk, email in rows if email}
+        # D-NOLOGIN (owner 2026-12-17): the email on file, login or not; the
+        # sign-in email while they have an active login.
+        out: dict[str, Recipient] = {}
+        for person in Person.objects.filter(
+            pk__in=[p for p in people if p in chose_email]
+        ).select_related("user"):
+            email = email_on_file(person)
+            if not email:
+                continue
+            has_login = bool(person.user_id and person.user.is_active)
+            prior = out.get(email)
+            out[email] = Recipient(
+                email,
+                people[person.pk] or bool(prior and prior.may_pay),
+                has_login or bool(prior and prior.has_login),
+            )
     return [out[e] for e in sorted(out)]
 
 
@@ -144,7 +159,7 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
     return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
 
 
-def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
+def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
@@ -164,24 +179,41 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
     from payments.services import email_pay_lines
 
     if owed > 0:
-        pay = email_pay_lines(pay_link=base + pay_url, online=bool(may_pay and pay_url))
+        pay = email_pay_lines(
+            pay_link=base + pay_url, online=bool(has_login and may_pay and pay_url)
+        )
         if pay:
             lines += ["", *pay]
-    lines += [
-        "",
-        "See your account online:",
-        base + reverse("my_account"),
-    ]
+    if has_login:
+        lines += [
+            "",
+            "See your account online:",
+            base + reverse("my_account"),
+        ]
+    else:
+        # D-NOLOGIN (owner 2026-12-17): a login is the owner's choice.
+        lines += ["", *NO_LOGIN_LINES, base + "/"]
     lines += [
         "",
         "Your statement is attached (PDF).",
         "",
-        *_WHY_LINES,
-        base + reverse("my_profile") + "#notices",
+        *(_WHY_LINES if has_login else _WHY_LINES_NO_LOGIN),
+        *([base + reverse("my_profile") + "#notices"] if has_login else []),
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
     return "\n".join(lines)
+
+
+# D-NOLOGIN: an owner emailed without a login (owner 2026-12-17).
+NO_LOGIN_LINES = [
+    "You have no portal login, and you don't need one to get these emails. If you'd like "
+    "to see your account or pay online, ask the association for an invitation to sign up:",
+]
+_WHY_LINES_NO_LOGIN = [
+    "You are getting this email because you asked for notices, statements and letters by "
+    "email. To get them by mail again, contact the association.",
+]
 
 
 # Why this email came and where to change it: the one choice for notices,
@@ -232,6 +264,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 line=line,
                 may_pay=person.may_pay,
                 pay_url=pay_url,
+                has_login=person.has_login,
             ),
             None,
             [person.email],

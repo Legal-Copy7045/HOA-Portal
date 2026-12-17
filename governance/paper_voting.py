@@ -32,18 +32,46 @@ def _key(target) -> str:
     return "election_id" if isinstance(target, Election) else "vote_id"
 
 
-def unreached_lot_ids() -> list[int]:
-    """Homes where no current owner has an active login with an email
-    address: exactly the homes ``ballot_links.issue`` sends nothing to."""
-    reached, homes = set(), set()
+def _homes() -> tuple[set[int], set[int], dict[int, set[str]]]:
+    """(every home with a current owner, homes a ballot email reaches,
+    home -> notice addresses of its owners without a login who chose email)."""
+    from community.models import ContactProfile
+    from community.services import email_on_file
+
+    reached, homes, by_email = set(), set(), {}
     with system_access("homes without a ballot email"):
-        for lot_id, user_id, active, email in Ownership.objects.active().values_list(
-            "lot_id", "person__user_id", "person__user__is_active", "person__user__email"
-        ):
-            homes.add(lot_id)
-            if user_id and active and (email or "").strip():
-                reached.add(lot_id)
-    return sorted(homes - reached)
+        owns = list(Ownership.objects.active().select_related("person__user"))
+        consent = set(
+            ContactProfile.objects.filter(
+                person_id__in={o.person_id for o in owns}, electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
+        )
+    for o in owns:
+        homes.add(o.lot_id)
+        user = o.person.user if o.person.user_id else None
+        if user is not None and user.is_active and (user.email or "").strip():
+            reached.add(o.lot_id)
+        elif o.person_id in consent and (address := email_on_file(o.person)):
+            by_email.setdefault(o.lot_id, set()).add(address)
+    return homes, reached, by_email
+
+
+def unreached_lot_ids() -> list[int]:
+    """Homes neither a ballot email nor a voting notice email reaches: no
+    current owner has an active login with an email address, and none who
+    chose email has an email on file (owner 2026-12-17, "Email only, no
+    paper": an owner without a login who chose email gets the notice by
+    email, ``notice_email_targets``, and no letter)."""
+    homes, reached, by_email = _homes()
+    return sorted(homes - reached - set(by_email))
+
+
+def notice_email_targets() -> dict[int, list[str]]:
+    """Home -> addresses for the voting notice email (D-NOLOGIN, owner
+    2026-12-17): homes no ballot email reaches, where an owner without a
+    login chose email and has an email on file."""
+    _homes_all, reached, by_email = _homes()
+    return {lot: sorted(a) for lot, a in by_email.items() if lot not in reached}
 
 
 def _groups(lot_ids: list[int]) -> list[dict]:
@@ -72,8 +100,9 @@ def existing(target):
         )
 
 
-def letter_text(target) -> tuple[str, str]:
-    """Subject and body (Paper mail fills {association} and {contact})."""
+def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
+    """Subject and body (Paper mail fills {association} and {contact};
+    ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
     is_election = isinstance(target, Election)
@@ -84,8 +113,14 @@ def letter_text(target) -> tuple[str, str]:
         f"Voting opens {window.when(opens_at)} and closes {window.when(closes_at)}."
         if opens_at and closes_at
         else "",
-        "Each home has one ballot, cast on the owners' portal. Your home has no portal "
-        "login with an email address yet, so this letter comes by mail.",
+        "Each home has one ballot, cast on the owners' portal. "
+        + (
+            "You chose email for notices, so this notice comes by email; your home has no "
+            "portal login yet."
+            if by_email
+            else "Your home has no portal login with an email address yet, so this letter "
+            "comes by mail."
+        ),
         "To vote, sign up for the portal with the invitation code mailed with your "
         f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
         "code or it no longer works, or you need help to vote, please contact {contact} before "
@@ -118,6 +153,7 @@ def prepare(target: Vote | Election, *, actor) -> int:
 
     if existing(target) is not None:
         return 0
+    email_notices(target)
     lot_ids = unreached_lot_ids()
     if not lot_ids:
         return 0
@@ -143,3 +179,60 @@ def prepare(target: Vote | Election, *, actor) -> int:
         },
     )
     return mailing.homes_count
+
+
+def email_notices(target: Vote | Election) -> int:
+    """At opening (owner 2026-12-17, "Email only, no paper"): the voting
+    notice by email to owners without a login who chose email, at their
+    email on file; their home gets no letter. Sent after the transaction
+    commits; audit counts only. Returns the number of addresses."""
+    from django.core.mail import EmailMessage, get_connection
+    from django.db import transaction
+
+    from comms.papermail import fill
+    from community.models import CommunityProfile
+    from core.email import KIND_HEADER, NOTICE
+    from core.site_name import short_name
+
+    targets = notice_email_targets()
+    addresses = sorted({a for found in targets.values() for a in found})
+    if not addresses:
+        return 0
+    profile = CommunityProfile.get()
+    values = {
+        "association": profile.legal_name,
+        "contact": profile.letter_contact or "the association's management office",
+    }
+    subject, body = letter_text(target, by_email=True)
+    subject = f"[{short_name()}] {fill(subject, values)}"
+    body = (
+        fill(body, values)
+        + "\n\nYou are getting this email because you chose email for notices, statements "
+        "and letters. To get them by mail again, contact the association."
+        + f"\n\n-- \n{settings.SITE_NAME}"
+    )
+
+    def send():
+        connection = get_connection(fail_silently=True)
+        for address in addresses:
+            EmailMessage(
+                subject,
+                body,
+                None,
+                [address],
+                connection=connection,
+                headers={KIND_HEADER: NOTICE},
+            ).send()
+
+    transaction.on_commit(send)
+    record_event(
+        "vote.notice_emailed_without_login",
+        actor=None,
+        target=target,
+        metadata={
+            "kind": "election" if isinstance(target, Election) else "vote",
+            "homes": len(targets),
+            "recipients": len(addresses),
+        },
+    )
+    return len(addresses)

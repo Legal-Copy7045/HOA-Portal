@@ -559,6 +559,7 @@ def person_detail(request, pk):
             "bouncing": _bouncing(person),
             "mailing_form": _board_mailing_form(person),
             "email_card": _email_card(user, person),
+            "delivery_card": _delivery_card(user, person),
             "tester": _tester_card(user, person),
             # D-MERGE: records merged into this one, and the merge action.
             "also_recorded": Person.objects.for_user(user)
@@ -569,6 +570,26 @@ def person_detail(request, pk):
             "login_card": person_card(user, person),
         },
     )
+
+
+def _delivery_card(user, person) -> dict:
+    """D-NOLOGIN: the board records an owner's request for email or mail."""
+    from community import delivery_requests
+
+    out = delivery_requests.card(user, person)
+    out["form"] = forms.DeliveryRequestForm(
+        initial={"choice": "post" if _consented(person) else "email"}
+    )
+    out["decide_form"] = forms.DeliveryDecideForm()
+    return out
+
+
+def _consented(person) -> bool:
+    from community.models import ContactProfile
+    from core.scoping import system_access
+
+    with system_access("person page: delivery choice"):
+        return ContactProfile.objects.filter(person=person, electronic_notice_consent=True).exists()
 
 
 def _tester_card(user, person) -> dict | None:
@@ -647,6 +668,75 @@ def person_email(request, pk):
         )
     else:
         messages.success(request, "Email saved. You can now send them an invitation.")
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def person_delivery(request, pk):
+    """The board records an owner's request for notices, statements and
+    letters by email (or by mail again), for an owner without a login
+    (D-NOLOGIN, owner 2026-12-17). The approval rule
+    ``community.delivery_request`` decides whether it applies at once."""
+    from community import delivery_requests
+
+    policy.require(request.user, "person.manage")
+    person = _scoped(Person, request, pk)
+    back = reverse("person_detail", args=[person.pk]) + "#delivery"
+    form = forms.DeliveryRequestForm(request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(back)
+    data = form.cleaned_data
+    try:
+        req = delivery_requests.record(
+            person,
+            choice=data["choice"],
+            asked_on=data["asked_on"],
+            how=data["how"],
+            note=data["note"],
+            actor=request.user,
+            request=request,
+        )
+    except services.StaffFreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
+    except CommunityError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    if delivery_requests.hasattr_decision(req):
+        messages.success(request, "Recorded and applied. They are emailed a confirmation.")
+    else:
+        messages.success(request, "Recorded. Another board member approves it from My items.")
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def person_delivery_decide(request, pk):
+    """Approve, refuse or withdraw a recorded request (D-NOLOGIN)."""
+    from community import delivery_requests
+    from community.models import DeliveryRequest
+
+    policy.require(request.user, "person.manage")
+    req = _scoped(DeliveryRequest, request, pk)
+    back = reverse("person_detail", args=[req.person_id]) + "#delivery"
+    form = forms.DeliveryDecideForm(request.POST)
+    note = form.cleaned_data["note"] if form.is_valid() else ""
+    try:
+        if request.POST.get("action") == "approve":
+            delivery_requests.approve(req, actor=request.user, request=request)
+            messages.success(request, "Approved and applied. They are emailed a confirmation.")
+        else:
+            delivery_requests.refuse(req, note=note, actor=request.user, request=request)
+            messages.success(request, "Request closed.")
+    except services.StaffFreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
+    except CommunityError as exc:
+        messages.error(request, str(exc))
     return redirect(back)
 
 

@@ -210,12 +210,13 @@ def _people(doc: Document) -> list:
 
 
 def chosen_way(person) -> str:
-    """EMAIL when the person has an active login with an email and chose
-    official notices by email (D44); MAIL otherwise."""
+    """EMAIL when the person chose official notices by email (D44) and has an
+    email on file, login or not (D-NOLOGIN, owner 2026-12-17: "these should
+    only be sent by mail if the HO hasn't opted for email"); MAIL otherwise."""
     from community.models import ContactProfile
+    from community.services import email_on_file
 
-    user = person.user if person.user_id else None
-    if user is None or not user.is_active or not user.email:
+    if not email_on_file(person):
         return MAIL
     with system_access("document send: notice choice"):
         consent = ContactProfile.objects.filter(
@@ -240,12 +241,14 @@ def preference_lines(doc: Document) -> list[dict]:
 
 
 def email_targets(doc: Document) -> list[dict]:
-    """The addressed people with an active login and an email."""
+    """The addressed people with an email on file, login or not (D-NOLOGIN)."""
+    from community.services import email_on_file
+
     out = []
     for person in _people(doc):
-        user = person.user if person.user_id else None
-        if user is not None and user.is_active and user.email:
-            out.append({"person_id": person.pk, "name": person.display_name, "email": user.email})
+        email = email_on_file(person)
+        if email:
+            out.append({"person_id": person.pk, "name": person.display_name, "email": email})
     return out
 
 
@@ -485,7 +488,7 @@ def send(
             raise SendError("This document goes by mail only.")
         targets = email_targets(doc)
         if not targets:
-            raise SendError("Nobody this is addressed to has a portal login with an email.")
+            raise SendError("Nobody this is addressed to has an email on file.")
         emailed, failed = _email(doc, targets)
     elif channel == MAIL:
         if mail_class not in doc.classes:

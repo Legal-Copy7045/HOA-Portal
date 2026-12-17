@@ -201,7 +201,7 @@ _RESET = {
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
         ReviewReport ReportDecision VendorMerge VendorMergeMember PersonMerge
-        PersonMergeProposal
+        PersonMergeProposal DeliveryRequest DeliveryRequestDecision
     """,
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry

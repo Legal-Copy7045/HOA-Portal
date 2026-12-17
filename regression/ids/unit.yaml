@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24676
+# highest issued: UNIT-24694
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -3657,7 +3657,7 @@ UNIT-15027: "arc/tests/test_approval_acknowledgement.py::test_the_setting_steps_
 UNIT-15028: "arc/tests/test_approval_acknowledgement.py::test_a_neighbor_lot_is_unchanged"
 UNIT-15029: "arc/tests/test_approval_acknowledgement.py::test_h1_an_owner_who_chose_paper_gets_no_email_and_the_letter_goes_by_mail"
 UNIT-1503: "core/tests/test_infra_scripts.py::test_old_backups_need_allow_unsigned_and_still_check_the_old_checksum"
-UNIT-15030: "arc/tests/test_approval_acknowledgement.py::test_h1_no_consent_inactive_login_or_no_login_means_paper"
+UNIT-15030: "arc/tests/test_approval_acknowledgement.py::test_h1_no_consent_inactive_login_or_no_email_means_paper"
 UNIT-15031: "arc/tests/test_approval_acknowledgement.py::test_m1_a_stale_or_replayed_form_is_refused"
 UNIT-15032: "arc/tests/test_approval_acknowledgement.py::test_m2_my_items_reads_a_fixed_number_of_queries"
 UNIT-15033: "arc/tests/test_approval_acknowledgement.py::test_m3_a_bounced_address_gets_no_reminders_and_paper_is_offered"
@@ -18877,3 +18877,21 @@ UNIT-24673: "comms/tests/test_paper_fee.py::test_a_board_member_who_owns_a_home_
 UNIT-24674: "comms/tests/test_paper_fee.py::test_an_owner_on_paper_can_ask_for_a_statement_every_month_and_pays_the_fee"
 UNIT-24675: "comms/tests/test_paper_fee.py::test_the_every_month_choice_is_only_for_owners_on_paper"
 UNIT-24676: "ledger/tests/test_notice_email.py::test_every_owner_email_on_file_also_gets_the_collection_copy"
+UNIT-24677: "community/tests/test_delivery_no_login.py::test_email_on_file_is_the_login_email_else_the_record"
+UNIT-24678: "community/tests/test_delivery_no_login.py::test_a_consenting_owner_without_a_login_gets_statements_by_email_not_paper"
+UNIT-24679: "community/tests/test_delivery_no_login.py::test_without_consent_or_without_an_email_it_stays_paper"
+UNIT-24680: "community/tests/test_delivery_no_login.py::test_the_statement_email_reaches_them_without_signed_in_links"
+UNIT-24681: "community/tests/test_delivery_no_login.py::test_generated_letters_go_by_email_to_a_consenting_owner_without_a_login"
+UNIT-24682: "community/tests/test_delivery_no_login.py::test_arc_notices_reach_a_consenting_owner_without_a_login"
+UNIT-24683: "community/tests/test_delivery_no_login.py::test_voting_notice_goes_by_email_and_that_home_gets_no_letter"
+UNIT-24684: "community/tests/test_delivery_no_login.py::test_one_board_member_records_it_and_it_applies_at_once"
+UNIT-24685: "community/tests/test_delivery_no_login.py::test_switching_back_to_mail"
+UNIT-24686: "community/tests/test_delivery_no_login.py::test_when_the_rule_needs_another_board_member_it_waits_in_my_items"
+UNIT-24687: "community/tests/test_delivery_no_login.py::test_refuse_needs_a_reason_and_the_recorder_withdraws"
+UNIT-24688: "community/tests/test_delivery_no_login.py::test_refused_for_someone_with_a_login"
+UNIT-24689: "community/tests/test_delivery_no_login.py::test_email_needs_an_email_on_record_and_a_note"
+UNIT-24690: "community/tests/test_delivery_no_login.py::test_not_without_a_fresh_check"
+UNIT-24691: "community/tests/test_delivery_no_login.py::test_never_ones_own_household"
+UNIT-24692: "community/tests/test_delivery_no_login.py::test_owners_cannot_record_or_decide"
+UNIT-24693: "community/tests/test_delivery_no_login.py::test_records_are_append_only"
+UNIT-24694: "community/tests/test_delivery_no_login.py::test_the_person_page_shows_the_box_and_records_it"

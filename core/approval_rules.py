@@ -403,6 +403,22 @@ _ENTRIES: tuple[Entry, ...] = (
         start={APPROVERS: ONE},
         decision="D-MERGE",
     ),
+    # D-NOLOGIN (owner 2026-12-17): "the board should be able to elect to move
+    # them to email if they ask the board, but don't want an account".
+    _entry(
+        "community.delivery_request",
+        A_PEOPLE,
+        "Record an owner's request for email or mail (owner without a login)",
+        "One board member moving an owner's official notices to email (or back to paper) "
+        "without the owner's consent.",
+        approvers=(OTHER, ONE, ONE),
+        setup=True,
+        fresh=True,
+        escalate=False,
+        decision="D-NOLOGIN",
+        note="The board records when and how the owner asked; the owner is emailed a "
+        "confirmation. An owner with a login chooses on My profile.",
+    ),
     _entry(
         "community.account_change",
         A_PEOPLE,

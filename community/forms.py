@@ -2,6 +2,7 @@ from django import forms
 
 from community.home_picker import HomeField
 from community.models import (
+    DeliveryAskHow,
     Lot,
     Office,
     Ownership,
@@ -84,6 +85,30 @@ class PersonEmailForm(forms.Form):
     the board, for someone who has not signed up."""
 
     email = forms.EmailField(max_length=254, label="Email on record")
+
+
+class DeliveryRequestForm(forms.Form):
+    """The person page's "Asked for email or mail" (D-NOLOGIN, owner
+    2026-12-17): the board records an owner's request, for an owner without
+    a login."""
+
+    choice = forms.ChoiceField(
+        choices=[("email", "Email, at the email on record"), ("post", "Mail")],
+        label="They asked for notices, statements and letters by",
+        widget=forms.RadioSelect,
+    )
+    asked_on = forms.DateField(widget=DateInput, initial=today, label="When they asked")
+    how = forms.ChoiceField(choices=DeliveryAskHow.choices, label="How they asked")
+    note = forms.CharField(
+        max_length=500,
+        label="Note",
+        help_text="For example: their signed form, filed in Documents.",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+
+class DeliveryDecideForm(forms.Form):
+    note = forms.CharField(max_length=500, required=False, label="Reason (when refusing)")
 
 
 class OwnershipForm(forms.Form):

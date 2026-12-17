@@ -1074,6 +1074,83 @@ class PersonNameChange(ScopedAppendOnlyModel):
         return f"Name change #{self.pk}"
 
 
+class DeliveryAskHow(models.TextChoices):
+    LETTER = "letter", "In writing (letter or form)"
+    EMAIL = "email", "By email"
+    PHONE = "phone", "By phone"
+    IN_PERSON = "in_person", "In person"
+    MEETING = "meeting", "At a meeting"
+    OTHER = "other", "Other"
+
+
+class DeliveryChoice(models.TextChoices):
+    EMAIL = "email", "Email"
+    POST = "post", "Mail"
+
+
+class DeliveryRequest(ScopedAppendOnlyModel):
+    """An owner without a login asked the board for notices, statements and
+    letters by email, or by mail again (D-NOLOGIN, owner 2026-12-17: "the
+    board should be able to elect to move them to email if they ask the
+    board, but don't want an account"). Email notice needs the owner's
+    consent (68 Pa.C.S. § 5308), so the request is kept: when and how they
+    asked, the board's note, who recorded it. Append-only (model, trigger,
+    grants); its outcome is a ``DeliveryRequestDecision``. Made only by
+    community.delivery_requests."""
+
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="delivery_requests")
+    choice = models.CharField(max_length=5, choices=DeliveryChoice.choices)
+    # The email on record when it was recorded (where the email goes).
+    email = models.EmailField(blank=True)
+    asked_on = models.DateField()
+    how = models.CharField(max_length=10, choices=DeliveryAskHow.choices)
+    note = models.CharField(max_length=500)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Delivery request #{self.pk}"
+
+
+class DeliveryOutcome(models.TextChoices):
+    APPROVED = "approved", "Approved"
+    REFUSED = "refused", "Refused"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+
+
+class DeliveryRequestDecision(ScopedAppendOnlyModel):
+    """The outcome of a ``DeliveryRequest`` (append-only): approved (the
+    choice applied), refused with a reason, or withdrawn by whoever
+    recorded it. ``alone``: the basis when one board member completed it
+    (the approval rule's "one board member", setup mode, sole board member)."""
+
+    request = models.OneToOneField(
+        DeliveryRequest, on_delete=models.PROTECT, related_name="decision"
+    )
+    outcome = models.CharField(max_length=10, choices=DeliveryOutcome.choices)
+    note = models.CharField(max_length=500, blank=True)
+    alone = models.CharField(max_length=12, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    scope_person_path = "request__person"
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Delivery request decision #{self.pk}"
+
+
 class BoardSeatNomination(NeverDeleteMixin, ScopedModel):
     """A proposed board seat waiting for a second board member (decision D21).
     On approval the seat is recorded by the approver."""

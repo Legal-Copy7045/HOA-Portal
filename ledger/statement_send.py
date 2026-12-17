@@ -458,12 +458,13 @@ def email_recipients(account: Account) -> list[dict]:
 
     found = [r.email for r in statement_email.recipients(account)]
     people = _people(account)
+    from community.services import email_on_file
+
     with system_access("statement send: email names"):
+        # D-NOLOGIN: the email on file, login or not.
         names = {
-            email.lower(): name
-            for email, name in Person.objects.filter(
-                pk__in=list(people), user__email__in=found
-            ).values_list("user__email", "display_name")
+            email_on_file(person): person.display_name
+            for person in Person.objects.filter(pk__in=list(people)).select_related("user")
         }
     return [{"email": e, "name": names.get(e.lower(), "")} for e in found]
 
