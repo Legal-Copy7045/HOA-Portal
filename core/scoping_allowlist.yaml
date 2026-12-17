@@ -517,6 +517,7 @@
   "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}
   "mailing_outcome": {uses: 1, reason: "mailing outcome"}
   "paper_copy_of_case_letter": {uses: 1, reason: "own matter: case of the letter"}
+  "paper_fee_entry_ids": {uses: 1, reason: "the books: which entries are paper fees, association-wide, ids only"}
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
 "comms/sms.py":
   "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
@@ -1432,6 +1433,9 @@
   "build": {uses: 1, reason: "segregation of duties"}
 "ledger/exports.py":
   "_ledger": {uses: 1, reason: "export: own ownership start"}
+"ledger/fee_schedule.py":
+  "certificate_text": {uses: 1, reason: "association-wide fee settings for the resale certificate, no lot data"}
+  "schedule": {uses: 1, reason: "association-wide fee settings, no lot data"}
 "ledger/finance_gaps_views.py":
   "payment_plan_letter": {uses: 1, reason: "payment plan letter"}
 "ledger/finance_option_views.py":
@@ -1511,11 +1515,12 @@
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
 "ledger/resale.py":
+  "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
-  "prefill": {uses: 4, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
+  "prefill": {uses: 1, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
@@ -1527,8 +1532,11 @@
 "ledger/reserve_views.py":
   "_lot_count": {uses: 1, reason: "reserve plan per-lot figure"}
 "ledger/returned_checks.py":
+  "check_fee_entry_ids": {uses: 1, reason: "the books: which entries are check fees, association-wide, ids only"}
+  "fee_entry_ids": {uses: 1, reason: "the books: which entries are returned check fees, association-wide, ids only"}
   "record": {uses: 2, reason: "returned check"}
   "returnable": {uses: 1, reason: "returned check"}
+  "take_back_check_fee": {uses: 1, reason: "reversing a payment: its own fee, found by the payment the caller was authorized for"}
 "ledger/services.py":
   "_actual_for": {uses: 1, reason: "ledger service"}
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
@@ -1549,10 +1557,13 @@
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
   "detach_before_ownership": {uses: 2, reason: "system or board account-period change: locks the home row and moves its misplaced entries by the ledger rule; ids only, nothing shown to anyone"}
+  "entry_ids_posted_by": {uses: 1, reason: "the books: fee entry ids filtered by date, ids only"}
+  "first_of": {uses: 1, reason: "following a moved entry the caller already holds back to its original"}
   "first_owner_start": {uses: 1, reason: "first owner"}
   "homes_owing": {uses: 2, reason: "paper statement homes; ledger service"}
   "insurance_fidelity_basis": {uses: 1, reason: "count of homes for the fidelity formula (D205); no row is read"}
   "late_fee_candidates": {uses: 1, reason: "late fee candidates"}
+  "live_copy": {uses: 1, reason: "following a fee the caller already holds to its standing copy"}
   "month_charge_posted": {uses: 2, reason: "month charge posted; ledger service"}
   "move_entries": {uses: 1, reason: "ledger service"}
   "moved_notes": {uses: 2, reason: "moved notes; ledger service"}
@@ -1585,6 +1596,7 @@
   "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
   "upcoming_charges": {uses: 1, reason: "ledger service"}
   "upcoming_within": {uses: 1, reason: "ledger service"}
+  "with_moved_copies": {uses: 1, reason: "the books: copies of fee entries made by moves, ids only"}
 "ledger/signers.py":
   "_board_ids.read": {uses: 1, reason: "bank signers: board seats"}
   "_read_current": {uses: 1, reason: "bank signers register"}

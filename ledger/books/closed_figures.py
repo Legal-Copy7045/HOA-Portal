@@ -95,9 +95,17 @@ def earlier_accounts(accounts, current: dict[str, str]) -> set[str]:
     keep posting there): a reader matching lines by today's account adds
     these (the budget comparison)."""
     keys = {k for k, a in current.items() if a in set(accounts)}
-    return set(
-        GLMappingChange.objects.filter(key__in=keys).values_list("old_account", flat=True)
-    ) - set(accounts)
+    # An old account another key still posts to (the returned check and paper
+    # fees moved off 4910, which charge-backs still use) is that key's, not
+    # this reader's: reading it would take every other charge with it
+    # (0.129.0 review BUG-001). The fee's closed months then stay in that
+    # account's own line (Other income).
+    in_use = {a for k, a in current.items() if k not in keys}
+    return (
+        set(GLMappingChange.objects.filter(key__in=keys).values_list("old_account", flat=True))
+        - set(accounts)
+        - in_use
+    )
 
 
 # --- A month's figures ------------------------------------------------------------------------

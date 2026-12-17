@@ -613,12 +613,22 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             # legal costs D82 included); a special assessment installment is
             # income of the levy's fund (D75), owed in operating receivables.
             income = gl.get(kind, gl["other_charge"])
-            if kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in returned_fees:
-                income = gl["returned_check_fee"]
-            elif kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in check_fees:
-                income = gl["check_fee"]
-            elif kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in paper_fees:
-                income = gl["paper_fee"]
+            # A fee with its own account (D-FEES); its reversal follows the
+            # account the fee itself was booked to, on its own date (a fee
+            # from a month closed before its account changed stays there;
+            # 0.129.0 review SEC-001).
+            fee_key = None
+            if kind == EntryKind.OTHER_CHARGE:
+                own = e.reverses_id or e.pk
+                if own in returned_fees:
+                    fee_key = "returned_check_fee"
+                elif own in check_fees:
+                    fee_key = "check_fee"
+                elif own in paper_fees:
+                    fee_key = "paper_fee"
+            if fee_key:
+                when = e.reverses.posted_on if e.reverses_id and e.reverses else e.posted_on
+                income = gl_on(when)[fee_key]
             pair(
                 e.posted_on,
                 "Owner charges",

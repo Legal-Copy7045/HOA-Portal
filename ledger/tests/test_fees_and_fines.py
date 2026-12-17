@@ -421,3 +421,116 @@ def test_closed_months_keep_paper_fees_on_the_old_account(w):  # noqa: F811
     assert change.old_account == OTHER
     migration.keep_closed_months(apps, None)  # once only
     assert GLMappingChange.objects.filter(key="paper_fee").count() == 1
+
+
+# --- 0.129.0 review fixes ----------------------------------------------------------------------
+
+
+def _moved(entry):
+    """What a move to another account leaves (ledger.services.move_entries):
+    a reversal of the entry and a copy of it (``moved_from``)."""
+    with system_access("test"):
+        LedgerEntry.objects.create(
+            lot_id=entry.lot_id,
+            posted_on=entry.posted_on,
+            kind=EntryKind.REVERSAL,
+            amount_cents=-entry.amount_cents,
+            reverses=entry,
+            description=f"Moved: #{entry.pk}",
+        )
+        return LedgerEntry.objects.create(
+            lot_id=entry.lot_id,
+            account_id=entry.account_id,
+            posted_on=entry.posted_on,
+            kind=entry.kind,
+            amount_cents=entry.amount_cents,
+            description=entry.description,
+            reference=entry.reference,
+            moved_from=entry,
+        )
+
+
+def test_a_moved_check_fee_stays_on_its_own_account_and_goes_back_with_its_check(homes):
+    """BUG-002: a fee copied to another account by a move is still the fee."""
+    from ledger.accounting import journal_lines
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    payment = _check(homes["lot"], homes["manager"])
+    with system_access("test"):
+        fee = CheckFee.objects.get(payment=payment).fee
+    fee_copy = _moved(fee)
+    payment_copy = _moved(payment)
+    assert fee_copy.pk in rc.check_fee_entry_ids()
+    today = timezone.localdate()
+    lines = journal_lines(today - datetime.timedelta(days=1), today)
+    own = [(x.credit, x.debit) for x in lines if x.account == "4130 Check payment fees"]
+    assert sorted(own) == [(0, 200), (200, 0), (200, 0)]  # fee, its move out, its copy
+    rc.record(payment_copy, actor=homes["manager"])
+    with system_access("test"):
+        assert LedgerEntry.objects.filter(reverses=fee_copy).exists()
+
+
+def test_reversing_a_check_payment_takes_its_fee_back(homes):
+    """BUG-003: a check payment reversed as entered in error leaves no fee."""
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    payment = _check(homes["lot"], homes["manager"])
+    ledger.reverse_entry(payment, reason="Wrong home (test)", actor=homes["board"])
+    with system_access("test"):
+        fee = CheckFee.objects.get(payment=payment).fee
+        assert LedgerEntry.objects.filter(reverses=fee).count() == 1
+
+
+def test_a_check_fee_that_cannot_post_leaves_no_payment(homes, monkeypatch):
+    """BUG-004: the payment and its fee are saved together or not at all."""
+    _checks_on(homes["board"])
+
+    def refuse(*_a, **_kw):
+        raise ledger.LedgerError("refused (test)")
+
+    monkeypatch.setattr(ledger, "_charge_check_fee", refuse)
+    with pytest.raises(ledger.LedgerError):
+        _check(homes["lot"], homes["manager"])
+    with system_access("test"):
+        assert not LedgerEntry.objects.filter(kind=EntryKind.PAYMENT).exists()
+
+
+def test_a_fee_line_never_reads_the_charge_backs_of_closed_months(w):  # noqa: F811
+    """BUG-001: after the move off 4910 with closed months, the returned
+    check budget source reads its own account only; 4910 stays Other
+    income's (charge-backs still post there)."""
+    _closed_october(w)
+    for name in ("0080_fees_and_fines", "0082_paper_fee_account"):
+        importlib.import_module(f"ledger.migrations.{name}").keep_closed_months(apps, None)
+    table = statements.income_accounts()
+    assert OTHER not in table[IncomeSource.RETURNED_CHECKS]
+    assert OTHER not in table[IncomeSource.PAPER_FEES]
+    assert OTHER in table[IncomeSource.OTHER]
+
+
+def test_reversing_a_fee_from_a_closed_month_books_to_its_old_account(w):  # noqa: F811
+    """SEC-001: a reversal follows the account its fee was booked to."""
+    from ledger.accounting import journal_lines
+
+    _closed_october(w)
+    october_fee = LedgerEntry.objects.unscoped("test").get(description="Gate repair")
+    payment = ledger.record_payment(
+        lot=w["lot_b"],
+        amount_cents=100,
+        received_on=datetime.date(2026, 11, 2),
+        method="check",
+        reference="79",
+        actor=w["manager"],
+    )
+    reversal = ledger.reverse_entry(payment, reason="Check returned", actor=w["board"])
+    with system_access("test"):
+        ReturnedCheck.objects.create(
+            payment=payment, reversal=reversal, fee=october_fee, recorded_by=w["manager"]
+        )
+    importlib.import_module("ledger.migrations.0080_fees_and_fines").keep_closed_months(apps, None)
+    waived = ledger.reverse_entry(october_fee, reason="Waived (test)", actor=w["board"])
+    lines = journal_lines(waived.posted_on, waived.posted_on)
+    debits = [x.account for x in lines if x.ref == f"L{waived.pk}" and x.debit]
+    assert debits == [OTHER]

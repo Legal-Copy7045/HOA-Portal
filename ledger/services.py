@@ -867,25 +867,28 @@ def record_payment(
     if account_id is None:
         account_id = accounts.account_on(lot.pk, received_on)
     _refuse_own_account(actor, account_id, "record_payment", request)
-    entry = _post_payment(
-        lot,
-        amount_cents=amount_cents,
-        received_on=received_on,
-        method=method,
-        reference=reference,
-        apply_to=_check_apply_to(lot, apply_to, account_id),
-        actor=actor,
-        account_id=account_id,
-    )
-    record_event(
-        "ledger.payment_recorded",
-        actor=_user(actor),
-        request=request,
-        target=entry,
-        metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
-    )
-    if (method or "").strip().lower() == "check" and actor is not SYSTEM:
-        _charge_check_fee(entry, actor=actor, request=request)
+    # The payment and its check fee (D-FEES) are saved together or not at
+    # all (0.129.0 review BUG-004).
+    with transaction.atomic():
+        entry = _post_payment(
+            lot,
+            amount_cents=amount_cents,
+            received_on=received_on,
+            method=method,
+            reference=reference,
+            apply_to=_check_apply_to(lot, apply_to, account_id),
+            actor=actor,
+            account_id=account_id,
+        )
+        record_event(
+            "ledger.payment_recorded",
+            actor=_user(actor),
+            request=request,
+            target=entry,
+            metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
+        )
+        if (method or "").strip().lower() == "check" and actor is not SYSTEM:
+            _charge_check_fee(entry, actor=actor, request=request)
     return entry
 
 
@@ -1363,6 +1366,13 @@ def reverse_entry(
                 from ledger.charge_reversals import close_for_direct_reversal
 
                 close_for_direct_reversal(entry, reversal, actor=actor, request=request)
+            if entry.kind == EntryKind.PAYMENT:
+                # A check payment taken back (entered in error, or returned
+                # by the bank) takes its convenience fee with it (D-FEES,
+                # 0.129.0 review BUG-003).
+                from ledger.returned_checks import take_back_check_fee
+
+                take_back_check_fee(entry, request=request)
     except IntegrityError as exc:
         raise LedgerError("This entry has already been reversed.") from exc
     record_event(
@@ -1377,6 +1387,51 @@ def reverse_entry(
         },
     )
     return reversal
+
+
+def with_moved_copies(ids) -> set[int]:
+    """``ids`` and every copy made of them when entries moved to another
+    account (``moved_from``, a sale recorded with an earlier date or a
+    reassigned payment), copies of copies too: a fee found by its first
+    entry stays that fee after a move (0.129.0 review BUG-002)."""
+    found = set(ids)
+    new = set(found)
+    with system_access("moved copies of fee entries"):
+        while new:
+            new = (
+                set(LedgerEntry.objects.filter(moved_from_id__in=new).values_list("pk", flat=True))
+                - found
+            )
+            found |= new
+    return found
+
+
+def entry_ids_posted_by(ids, end) -> set[int]:
+    """Of the entries ``ids``, those posted on or before ``end``."""
+    with system_access("entries by date"):
+        return set(
+            LedgerEntry.objects.filter(pk__in=ids, posted_on__lte=end).values_list("pk", flat=True)
+        )
+
+
+def first_of(entry: LedgerEntry) -> LedgerEntry:
+    """The entry a moved copy was first made from (itself if never moved)."""
+    seen = set()
+    while entry.moved_from_id and entry.pk not in seen:
+        seen.add(entry.pk)
+        with system_access("first of a moved entry"):
+            entry = LedgerEntry.objects.get(pk=entry.moved_from_id)
+    return entry
+
+
+def live_copy(entry: LedgerEntry) -> LedgerEntry | None:
+    """The copy of ``entry`` still standing (not reversed) after any moves,
+    or None when every copy is reversed."""
+    with system_access("live copy of a moved entry"):
+        ids = with_moved_copies({entry.pk})
+        return (
+            LedgerEntry.objects.filter(pk__in=ids, reversed_by__isnull=True).order_by("-pk").first()
+        )
 
 
 # --- Moving entries after a sale recorded with an earlier date (D34-fixmoney-1) -------------

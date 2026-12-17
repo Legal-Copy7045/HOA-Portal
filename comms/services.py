@@ -897,8 +897,10 @@ def paper_fee_entry_ids(end=None) -> set[int]:
     (Accounting setup ``paper_fee``, 4920 from 0.129.0), found through
     ``PaperMailFee.entry``."""
     from comms.models import PaperMailFee
+    from ledger import services as ledger
 
     rows = PaperMailFee.objects.unscoped("paper statement fees")
-    if end is not None:
-        rows = rows.filter(entry__posted_on__lte=end)
-    return set(rows.values_list("entry_id", flat=True))
+    ids = ledger.with_moved_copies(rows.values_list("entry_id", flat=True))
+    if end is None or not ids:
+        return ids
+    return ledger.entry_ids_posted_by(ids, end)
