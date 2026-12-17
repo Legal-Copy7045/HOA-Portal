@@ -603,6 +603,8 @@
   "account_context": {uses: 1, reason: "accounts on the lot page"}
   "my_account_people": {uses: 1, reason: "my account people"}
   "my_history_statement_pdf": {uses: 1, reason: "former owner's own name"}
+"community/assistant.py":
+  "_register_words": {uses: 2, reason: "every street address and name on the register, read only to remove them from a question before it goes to the AI (never sent or shown)"}
 "community/batch_vendor_reviews.py":
   "_review": {uses: 1, reason: "batch decision: vendor review"}
 "community/checklist.py":
