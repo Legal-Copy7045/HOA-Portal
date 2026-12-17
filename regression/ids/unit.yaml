@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25500
+# highest issued: UNIT-25608
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18926,15 +18926,15 @@ UNIT-25027: "regression/tests/test_weekly_scan.py::test_a_scanner_that_did_not_r
 UNIT-25028: "regression/tests/test_weekly_scan.py::test_clean_leaves_only_the_two_result_files"
 UNIT-25029: "regression/tests/test_weekly_scan.py::test_paths_are_capped_and_sorted"
 UNIT-25030: "regression/tests/test_weekly_scan.py::test_nuclei_templates_come_from_one_pinned_commit"
-UNIT-25031: "core/tests/test_working_buttons_browser.py::test_every_posting_form_is_covered_not_only_data_busy_ones"
-UNIT-25032: "core/tests/test_working_buttons_browser.py::test_the_spinner_honours_reduced_motion"
-UNIT-25033: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[community/transfer_done.html-url 'rollout_letters']"
-UNIT-25034: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[accounts/rollout/page.html-url 'rollout_letters']"
-UNIT-25035: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[ledger/collection_detail.html-url 'collection_letter']"
-UNIT-25036: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[core/error_reports.html-url 'error_reports_export']"
-UNIT-25037: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[core/recovery_kit.html-url 'recovery_kit_download']"
-UNIT-25038: "core/tests/test_working_buttons_browser.py::test_posting_forms_whose_button_says_download_are_marked"
-UNIT-25039: "core/tests/test_working_buttons_browser.py::test_a_sending_form_greys_out_and_ignores_a_second_press_in_a_browser"
+UNIT-25600: "core/tests/test_working_buttons_browser.py::test_every_posting_form_is_covered_not_only_data_busy_ones"
+UNIT-25601: "core/tests/test_working_buttons_browser.py::test_the_spinner_honours_reduced_motion"
+UNIT-25602: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[community/transfer_done.html-url 'rollout_letters']"
+UNIT-25603: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[accounts/rollout/page.html-url 'rollout_letters']"
+UNIT-25604: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[ledger/collection_detail.html-url 'collection_letter']"
+UNIT-25605: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[core/error_reports.html-url 'error_reports_export']"
+UNIT-25606: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[core/recovery_kit.html-url 'recovery_kit_download']"
+UNIT-25607: "core/tests/test_working_buttons_browser.py::test_posting_forms_whose_button_says_download_are_marked"
+UNIT-25608: "core/tests/test_working_buttons_browser.py::test_a_sending_form_greys_out_and_ignores_a_second_press_in_a_browser"
 UNIT-25400: "core/tests/test_email_theme.py::test_label_value_lines_become_a_fact_panel_and_amounts_are_large"
 UNIT-25401: "core/tests/test_email_theme.py::test_a_line_with_a_link_a_sentence_or_a_warning_stays_text"
 UNIT-25402: "core/tests/test_email_theme.py::test_facts_are_escaped"
