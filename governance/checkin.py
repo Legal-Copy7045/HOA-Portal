@@ -418,14 +418,9 @@ def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
         )
         from governance import attendance_log
 
-        if attendance_log.is_in(meeting, arrival.person_id):
-            attendance_log.log_leave(
-                meeting,
-                arrival.person_id,
-                attendance_log.AttendanceHow.NOT_PRESENT,
-                actor=actor,
-                request=request,
-            )
+        # Aikido review (0.123.0): also after they left or their page went
+        # quiet, so presence (which counts after leaving) ends here too.
+        attendance_log.mark_not_present(meeting, arrival.person_id, actor=actor, request=request)
         record_event(
             "meeting.arrival_reversed",
             actor=actor,

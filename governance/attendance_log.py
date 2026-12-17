@@ -199,6 +199,38 @@ def log_leave(meeting, person_id, how, *, actor, request=None, at=None):
     return event
 
 
+def mark_not_present(meeting, person_id, *, actor, request=None):
+    """The chair's "Not present": the person's latest log line becomes a
+    "Marked not present" leave, whether they are in now or already left
+    (presence still counts after leaving, so a leave alone would not take
+    them out). Nothing when they have no line, or the last one says so."""
+    with transaction.atomic():
+        locks.lock(AttendanceEvent, meeting.pk * 1_000_003 + int(person_id))
+        last = _last(meeting, person_id)
+        if last is None or (
+            last.kind == AttendanceKind.LEFT and last.how == AttendanceHow.NOT_PRESENT
+        ):
+            return None
+        event = AttendanceEvent.objects.create(
+            meeting=meeting,
+            person_id=person_id,
+            kind=AttendanceKind.LEFT,
+            how=AttendanceHow.NOT_PRESENT,
+            where=last.where,
+            role=last.role,
+            homes=last.homes,
+            recorded_by=actor,
+        )
+    record_event(
+        "meeting.attendance_left",
+        actor=actor,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, "event_id": event.pk, "how": event.how},
+    )
+    return event
+
+
 def leave(meeting, *, actor, request=None):
     """ "I'm leaving": the signed-in person, while the meeting is on."""
     from governance import checkin
@@ -246,6 +278,20 @@ def present_ids(meeting) -> set[int]:
             last[pid].kind == AttendanceKind.LEFT and last[pid].how == AttendanceHow.NOT_PRESENT
         )
     }
+
+
+def own_ids(meeting) -> set[int]:
+    """People present by their own hand in the portal: the live page open
+    or the portal's join link (Aikido review, 0.123.0). Like a QR check-in,
+    they are never offered as "present by phone" and the chair never
+    records their vote."""
+    return set(
+        AttendanceEvent.objects.filter(
+            meeting=meeting,
+            kind=AttendanceKind.JOINED,
+            how__in=(AttendanceHow.PAGE, AttendanceHow.JOIN),
+        ).values_list("person_id", flat=True)
+    ) & present_ids(meeting)
 
 
 def join_open(meeting, now=None) -> bool:
@@ -455,10 +501,8 @@ def summary(meeting, rows=None) -> dict:
         "on_phone_device": count("device", AttendanceDevice.PHONE.label),
         "on_computer": count("device", AttendanceDevice.COMPUTER.label),
         "late": sum(1 for r in first.values() if r["joined"] > meeting.starts_at),
-        "left_early": len(
-            {r["person_id"] for r in rows if r["how_left"] != "There at the end"}
-            - {r["person_id"] for r in rows if r["how_left"] == "There at the end"}
-        ),
+        # Anyone who left before the end, even if they came back (Aikido).
+        "left_early": len({r["person_id"] for r in rows if r["how_left"] != "There at the end"}),
         "peak": peak,
         "average_minutes": round(sum(per_person.values()) / len(per_person)) if per_person else 0,
         "ended": end,

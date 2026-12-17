@@ -841,7 +841,10 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     # list itself (0.100.x); the line below it names everyone else.
     me = agenda._person(user)
     board_ids = {a["person_id"] for a in out.get("attendance") or []}
-    out["other_arrivals"] = [r for r in out["arrivals"] if r["person_id"] not in board_ids]
+    # Aikido review (0.123.0): everyone present, the live page and the
+    # portal's join link included, not only QR arrivals and walk-ins.
+    rows = checkin.attendance(meeting)
+    out["other_arrivals"] = [{**r, "homes": []} for r in rows if r["person_id"] not in board_ids]
     # Homeowner attendance (owner 2026-12-16): each person's home and the
     # homes represented, for the board and the manager.
     out["homes_summary"] = None
@@ -849,7 +852,6 @@ def extend_board(out: dict, meeting, user, request) -> dict:
 
     out["me_in"] = me is not None and attendance_log.is_in(meeting, me.pk)
     if checkin.may_see_homes(user, meeting):
-        rows = checkin.attendance(meeting)
         homes = {r["person_id"]: r["homes"] for r in rows}
         for r in out["other_arrivals"]:
             r["homes"] = homes.get(r["person_id"], [])

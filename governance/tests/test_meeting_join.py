@@ -346,3 +346,41 @@ def test_im_here_asks_where_only_when_there_is_a_room_and_a_link(w):
     m, _chair = _live(w)
     page = _client(b[1]).get(reverse("meeting_live", args=[m.pk])).content.decode()
     assert "In the room" not in page and 'name="where" value="online"' in page
+
+
+# --- Aikido review (0.123.0) -------------------------------------------------------------------
+
+
+def test_not_present_takes_out_someone_who_already_left(w):
+    b = w["board"]
+    m = _started(_create(b[0], attend_mode="online", join_url=LINK, kind="annual"))
+    arrival, _ = checkin.arrive(m, checkin.current_code(m), actor=w["owner"])
+    attendance_log.leave(m, actor=w["owner"])
+    assert quorum_status(m)["in_person"] == 1
+    checkin.not_present(m, arrival.pk, reason="Not at the meeting", actor=b[0])
+    assert w["owner"].person.pk not in attendance_log.present_ids(m)
+    assert quorum_status(m)["in_person"] == 0
+    assert _events(m, w["owner"].person)[-1].how == "absent"
+
+
+def test_leaving_early_counts_even_after_coming_back(w):
+    m, _chair = _live(w)
+    owner = _client(w["owner"])
+    owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
+    owner.post(reverse("meeting_leave", args=[m.pk]))
+    owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
+    assert attendance_log.summary(m)["left_early"] == 1
+
+
+def test_a_member_present_through_the_page_is_here_and_never_by_phone(w):
+    b = w["board"]
+    m, chair = _live(w)
+    _client(b[1]).get(reverse("meeting_live", args=[m.pk]) + "?part=1")
+    _client(w["owner"]).post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
+    rows = {r["person_id"]: r for r in live_meeting.attendance(m)}
+    assert rows[b[1].person.pk]["present"] and rows[b[1].person.pk]["mode"] == "portal"
+    with pytest.raises(live_meeting.LiveMeetingError):
+        live_meeting.mark_present_by_phone(m, b[1].person, actor=b[0])
+    # The owner who joined by the link is in "Everyone else here".
+    html = chair.get(reverse("meeting_live", args=[m.pk])).content.decode()
+    assert "Everyone else here (1)" in html

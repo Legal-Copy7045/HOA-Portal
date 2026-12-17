@@ -231,7 +231,13 @@ def _uses_portal(meeting, person, live) -> bool:
     """The member checked in themselves, on their own device: "I'm here" or
     the QR code (owner 2026-12-12). They vote there; the chair never
     records or changes their vote and never marks them present by phone."""
-    return person.pk in _device_ids(meeting, live) or person.pk in _qr_ids(meeting)
+    from governance import attendance_log
+
+    return (
+        person.pk in _device_ids(meeting, live)
+        or person.pk in _qr_ids(meeting)
+        or person.pk in attendance_log.own_ids(meeting)
+    )
 
 
 def phone_ids(meeting) -> set[int]:
@@ -245,7 +251,9 @@ def phone_ids(meeting) -> set[int]:
             meeting=meeting, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
         ).values_list("person_id", flat=True)
     )
-    return phoned - _device_ids(meeting, live) - _qr_ids(meeting)
+    from governance import attendance_log
+
+    return phoned - _device_ids(meeting, live) - _qr_ids(meeting) - attendance_log.own_ids(meeting)
 
 
 def quorum(meeting, eligible_ids=None) -> dict:
@@ -1159,6 +1167,11 @@ def attendance(meeting) -> list[dict]:
     arrived = {}
     if checkin.applies(meeting):
         arrived = {r["person_id"]: r for r in checkin.arrivals(meeting)}
+    # Aikido review (0.123.0): a member present through the live page or
+    # the portal's join link (owner 2026-12-16) is Here, not Absent.
+    from governance import attendance_log
+
+    logged = attendance_log.present_ids(meeting) & serving_ids
     ids = serving_ids | set(rows) | (set(arrived) & serving_ids)
     names = _names(ids)
     out = []
@@ -1174,6 +1187,8 @@ def attendance(meeting) -> list[dict]:
             walk_in = a["walk_in"]
             how = "Added by the chair" if walk_in else "Checked in by QR code"
             mode, at = ("walk_in" if walk_in else "qr"), a["at"]
+        elif pk in logged:
+            how, mode, at = "Joined in the portal", "portal", None
         else:
             how, mode, at = "Absent", "", None
         out.append(
@@ -1349,7 +1364,9 @@ def board_view(meeting, user, request) -> dict:
     # Present by phone is offered to members not yet present (a member the
     # chair added by hand may have no device; one who scanned the QR code
     # has one and votes there).
-    present = _checkin_ids(meeting) | _qr_ids(meeting)
+    from governance import attendance_log
+
+    present = _checkin_ids(meeting) | _qr_ids(meeting) | attendance_log.present_ids(meeting)
     phone = phone_ids(meeting)
     names = _names(serving_ids)
     out["phone_people"] = [

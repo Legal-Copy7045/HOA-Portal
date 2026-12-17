@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-23635
+# highest issued: UNIT-23638
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18636,3 +18636,6 @@ UNIT-23632: "governance/tests/test_meeting_join.py::test_an_owners_meeting_quoru
 UNIT-23633: "governance/tests/test_meeting_join.py::test_scanning_the_code_checks_in_without_a_tap"
 UNIT-23634: "governance/tests/test_meeting_join.py::test_the_code_is_on_the_screen_share_not_the_chairs_page"
 UNIT-23635: "governance/tests/test_meeting_join.py::test_im_here_asks_where_only_when_there_is_a_room_and_a_link"
+UNIT-23636: "governance/tests/test_meeting_join.py::test_not_present_takes_out_someone_who_already_left"
+UNIT-23637: "governance/tests/test_meeting_join.py::test_leaving_early_counts_even_after_coming_back"
+UNIT-23638: "governance/tests/test_meeting_join.py::test_a_member_present_through_the_page_is_here_and_never_by_phone"
