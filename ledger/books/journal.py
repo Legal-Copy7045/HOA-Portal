@@ -66,6 +66,7 @@ class CashLocator:
 
     def __init__(self):
         from ledger.bankfeeds.matching import active_matches
+        from ledger.books.models import BankAccountSetup
         from ledger.models import DepositItem, DisbursementEntry, EntryKind, LedgerEntry
 
         with system_access("books: cash locations"):
@@ -95,6 +96,12 @@ class CashLocator:
                 ).values_list("pk", "moved_from_id")
             )
         self._accounts: dict = {}
+        # The bank accounts in the books and the primary, read once per
+        # locator (each cash line asked again: about 10 s on a page that
+        # builds several statements, PR 187's walk).
+        self._in_books = set(BankAccountSetup.objects.values_list("connection_id", flat=True))
+        p = funds.primary()
+        self._primary = p.connection_id if p else None
 
     def _account(self, connection_id):
         if connection_id not in self._accounts:
@@ -103,10 +110,9 @@ class CashLocator:
 
     def connection(self, kind: str, object_id: int):
         conn = self.matched.get((kind, object_id))
-        if conn is not None and funds.setup_for(conn) is not None:
+        if conn is not None and conn in self._in_books:
             return conn
-        p = funds.primary()
-        return p.connection_id if p else None
+        return self._primary
 
     def item(self, kind: str, object_id: int) -> tuple[str, str]:
         return self._account(self.connection(kind, object_id))

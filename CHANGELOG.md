@@ -17,6 +17,7 @@ Finance fix 1: the chart of accounts and the budget use one list, and money one 
 - Change: the November sweep measures the operating fund balance: cash plus what homes owe, less bills approved but not yet paid and prepayments. It moves reserve money operating holds to the reserve, whatever the target, as far as cash allows.
 - Change: one budget versus actual from the books everywhere: each account counted once, the reserve contribution line's actual is the contribution set aside (other transfers on their own row), every income account maps to a budget source, and interest the reserve earns stays out of operating's other income.
 - Fix: accounts with a job of their own (the books' own, owner ledger, loans between funds) can no longer be merged into another account.
+- Fix: the books read the association's bank accounts once per statement instead of once per line, so pages that build statements (the resale certificate, Finance overview) are several times faster.
 
 ## 0.120.2 — 2026-12-16
 
