@@ -438,7 +438,8 @@ STEPS: list[Step] = [
         "reserve contribution and how bank lines are coded; paying bills: the amount at which "
         "an invoice needs two board approvals and a check two signatures, when an invoice "
         "over its work order's estimate or a contract's missing invoice is flagged, and "
-        "printing checks for approved invoices; the federal tax figures for Form 1120-H; "
+        "printing checks for approved invoices; the federal tax return the association files "
+        "(Form 1120-H or Form 1120) and its figures; "
         "and the official reporting basis "
         "(accrual unless the board changes it). Bank accounts, their funds, the categories "
         "and the basis are set on the linked pages, and so are the accounts owners' charges "
@@ -956,6 +957,8 @@ KEY_FEATURES: dict[str, tuple[str, ...]] = {
     # The year-end tax figures need the books; the 1099 rules do not.
     "tax.hoa_rate_bp": ("books",),
     "tax.nonqualifying_accounts": ("books",),
+    "tax.federal_form": ("books",),
+    "tax.nonresidential_lots": ("books",),
 }
 
 
