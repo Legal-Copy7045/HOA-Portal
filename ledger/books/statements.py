@@ -297,6 +297,11 @@ def budget_vs_actual(
                 accounts = [gl["other_charge"], gl["late_fee"], gl["interest"], gl["legal_cost"]]
             else:
                 accounts = [account] if account else []
+            # A key changed while months were closed keeps its old account
+            # for those months (finance review F7): count both.
+            from ledger.books import closed_figures
+
+            accounts += sorted(closed_figures.earlier_accounts(accounts, gl))
             months = [0] * n
             for a in accounts:
                 if a in actual:

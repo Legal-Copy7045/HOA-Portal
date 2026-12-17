@@ -125,9 +125,12 @@ def propose(fiscal_year: int, *, actor, request=None):
     """Enter the adjusting entry that brings the allowance to the suggested
     figure, dated the year's last day (a proposal: a different board member
     approves it, ``adjustments.approve``)."""
+    from core.policy import require
     from ledger.books import adjustments
     from ledger.models import AccountingSetup
 
+    # Before anything is claimed in the chart (the allowance account).
+    require(actor, "books.journal_enter")
     s = suggestion(fiscal_year)
     end = s["as_of"]
     if end >= timezone.localdate():

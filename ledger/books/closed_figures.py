@@ -87,6 +87,17 @@ def accounts_of(key: str, current: dict[str, str]) -> set[str]:
     return {chart.canonical(a) for a in out if a}
 
 
+def earlier_accounts(accounts, current: dict[str, str]) -> set[str]:
+    """The accounts that Accounting setup keys now posting to ``accounts``
+    used before a change made while months were closed (the closed months
+    keep posting there): a reader matching lines by today's account adds
+    these (the budget comparison)."""
+    keys = {k for k, a in current.items() if a in set(accounts)}
+    return set(
+        GLMappingChange.objects.filter(key__in=keys).values_list("old_account", flat=True)
+    ) - set(accounts)
+
+
 # --- A month's figures ------------------------------------------------------------------------
 
 

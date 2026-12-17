@@ -727,7 +727,11 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dfund=g.cash_fund,
             cfund=g.fund,
             dkind="asset",
-            ckind=g.category.kind,
+            # A vendor refund credited back to an expense (finance review F10)
+            # is a negative expense, whatever the refund category's own kind.
+            ckind="expense"
+            if g.category.key == "refunds_received" and g.category_account != g.category.account
+            else g.category.kind,
         )
     # Corrections of locked opening balances (D123), once agreed: the bank
     # account against the fund balance at the start.

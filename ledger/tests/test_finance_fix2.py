@@ -239,6 +239,8 @@ def test_income_account_changed_after_a_close_applies_from_the_first_open_day(w)
     assert {old, OTHER_NEW} <= closed_figures.accounts_of(
         "other_charge", AccountingSetup.get().accounts()
     )
+    # Aikido 2026-12-17: the budget comparison counts the old account too.
+    assert closed_figures.earlier_accounts([OTHER_NEW], AccountingSetup.get().accounts()) == {old}
 
 
 def test_balance_sheet_account_cannot_change_once_a_month_is_closed(w):
@@ -392,6 +394,16 @@ def test_vendor_refund_goes_back_to_the_expense(w):
         line, _cat("refunds_received"), refund_of="5300 Insurance", actor=w["board"]
     )
     assert entry.category_account == "5300 Insurance"
+    # Aikido 2026-12-17: the line carries the expense kind (an unnumbered
+    # expense account would otherwise read as income from the category's hint).
+    from ledger import accounting
+
+    refund = [
+        x
+        for x in accounting.journal_lines(datetime.date(2026, 10, 1), datetime.date(2026, 10, 31))
+        if x.ref == f"B{line.pk}" and x.account == "5300 Insurance"
+    ]
+    assert refund and all(x.kind == "expense" for x in refund)
     stmt = statements.income_statement(datetime.date(2026, 10, 1), datetime.date(2026, 10, 31))
     expense = {r["account"]: r["total"] for r in stmt["expense_rows"]}
     assert expense["5300 Insurance"] == -4000
@@ -446,6 +458,15 @@ def test_allowance_is_suggested_and_proposed_as_an_adjusting_entry():
     )
     s = allowance.suggestion(2025)
     assert (s["suggested"], s["held"], s["change"]) == (30000, 0, 30000)
+    # Aikido 2026-12-17: someone who can't enter journal entries is refused
+    # before the allowance account is added to the chart.
+    from django.core.exceptions import PermissionDenied
+
+    from ledger import chart
+
+    with pytest.raises(PermissionDenied):
+        allowance.propose(2025, actor=make_member())
+    assert chart.resolve(allowance.ACCOUNT) is None
     year = close.evaluate_year(2025)
     check = next(c for c in year.checks if c.key == "allowance")
     assert not check.blocking and check.status == "warn"
