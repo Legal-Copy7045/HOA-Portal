@@ -143,6 +143,20 @@ def test_budget_panel_shows_the_year_spent_this_invoice_and_left(w, client):
     assert 'data-testid="budget-panel"' in page and "$500.00" in page
 
 
+def test_the_spent_so_far_note_wraps_inside_the_card(w, client):
+    """Nightly walk 2026-12-17: the "from the books" note sat in a no-wrap figure cell
+    and spilled out of the card."""
+    from pathlib import Path
+
+    _budget(w, 100000)
+    inv = _invoice(w, 20000, "4")
+    client.force_login(w["b2"])
+    page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
+    assert '<span class="muted num-note">(from the books' in page
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".num .num-note { display: block; white-space: normal; }" in css
+
+
 def test_over_budget_needs_a_note_and_is_audited(w, client):
     _budget(w, 25000)
     inv = _invoice(w, 30000, "1")

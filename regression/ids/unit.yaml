@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25421
+# highest issued: UNIT-25500
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18957,3 +18957,4 @@ UNIT-25418: "core/tests/test_email_theme.py::test_each_kind_is_labelled_over_the
 UNIT-25419: "core/tests/test_email_theme.py::test_a_sender_may_name_its_own_label"
 UNIT-25420: "core/tests/test_email_theme.py::test_the_layout_works_in_mail_programs"
 UNIT-25421: "core/tests/test_email_theme.py::test_payment_emails_never_name_the_payment_supplier"
+UNIT-25500: "operations/tests/test_invoice_spending.py::test_the_spent_so_far_note_wraps_inside_the_card"
