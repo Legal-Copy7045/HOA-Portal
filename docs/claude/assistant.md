@@ -1,0 +1,63 @@
+# The help assistant and AI usage (D-ASSISTANT, D-AI-USAGE)
+
+Optional feature `help_assistant` (off by default; switching it on needs a second
+board member: approval rule `assistant.turn_on`, `core.features.SECOND_PERSON_ON`).
+Code: `community/assistant.py` (library, search, asking), `community/assistant_mine.py`
+(answers from the person's own records), `community/assistant_views.py`,
+`templates/community/assistant/`, `static/js/assistant.js`, `core/ai.py`
+(`answer_question`, `ASSISTANT_SYSTEM`, `ASSISTANT_SCHEMA`), `core/ai_usage.py`.
+
+## What it answers from
+
+- The library (`AssistantPassage`), rebuilt when its fingerprint changes: every Help
+  guide (one passage per task), the adopted governing documents (owners' visibility,
+  not archived, no "Draft"/"Proposed" in the title; one passage per section and lettered
+  item), and the portal's settings and approval rules (board view only).
+- Who reads what (`assistant.allowed`): the guides the person may open (only the owners'
+  guide in a board member's homeowner view); every adopted document; settings in the
+  board view of the board and the manager. A question naming one document still searches
+  every document and says when the named one is silent.
+- Amendments: an amendment passage that names "Section N.N ... amended" carries
+  `amends`; it is sent with any section it changes and shown beside it, newest first.
+- Never the internet: no tools, no search grounding; the prompt allows only the numbered
+  passages. Quotes are copied by the portal from stored text (the AI returns passage
+  ids); a summary whose numbers or words the passages don't support is dropped.
+
+## What is sent to the AI
+
+Only the question with personal details removed (`assistant.scrub`: emails, phone
+numbers, community street addresses, names on the register, lot numbers, long numbers)
+and the passages. Nothing from the person's records.
+
+## My-home answers (stage 2)
+
+The AI only names an `intent` (`ai.ASSISTANT_INTENTS`); `assistant_mine.answer` fills the
+answer from scoped records. Homeowner view: today's account only (`former_periods`
+dropped), the person's own ARC requests from their own time (any age), their own open
+requests, the next meeting, a statement download link, vendor ratings from published
+reviews ("not a recommendation from the association"). Board view: ARC requests in
+progress (recused ones left out) and My items waiting. The assistant never performs an
+action (owner 2026-12-17): it answers and links to the page where the person acts.
+
+## Limits
+
+`assistant.per_day` (10), `assistant.per_month` (60) per person (`AssistantUse`, login
+only); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
+board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask a question"
+shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
+failing, no failed call in the last 15 minutes.
+
+## Gemini's provider test
+
+Its own task `core.tasks.gemini_check` (every 30 minutes, 7 a.m.-10 p.m. community
+time; none overnight), skipped when a real AI request worked in the last 30 minutes,
+which is recorded as the test (`ProviderCheck` code `in_use`). "Test providers now"
+tests every provider.
+
+## Records
+
+`AssistantQuestion`: the scrubbed question without who asked, kept
+`assistant.keep_days` (30) days, for the board's "What people asked"
+(`assistant_asked`, permission `assistant.review`); `AssistantUse` deleted after 40 days
+(`community.tasks.assistant_purge`). Audit `assistant.asked` holds the outcome and the
+passage count only.

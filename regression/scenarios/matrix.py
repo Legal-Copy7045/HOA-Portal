@@ -2345,6 +2345,29 @@ FUNCTIONS += (
         ),
     ),
 )
+# D-ASSISTANT (owner 2026-12-17): the help assistant (test_help_assistant.py)
+FUNCTIONS += (
+    F(
+        "help.assistant",
+        "Help",
+        "Ask a question (AI help assistant): residents, the board and the manager ask and get "
+        "an answer quoted from the documents; What people asked is the board's (no names); "
+        "everyone else is refused",
+        ("help_assistant.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -5625,6 +5648,26 @@ DECISIONS["governance.meeting_statute"] = D(
         ("grant", "vote.manage", "manager"),
         ("revoke", "meeting.manage", "president"),
     ),
+)
+
+
+# D-ASSISTANT (owner 2026-12-17): the help assistant.
+DECISIONS["help.assistant"] = D(
+    (
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "view_only",
+        "former_owner",
+        "anonymous",
+    ),
+    "Every other owner, household member and committee member holds the same assistant.ask "
+    "as sole_owner (residents); no login of their own (sole_no_login, paper_no_login, "
+    "household_no_login, vendor, unenrolled) is sent to sign in like anonymous",
+    ("assistant.ask", "assistant.review"),
 )
 
 

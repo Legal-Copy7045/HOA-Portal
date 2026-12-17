@@ -35,6 +35,7 @@ The full rules and reference live in `docs/claude/`: before changing an area, re
 - `governance.md`: ARC workflow and acknowledgements, threads, governing rules, voting and turnout, secret choices, meetings, packets, surveys, reservations, RSVPs.
 - `ui-review.md`: one-off layout guard, walk layout rules, checklist before screenshots.
 - `ui-navigation.md`: addresses, merged pages, sidebar and hubs, My items, phone layout, forms, search, owner help, features, workflows, URL matrix, setup wizard.
+- `assistant.md`: the AI help assistant, AI usage and limits.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.
 - `inbox.md`: inbox contract.

@@ -133,6 +133,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| next | Help assistant (D-ASSISTANT): answers from the Help guides and adopted documents, my-home answers filled by the portal, vendor ratings, What people asked; AI usage and the monthly AI limit (D-AI-USAGE); Gemini tested by day only. | claude/project-thread-p11avt |
 | 0.108.0 | Passkey removal ends its sign-in (EXP-003), review lows, the owner's 2026-12-14 batch (D-ARC-RETURN, D-ARC-COMPLETE, D-DIRECTORY-HIDE, D-RELEASE-0108). | this release |
 | 0.107.0 | Documents for this home (D-HOME-DOCS), corrected resale certificates (D-RESALE-CORRECT), certificate history (D-RESALE-HISTORY). | PR 164 |
 | 0.106.0 | Portal polish from the owner's testing: letter-portrait mailed PDFs, My account order, one Pay now, insurance upload-first, live meeting without re-checks (D-LIVE-SESSION). | PR 163 |

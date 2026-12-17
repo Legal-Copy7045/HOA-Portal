@@ -1,0 +1,125 @@
+"""AI usage and the monthly AI limit (D-AI-USAGE, owner 2026-12-17), and
+Gemini's provider test by day (owner 2026-12-17: every 30 minutes from 7 a.m.
+to 10 p.m. community time, none overnight, skipped when a real AI request
+just worked, which is recorded as the test). Counts only: no text kept."""
+
+from __future__ import annotations
+
+import datetime
+from unittest import mock
+
+import pytest
+from django.utils import timezone
+
+from community.tests.factories import make_member
+from core import ai, ai_usage, provider_checks
+from core.models import AIUsage, AIUsageNotice, ProviderCheck
+
+pytestmark = pytest.mark.django_db
+
+MODEL = "gemini-2.5-flash-lite"
+
+
+def _usage(inp, out):
+    return {"promptTokenCount": inp, "candidatesTokenCount": out}
+
+
+def _at(hour, minute=0):
+    """A moment at ``hour`` in the community's time zone, today."""
+    from community import site_time
+
+    day = timezone.localdate()
+    return datetime.datetime(day.year, day.month, day.day, hour, minute, tzinfo=site_time.zone())
+
+
+def test_cost_is_counted_per_model_and_unknown_models_cost_the_most():
+    cheap = ai_usage.cost_micros(MODEL, 1_000_000, 0)
+    unknown = ai_usage.cost_micros("some-new-model", 1_000_000, 0)
+    assert 0 < cheap < unknown
+
+
+def test_a_call_records_counts_only():
+    row = ai_usage.record("assistant", MODEL, _usage(1200, 60))
+    assert (row.feature, row.input_tokens, row.output_tokens, row.ok) == (
+        "assistant",
+        1200,
+        60,
+        True,
+    )
+    assert not hasattr(row, "text") and not hasattr(row, "user")
+    assert ai_usage.record("made-up", MODEL, None).feature == "other"
+
+
+def test_the_board_is_told_once_at_80_and_100_percent(settings):
+    make_member(board=True)
+    with mock.patch.object(ai_usage, "limit_cents", return_value=1):  # $0.01
+        with mock.patch.object(ai_usage, "_tell_board") as tell:
+            AIUsage.objects.create(feature="letter", model=MODEL, cost_micros=8_500, ok=True)
+            assert [n.percent for n in ai_usage.check()] == [80]
+            assert ai_usage.check() == []  # once a month
+            AIUsage.objects.create(feature="letter", model=MODEL, cost_micros=5_000, ok=True)
+            assert [n.percent for n in ai_usage.check()] == [100]
+        assert tell.call_count == 2
+        assert not ai_usage.available()
+        with pytest.raises(ai.AIError, match="allowance is used up"):
+            ai_usage.guard("assistant")
+    assert AIUsageNotice.objects.count() == 2
+
+
+def test_a_limit_of_nothing_stops_all_ai_use():
+    with mock.patch.object(ai_usage, "limit_cents", return_value=0):
+        assert not ai_usage.available()
+
+
+def test_usable_needs_a_key_room_a_passing_test_and_no_recent_failure():
+    with mock.patch("core.ai.api_key", return_value=""):
+        assert not ai_usage.usable()
+    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        assert ai_usage.usable()
+        ProviderCheck.objects.create(provider="gemini", ok=False, code="x", words="x")
+        assert not ai_usage.usable()
+        ProviderCheck.objects.create(provider="gemini", ok=True, code="ok", words="ok")
+        assert ai_usage.usable()
+        ai_usage.record("assistant", MODEL, None, ok=False)
+        assert not ai_usage.usable()  # a failed call: hidden for 15 minutes
+        later = timezone.now() + datetime.timedelta(minutes=ai_usage.RETRY_MINUTES + 1)
+        assert ai_usage.usable(later)
+
+
+def test_gemini_is_tested_only_by_day_and_not_twice_in_30_minutes():
+    assert not provider_checks._gemini_due(None, _at(6, 59))
+    assert not provider_checks._gemini_due(None, _at(22, 0))
+    assert provider_checks._gemini_due(None, _at(7, 0))
+    recent = ProviderCheck(provider="gemini", ok=True, at=_at(12, 0))
+    assert not provider_checks._gemini_due(recent, _at(12, 20))
+    assert provider_checks._gemini_due(recent, _at(12, 30))
+
+
+def test_a_real_request_counts_as_the_test_and_skips_the_next_one():
+    now = timezone.now()
+    ai_usage.record("assistant", MODEL, _usage(500, 20))
+    check = ProviderCheck.objects.get(provider="gemini")
+    assert (check.ok, check.code) == (True, "in_use")
+    assert not provider_checks._gemini_due(None, now)  # an AI request just worked
+    ai_usage.record("assistant", MODEL, _usage(500, 20))
+    assert ProviderCheck.objects.filter(provider="gemini").count() == 1  # not again so soon
+
+
+def test_the_hourly_run_leaves_gemini_to_its_own_task_unless_forced():
+    gemini = next(p for p in provider_checks.PROVIDERS if p.key == "gemini")
+    assert gemini.own_task
+    ran = []
+    fake = provider_checks.Provider(
+        **{
+            **gemini.__dict__,
+            "run": lambda: ran.append(1) or provider_checks.ok("ok"),
+            "configured": lambda: True,
+        }
+    )
+    with mock.patch.object(provider_checks, "PROVIDERS", (fake,)):
+        provider_checks.run_all(now=_at(12))
+        assert ran == []
+        provider_checks.run_all(now=_at(12), only="gemini")
+        assert ran == [1]
+        provider_checks.run_all(now=_at(23), force=True)
+        assert ran == [1, 1]  # Test providers now: every provider, any hour
