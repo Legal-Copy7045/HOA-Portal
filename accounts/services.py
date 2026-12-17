@@ -83,7 +83,10 @@ def setup_again_refusal(person: Person) -> str | None:
 
 def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> list[Person]:
     """People whose login has had no passkey or app for ``older_than_days``,
-    with no open setup link or reset waiting (board only: the caller checks)."""
+    with no open setup link or reset waiting (board only: the caller checks).
+    A homeowner-side login that signs in with codes by phone (D164) is not
+    stuck while those codes work for it (``phone_signin.working_user_ids``);
+    a board or staff login always needs a passkey or app."""
     from allauth.mfa.models import Authenticator
 
     from accounts.models import MfaReset
@@ -102,7 +105,7 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
             .filter(cancelled_at__isnull=True, code_used_at__isnull=True)
             .values("subject_id")
         )
-        return list(
+        found = list(
             Person.objects.filter(
                 user__isnull=False, user__is_active=True, user__date_joined__lte=cutoff
             )
@@ -111,6 +114,12 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
             .exclude(user_id__in=open_resets)
             .order_by("display_name")
         )
+    if not found:
+        return found
+    from accounts import phone_signin
+
+    by_phone = phone_signin.working_user_ids(p.user_id for p in found)
+    return [p for p in found if p.user_id not in by_phone]
 
 
 def _hash(token: str) -> str:
@@ -545,6 +554,13 @@ def onboarding_rows() -> list[dict]:
             Authenticator.objects.filter(
                 type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
             ).values_list("user_id", flat=True)
+        )
+        owners = list(owners)
+        from accounts import phone_signin
+
+        # D164: working codes by phone are a homeowner-side login's way in.
+        enrolled |= phone_signin.working_user_ids(
+            o.person.user_id for o in owners if o.person.user_id not in enrolled
         )
         rows, seen = [], set()
         for o in owners:

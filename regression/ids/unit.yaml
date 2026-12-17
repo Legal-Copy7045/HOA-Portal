@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25203
+# highest issued: UNIT-27413
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18951,3 +18951,17 @@ UNIT-25200: "core/tests/test_record_chain.py::test_reading_every_table_at_once_g
 UNIT-25201: "core/tests/test_record_chain.py::test_an_hourly_seal_with_nothing_new_is_a_few_queries_for_every_table"
 UNIT-25202: "core/tests/test_record_chain.py::test_the_batched_seal_makes_the_same_chain_as_one_table_at_a_time"
 UNIT-25203: "comms/tests/test_inbox_views_090.py::test_an_inbox_file_download_is_audited_private_and_sandboxed"
+UNIT-27400: "accounts/tests/test_phone_not_stuck.py::test_a_homeowner_signing_in_with_phone_codes_is_not_stuck"
+UNIT-27401: "accounts/tests/test_phone_not_stuck.py::test_a_homeowner_with_no_way_in_is_still_listed"
+UNIT-27402: "accounts/tests/test_phone_not_stuck.py::test_phone_codes_count_only_while_the_board_has_them_on"
+UNIT-27403: "accounts/tests/test_phone_not_stuck.py::test_phone_codes_count_only_while_twilio_is_connected"
+UNIT-27404: "accounts/tests/test_phone_not_stuck.py::test_a_first_number_still_waiting_does_not_count"
+UNIT-27405: "accounts/tests/test_phone_not_stuck.py::test_codes_held_until_go_live_do_not_count"
+UNIT-27406: "accounts/tests/test_phone_not_stuck.py::test_a_board_member_with_phone_codes_still_needs_a_passkey_or_app"
+UNIT-27407: "accounts/tests/test_phone_not_stuck.py::test_a_staff_login_with_phone_codes_still_needs_a_passkey_or_app"
+UNIT-27408: "accounts/tests/test_phone_not_stuck.py::test_phone_codes_never_count_as_a_passkey_or_app_for_fresh_checks"
+UNIT-27409: "accounts/tests/test_phone_not_stuck.py::test_person_page_shows_phone_codes_as_mfa"
+UNIT-27410: "accounts/tests/test_phone_not_stuck.py::test_person_page_still_warns_for_a_board_member_with_phone_codes"
+UNIT-27411: "accounts/tests/test_phone_not_stuck.py::test_invitations_page_shows_phone_users_as_signed_up"
+UNIT-27412: "accounts/tests/test_phone_not_stuck.py::test_onboarding_list_shows_phone_users_as_signed_up"
+UNIT-27413: "accounts/tests/test_phone_not_stuck.py::test_weekly_nudge_does_not_count_phone_users"

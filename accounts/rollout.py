@@ -100,6 +100,7 @@ def owner_status(
     has_login: bool,
     login_active: bool = True,
     strong: int = 0,
+    by_phone: bool = False,
     has_email: bool,
     bouncing: bool,
     invitation=None,
@@ -107,8 +108,9 @@ def owner_status(
 ) -> str:
     """One owner's roll-out status (pure: everything is passed in).
 
-    A login decides first (switched off, no passkey or app yet, signed up,
-    or signed up with a second strong way in). Without one: a live printed
+    A login decides first (switched off, no passkey or app yet, signed up
+    (a passkey or app, or working codes by phone), or signed up with a second
+    strong way in). Without one: a live printed
     letter is "invited"/"opened"; an emailed invitation to a bouncing address
     is "bounced" (it never arrived); otherwise no email, a bouncing address,
     a live invitation (opened or not), an expired one, or none."""
@@ -118,7 +120,9 @@ def owner_status(
             return "login_off"
         if strong >= 2:
             return "backup_set"
-        return "signed_up" if strong == 1 else "no_authenticator"
+        # D164: codes by phone that work for this homeowner-side login are
+        # its way in, so it is signed up (never "no passkey or app yet").
+        return "signed_up" if strong == 1 or by_phone else "no_authenticator"
     inv = invitation if invitation is not None and not invitation.revoked_at else None
     live = inv is not None and not inv.accepted_at and inv.expires_at > now
     paper = inv is not None and inv.channel == InvitationChannel.PAPER
@@ -222,6 +226,11 @@ def overview(now=None) -> Overview:
         ):
             latest[inv.person_id] = inv
         strong = _strong_counts(p.user_id for p in people.values() if p.user_id)
+        from accounts import phone_signin
+
+        by_phone = phone_signin.working_user_ids(
+            p.user_id for p in people.values() if p.user_id and not strong.get(p.user_id)
+        )
         entries: dict[int, dict] = {}
         for pid, person in people.items():
             inv = latest.get(pid)
@@ -233,6 +242,7 @@ def overview(now=None) -> Overview:
                 has_login=has_login,
                 login_active=bool(has_login and person.user.is_active),
                 strong=strong.get(person.user_id, 0),
+                by_phone=person.user_id in by_phone,
                 has_email=bool(person.email),
                 bouncing=bounce_at is not None,
                 invitation=inv,
@@ -481,7 +491,8 @@ def nudge_days() -> int:
 
 def stale_person_ids(days: int | None = None, now=None) -> list[int]:
     """Current owners first invited at least ``days`` ago (an invitation not
-    cancelled) who still have no login with a passkey or app. A few queries,
+    cancelled) who still have no login with a passkey or app (or working
+    codes by phone, D164). A few queries,
     no bounce lookups: cheap enough for My items."""
     from allauth.mfa.models import Authenticator
 
@@ -504,7 +515,20 @@ def stale_person_ids(days: int | None = None, now=None) -> list[int]:
             .filter(first__lte=cutoff)
             .values_list("person_id", flat=True)
         )
-        return sorted(set(first))
+        found = set(first)
+        if not found:
+            return []
+        # D164: a homeowner-side login whose codes by phone work signed up
+        # too (asked only when someone is left, so My items stays cheap).
+        logins = dict(
+            Person.objects.filter(pk__in=found, user__isnull=False).values_list("pk", "user_id")
+        )
+    if logins:
+        from accounts import phone_signin
+
+        by_phone = phone_signin.working_user_ids(logins.values())
+        found -= {pk for pk, uid in logins.items() if uid in by_phone}
+    return sorted(found)
 
 
 def stale_title(n: int, days: int) -> str:
