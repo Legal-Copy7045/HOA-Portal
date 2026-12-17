@@ -79,7 +79,22 @@ def test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_numbe
     if not positive + zero:
         # owner_late, joint_b, owner_arc: a sign-in reset waits in front of the portal.
         assert key in ("owner_late", "joint_b", "owner_arc"), key
-        pytest.skip("a sign-in reset stands in front of the portal: no menu to check")
+        # A skipped sweep isn't a passed one: finish the reset as the owner
+        # would (its code used; this test's savepoint rolls it back), then
+        # sweep the menu behind it.
+        from django.utils import timezone
+
+        from accounts import mfa_reset
+
+        with system_access("waiting strip sweep"):
+            reset = mfa_reset.open_reset_for(seeded[key])
+            assert reset is not None, f"{key}: no menu, and no sign-in reset in front of it"
+            type(reset).objects.unscoped("waiting strip sweep").filter(pk=reset.pk).update(
+                code_used_at=timezone.now()
+            )
+        wrong, positive, zero = _check(client, seeded[key], key, only=mode)
+        assert not wrong, wrong
+        assert positive + zero, f"{key}: still no menu once the reset is finished"
     if key in ("president", "manager", "treasurer") and mode != navigation.HOME_MODE:
         # Board work is on the Board Mode menu (the manager has only the one mode).
         assert positive, "the demo puts work on this role's menu (test_demo_coverage)"
