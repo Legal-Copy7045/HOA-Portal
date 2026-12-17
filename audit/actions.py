@@ -420,6 +420,7 @@ _SPECS = [
         "in_directory",
         "resident_in_directory",  # owner 2026-12-14: a resident shows on their home's card
         "board_email_mode",  # D133: now / daily / weekly
+        "statement_every_month",  # D-PAPERFEE: a paper statement every month
         # D44: which consent wording, where it was answered, how post is addressed.
         "notice_consent_version",
         "via",
@@ -1518,6 +1519,19 @@ _SPECS = [
         "skipped",  # letter indexes the service did not take (0.68.1)
     ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
+    # D-PAPERFEE (owner 2026-12-17): the board's paper mail fee on an
+    # optional letter, posted when the letter is recorded mailed (ids and
+    # amounts only), or skipped because it could not post.
+    _spec(
+        "mailing.paper_fee_charged",
+        "Paper mail fee charged",
+        "mailing_id",
+        "letter",
+        "lot_id",
+        "entry_id",
+        "amount_cents",
+    ),
+    _spec("mailing.paper_fee_skipped", "Paper mail fee not charged", "letter", "lot_id"),
     # Owner 2026-12-04: Send queued for the background worker, and a send that
     # stopped (letters already accepted canceled); counts and ids only.
     # Aikido #18 (owner 2026-12-16): a held mailing released after a sale:

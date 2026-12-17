@@ -1025,6 +1025,39 @@ REGISTRY: dict[str, RuleSpec] = {
                 "Only homes with a balance owed",
             ),
         ),
+        # D-PAPERFEE (owner 2026-12-17): "a paper statement fee where it's
+        # charged if the HO opts to receive a statement by mail each month,
+        # as opposed to electronically"; off until the board records the fee
+        # and its first day with the resolution. Statements only (comms/
+        # paper_fee.py classifies every kind of paper); official notices and
+        # letters never carry it.
+        RuleSpec(
+            "notices.paper_fee_cents",
+            "Paper statement fee",
+            CENTS,
+            None,
+            "Notices",
+            "Blank (the default): no fee. Charged on each paper statement mailed to an owner "
+            "who asked on My profile for a statement every month, when it is recorded mailed. "
+            "A statement mailed because a home owes, to an owner who did not ask, is free, and "
+            "so are official notices and letters. Owners see the price where they ask, and every "
+            "statement that carries it says so. Enter the board resolution as the citation.",
+            maximum=2500,
+            citation_required=True,
+            optional=True,  # D205: blank (no fee) is a complete answer
+        ),
+        RuleSpec(
+            "notices.paper_fee_from",
+            "Paper statement fee: first mailing day it applies to",
+            DATE,
+            None,
+            "Notices",
+            "Give owners notice first: until this day owners who asked for monthly paper "
+            "statements see a warning, and their statements print when the fee starts. Blank: "
+            "no fee is charged. Enter the board resolution as the citation.",
+            citation_required=True,
+            optional=True,
+        ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
         # limit, not a fee.
         RuleSpec(

@@ -662,6 +662,12 @@ def record_mailed(
                 combine.close_parts(
                     mailing, event, actor=actor, request=request, by_service=by_service
                 )
+            if not discard:
+                # D-PAPERFEE (owner 2026-12-17): the board's fee on each
+                # letter of an optional document, once it is really mailed.
+                from comms import paper_fee
+
+                paper_fee.on_mailed(mailing, mailed_on, request=request)
     except IntegrityError as exc:
         raise PaperMailError("This mailing is already marked.") from exc
     return event
@@ -929,7 +935,11 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     # The email invitation box (owner 2026-12-07; below the signature since
     # 0.90.0, owner request): after the letter, for a mailing whose kind
     # could have gone by email (core.pdf's one rule), whole on one page.
-    box = pdf.prefer_email_block(prefer_email_kind(mailing))
+    from comms import paper_fee
+
+    box = pdf.prefer_email_block(
+        prefer_email_kind(mailing), paper_fee.letter_words(mailing, letter)
+    )
     if box is not None:
         y -= pdf.PREFER_EMAIL_GAP
         if y + BODY_SIZE - box.height < floor:

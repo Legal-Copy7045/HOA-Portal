@@ -3,10 +3,12 @@
 When a delinquency notice (first, second or final) is generated for a
 collection case, a copy is emailed, the notice PDF attached, to the owners on
 the home's deed today who accepted official notices by email (their sign-in or
-contact email and any extra address they asked notices to go to). Tenants,
-contacts (authorized or view-only) and former owners never get it, and nobody
-who has not accepted email notice does. The posted paper letter stays the
-official notice; the email says so.
+contact email and any extra address they asked notices to go to) and, since
+2026-12-17 ("hit from all angles"), to the email on file of every other owner
+on the deed, login or not (``collection_recipients``; an owner with no email
+gets paper only). Tenants, contacts (authorized or view-only)
+and former owners never get it. The posted paper letter stays the official
+notice; the email says so.
 
 The number of addresses is stored on the append-only ``CollectionLetter``
 (``emailed_to``) when the letter is logged; the messages go out after the
@@ -34,6 +36,28 @@ TITLES = {
     "second": "Second notice about your past-due account",
     "final": "Final notice about your past-due account",
 }
+
+
+def collection_recipients(lot_id: int) -> list[str]:
+    """Where a collection letter's email copy goes (owner 2026-12-17: "they
+    can be the exception, but can go by email as well (hit from all
+    angles)"; "owners need to exist in the portal, whether they choose to
+    create a login is their choice"): the consented notice addresses, plus
+    the email on file of every other owner on the deed (their sign-in email,
+    or the email recorded for them without a login). The mailed letter stays
+    the official notice; an owner with no email gets paper only."""
+    from community.models import Ownership, Person
+
+    out = set(recipients(lot_id))
+    with system_access("collection notice email recipients"):
+        people = Person.objects.filter(
+            pk__in=Ownership.objects.active().filter(lot_id=lot_id).values("person_id")
+        ).select_related("user")
+        for person in people:
+            address = person.user.email if person.user_id else person.email
+            if (address or "").strip():
+                out.add(address.strip().lower())
+    return sorted(out)
 
 
 def recipients(lot_id: int) -> list[str]:

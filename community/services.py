@@ -2912,6 +2912,7 @@ def update_my_profile(
     resident_in_directory: bool | None = None,
     weekly_digest: bool | None = None,
     board_email_mode: str | None = None,
+    statement_every_month: bool | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
@@ -2935,20 +2936,30 @@ def update_my_profile(
         raise CommunityError("Choose immediately, a daily digest or a weekly digest.")
     if board_email_mode is not None and not has_board_work(user):
         raise CommunityError("Board email choices are for board members and staff.")
-    if weekly_digest is not None or board_email_mode is not None:
+    if (
+        weekly_digest is not None
+        or board_email_mode is not None
+        or statement_every_month is not None
+    ):
         # The weekly digest decides what reaches the owner's inbox: locked
         # after an account recovery too (D87; the delivery choice is locked
-        # in record_notice_choice).
+        # in record_notice_choice). So is a paper statement every period,
+        # which can carry the paper fee (D-PAPERFEE).
         with system_access("email choices before the lock check"):
             current = (
                 ContactProfile.objects.filter(person__user=user)
-                .values("weekly_digest", "board_email_mode")
+                .values("weekly_digest", "board_email_mode", "statement_every_month")
                 .first()
-            ) or {"weekly_digest": False, "board_email_mode": "now"}
+            ) or {"weekly_digest": False, "board_email_mode": "now", "statement_every_month": False}
         if (weekly_digest is not None and weekly_digest != current["weekly_digest"]) or (
             board_email_mode is not None and board_email_mode != current["board_email_mode"]
         ):
             _refuse_if_locked(user, "email choices")
+        if (
+            statement_every_month is not None
+            and statement_every_month != current["statement_every_month"]
+        ):
+            _refuse_if_locked(user, "statement choices")
 
     with transaction.atomic(), system_access("update_my_profile"):
         person = Person.objects.filter(user=user).first()
@@ -2995,6 +3006,8 @@ def update_my_profile(
             profile.weekly_digest = weekly_digest
         if board_email_mode is not None:
             profile.board_email_mode = board_email_mode
+        if statement_every_month is not None:
+            profile.statement_every_month = statement_every_month
         profile.save()
         _audit(
             "profile.updated",
@@ -3007,6 +3020,7 @@ def update_my_profile(
                 "in_directory": profile.in_directory,
                 "resident_in_directory": profile.resident_in_directory,
                 "board_email_mode": profile.board_email_mode,
+                "statement_every_month": profile.statement_every_month,
             },
         )
     return profile
@@ -4350,9 +4364,10 @@ def statement_emailed_lots(lot_ids) -> set[int]:
     }
 
 
-def paper_statement_lots() -> tuple[set[int], set[int]]:
+def paper_statement_lots() -> tuple[set[int], set[int], set[int]]:
     """(homes where a current owner on the deed gets a paper statement,
-    homes where one gets the statement email), in two queries: My items
+    homes where one gets the statement email, paper homes where one asked
+    for a statement every period), in two queries: My items
     asks on every board page, and since 0.88.0 every owner without the email
     choice gets paper, so building each letter's address there grew with the
     community. Internal: the caller checks ``mail.print``."""
@@ -4364,14 +4379,17 @@ def paper_statement_lots() -> tuple[set[int], set[int]]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
-    paper, emailed = set(), set()
+    paper, emailed, asked = set(), set(), set()
     for o in ownerships:
         profile = profiles.get(o.person_id)
         if statement_by_post(o.person, profile):
             paper.add(o.lot_id)
+            # D-PAPERFEE: this owner asked for a statement every period.
+            if profile is not None and profile.statement_every_month:
+                asked.add(o.lot_id)
         if statement_by_email(o.person, profile):
             emailed.add(o.lot_id)
-    return paper, emailed
+    return paper, emailed, asked
 
 
 def paper_statement_groups(lot_ids=None) -> list[dict]:

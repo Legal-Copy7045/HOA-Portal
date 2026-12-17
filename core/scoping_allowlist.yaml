@@ -421,7 +421,14 @@
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
   "owner_communication": {uses: 1, reason: "owner communication decisions"}
+"comms/paper_fee.py":
+  "_asked": {uses: 1, reason: "paper fee: whether an owner on the letter asked for monthly paper"}
+  "_sent_groups": {uses: 1, reason: "paper fee: which letters the service or envelope took"}
+  "charged_for": {uses: 1, reason: "paper fee rows for a mailing the board may see"}
+  "communication_of": {uses: 1, reason: "paper fee: the mailing's owner communication"}
+  "on_mailed": {uses: 2, reason: "paper fee charge posted by the portal itself"}
 "comms/paper_statements.py":
+  "_owing_or_asked": {uses: 1, reason: "owners who asked for a statement every period"}
   "_skipped_for": {uses: 1, reason: "paper statements for a home"}
   "batch_for": {uses: 1, reason: "paper statement batches"}
   "for_lot": {uses: 1, reason: "paper statements for a home"}
@@ -1463,6 +1470,7 @@
   "current_budget": {uses: 1, reason: "money: current budget"}
   "latest_closed_statements": {uses: 1, reason: "money: closed statements"}
 "ledger/notice_email.py":
+  "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}
   "recipients": {uses: 1, reason: "collection notice email recipients"}
   "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
 "ledger/opening_statements.py":

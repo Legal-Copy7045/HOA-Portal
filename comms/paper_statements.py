@@ -157,13 +157,8 @@ def recipients(period: dict) -> list[dict]:
     homes with a balance owed unless the board chose every paper home
     (owner 2026-12-07). Internal: the caller checks ``mail.print``."""
     from community.services import paper_statement_groups
-    from ledger.services import homes_owing
 
-    groups = paper_statement_groups()
-    if groups and not every_paper_home():
-        keep = homes_owing({g["lot"].pk for g in groups})
-        groups = [g for g in groups if g["lot"].pk in keep]
-    return _one_owner(groups)[0]
+    return _one_owner(_owing_or_asked(paper_statement_groups()))[0]
 
 
 def covered(period: dict) -> list[tuple[int, list[int]]]:
@@ -171,13 +166,31 @@ def covered(period: dict) -> list[tuple[int, list[int]]]:
     because another owner of the home gets the statement email and the rule
     "one owner by email is enough" is on (owner 2026-12-07)."""
     from community.services import paper_statement_groups
+
+    return _one_owner(_owing_or_asked(paper_statement_groups()))[1]
+
+
+def _owing_or_asked(groups: list[dict]) -> list[dict]:
+    """Unless the board mails every paper home: the homes with a balance owed,
+    plus letters where an owner asked for a statement every period even with
+    nothing owed (D-PAPERFEE, owner 2026-12-17; each carries the paper fee)."""
+    from community.models import ContactProfile
     from ledger.services import homes_owing
 
-    groups = paper_statement_groups()
-    if groups and not every_paper_home():
-        keep = homes_owing({g["lot"].pk for g in groups})
-        groups = [g for g in groups if g["lot"].pk in keep]
-    return _one_owner(groups)[1]
+    if not groups or every_paper_home():
+        return groups
+    keep = homes_owing({g["lot"].pk for g in groups})
+    rest = [g for g in groups if g["lot"].pk not in keep]
+    if not rest:
+        return groups
+    with system_access("paper statement recipients"):
+        asked = set(
+            ContactProfile.objects.filter(
+                person_id__in={p for g in rest for p in g["people"]},
+                statement_every_month=True,
+            ).values_list("person_id", flat=True)
+        )
+    return [g for g in groups if g["lot"].pk in keep or asked & set(g["people"])]
 
 
 def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int]]]]:
@@ -234,12 +247,20 @@ def due_item(on: datetime.date | None = None) -> dict | None:
     period = current(on)
     if period is None or batch_for(period["key"]) is not None or not ready(period):
         return None
-    paper, emailed = paper_statement_lots()
+    paper, emailed, asked = paper_statement_lots()
     if paper and one_owner_rule()[0]:
         paper -= emailed
     if paper and not every_paper_home():
-        paper = homes_owing(paper)
+        paper = homes_owing(paper) | (asked & paper)
     return period if paper else None
+
+
+def asked_lots(lot_ids) -> set[int]:
+    """Of ``lot_ids``, homes where an owner on paper asked for a statement
+    every period even with nothing owed (D-PAPERFEE)."""
+    from community.services import paper_statement_lots
+
+    return paper_statement_lots()[2] & set(lot_ids)
 
 
 def _saved_groups(groups: list[dict]) -> list[dict]:
@@ -389,6 +410,7 @@ def batch_pdf(
     """(PDF, pages): a cover list, then one statement per letter, each on a
     new sheet (with ``duplex``, a blank back after an odd page count).
     ``only``: the letter indexes to print."""
+    from comms import paper_fee
     from comms.papermail import _letters
     from ledger.services import paper_statement_paragraphs
 
@@ -405,6 +427,7 @@ def batch_pdf(
             names=letter["owner_names"],
             address=letter["address"],
             account=letter_account(mailing, letter),
+            paper_fee=paper_fee.letter_words(mailing, letter),
             **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
@@ -466,6 +489,7 @@ def batch_pdf(
 def statement_part(mailing: Mailing, letter: dict):
     """("flow", paragraphs, margin): one home's statement, printed after its
     covering letter when a print-and-mail service sends the batch."""
+    from comms import paper_fee
     from ledger.services import paper_statement_paragraphs
 
     opening_on = _opening_on(mailing)
@@ -474,6 +498,7 @@ def statement_part(mailing: Mailing, letter: dict):
         names=letter["owner_names"],
         address=letter["address"],
         account=letter_account(mailing, letter),
+        paper_fee=paper_fee.letter_words(mailing, letter),
         **({"opening_on": opening_on} if opening_on else {}),
     )
     return ("flow", paras, _margin())

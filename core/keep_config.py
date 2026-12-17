@@ -207,7 +207,8 @@ _RESET = {
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
         DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
         VolunteerSlot
-        VolunteerSignup Mailing MailingEvent CombinedPart MailPiece MailPieceScan MailPieceOutcome
+        VolunteerSignup Mailing MailingEvent CombinedPart PaperMailFee MailPiece MailPieceScan
+        MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
         ProviderPieceEvent EmailSendFailure
