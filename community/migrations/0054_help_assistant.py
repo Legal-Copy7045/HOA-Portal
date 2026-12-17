@@ -57,6 +57,7 @@ class Migration(migrations.Migration):
                             ("answered", "Answered"),
                             ("not_found", "Not in the documents"),
                             ("failed", "Could not answer"),
+                            ("mine", "Answered from their own records"),
                         ],
                         max_length=10,
                     ),

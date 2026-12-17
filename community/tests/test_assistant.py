@@ -54,7 +54,8 @@ Use of Lots. The use of the Lots is subject to these restrictions.
 ARTICLE VI
 ARCHITECTURAL CONTROL
 
-Section 6.1 Plans. No structure shall be built or changed on any Lot until its plans are approved in writing by the Architectural Review Committee.
+Section 6.1 Plans. No structure shall be built or changed on any Lot
+until its plans are approved in writing by the Architectural Review Committee.
 """
 DRAFT_BYLAWS = """PROPOSED BYLAWS (FICTIONAL TEST)
 

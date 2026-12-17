@@ -1,0 +1,295 @@
+"""The help assistant's "my home" answers (stage 2, owner 2026-12-17, D-ASSISTANT).
+
+The AI only says what kind of question it is (an ``intent``); every figure,
+date and title in the answer comes from the person's own records, read here
+through the same scoped querysets as the pages, and never goes to the AI.
+
+Homeowner view (owner 2026-12-17): only the person's current account, and
+their own ARC requests and requests from their own time on it, however old;
+never an earlier owner's, never anyone else's. Board view: what that board
+member can already open (``for_user``), recusal and own matters kept.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime
+import re
+from dataclasses import dataclass, field
+
+from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
+
+from core import policy
+
+# What the AI may say a question is about. Anything else is "none".
+OWNER_INTENTS = ("balance", "my_arc", "my_requests", "next_meeting")
+BOARD_INTENTS = ("arc_queue", "waiting")
+INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS)
+
+# A question about the person's own things: worth asking the AI what it is
+# even when no passage matched (otherwise nothing is sent at all).
+PERSONAL = re.compile(
+    r"\b(my|mine|me|i|i'm|im|we|our|ours|owe|balance|status|waiting|queue|pending|next)\b",
+    re.I,
+)
+MAX_LINES = 5
+OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
+
+
+@dataclass
+class Line:
+    text: str
+    url: str = ""
+
+
+@dataclass
+class Mine:
+    intent: str
+    heading: str
+    lines: list[Line] = field(default_factory=list)
+    link: tuple[str, str] | None = None  # (label, url)
+
+
+def personal(question: str) -> bool:
+    return bool(PERSONAL.search(question or ""))
+
+
+def _board_view(user, request) -> bool:
+    """The board view of a board or staff member (D116): presentation only, so
+    the permission checks below still decide what is read."""
+    from core import navigation
+
+    if request is None:
+        return False
+    groups = policy.roles_for(user).groups
+    if not navigation.has_toggle(groups):
+        return False
+    return navigation.current_mode(request, groups) == navigation.BOARD_MODE
+
+
+def _url(name: str, *args, request=None) -> str:
+    from core import features
+
+    if not features.url_name_enabled(name, request):
+        return ""
+    try:
+        return reverse(name, args=args)
+    except NoReverseMatch:
+        return ""
+
+
+def _link(label: str, name: str, request=None):
+    url = _url(name, request=request)
+    return (label, url) if url else None
+
+
+def _current_roles(user):
+    """The person's roles without former ownership periods: the homeowner
+    answers cover today's account only."""
+    return dataclasses.replace(policy.roles_for(user), former_periods=())
+
+
+def _money(cents: int) -> str:
+    from core.money import format_cents
+
+    return format_cents(cents)
+
+
+def _time(at: datetime.datetime) -> str:
+    return f"{at:%I:%M %p}".lstrip("0")
+
+
+def _day(d: datetime.date | datetime.datetime) -> str:
+    if isinstance(d, datetime.datetime):
+        d = timezone.localtime(d).date()
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _arc_line(r, request) -> Line:
+    return Line(
+        f"{r.title}: {r.state_label} (sent {_day(r.created_at)})",
+        _url("arc_detail", r.pk, request=request),
+    )
+
+
+# --- Homeowner answers ------------------------------------------------------------------
+
+
+def _balance(user, request) -> Mine | None:
+    from community.models import Lot
+    from ledger import accounts, services
+
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    roles = _current_roles(user)
+    lots = list(Lot.objects.for_user(user).filter(pk__in=roles.account_lot_ids).order_by("number"))
+    out = Mine("balance", "Your account")
+    for lot in lots:
+        since = accounts.household_since(lot.pk)
+        if since is None:
+            continue
+        balance = services.owner_statement(lot.pk, since).balance
+        due = services.amount_due(lot.pk)
+        where = f"{lot.street_address}: " if len(lots) > 1 else ""
+        if balance > 0:
+            words = f"{where}you owe {_money(balance)}"
+            if due.due_on and due.amount_cents:
+                words += f", {'overdue since' if due.past_due else 'due by'} {_day(due.due_on)}"
+        elif balance < 0:
+            words = f"{where}you're {_money(-balance)} in credit"
+        else:
+            words = f"{where}nothing is owed"
+        out.lines.append(Line(words + "."))
+        coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=60))
+        if coming:
+            c = coming[0]
+            out.lines.append(
+                Line(
+                    f"{where}next charge: {c.description}, "
+                    f"{_money(c.amount_cents)} on {_day(c.due_on)}."
+                )
+            )
+    if not out.lines:
+        out.lines.append(Line("There's no account in your name today."))
+    out.link = _link("Open My account", "my_account", request)
+    return out
+
+
+def _my_arc(user, request) -> Mine | None:
+    from arc.models import ArcRequest
+    from core.scoping import owner_era_q
+
+    if not policy.can(user, "arc.submit"):
+        return None
+    roles = _current_roles(user)
+    rows = list(
+        ArcRequest.objects.for_user(user)
+        .filter(lot_id__in=roles.account_lot_ids)
+        .filter(owner_era_q(roles))
+        .exclude(state="draft")
+        .order_by("-created_at")[: MAX_LINES + 1]
+    )
+    out = Mine("my_arc", "Your architectural requests")
+    for r in rows[:MAX_LINES]:
+        out.lines.append(_arc_line(r, request))
+    if not rows:
+        out.lines.append(Line("You have no architectural requests in your time at your home."))
+    elif len(rows) > MAX_LINES:
+        out.lines.append(Line("Older ones are on the Architectural requests page."))
+    out.link = _link("Open Architectural requests", "arc_list", request)
+    return out
+
+
+def _my_requests(user, request) -> Mine | None:
+    from operations.models import OPEN_REQUEST_STATES, OwnerRequest
+
+    if not policy.can(user, "request.submit"):
+        return None
+    roles = _current_roles(user)
+    rows = list(
+        OwnerRequest.objects.for_user(user)
+        .filter(
+            lot_id__in=roles.account_lot_ids,
+            requested_by_id=roles.filer_user_id,
+            state__in=OPEN_REQUEST_STATES,
+        )
+        .order_by("-created_at")[: MAX_LINES + 1]
+    )
+    out = Mine("my_requests", "Your open requests")
+    for r in rows[:MAX_LINES]:
+        out.lines.append(
+            Line(
+                f"{r.subject}: {r.get_state_display()} (sent {_day(r.created_at)})",
+                _url("request_detail", r.pk, request=request),
+            )
+        )
+    if not rows:
+        out.lines.append(Line("You have no open requests."))
+    out.link = _link("Open Requests", "requests", request)
+    return out
+
+
+def _next_meeting(user, request, *, board: bool) -> Mine | None:
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    if not policy.can(user, "meeting.view"):
+        return None
+    qs = Meeting.objects.for_user(user).filter(
+        status=MeetingStatus.SCHEDULED, starts_at__gte=timezone.now()
+    )
+    if not board:
+        qs = qs.exclude(kind=MeetingKind.EXECUTIVE)
+    m = qs.order_by("starts_at").first()
+    out = Mine("next_meeting", "Next meeting")
+    if m is None:
+        out.lines.append(Line("No meeting is scheduled yet."))
+    else:
+        at = timezone.localtime(m.starts_at)
+        out.lines.append(
+            Line(
+                f"{m.title}: {_day(at)} at {_time(at)}",
+                _url("meeting_detail", m.pk, request=request),
+            )
+        )
+    out.link = _link("Open Meetings", "meetings", request)
+    return out
+
+
+# --- Board answers ----------------------------------------------------------------------
+
+
+def _arc_queue(user, request) -> Mine | None:
+    from arc.models import ArcRequest
+
+    if not policy.can(user, "arc.view_all"):
+        return None
+    rows = [
+        r
+        for r in ArcRequest.objects.for_user(user).filter(state__in=OPEN_ARC).order_by("created_at")
+        if not r.conflict_of_interest(user)  # recused: not this member's to read about here
+    ]
+    out = Mine("arc_queue", "Architectural requests in progress")
+    for r in rows[:MAX_LINES]:
+        out.lines.append(_arc_line(r, request))
+    if not rows:
+        out.lines.append(Line("No architectural request is in progress."))
+    elif len(rows) > MAX_LINES:
+        out.lines.append(Line(f"{len(rows) - MAX_LINES} more on the Architectural requests page."))
+    out.link = _link("Open Architectural requests", "arc_list", request)
+    return out
+
+
+def _waiting(user, request) -> Mine | None:
+    from core import my_items
+
+    if request is None:
+        return None
+    items = my_items.on_side(my_items.items_for_request(request), my_items.BOARD_SIDE)
+    out = Mine("waiting", "Waiting for you")
+    for i in items[:MAX_LINES]:
+        out.lines.append(Line(f"{i.title}: {i.detail}" if i.detail else i.title, i.url))
+    if not items:
+        out.lines.append(Line("Nothing is waiting for you."))
+    elif len(items) > MAX_LINES:
+        out.lines.append(Line(f"{len(items) - MAX_LINES} more in My items."))
+    out.link = _link("Open My items", "my_items", request)
+    return out
+
+
+def answer(intent: str, user, request=None) -> Mine | None:
+    """The portal's own answer for ``intent``, or None when it doesn't apply to
+    this person here (no permission, or a board question in the homeowner
+    view)."""
+    board = _board_view(user, request)
+    if intent == "balance":
+        return _balance(user, request)
+    if intent == "my_arc":
+        return _my_arc(user, request)
+    if intent == "my_requests":
+        return _my_requests(user, request)
+    if intent == "next_meeting":
+        return _next_meeting(user, request, board=board)
+    if intent in BOARD_INTENTS and board:
+        return _arc_queue(user, request) if intent == "arc_queue" else _waiting(user, request)
+    return None

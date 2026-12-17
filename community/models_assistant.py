@@ -61,6 +61,7 @@ class AssistantQuestion(models.Model):
         ANSWERED = "answered", "Answered"
         NOT_FOUND = "not_found", "Not in the documents"
         FAILED = "failed", "Could not answer"
+        MINE = "mine", "Answered from their own records"
 
     asked_at = models.DateTimeField(default=timezone.now, db_index=True)
     # Who kind of person asked (resident, board, manager): never who.

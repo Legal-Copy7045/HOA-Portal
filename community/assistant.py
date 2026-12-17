@@ -45,6 +45,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from audit.services import record_event
+from community import assistant_mine
 from core import policy
 
 log = logging.getLogger(__name__)
@@ -458,6 +459,7 @@ class Answer:
     note: str = ""  # the named document is silent
     next_step: tuple[str, str] | None = None  # (label, url)
     question_id: int | None = None
+    mine: object = None  # community.assistant_mine.Mine: filled by the portal
 
 
 def _audience(user) -> str:
@@ -581,7 +583,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
     passages = find(clean)
     answer = Answer("not_found")
     cited: list = []
-    if passages:
+    if passages or assistant_mine.personal(clean):
         AssistantUse.objects.create(user=actor)
         sent = [
             {"id": f"P{i + 1}", "label": p.label, "text": p.text} for i, p in enumerate(passages)
@@ -610,7 +612,17 @@ def ask(question: str, *, actor, request=None) -> Answer:
                 )
             else:
                 cited = []
+            # Stage 2: the AI only names the kind of question; the figures
+            # come from the person's own records and never go to the AI.
+            intent = str(result.get("intent") or "none")
+            if intent in assistant_mine.INTENTS and intent != "none":
+                mine = assistant_mine.answer(intent, actor, request)
+                if mine is not None:
+                    answer.outcome = "mine" if answer.outcome != "answered" else "answered"
+                    answer.mine = mine
     answer.question_id = _record_question(clean, audience, answer.outcome, cited)
+    if answer.mine is not None and answer.outcome == "mine":
+        answer.question_id = None  # nothing to rate: the portal's own figures
     record_event(
         "assistant.asked",
         actor=actor,
