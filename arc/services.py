@@ -1458,12 +1458,16 @@ def _participants(req: ArcRequest) -> set[int]:
     return ids
 
 
-def _not_recused_ids(req: ArcRequest, ids: set[int]) -> set[int]:
+def _not_recused_ids(req: ArcRequest, ids: set[int], users: list | None = None) -> set[int]:
+    """``ids`` less those recused from ``req``. ``users``: those logins, read
+    once by a caller that checks many requests (their roles are worked out
+    once per login object, core.policy.roles_for; D-SPEED-NAV)."""
     from django.contrib.auth import get_user_model
 
-    with system_access("arc recusal of deciders"):
-        users = list(get_user_model().objects.filter(pk__in=ids))
-    return {u.pk for u in users if not is_recused(u, req)}
+    if users is None:
+        with system_access("arc recusal of deciders"):
+            users = list(get_user_model().objects.filter(pk__in=ids))
+    return {u.pk for u in users if u.pk in ids and not is_recused(u, req)}
 
 
 def committee_ids(req: ArcRequest) -> set[int]:
@@ -2318,18 +2322,22 @@ def reviewer_shortfalls() -> list[tuple[ArcRequest, int, int]]:
     from core import policy
 
     need = max(int(rule("arc.approvals_required") or 2), 1)
+    from django.contrib.auth import get_user_model
+
     with system_access("arc reviewer coverage"):
         reqs = list(
             ArcRequest.objects.filter(state__in=COMMITTEE_STATES)
             .exclude(state=ArcState.IN_REVIEW, referred_stage=VoteStage.REVIEW)
             .order_by("created_at", "pk")
         )
-    if not reqs:
-        return []
-    reviewers = _user_ids_with(policy.ARC_REVIEWER)
+        if not reqs:
+            return []
+        reviewers = _user_ids_with(policy.ARC_REVIEWER)
+        # The reviewers' logins read once for every request (D-SPEED-NAV).
+        users = list(get_user_model().objects.filter(pk__in=reviewers))
     out = []
     for req in reqs:
-        eligible = len(_not_recused_ids(req, reviewers))
+        eligible = len(_not_recused_ids(req, reviewers, users))
         if eligible < need:
             out.append((req, eligible, need))
     return out

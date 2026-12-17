@@ -68,9 +68,21 @@ def forget(prefix: str = "") -> None:
         del store[key]
 
 
-def forget_all(*args, **kwargs) -> None:
+# Rows written while a page is read that no remembered value is made from
+# (D-SPEED-NAV): the dashboard notes each visit (core.dashboard_zones.touch_visit)
+# half-way through drawing it, which dropped the money position, the features
+# and the rules the menu had already read, so the page read them all again.
+# core/tests/test_request_cache_speed.py keeps any module that remembers a value
+# from reading these models.
+UNREMEMBERED_WRITES = frozenset({"core.dashboardvisit"})
+
+
+def forget_all(*args, sender=None, **kwargs) -> None:
     """Drop everything this request remembered (a signal receiver); pinned
-    page facts stay."""
+    page facts stay. A write to a model in ``UNREMEMBERED_WRITES`` keeps it."""
+    meta = getattr(sender, "_meta", None)
+    if meta is not None and meta.label_lower in UNREMEMBERED_WRITES:
+        return
     store = _store.get()
     if store:
         kept = store.get(_PINNED)

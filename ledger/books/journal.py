@@ -343,6 +343,34 @@ def activity(start: datetime.date, end: datetime.date, basis: str = "modified_ca
     return sum_lines(journal(start, end, basis))
 
 
+@internal("books: activity by month")
+def activity_by_month(
+    periods: list[tuple[datetime.date, datetime.date]], basis: str = "modified_cash"
+) -> list[Balances]:
+    """``activity(s, e, basis)`` for each ``(s, e)`` of ``periods`` (consecutive
+    and in order, as an income statement's months), from one reading of the
+    journal over the whole span (D-SPEED-NAV): every journal line is dated and
+    each source keeps the lines dated within the span asked for, so a line
+    falls in exactly the period of its date, the same as a reading per period
+    (``ledger/books/tests/test_activity_by_month.py`` checks both ways agree).
+    Twelve readings of every source were about 450 database reads a statement."""
+    import bisect
+
+    if not periods:
+        return []
+    first = funds.books_start()
+    if first is None:
+        return [Balances({}, {}) for _ in periods]
+    lo = max(periods[0][0], first + datetime.timedelta(days=1))
+    starts = [max(s, lo) for s, _e in periods]
+    buckets: list[list[JLine]] = [[] for _ in periods]
+    for line in journal(lo, periods[-1][1], basis):
+        i = bisect.bisect_right(starts, line.date) - 1
+        if i >= 0 and starts[i] <= line.date <= periods[i][1]:
+            buckets[i].append(line)
+    return [sum_lines(b) for b in buckets]
+
+
 # --- Each bank account's cash book ------------------------------------------------------------
 
 

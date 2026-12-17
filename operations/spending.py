@@ -71,13 +71,14 @@ def has_clean_file(invoice) -> bool:
 # --- The budget line --------------------------------------------------------------------
 
 
-def budget_view(invoice) -> dict:
+def budget_view(invoice, memo: dict | None = None) -> dict:
     """The invoice's budget line for the year of its date, with this invoice
-    and what is left after it."""
+    and what is left after it. ``memo``: kept by a caller that checks many
+    invoices on one page (``ledger.services.budget_position``)."""
     from ledger import services as ledger_services
 
     pos = ledger_services.budget_position(
-        invoice.category_id, invoice.invoice_date, exclude_invoice_id=invoice.pk
+        invoice.category_id, invoice.invoice_date, exclude_invoice=invoice, memo=memo
     )
     if pos is None:
         return {"found": False, "fiscal_year": None, "adopted": False}
@@ -355,10 +356,12 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
 # --- Before approval ----------------------------------------------------------------------
 
 
-def approval_view(invoice) -> dict:
+def approval_view(invoice, memo: dict | None = None) -> dict:
     """Everything the invoice page shows before approval, and the warnings
-    that make a note required."""
-    budget = budget_view(invoice)
+    that make a note required. ``memo``: shared by a caller that checks many
+    invoices on one page (My items), so the year's budget and books are read
+    once (D-SPEED-NAV)."""
+    budget = budget_view(invoice, memo)
     contract = contract_view(invoice.contract, invoice) if invoice.contract_id else None
     estimate = estimate_view(invoice.work_order, invoice) if invoice.work_order_id else None
     warnings = []

@@ -1,0 +1,15 @@
+# Board pages draw fast (D-SPEED-NAV, owner 2026-12-17): the menu's "waiting for
+# you" counts on the full demo in about 500 reads instead of about 1,900, the
+# same items for every person.
+- feature: "Board page speed: a board member's My items and the treasurer's dashboard stay within their read budget on the full demo; the income statement is worked out once however many invoices wait for approval"
+  since: "D-SPEED-NAV"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_board_page_speed\\.py::test_(my_items_for_a_board_member|the_treasurers_dashboard|the_income_statement_is_worked_out_once)"]
+- feature: "Same figures as before: invoices sharing one budget reading get the figures a fresh reading per invoice gives; the journal read once and split by month equals a reading per month (both bases, whole years, mid-month, before the books' start); an income statement equals one built month by month"
+  since: "D-SPEED-NAV"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_board_page_speed\\.py::test_(shared_budget_reading|the_journal_split_by_month|an_income_statement_is_the_same)"]
+- feature: "Request memo: noting a dashboard visit keeps what the page remembered; no remembered value is made from such a write"
+  since: "D-SPEED-NAV"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_query_budget\\.py::test_(noting_a_dashboard_visit|no_remembered_value_is_made)"]
