@@ -27,3 +27,6 @@
 - feature: "0.65.0 review BUG-003: the first sealing run, like every run, seals only up to keys seen a settle time earlier (2 minutes when none is given), so a row still being saved is never sealed past and later reported as inserted"
   since: "0.65.0"
   match: ["^unit:core/tests/test_record_chain.py::test_(the_first_run_never_seals_past|no_settle_given_means)"]
+- feature: "0.125.1: the hourly seal reads every chained table's keys and columns in three queries and skips tables with nothing new since their last seal (watermarks untouched); the batched seal makes the same chain as sealing one table at a time, so the 18-month simulation fits its stage"
+  since: "0.125.1"
+  match: ["^unit:core/tests/test_record_chain.py::test_(reading_every_table_at_once|an_hourly_seal_with_nothing_new|the_batched_seal_makes)"]

@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.125.1 — 2026-12-17
+
+The weekly full check runs to the end again, and the overdue one is logged (owner, 2026-12-17: "21 days for now, run check tonight").
+
+- Fix: the hourly record chain seal reads every table's keys and columns in three queries instead of three per table, and skips tables with nothing new since the last seal. The same tables are sealed with the same chain; an hourly seal with nothing new drops from about 2.8 seconds to under 0.1. The 18-month simulation, which runs the hourly seal 24 times a simulated day, no longer runs out of time.
+- Fix: the weekly full check removes the walk's made-up upload files (flow-files) before it saves its results, so the results are kept; they are kept three days instead of one, and the simulation stage may run five hours. GitHub often starts the Sunday run many hours late, so the review of its results moved to Monday morning.
+- Change: a full check is due again 14 days after the last one (21 was for one night, until tonight's overdue full check was logged).
+- Full check logged on 0.121.0 (regression and walkthrough reports linked in RUNS.md and WALKTHROUGHS.md); its findings go in the next releases.
+
 ## 0.122.0 — 2026-12-17
 
 Finance fix 2: closed months never change, the statements show each fund, and refunds, the allowance and owner balances follow standard practice (owner, 2026-12-16: "fix all of them" for the finance review; F11 left as is, F12 waits for the CPA).

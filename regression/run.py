@@ -1541,7 +1541,13 @@ def stage_simulation(st: Stage) -> None:
         cmd.append("--keep-going")
     results = OUT / "simulation.json"
     results.unlink(missing_ok=True)
-    _code, text = run(cmd, log="simulation.log")
+    # The weekly full check on GitHub gives the simulation the job's time (REGRESSION_SIM_TIMEOUT,
+    # full-check.yml); elsewhere the usual dead-task limit.
+    _code, text = run(
+        cmd,
+        log="simulation.log",
+        timeout=int(os.environ.get("REGRESSION_SIM_TIMEOUT") or DEAD_TASK_SECONDS),
+    )
     if not results.exists():
         st.add("simulation ran", "fail", tail(text), "regression/out/logs/simulation.log")
         return

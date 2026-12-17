@@ -7,7 +7,8 @@
 # ci-result, publishes nothing. Skips quietly when main has not changed since the newest full check logged
 # in regression/RUNS.md (.github/scripts/full_check.py due). Fictional demo data only; every outside
 # service in the simulation is a fake. The repository is public: the artifact is checked before upload
-# (expected file types, no sign-in material, the privacy guard) and kept one day.
+# (expected file types, no sign-in material, the privacy guard) and kept three days (GitHub starts
+# scheduled runs hours late; the review session runs on Monday morning).
 name: full check
 
 on:
@@ -58,6 +59,9 @@ jobs:
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
+      # The simulation runs beside every other stage from the start and may use most of the job's 330
+      # minutes (5 h here, not run.py's usual 4 h; 0.125.1). It needed 15 h before 0.125.1's sealing fix.
+      REGRESSION_SIM_TIMEOUT: "18000"
       PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml (the same as ci.yml's pages job)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -115,7 +119,7 @@ jobs:
         with:
           name: full-check-${{ github.sha }}
           path: regression/out
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error
       - name: Result
         if: steps.due.outputs.run == 'true' && !cancelled()
