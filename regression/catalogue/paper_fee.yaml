@@ -1,25 +1,25 @@
 # The board's paper statement fee (D-PAPERFEE, owner 2026-12-17). `match` runs over "<stage>:<check>".
 - feature: "Paper statement fee settings: off by default; the fee and its first day need the board resolution; a typo-sized fee is refused; owners cannot set it; blank is a complete answer"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(no_fee_is_a_complete|no_fee_until|the_fee_and_its_day|a_typo_sized|an_owner_cannot)"]
 - feature: "Statements only: every mailing kind classified, official notices, letters and announcements never charged, the delivery choice carries no fee"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(every_mailing_kind|a_meeting_notice_or|the_delivery_choice_itself)"]
 - feature: "Paper statement fee charged when statements are recorded mailed, only to owners on paper who asked for a statement every month; never when not sent, before the start day or after switching to email; posted by rule even on a board member's own home; a failed charge never blocks the mailing; owners see only their own charge"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(only_owners_who_asked|asking_then_switching|a_board_member_marking|not_sent_and_mailed|a_charge_that_cannot|owners_never_see)"]
 - feature: "Every charged statement says so: the email box states the fee (or when it starts); the mailing page shows the fee expected or charged"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(each_charged_statement|before_the_start_day)", "^manual:paper statement fee"]
 - feature: "Paper statement fee set to start later: a dismissable dashboard warning for owners who asked for monthly paper statements until the first day (board members see it without Dismiss); My profile keeps it"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(a_future_fee_warns|no_dashboard_warning|a_board_member_who_owns)"]
 - feature: "A paper statement every month, asked for by the owner: offered on My profile to owners on paper with the fee's price and warning, hidden when the board mails every paper home, audited, adds their home to the batch with nothing owed"
-  since: "next"
+  since: "0.128.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(an_owner_on_paper_can_ask|the_every_month_choice)"]
