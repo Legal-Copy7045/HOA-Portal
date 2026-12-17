@@ -23,12 +23,14 @@
 set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
 docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+# Through Google's Docker Hub mirror first, Docker Hub when it has no copy (same digest).
+run_image="$(bash "$(dirname "$0")/pull_image.sh" "$PG_IMAGE")"
 docker run -d --name "$PG_NAME" \
   -p "127.0.0.1:${PGPORT}:5432" \
   -e POSTGRES_PASSWORD="$PGPASSWORD" \
   --tmpfs /var/lib/postgresql/data:rw,size=16g \
   --shm-size=2g \
-  "$PG_IMAGE" \
+  "$run_image" \
   -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
   -c log_min_messages=fatal -c log_min_error_statement=fatal \
   -c max_locks_per_transaction=512 -c max_connections=300 \
@@ -38,8 +40,8 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
-psql -U postgres -tAc "SHOW max_locks_per_transaction" | grep -qx 512
-psql -U postgres -tAc "SHOW fsync" | grep -qx off
+grep -qx 512 <<<"$(psql -U postgres -tAc "SHOW max_locks_per_transaction")"
+grep -qx off <<<"$(psql -U postgres -tAc "SHOW fsync")"
 bash docker/postgres/init-roles.sh
 if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
   store="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_template"

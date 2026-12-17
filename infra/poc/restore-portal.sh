@@ -166,8 +166,8 @@ if [ "$WHERE" = local ]; then
     if [ -f "$DIR/$f" ]; then cp -- "$DIR/$f" "$SRC/$f"; fi
   done
 else
-  "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --list | LC_ALL=C tr -cd '0-9TZ\n-' \
-    | grep -Fxq -- "$STAMP" \
+  grep -Fxq -- "$STAMP" \
+    <<<"$("${COMPOSE[@]}" exec -T worker python manage.py pull_backup --list | LC_ALL=C tr -cd '0-9TZ\n-')" \
     || { echo "Refusing: there is no complete backup $STAMP in the off-site bucket." >&2; exit 1; }
   echo "==> Downloading the off-site backup $STAMP"
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do

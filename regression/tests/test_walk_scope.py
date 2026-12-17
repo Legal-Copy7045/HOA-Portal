@@ -74,9 +74,26 @@ def test_shared_files_walk_every_roles_home_page_only_the_nightly_walk_does_the_
 
 def test_the_walks_own_tools_walk_the_home_pages_and_the_flows_tools_every_flow():
     assert _plan("regression/layout_rules.js")["home"]
-    assert _plan("regression/walkthrough.js")["flows"] == []
     every = _plan("regression/flows/lib.js")["flows"]
     assert set(every) == set(walk_scope.flow_keys()) and len(every) >= 10
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "regression/run.py",
+        "regression/walk_baseline.py",
+        "regression/walkthrough.js",
+        "regression/walk_rules.js",
+        "regression/layout_rules.js",
+        "regression/package-lock.json",
+    ],
+)
+def test_the_walks_own_tools_run_every_flow(path):
+    """Owner 2026-12-16 ("yes"): the flow runner (run.py) and the walk's checks
+    live in the walk's tools, so a change to them runs every flow."""
+    plan = _plan(path)
+    assert plan["home"] and set(plan["flows"]) == set(walk_scope.flow_keys())
 
 
 def test_a_flows_own_files_run_that_flow():

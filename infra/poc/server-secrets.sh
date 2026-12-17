@@ -235,7 +235,7 @@ rotate_kek() {
 tunnel_connected() {
   local i
   for i in $(seq 1 24); do
-    "${COMPOSE[@]}" logs --since 3m cloudflared 2>/dev/null | grep -q 'Registered tunnel connection' && return 0
+    grep -q 'Registered tunnel connection' <<<"$("${COMPOSE[@]}" logs --since 3m cloudflared 2>/dev/null)" && return 0
     sleep 5
   done
   return 1

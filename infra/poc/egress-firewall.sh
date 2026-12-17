@@ -330,11 +330,11 @@ current_state() {
   if ! iptables -w -C FORWARD -j DOCKER-USER 2>/dev/null || ! hooked iptables DOCKER-USER \
     || ! iptables -w -S "$CHAIN" >/dev/null 2>&1; then
     echo missing
-  elif ! iptables -w -S "$CHAIN" | grep -qF "hoa-egress $FPR "; then
+  elif ! grep -qF "hoa-egress $FPR " <<<"$(iptables -w -S "$CHAIN")"; then
     echo stale
   elif has_ip6 && ! hooked ip6tables "$(ip6_parent)"; then
     echo missing
-  elif has_ip6 && ! ip6tables -w -S "$CHAIN" 2>/dev/null | grep -qF "hoa-egress $FPR "; then
+  elif has_ip6 && ! grep -qF "hoa-egress $FPR " <<<"$(ip6tables -w -S "$CHAIN" 2>/dev/null)"; then
     echo stale
   else
     echo active

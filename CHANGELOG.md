@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.126.0 — 2026-12-17
+
+The catch-up release: polish and the low findings queued from reviews, the full check and the first weekly scan (owner, 2026-12-16: ship functionality fast, polish in a catch-up release).
+
+- New: every button that sends a form greys out, shows a spinner and takes one press; after 2.5 seconds it says it is still working; download buttons come back by themselves (D-WORKING, owner 2026-12-17: "anything that would make the user think they didn't do something").
+- New: every HTML email uses the new bold theme: the brand header with the association's name from the community settings (the short name on a phone), facts lined up label beside value, one main button, a footer saying why the person got it; the plain text is unchanged (D-EMAIL-THEME).
+- Fix (nightly walk 2026-12-17): the invoice page's "Spent so far" note wraps inside the Before you approve card.
+- Fix (weekly scan): static files no longer allow any site to read them, and pages and files say they are for this site only (Cross-Origin-Resource-Policy; Cross-Origin-Embedder-Policy on pages without Clarity) (D-SCAN-HEADERS).
+- Fix (full check 2026-12-17): a refused budget restatement shown again no longer makes expense categories; board-typed project-type names are escaped in the ARC permits help; the recovery-shortening notice says a second board member must agree only when the Approval rules ask for one; a test no longer fails on a local database whose password equals its user name.
+- Fix (0.122.0 review): an agreed note on a closed month's difference is not asked again at every later close while the amount is the same; the closed-months check writes nothing when the close page is viewed and reads the books once per page; the outside heartbeat ping resolves its host once and connects only to a checked public address.
+- Change (tooling, owner 2026-12-16): a change to the walk's own tools runs every flow; CI pulls the Postgres image through Google's free Docker Hub mirror (Docker Hub when the mirror has no copy); the weekly run posts its failing tests as one notice; flaky flows stay on the morning list; a repository variable (`PINS_ON_PC`) can send this repository's own workflow-changing pull requests to the PC while GitHub's runners are blocked; every server script passes shellcheck 0.12 (SC2337: no `| grep -q` under pipefail).
+
 ## 0.124.0 — 2026-12-17
 
 Free security tools (owner, 2026-12-16: free only, no time added to a release).

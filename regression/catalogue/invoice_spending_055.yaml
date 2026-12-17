@@ -21,5 +21,5 @@
   match: ["^unit:operations/tests/test_invoice_spending\\.py::test_(estimate_is|the_board_member_who|a_conflicted|a_revised|invoice_over_the_estimate|the_estimate_through)"]
 # Nightly walk 2026-12-17: the "from the books" note under Spent so far wraps inside the Before you approve card.
 - feature: "The Before you approve card's Spent so far note wraps on its own line inside the card on a desktop and a phone"
-  since: "next"
+  since: "0.126"
   match: ["^unit:operations/tests/test_invoice_spending\\.py::test_the_spent_so_far_note_wraps_inside_the_card"]

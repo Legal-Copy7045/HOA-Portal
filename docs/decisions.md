@@ -3673,3 +3673,11 @@ Steve, 2026-12-17: the HTML emails "are a bit boring"; after two rounds of mocku
 - Mail programs: tables and inline styles, 600 px, system fonts, no scripts, web fonts, forms or remote pictures; one style block adds only the phone layout and dark mode (`prefers-color-scheme`; a program that drops it shows the light layout). Footer: why the person got it, Open the portal, Change your notices (My profile).
 - The Annual Board Letter (D128) uses the same layout (`render_html(..., content_html=...)`) with the logo, instead of its own page.
 - Standing rules kept: payment emails never name the payment supplier; ARC decision emails name the committee, never a person.
+
+## D-SCAN-HEADERS. Static files and pages are for this site only (weekly scan 2026-12-17; 0.126.0)
+
+The first weekly ZAP scan (0.124.0) found two medium "Cross-Domain Misconfiguration" findings (WhiteNoise answers every `/static/` file with `Access-Control-Allow-Origin: *`) and four low ones (no Cross-Origin-Embedder-Policy or Cross-Origin-Resource-Policy). The portal never shares its scripts, styles, fonts or pictures with another site, so:
+- static files drop the any-site header and say `Cross-Origin-Resource-Policy: same-origin` (`core/static_headers.py`); every response does the same;
+- pages say `Cross-Origin-Embedder-Policy: credentialless` (a page loads only what agrees to be loaded, or without credentials). `credentialless` rather than `require-corp`, and none at all on a page that loaded Clarity (the board's optional analytics, a third-party script and pictures, D-CLARITY): the board's choice keeps working. Safari ignores `credentialless` and keeps the old behavior.
+- Trade-off: none for people; another site can no longer read the portal's static files from a script.
+

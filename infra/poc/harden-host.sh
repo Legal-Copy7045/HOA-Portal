@@ -73,9 +73,9 @@ systemctl enable --now apt-daily-upgrade.timer >/dev/null
 # Ubuntu Pro, when attached: ESM security updates arrive through the same
 # automatic updates (Ubuntu's defaults already include them); Livepatch
 # applies kernel fixes without a reboot.
-if command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
+if command -v pro >/dev/null 2>&1 && grep -q '"attached": *true' <<<"$(pro status --format json 2>/dev/null)"; then
   # Already on is fine: `pro enable` fails when the service is enabled (0.48.0 fix).
-  if pro status --format json 2>/dev/null | grep -Eq '"name": *"livepatch"[^}]*"status": *"enabled"'; then
+  if grep -Eq '"name": *"livepatch"[^}]*"status": *"enabled"' <<<"$(pro status --format json 2>/dev/null)"; then
     echo "    Livepatch already on"
   else
     pro enable livepatch --assume-yes >/dev/null 2>&1 && echo "    Livepatch turned on" \
@@ -234,7 +234,7 @@ else
   FALCO_TMP="$(mktemp -d)"; chmod 700 "$FALCO_TMP"
   curl -fsSL https://falco.org/repo/falcosecurity-packages.asc -o "$FALCO_TMP/falco.asc"
   FALCO_FOUND="$(gpg --show-keys --with-colons "$FALCO_TMP/falco.asc" 2>/dev/null | awk -F: '$1 == "fpr" {print $10}' || true)"
-  if ! printf '%s\n' "$FALCO_FOUND" | grep -qxF "$FALCO_KEY_FPR"; then
+  if ! grep -qxF "$FALCO_KEY_FPR" <<<"$FALCO_FOUND"; then
     echo "Falco's signing key does not have the expected fingerprint." >&2
     echo "  expected: $FALCO_KEY_FPR" >&2
     echo "  found:    $(printf '%s' "$FALCO_FOUND" | tr '\n' ' ')" >&2
@@ -435,7 +435,7 @@ systemctl enable --now hoa-integrity-check.timer hoa-host-alerts.timer >/dev/nul
 echo
 echo "Status:"
 if command -v canonical-livepatch >/dev/null 2>&1; then
-  printf '  %-28s %s\n' "livepatch" "$(canonical-livepatch status 2>/dev/null | grep -m1 -oE 'running: *(true|false)' || echo unknown)"
+  printf '  %-28s %s\n' "livepatch" "$(grep -m1 -oE 'running: *(true|false)' <<<"$(canonical-livepatch status 2>/dev/null)" || echo unknown)"
 fi
 for unit in apt-daily-upgrade.timer auditd.service hoa-integrity-check.timer falco-modern-bpf.service hoa-host-alerts.timer hoa-egress-firewall.timer; do
   printf '  %-28s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
