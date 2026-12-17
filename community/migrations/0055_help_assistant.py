@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("community", "0053_resident_in_directory"),
+        ("community", "0054_statement_every_month"),
         ("documents", "0019_filed_by_the_system"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
