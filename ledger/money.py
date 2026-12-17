@@ -69,10 +69,20 @@ class FundMoney:
     cash: int
     investments: int
     as_of: datetime.date | None  # a typed figure keeps its own date
+    # What another fund holds for this one, net (finance review F3, owner
+    # chose 2026-12-16): for the reserve, the budget contribution and any
+    # reserve special assessment held in the operating account until the
+    # transfer. Zero for typed figures.
+    held_elsewhere: int = 0
 
     @property
     def total(self) -> int:
+        """Cash and investments: the money in this fund's own accounts."""
         return self.cash + self.investments
+
+    @property
+    def fund_balance(self) -> int:
+        return self.total + self.held_elsewhere
 
 
 @dataclass(frozen=True)
@@ -88,7 +98,19 @@ class Position:
 
     @property
     def reserve(self) -> int:
+        """The reserve fund balance (owner chose 2026-12-16): its cash and
+        investments plus what operating holds for it until the transfer."""
+        return self.funds["reserve"].fund_balance
+
+    @property
+    def reserve_cash(self) -> int:
+        """The reserve's own cash and investments (shown beneath the fund
+        balance; the cash-flow forecast starts from it)."""
         return self.funds["reserve"].total
+
+    @property
+    def reserve_held_in_operating(self) -> int:
+        return self.funds["reserve"].held_elsewhere
 
     @property
     def cash(self) -> int:
@@ -155,7 +177,15 @@ def _position(today: datetime.date) -> Position:
             as_of, positions, closed = today, close.fund_positions(today), False
         inv = _investments(as_of)
         funds = {
-            f: FundMoney(f, positions.get(f, {}).get("cash", 0), inv.get(f, 0), as_of)
+            f: FundMoney(
+                f,
+                positions.get(f, {}).get("cash", 0),
+                inv.get(f, 0),
+                as_of,
+                # Operating keeps its cash figure; the reserve is its fund
+                # balance with what operating holds for it (F3).
+                positions.get(f, {}).get("between", 0) if f == "reserve" else 0,
+            )
             for f in FUNDS
         }
         return Position(as_of, BOOKS, closed, funds)

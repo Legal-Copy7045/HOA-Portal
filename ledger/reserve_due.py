@@ -44,9 +44,9 @@ from django.utils import timezone
 from audit import actions as audit_actions
 from audit.services import record_event
 from core.scoping import system_access
+from ledger.books.funds import DUE_FROM_OPERATING_ACCOUNT as DUE_FROM_ACCOUNT
+from ledger.books.funds import DUE_TO_RESERVE_ACCOUNT as DUE_TO_ACCOUNT
 
-DUE_TO_ACCOUNT = "2960 Due to the reserve fund"
-DUE_FROM_ACCOUNT = "1960 Due from the operating fund"
 JOURNAL = "Reserve due"
 
 audit_actions.register(
@@ -179,6 +179,53 @@ def owed(on: datetime.date | None = None) -> int:
     return max(0, total)
 
 
+def contribution_by_month(months: list[datetime.date]) -> list[int] | None:
+    """The budget's reserve contribution set aside in each month of
+    ``months`` (first days): accrued for that budget month, less what the
+    sweep released that month. None when no contribution was ever recorded
+    (books from before 0.111.0, or no adopted budget): the readers then fall
+    back to the transfers (finance review F4, owner 2026-12-16: the line's
+    actual is the contribution, not every transfer into the reserve)."""
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    if not months:
+        return []
+    keys = {(m.year, m.month): i for i, m in enumerate(months)}
+    rows = ReserveDue.objects.filter(
+        kind__in=[ReserveDueKind.ACCRUED, ReserveDueKind.RELEASED]
+    ).values_list("kind", "month", "posted_on", "amount_cents")
+    out = [0] * len(months)
+    found = False
+    for kind, month, posted_on, cents in rows:
+        when = month if kind == ReserveDueKind.ACCRUED else posted_on
+        i = keys.get((when.year, when.month))
+        if i is None:
+            continue
+        found = True
+        out[i] += cents if kind == ReserveDueKind.ACCRUED else -cents
+    if not found and not ReserveDue.objects.filter(kind=ReserveDueKind.ACCRUED).exists():
+        return None
+    return out
+
+
+def owed_in_all(on: datetime.date | None = None) -> int:
+    """Everything the operating fund owes the reserve fund on ``on`` (today),
+    from the books: the budget contribution held (``owed``) plus reserve
+    money operating holds for other reasons, a reserve special assessment or
+    capital contribution owed by or paid in by a home (finance review F1,
+    owner 2026-12-16), less what the reserve owes operating. A transfer from
+    operating to the reserve pays this down."""
+    from ledger.books import close, funds, journal
+
+    on = on or timezone.localdate()
+    if not close.books_in_use() or funds.books_start() is None:
+        return owed(on)
+    b = journal.balances_as_of(on)
+    owes = -b.net.get((funds.Fund.OPERATING, funds.DUE_TO_RESERVE_ACCOUNT), 0)
+    owed_back = b.net.get((funds.Fund.OPERATING, funds.DUE_FROM_RESERVE_ACCOUNT), 0)
+    return max(0, owes - owed_back)
+
+
 PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
 
 
@@ -259,7 +306,10 @@ def settle(today: datetime.date | None = None) -> int:
         try:
             with transaction.atomic():
                 _lock()
-                due = owed(today)
+                # The contribution held and any other reserve money held in
+                # operating (F1): the transfer pays the reserve, never fund
+                # balance twice.
+                due = owed_in_all(today)
                 if due <= 0:
                     break
                 row = ReserveDue.objects.create(
@@ -346,7 +396,7 @@ def operating_short(on: datetime.date | None = None) -> tuple[int, int]:
     from ledger import year_end
     from ledger.books import statements
 
-    due = owed(on)
+    due = owed_in_all(on)
     if not due:
         return 0, 0
     available, _rows = year_end.operating_available()

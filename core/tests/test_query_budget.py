@@ -180,7 +180,9 @@ BUDGETS = {
     ): 195,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     ("board", "paper_mail"): 207,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
     ("board", "print_mail_choice"): 191,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
-    ("board", "chart_of_accounts"): 230,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
+    # which accounts have a job of their own, read once per page).
+    ("board", "chart_of_accounts"): 232,
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     # 0.112.0 +1: a waiting history close in My items.
     (

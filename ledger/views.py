@@ -3,6 +3,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -1298,10 +1299,11 @@ class LineForm(forms.Form):
     # value from the other list gets the type's own message.
     category = forms.CharField(label="Category", required=False, widget=forms.Select)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, actor=None, request=None, **kwargs):
         from ledger import budget_line_form
 
         super().__init__(*args, **kwargs)
+        self.actor, self.request = actor, request
         kind = (self.data.get("kind") if self.is_bound else None) or LineKind.EXPENSE
         field = self.fields["category"]
         field.widget.choices = [("", "Choose…"), *budget_line_form.category_groups(kind)]
@@ -1316,7 +1318,7 @@ class LineForm(forms.Form):
         if kind:
             try:
                 data["category"], data["income_source"] = budget_line_form.resolve(
-                    kind, data.get("category", "")
+                    kind, data.get("category", ""), actor=self.actor, request=self.request
                 )
             except services.LedgerError as exc:
                 self.add_error("category", str(exc))
@@ -1546,18 +1548,22 @@ def budget_detail(request, pk):
                 )
                 return redirect("agenda_item", pk=item.pk)
         else:
-            form = LineForm(request.POST)
-            if form.is_valid():
-                try:
-                    services.add_line(
-                        budget, actor=request.user, request=request, **form.cleaned_data
-                    )
-                except services.LedgerError as exc:
-                    on_category = str(exc).startswith(("Expense lines", "Income lines"))
-                    form.add_error("category" if on_category else None, str(exc))
-                else:
-                    messages.success(request, "Line added.")
-                    return redirect("budget_detail", pk=budget.pk)
+            # One transaction: an expense line made for a chosen chart account
+            # is kept only if the line is added (PR 187 review).
+            with transaction.atomic():
+                form = LineForm(request.POST, actor=request.user, request=request)
+                if form.is_valid():
+                    try:
+                        services.add_line(
+                            budget, actor=request.user, request=request, **form.cleaned_data
+                        )
+                    except services.LedgerError as exc:
+                        on_category = str(exc).startswith(("Expense lines", "Income lines"))
+                        form.add_error("category" if on_category else None, str(exc))
+                    else:
+                        messages.success(request, "Line added.")
+                        return redirect("budget_detail", pk=budget.pk)
+                transaction.set_rollback(True)
             # A refused line comes back with what was typed (forms rule).
             messages.error(request, "Check the line.")
             return render(

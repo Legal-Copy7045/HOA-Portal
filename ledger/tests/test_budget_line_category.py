@@ -140,14 +140,14 @@ def test_add_form_shows_type_and_one_category(client, w):
     # headings (no script), the default type's list first.
     assert form.index('name="kind"') < form.index('name="category"')
     assert 'data-budget-category="kind"' in form
-    assert form.index('label="Expense categories"') < form.index('label="Income sources"')
+    assert form.index('value="expense:') < form.index('label="Income"')
     assert f'value="expense:{w["snow"].pk}"' in form and 'value="income:assessments"' in form
 
 
 def test_a_refused_income_line_shows_the_income_list_first(client, w):
     client.force_login(w["manager"])
     form = _form(_add(client, w, "income", "").content.decode(), "add-line")
-    assert form.index('label="Income sources"') < form.index('label="Expense categories"')
+    assert form.index('label="Income"') < form.index('value="expense:')
 
 
 # --- Editing a line (the draft's line form with the month boxes) ---------------------------
@@ -171,10 +171,10 @@ def test_edit_form_opens_with_the_lines_type_and_category(client, w):
         assert 'data-budget-category="kind"' in form
     assert '<option value="expense" selected>' in exp
     assert f'<option value="expense:{w["lawn"].pk}" selected>' in exp
-    assert exp.index('label="Expense categories"') < exp.index('label="Income sources"')
+    assert exp.index('value="expense:') < exp.index('label="Income"')
     assert '<option value="income" selected>' in inc
     assert '<option value="income:assessments" selected>' in inc
-    assert inc.index('label="Income sources"') < inc.index('label="Expense categories"')
+    assert inc.index('label="Income"') < inc.index('value="expense:')
 
 
 def test_edit_changes_type_and_category_from_the_matching_list(client, w):
@@ -212,7 +212,7 @@ def test_edit_refuses_a_category_from_the_wrong_list_and_saves_nothing(client, w
         if f'name="line" value="{w["line"].pk}"' in f
     )
     assert '<option value="income" selected>' in form
-    assert form.index('label="Income sources"') < form.index('label="Expense categories"')
+    assert form.index('label="Income"') < form.index('value="expense:')
 
 
 def test_edit_without_a_type_keeps_the_type_as_before(client, w):
