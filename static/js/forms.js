@@ -30,7 +30,7 @@
   });
 
   // <div data-show-if="location=other"> is shown only while the field named
-  // "location" in the same form has that value.
+  // "location" in the same form has that value ("mode=a|b": either value).
   // <textarea data-required-if="position=objected"> is required only then.
   function refresh(form) {
     form.querySelectorAll("[data-show-if], [data-required-if]").forEach(function (el) {
@@ -38,14 +38,15 @@
       var parts = rule.split("=");
       var field = form.elements[parts[0]];
       if (!field) return;
+      var wanted = parts[1].split("|");
       var on;
       if (field.length !== undefined && field.tagName !== "SELECT") {
-        // A group of tick-boxes: on while the named one is ticked.
-        on = Array.prototype.some.call(field, function (i) { return i.checked && i.value === parts[1]; });
+        // A group of tick-boxes or radio buttons: on while a named one is ticked.
+        on = Array.prototype.some.call(field, function (i) { return i.checked && wanted.indexOf(i.value) !== -1; });
       } else {
         // A checkbox counts as its value only while ticked ("opt_in=on").
         var value = field.type === "checkbox" ? (field.checked ? field.value : "") : field.value;
-        on = value === parts[1];
+        on = wanted.indexOf(value) !== -1;
       }
       if (el.hasAttribute("data-show-if")) {
         el.hidden = !on;

@@ -399,6 +399,95 @@ class ActionItem(models.Model):
         return f"action item #{self.pk}"
 
 
+# --- Attendance log (owner 2026-12-16: "log ... when each person joined and when
+# they left, as well as how they joined and anything else that would be good for
+# analytics"; a log to go with the minutes, never shown on screen) ----------------
+
+
+class AttendanceKind(models.TextChoices):
+    JOINED = "joined", "Joined"
+    LEFT = "left", "Left"
+
+
+class AttendanceHow(models.TextChoices):
+    QR = "qr", "QR code"
+    HERE = "here", "I'm here on the live page"
+    PHONE = "phone", "Marked present by phone"
+    WALK_IN = "walk_in", "Added by the chair"
+    SELF = "self", "Tapped I'm leaving"
+    CHAIR = "chair", "Marked as left by the chair"
+    NOT_PRESENT = "absent", "Marked not present by the chair"
+    # Owner 2026-12-16: having the live meeting's page open counts as
+    # present; the portal's join link logs who joins online.
+    PAGE = "page", "Had the meeting page open"
+    JOIN = "join", "Through the portal's join link"
+    TIMEOUT = "timeout", "Closed the meeting page"
+
+
+class AttendanceWhere(models.TextChoices):
+    ROOM = "room", "In the room"
+    ONLINE = "online", "Online"
+    PHONE = "phone", "On the phone"
+
+
+class AttendanceDevice(models.TextChoices):
+    PHONE = "phone", "Phone or tablet"
+    COMPUTER = "computer", "Computer"
+
+
+class AttendanceEvent(AppendOnlyModel):
+    """One line of a meeting's attendance log: someone joined or left, when,
+    how, from where and on what kind of device (a category only: never an IP
+    address, browser or location, CLAUDE.md privacy). ``role`` and ``homes``
+    are as they were at that moment, so a later sale or term end never
+    changes a past meeting's log. Someone who leaves and comes back has a
+    second pair; anyone with no "left" line was there until the meeting
+    ended. A board-only record, read as the PDF and spreadsheet that go with
+    the minutes (governance.attendance_log)."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=8, choices=AttendanceKind.choices)
+    at = models.DateTimeField(default=timezone.now)
+    how = models.CharField(max_length=8, choices=AttendanceHow.choices)
+    where = models.CharField(max_length=8, choices=AttendanceWhere.choices, blank=True)
+    device = models.CharField(max_length=8, choices=AttendanceDevice.choices, blank=True)
+    # owner, board, manager, household, tenant, committee or guest (comma-joined).
+    role = models.CharField(max_length=80, blank=True)
+    # [{"lot_id", "label", "tie"}] on the day.
+    homes = models.JSONField(default=list, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "pk"]
+        indexes = [models.Index(fields=["meeting", "person", "at"], name="attendance_event_idx")]
+
+    def __str__(self) -> str:
+        return f"attendance event #{self.pk}"
+
+
+class AttendancePing(models.Model):
+    """When someone's open meeting page last checked in (owner 2026-12-16:
+    having the live page open counts as present). Not a record: one row per
+    person and meeting, overwritten as the page refreshes, so that someone
+    whose page has been quiet for ten minutes is logged as having left
+    (governance.attendance_log.seen and close_quiet)."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.CASCADE, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.CASCADE, related_name="+")
+    last_seen = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["meeting", "person"], name="attendance_ping_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"attendance ping #{self.pk}"
+
+
 class MinutesWithheld(AppendOnlyModel):
     """A board-only minutes document a member recused from one of that
     meeting's items never reads in the library (D65, D197; 0.118 review

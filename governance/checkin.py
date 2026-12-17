@@ -221,7 +221,9 @@ def may_see_list(user, meeting) -> bool:
 # --- Steps -------------------------------------------------------------------------------------
 
 
-def arrive(meeting, code: str, *, actor, request=None) -> tuple[MeetingArrival, bool]:
+def arrive(
+    meeting, code: str, *, actor, request=None, where: str = ""
+) -> tuple[MeetingArrival, bool]:
     """ "I'm here" after scanning the code: (the arrival, whether it is new).
     Once per person; refused after the meeting ends or with a code the
     meeting did not show."""
@@ -243,7 +245,21 @@ def arrive(meeting, code: str, *, actor, request=None) -> tuple[MeetingArrival, 
     me = _person(actor)
     if me is None:
         raise CheckInError("Your login is not linked to a person in the directory.")
-    return _record(meeting, me, ArrivalHow.QR, actor, request)
+    arrival, new = _record(meeting, me, ArrivalHow.QR, actor, request)
+    if not new and arrival.person_id and _reversed(arrival):
+        return arrival, new
+    # The attendance log (owner 2026-12-16): joined, how, where, device; a
+    # scan after "I'm leaving" starts a second visit.
+    from governance import attendance_log
+
+    attendance_log.log_join(
+        meeting, me.pk, attendance_log.AttendanceHow.QR, where=where, actor=actor, request=request
+    )
+    return arrival, new
+
+
+def _reversed(arrival) -> bool:
+    return MeetingArrivalReversal.objects.filter(arrival=arrival).exists()
 
 
 def _record(meeting, person, how, actor, request) -> tuple[MeetingArrival, bool]:
@@ -289,6 +305,17 @@ def add_walk_in(meeting, person_id, *, actor, request=None) -> MeetingArrival:
     arrival, new = _record(meeting, person, ArrivalHow.WALK_IN, actor, request)
     if not new:
         raise CheckInError("Already checked in.")
+    from governance import attendance_log
+
+    attendance_log.log_join(
+        meeting,
+        person.pk,
+        attendance_log.AttendanceHow.WALK_IN,
+        where=attendance_log.AttendanceWhere.ROOM,
+        actor=actor,
+        request=request,
+        own=False,
+    )
     return arrival
 
 
@@ -389,6 +416,11 @@ def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
         reversal = MeetingArrivalReversal.objects.create(
             arrival=arrival, reason=reason, reversed_by=actor
         )
+        from governance import attendance_log
+
+        # Aikido review (0.123.0): also after they left or their page went
+        # quiet, so presence (which counts after leaving) ends here too.
+        attendance_log.mark_not_present(meeting, arrival.person_id, actor=actor, request=request)
         record_event(
             "meeting.arrival_reversed",
             actor=actor,
@@ -424,6 +456,166 @@ def arrivals(meeting) -> list[dict]:
         }
         for r in rows
     ]
+
+
+# --- Attendance by home (owner 2026-12-16: "show and log all the people that
+# signed in and their property, so we can measure homeowner attendance") -----
+
+
+_TIE_WORDS = {
+    "owner": "owner",
+    "authorized": "household member",
+    "tenant": "tenant",
+    "view_only": "view-only contact",
+}
+
+
+def homes_of(person_ids, on) -> dict[int, list[dict]]:
+    """Each person's homes on ``on`` (the meeting's date): the homes they own,
+    then those where they are a household member or tenant on the account.
+    ``{person_id: [{"lot_id", "label", "tie", "tie_words"}]}``; nobody with
+    no home (the manager, a vendor) is left out."""
+    from community.models import AccountContact, Lot, Ownership
+
+    ids = set(person_ids)
+    if not ids:
+        return {}
+    out: dict[int, list[dict]] = {}
+    seen: set[tuple[int, int]] = set()
+    with system_access("attendance: the homes of who came"):
+        pairs = [
+            (pid, lid, "owner")
+            for pid, lid in Ownership.objects.active(on)
+            .filter(person_id__in=ids)
+            .values_list("person_id", "lot_id")
+        ]
+        pairs += list(
+            AccountContact.objects.active(on)
+            .filter(person_id__in=ids)
+            .values_list("person_id", "account__lot_id", "kind")
+        )
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p[1] for p in pairs})}
+    for pid, lid, tie in pairs:
+        if (pid, lid) in seen or lid not in lots:
+            continue
+        seen.add((pid, lid))
+        out.setdefault(pid, []).append(
+            {
+                "lot_id": lid,
+                "label": lots[lid].label,
+                "lot_ref": lots[lid].lot_ref,
+                "sort": lots[lid].number,
+                "tie": tie,
+                "tie_words": _TIE_WORDS.get(tie, tie),
+            }
+        )
+    for homes in out.values():
+        homes.sort(key=lambda h: (h["tie"] != "owner", h["sort"]))
+    return out
+
+
+def attendance(meeting) -> list[dict]:
+    """Everyone recorded as there, once each, in arrival order: QR check-ins
+    and walk-ins (less any marked "Not present", E-3) and, for a meeting run
+    live, board members' "I'm here" or present-by-phone check-ins. Each row
+    carries the person's homes on the meeting's date (``homes_of``)."""
+    from governance.models import CheckInHow, MeetingCheckIn
+
+    rows: dict[int, dict] = {}
+    for r in arrivals(meeting) if applies(meeting) else []:
+        how = "Added by the chair" if r["walk_in"] else "QR code"
+        rows[r["person_id"]] = {**r, "how_words": how}
+    live = LiveMeeting.objects.filter(meeting=meeting).first()
+    if live is not None:
+        check_ins = MeetingCheckIn.objects.filter(
+            meeting=meeting, checked_in_at__gte=live.started_at
+        ).order_by("checked_in_at", "pk")
+        extra = [c for c in check_ins if c.person_id not in rows]
+        with system_access("attendance: names of board members who checked in"):
+            names = dict(
+                Person.objects.filter(pk__in={c.person_id for c in extra}).values_list(
+                    "pk", "display_name"
+                )
+            )
+        for c in extra:
+            if c.person_id in rows:
+                # A member's own check-in wins over a "present by phone" mark;
+                # the earliest time stays.
+                if c.how == CheckInHow.DEVICE:
+                    rows[c.person_id]["how"] = c.how
+                    rows[c.person_id]["how_words"] = "I'm here"
+                continue
+            rows[c.person_id] = {
+                "id": None,
+                "person_id": c.person_id,
+                "name": names.get(c.person_id, ""),
+                "at": c.checked_in_at,
+                "how": c.how,
+                "walk_in": False,
+                "how_words": "By phone" if c.how == CheckInHow.PHONE else "I'm here",
+            }
+    # Owner 2026-12-16: everyone else the attendance log shows as having
+    # joined (the meeting page open while live, the portal's join link).
+    from governance import attendance_log
+    from governance.models import AttendanceEvent, AttendanceKind
+
+    more = attendance_log.present_ids(meeting) - set(rows)
+    if more:
+        firsts: dict[int, AttendanceEvent] = {}
+        for e in AttendanceEvent.objects.filter(
+            meeting=meeting, person_id__in=more, kind=AttendanceKind.JOINED
+        ).order_by("at", "pk"):
+            firsts.setdefault(e.person_id, e)
+        with system_access("attendance: names of who joined online or had the page open"):
+            names = dict(
+                Person.objects.filter(pk__in=list(firsts)).values_list("pk", "display_name")
+            )
+        for pid, e in firsts.items():
+            rows[pid] = {
+                "id": None,
+                "person_id": pid,
+                "name": names.get(pid, ""),
+                "at": e.at,
+                "how": e.how,
+                "walk_in": False,
+                "how_words": e.get_how_display(),
+            }
+    on = timezone.localtime(meeting.starts_at).date()
+    homes = homes_of(rows, on)
+    out = sorted(rows.values(), key=lambda r: (r["at"], r["person_id"]))
+    for r in out:
+        r["homes"] = homes.get(r["person_id"], [])
+    return out
+
+
+def homes_summary(meeting, rows=None) -> dict:
+    """Homeowner attendance: homes with at least one owner there (a home
+    with two owners there counts once), against the homes with an owner on
+    the meeting's date (D175, the quorum count); homes there only through a
+    household member or tenant are counted apart, never as represented."""
+    from community import owned_homes
+
+    rows = attendance(meeting) if rows is None else rows
+    on = timezone.localtime(meeting.starts_at).date()
+    owner_lots = {h["lot_id"] for r in rows for h in r["homes"] if h["tie"] == "owner"}
+    other_lots = {h["lot_id"] for r in rows for h in r["homes"]} - owner_lots
+    eligible = owned_homes.counted_homes(on)
+    return {
+        "people": len(rows),
+        "owners": sum(1 for r in rows if any(h["tie"] == "owner" for h in r["homes"])),
+        "represented": len(owner_lots),
+        "of": eligible,
+        "percent": round(100 * len(owner_lots) / eligible) if eligible else 0,
+        "other_homes": len(other_lots),
+        "no_home": sum(1 for r in rows if not r["homes"]),
+    }
+
+
+def may_see_homes(user, meeting) -> bool:
+    """Who sees each attendee's home and the homes count: the board and the
+    manager, and the person running the meeting; a committee's members see
+    names only."""
+    return can(user, "meeting.manage") or runs(user, meeting)
 
 
 def arrived_person_ids(meeting) -> set[int]:

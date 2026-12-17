@@ -114,8 +114,11 @@ def item_for_meeting(meeting) -> CalendarItem:
         title=meeting.title,
         starts_at=meeting.starts_at,
         ends_at=meeting.ends_at or meeting.starts_at + DEFAULT_LENGTH,
-        place=meeting.location,
-        join_url=meeting.join_url,
+        place=meeting.location if meeting.has_place else "",
+        # Owner 2026-12-16: the portal's join page, never the video link.
+        join_url=(
+            _absolute(reverse("meeting_join", args=[meeting.pk])) if meeting.is_online else ""
+        ),
         details=f"{meeting.get_kind_display()}. The agenda and minutes are on the portal page.",
         page_url=_absolute(reverse("meeting_detail", args=[meeting.pk])),
         cancelled=meeting.status == "cancelled",

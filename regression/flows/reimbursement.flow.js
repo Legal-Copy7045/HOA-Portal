@@ -4,6 +4,10 @@
 // reaches the claim.
 const { fail } = require('./lib.js');
 
+// Today in the community's time zone: after 7 PM Eastern, today in UTC is already tomorrow
+// there, and a date in the future is refused.
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
 module.exports = {
   key: 'reimbursement',
   title: 'Reimbursement claim through to a check',
@@ -20,7 +24,7 @@ module.exports = {
       await d.go('/reimbursements/new/');
       await d.submit({
         amount_cents: '612.40',
-        spent_on: new Date().toISOString().slice(0, 10),
+        spent_on: today(),
         payee,
         category: '5100 Pond and stormwater',
         description: 'Replacement aerator pump for the pond (walk).',
@@ -66,7 +70,7 @@ module.exports = {
       const form = 'main form:has(input[name=first_number])';
       const first = tr.page.locator(`${form} input[name=first_number]`);
       const number = (await first.inputValue()) || String(7000 + Math.floor(Math.random() * 2000));
-      await tr.submit({ invoice: [invoice], issued_on: new Date().toISOString().slice(0, 10), first_number: number },
+      await tr.submit({ invoice: [invoice], issued_on: today(), first_number: number },
         { form, button: 'Record as issued' });
       await tr.see('check(s) recorded', { within: 'body' });
       await tr.see(`#${number}`);
