@@ -145,17 +145,43 @@ def _figures_by_month(closes: list[PeriodClose]) -> dict[str, dict[str, dict[str
     return out
 
 
+def backfill() -> int:
+    """Keep the figures of months closed before they were kept (before
+    0.122.0), as the books read them now: once, at the next month close
+    (0.122.0 review BUG-004 / SEC-001: never on a page view). How many."""
+    closes = sorted(periods.own_closes().values(), key=lambda c: c.starts_on)
+    if not closes or funds.books_start() is None:
+        return 0
+    have = set(ClosedFigures.objects.filter(close__in=closes).values_list("close_id", flat=True))
+    missing = [c for c in closes if c.pk not in have]
+    if not missing:
+        return 0
+    now = _figures_by_month(missing)
+    for c in missing:
+        ClosedFigures.objects.create(
+            close=c, figures=now[c.period], backfilled=True, recorded_at=timezone.now()
+        )
+    return len(missing)
+
+
 def drift() -> list[dict]:
     """Every closed month whose figures differ from the books now: the
     month, the basis, and each fund and account that moved (now less then).
-    A month closed before these figures were kept gets them now."""
+    Read once per request (the close page asks for it more than once); a
+    month whose figures were not kept yet is left for ``backfill`` (BUG-004)."""
+    from core import request_cache
+
+    return request_cache.remember("closed_figures.drift", _drift)
+
+
+def _drift() -> list[dict]:
     closes = sorted(periods.own_closes().values(), key=lambda c: c.starts_on)
     if not closes or funds.books_start() is None:
         return []
     kept = {f.close_id: f for f in ClosedFigures.objects.filter(close__in=closes)}
-    for c in closes:
-        if c.pk not in kept:
-            kept[c.pk] = record(c, backfilled=True)
+    closes = [c for c in closes if c.pk in kept]
+    if not closes:
+        return []
     now = _figures_by_month(closes)
     out = []
     for c in closes:

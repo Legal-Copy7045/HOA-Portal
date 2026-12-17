@@ -538,3 +538,73 @@ def test_allowance_after_the_last_month_closed_is_not_proposed(monkeypatch):
     assert not item.obj["can_propose"] and "first open month" in item.title
     with pytest.raises(allowance.AllowanceError, match="first open month"):
         allowance.propose(2025, actor=board)
+
+
+def _drift_october(w):
+    from ledger.models import AccountingSetup
+
+    _closed_october(w)
+    setup = AccountingSetup.get()
+    setup.gl_accounts = (setup.gl_accounts or "") + f"\nother_charge = {OTHER_NEW}"
+    setup.save()
+
+
+def test_an_agreed_note_on_a_closed_months_difference_carries_forward(w):
+    """0.122.0 review BUG-003: a note agreed on a closed month's difference
+    stands at later closes while the amount is unchanged; a new amount asks
+    again."""
+    from ledger.books import close
+
+    _drift_october(w)
+
+    def drift_item(month):
+        check = next(c for c in close.evaluate_month(month).checks if c.key == "closed_unchanged")
+        (item,) = check.items
+        return item
+
+    item = drift_item(NOV)
+    assert not item.accepted
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=item.key,
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    assert drift_item(NOV).accepted
+    later = drift_item("2026-12")
+    assert later.accepted and later.note.pk == note.pk
+    # A different amount is a new difference: asked again.
+    assert close._carried("closed_unchanged", item.key, item.amount_cents + 900, "2026-12") is None
+    assert close._carried("closed_unchanged", item.key, item.amount_cents, NOV) is None
+
+
+def test_the_check_never_writes_and_the_next_close_keeps_older_months(w):
+    """0.122.0 review BUG-004 / SEC-001: looking at the close page writes
+    nothing; months closed before the figures were kept get them at the next
+    close, once; the check reads the journal once per request."""
+    from core import request_cache
+    from ledger.books import close, closed_figures
+    from ledger.books.models import ClosedFigures
+
+    _closed_october(w)
+    with mock.patch.object(closed_figures, "ClosedFigures", wraps=ClosedFigures) as cf:
+        closed_figures.drift()
+        cf.objects.create.assert_not_called()
+    calls = []
+    real = closed_figures._figures_by_month
+    with mock.patch.object(
+        closed_figures, "_figures_by_month", side_effect=lambda c: calls.append(1) or real(c)
+    ):
+        token = request_cache._store.set({})  # as RequestCacheMiddleware on a page read
+        try:
+            closed_figures.drift()
+            closed_figures.drift()
+            close.evaluate_month(NOV)
+        finally:
+            request_cache._store.reset(token)
+    assert len(calls) == 1
+    assert closed_figures.backfill() == 0  # October's figures were kept when it closed
