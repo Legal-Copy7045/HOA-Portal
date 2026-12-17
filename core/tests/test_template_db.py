@@ -141,7 +141,7 @@ def test_the_container_tools_get_the_password_from_the_environment_only(tmp_path
     # "-U <user>" and failed this check (full check 2026-12-17, UNIT-20389).
     from types import SimpleNamespace
 
-    settings = dict(connection.settings_dict, PASSWORD="pw-only-in-the-environment")
+    settings = dict(connection.settings_dict, PASSWORD="pw-only-in-the-environment")  # nosec B106 - a throwaway test value
     store = template_db.Store(
         tmp_path, SimpleNamespace(settings_dict=settings), container="hoa-ci-postgres-7"
     )
