@@ -1177,6 +1177,7 @@ def test_s5_a_purge_nobody_agreed_to_lapses(
 
 def test_s5_purge_audit_fields_are_listed():
     from audit import actions
+    from comms import inbox_audit  # noqa: F401  registers the inbox actions (run first in a worker, 0.124.0 CI)
 
     spec = actions.ACTIONS
     assert "delayed_id" in spec["inbox.purge_proposed"].metadata_fields

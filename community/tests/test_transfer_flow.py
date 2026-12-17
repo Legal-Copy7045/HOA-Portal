@@ -522,7 +522,10 @@ def test_audit_has_one_event_per_step_and_no_personal_data(
         "avery.buyer@example.org",
         "Elsewhere",
         "Juniper",
-        "555",
+        # The phone number in any form, not "555" alone: the audit's random hex form reference
+        # contains "555" about once in 140 runs (0.124.0 CI).
+        "5550142",
+        "555-0142",
         "Sam Seller",
     ):
         assert secret not in text, secret

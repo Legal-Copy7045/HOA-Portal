@@ -66,6 +66,7 @@ jobs:
       go: ${{ steps.where.outputs.go }}
       pc: ${{ steps.where.outputs.pc }}
       ref: ${{ steps.where.outputs.ref }}
+      sunday: ${{ steps.day.outputs.sunday }}
     steps:
       # The inputs reach the shell only through the environment. A branch name only: no refs/, no pull request
       # head (refs/pull/N/head), no raw commit; and it must exist as a branch of this repository (E6).
@@ -105,6 +106,13 @@ jobs:
           echo "pc=$pc" >> "$GITHUB_OUTPUT"
           echo "ref=$WALK_REF" >> "$GITHUB_OUTPUT"
           echo "Walking $WALK_REF on $([ "$pc" = true ] && echo "the owner's PC (hoa-walk)" || echo "GitHub's runner")."
+      # 0.124.0: Sunday (UTC) is the weekly outside scan's night (job weekly-scan below).
+      - name: Weekly scan night?
+        id: day
+        shell: bash
+        run: |
+          day=$((10#${NOW_UTC_WEEKDAY:-$(date -u +%u)}))  # NOW_UTC_WEEKDAY: the tests' clock only
+          echo "sunday=$([ "$day" = 7 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   walkthrough:
     needs: [where]
@@ -285,3 +293,14 @@ jobs:
                   case "$added" in "${RUNNER_TOOL_CACHE:?}"/?*) rm -rf -- "$added" ;; esac
                 done
           fi
+
+  # The weekly outside scan (0.124.0, owner 2026-12-16): on Sundays, after the walk of main on the PC, on the same
+  # runner, whatever the walk found (weekly-scan.yml). Not part of the walk's colour; nothing on any release.
+  weekly-scan:
+    needs: [where, walkthrough]
+    if: always() && needs.where.outputs.go == 'true' && needs.where.outputs.pc == 'true' && needs.where.outputs.sunday == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/weekly-scan.yml  # zizmor: ignore[self-repository] (the long-standing form)
+    with:
+      runner: pc

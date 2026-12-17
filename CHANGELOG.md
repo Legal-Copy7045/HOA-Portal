@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.124.0 — 2026-12-17
+
+Free security tools (owner, 2026-12-16: free only, no time added to a release).
+
+- New: zizmor checks the repository's GitHub workflows for security mistakes on every pull request (in the lint job, under a second) and in the local checks.
+- Fix (zizmor's first run): the private-terms check gets only the one secret it reads instead of every secret; the page crawl and the weekly full check install the browser package from the committed lock file; Dependabot waits 7 days after a new version is published before proposing it (security updates still come at once).
+- New: a weekly outside scan on Sundays after the night's walk: OWASP ZAP's baseline scan (signed out and signed in as a board member) and Nuclei against a throwaway copy of the portal with the demo community, on the walk's runner. Nothing touches the test site, production or Cloudflare. The run's summary lists findings by risk with page paths only; it turns red on a high or critical finding.
+- New: SECURITY.md tells people how to report a security problem privately.
+- Fix (owner 2026-12-16): the setup wizard's capital contribution help examples cite Declaration § 8.7 ($200.00, collected from each buyer at settlement to start the reserve) instead of § 8.12, which is Interest and Charges.
+
 ## 0.123.0 — 2026-12-17
 
 Meeting attendance by home, the attendance log, and joining online through the portal (owner, 2026-12-16: "show and log all the people that signed in and their property", and "the link is a proxy link through our portal that has them log in").

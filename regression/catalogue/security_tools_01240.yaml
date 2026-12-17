@@ -1,0 +1,5 @@
+# Free security tools (0.124.0, owner 2026-12-16). `match` runs over "<stage>:<check>".
+- feature: "Free security tools: zizmor audits the workflows and dependabot.yml in CI's lint job and the ci stage (accepted findings marked on the line); the private-terms job gets only PRIVACY_DENYLIST; Playwright from the lock file; Dependabot cooldown 7 days; the weekly outside scan (Sundays after the walk of main on the PC, by hand): ZAP baseline signed out and as a board member and Nuclei against the demo site started in the job, scanners pinned by digest, results kept as paths only, red on high or critical or a scanner that did not run; SECURITY.md"
+  since: "0.124"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_weekly_scan\\.py::", "^ci:workflow security \\(zizmor\\)$", "^unit:core/tests/test_image_pins\\.py::test_(every_action_is_pinned|privacy_guard_runs)", "^unit:core/tests/test_full_check_workflow\\.py::test_same_database_and_browser"]

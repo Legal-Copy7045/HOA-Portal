@@ -74,7 +74,8 @@ def test_where_is_decided_on_githubs_runner_before_checkout_least_permissions():
     out and reads no branch file; the walk job runs where it says."""
     wf = _wf()
     assert wf["permissions"] == {"contents": "read"}
-    assert set(wf["jobs"]) == {"where", "walkthrough"}
+    # 0.124.0: the weekly outside scan follows on Sundays (regression/tests/test_weekly_scan.py).
+    assert set(wf["jobs"]) == {"where", "walkthrough", "weekly-scan"}
     where, job = _where(), _job()
     assert "permissions" not in job and "permissions" not in where
     assert job["timeout-minutes"] >= 180  # owner 2026-12-04: nothing under 3 hours
@@ -199,7 +200,11 @@ def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version
 
 def test_actions_reuse_the_repositorys_own_pins():
     text = WORKFLOW.read_text()
-    uses = [line.split("uses: ")[1] for line in text.splitlines() if "uses: " in line]
+    uses = [
+        line.split("uses: ")[1]
+        for line in text.splitlines()
+        if "uses: " in line and "./.github/workflows/" not in line  # the weekly scan (0.124.0)
+    ]
     assert len(uses) == 3
     others = "".join(
         p.read_text() for p in (ROOT / ".github" / "workflows").glob("*.yml") if p != WORKFLOW
