@@ -2325,3 +2325,7 @@
   check: "On a phone with a slow connection, pressing a button that sends (for example Issue the certificate, or Save on any form) greys it out with a spinner at once, a second tap does nothing, and a 'Still working on it' note appears if it takes a few seconds."
   steps: "Phone browser, developer tools or a weak signal; press a slow action once, then again; check one result only (one certificate, one entry)."
   last: "not done yet"
+- key: "email theme in real mail programs"
+  check: "Send yourself, from the POC, a monthly statement, a meeting notice, a sign-in code and (as a board member) a board digest, and open each in Gmail (web and phone app), Apple Mail (Mac and iPhone) and Outlook (desktop or web): the green header shows the logo, the association's name (the short name on a phone) and the kind of email over the title; amounts and dates sit in the fact panel with each label level with its value; the sign-in code is large; the main button is full width on a phone and works, a second button is outlined; with the phone or Mac in dark mode the text stays readable; with pictures blocked the email still reads without the logo (D-EMAIL-THEME)."
+  steps: "POC with a PNG logo; an owner login and a board login whose emails reach a real mailbox; Gmail, Apple Mail and Outlook; light and dark mode."
+  last: "not done yet"

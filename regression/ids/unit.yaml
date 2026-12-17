@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25039
+# highest issued: UNIT-25421
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18935,3 +18935,25 @@ UNIT-25036: "core/tests/test_working_buttons_browser.py::test_forms_that_downloa
 UNIT-25037: "core/tests/test_working_buttons_browser.py::test_forms_that_download_a_file_say_so[core/recovery_kit.html-url 'recovery_kit_download']"
 UNIT-25038: "core/tests/test_working_buttons_browser.py::test_posting_forms_whose_button_says_download_are_marked"
 UNIT-25039: "core/tests/test_working_buttons_browser.py::test_a_sending_form_greys_out_and_ignores_a_second_press_in_a_browser"
+UNIT-25400: "core/tests/test_email_theme.py::test_label_value_lines_become_a_fact_panel_and_amounts_are_large"
+UNIT-25401: "core/tests/test_email_theme.py::test_a_line_with_a_link_a_sentence_or_a_warning_stays_text"
+UNIT-25402: "core/tests/test_email_theme.py::test_facts_are_escaped"
+UNIT-25403: "core/tests/test_email_theme.py::test_a_code_alone_on_its_line_is_set_large[ABCD-EFGH]"
+UNIT-25404: "core/tests/test_email_theme.py::test_a_code_alone_on_its_line_is_set_large[123-456-789]"
+UNIT-25405: "core/tests/test_email_theme.py::test_a_code_alone_on_its_line_is_set_large[K7Q-4MX]"
+UNIT-25406: "core/tests/test_email_theme.py::test_a_shouted_word_is_not_a_code[RECEIPT]"
+UNIT-25407: "core/tests/test_email_theme.py::test_a_shouted_word_is_not_a_code[HELLO]"
+UNIT-25408: "core/tests/test_email_theme.py::test_a_shouted_word_is_not_a_code[NOTE]"
+UNIT-25409: "core/tests/test_email_theme.py::test_the_board_digest_gets_headings_and_tappable_rows"
+UNIT-25410: "core/tests/test_email_theme.py::test_a_plain_list_stays_a_list_and_a_named_button_after_it_stays_a_button"
+UNIT-25411: "core/tests/test_email_theme.py::test_only_the_first_button_is_the_main_one"
+UNIT-25412: "core/tests/test_email_theme.py::test_the_title_drops_the_prefix_and_a_first_line_that_repeats_it"
+UNIT-25413: "core/tests/test_email_theme.py::test_names_come_from_the_community_settings_not_the_code"
+UNIT-25414: "core/tests/test_email_theme.py::test_the_short_name_is_left_out_when_it_is_the_legal_name"
+UNIT-25415: "core/tests/test_email_theme.py::test_each_kind_is_labelled_over_the_title[notice-Official notice]"
+UNIT-25416: "core/tests/test_email_theme.py::test_each_kind_is_labelled_over_the_title[statement-Your account]"
+UNIT-25417: "core/tests/test_email_theme.py::test_each_kind_is_labelled_over_the_title[board-Board]"
+UNIT-25418: "core/tests/test_email_theme.py::test_each_kind_is_labelled_over_the_title[account-Account &amp; sign-in]"
+UNIT-25419: "core/tests/test_email_theme.py::test_a_sender_may_name_its_own_label"
+UNIT-25420: "core/tests/test_email_theme.py::test_the_layout_works_in_mail_programs"
+UNIT-25421: "core/tests/test_email_theme.py::test_payment_emails_never_name_the_payment_supplier"
