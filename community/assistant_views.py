@@ -91,7 +91,7 @@ def assistant_asked(request):
     rows = AssistantQuestion.objects.all()
     if outcome in AssistantQuestion.Outcome.values:
         rows = rows.filter(outcome=outcome)
-    totals = {o: 0 for o in AssistantQuestion.Outcome.values}
+    totals = dict.fromkeys(AssistantQuestion.Outcome.values, 0)
     for o in AssistantQuestion.objects.values_list("outcome", flat=True):
         totals[o] = totals.get(o, 0) + 1
     return render(
