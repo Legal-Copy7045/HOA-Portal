@@ -35,11 +35,11 @@ class AnnouncementForm(forms.Form):
     )
     # D-PAPERFEE (owner 2026-12-17): a mailed announcement the association
     # does not have to send (a newsletter) may carry the board's paper fee;
-    # unticked it is treated as an official notice and never does.
+    # unchecked it is treated as an official notice and never does.
     optional_reading = forms.BooleanField(
         label="Optional reading, such as a newsletter: the paper fee applies to mailed copies",
         required=False,
-        help_text="Leave unticked for anything owners must be told: it is then mailed free. "
+        help_text="Leave unchecked for anything owners must be told: it is then mailed free. "
         "Shown only while the board's paper mail fee is set.",
     )
     # Urgent texts (streamlining): only when the "sms" feature is on and the

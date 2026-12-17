@@ -421,6 +421,12 @@
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
   "owner_communication": {uses: 1, reason: "owner communication decisions"}
+"comms/paper_fee.py":
+  "_chose_email": {uses: 1, reason: "paper fee: whether an owner on the letter chose email (system)"}
+  "_sent_groups": {uses: 1, reason: "paper fee: which letters the service or envelope took"}
+  "charged_for": {uses: 1, reason: "paper fee rows for a mailing the board may see"}
+  "communication_of": {uses: 1, reason: "paper fee: the mailing's owner communication"}
+  "on_mailed": {uses: 2, reason: "paper fee charge posted by the portal itself"}
 "comms/paper_statements.py":
   "_skipped_for": {uses: 1, reason: "paper statements for a home"}
   "batch_for": {uses: 1, reason: "paper statement batches"}

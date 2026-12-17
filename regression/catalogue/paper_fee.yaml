@@ -2,7 +2,7 @@
 - feature: "Paper mail fee settings: off by default; the fee and its first day need the board resolution; a typo-sized fee is refused; only optional documents can be chosen; owners cannot set it"
   since: "next"
   docs: docs/claude/comms.md
-  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(no_fee_until|the_fee_and_its_day|a_typo_sized|the_documents_rule|an_owner_cannot)"]
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(no_fee_is_a_complete|no_fee_until|the_fee_and_its_day|a_typo_sized|the_documents_rule|an_owner_cannot)"]
 - feature: "Official notices never carry the paper fee: every mailing kind classified, unclear kinds official, meeting notices never charged"
   since: "next"
   docs: docs/claude/comms.md
@@ -19,3 +19,7 @@
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_fee\\.py::test_(only_an_announcement|the_optional_box)", "^manual:paper mail fee: owners see it"]
+- feature: "Paper fee set to start later: a dismissable dashboard warning for owners who have not chosen email until the first day (board members see it without Dismiss); My profile keeps it"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(a_future_fee_warns|no_dashboard_warning|a_board_member_who_owns)"]

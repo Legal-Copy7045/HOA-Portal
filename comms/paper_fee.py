@@ -515,3 +515,38 @@ def expected_for(mailing) -> dict | None:
         "in_force": fee.in_force(timezone.localdate()),
         "starts": _long(fee.starts),
     }
+
+
+# --- The notice period on the dashboard ----------------------------------------------------
+
+
+def dashboard_notice(user) -> dict | None:
+    """The dismissable dashboard warning while a fee the board set is not in
+    force yet (owner 2026-12-17: "I could decide to turn it on in 60 days
+    time and a warning would show for that time period (that can be
+    dismissed)"): for an owner on the deed who has not chosen email, until
+    the first day or until they dismiss it. None otherwise."""
+    from accounts import reminders
+    from community.models import ContactProfile
+    from community.services import EMAIL, delivery_choice
+    from core import policy
+
+    fee = current()
+    if fee is None or fee.in_force(timezone.localdate()):
+        return None
+    roles = policy.roles_for(user)
+    if not roles.owned_lot_ids or not roles.person_id:
+        return None
+    profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
+    if delivery_choice(profile) == EMAIL:
+        return None
+    if reminders.dismissed(user, reminders.PAPER_FEE):
+        return None
+    return {
+        "starts": _long(fee.starts),
+        "amount": fee.amount,
+        "noun": per_noun(fee),
+        "answered": bool(profile and profile.consent_changed_at),
+        "can_dismiss": reminders.may_dismiss(user),
+        "key": reminders.PAPER_FEE,
+    }

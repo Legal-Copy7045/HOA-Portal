@@ -445,6 +445,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "consent_version": K,
     },
     "comms.MailingEvent": {"kind": K},
+    # Paper mail fees (D-PAPERFEE): a document kind code and the board's citation.
+    "comms.PaperMailFee": {"document": K, "citation": K},
     # Owner communications (0.83.0): the notice's wording and facts are the
     # board's and manager's words; lot ids, kinds, channels and reasons are codes.
     "comms.OwnerCommunication": {

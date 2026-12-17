@@ -1038,7 +1038,7 @@ REGISTRY: dict[str, RuleSpec] = {
             None,
             "Notices",
             "Blank (the default): no fee. A fee is added to the home's account for each optional "
-            "document mailed on paper (the kinds chosen below), when it is recorded mailed, if "
+            "document mailed on paper (the documents chosen below), when it is recorded mailed, if "
             "no owner on the letter chose email: owners who chose paper and owners who never "
             "chose email both pay. Official notices (meetings, budgets, special assessments, "
             "votes, collection and violation letters, ARC decisions, resale certificates) and "
@@ -1047,6 +1047,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "resolution as the citation.",
             maximum=2500,
             citation_required=True,
+            optional=True,  # D205: blank (no fee) is a complete answer
         ),
         RuleSpec(
             "notices.paper_fee_from",
@@ -1058,6 +1059,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "fee starts and how to avoid it. Blank: no fee is charged. Enter the board "
             "resolution as the citation.",
             citation_required=True,
+            optional=True,
         ),
         RuleSpec(
             "notices.paper_fee_documents",

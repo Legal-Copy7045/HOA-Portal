@@ -355,3 +355,50 @@ def test_the_optional_box_shows_only_while_the_fee_is_on(w, client):
     assert 'name="optional_reading"' not in client.get(reverse("announcements")).content.decode()
     _fee()
     assert 'name="optional_reading"' in client.get(reverse("announcements")).content.decode()
+
+
+def test_no_fee_is_a_complete_answer_in_the_setup_guide():
+    """Blank (no fee) never holds up the board's setup; the documents choice
+    has a default."""
+    from community.rules import rules_needing_attention
+
+    keys = {spec.key for spec in rules_needing_attention()}
+    assert not keys & {paper_fee.FEE_RULE, paper_fee.FROM_RULE, paper_fee.DOCS_RULE}
+
+
+# --- The notice period (owner 2026-12-17: turn it on in 60 days, warn until then) -------
+
+
+def test_a_future_fee_warns_owners_on_the_dashboard_until_they_dismiss_it(w, client):
+    start = TODAY + datetime.timedelta(days=60)
+    _fee(starts=start)
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("home")).content.decode()
+    assert 'data-testid="paper-fee-notice"' in page
+    assert f"From {start:%B} {start.day}, {start.year}, paper costs $2.00" in page
+    assert "Dismiss" in page
+    response = client.post(
+        reverse("mfa_reminder_dismiss", args=["paper_fee"]), {"next": reverse("home")}
+    )
+    assert response.status_code == 302
+    assert 'data-testid="paper-fee-notice"' not in client.get(reverse("home")).content.decode()
+    # My profile still says so after the dashboard warning is dismissed.
+    assert 'data-testid="paper-fee-warning"' in client.get(reverse("my_profile")).content.decode()
+
+
+def test_no_dashboard_warning_for_email_owners_or_once_the_fee_is_in_force(w, client):
+    _fee(starts=TODAY + datetime.timedelta(days=60))
+    client.force_login(w["emailed"])
+    assert 'data-testid="paper-fee-notice"' not in client.get(reverse("home")).content.decode()
+    client.force_login(w["post"])
+    assert 'data-testid="paper-fee-notice"' in client.get(reverse("home")).content.decode()
+    _rule(paper_fee.FROM_RULE, TODAY.isoformat(), RESOLUTION)
+    assert 'data-testid="paper-fee-notice"' not in client.get(reverse("home")).content.decode()
+
+
+def test_a_board_member_who_owns_a_home_sees_the_warning_without_dismiss(w):
+    _fee(starts=TODAY + datetime.timedelta(days=60))
+    member = make_member(board=True, lots=[LotFactory()])
+    notice = paper_fee.dashboard_notice(member)
+    assert notice is not None and notice["can_dismiss"] is False

@@ -103,7 +103,19 @@ def home(request):
     stronger = None
     if stronger_signin.notice_due(request.user, request):
         stronger = {"why": stronger_signin.WHY, "key": reminders.STRONGER_SIGNIN}
-    return render(request, "home.html", {"dash": dash, "greeting": greeting, "stronger": stronger})
+    # D-PAPERFEE (owner 2026-12-17): the paper fee's notice period, dismissable.
+    from comms import paper_fee
+
+    return render(
+        request,
+        "home.html",
+        {
+            "dash": dash,
+            "greeting": greeting,
+            "stronger": stronger,
+            "paper_fee_notice": paper_fee.dashboard_notice(request.user),
+        },
+    )
 
 
 def _update_status():
