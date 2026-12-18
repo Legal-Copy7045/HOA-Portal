@@ -41,7 +41,7 @@ import re
 from dataclasses import dataclass, field
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q, Sum
 from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -126,9 +126,13 @@ def uses(user, now=None) -> dict:
 
     p = _periods(now)
     rows = AssistantUse.objects.filter(user=user)
+
+    def total(start, end) -> int:
+        return rows.filter(at__gte=start, at__lt=end).aggregate(n=Sum("count"))["n"] or 0
+
     return {
-        "today": rows.filter(at__gte=p["day"][1], at__lt=p["day"][2]).count(),
-        "month": rows.filter(at__gte=p["month"][1], at__lt=p["month"][2]).count(),
+        "today": total(p["day"][1], p["day"][2]),
+        "month": total(p["month"][1], p["month"][2]),
     }
 
 
@@ -733,10 +737,12 @@ def learn_synonyms(now=None) -> int:
     only suggested words found in the library are kept. Skipped when the AI
     can't be used or nothing is new. Returns the words learned."""
     from community.models import AssistantQuestion, AssistantSynonym
-    from core import ai, ai_usage
+    from core import ai, ai_usage, features
 
     now = now or timezone.now()
-    if not ai_usage.usable(now):
+    # Nothing goes to the AI while the board has the assistant switched off
+    # (release review BUG-001).
+    if not features.enabled(FEATURE) or not ai_usage.usable(now):
         return 0
     asked = AssistantQuestion.objects.filter(asked_at__gte=now - datetime.timedelta(days=2)).filter(
         Q(outcome=AssistantQuestion.Outcome.NOT_FOUND) | Q(helpful=False)
@@ -749,9 +755,14 @@ def learn_synonyms(now=None) -> int:
     private = {w.lower() for w in [*people, *streets]}
     new: list[str] = []
     for text in asked.values_list("text", flat=True):
+        # A word written with a capital anywhere in the question may be a
+        # name the register doesn't hold (a tenant, a guest, a contractor):
+        # never sent (release review EXP-001).
+        named = {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if w[:1].isupper()}
         for w in WORD.findall(text.lower()):
             if (
-                len(w) < 3
+                w in named
+                or len(w) < 3
                 or len(w) > 40
                 or not w.isalpha()
                 or w in STOP
@@ -976,7 +987,6 @@ def _record_question(text, audience, outcome, cited) -> int | None:
 
 def ask(question: str, *, actor, request=None) -> Answer:
     """Answer one question. Raises AssistantError for a refusal."""
-    from community.models import AssistantUse
     from core import ai, ai_usage, features
 
     policy.require(actor, PERMISSION)
@@ -1013,7 +1023,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
         except ai.AIError:
             answer = Answer("failed")
             # No answer: the question doesn't count against the person.
-            AssistantUse.objects.filter(pk=use.pk).delete()
+            _give_back(use)
         else:
             by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
             ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
@@ -1068,7 +1078,29 @@ def _take_one(actor):
         used, lim = uses(actor), limits()
         if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
             raise AssistantError(used_up_words(actor))
-        return AssistantUse.objects.create(user=actor)
+        # One counter per person per day (release review SEC-001): no row
+        # per question, so no time or order ties a kept question to a login.
+        day = _periods()["day"][1]
+        row, made = AssistantUse.objects.get_or_create(user=actor, at=day)
+        if not made:
+            AssistantUse.objects.filter(pk=row.pk).update(count=F("count") + 1)
+        return row
+
+
+def _give_back(use) -> None:
+    """A failed AI call doesn't use up a question (review BUG-006)."""
+    from django.db import connection
+
+    from community.models import AssistantUse
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [7_310_017, use.user_id])
+        rows = AssistantUse.objects.filter(pk=use.pk)
+        if (rows.values_list("count", flat=True).first() or 0) > 1:
+            rows.update(count=F("count") - 1)
+        else:
+            rows.delete()
 
 
 def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:
@@ -1083,7 +1115,7 @@ def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:
 def purge(now=None) -> int:
     """Delete questions older than ``assistant.keep_days`` and use rows
     older than 40 days (daily task)."""
-    from community.models import AssistantQuestion, AssistantUse
+    from community.models import AssistantQuestion, AssistantSynonym, AssistantUse
     from community.rules import rule
 
     now = now or timezone.now()
@@ -1094,7 +1126,15 @@ def purge(now=None) -> int:
     used, _ = AssistantUse.objects.filter(
         at__lt=now - datetime.timedelta(days=USE_KEEP_DAYS)
     ).delete()
-    return gone + used
+    # A word tried for synonyms that matched nothing came from a question:
+    # it goes when the questions go (release review EXP-002). Learned words
+    # stay, shown to the board on What people asked.
+    tried, _ = AssistantSynonym.objects.filter(
+        terms="",
+        stopped=False,
+        learned_on__lt=timezone.localdate(now) - datetime.timedelta(days=keep),
+    ).delete()
+    return gone + used + tried
 
 
 def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:

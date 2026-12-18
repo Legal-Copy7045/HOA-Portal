@@ -1990,6 +1990,12 @@ _SPECS = [
         "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
+    _spec(
+        "ledger.check_fee_not_charged",
+        "Check payment fee not charged (a closing check on a former owner's account)",
+        "lot_id",
+        "reason",
+    ),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),
     _spec(
         "ledger.credit_posted",

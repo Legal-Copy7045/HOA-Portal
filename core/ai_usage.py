@@ -25,6 +25,7 @@ calendar month in the community's time zone, as for email use
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 
 from django.db import IntegrityError, transaction
@@ -198,10 +199,38 @@ RESERVE_LOCK = 7_310_019
 BYTES_PER_TOKEN = 3  # deliberately low, so the estimate is high
 
 
-def estimate_micros(model: str, body_bytes: int, max_output_tokens: int) -> int:
-    """The most a request is likely to cost: its body as tokens (generously)
-    plus the whole output allowance."""
-    return cost_micros(model, -(-body_bytes // BYTES_PER_TOKEN), max_output_tokens or 8192)
+# A file sent inline (a PDF or picture) is billed by page or image (about
+# 258 tokens each), not by its base64 bytes: allow a generous 100 pages a
+# file (release review BUG-002).
+FILE_TOKENS = 258 * 100
+
+
+def estimate_micros(model: str, body_bytes: int, max_output_tokens: int, files: int = 0) -> int:
+    """The most a request is likely to cost: its text as tokens (generously),
+    each inline file at :data:`FILE_TOKENS`, plus the whole output allowance.
+    ``body_bytes`` leaves the files' data out."""
+    tokens = -(-body_bytes // BYTES_PER_TOKEN) + files * FILE_TOKENS
+    return cost_micros(model, tokens, max_output_tokens or 8192)
+
+
+def request_size(body: dict) -> tuple[int, int]:
+    """(bytes of the request without inline file data, number of inline files)."""
+    files = 0
+
+    def strip(node):
+        nonlocal files
+        if isinstance(node, dict):
+            if "inline_data" in node or "inlineData" in node:
+                files += 1
+                return {
+                    k: strip(v) for k, v in node.items() if k not in ("inline_data", "inlineData")
+                }
+            return {k: strip(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [strip(v) for v in node]
+        return node
+
+    return len(json.dumps(strip(body)).encode()), files
 
 
 def reserve(feature: str, model: str, estimate: int):
@@ -231,7 +260,9 @@ def reserve(feature: str, model: str, estimate: int):
         )
 
 
-def record(feature: str, model: str, usage=None, *, ok: bool = True, held=None):
+def record(
+    feature: str, model: str, usage=None, *, ok: bool = True, held=None, maybe_billed: bool = False
+):
     """Record one call (counts only) and tell the board when a threshold is
     crossed. ``held`` is the call's reservation (:func:`reserve`), corrected
     in place to what the provider reported. Never raises: usage keeping must
@@ -249,8 +280,10 @@ def record(feature: str, model: str, usage=None, *, ok: bool = True, held=None):
             "ok": ok,
         }
         if held is not None and held.pk:
-            # A failed call keeps no cost; a reply without counts keeps the estimate.
-            if ok and not (inp or out):
+            # A refused call keeps no cost; a reply without counts, or a call
+            # lost after it was sent (it may still be billed, review
+            # EXP-005), keeps the estimate.
+            if (ok and not (inp or out)) or (not ok and maybe_billed):
                 values["cost_micros"] = held.cost_micros
             AIUsage.objects.filter(pk=held.pk).update(**values)
             row = AIUsage.objects.get(pk=held.pk)

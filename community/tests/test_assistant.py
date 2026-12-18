@@ -25,7 +25,7 @@ from community.models import (
     GoverningRule,
 )
 from community.tests.factories import LotFactory, make_member
-from core import features
+from core import ai, features
 from core.models import AIUsage, ProviderCheck
 from core.policy import SYSTEM
 
@@ -393,3 +393,19 @@ def test_purge_deletes_old_questions_and_counts(owner):
     AssistantUse.objects.create(user=owner, at=old)
     assert assistant.purge() == 2
     assert list(AssistantQuestion.objects.values_list("text", flat=True)) == ["new"]
+
+
+def test_a_persons_count_is_one_row_a_day_with_no_time(on, owner):
+    """Release review SEC-001: no row per question, and no time of day, so a
+    kept question can't be lined up with the login that asked it."""
+    from comms import usage
+
+    _ask("Can I put in a fence?", owner)
+    _ask("Can I put in a fence?", owner)
+    row = AssistantUse.objects.get(user=owner)
+    assert row.count == 2 and row.at == usage.periods()["day"][1]
+    assert assistant.uses(owner)["today"] == 2
+    with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
+        assistant.ask("Can I put in a fence?", actor=owner)
+    row.refresh_from_db()
+    assert row.count == 2  # a failed call gives its question back

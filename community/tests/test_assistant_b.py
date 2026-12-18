@@ -364,6 +364,45 @@ def test_no_learning_when_the_ai_cannot_be_used(on):
     ai.assert_not_called()
 
 
+def test_no_learning_while_the_assistant_is_switched_off(on):
+    """Release review BUG-001: switching off stops words going to the AI."""
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola?")
+    features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assert assistant.learn_synonyms() == 0
+    ai.assert_not_called()
+
+
+def test_a_word_written_with_a_capital_is_never_sent_for_synonyms(on):
+    """Release review EXP-001: a name the register doesn't hold stays home."""
+    assistant.ensure_library()
+    _unanswered("can my nephew Bartholomew use the pergola")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms", return_value=[]) as ai,
+    ):
+        assistant.learn_synonyms()
+    sent = ai.call_args.args[0]
+    assert "pergola" in sent and "bartholomew" not in sent
+
+
+def test_words_that_matched_nothing_go_with_the_questions(on):
+    """Release review EXP-002: tried words are kept no longer than questions."""
+    from community.models import AssistantSynonym
+
+    long_ago = timezone.localdate() - datetime.timedelta(days=400)
+    AssistantSynonym.objects.create(word="trampoline", terms="", learned_on=long_ago)
+    AssistantSynonym.objects.create(word="pergola", terms="fence", learned_on=long_ago)
+    AssistantSynonym.objects.create(word="gazebo", terms="")
+    assistant.purge()
+    words = set(AssistantSynonym.objects.values_list("word", flat=True))
+    assert words == {"pergola", "gazebo"}
+
+
 def test_the_board_can_stop_a_learned_word(client, on, owner):
     from audit.models import AuditEvent
     from community.models import AssistantSynonym

@@ -906,7 +906,16 @@ def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
         return
     if payment.account_id != accounts.current_account_id(payment.lot_id):
         # A closing check (a sale's settlement, paying a former owner's
-        # account) carries no convenience fee (owner 2026-12-18).
+        # account) carries no convenience fee (owner 2026-12-18). Recorded,
+        # so a check put on a closed account to skip the fee shows on the
+        # Activity log (release review EXP-004).
+        record_event(
+            "ledger.check_fee_not_charged",
+            actor=_user(actor),
+            request=request,
+            target=payment,
+            metadata={"lot_id": payment.lot_id, "reason": "closing_check"},
+        )
         return
     with transaction.atomic():
         fee = post_charge(
@@ -1421,6 +1430,8 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     row = CheckFee.objects.unscoped("reassign: its check fee").filter(payment=first_of(payment))
     row = row.first()
     fee = live_copy(row.fee) if row is not None else None
+    if fee is None and row is not None:
+        return _restore_check_fee(row, target, actor)
     if fee is None or fee.account_id == target.pk:
         return None
     lock(LedgerEntry, fee.pk)
@@ -1428,7 +1439,7 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     # check: its fee is taken back, not moved (owner 2026-12-18).
     closing = target.pk != accounts.current_account_id(fee.lot_id)
     words = (
-        f"Closing check moved to account {target.number}: no check fee"
+        f"{CLOSING_WORDS} {target.number}: no check fee"
         if closing
         else f"Moved to account {target.number} with its check"
     )
@@ -1453,6 +1464,43 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
         reference=fee.reference,
         period=fee.period,
         moved_from=fee,
+        posted_by=_user(actor),
+    )
+    copy._defer_allocation = True
+    copy.save()
+    return copy
+
+
+CLOSING_WORDS = "Closing check moved to account"
+
+
+def _restore_check_fee(row, target, actor) -> LedgerEntry | None:
+    """A check charged its fee, moved onto a closed account (fee taken back)
+    and now moved back onto the current account carries its fee again
+    (release review BUG-004). Only a fee taken back by that closing move
+    returns: a fee reversed for any other reason (a correction) stays off."""
+    if target.pk != accounts.current_account_id(row.fee.lot_id):
+        return None
+    with system_access("restore a check fee taken back by a closing move"):
+        last = (
+            LedgerEntry.objects.filter(pk__in=with_moved_copies({row.fee.pk}))
+            .order_by("-pk")
+            .first()
+        )
+        undo = LedgerEntry.objects.filter(reverses=last).first()
+    if undo is None or not undo.description.startswith(CLOSING_WORDS):
+        return None
+    lock(LedgerEntry, last.pk)
+    copy = LedgerEntry(
+        lot_id=last.lot_id,
+        account_id=target.pk,
+        posted_on=last.posted_on,
+        kind=last.kind,
+        amount_cents=last.amount_cents,
+        description=last.description,
+        reference=last.reference,
+        period=last.period,
+        moved_from=last,
         posted_by=_user(actor),
     )
     copy._defer_allocation = True

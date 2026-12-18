@@ -9,8 +9,10 @@
 * ``AssistantQuestion``: a question as asked, with personal details removed
   and WITHOUT who asked, kept ``assistant.keep_days`` days for the board to
   see what people ask, then deleted.
-* ``AssistantUse``: one row per question, with the login only (no text),
-  for the per-person daily and monthly limits; deleted after 40 days.
+* ``AssistantUse``: one row per person per day, a count only (no text, no
+  time of day), for the per-person daily and monthly limits; deleted after
+  40 days. One counter, not a row per question, so nothing lines a
+  question up with the login that asked it (release review SEC-001).
 """
 
 from __future__ import annotations
@@ -87,10 +89,15 @@ class AssistantQuestion(models.Model):
 
 class AssistantUse(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    # The start of the community's day: never the moment of a question.
     at = models.DateTimeField(default=timezone.now)
+    count = models.PositiveIntegerField(default=1)
 
     class Meta:
         indexes = [models.Index(fields=["user", "at"])]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "at"], name="assistant_use_one_per_day"),
+        ]
 
     def __str__(self) -> str:
         return f"assistant use #{self.pk}"

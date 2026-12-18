@@ -580,6 +580,29 @@ def test_moving_a_check_payment_to_a_former_owners_account_takes_its_fee_back(ho
         assert LedgerEntry.objects.filter(reverses=fee).count() == 1
 
 
+def test_a_check_moved_back_from_a_former_owners_account_carries_its_fee_again(homes):
+    """Release review BUG-004: a check moved onto the seller's account by
+    mistake and back to the current account gets its fee back."""
+    from ledger.models_collect import CheckFee
+
+    board, lot = homes["board"], homes["lot"]
+    _checks_on(board)
+    seller_account, buyer_account = _sold(homes)
+    payment = _check(lot, homes["manager"])
+    there = ledger.reassign_entry(
+        payment, account_id=seller_account.pk, reason="Seller's check (test)", actor=board
+    )
+    back = ledger.reassign_entry(
+        there, account_id=buyer_account.pk, reason="Moved by mistake (test)", actor=board
+    )
+    assert back.account_id == buyer_account.pk
+    with system_access("test"):
+        fee = CheckFee.objects.get(payment=payment).fee
+        live = ledger.live_copy(fee)
+    assert live is not None and live.account_id == buyer_account.pk
+    assert live.amount_cents == fee.amount_cents
+
+
 def test_a_closing_check_on_a_former_owners_account_carries_no_fee(homes):
     """Owner 2026-12-18: closing checks are exempt from the check fee."""
     from ledger.models_collect import CheckFee
@@ -598,6 +621,12 @@ def test_a_closing_check_on_a_former_owners_account_carries_no_fee(homes):
     assert payment.account_id == seller_account.pk
     with system_access("test"):
         assert not CheckFee.objects.filter(payment=payment).exists()
+    # Recorded, so a check put on a closed account to skip the fee shows
+    # (release review EXP-004).
+    from audit.models import AuditEvent
+
+    skipped = AuditEvent.objects.get(action="ledger.check_fee_not_charged")
+    assert skipped.metadata["reason"] == "closing_check"
     # A check on the current owners' account still carries it.
     current = _check(homes["lot"], homes["manager"], ref="2002")
     with system_access("test"):

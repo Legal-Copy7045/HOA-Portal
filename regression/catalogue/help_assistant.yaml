@@ -35,3 +35,7 @@
   since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(a_call_that_would|a_failed_call_gives|every_gemini_request|no_gemini_test)", "^unit:community/tests/test_assistant_b\\.py::test_(a_new_name|a_name_that|labels_and|what_people_asked_shows_only|switching_it_off)"]
+- feature: "Release review fixes: no synonym learning while switched off, capitalised words never sent, tried words purged with the questions, one use counter per person per day (no time of day), inline files reserved by the page, any failed call settles its reservation"
+  since: "0.130.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant\\.py::test_a_persons_count", "^unit:community/tests/test_assistant_b\\.py::test_(no_learning_while|a_word_written_with|words_that_matched)", "^unit:core/tests/test_ai_usage\\.py::test_(a_file_sent_inline|any_failure_after)"]

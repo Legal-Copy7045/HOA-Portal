@@ -209,8 +209,9 @@ def _generate_json(
         body["systemInstruction"] = {"parts": [{"text": system}]}
     url = ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
     data = json.dumps(body).encode()
+    size, files = ai_usage.request_size(body)
     held = ai_usage.reserve(
-        feature, model, ai_usage.estimate_micros(model, len(data), max_output_tokens)
+        feature, model, ai_usage.estimate_micros(model, size, max_output_tokens, files)
     )
     req = http_request(
         url,
@@ -230,7 +231,13 @@ def _generate_json(
         raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record(feature, model, None, ok=False, held=held)
+        ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True)
+        raise AIError("The reading service could not be reached.") from exc
+    except Exception as exc:
+        # Any other failure (a reset connection, a cut-off reply) still
+        # settles the reservation (release review BUG-003).
+        log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
+        ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The reading service could not be reached.") from exc
     ai_usage.record(
         feature,
@@ -429,7 +436,11 @@ def write_letter(brief: str, facts_json: str) -> str:
         raise AIError(_refusal("writing", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record("letter", model, None, ok=False, held=held)
+        ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
+        raise AIError("The writing service could not be reached.") from exc
+    except Exception as exc:
+        log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
+        ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The writing service could not be reached.") from exc
     ai_usage.record(
         "letter",

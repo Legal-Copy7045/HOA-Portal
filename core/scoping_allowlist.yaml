@@ -1547,6 +1547,7 @@
   "_move_check_fee": {uses: 1, reason: "board reassigning a payment it was authorized for: that payment's own fee"}
   "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
   "_refuse_own_account": {uses: 1, reason: "own matter: target account"}
+  "_restore_check_fee": {uses: 1, reason: "board reassigning a payment it was authorized for: that payment's own fee taken back by a closing move"}
   "_tell_resale_requester": {uses: 2, reason: "resale: who asked; resale: home"}
   "account_balances": {uses: 1, reason: "ledger service"}
   "account_periods_change": {uses: 1, reason: "lock lot for account periods"}

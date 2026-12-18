@@ -170,3 +170,29 @@ def test_no_gemini_test_once_the_allowance_is_used_up():
     with mock.patch.object(ai_usage, "limit_cents", return_value=0):
         assert not provider_checks._gemini_due(None, _at(12))
     assert provider_checks._gemini_due(None, _at(12))
+
+
+def test_a_file_sent_inline_is_reserved_by_the_page_not_by_its_bytes():
+    """Release review BUG-002: a 10 MB scan is billed by page, not by byte."""
+    body = {
+        "contents": [
+            {"parts": [{"text": "Read this"}, {"inline_data": {"data": "A" * 10_000_000}}]}
+        ]
+    }
+    size, files = ai_usage.request_size(body)
+    assert files == 1 and size < 1_000
+    estimate = ai_usage.estimate_micros(MODEL, size, 8192, files)
+    assert estimate * 10 < ai_usage.estimate_micros(MODEL, 10_000_000, 8192)
+
+
+def test_any_failure_after_sending_settles_the_reservation_at_its_estimate():
+    """Release review BUG-003 and EXP-005: a reset connection is recorded as
+    failed, and a call lost after it was sent keeps its estimate."""
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=ConnectionResetError()),
+        pytest.raises(ai.AIError),
+    ):
+        ai.answer_question("How tall can a fence be?", [], [])
+    row = AIUsage.objects.get()
+    assert row.ok is False and row.cost_micros > 0
