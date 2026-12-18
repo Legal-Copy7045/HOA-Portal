@@ -539,26 +539,31 @@ def test_reversing_a_fee_from_a_closed_month_books_to_its_old_account(w):  # noq
 # --- Aikido PR 210 ---------------------------------------------------------------------------
 
 
-def test_moving_a_check_payment_to_another_account_moves_its_fee(homes):
-    """A check payment the board moves to another account takes its fee."""
+def _sold(homes):
+    """The home sold 20 days ago: (seller's closed account, buyer's account)."""
     from community.models import Account, Person
-    from ledger.models_collect import CheckFee
 
-    board, lot = homes["board"], homes["lot"]
-    _checks_on(board)
     buyer = make_member()
     with system_access("test"):
         person = Person.objects.get(user=buyer)
     community.transfer_lot(
-        lot,
+        homes["lot"],
         new_owners=[person],
         transfer_date=timezone.localdate() - datetime.timedelta(days=20),
-        actor=board,
+        actor=homes["board"],
     )
     with system_access("test"):
-        seller_account, buyer_account = list(
-            Account.objects.filter(lot=lot).order_by("opened_on", "id")
-        )
+        return list(Account.objects.filter(lot=homes["lot"]).order_by("opened_on", "id"))
+
+
+def test_moving_a_check_payment_to_a_former_owners_account_takes_its_fee_back(homes):
+    """A check the board moves onto the seller's closed account is a closing
+    check (owner 2026-12-18): its fee is taken back, not moved."""
+    from ledger.models_collect import CheckFee
+
+    board, lot = homes["board"], homes["lot"]
+    _checks_on(board)
+    seller_account, buyer_account = _sold(homes)
     payment = _check(lot, homes["manager"])
     assert payment.account_id == buyer_account.pk
     moved = ledger.reassign_entry(
@@ -566,13 +571,37 @@ def test_moving_a_check_payment_to_another_account_moves_its_fee(homes):
     )
     with system_access("test"):
         fee = CheckFee.objects.get(payment=payment).fee
-        assert LedgerEntry.objects.filter(reverses=fee).exists()
-        fee_copy = LedgerEntry.objects.get(moved_from=fee)
-    assert fee_copy.account_id == seller_account.pk and fee_copy.amount_cents == 200
-    assert fee_copy.pk in rc.check_fee_entry_ids()
-    rc.record(moved, actor=homes["manager"])
+        waived = LedgerEntry.objects.get(reverses=fee)
+        assert not LedgerEntry.objects.filter(moved_from=fee).exists()
+    assert "Closing check" in waived.description
+    assert ledger.live_copy(fee) is None
+    rc.record(moved, actor=homes["manager"])  # nothing left to take back
     with system_access("test"):
-        assert LedgerEntry.objects.filter(reverses=fee_copy).exists()
+        assert LedgerEntry.objects.filter(reverses=fee).count() == 1
+
+
+def test_a_closing_check_on_a_former_owners_account_carries_no_fee(homes):
+    """Owner 2026-12-18: closing checks are exempt from the check fee."""
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    seller_account, _buyer_account = _sold(homes)
+    payment = ledger.record_payment(
+        lot=homes["lot"],
+        amount_cents=10000,
+        received_on=timezone.localdate(),
+        method="check",
+        reference="SETTLE-1",
+        account_id=seller_account.pk,
+        actor=homes["manager"],
+    )
+    assert payment.account_id == seller_account.pk
+    with system_access("test"):
+        assert not CheckFee.objects.filter(payment=payment).exists()
+    # A check on the current owners' account still carries it.
+    current = _check(homes["lot"], homes["manager"], ref="2002")
+    with system_access("test"):
+        assert CheckFee.objects.filter(payment=current).exists()
 
 
 def test_the_schedule_charges_only_what_the_posting_paths_charge(homes):
