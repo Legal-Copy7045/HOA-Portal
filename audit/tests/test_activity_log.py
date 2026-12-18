@@ -286,6 +286,7 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     record_event("meeting.live_started", actor=board, target=meeting, metadata={"executive": False})
     record_event("meeting.live_item", actor=board, target=meeting, metadata={"item_id": item.pk})
     record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": True})
+    record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": False})
     from governance.models_agenda import BoardDecision
     from governance.models_live import ActionItem
 
@@ -296,6 +297,25 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     action = ActionItem.objects.create(
         meeting=meeting, item=item, text="Send the letter", assignee=board,
         due_on=timezone.localdate(), created_by=board,
+    )  # fmt: skip
+    from governance.models_agenda import BoardVote
+    from governance.models_live import PhoneVoteAnswer
+
+    person = board.person
+    vote = BoardVote.objects.create(
+        decision=decision, person=person, choice="yes", how="phone", recorded_by=board,
+    )  # fmt: skip
+    answer = PhoneVoteAnswer.objects.create(
+        vote=vote, meeting=meeting, person=person, confirmed=False, note="Not me",
+        answered_by=board,
+    )  # fmt: skip
+    record_event(
+        "meeting.phone_vote_disputed", actor=board, target=meeting,
+        metadata={"decision_id": decision.pk, "answer_id": answer.pk},
+    )  # fmt: skip
+    record_event(
+        "meeting.phone_dispute_resolved", actor=board, target=meeting,
+        metadata={"answer_id": answer.pk, "outcome": "minutes"},
     )  # fmt: skip
     record_event(
         "meeting.vote_cast", actor=board, target=meeting,
@@ -319,8 +339,12 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
         "meeting.live_phase",
         "meeting.vote_cast",
         "meeting.action_item_done",
+        "meeting.phone_vote_disputed",
+        "meeting.phone_dispute_resolved",
     ):
         mine = [r for r in seen if name in r]
         assert mine and all(RECUSED_WORDS in r for r in mine)
     live = [r for r in rows(board) if "meeting." in r]
-    assert len(live) == 5 and not any(RECUSED_WORDS in r for r in live)
+    assert live and not any(RECUSED_WORDS in r for r in live)
+    for name in ("live_started", "live_item", "live_phase", "vote_cast", "action_item_done"):
+        assert any(f"meeting.{name}" in r for r in live)

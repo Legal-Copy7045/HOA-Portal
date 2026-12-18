@@ -2672,6 +2672,14 @@ _SPECS = [
         "emailed",
     ),
     _spec(
+        "payments.refund_owners_not_told",
+        "A recorded refund's email to the owners failed (the refund stands)",
+        "refund_request_id",
+        "payment_id",
+        "lot_id",
+        "error",
+    ),
+    _spec(
         "payments.difference_closed_automatically",
         "Stripe difference closed by the system: test data reset (test mode only)",
         "closure_id",

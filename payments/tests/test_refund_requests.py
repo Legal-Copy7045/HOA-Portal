@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import time
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -525,3 +526,25 @@ def test_the_owners_are_told_only_once_the_refund_is_committed(
         for callback in waiting:
             callback()
     assert [m for m in mail.outbox if "Your refund" in m.subject]
+
+
+def test_a_failure_telling_the_owners_never_undoes_the_recorded_refund(
+    r, django_capture_on_commit_callbacks
+):
+    # 0.138.0 Aikido: the email runs after the commit; if it fails the refund stays recorded
+    # and the alert resolved, and the failure is audited.
+    from audit.models import AuditEvent
+
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    _refund_at_stripe(r, 5_000)
+    with (
+        mock.patch.object(refund_requests, "tell_owners", side_effect=RuntimeError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert sync.poll_recent_refunds() == 1
+    assert refund_requests.status(req) == "recorded"
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert alert.resolved_at is not None
+    assert AuditEvent.objects.filter(action="payments.refund_owners_not_told").exists()

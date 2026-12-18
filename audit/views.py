@@ -362,21 +362,22 @@ def _withhold(user, events) -> None:
             if recused:
                 hidden.add((label, str(pk)))
     # 0.138.0 Aikido: a live-meeting event targets the meeting, but its metadata can name a
-    # private agenda item (item_id), a decision or an action item of one (decision_id,
-    # action_id), or an executive phase; without executive access those events are withheld
-    # too, even on an ordinary board meeting (only those events: the meeting's others stay).
+    # private agenda item (item_id), a decision, an action item or a phone vote answer of one
+    # (decision_id, action_id, answer_id), or an executive phase; without executive access
+    # those events are withheld too, even on an ordinary board meeting (only those events:
+    # the meeting's others stay).
     meeting_label = Meeting._meta.label_lower
     by_meta: set[int] = set()
     if not policy.can(user, "meeting.view_executive"):
         from governance.models_agenda import AgendaItem, BoardDecision
-        from governance.models_live import ActionItem
+        from governance.models_live import ActionItem, PhoneVoteAnswer
 
         def _live(e):
             if (e.target_type or "").lower() != meeting_label:
                 return None
             return e.metadata if isinstance(e.metadata, dict) else {}
 
-        keys = {"item_id": set(), "decision_id": set(), "action_id": set()}
+        keys = {"item_id": set(), "decision_id": set(), "action_id": set(), "answer_id": set()}
         for e in events:
             meta = _live(e)
             for key, ids in keys.items():
@@ -395,6 +396,11 @@ def _withhold(user, events) -> None:
                         pk__in=keys["decision_id"], item__private=True
                     ).values_list("pk", flat=True)
                 )
+                private["answer_id"] = set(
+                    PhoneVoteAnswer._default_manager.filter(
+                        pk__in=keys["answer_id"], vote__decision__item__private=True
+                    ).values_list("pk", flat=True)
+                )
                 private["action_id"] = set(
                     ActionItem._default_manager.filter(pk__in=keys["action_id"])
                     .filter(Q(private=True) | Q(item__private=True))
@@ -407,7 +413,9 @@ def _withhold(user, events) -> None:
             named = any(
                 str(meta.get(key, "")).isdigit() and int(meta[key]) in private[key] for key in keys
             )
-            if meta.get("executive") is True or named:
+            # Both directions of a phase change (into and out of the executive session).
+            phase = getattr(e, "action", "") == "meeting.live_phase"
+            if meta.get("executive") is True or named or phase:
                 by_meta.add(id(e))
     for e in events:
         if (e.target_type, e.target_id) in hidden or id(e) in by_meta:
