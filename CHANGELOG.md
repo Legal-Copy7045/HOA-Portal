@@ -6,6 +6,10 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.130.1 — 2026-12-18
+
+Release fix: 0.130.0 merged but was never tagged, because the check that runs on main for private terms matched a made-up value in a test. The value is replaced (no product change); this release carries 0.130.0 to the server.
+
 ## 0.130.0 — 2026-12-18
 
 An AI help assistant that answers from the portal's own guides and governing documents and from the person's own records, never acting for them; AI usage counted with a monthly limit; closing checks exempt from the check fee (owner, 2026-12-17 and 2026-12-18).
