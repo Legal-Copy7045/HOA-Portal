@@ -1,6 +1,8 @@
 """The help assistant's floating button (D-ASSISTANT): on every signed-in page
 while the feature is on, the person may ask and the AI can be used now."""
 
+import secrets
+
 from django import template
 
 register = template.Library()
@@ -30,6 +32,12 @@ def acorn_line(context, kind):
 
     if kind == "unavailable":
         return acorn_lines.unavailable()
+    if kind.startswith("source:"):
+        return acorn_lines.source(kind.split(":", 1)[1])
+    if kind in ("cant_see", "thinking"):
+        return secrets.choice(acorn_lines.CANT_SEE if kind == "cant_see" else acorn_lines.THINKING)
+    if kind.startswith("found:"):
+        return acorn_lines.found(kind.split(":", 1)[1])
     if kind == "busy":
         seasonal = acorn_looks.busy_line(context.get("request"))
         if seasonal:
@@ -52,3 +60,36 @@ def acorn_greeting(context):
     from community import acorn_looks
 
     return acorn_looks.today(context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
+def acorn_welcome(context):
+    """{% acorn_welcome as w %}: Acorn's first message (owner 2026-12-18): ``w.hello`` greets
+    the signed-in person by first name (escaped; none for a login with no name), ``w.ask``
+    and ``w.careful`` are picked at random (community.acorn_lines.welcome), plain on a day of
+    remembrance. The name is only built into this page: it is never sent to the AI."""
+    from django.utils.html import format_html
+
+    from community import acorn_lines, acorn_looks
+    from core.people import NO_NAME, display_name
+    from core.templatetags.portal import first_name
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    name = ""
+    if user is not None and getattr(user, "is_authenticated", False):
+        full = display_name(user)
+        name = "" if full == NO_NAME else first_name(full)
+    quiet = acorn_looks.today(request).occasion.quiet
+    (with_name, without_name), ask, careful = acorn_lines.welcome(quiet)
+    hello = format_html(with_name, name=name) if name else without_name
+    return {"hello": hello, "ask": ask, "careful": careful}
+
+
+@register.simple_tag
+def acorn_thinking_lines():
+    """{% acorn_thinking_lines as lines %}: all his "thinking" lines, for the panel's script
+    to pick one each time a question is asked."""
+    from community import acorn_lines
+
+    return list(acorn_lines.THINKING)

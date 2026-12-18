@@ -102,7 +102,7 @@ STOP = frozenset(
     me more most my myself no nor not now of off on once only or other our out over own
     same she should so some such than that the their them then there these they this
     those through to too under until up very was we were what when where which while who
-    whom why will with would you your yours allowed allow okay ok please tell say says
+    whom why will with would you your yours yes sure long allowed allow okay ok please tell say says
     said hoa association portal anything something need want know question""".split()  # noqa: SIM905
 )
 WORD = re.compile(r"[a-z0-9]+")
@@ -524,8 +524,10 @@ def _cut(text: str) -> list[str]:
     return out
 
 
-def _document_passages(kind: str, document, register=None) -> list[dict] | None:
-    """None when the document has no text the portal can read."""
+def _document_passages(kind: str, document) -> list[dict] | None:
+    """None when the document has no text the portal can read. The text is kept word for
+    word: quotes show it as written (owner 2026-12-18, a "[removed]" inside a Declaration
+    quote). Names and addresses are taken out only on the way to the AI (``ask``)."""
     from community import docread
 
     ok, _why = docread.readable(document)
@@ -560,7 +562,7 @@ def _document_passages(kind: str, document, register=None) -> list[dict] | None:
                 ),
                 "url": url,
                 "text": (f"(Amends § {amends}, dated {dated.isoformat()}.) " if amends else "")
-                + scrub_passage(text, register),
+                + text,
                 "section": number or "",
                 "amends": amends,
                 "dated": dated if kind == "amendment" else None,
@@ -650,13 +652,13 @@ def _amendments_of(passage, sent: list) -> list:
 
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
-SPLIT_VERSION = 2
+SPLIT_VERSION = 3  # 3: passages kept word for word (D-ASSISTANT-CONTEXT)
 
 
 def fingerprint(settings: list[dict] | None = None, register=None) -> str:
-    """Changes when a guide, a document, a setting or the register changes:
-    passages are scrubbed with the register's names and streets, so a new or
-    renamed person rebuilds them (Aikido 2026-12-17, PR 211)."""
+    """Changes when a guide, a document, a setting or the register changes (the
+    register is kept in it so the library is rebuilt when a person is renamed, Aikido
+    2026-12-17, PR 211; passages are scrubbed with it on the way to the AI)."""
     from community import docread, guides
 
     h = hashlib.sha256(f"split:{SPLIT_VERSION}".encode())
@@ -687,7 +689,7 @@ def ensure_library(*, force: bool = False) -> None:
         return
     passages, unreadable = _guide_passages(), 0
     for kind, document in documents():
-        found = _document_passages(kind, document, register)
+        found = _document_passages(kind, document)
         if found is None:
             unreadable += 1
         else:
@@ -949,6 +951,7 @@ class Quote:
     text: str
     url: str
     cut: bool = False
+    source: str = "document"  # document, guide or setting
 
 
 @dataclass
@@ -962,6 +965,19 @@ class Answer:
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
     off_topic: bool = False  # nothing in the library or the person's records came close
     serious: bool = False  # about money owed, fines or legal matters: no playful line
+    # Answers fit the question (D-ASSISTANT-CONTEXT, owner 2026-12-18): a question about the
+    # person's own records leads with ``mine`` and folds the documents; a general question
+    # leads with the documents, then what the budget sets and a folded follow-on.
+    budget: object = None  # assistant_mine.Mine: what the adopted budget sets
+    follow: object = None  # assistant_mine.Mine: the person's own records, folded
+    follow_label: str = ""
+    cant_see: bool = False  # about their own records, but nothing the portal can show
+
+    @property
+    def more_label(self) -> str:
+        if any(q.source == "document" for q in self.quotes):
+            return "See more from the governing documents"
+        return "See more from the Help guide"
 
 
 # Questions about money owed, fines or legal matters get a plain sentence when
@@ -1022,7 +1038,7 @@ def _quote(p) -> Quote:
     cut = len(text) > QUOTE_CHARS
     if cut:
         text = text[:QUOTE_CHARS].rsplit(" ", 1)[0]
-    return Quote(p.label, text, p.url, cut)
+    return Quote(p.label, text, p.url, cut, p.source)
 
 
 def pages_for(user, request=None) -> list[str]:
@@ -1098,12 +1114,14 @@ def ask(question: str, *, actor, request=None) -> Answer:
 
     policy.require(actor, PERMISSION)
     if not features.enabled(FEATURE, request):
-        raise AssistantError("Acorn is switched off.")
+        raise AssistantError("I'm switched off just now. The board can still help.")
     raw = " ".join((question or "").split())
     if len(raw) < 3:
-        raise AssistantError("Type a question first.")
+        raise AssistantError("Ask me something first!")
     if len(raw) > MAX_QUESTION:
-        raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
+        raise AssistantError(
+            f"That's a long one! Could you keep it under {MAX_QUESTION} characters?"
+        )
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1168,6 +1186,20 @@ def ask(question: str, *, actor, request=None) -> Answer:
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
+            if answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
+                # Their own records, but none the portal can show here: said plainly
+                # rather than with an unrelated card (owner 2026-12-18).
+                answer.cant_see = answer.outcome != "answered"
+            if answer.mine is None:
+                # A general question: the person's own records as a folded follow-on.
+                related = str(result.get("related") or "none")
+                if related in assistant_mine.FOLLOW_LABELS:
+                    follow = assistant_mine.answer(related, actor, request, clean)
+                    if follow is not None:
+                        answer.follow = follow
+                        answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
+                if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
+                    answer.budget = assistant_mine.budget_sets(actor, request)
     answer.question_id = _record_question(clean, audience, answer.outcome, cited)
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
