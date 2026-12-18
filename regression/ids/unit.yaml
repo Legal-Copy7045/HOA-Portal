@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27595
+# highest issued: UNIT-27600
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19236,3 +19236,8 @@ UNIT-27592: "community/tests/test_acorn.py::test_the_page_has_its_own_colours_an
 UNIT-27593: "community/tests/test_acorn.py::test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row"
 UNIT-27594: "community/tests/test_acorn.py::test_help_tile_uses_the_line_acorn_icon"
 UNIT-27595: "community/tests/test_acorn.py::test_acorn_moves_only_at_its_three_moments_and_never_with_reduced_motion"
+UNIT-27596: "community/tests/test_acorn.py::test_acorn_has_a_few_friendly_lines_for_each_case_each_with_a_next_step"
+UNIT-27597: "community/tests/test_acorn.py::test_documents_silent_and_off_topic_questions_get_their_own_lines"
+UNIT-27598: "community/tests/test_acorn.py::test_used_up_questions_get_a_friendly_line_with_the_count"
+UNIT-27599: "community/tests/test_acorn.py::test_messages_name_acorn_not_the_assistant"
+UNIT-27600: "community/tests/test_acorn.py::test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom"

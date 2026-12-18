@@ -20,3 +20,11 @@ def assistant_button(context):
         if features.enabled(assistant.FEATURE, request) and not on_page:
             state = assistant.state(user, request)
     return {"assistant_state": state, "request": request}
+
+
+@register.simple_tag
+def acorn_line(kind):
+    """{% acorn_line "busy" %}: one of Acorn's lines (community.acorn_lines, D-ACORN)."""
+    from community import acorn_lines
+
+    return acorn_lines.line(kind)
