@@ -116,3 +116,23 @@ def test_switching_keeping_off_drops_a_stored_conversation(client, on, owner):
         assert "Can I put in a fence?" not in _panel(client, "my_account")
     assert assistant_views.CARRY_KEY not in client.session
     assert "Can I put in a fence?" not in _panel(client, "my_account")
+
+
+def test_a_sale_drops_what_was_carried(client, on):
+    """Aikido (PR 263): a carried answer is replayed only while the person's access is what it
+    was when the portal drew it. Once one of their homes is sold, the next page shows none of
+    what was asked before (it could have been about that home)."""
+    from community import services
+    from community.tests.factories import PersonFactory, days_ago
+    from core.policy import SYSTEM
+
+    sold = LotFactory(street_address="4 Lakeview Court")
+    owner = make_member(lots=[LotFactory(street_address="6 Lakeview Court"), sold])
+    client.force_login(owner)
+    _ask(client, "Can I put in a fence?")
+    assert "Can I put in a fence?" in _panel(client, "my_account")
+    services.transfer_lot(
+        lot=sold, new_owners=[PersonFactory()], transfer_date=days_ago(1), actor=SYSTEM
+    )
+    assert "Can I put in a fence?" not in _panel(client, "help")
+    assert assistant_views.CARRY_KEY not in client.session

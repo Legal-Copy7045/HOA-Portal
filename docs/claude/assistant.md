@@ -318,8 +318,11 @@ draws that look.
 Owner 2026-12-18: "Navigating to a new page, Acorn loses the conversation, is closed and starts a
 new one - can his conversation remain current and open through the session?" `assistant_ask`
 keeps each exchange fragment it rendered in the person's own session (`CARRY_KEY`, last 6, at most
-60,000 characters, like `HISTORY_KEY`; nothing when `assistant.keep_days` is 0; gone on sign-out
-or when the daily purge removes the ended session). `assistant_button` puts them after his
+60,000 characters, like `HISTORY_KEY`; nothing when `assistant.keep_days` is 0, and setting 0
+drops what a session already carries; gone on sign-out or when the daily purge removes the ended
+session). The fragments are tied to a hash of the person's roles when drawn (`CARRY_SCOPE_KEY`):
+once their access changes (a sale, a removed household member, a new or ended role) the carried
+conversation is dropped, never replayed from before the change (Aikido, PR 263). `assistant_button` puts them after his
 (page-aware) welcome, scrolled to the latest when he opens. Only an open/closed flag is kept in
 the tab (`sessionStorage` "acorn-open"): on a wider screen he opens again by himself on the next
 page; on a phone (full screen) he stays closed so a page reached from an answer is seen.

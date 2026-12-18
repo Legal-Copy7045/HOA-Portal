@@ -19597,3 +19597,4 @@ UNIT-28082: "community/tests/test_acorn_carry.py::test_someone_else_never_sees_m
 UNIT-28083: "community/tests/test_acorn_carry.py::test_signing_out_ends_it"
 UNIT-28084: "community/tests/test_acorn_carry.py::test_he_stays_open_on_a_wide_screen_only"
 UNIT-28085: "community/tests/test_acorn_carry.py::test_switching_keeping_off_drops_a_stored_conversation"
+UNIT-28086: "community/tests/test_acorn_carry.py::test_a_sale_drops_what_was_carried"
