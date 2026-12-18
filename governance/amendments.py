@@ -354,6 +354,36 @@ def _validated(data: dict) -> dict:
     return d
 
 
+def _numbers_checked(ballot, d: dict, *, skip_id=None) -> None:
+    """A new section takes a number the document does not use yet (Aikido
+    PR 232): never one of its sections in the library, never one another
+    amendment on this ballot adds or moves into. The same for the number a
+    moved section takes in the other document."""
+    targets = []
+    if d["kind"] == AmendKind.ADD:
+        targets.append((d["document"], d["section"]))
+    if d["kind"] == AmendKind.MOVE:
+        targets.append((d["moves_to_document"], d["moves_to_section"]))
+    for document, number in targets:
+        label = AmendDocument(document).label
+        if number in {s["section"] for s in library_sections(document)}:
+            raise AmendmentError(
+                f"{label} § {number} already exists: a new section takes the next free number."
+            )
+        for other in ballot.amendments.exclude(pk=skip_id):
+            taken = (
+                other.kind == AmendKind.ADD
+                and (other.document, other.section) == (document, number)
+            ) or (
+                other.kind == AmendKind.MOVE
+                and (other.moves_to_document, other.moves_to_section) == (document, number)
+            )
+            if taken:
+                raise AmendmentError(
+                    f"Amendment {other.position} already gives {label} § {number}."
+                )
+
+
 def save_amendment(
     ballot: AmendmentBallot,
     data: dict,
@@ -367,6 +397,7 @@ def save_amendment(
     d = _validated(data)
     with transaction.atomic():
         AmendmentBallot.objects.select_for_update().get(pk=ballot.pk)
+        _numbers_checked(ballot, d, skip_id=amendment.pk if amendment is not None else None)
         if amendment is None:
             amendment = Amendment.objects.create(
                 ballot=ballot, position=_next_position(ballot), **d
@@ -478,7 +509,9 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
             raise AmendmentError("Add at least one amendment before opening the ballot.")
         for a in rows:
             try:
-                _validated({k: getattr(a, k) for k in FIELDS})
+                _numbers_checked(
+                    ballot, _validated({k: getattr(a, k) for k in FIELDS}), skip_id=a.pk
+                )
             except AmendmentError as exc:
                 raise AmendmentError(f"Amendment {a.position} ({a.label}): {exc}") from exc
             if a.special_matter == "yes":

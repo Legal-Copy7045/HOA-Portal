@@ -538,3 +538,44 @@ def test_who_voted_is_never_exported_for_a_question(w, client):
     (a,) = amendments.amendments(ballot)
     client.force_login(w["board"])
     assert client.get(reverse("vote_who_voted_csv", args=[a.vote.pk])).status_code == 404
+
+
+def test_a_new_section_never_reuses_a_number(w):
+    from community.models_assistant import AssistantPassage
+
+    AssistantPassage.objects.create(
+        source="document",
+        kind="bylaws",
+        title="Bylaws",
+        label="3.2",
+        url="/documents/1/",
+        text=TODAY_TEXT,
+        position=0,
+        section="3.2",
+    )
+    AssistantPassage.objects.create(
+        source="document",
+        kind="declaration",
+        title="Declaration",
+        label="7.5",
+        url="/documents/2/",
+        text="One vote per Lot.",
+        position=0,
+        section="7.5",
+    )
+    ballot = _ballot(w, teller=False)
+    with pytest.raises(amendments.AmendmentError, match="already exists"):
+        amendments.save_amendment(ballot, _change(kind="add"), actor=w["board"])
+    with pytest.raises(amendments.AmendmentError, match="already exists"):
+        amendments.save_amendment(
+            ballot,
+            _change(kind="move", moves_to_document="declaration", moves_to_section="7.5"),
+            actor=w["board"],
+        )
+    added = amendments.save_amendment(ballot, _change(kind="add", section="3.9"), actor=w["board"])
+    with pytest.raises(amendments.AmendmentError, match="already gives"):
+        amendments.save_amendment(ballot, _change(kind="add", section="3.9"), actor=w["board"])
+    # Saving the same amendment again is fine.
+    amendments.save_amendment(
+        ballot, _change(kind="add", section="3.9"), amendment=added, actor=w["board"]
+    )

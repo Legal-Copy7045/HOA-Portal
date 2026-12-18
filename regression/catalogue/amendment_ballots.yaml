@@ -1,10 +1,10 @@
 # Amendment ballots (owner 2026-12-18, D-AMEND): proposed amendments to the
 # Declaration and the Bylaws, one question each, voted at a noticed owners'
 # meeting with an independent teller. `match` runs over "<stage>:<check>".
-- feature: "Drafting: only the board drafts (vote.manage); a ballot needs a title, its purpose and a coming owners' meeting; sections picked from the library's Declaration and Bylaws text (lettered items joined, Articles left out) or typed; kinds of change (change the wording, rewrite in full, strike with what applies instead, add a new section, move to the other document) each say what they need and keep only what they use; questions stay numbered 1, 2, 3; audited"
+- feature: "Drafting: only the board drafts (vote.manage); a ballot needs a title, its purpose and a coming owners' meeting; sections picked from the library's Declaration and Bylaws text (lettered items joined, Articles left out) or typed; kinds of change (change the wording, rewrite in full, strike with what applies instead, add a new section, move to the other document) each say what they need and keep only what they use; questions stay numbered 1, 2, 3; a new section (or a moved one's new number) never reuses a number the document or the ballot already has; audited"
   since: "0.135.0"
   docs: docs/claude/governance.md
-  match: ["^unit:governance/tests/test_amendments\\.py::test_(only_the_board_drafts|a_ballot_needs_a_purpose|each_kind_of_change|kinds_of_change_keep|sections_come_from)"]
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(only_the_board_drafts|a_ballot_needs_a_purpose|each_kind_of_change|kinds_of_change_keep|sections_come_from|a_new_section_never_reuses)"]
 - feature: "The redline never relies on color: removed words struck and in [brackets], added words bold and underlined, every word escaped; plain-text redline for letters; a legend on the ballot page"
   since: "0.135.0"
   docs: docs/claude/governance.md
