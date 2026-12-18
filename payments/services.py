@@ -447,7 +447,6 @@ def refund_portions(payment=None) -> list[tuple]:
     for ev in events:
         p = ev.payment
         refunded, surcharge_refunded = totals.setdefault(p.pk, [0, 0])
-        total = p.base_cents + p.surcharge_cents
         amount = ev.amount_cents
         if (
             p.payment_intent_id in surcharge_due
@@ -455,17 +454,27 @@ def refund_portions(payment=None) -> list[tuple]:
             and not surcharge_refunded
         ):
             part = amount
-        elif not total or not p.surcharge_cents:
-            part = 0
-        elif refunded + amount >= total:
-            part = p.surcharge_cents - surcharge_refunded
         else:
-            cumulative = _round_half_up((refunded + amount) * p.surcharge_cents, total)
-            part = max(0, min(cumulative, p.surcharge_cents) - surcharge_refunded)
-        part = min(part, amount)
+            part = surcharge_share(p, refunded, surcharge_refunded, amount)
         totals[p.pk] = [refunded + amount, surcharge_refunded + part]
         out.append((ev, part, amount - part))
     return out
+
+
+def surcharge_share(payment, refunded: int, surcharge_refunded: int, amount: int) -> int:
+    """The surcharge part of a refund of ``amount`` after refunds totalling
+    ``refunded`` (of which ``surcharge_refunded`` was surcharge), pro rata
+    (``refund_portions``). Also used to work out what to refund at Stripe
+    for a given amount off the account (``payments.refund_requests``)."""
+    total = payment.base_cents + payment.surcharge_cents
+    if not total or not payment.surcharge_cents:
+        part = 0
+    elif refunded + amount >= total:
+        part = payment.surcharge_cents - surcharge_refunded
+    else:
+        cumulative = _round_half_up((refunded + amount) * payment.surcharge_cents, total)
+        part = max(0, min(cumulative, payment.surcharge_cents) - surcharge_refunded)
+    return min(part, amount)
 
 
 def record_refund(alert, *, actor, request=None):
@@ -533,6 +542,27 @@ def record_refund(alert, *, actor, request=None):
         metadata={"alert_id": alert.pk, "amount_cents": base},
     )
     return entry
+
+
+# --- Refund requests (payments.refund_requests, D-REFUND-REQUEST) -----------------------
+
+
+def refundable_entry_ids(lot_id: int) -> dict[int, int]:
+    """For the home's account page: ledger entry id -> online payment id of
+    the payments that may still be refunded online."""
+    from payments.refund_requests import refundable_entry_ids as ids
+
+    return ids(lot_id)
+
+
+def refund_requests_for_lot(user, lot_id: int) -> list[dict]:
+    """The home's refund requests, for its account page (board side)."""
+    from core.policy import can
+    from payments.refund_requests import APPROVE, PROPOSE, for_lot
+
+    if not (can(user, PROPOSE) or can(user, APPROVE)):
+        return []
+    return for_lot(user, lot_id)
 
 
 # --- Automatic payments (payments.autopay, D46) ----------------------------------------

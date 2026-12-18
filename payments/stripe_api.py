@@ -244,6 +244,17 @@ def list_disputes(charge_id: str) -> dict:
     return get("/v1/disputes", {"charge": check_id(charge_id), "limit": 100}, what="disputes_list")
 
 
+def list_recent_refunds(params: dict) -> dict:
+    """Refunds made on the account since a time (``created[gte]``), any
+    payment: the 15-minute check of refunds made in the Dashboard (owner
+    2026-12-17). Read only, as the restricted key allows."""
+    return get("/v1/refunds", params, what="refunds_recent")
+
+
+def list_recent_disputes(params: dict) -> dict:
+    return get("/v1/disputes", params, what="disputes_recent")
+
+
 def list_payouts(params: dict) -> dict:
     return get("/v1/payouts", params, what="payouts_list")
 

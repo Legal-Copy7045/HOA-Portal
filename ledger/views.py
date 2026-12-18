@@ -620,6 +620,19 @@ def lot_ledger(request, pk):
     from core.lists import paginate
 
     page = paginate(request, entries[::-1], LEDGER_PAGE_SIZE)
+    # D-REFUND-REQUEST: "Refund this payment" on an online payment, and the
+    # home's refund requests (the board's; payments.manage asks).
+    from payments import services as payment_services
+
+    refundable = (
+        payment_services.refundable_entry_ids(lot.pk)
+        if policy.can(request.user, "payments.manage")
+        else {}
+    )
+    for e in page:
+        e.refund_payment_id = (
+            refundable.get(e.pk) if getattr(e, "reversed_by", None) is None else None
+        )
     open_charges = allocation.open_charges(lot.pk)
     lot_accounts = ledger_accounts.lot_accounts(lot.pk)
     # Own matters (D65): one's own home's account is read here like any
@@ -639,6 +652,7 @@ def lot_ledger(request, pk):
         {
             "lot": lot,
             "waiting_reversals": waiting_reversals,
+            "refund_requests": payment_services.refund_requests_for_lot(request.user, lot.pk),
             "waiting_reversal_entry_ids": {r.entry_id for r in waiting_reversals},
             "credit_is_proposal": not policy.can(request.user, "ledger.credit_owner"),
             "propose_only_ids": {

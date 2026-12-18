@@ -96,6 +96,7 @@ SURFACED = {
     "books.close_history": "ledger.books.close_history.board_items",  # 0.112.0
     "assistant.turn_on": "core.delayed.board_items",  # D-ASSISTANT (feature_turn_on)
     "community.delivery_request": "community.delivery_requests.board_items",  # D-NOLOGIN
+    "payments.refund_request": "payments.refund_requests.board_items",  # D-REFUND-REQUEST
     "approval_rules.loosen": "core.delayed.board_items",
 }
 

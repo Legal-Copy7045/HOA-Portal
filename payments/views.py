@@ -20,13 +20,14 @@ from core import policy, setup_mode
 from core.money import format_cents, parse_cents
 from documents.attachments import pdf_response
 from payments import checkout as flow
-from payments import differences, hub
+from payments import differences, hub, refund_requests
 from payments import services as fees
 from payments.models import (
     AlertKind,
     CheckoutState,
     PaymentAlert,
     PendingCheckout,
+    RefundRequest,
     StripeDifferenceClosure,
     StripePayment,
     StripePayout,
@@ -725,3 +726,123 @@ def _to_stripe(request, url: str):
     if not url.startswith("https://checkout.stripe.com/"):
         raise Http404
     return render(request, "payments/to_stripe.html", {"stripe_url": url})
+
+
+# --- Refund requests (D-REFUND-REQUEST) -------------------------------------------------
+
+
+def _refund_viewer(request) -> None:
+    if not (
+        policy.can(request.user, refund_requests.PROPOSE)
+        or policy.can(request.user, refund_requests.APPROVE)
+    ):
+        raise PermissionDenied
+
+
+@login_required
+def refund_request_new(request, pk):
+    """ "Refund this payment" on a home's account: the amount off the account
+    and the reason; a different board member approves (POST proposes)."""
+    policy.require(request.user, refund_requests.PROPOSE)
+    payment = get_object_or_404(
+        StripePayment.objects.for_user(request.user).select_related("lot", "entry"), pk=pk
+    )
+    from core import conflicts
+
+    own = conflicts.own_matter(request.user, payment.lot)
+    room = refund_requests.limits(payment)
+    error = ""
+    amount_text = request.POST.get("amount", "") if request.method == "POST" else ""
+    reason = request.POST.get("reason", "") if request.method == "POST" else ""
+    if request.method == "POST":
+        try:
+            cents = parse_cents(amount_text)
+        except ValueError:
+            error = "Enter the amount in dollars and cents, for example 360.00."
+        else:
+            try:
+                req = refund_requests.propose(
+                    payment,
+                    account_cents=cents,
+                    reason=reason,
+                    actor=request.user,
+                    request=request,
+                )
+            except refund_requests.RefundRequestError as exc:
+                error = str(exc)
+            else:
+                if refund_requests.status(req) == refund_requests.APPROVED:
+                    messages.success(
+                        request,
+                        f"Refund approved ({setup_mode.alone_words(req)}). Make it at Stripe: "
+                        "the steps are below.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        "Refund asked. A different board member approves it; then anyone on "
+                        "the board makes it in the Stripe Dashboard.",
+                    )
+                return redirect("refund_request", req.pk)
+    return render(
+        request,
+        "payments/refund_new.html",
+        {
+            "payment": payment,
+            "room": room,
+            "own": own,
+            "error": error,
+            "amount_text": amount_text,
+            "reason": reason,
+            "reason_max": refund_requests.REASON_MAX,
+            "max_days": refund_requests.MAX_DAYS,
+        },
+        status=400 if error else 200,
+    )
+
+
+@login_required
+def refund_request(request, pk):
+    """One refund request: its state, the decision, and once approved the
+    steps for that exact payment in the Stripe Dashboard."""
+    _refund_viewer(request)
+    req = get_object_or_404(
+        RefundRequest.objects.for_user(request.user).select_related(
+            "payment", "lot", "proposed_by"
+        ),
+        pk=pk,
+    )
+    return render(
+        request,
+        "payments/refund_request.html",
+        {
+            "r": refund_requests.describe(req, request.user),
+            "remind_days": refund_requests.REMIND_DAYS,
+        },
+    )
+
+
+@login_required
+@require_POST
+def refund_request_decide(request, pk):
+    """Approve, refuse, withdraw (the one who asked) or cancel (approved,
+    not made)."""
+    _refund_viewer(request)
+    req = get_object_or_404(RefundRequest.objects.for_user(request.user), pk=pk)
+    decision = request.POST.get("decision", "")
+    note = request.POST.get("note", "")
+    try:
+        if decision == "approve":
+            refund_requests.approve(req, actor=request.user, request=request, note=note)
+            messages.success(request, "Approved. Make the refund at Stripe: the steps are below.")
+        elif decision == "refuse":
+            kind = refund_requests.refuse(req, note=note, actor=request.user, request=request).kind
+            messages.success(request, "Withdrawn." if kind == "withdrawn" else "Refused.")
+        elif decision == "cancel":
+            refund_requests.cancel(req, note=note, actor=request.user, request=request)
+            messages.success(request, "Canceled. Nothing will be refunded for this request.")
+        else:
+            messages.error(request, "Choose approve, refuse or cancel.")
+    except refund_requests.RefundRequestError as exc:
+        messages.error(request, str(exc))
+    return redirect("refund_request", req.pk)

@@ -422,6 +422,131 @@ class StripeTestReset(AppendOnlyModel):
         return f"Test data reset {self.reset_at:%Y-%m-%d}"
 
 
+# --- Refund requests (payments.refund_requests, D-REFUND-REQUEST) ---------------------------
+
+
+class RefundRequest(ScopedAppendOnlyModel):
+    """A board member asks to refund part or all of an online payment (an
+    owner who paid $400 instead of $40). The portal never sends the refund
+    (its Stripe key cannot): once a different board member approves, a board
+    member makes it in the Stripe Dashboard and the poller records it when
+    it shows up (``payments.refund_requests``). What happened since is a
+    ``RefundStep``; nothing here is ever edited or deleted."""
+
+    scope_lot_path = "lot"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        # Board work: an owner never sees a request (the refund itself shows
+        # on their account once it is made).
+        return queryset.none()
+
+    payment = models.ForeignKey(StripePayment, on_delete=models.PROTECT, related_name="+")
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Off the owner's account (the payment's share, never the surcharge).
+    account_cents = models.BigIntegerField()
+    # What to type at Stripe: the account part plus its share of the surcharge.
+    stripe_cents = models.BigIntegerField()
+    reason = models.CharField(max_length=300)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+
+    conflict_noun = "payment"  # own matters (D65)
+
+    class Meta:
+        ordering = ["-proposed_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(account_cents__gt=0)
+                & models.Q(stripe_cents__gte=models.F("account_cents")),
+                name="refund_request_amounts",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Refund request #{self.pk}"
+
+    def conflict_of_interest(self, user) -> bool:
+        """Own matters (D65, D87): the payment's home, or an account the user
+        is or was on the deed of."""
+        from core.conflicts import deed_account_ids, party_to_lots
+
+        if party_to_lots(user, {self.lot_id}):
+            return True
+        return bool(self.account_id and self.account_id in deed_account_ids(user))
+
+
+class RefundStepKind(models.TextChoices):
+    APPROVED = "approved", "Approved"
+    REFUSED = "refused", "Refused"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+    CANCELED = "canceled", "Canceled"
+    REMINDED = "reminded", "Board reminded"
+    MISMATCH = "mismatch", "A refund of another amount was seen"
+    RECORDED = "recorded", "Refund made and recorded"
+
+
+# Steps that end a request.
+REFUND_FINAL = (
+    RefundStepKind.REFUSED,
+    RefundStepKind.WITHDRAWN,
+    RefundStepKind.CANCELED,
+    RefundStepKind.RECORDED,
+)
+
+
+class RefundStep(ScopedAppendOnlyModel):
+    """One thing that happened to a ``RefundRequest``: its decision, a
+    reminder, a refund of another amount seen at Stripe, the cancellation of
+    one approved but never made, or the refund made and recorded."""
+
+    scope_lot_path = "request__lot"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+    request = models.ForeignKey(RefundRequest, on_delete=models.PROTECT, related_name="steps")
+    kind = models.CharField(max_length=10, choices=RefundStepKind.choices)
+    note = models.CharField(max_length=500, blank=True)
+    alone = models.BooleanField(default=False)
+    # The Stripe refund (re_...) seen, for "mismatch" and "recorded".
+    stripe_id = models.CharField(max_length=255, blank=True)
+    amount_cents = models.BigIntegerField(null=True, blank=True)
+    entry = models.ForeignKey(
+        "ledger.LedgerEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            # One decision, one ending each: a second approval or a second
+            # recording is refused by the database too.
+            models.UniqueConstraint(
+                fields=["request"],
+                condition=models.Q(kind__in=["approved", "refused", "withdrawn"]),
+                name="refund_step_one_decision",
+            ),
+            models.UniqueConstraint(
+                fields=["request"],
+                condition=models.Q(kind__in=["refused", "withdrawn", "canceled", "recorded"]),
+                name="refund_step_one_end",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} refund request #{self.request_id}"
+
+
 # --- Automatic payments (payments.autopay) ---------------------------------------------------
 
 

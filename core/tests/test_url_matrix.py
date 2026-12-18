@@ -921,6 +921,11 @@ PROTECTED = {
     # manager propose, a second board member decides; refused before lookup.
     "stripe_difference_propose": ("POST", None),
     "stripe_difference_decide": ("POST", None),
+    # D-REFUND-REQUEST: board only (payments.manage asks, a different board
+    # member approves); permission checked before the record is looked up.
+    "refund_request_new": ("GET", None),
+    "refund_request": ("GET", None),
+    "refund_request_decide": ("POST", None),
     # Automatic payments (D46; the feature is switched on in world()).
     "autopay": ("GET", "lot_id_b"),
     "autopay_start": ("POST", "lot_id_b"),
@@ -1271,6 +1276,9 @@ PK_ONE = {
     "inbox_rule_toggle",
     "inbox_reply_toggle",
     "stripe_difference_decide",
+    "refund_request_new",
+    "refund_request",
+    "refund_request_decide",
 }
 
 

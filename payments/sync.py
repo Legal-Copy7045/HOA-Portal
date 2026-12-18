@@ -172,8 +172,15 @@ def poll_recorded(now=None) -> int:
         return 0
     now = now or timezone.now()
     count = 0
+    from django.db.models import Q
+
+    from payments.refund_requests import watched_payment_ids
+
+    # Beyond 120 days too: a payment with an approved refund not yet made
+    # (D-REFUND-REQUEST).
     for payment in StripePayment.objects.filter(
-        recorded_at__gte=now - datetime.timedelta(days=WATCH_DAYS)
+        Q(recorded_at__gte=now - datetime.timedelta(days=WATCH_DAYS))
+        | Q(pk__in=watched_payment_ids())
     ).select_related("lot", "entry", "checkout"):
         try:
             _watch(payment)
@@ -250,7 +257,72 @@ def _returned(payment: StripePayment) -> None:
         email_returned(payment, reversed_=done)
 
 
+RECENT_HOURS = 2  # the 15-minute check looks back this far (missed runs, clock skew)
+
+
+@internal("payments poll")
+def poll_recent_refunds(now=None) -> int:
+    """Every 15 minutes (owner 2026-12-17: "I'd like it to show quicker than
+    overnight"): refunds and disputes made on the Stripe account in the last
+    ``RECENT_HOURS``, one list call each, whoever made them (in the
+    Dashboard, with or without a refund request). Each new one on a recorded
+    payment runs that payment's usual check (``_watch``), so it becomes a
+    "Refund to record" item, or is recorded by itself when it matches an
+    approved refund request, within about 15 minutes. Ones already seen are
+    skipped without another call. The daily check stays the safety net."""
+    if not config().available:
+        return 0
+    now = now or timezone.now()
+    since = int((now - datetime.timedelta(hours=RECENT_HOURS)).timestamp())
+    charges: set[str] = set()
+    for fetch, kind in (
+        (stripe_api.list_recent_refunds, EventKind.REFUND_SEEN),
+        (stripe_api.list_recent_disputes, EventKind.DISPUTE_SEEN),
+    ):
+        try:
+            items = list(_paged(fetch, {"created": {"gte": since}}, limit_pages=5))
+        except stripe_api.StripeError:
+            continue
+        seen = set(
+            StripeEvent.objects.filter(
+                kind=kind, stripe_id__in=[str(i.get("id") or "") for i in items]
+            ).values_list("stripe_id", flat=True)
+        )
+        for item in items:
+            charge = item.get("charge")
+            if isinstance(charge, dict):
+                charge = charge.get("id")
+            if item.get("id") and str(item["id"]) not in seen and isinstance(charge, str):
+                charges.add(charge)
+    count = 0
+    for payment in StripePayment.objects.filter(charge_id__in=charges).select_related(
+        "lot", "entry", "checkout"
+    ):
+        try:
+            watch_one(payment)
+        except stripe_api.StripeError:
+            continue
+        count += 1
+    return count
+
+
+def watch_one(payment: StripePayment) -> None:
+    """One payment's refunds, disputes and return, now (the 15-minute check
+    of payments with an approved refund request, D-REFUND-REQUEST). Stripe
+    errors are the caller's; anything else is logged, never raised."""
+    try:
+        _watch(payment)
+    except stripe_api.StripeError:
+        raise
+    except Exception as exc:
+        logger.warning(
+            "payments.watch_failed", extra={"payment": payment.pk, "error": type(exc).__name__}
+        )
+
+
 def _watch(payment: StripePayment) -> None:
+    from payments import refund_requests
+
     charge = stripe_api.retrieve_charge(payment.charge_id)
     if bool(charge.get("livemode")) != payment.livemode:
         return
@@ -278,15 +350,29 @@ def _watch(payment: StripePayment) -> None:
                 resolved_at=timezone.now(), resolution="Surcharge refund seen at Stripe."
             )
             continue
-        _alert(
+        # An approved refund request for this amount (D-REFUND-REQUEST) is
+        # recorded on the account by itself; its item is made already done.
+        matched = refund_requests.on_refund_seen(payment, refund_id, amount)
+        detail = (
+            f"A refund of {format_cents(amount)} was made at Stripe for "
+            f"{payment.lot.label}. Record it on the home's account (reverse or adjust)."
+        )
+        if matched.get("recorded"):
+            detail = (
+                f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}."
+            )
+        alert = _alert(
             AlertKind.REFUND,
             refund_id,
             lot_id=payment.lot_id,
             amount=amount,
             ref=payment.payment_intent_id,
-            detail=f"A refund of {format_cents(amount)} was made at Stripe for "
-            f"{payment.lot.label}. Record it on the home's account (reverse or adjust).",
+            detail=(detail + matched.get("note", ""))[:300],
         )
+        if alert is not None and matched.get("recorded"):
+            PaymentAlert.objects.filter(pk=alert.pk).update(
+                resolved_at=timezone.now(), resolution=matched["recorded"][:300]
+            )
     for dispute in stripe_api.list_disputes(payment.charge_id).get("data") or []:
         if not isinstance(dispute, dict):
             continue

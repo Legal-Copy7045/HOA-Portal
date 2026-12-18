@@ -1185,6 +1185,12 @@ def items_for(user) -> list[Item]:
         from payments.differences import board_items as difference_items
 
         out.extend(difference_items(user))
+    # Refund requests for online payments (D-REFUND-REQUEST): one to approve,
+    # or an approved refund to make in the Stripe Dashboard.
+    if can(user, "payments.manage") or can(user, "payments.refund_approve"):
+        from payments.refund_requests import board_items as refund_request_items
+
+        out.extend(refund_request_items(user))
     # Disbursements (D52): approvals, checks to write, refunds owed, surplus.
     if can(user, "disbursement.propose") or can(user, "disbursement.approve"):
         from ledger.disbursements import board_items

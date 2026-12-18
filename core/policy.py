@@ -369,6 +369,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # member confirms (the manager never decides).
     "payments.difference_propose": frozenset({BOARD, MANAGER}),
     "payments.difference_confirm": frozenset({BOARD}),
+    # Refund requests for online payments (D-REFUND-REQUEST): a board member
+    # asks (payments.manage); a different board member approves; the refund
+    # itself is made in the Stripe Dashboard (the portal's key cannot).
+    "payments.refund_approve": frozenset({BOARD}),
     # --- Community streamlining (community builder) ---
     # Board and committees: names, offices and committee members, for everyone
     # who sees the community pages; a board member's photo and contact details
