@@ -152,21 +152,41 @@ def assistant_ask(request):
 # HISTORY_KEY), the last CARRY_KEEP, gone when they sign out or the session ends (the daily
 # purge). Nothing is carried when the board keeps no questions (assistant.keep_days 0).
 CARRY_KEY = "assistant_convo"
+CARRY_SCOPE_KEY = "assistant_convo_scope"
 CARRY_KEEP = 6
 CARRY_MAX = 60_000  # characters in all
+
+
+def _scope(request) -> str:
+    """What the person may see right now (their roles: homes, accounts, offices, committees,
+    a preview). A carried answer about their account is only replayed while this is unchanged
+    (Aikido, PR 263): after a sale, a removed household member or a role change the carried
+    conversation is dropped, never shown from before the change."""
+    import hashlib
+
+    return hashlib.sha256(repr(policy.roles_for(request.user)).encode()).hexdigest()
+
+
+def _forget(session) -> None:
+    session.pop(CARRY_KEY, None)
+    session.pop(CARRY_SCOPE_KEY, None)
 
 
 def _carry(request, fragment: str) -> None:
     from community.rules import rule
 
     if int(rule("assistant.keep_days") or 0) <= 0:
-        request.session.pop(CARRY_KEY, None)
+        _forget(request.session)
         return
+    scope = _scope(request)
+    if request.session.get(CARRY_SCOPE_KEY) != scope:
+        _forget(request.session)
     kept = [f for f in request.session.get(CARRY_KEY, []) if isinstance(f, str)]
     kept = [*kept, fragment][-CARRY_KEEP:]
     while len(kept) > 1 and sum(map(len, kept)) > CARRY_MAX:
         kept.pop(0)
     request.session[CARRY_KEY] = kept
+    request.session[CARRY_SCOPE_KEY] = scope
 
 
 def carried(request) -> list[str]:
@@ -179,7 +199,12 @@ def carried(request) -> list[str]:
     if int(rule("assistant.keep_days") or 0) <= 0:
         # Keeping nothing means nothing stays stored either (Aikido, PR 263): a conversation
         # carried before the board set 0 is dropped now, so it can't come back if they raise it.
-        session.pop(CARRY_KEY, None)
+        _forget(session)
+        return []
+    if CARRY_KEY not in session:
+        return []
+    if session.get(CARRY_SCOPE_KEY) != _scope(request):
+        _forget(session)
         return []
     return [f for f in session.get(CARRY_KEY, []) if isinstance(f, str)]
 
