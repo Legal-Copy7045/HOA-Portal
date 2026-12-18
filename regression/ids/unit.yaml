@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27736
+# highest issued: UNIT-27737
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19268,3 +19268,4 @@ UNIT-27733: "governance/tests/test_meetings_0131.py::test_minutes_and_procedural
 UNIT-27734: "governance/tests/test_meetings_0131.py::test_a_tabled_private_item_made_public_later_stays_off_this_meetings_owner_agenda"
 UNIT-27735: "governance/tests/test_meetings_0131.py::test_the_published_minutes_use_the_agenda_numbers"
 UNIT-27736: "governance/tests/test_meetings_0131.py::test_confirming_too_early_says_when_to_confirm_again"
+UNIT-27737: "governance/tests/test_meetings_0131.py::test_two_meetings_scheduled_after_unapproved_minutes_put_them_on_the_first_only"

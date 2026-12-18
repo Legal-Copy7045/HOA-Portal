@@ -834,3 +834,19 @@ def _request(user):
         fresh_mfa.SESSION_KEY: [{"method": "mfa", "type": "totp", "at": time.time()}]
     }
     return request
+
+
+def test_two_meetings_scheduled_after_unapproved_minutes_put_them_on_the_first_only(w):
+    # Found by the live meeting walk scene: the second meeting must not try a
+    # second open item for the same minutes (one open item per source, D124).
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    one = _meeting(b, title="December board meeting")
+    two = _meeting(b, title="Special board meeting")
+    on = [
+        i
+        for m in (one, two)
+        for i in agenda.meeting_items(m)
+        if i.kind == agenda.MINUTES_KIND and i.source_id == first.pk
+    ]
+    assert len(on) == 1

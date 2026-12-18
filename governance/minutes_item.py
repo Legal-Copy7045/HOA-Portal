@@ -224,7 +224,16 @@ def add_standard_items(meeting, typed: str, *, actor) -> str:
         from governance.models import MeetingKind as Kinds
 
         previous = agenda.previous_board_meeting(meeting, kinds=(Kinds.BOARD,))
-        if previous is not None and not approved(previous):
+        if (
+            previous is not None
+            and not approved(previous)
+            # Already on another meeting's agenda (one open item per source,
+            # D124): that meeting approves them.
+            and not AgendaItem.objects.unscoped("minutes item: one open per meeting")
+            .filter(source_key=SOURCE_KEY, source_id=previous.pk)
+            .exclude(state__in=("recorded", "noted", "withdrawn"))
+            .exists()
+        ):
             rows.append(
                 {
                     "title": title(previous),
