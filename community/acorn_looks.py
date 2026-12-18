@@ -242,19 +242,12 @@ def _community_day(day: datetime.date) -> tuple[str, str]:
 
 
 def _new_owner(user, day: datetime.date) -> bool:
-    """The signed-in person's own ownership started in the last week."""
-    from community.models import Ownership
+    """The signed-in login is new to the portal: made in the last week (owner 2026-12-18: "a
+    little more agnostic to moving in - it might just be a new member added to the household,
+    or at go-live, everyone will be new"). He holds a welcome banner then (D-ACORN-NEWCOMER)."""
+    from community import newcomer
 
-    person = getattr(user, "person", None) if user is not None else None
-    if person is None:
-        return False
-    since = day - datetime.timedelta(days=WELCOME_DAYS - 1)
-    mine = Ownership.objects.for_user(user).filter(person=person)
-    # Release 0.132.0 review BUG-004: only a first home, not a second lot or a re-recorded deed.
-    return (
-        mine.active(day).filter(start_date__gte=since).exists()
-        and not mine.filter(start_date__lt=since).exists()
-    )
+    return newcomer.is_new(user, WELCOME_DAYS, day)
 
 
 @dataclass(frozen=True)
@@ -403,11 +396,11 @@ WEARING = {
     "yardsale": "a price tag",
     "cleanup": "my hard hat",
     "nightout": "my lantern",
-    "welcome": "a little house",
+    "welcome": "a welcome banner",
 }
 _WHY = {
     "night": "It's late, so I've got {w} on. I'm still happy to help!",
-    "welcome": "Welcome to Oak Creek! I'm wearing {w} this week to welcome you home.",
+    "welcome": "You're new here, so I'm holding {w} this week. Welcome aboard!",
     "community_event": "There's a community event today, so I'm wearing {w}.",
     "annual_meeting": "It's the annual owners' meeting today, so I've put on {w}.",
     "everyday": (

@@ -108,3 +108,23 @@ def acorn_thinking_lines():
     from community import acorn_lines
 
     return list(acorn_lines.THINKING)
+
+
+@register.simple_tag(takes_context=True)
+def acorn_newcomer(context):
+    """{% acorn_newcomer as n %}: Acorn's welcome card for someone new to the portal
+    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template) and
+    ``n.places`` (words, link) they may open."""
+    from community import newcomer
+    from core.people import NO_NAME, display_name
+    from core.templatetags.portal import first_name
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not newcomer.shows_welcome(user, request):
+        return None
+    places = newcomer.places(user)
+    if not places:  # nothing of the community's they can open (a sysadmin with no home)
+        return None
+    full = display_name(user)
+    return {"name": "" if full == NO_NAME else first_name(full), "places": places}

@@ -298,6 +298,21 @@ neighbours". `ASSISTANT_SYSTEM` asks for US spelling; `assistant.american` puts 
 British spellings left in the AI's summary (never in quotes, which stay word for word); a guard
 test checks his fixed lines, his templates and the Help guides.
 
+## Welcome for someone new to the portal (D-ACORN-NEWCOMER)
+
+Owner 2026-12-18: "For new residents, can he have a welcome banner?"; on the mockup (`/mnt/project-files/acorn/new-resident/`)
+"it's actually awesome ... keep this", "can his icon hold a welcome banner instead of the book",
+and "make it a little more agnostic to moving in - it might just be a new member added to the
+household, or at go-live, everyone will be new". `community.newcomer`: new = the login was made
+(invitation accepted) in the last `NEW_DAYS` (30) days. While Acorn is on and the person hasn't
+hidden it, the Dashboard shows his card under the hello: "Welcome aboard, {first name}!", a line
+pointing to the to-do list, chips to pages they may open (owners' guide, what needs approval for
+those who may send ARC requests, the board, the documents), "Ask me anything" (opens his panel)
+and "Hide this" (POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
+`acorn_welcome`, append-only). His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
+the login, not a home purchase) holds a WELCOME banner instead of his book; the card always
+draws that look.
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",

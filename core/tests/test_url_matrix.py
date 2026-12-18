@@ -100,6 +100,8 @@ OWN_ACCOUNT = {
     "mfa_phone_setup",
     # D-ASSISTANT: asking acts for the signed-in login only (no id).
     "assistant_ask",
+    # D-ACORN-NEWCOMER: hiding Acorn's welcome card marks the signed-in login only (no id).
+    "acorn_welcome_hide",
     "mfa_phone_confirm",
     "mfa_phone_remove",
     # 0.57.0 review: a new code to the current number (EXP-003) and the

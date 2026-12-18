@@ -103,3 +103,7 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_american\\.py::"]
+- feature: "Acorn's welcome for someone new to the portal (owner 2026-12-18): Dashboard card for 30 days after the login is made (go-live, new household members, new owners alike), chips to pages they may open, Ask me anything, Hide this; he holds a WELCOME banner instead of his book in their first week"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_newcomer\\.py::", "^unit:community/tests/test_acorn_looks\\.py::test_someone_new", "^manual:acorn welcomes someone new"]

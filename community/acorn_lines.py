@@ -416,7 +416,7 @@ DAYS = {
         "Taking minutes. Try me again shortly.",
     ),
     "welcome": (
-        "Welcome home! I'm Acorn",
+        "Welcome! I'm Acorn",
         "",
         "",
     ),

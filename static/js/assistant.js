@@ -329,6 +329,10 @@
   if (loaded) wire();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   if (tab) tab.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
+  // "Ask me anything" on his welcome card for someone new (D-ACORN-NEWCOMER).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-acorn-open]"), function (el) {
+    el.addEventListener("click", function () { if (panel.hidden) open(); });
+  });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !panel.hidden) close();
