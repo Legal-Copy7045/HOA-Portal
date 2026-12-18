@@ -24,7 +24,8 @@ MARKER = "/* ========== Page-specific styles =========="
 
 # The spacing and layout declarations below the marker when this guard came in (0.110). Lower it
 # when one-offs are removed; never raise it. 0.114 removed 33 in rules no page used any more and
-# laid its reworked pages out with the shared .actions-row. 0.139 dropped the old Online payments list's receipt spacing.
+# laid its reworked pages out with the shared .actions-row. 0.139 dropped the old Online
+# payments list's receipt spacing.
 FROZEN = 1521
 
 LAYOUT = re.compile(
