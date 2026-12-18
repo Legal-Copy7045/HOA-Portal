@@ -375,6 +375,9 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
     return intro
 
 
+REFRESH_LOCK = 7_310_022  # pg advisory lock key: one minutes-item refresh at a time
+
+
 def refresh_later_items(*, actor, request=None) -> list:
     """Put each upcoming board meeting's previous-minutes item on the right minutes
     (0.133.0 branch review BUG-006, owner's catch-up): the item names the meeting that
@@ -388,7 +391,9 @@ def refresh_later_items(*, actor, request=None) -> list:
     meeting that has started or been held stays where it is. Returns the items moved
     or added. Called in the transaction that created or canceled a meeting (its
     ``meeting.manage`` check stands for these steps); audited per item."""
+    from django.db import connection
     from django.db.models import F
+    from django.utils import timezone
 
     from audit.services import record_event
     from governance import agenda
@@ -401,8 +406,18 @@ def refresh_later_items(*, actor, request=None) -> list:
         MeetingStatus,
     )
 
+    # Release review BUG-004: one refresh at a time, so two meetings made at the same
+    # moment never both add an open item for the same minutes.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [REFRESH_LOCK])
+    # Release review BUG-003: a scheduled meeting whose time has passed (held without
+    # the live page, or recorded afterwards) is not upcoming: nothing moves onto it.
     upcoming = list(
-        Meeting.objects.filter(kind=MeetingKind.BOARD, status=MeetingStatus.SCHEDULED)
+        Meeting.objects.filter(
+            kind=MeetingKind.BOARD,
+            status=MeetingStatus.SCHEDULED,
+            starts_at__gte=timezone.now(),
+        )
         .exclude(pk__in=LiveMeeting.objects.values("meeting_id"))
         .order_by("starts_at", "pk")
     )
@@ -433,7 +448,29 @@ def refresh_later_items(*, actor, request=None) -> list:
         )
         changed.append(item)
 
+    def drop_typed_line(meeting) -> None:
+        # Release review BUG-002: a typed "Approve the previous minutes" line kept on
+        # this meeting gives way to the standard item now coming here.
+        typed = AgendaItem.objects.unscoped("minutes item: a typed minutes line").filter(
+            meeting=meeting, kind=agenda.PROCEDURAL_KIND, state__in=movable
+        )
+        for line in typed:
+            if not _is_minutes_line(line.title):
+                continue
+            agenda._set_state(
+                line, AgendaState.WITHDRAWN, "The standard minutes item took its place"
+            )
+            record_event(
+                "agenda.item_withdrawn",
+                actor=user,
+                request=request,
+                target=line,
+                metadata={"item_id": line.pk},
+            )
+            changed.append(line)
+
     def make_room(meeting) -> None:
+        drop_typed_line(meeting)
         AgendaItem.objects.unscoped("minutes item: room for item 2").filter(
             meeting=meeting, position__gte=2
         ).update(position=F("position") + 1)

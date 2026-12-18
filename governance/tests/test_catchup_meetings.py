@@ -111,3 +111,36 @@ def test_no_live_step_runs_on_a_canceled_meeting(w):
     Meeting.objects.filter(pk=second.pk).update(status=MeetingStatus.CANCELLED)
     with pytest.raises(live_meeting.LiveMeetingError, match="canceled"):
         live_meeting.open_vote(second, actor=w["board"][0])
+
+
+def test_a_typed_minutes_line_gives_way_to_the_moved_standard_item(w):
+    """Release review BUG-002: no meeting ends up with two minutes items."""
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    later = _create(b, 30, "February board meeting")
+    between = governance.create_meeting(
+        title="Special board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=10),
+        agenda="1. Approve the previous minutes\n2. Snow contract",
+        actor=b,
+    )
+    open_items = [i for i in agenda.meeting_items(between) if i.state != AgendaState.WITHDRAWN]
+    minutes_like = [i for i in open_items if "minutes" in i.title.lower()]
+    assert len(minutes_like) == 1 and minutes_like[0].kind == agenda.MINUTES_KIND
+    assert minutes_like[0].source_id == first.pk
+    assert any(i.title == "Snow contract" for i in open_items)
+    assert _minutes_items(later)[0].source_id == between.pk
+
+
+def test_nothing_moves_onto_a_meeting_whose_time_has_passed(w):
+    """Release review BUG-003: a meeting recorded afterwards (dated in the past,
+    still scheduled) does not take the next meeting's minutes item."""
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    later = _create(b, 30, "February board meeting")
+    [item] = _minutes_items(later)
+    _create(b, -2, "Special meeting recorded afterwards")
+    [still] = _minutes_items(later)
+    assert still.pk == item.pk and still.source_id == first.pk

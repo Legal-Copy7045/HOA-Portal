@@ -27,7 +27,10 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 
 Only the question with personal details removed (`assistant.scrub`: emails, phone
 numbers, community street addresses, names on the register, lot numbers, long numbers)
-and the passages. Nothing from the person's records.
+and the passages. Nothing from the person's records. Names not on the register are
+caught by `assistant.scrub_unknown_names` (catch-up 2026-12-18): a capitalised word inside a
+sentence that the library never uses (days, months and holidays kept). Its limit: a name
+that starts a sentence or is typed in lower case still goes.
 
 ## My-home answers (stage 2)
 

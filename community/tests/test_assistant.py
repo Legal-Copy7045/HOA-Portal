@@ -220,6 +220,13 @@ def test_words_the_library_uses_stay_even_with_a_capital(on):
     assert text == "Does the Declaration allow a Fence? Ask ARC."
 
 
+def test_days_and_months_stay_in_a_question(on):
+    # Release review BUG-005: calendar words are not names.
+    assistant.ensure_library()
+    text = "Is trash picked up on Saturday in June? And on Christmas in Pennsylvania?"
+    assert assistant.scrub_unknown_names(text) == text
+
+
 # --- Answers ---------------------------------------------------------------------------------
 
 

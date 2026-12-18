@@ -817,7 +817,16 @@ def _library_words() -> set[str]:
 _LIBRARY_CACHE: dict = {}
 # Capitalised words kept although the library doesn't use them: the portal's own
 # names and the person's "I".
-KEEP_CAPITALISED = frozenset({"i", "acorn", "hoa", "arc"})
+KEEP_CAPITALISED = frozenset(
+    {"i", "acorn", "hoa", "arc"}
+    # Release review BUG-005: calendar words are never names.
+    | {
+        "january", "february", "march", "april", "may", "june", "july", "august",
+        "september", "october", "november", "december", "monday", "tuesday", "wednesday",
+        "thursday", "friday", "saturday", "sunday", "christmas", "thanksgiving", "easter",
+        "halloween", "pennsylvania",
+    }
+)  # fmt: skip
 
 
 def _library_words_cached() -> set[str]:

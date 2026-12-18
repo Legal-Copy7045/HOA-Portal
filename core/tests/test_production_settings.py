@@ -188,7 +188,14 @@ def _example_values():
     """The four server keys as .env.example writes them (public, so never usable)."""
     from pathlib import Path
 
-    wanted = ("AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK", "VENDOR_DOCUMENT_KEY")
+    wanted = (
+        "AUDIT_HASH_KEY",
+        "CREDENTIALS_KEK",
+        "CREDENTIALS_WEB_KEK",
+        "VENDOR_DOCUMENT_KEY",
+        "CREDENTIALS_PUBLIC_KEY",
+        "CREDENTIALS_KEK_ID",
+    )
     text = (Path(__file__).resolve().parents[2] / ".env.example").read_text()
     found = {}
     for line in text.splitlines():
@@ -213,6 +220,13 @@ def test_production_refuses_an_example_style_vendor_document_key(monkeypatch):
     assert _example_values()["VENDOR_DOCUMENT_KEY"] == ""
     with pytest.raises(ImproperlyConfigured, match="VENDOR_DOCUMENT_KEY"):
         _load(monkeypatch, VENDOR_DOCUMENT_KEY="dev-insecure-local-vendor-document-key-0000")
+
+
+@pytest.mark.parametrize("name", ["CREDENTIALS_PUBLIC_KEY", "CREDENTIALS_KEK_ID"])
+def test_production_refuses_the_example_public_key(monkeypatch, name):
+    # Release review EXP-002: the example public key's private half is public too.
+    with pytest.raises(ImproperlyConfigured, match=name):
+        _load(monkeypatch, **{name: _example_values()[name]})
 
 
 def test_random_keys_are_accepted(monkeypatch):

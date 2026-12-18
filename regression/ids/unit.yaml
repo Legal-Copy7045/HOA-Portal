@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-28027
+# highest issued: UNIT-28032
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19478,3 +19478,8 @@ UNIT-27931: "community/tests/test_delivery_no_login.py::test_a_failed_statement_
 UNIT-27932: "community/tests/test_delivery_no_login.py::test_a_request_is_refused_once_a_login_is_linked"
 UNIT-27933: "community/tests/test_delivery_no_login.py::test_a_failed_statement_email_for_a_past_month_mails_that_month"
 UNIT-27934: "community/tests/test_delivery_no_login.py::test_an_email_choice_reset_skips_someone_who_just_signed_up_and_is_audited"
+UNIT-28028: "community/tests/test_assistant.py::test_days_and_months_stay_in_a_question"
+UNIT-28029: "governance/tests/test_catchup_meetings.py::test_a_typed_minutes_line_gives_way_to_the_moved_standard_item"
+UNIT-28030: "governance/tests/test_catchup_meetings.py::test_nothing_moves_onto_a_meeting_whose_time_has_passed"
+UNIT-28031: "core/tests/test_production_settings.py::test_production_refuses_the_example_public_key[CREDENTIALS_PUBLIC_KEY]"
+UNIT-28032: "core/tests/test_production_settings.py::test_production_refuses_the_example_public_key[CREDENTIALS_KEK_ID]"

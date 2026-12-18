@@ -1,5 +1,6 @@
 """Production and POC settings. Refuses to start with an unsafe configuration."""
 
+import hashlib
 import ipaddress
 
 from django.core.exceptions import ImproperlyConfigured
@@ -48,6 +49,16 @@ for _name in ("AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK", "VENDO
     _value = str(globals().get(_name) or "")
     if _value.strip().lower().startswith("dev-insecure"):
         _problems.append(f"{_name} must be a unique random value, not the .env.example value")
+# Its release review (EXP-002): the example CREDENTIALS_PUBLIC_KEY is derived from the
+# example key, so its private half is public too; held here as SHA-256 hashes only.
+_EXAMPLE_HASHES = {
+    "CREDENTIALS_PUBLIC_KEY": "a59a367c21782933c91737e96ca42764092b52056609f248540d2c98bfc7f650",
+    "CREDENTIALS_KEK_ID": "ea7eaa2c708ffe90b43dcab823661c75a4bece4e91069e788a913c7b44bca4cf",
+}
+for _name, _hash in _EXAMPLE_HASHES.items():
+    _value = str(globals().get(_name) or "").strip()
+    if _value and hashlib.sha256(_value.encode()).hexdigest() == _hash:
+        _problems.append(f"{_name} must come from this server's own key, not .env.example")
 for _cidr in TRUSTED_PROXY_CIDRS:  # noqa: F405
     try:
         _net = ipaddress.ip_network(_cidr.strip(), strict=False)

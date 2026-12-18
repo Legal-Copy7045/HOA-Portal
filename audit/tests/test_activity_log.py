@@ -216,6 +216,13 @@ def test_the_auditor_sees_no_executive_session_events(client):
         number="X-9", kind="resolution", title="Fictional settlement", text="x",
         adopted_on=timezone.localdate(), meeting=exec_, recorded_by=board,
     )  # fmt: skip
+    from governance import agenda
+
+    agenda.add_item(
+        title="Fictional counsel letter", kind="other", meeting=exec_, needs_decision=True,
+        motion_text="Moved: accept the letter.", private=True, private_topic="collections",
+        actor=board,
+    )  # fmt: skip
     record_event("meeting.status_changed", actor=board, target=exec_, metadata={"status": "held"})
     record_event(
         "resolution.recorded",
@@ -233,6 +240,8 @@ def test_the_auditor_sees_no_executive_session_events(client):
     resolution = [r for r in rows if "resolution.recorded" in r]
     meetings = [r for r in rows if "meeting.status_changed" in r]
     assert len(resolution) == 1 and RECUSED_WORDS in resolution[0]
+    items = [r for r in rows if "agenda.item_added" in r]
+    assert items and all(RECUSED_WORDS in r for r in items)
     # Two meetings held: only the executive session's is withheld.
     assert sorted(RECUSED_WORDS in r for r in meetings) == [False, True]
     assert "X-9" not in page
@@ -241,3 +250,4 @@ def test_the_auditor_sees_no_executive_session_events(client):
     rows = [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
     ours = [r for r in rows if "resolution.recorded" in r or "meeting.status_changed" in r]
     assert len(ours) == 3 and not any(RECUSED_WORDS in r for r in ours)
+    assert not any(RECUSED_WORDS in r for r in rows if "agenda.item_added" in r)
