@@ -809,6 +809,7 @@ FEATURES.append(
             "assistant_feedback",
             "assistant_asked",
             "assistant_synonym",
+            "assistant_send",
         },
         default=False,
     )

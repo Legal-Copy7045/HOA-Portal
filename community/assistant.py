@@ -1163,3 +1163,69 @@ def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
             request=request,
             metadata={"synonym_id": row.pk, "stopped": stopped},
         )
+
+
+# --- Sending a question to the board (owner 2026-12-18) -----------------------------------
+# "if a conversation doesn't get the answer the person's looking for, we need
+# to be able to send the question/interaction to the board, and optionally
+# (for the user) include the convo history." The person sends it, as their
+# own "Ask the board" request; nothing goes to the AI.
+
+SEND_SUBJECT = "Question from Ask Acorn"
+
+
+def can_send_to_board(user) -> bool:
+    from operations import services as operations
+
+    return bool(
+        user.is_authenticated
+        and policy.can(user, "request.submit")
+        and operations.request_lots(user)
+    )
+
+
+def send_lots(user) -> list:
+    from operations import services as operations
+
+    return list(operations.request_lots(user))
+
+
+def conversation_text(exchanges: list[dict]) -> str:
+    lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    for h in exchanges:
+        lines += [f"Q: {h.get('q', '')}", f"A: {h.get('a', '')}", ""]
+    return "\n".join(lines).rstrip()
+
+
+def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=None):
+    """Open the person's own general request with their words and, when they
+    chose it, the conversation. Returns the request."""
+    from audit.services import record_event
+    from operations import services as operations
+    from operations.models import RequestType
+
+    policy.require(actor, PERMISSION)
+    message = (message or "").strip()
+    if not message:
+        raise AssistantError("Write what you'd like to ask the board.")
+    description = message + (conversation_text(exchanges) if exchanges else "")
+    subject = " ".join(message.split())
+    subject = SEND_SUBJECT + ": " + (subject[:70] + ("…" if len(subject) > 70 else ""))
+    try:
+        made = operations.submit_request(
+            lot=lot,
+            request_type=RequestType.GENERAL,
+            subject=subject,
+            description=description[:10_000],
+            actor=actor,
+            request=request,
+        )
+    except operations.OperationsError as exc:
+        raise AssistantError(str(exc)) from exc
+    record_event(
+        "assistant.sent_to_board",
+        actor=actor,
+        request=request,
+        metadata={"request_id": made.pk, "conversation": bool(exchanges)},
+    )
+    return made

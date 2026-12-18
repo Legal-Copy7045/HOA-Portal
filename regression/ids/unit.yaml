@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27595
+# highest issued: UNIT-27612
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19236,3 +19236,20 @@ UNIT-27592: "community/tests/test_acorn.py::test_the_page_has_its_own_colours_an
 UNIT-27593: "community/tests/test_acorn.py::test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row"
 UNIT-27594: "community/tests/test_acorn.py::test_help_tile_uses_the_line_acorn_icon"
 UNIT-27595: "community/tests/test_acorn.py::test_acorn_moves_only_at_its_three_moments_and_never_with_reduced_motion"
+UNIT-27596: "core/tests/test_ai_usage.py::test_an_answer_cut_off_by_its_length_limit_is_a_failure_with_its_reason"
+UNIT-27597: "core/tests/test_ai_usage.py::test_a_refused_request_keeps_its_status_as_the_reason"
+UNIT-27598: "core/tests/test_ai_usage.py::test_a_blocked_answer_says_so"
+UNIT-27599: "core/tests/test_ai_usage.py::test_system_status_says_when_and_why_the_last_call_failed"
+UNIT-27600: "core/tests/test_ai_usage.py::test_a_busy_model_is_tried_again_and_the_answer_counts_once"
+UNIT-27601: "core/tests/test_ai_usage.py::test_a_latest_alias_that_stays_busy_falls_back_to_the_pinned_model"
+UNIT-27602: "core/tests/test_ai_usage.py::test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly"
+UNIT-27603: "core/tests/test_ai_usage.py::test_a_refused_key_is_not_retried"
+UNIT-27604: "community/tests/test_assistant_send.py::test_an_answer_offers_to_send_the_question_to_the_board"
+UNIT-27605: "community/tests/test_assistant_send.py::test_the_send_page_shows_what_goes_with_the_conversation_unticked"
+UNIT-27606: "community/tests/test_assistant_send.py::test_sending_without_the_conversation_sends_only_the_message"
+UNIT-27607: "community/tests/test_assistant_send.py::test_sending_with_the_conversation_adds_the_questions_and_answers"
+UNIT-27608: "community/tests/test_assistant_send.py::test_an_empty_message_is_refused"
+UNIT-27609: "community/tests/test_assistant_send.py::test_only_ones_own_session_can_send_its_conversation"
+UNIT-27610: "community/tests/test_assistant_send.py::test_someone_with_no_home_gets_no_send_link"
+UNIT-27611: "community/tests/test_assistant_send.py::test_who_may_not_open_the_send_page"
+UNIT-27612: "community/tests/test_assistant_send.py::test_a_board_member_sees_the_sent_question_in_requests"

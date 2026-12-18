@@ -45,7 +45,7 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 counter per login per day, no time of day and no row per question); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
 board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
 shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
-failing, no failed call in the last 15 minutes. Every Gemini request first reserves its
+failing, no failed call in the last 15 minutes (2 minutes when Google was only busy: 503, 429, other 5xx, a timeout or a lost connection). Every Gemini request first reserves its
 largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 300 tokens per page of an inline file (a PDF's real page count), plus the
 whole output allowance, which every call now sends: readers without their own cap send 65,536) under one advisory lock, so concurrent calls can't pass the limit together; the
 reservation is the call's `AIUsage` row, corrected to the reported tokens (a refused call keeps
@@ -53,6 +53,28 @@ no cost; a call lost after it was sent, or failing any other way, keeps the esti
 Switching the assistant off cancels any turn-on still waiting for a second board member.
 Passages are rebuilt when the register changes (it is part of the library fingerprint), and
 labels and settings are scrubbed before they are sent too.
+
+## Busy replies and failure reasons (D-AI-RETRY)
+
+Every Gemini request (`core.ai._post_with_retries`) is tried again on 429, 500 or 503
+after 1.5 s and 3.5 s (under 10 s in all); when the model is a `-latest` alias the last try
+goes to the pinned `BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). A failed call keeps a
+short `AIUsage.reason` code (`ai_usage.REASONS`: `too_long`, `blocked`, `bad_reply`,
+`timeout`, `unreachable`, `lost`, `http_400`..`http_5xx`), never text; System status' AI
+usage shows the last failure (when, feature, why) and opens itself if one came in the last
+24 hours. The assistant's answer allowance is 4,096 output tokens (thinking counts against it).
+
+## Sending a question to the board (D-ASSISTANT-SEND)
+
+Under each answer, "Not what you needed? Send this question to the board"
+(`assistant_send`, the n-th exchange of this session) opens a page with the question
+(editable), the home (if more than one), and "Include this conversation with Acorn",
+unticked, with the conversation it would add shown. Send makes the person's own general
+request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
+`assistant.sent_to_board` (request id, whether the conversation went; no text). The
+conversation (the last 6 questions and the answers as shown) lives only in the person's
+session; another session gets 404. People with no home to raise requests for get the plain
+Ask the board link instead.
 
 ## Gemini's provider test
 

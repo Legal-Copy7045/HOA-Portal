@@ -301,6 +301,9 @@ PROTECTED = {
     "assistant_feedback": ("POST", None),
     "assistant_asked": ("GET", None),
     "assistant_synonym": ("POST", None),
+    # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
+    # it becomes the person's own request (community/tests/test_assistant_send.py).
+    "assistant_send": ("GET", None),
     "background_status": ("GET", "background_b"),
     # D203: bulk actions for low-risk items. The confirm step needs the single
     # action's permission (owners get 403 for the board's actions); the result
@@ -1215,6 +1218,7 @@ PROTECTED = {
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
     "assistant_feedback",
+    "assistant_send",
     "assistant_synonym",
     "renewal_policy",
     "renewal_declarations_file",
