@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27618
+# highest issued: UNIT-27627
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19259,3 +19259,12 @@ UNIT-27615: "community/tests/test_assistant_send.py::test_someone_with_no_home_g
 UNIT-27616: "community/tests/test_assistant_send.py::test_who_may_not_open_the_send_page"
 UNIT-27617: "community/tests/test_assistant_send.py::test_a_board_member_sees_the_sent_question_in_requests"
 UNIT-27618: "community/tests/test_assistant.py::test_an_article_heading_ends_the_section_before_it"
+UNIT-27619: "core/tests/test_privacy_guard.py::test_an_exact_term_is_checked"
+UNIT-27620: "core/tests/test_privacy_guard.py::test_every_format_is_left_out_with_a_warning_naming_only_its_number"
+UNIT-27621: "core/tests/test_privacy_guard.py::test_numbers_stay_those_of_the_owners_list"
+UNIT-27622: "core/tests/test_privacy_guard.py::test_made_up_data_is_reserved_or_random"
+UNIT-27623: "core/tests/test_privacy_guard.py::test_made_up_fixtures_pass_main_even_when_every_term_is_a_format"
+UNIT-27624: "core/tests/test_privacy_guard.py::test_an_exact_real_value_still_fails_main_without_repeating_it"
+UNIT-27625: "core/tests/test_privacy_guard.py::test_an_exact_term_inside_a_made_up_value_is_still_checked"
+UNIT-27626: "core/tests/test_privacy_guard.py::test_a_term_that_matches_everything_is_a_format"
+UNIT-27627: "core/tests/test_privacy_guard.py::test_a_list_of_only_comments_is_missing_on_main"
