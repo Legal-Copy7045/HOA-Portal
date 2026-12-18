@@ -444,6 +444,11 @@ TEMPLATES = {
 # --- Inspections -----------------------------------------------------------------------------
 
 
+def lock_plan(plan: InspectionPlan) -> None:
+    """Hold the plan's row until the transaction ends (call inside one)."""
+    InspectionPlan.objects.select_for_update().filter(pk=plan.pk).first()
+
+
 def start_inspection(
     plan: InspectionPlan,
     *,
@@ -459,45 +464,49 @@ def start_inspection(
     _require_record(actor, plan)
     if reason not in Reason.values:
         raise InspectionError("Choose why this inspection is done.")
-    today = timezone.localdate()
-    round_due = None
-    if reason == Reason.SCHEDULED:
-        round_due = next_round(plan, today)
-        if round_due is None:
-            raise InspectionError("Nothing is scheduled for this plan: start an extra one.")
-        existing = Inspection.objects.filter(
-            plan=plan, state=InspectionState.DRAFT, round_due=round_due, reason=reason
-        ).first()
-        if existing is not None:
-            return existing
-    elif reason == Reason.STORM:
-        if storm_on is None or storm_on > today or storm_on < today - _dt.timedelta(days=30):
-            raise InspectionError("Give the day it rained (within the last 30 days).")
-        if rain_hundredths is not None and not 0 <= rain_hundredths <= RAIN_MAX_HUNDREDTHS:
-            raise InspectionError("Rain between 0 and 20 inches.")
-        existing = (
-            Inspection.objects.filter(plan=plan, reason=reason, storm_on=storm_on)
-            .exclude(state=InspectionState.DISCARDED)
-            .first()
+    with transaction.atomic():
+        # One draft per round or rainy day: the plan's row is the lock, so two
+        # people starting the same round at once get the same draft (Aikido PR 236).
+        lock_plan(plan)
+        today = timezone.localdate()
+        round_due = None
+        if reason == Reason.SCHEDULED:
+            round_due = next_round(plan, today)
+            if round_due is None:
+                raise InspectionError("Nothing is scheduled for this plan: start an extra one.")
+            existing = Inspection.objects.filter(
+                plan=plan, state=InspectionState.DRAFT, round_due=round_due, reason=reason
+            ).first()
+            if existing is not None:
+                return existing
+        elif reason == Reason.STORM:
+            if storm_on is None or storm_on > today or storm_on < today - _dt.timedelta(days=30):
+                raise InspectionError("Give the day it rained (within the last 30 days).")
+            if rain_hundredths is not None and not 0 <= rain_hundredths <= RAIN_MAX_HUNDREDTHS:
+                raise InspectionError("Rain between 0 and 20 inches.")
+            existing = (
+                Inspection.objects.filter(plan=plan, reason=reason, storm_on=storm_on)
+                .exclude(state=InspectionState.DISCARDED)
+                .first()
+            )
+            if existing is not None:
+                return existing
+            round_due = storm_on + _dt.timedelta(days=plan.rain_days)
+        inspection = Inspection.objects.create(
+            plan=plan,
+            reason=reason,
+            round_due=round_due,
+            storm_on=storm_on if reason == Reason.STORM else None,
+            rain_hundredths=rain_hundredths if reason == Reason.STORM else None,
+            started_by=actor,
         )
-        if existing is not None:
-            return existing
-        round_due = storm_on + _dt.timedelta(days=plan.rain_days)
-    inspection = Inspection.objects.create(
-        plan=plan,
-        reason=reason,
-        round_due=round_due,
-        storm_on=storm_on if reason == Reason.STORM else None,
-        rain_hundredths=rain_hundredths if reason == Reason.STORM else None,
-        started_by=actor,
-    )
-    record_event(
-        "inspection.started",
-        actor=actor,
-        request=request,
-        target=inspection,
-        metadata={"plan_id": plan.pk, "inspection_id": inspection.pk, "reason": reason},
-    )
+        record_event(
+            "inspection.started",
+            actor=actor,
+            request=request,
+            target=inspection,
+            metadata={"plan_id": plan.pk, "inspection_id": inspection.pk, "reason": reason},
+        )
     return inspection
 
 
@@ -1205,7 +1214,7 @@ def send_reminders(on=None) -> int:
     from django.core.cache import cache
     from django.urls import reverse
 
-    from comms.notify import mail_board
+    from comms.notify import hold_for_board_digest, mail_board
     from community.services import board_emails
 
     on = on or timezone.localdate()
@@ -1225,18 +1234,24 @@ def send_reminders(on=None) -> int:
         what = "After-storm inspection" if due.reason == Reason.STORM else due.plan.title
         state = "was due" if due.when < on else "is due"
         url = settings.PORTAL_BASE_URL + reverse("inspections")
-        sent += mail_board(
-            to,
-            subject=f"{what} {state} {due.when:%B} {due.when.day}"[:200],
-            body=(
-                f"{what} {state} on {due.when:%B} {due.when.day}, {due.when.year}"
-                + (f" ({due.plan.citation})" if due.plan.citation else "")
-                + f".\n\nWhat to do: open Inspections & upkeep and start it:\n{url}\n\n"
-                f"-- \n{settings.SITE_NAME}"
-            ),
-            area="Inspections",
-            due=due.when,
+        subject = f"{what} {state} {due.when:%B} {due.when.day}"[:200]
+        body = (
+            f"{what} {state} on {due.when:%B} {due.when.day}, {due.when.year}"
+            + (f" ({due.plan.citation})" if due.plan.citation else "")
+            + f".\n\nWhat to do: open Inspections & upkeep and start it:\n{url}\n\n"
+            f"-- \n{settings.SITE_NAME}"
         )
+        # Members who chose a digest get it collected; the rest are mailed now.
+        # The day's claim stays only if a mail went (or a digest holds it), so
+        # a failed send is tried again on the next run (Aikido PR 236).
+        held = hold_for_board_digest(
+            to, subject=subject, body=body, area="Inspections", due=due.when
+        )
+        direct = {e for e in to - held if e}
+        went = mail_board(direct, subject=subject, body=body, area="Inspections", due=due.when)
+        if direct and not went:
+            cache.delete(key)
+        sent += went
     return sent
 
 

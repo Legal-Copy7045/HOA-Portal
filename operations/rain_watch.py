@@ -156,8 +156,10 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     (started by nobody) and the plan's assignee or the board is told."""
     from audit.services import record_event
     from operations.inspection_models import Inspection, InspectionState, Reason
+    from operations.inspections import lock_plan
 
     with transaction.atomic():
+        lock_plan(plan)  # one storm inspection per plan and day (Aikido PR 236)
         exists = (
             Inspection.objects.filter(plan=plan, reason=Reason.STORM, storm_on=day)
             .exclude(state=InspectionState.DISCARDED)

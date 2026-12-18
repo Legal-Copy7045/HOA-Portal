@@ -22,7 +22,6 @@ from operations.inspection_models import (
     Finding,
     Inspection,
     InspectionState,
-    PlanKind,
     Reason,
     Result,
 )
@@ -99,8 +98,12 @@ def records_pdf(
             ]
             paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
             rows += 1
+        # A filed round the plan's schedule no longer lists (its dates were
+        # changed since) still shows, under the round it answered when filed.
         for i in [*by_round.values()]:
-            cells = ["Extra", _d(i.done_on), i.get_rating_display(), str(i.findings.count())]
+            due = i.record.round_due if i.record.round_due else None
+            label = _d(due)[:12] if due else "Extra"
+            cells = [label, _d(i.done_on), i.get_rating_display(), str(i.findings.count())]
             paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
             rows += 1
         if not rows:
@@ -159,7 +162,9 @@ def records_pdf(
         paras.append(("normal", " · ".join(bits)))
         if record.places:
             paras.append(("small", pdf.plain("Places: " + ", ".join(record.places))))
-        if i.plan.kind == PlanKind.INSPECTION and record.checklist:
+        # From the filed record alone: a later change to the plan (its kind,
+        # checklist or dates) never rewrites what was filed (Aikido PR 236).
+        if record.checklist and any(a.get("result") for a in record.answers.values()):
             paras.append(("rowhead", pdf.grid(["Item", "Result"], _ITEMS)))
             for item in record.checklist:
                 answer = record.answers.get(item["key"], {})

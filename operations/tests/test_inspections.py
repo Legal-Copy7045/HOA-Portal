@@ -421,6 +421,42 @@ def test_reminders_go_once_when_the_round_enters_its_window(w):
     assert any("Stormwater" in s for s in subjects)
 
 
+def test_a_failed_reminder_is_tried_again_the_same_day(w):
+    """Aikido PR 236: the day's claim is kept only once a mail went."""
+    from unittest import mock
+
+    start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
+    mail.outbox.clear()
+    with mock.patch("comms.notify.mail_board", return_value=0):
+        assert svc.send_reminders(on=start) == 0
+    assert svc.send_reminders(on=start) >= 1  # the next run sends it
+    assert svc.send_reminders(on=start) == 0  # and then never twice
+
+
+def test_two_starts_of_one_round_share_one_draft_under_the_plans_lock(w):
+    """Aikido PR 236: check and create run under the plan's row lock."""
+    from unittest import mock
+
+    with mock.patch.object(svc, "lock_plan", wraps=svc.lock_plan) as lock:
+        first = svc.start_inspection(w["plan"], actor=w["board"])
+        second = svc.start_inspection(w["plan"], actor=w["manager"])
+        storm = svc.start_inspection(
+            w["plan"],
+            actor=w["board"],
+            reason=Reason.STORM,
+            storm_on=datetime.date(2027, 2, 18),
+        )
+        again = svc.start_inspection(
+            w["plan"],
+            actor=w["manager"],
+            reason=Reason.STORM,
+            storm_on=datetime.date(2027, 2, 18),
+        )
+    assert first.pk == second.pk and storm.pk == again.pk
+    assert lock.call_count == 4
+    assert Inspection.objects.filter(plan=w["plan"]).count() == 2
+
+
 def test_my_items_lists_the_round_due_for_the_board(w):
     items = [i for i in svc.my_items(w["board"]) if i.area == "Inspections"]
     assert any(i.due == datetime.date(2027, 3, 1) and i.nav == "inspections" for i in items)
@@ -449,6 +485,35 @@ def test_the_records_pdf_lists_rounds_and_is_audited(client, w):
     assert "Stormwater" in text
     assert len(reader.pages) >= 3  # summary, the checklist page, a photo page
     assert AuditEvent.objects.filter(action="inspection.records_made").count() == 1
+
+
+def test_editing_the_plan_never_rewrites_the_filed_records(client, w):
+    """Aikido PR 236: the township package reads the filed record, not the
+    plan as it is now."""
+    board = w["board"]
+    plan = w["plan"]
+    inspection = svc.start_inspection(plan, actor=board)
+    first_item = plan.checklist[0]["text"]
+    _answer_all(inspection, board)
+    svc.file_inspection(inspection, actor=board)
+    plan.kind = "maintenance"
+    plan.checklist = [{"key": "new", "text": "Something else entirely"}]
+    plan.schedule = "months"
+    plan.every_months = 5
+    plan.save()
+    client.force_login(board)
+    response = client.get(
+        reverse("inspection_records"),
+        {"make": "pdf", "start": "2027-01-01", "end": "2027-12-31"},
+    )
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(response.content))
+    text = " ".join((page.extract_text() or "") for page in reader.pages)
+    text = " ".join(text.split())
+    assert " ".join(first_item.split())[:30] in text
+    assert "Something else entirely" not in text
+    assert "Mar 1, 2027" in text  # the round it answered, though no longer scheduled
 
 
 def test_the_overview_and_plan_pages_load_for_the_board(client, w):
