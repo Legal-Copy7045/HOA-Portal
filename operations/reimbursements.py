@@ -16,7 +16,14 @@ through the safe upload path with the malware scan, ``documents.attachments``).
   ``R-<claim>``), already approved, with the claim's approvals copied as its
   ``InvoiceApproval`` rows. Paying it records an ``InvoicePayment``, so the
   journal books it to the category like any vendor payment; the 1099
-  worksheet leaves it out.
+  worksheet leaves it out. On the accrual basis the approved claim is the
+  expense (or a prepaid cost spread over the months it covers) owed to the
+  claimant under ``2150 Due to board and committee members`` until paid
+  (D-ADVANCES): what a member is owed is not a vendor bill.
+* **Startup costs** (D-ADVANCES, owner 2026-12-17): a claim marked as paid
+  before the association had its own bank account. The same approval and
+  books; ``owed_to_people`` lists what each person is still owed, so the
+  board can pay them back once the account is open.
 * **Paying** (D66): by check printed on the association's stock
   (``operations.vendor_checks``) or recorded as paid by bank transfer
   (``pay_by_transfer``, a short reference only, never bank numbers). The
@@ -192,6 +199,9 @@ def submit(
     files,
     actor,
     request=None,
+    startup: bool = False,
+    covers_from: datetime.date | None = None,
+    covers_months: int | None = None,
 ) -> ReimbursementClaim:
     """Submit a claim with its receipt(s). Each file is checked and scanned
     on upload; a file the scanner flags is refused and nothing is kept."""
@@ -214,6 +224,7 @@ def submit(
         raise ReimbursementError("The expense date cannot be in the future.")
     if category is None or not category.active:
         raise ReimbursementError("Choose the expense category.")
+    covers_from, covers_months = _period(covers_from, covers_months)
     files = [f for f in (files or []) if f]
     if not files:
         raise ReimbursementError("Attach the receipt (a PDF or a photo).")
@@ -230,6 +241,9 @@ def submit(
                 category=category,
                 description=description,
                 required_approvals=approvals_needed(amount_cents),
+                startup=bool(startup),
+                covers_from=covers_from,
+                covers_months=covers_months,
             )
             for f in files:
                 attach(claim, f, actor=actor, label=RECEIPT_LABEL, request=request)
@@ -244,9 +258,21 @@ def submit(
             "claim_id": claim.pk,
             "amount_cents": amount_cents,
             "need": claim.required_approvals,
+            "startup": claim.startup,
         },
     )
     return claim
+
+
+def _period(covers_from, covers_months):
+    """The period a cost covers (prepaid, D138), checked as on an invoice."""
+    from operations.services import OperationsError, _books_details
+
+    try:
+        _fund, covers_from, covers_months = _books_details("operating", covers_from, covers_months)
+    except OperationsError as exc:
+        raise ReimbursementError(str(exc)) from exc
+    return covers_from, covers_months
 
 
 def withdraw(claim, *, actor, request=None) -> ReimbursementDecision:
@@ -372,6 +398,8 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
                 amount_cents=claim.amount_cents,
                 description=f"Reimbursement claim #{claim.pk}: {claim.payee}"[:500],
                 category=claim.category,
+                covers_from=claim.covers_from,
+                covers_months=claim.covers_months,
                 state="approved",
                 required_approvals=claim.required_approvals,
                 entered_by=claim.submitted_by,
@@ -578,11 +606,43 @@ def payee_and_address(claim) -> tuple[str, str]:
 # --- Lists and My items -------------------------------------------------------------------
 
 
+def owed_to_people(rows_: list[dict]) -> dict:
+    """From ``rows``: approved claims not yet fully paid, added up per
+    person, largest first; and the startup costs (claims marked as paid
+    before the association had a bank account) in all, paid and still owed.
+    What the association owes the board and committee members who paid for
+    it (D-ADVANCES): 2150 on the accrual balance sheet."""
+    people: dict[int, dict] = {}
+    startup = {"claims": 0, "cents": 0, "paid_cents": 0, "owed_cents": 0, "waiting": 0}
+    for r in rows_:
+        claim, st = r["claim"], r["state"]
+        owed = claim.amount_cents - st["paid_cents"] if st["status"] == "approved" else 0
+        if claim.startup and st["status"] in ("awaiting", "approved", "paid"):
+            startup["claims"] += 1
+            startup["cents"] += claim.amount_cents
+            startup["paid_cents"] += st["paid_cents"]
+            startup["owed_cents"] += owed
+            startup["waiting"] += st["status"] == "awaiting"
+        if owed > 0:
+            p = people.setdefault(
+                claim.claimant_id,
+                {"name": claim.claimant.display_name, "cents": 0, "claims": 0, "startup": 0},
+            )
+            p["cents"] += owed
+            p["claims"] += 1
+            p["startup"] += owed if claim.startup else 0
+    owed_rows = sorted(people.values(), key=lambda p: (-p["cents"], p["name"]))
+    return {
+        "people": owed_rows,
+        "total_cents": sum(p["cents"] for p in owed_rows),
+        "startup": startup,
+    }
+
+
 def rows(queryset) -> list[dict]:
-    out = []
-    for claim in queryset.select_related("claimant", "category"):
-        out.append({"claim": claim, "state": state(claim)})
-    return out
+    claims = list(queryset.select_related("claimant", "category"))
+    by_id = states(claims)
+    return [{"claim": claim, "state": by_id[claim.pk]} for claim in claims]
 
 
 def board_items(user) -> list:

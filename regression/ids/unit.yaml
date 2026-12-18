@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27934
+# highest issued: UNIT-27944
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19446,3 +19446,13 @@ UNIT-27931: "community/tests/test_delivery_no_login.py::test_a_failed_statement_
 UNIT-27932: "community/tests/test_delivery_no_login.py::test_a_request_is_refused_once_a_login_is_linked"
 UNIT-27933: "community/tests/test_delivery_no_login.py::test_a_failed_statement_email_for_a_past_month_mails_that_month"
 UNIT-27934: "community/tests/test_delivery_no_login.py::test_an_email_choice_reset_skips_someone_who_just_signed_up_and_is_audited"
+UNIT-27935: "ledger/tests/test_startup_costs.py::test_approved_startup_cost_is_owed_to_the_member_until_repaid"
+UNIT-27936: "ledger/tests/test_startup_costs.py::test_vendor_invoices_stay_in_accounts_payable"
+UNIT-27937: "ledger/tests/test_startup_costs.py::test_prepaid_startup_cost_is_spread_over_its_months"
+UNIT-27938: "ledger/tests/test_startup_costs.py::test_a_reversed_claim_owes_nothing"
+UNIT-27939: "ledger/tests/test_startup_costs.py::test_period_is_checked"
+UNIT-27940: "ledger/tests/test_startup_costs.py::test_due_to_members_is_a_fixed_chart_account"
+UNIT-27941: "ledger/tests/test_startup_costs.py::test_accrual_to_bank_counts_what_members_are_owed"
+UNIT-27942: "ledger/tests/test_startup_costs.py::test_owed_to_people_and_startup_summary"
+UNIT-27943: "ledger/tests/test_startup_costs.py::test_pages"
+UNIT-27944: "ledger/tests/test_startup_costs.py::test_form_suggests_startup_until_there_is_a_bank_account"

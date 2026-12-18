@@ -7258,7 +7258,12 @@ def test_d_a_board_or_committee_member_claims_an_expense_with_the_receipt(
     assert claim.required_approvals == 1  # $12 is under the Medium preset of $1,000
     [event] = effects.audit("reimbursement.submitted")
     assert event.actor_id == world.user(who).pk
-    assert event.metadata == {"claim_id": claim.pk, "amount_cents": 1200, "need": 1}
+    assert event.metadata == {
+        "claim_id": claim.pk,
+        "amount_cents": 1200,
+        "need": 1,
+        "startup": False,
+    }
     listing = as_(who).get(reverse("reimbursements")).content.decode()
     assert "Garden center (persona)" in listing
 
