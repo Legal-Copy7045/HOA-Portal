@@ -35,6 +35,8 @@ OWNER_INTENTS = (
     "payment_method",
     "statement_delivery",
     "my_home",
+    # Owner 2026-12-18: "I just asked 'when is my next payment' and it couldn't answer".
+    "next_payment",
 )
 BOARD_INTENTS = ("arc_queue", "waiting")
 # About the person's own records, but nothing above: said plainly, never another card.
@@ -64,6 +66,7 @@ FOLLOW_LABELS = {
     "payment_method": "See how you pay",
     "statement_delivery": "See how your statements reach you",
     "my_home": "See your home's details",
+    "next_payment": "See when your next payment is due",
 }
 # Clear questions about the person's own records, answered straight from the portal with no
 # AI call (D-ASSISTANT-QUICK, owner 2026-12-18: "is there an improvement we can make to make
@@ -109,6 +112,16 @@ QUICK = (
         "next_meeting",
         r"(?:when(?:'s| is) the next (?:board |hoa |annual |community )?meeting"
         r"|next (?:board )?meeting)",
+    ),
+)
+QUICK += (
+    (
+        "next_payment",
+        r"(?:when(?:'s| is| are) my next (?:payment|bill|assessment|dues)(?: due)?"
+        r"|when(?:'s| is| are) my (?:payment|bill|assessment|dues) due"
+        r"|what(?:'s| is) my next (?:payment|bill)|when do i (?:next )?(?:pay|have to pay)"
+        r"|when(?:'s| is) the next payment(?: due)?|when does (?:my )?autopay (?:next )?"
+        r"(?:pay|take (?:it|the money|money)|charge me|run))",
     ),
 )
 _QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
@@ -247,6 +260,38 @@ def _balance(user, request) -> Mine | None:
     if not out.lines:
         out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
+    return out
+
+
+def _next_payment(user, request) -> Mine | None:
+    """When the next payment is due and how much (owner 2026-12-18: "when is my next payment"
+    couldn't be answered): what is owed now and by when, the next charge, and when autopay
+    takes the next payment if it is on. From the person's own account only."""
+    from payments import services as payments
+
+    shown = _balance(user, request)
+    if shown is None:
+        return None
+    out = Mine("next_payment", "Your next payment", list(shown.lines), shown.link)
+    lots = _account_lots(user)
+    for lot in lots:
+        where = f"{lot.street_address}: " if len(lots) > 1 else ""
+        info = payments.payment_method_summary(user, lot)
+        if not info:
+            continue
+        if info["autopay"] == "on" and info.get("next_on"):
+            amount = info.get("next_cents") or 0
+            how = f", from the {info['autopay_method']}" if info["autopay_method"] else ""
+            words = (
+                f"autopay takes {_money(amount)} on {_day(info['next_on'])}{how}"
+                if amount
+                else f"autopay's next date is {_day(info['next_on'])}, and your credit covers it"
+            )
+            out.lines.append(Line(f"{where}{words[0].upper()}{words[1:]}."))
+        elif info["autopay"] == "paused":
+            out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
+        elif info["autopay"] == "off":
+            out.lines.append(Line(f"{where}Autopay is off, so you pay it yourself."))
     return out
 
 
@@ -548,6 +593,8 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
         return _statement_delivery(user, request)
     if intent == "my_home":
         return _my_home(user, request)
+    if intent == "next_payment":
+        return _next_payment(user, request)
     if intent == "vendors":
         return _vendors(user, request, question)
     if intent == "my_arc":

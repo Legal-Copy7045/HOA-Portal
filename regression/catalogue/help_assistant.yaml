@@ -51,7 +51,7 @@
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(an_answer_cut_off|a_refused_request_keeps|a_blocked_answer|system_status_says|a_busy_model|a_latest_alias|still_busy|a_refused_key|a_content_failure|an_odd_answer_shape|a_letter_draft|an_empty_letter_draft)"]
-- feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (unticked, shown first) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
+- feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (ticked by default, shown first; inside Acorn's panel with a page for no-script browsers) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_send\\.py::"]
@@ -80,6 +80,14 @@
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_speed\\.py::test_(clear_questions|anything_more|a_clear_question|see_more|nothing_more|the_quick_path|without_permission|the_panel_asks)", "^manual:acorn answers quickly"]
 - feature: "Instant panel and About Acorn (D-ASSISTANT-INSTANT, D-ACORN-ABOUT): the panel's inside (welcome, question box, thinking lines) comes with every page so Acorn opens without a server trip; his welcome links to About Acorn instead of saying how long questions are kept; About Acorn in Help says what he reads, what goes to the AI, that he can be wrong and never acts, what is kept for assistant.keep_days, his limits and today's look, and is not there while he is off"
-  since: "0.137.0"
+  since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_about\\.py::", "^unit:community/tests/test_acorn_welcome\\.py::test_keep_days_follows_the_rule", "^manual:acorn opens at once and about acorn"]
+- feature: "When is my next payment (owner 2026-12-18): a quick, portal-only answer with what is owed and by when, the next charge and when autopay takes the next payment (credit, paused, off said plainly); the next_payment intent for the AI; the short question-box hint 'Ask a question…'"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_next_payment\\.py::", "^manual:acorn answers quickly"]
+- feature: "Send to the board inside Acorn's panel: the form opens under the answer with the conversation ticked, normal-size Send and Cancel, a Sent! line with a link to the request; the page stays for no-script browsers"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_send\\.py::test_(the_panel_gets_the_send_form|sending_from_the_panel|the_panel_script_opens)", "^manual:acorn opens at once and about acorn"]

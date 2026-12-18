@@ -214,8 +214,11 @@ def assistant_send(request, pk: int):
         raise Http404
     lots = assistant.send_lots(request.user)
     message = upto[-1]["q"]
-    include = False
+    # Included unless they untick it (owner 2026-12-18: "acorn convo should be included by
+    # default"); they still see what it adds before sending.
+    include = True
     error = ""
+    inline = request.headers.get("X-Assistant") == "1"
     if request.method == "POST":
         message = (request.POST.get("message") or "").strip()
         include = request.POST.get("include") == "1"
@@ -235,6 +238,13 @@ def assistant_send(request, pk: int):
             except assistant.AssistantError as exc:
                 error = str(exc)
             else:
+                if inline:
+                    # Inside Acorn's panel: a line saying it went, with a link to the request.
+                    response = render(
+                        request, "community/assistant/sent_inline.html", {"made": made}
+                    )
+                    patch_cache_control(response, private=True, no_store=True)
+                    return response
                 messages.success(request, "Sent to the board. You'll see their answer here.")
                 return redirect(reverse("request_detail", args=[made.pk]))
     elif request.method != "GET":
@@ -242,7 +252,7 @@ def assistant_send(request, pk: int):
     shown, left_out = assistant.fit_conversation(message, upto)
     response = render(
         request,
-        "community/assistant/send.html",
+        "community/assistant/send_inline.html" if inline else "community/assistant/send.html",
         {
             "n": n,
             "message": message,

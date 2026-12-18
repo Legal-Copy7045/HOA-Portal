@@ -148,16 +148,19 @@ FROM_BUDGET = (
 )
 
 
+ACCOUNT_INTENTS = ("balance", "statement", "payment_method", "next_payment")
+
+
 def found(intent: str) -> str:
     """Acorn's line before the person's own figures for ``intent``."""
-    if intent in ("balance", "statement", "payment_method"):
+    if intent in ACCOUNT_INTENTS:
         return secrets.choice(FOUND_ACCOUNT)
     return secrets.choice(FOUND_RECORDS)
 
 
 def source(intent: str) -> str:
     """Acorn's line under the portal's own figures for ``intent`` (community.assistant_mine)."""
-    if intent in ("balance", "statement", "payment_method"):
+    if intent in ACCOUNT_INTENTS:
         return secrets.choice(FROM_ACCOUNT)
     if intent == "budget":
         return secrets.choice(FROM_BUDGET)

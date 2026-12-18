@@ -68,9 +68,13 @@ usage shows the last failure (when, feature, why) and opens itself if one came i
 ## Sending a question to the board (D-ASSISTANT-SEND)
 
 Under each answer, "Not what you needed? Send this question to the board"
-(`assistant_send`, the n-th exchange of this session) opens a page with the question
-(editable), the home (if more than one), and "Include this conversation with Acorn",
-unticked, with the conversation it would add shown. Send makes the person's own general
+(`assistant_send`, the n-th exchange of this session) opens the form (`send_form.html`) with the
+question (editable), the home (if more than one), and "Include our conversation", ticked
+(owner 2026-12-18: "acorn convo should be included by default and the button is huge - do we
+need a page or could it be done from the Acorn window?"), with "See what the conversation adds"
+folded. In the panel the form opens under the answer (`X-Assistant: 1` gives `send_inline.html`;
+Send gives the "Sent!" line `sent_inline.html` with a link to the request; Cancel puts the link
+back), with normal-size Send and Cancel; the page stays for no-script browsers and old links. Send makes the person's own general
 request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
 conversation (the last 6 questions and the answers as shown, which can include the
@@ -239,6 +243,17 @@ days' not important"; "Create an About Acorn page in the help with that kind of 
   (`assistant.keep_days`, "Did that help?", the session conversation; nothing at 0), the
   limits (`assistant.per_day`, `per_month`; portal-only answers don't count) and today's look
   (`acorn_looks.about_me`).
+
+## When is my next payment (next_payment)
+
+Owner 2026-12-18: "I just asked 'when is my next payment' and it couldn't answer." Intent
+`next_payment` (AI list and `assistant_mine.QUICK`: "when is my next payment", "when's my bill
+due", "when do I have to pay", "when does autopay take the money" ...): `_next_payment` repeats
+the balance lines (owed now, due by or overdue since, the next charge) under "Your next payment"
+and adds when autopay takes the next payment (`payments.services.payment_method_summary`
+`next_on`/`next_cents`, from `autopay.for_payer`'s `next`), or that credit covers it, or that
+autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
+fits"; the long one was cut off on phones).
 
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 

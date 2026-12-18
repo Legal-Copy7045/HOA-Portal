@@ -40,7 +40,8 @@ def test_an_answer_offers_to_send_the_question_to_the_board(client, on, owner):
     assert reverse("assistant_send", args=[1]) in html
 
 
-def test_the_send_page_shows_what_goes_with_the_conversation_unticked(client, on, owner):
+def test_the_send_page_shows_what_goes_with_the_conversation_ticked(client, on, owner):
+    # Included by default (owner 2026-12-18: "acorn convo should be included by default").
     client.force_login(owner)
     _post_question(client)
     page = client.get(reverse("assistant_send", args=[1]))
@@ -48,7 +49,7 @@ def test_the_send_page_shows_what_goes_with_the_conversation_unticked(client, on
     assert page.status_code == 200
     assert "Can I put in a fence?" in html
     box = html.split('data-testid="assistant-send-include"')[0].rsplit("<input", 1)[1]
-    assert "checked" not in box
+    assert "checked" in box
     assert 'data-testid="assistant-send-conversation"' in html
     assert "front wall of the house" in html
 
@@ -207,3 +208,48 @@ def test_a_long_conversation_drops_whole_older_exchanges_and_says_so():
     assert len(text) <= assistant.SEND_LIMIT
     assert f"{left} earlier question" in text
     assert kept[-1]["q"] in text
+
+
+# Inside Acorn's panel (owner 2026-12-18: "do we need a page or could it be done from the Acorn
+# window?" and "the button is huge").
+
+
+def test_the_panel_gets_the_send_form_as_a_fragment_with_cancel(client, on, owner):
+    client.force_login(owner)
+    _post_question(client)
+    page = client.get(reverse("assistant_send", args=[1]), HTTP_X_ASSISTANT="1")
+    html = page.content.decode()
+    assert page.status_code == 200 and "<html" not in html
+    assert "data-assistant-send-form" in html and 'data-testid="assistant-send-cancel"' in html
+    box = html.split('data-testid="assistant-send-include"')[0].rsplit("<input", 1)[1]
+    assert "checked" in box
+    assert 'rows="2"' in html
+    assert "no-store" in page["Cache-Control"]
+
+
+def test_sending_from_the_panel_says_sent_with_a_link(client, on, owner):
+    client.force_login(owner)
+    _post_question(client)
+    reply = client.post(
+        reverse("assistant_send", args=[1]),
+        {"message": "Can my fence be 6 feet?", "include": "1"},
+        HTTP_X_ASSISTANT="1",
+    )
+    made = OwnerRequest.objects.unscoped("test").get()
+    html = reply.content.decode()
+    assert reply.status_code == 200 and 'data-testid="assistant-sent"' in html
+    assert reverse("request_detail", args=[made.pk]) in html
+    assert "no-store" in reply["Cache-Control"]
+    assert made.requested_by == owner and "Can I put in a fence?" in made.description
+
+
+def test_the_panel_script_opens_the_form_in_place_and_buttons_are_normal_size():
+    from pathlib import Path
+
+    from django.conf import settings
+
+    js = Path(settings.BASE_DIR, "static/js/assistant.js").read_text()
+    css = Path(settings.BASE_DIR, "static/css/site.css").read_text()
+    assert "function openSend(link)" in js and '"X-Assistant": "1"' in js
+    assert "[data-assistant-send-form]" in js and "[data-assistant-send-cancel]" in js
+    assert ".assistant-send-actions > button, .assistant-send-actions > .btn { width: auto;" in css

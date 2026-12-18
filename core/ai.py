@@ -773,7 +773,8 @@ ASSISTANT_SYSTEM = (
     "rate, from their reviews), arc_queue (requests waiting for review, asked by "
     "a board member), waiting (what is waiting for them to do), payment_method (how they pay: "
     "their saved card or bank, autopay), statement_delivery (whether statements and notices "
-    "come by email or mail), my_home (their lot number or address), other_mine (about their "
+    "come by email or mail), my_home (their lot number or address), next_payment (when their "
+    "next payment is due, how much, or when autopay next takes it), other_mine (about their "
     "own records but none of these), or none. When intent is none "
     "but the question is about a subject the person may next want their own records for, "
     "set related to that one (assessments or dues: balance; architectural rules: my_arc; "
@@ -794,6 +795,7 @@ ASSISTANT_INTENTS = (
     "payment_method",
     "statement_delivery",
     "my_home",
+    "next_payment",
     "arc_queue",
     "waiting",
     "other_mine",

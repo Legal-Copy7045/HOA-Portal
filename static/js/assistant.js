@@ -127,6 +127,23 @@
     }).then(function (r) { return r.ok ? r.text() : null; });
   }
 
+  function openSend(link) {
+    var row = link.closest("[data-testid=assistant-send-row]") || link.parentNode;
+    fetch(link.href, { credentials: "same-origin", headers: { "X-Assistant": "1", Accept: "text/html" } })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (html) {
+        if (html === null) { window.location.href = link.href; return; }
+        var box = document.createElement("div");
+        box.setAttribute("data-assistant-send-box", "");
+        put(box, html, false);
+        row.hidden = true;
+        row.parentNode.insertBefore(box, row.nextSibling);
+        var area = box.querySelector("textarea");
+        if (area) area.focus();
+      })
+      .catch(function () { window.location.href = link.href; });
+  }
+
   function wire() {
     var form = inner.querySelector("[data-assistant-form]");
     var log = inner.querySelector("[data-assistant-log]");
@@ -173,6 +190,19 @@
     }
     if (log && !log.assistantReady) {
       log.assistantReady = true;
+      log.addEventListener("click", function (e) {
+        var link = e.target.closest("a[data-testid=assistant-send]");
+        if (link) { e.preventDefault(); openSend(link); return; }
+        var cancel = e.target.closest("[data-assistant-send-cancel]");
+        if (cancel) {
+          var box = cancel.closest("[data-assistant-send-box]");
+          if (box) {
+            var row = box.previousElementSibling;
+            if (row) row.hidden = false;
+            box.remove();
+          }
+        }
+      });
       log.addEventListener("submit", function (e) {
         // "See more from the governing documents" under a quick answer (D-ASSISTANT-QUICK):
         // asked again through the question box, this time with the documents.
@@ -185,6 +215,19 @@
           box.value = q.value;
           form.assistantExtra = { name: "documents", value: "1" };
           if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+          return;
+        }
+        // Send to the board inside the panel (owner 2026-12-18: "could it be done from the
+        // Acorn window?"): the form replaces the link; Send puts a "Sent!" line in its place.
+        var sendForm = e.target.closest("[data-assistant-send-form]");
+        if (sendForm) {
+          e.preventDefault();
+          var go = sendForm.querySelector("button[type=submit]");
+          if (go) { go.disabled = true; go.classList.add("is-working"); }
+          post(sendForm).then(function (html) {
+            if (html) { put(sendForm.parentNode, html, false); }
+            else if (go) { go.disabled = false; go.classList.remove("is-working"); }
+          }).catch(function () { if (go) { go.disabled = false; go.classList.remove("is-working"); } });
           return;
         }
         var fb = e.target.closest("[data-assistant-feedback]");
