@@ -1379,7 +1379,14 @@ _SPECS = [
         "committee_id",
         "event_id",
     ),
-    _spec("event.created", "Calendar event created", "audience", "category", "committee_id"),
+    _spec(
+        "event.created",
+        "Calendar event created",
+        "audience",
+        "category",
+        "committee_id",
+        "acorn_look",
+    ),
     _spec("event.cancelled", "Calendar event canceled", "committee_id"),
     # The social committee (owner 2026-12-04, 0.72.0): ids, counts and field
     # names only; never a name, an item brought or a sender name.

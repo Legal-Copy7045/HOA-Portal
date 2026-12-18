@@ -101,6 +101,9 @@ def test_made_up_data_is_reserved_or_random():
 def _repo(tmp_path, text):
     env = {
         "PATH": os.environ["PATH"],
+        # A runner's own Python (actions/setup-python on Bruce) finds libpython only
+        # through LD_LIBRARY_PATH: without it the guard never starts (exit 127).
+        **{k: os.environ[k] for k in ("LD_LIBRARY_PATH",) if k in os.environ},
         "HOME": str(tmp_path),
         "GIT_AUTHOR_NAME": "Casey",
         "GIT_AUTHOR_EMAIL": "1+casey@users.noreply.github.com",

@@ -55,3 +55,11 @@
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_send\\.py::"]
+- feature: "Acorn dressed for the day (D-ACORN-LOOKS): night cap 10 PM to 6 AM, holiday, season, community event, annual meeting and new-owner looks by community date, one at random per visit, greetings and busy lines for the day with plain days of remembrance, the board's two switches, the calendar's Acorn look, and Acorn explaining his own look without the AI"
+  since: "0.132.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_looks\\.py::", "^manual:acorn's looks for the day"]
+- feature: "Whole-codebase review 2026-12-18 M-2: Acorn's scrub removes amounts without $, lot numbers however written and labelled account numbers before any AI request"
+  since: "0.132.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_(amounts_lot_and_account_numbers_however_written|more_lot_forms_and_keeps_section_lists)"]

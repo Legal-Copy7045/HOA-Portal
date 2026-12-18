@@ -814,6 +814,26 @@ FEATURES.append(
         default=False,
     )
 )
+# Acorn dressed for the day (D-ACORN-LOOKS, owner 2026-12-18): board members can turn his looks
+# off. No pages of their own: community.acorn_looks reads them.
+FEATURES.append(
+    _f(
+        "acorn_seasonal",
+        "Acorn's holiday and season looks",
+        "Acorn, the help assistant, dresses for holidays, the seasons, community events, the "
+        "annual meeting and a new owner's first week, and greets people for the day. Answers "
+        "never change. Off: his everyday look.",
+        set(),
+    )
+)
+FEATURES.append(
+    _f(
+        "acorn_night_cap",
+        "Acorn's night cap",
+        "From 10 PM to 6 AM community time Acorn wears a night cap. Off: no night cap.",
+        set(),
+    )
+)
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"
 # URL argument (SEC-011): off with that feature.

@@ -27,6 +27,17 @@ CSS = Path(settings.BASE_DIR, "static/css/site.css").read_text()
 JS = Path(settings.BASE_DIR, "static/js/assistant.js").read_text()
 
 
+@pytest.fixture(autouse=True)
+def everyday():
+    """These tests are about Acorn himself: his everyday look, whatever the day and hour
+    (his holiday and night looks: test_acorn_looks.py)."""
+    from community import acorn_looks
+
+    plain = acorn_looks.Today(acorn_looks.EVERYDAY, "everyday")
+    with mock.patch("community.acorn_looks.today", return_value=plain):
+        yield
+
+
 @pytest.fixture
 def owner():
     return make_member(lots=[LotFactory(street_address="7 Hillcrest Way")])
@@ -49,7 +60,7 @@ def _acorn_css() -> str:
 def test_the_button_and_panel_say_ask_acorn_with_one_set_of_colours(client, on, owner):
     client.force_login(owner)
     page = client.get(reverse("my_lot")).content.decode()
-    assert "Ask Acorn" in page and "Hi, I'm Acorn" in page
+    assert "Ask Acorn" in page and "Hi, I&#x27;m Acorn" in page
     assert "Ask a question</span>" not in page
     # Button and panel header each carry the drawing; its colours are drawn once.
     assert page.count("data-acorn>") >= 2

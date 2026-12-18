@@ -14,6 +14,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.policy import SYSTEM
+from core.scoping import system_access
 from ledger.books import close, funds, periods, tax
 from ledger.models import AccountingSetup
 
@@ -53,10 +54,15 @@ def test_the_85_percent_test_counts_listed_lots_out(w):
     _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:3]))
     h = tax.residential_test()
     assert (h["homes"], h["percent"], h["passes"]) == (17, 85, True)  # 85% exactly passes
-    _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:4]) + " 999")
+    from community.models import Lot
+
+    # A number no lot has (a fixed 999 can be a real lot later in a long run).
+    with system_access("test"):
+        missing = max(Lot.objects.unscoped("test").values_list("number", flat=True)) + 1000
+    _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:4]) + f" {missing}")
     h = tax.residential_test()  # a number with no lot is listed, not counted
     assert (h["homes"], h["percent"], h["passes"]) == (16, 80, False)
-    assert h["unknown"] == [999]
+    assert h["unknown"] == [missing]
 
 
 def test_the_default_form_is_1120h_and_says_so(w):

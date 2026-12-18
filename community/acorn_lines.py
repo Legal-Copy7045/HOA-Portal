@@ -73,3 +73,146 @@ def unavailable() -> str:
     from core import ai_usage
 
     return line("busy" if ai_usage.only_briefly_down() else "away")
+
+
+# Fun days (D-ACORN-LOOKS, owner 2026-12-18: "for each event/day, do you think Acorn's
+# response or greeting should be aware?"): the panel's greeting, the line under it and his
+# "busy" line, keyed by community.acorn_looks occasion. Empty: the usual words. Days of
+# remembrance keep a plain greeting and no joke; answers themselves never change.
+DAYS = {
+    "night": (
+        "Burning the midnight oil? I'm Acorn",
+        "",
+        "It's late and my candle's low. Try again in a minute, or ask the board in the morning.",
+    ),
+    "community_event": (
+        "Hi, neighbor! I'm Acorn",
+        "",
+        "Out at the community event. Back in a minute!",
+    ),
+    "new_year": (
+        "Happy New Year! I'm Acorn",
+        "",
+        "Still recovering from the countdown. Try me again in a minute?",
+    ),
+    "winter": (
+        "Stay warm! I'm Acorn",
+        "",
+        "My pages are frozen. Give me a minute to thaw out.",
+    ),
+    "groundhog": (
+        "Happy Groundhog Day! I'm Acorn",
+        "",
+        "I saw my shadow and ducked back in. Six more seconds, then try again.",
+    ),
+    "valentines": (
+        "Happy Valentine's Day! I'm Acorn",
+        "",
+        "I'm a little lovestruck just now. Try me again in a minute.",
+    ),
+    "st_patricks": (
+        "Happy St Patrick's Day! I'm Acorn",
+        "",
+        "I went looking for a four-leaf clover. Back in a minute!",
+    ),
+    "spring": (
+        "Happy spring! I'm Acorn",
+        "",
+        "Spring cleaning my shelves. Try me again in a minute.",
+    ),
+    "easter": (
+        "Happy Easter! I'm Acorn",
+        "",
+        "Off on an egg hunt. Back in a minute!",
+    ),
+    "earth_day": (
+        "Happy Earth Day! I'm Acorn",
+        "",
+        "Recycling my thoughts. Try me again in a minute.",
+    ),
+    "arbor_day": (
+        "Happy Arbor Day! I'm Acorn",
+        "From little acorns...",
+        "Busy planting. Back in a minute!",
+    ),
+    "mothers_day": (
+        "Happy Mother's Day! I'm Acorn",
+        "",
+        "Out picking flowers. Try me again in a minute.",
+    ),
+    "memorial_day": (
+        "",
+        "Remembering those who served.",
+        "",
+    ),
+    "summer": (
+        "Happy summer! I'm Acorn",
+        "",
+        "Too sunny to read. Give me a minute in the shade.",
+    ),
+    "fathers_day": (
+        "Happy Father's Day! I'm Acorn",
+        "",
+        "Still tying my tie. Try me again in a minute.",
+    ),
+    "juneteenth": (
+        "",
+        "Marking Juneteenth today.",
+        "",
+    ),
+    "july_4": (
+        "Happy Fourth of July! I'm Acorn",
+        "",
+        "Watching the fireworks. Back in a minute!",
+    ),
+    "back_to_school": (
+        "Back to school! I'm Acorn",
+        "",
+        "Sharpening my pencil. Try me again in a minute.",
+    ),
+    "labor_day": (
+        "Happy Labor Day! I'm Acorn",
+        "",
+        "Taking the day off like everyone else. Try me again shortly.",
+    ),
+    "fall": (
+        "Happy fall! I'm Acorn",
+        "",
+        "Raking leaves. Try me again in a minute.",
+    ),
+    "halloween": (
+        "Happy Halloween! I'm Acorn",
+        "",
+        "Boo! My books are haunted. Try again in a minute.",
+    ),
+    "veterans_day": (
+        "",
+        "Remembering those who served.",
+        "",
+    ),
+    "thanksgiving": (
+        "Happy Thanksgiving! I'm Acorn",
+        "",
+        "Too much pie. Give me a minute to recover.",
+    ),
+    "christmas": (
+        "Merry Christmas! I'm Acorn",
+        "",
+        "Helping the elves wrap. Back in a minute!",
+    ),
+    "annual_meeting": (
+        "Meeting day! I'm Acorn",
+        "",
+        "Taking minutes. Try me again shortly.",
+    ),
+    "welcome": (
+        "Welcome home! I'm Acorn",
+        "",
+        "",
+    ),
+}
+
+
+def day(key: str) -> tuple[str, str, str]:
+    """(greeting, subtitle, busy line) for a fun day; empty strings for the usual words."""
+    return DAYS.get(key, ("", "", ""))

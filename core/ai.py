@@ -262,6 +262,17 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def _clock() -> float:
+    import time
+
+    return time.monotonic()
+
+
+# Aikido PR 219: the tries together never hold the page much past one try's
+# own timeout (each try gets only the time left; no try starts with under 2 s).
+RETRY_SLACK = 10
+
+
 def _post_once(model: str, data: bytes, key: str, timeout: int):
     req = http_request(
         ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
@@ -283,11 +294,16 @@ def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
     if model.endswith("-latest") and valid_model(BUSY_FALLBACK_MODEL):
         models.append(BUSY_FALLBACK_MODEL)
     last = None
+    deadline = _clock() + timeout + RETRY_SLACK
     for i, name in enumerate(models):
         if i:
-            _sleep(RETRY_WAITS[min(i - 1, len(RETRY_WAITS) - 1)] if name == model else 0)
+            wait = RETRY_WAITS[min(i - 1, len(RETRY_WAITS) - 1)] if name == model else 0
+            if deadline - _clock() - wait < 2:
+                break
+            _sleep(wait)
         try:
-            return _post_once(name, data, key, timeout), name
+            left = max(1, min(timeout, int(deadline - _clock())))
+            return _post_once(name, data, key, left), name
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_STATUSES:
                 raise

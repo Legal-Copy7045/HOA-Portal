@@ -397,6 +397,29 @@ def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():
     assert not ai_usage.recently_failed(later)
 
 
+def test_the_tries_together_stop_near_one_tries_timeout():
+    """Aikido PR 219: a model that stays busy slowly can't hold the page for minutes."""
+    now = [0.0]
+    timeouts = []
+
+    def slow_busy(req, timeout):
+        timeouts.append(timeout)
+        now[0] += timeout  # each try uses all its time, then says busy
+        raise _busy()
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai, "current_model", return_value="gemini-flash-lite-latest"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=slow_busy),
+        mock.patch.object(ai, "_sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+        mock.patch.object(ai, "_clock", side_effect=lambda: now[0]),
+        pytest.raises(ai.AIError),
+    ):
+        ai.answer_question("How tall can a fence be?", [], [])
+    limit = timeouts[0]
+    assert now[0] <= limit + ai.RETRY_SLACK and len(timeouts) < 4
+
+
 def test_a_refused_key_is_not_retried():
     error = ai.urllib.error.HTTPError("https://example.invalid", 403, "no", {}, None)
     result, urls, _waits = _ask_with([error])

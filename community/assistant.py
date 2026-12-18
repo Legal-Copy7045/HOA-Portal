@@ -172,7 +172,19 @@ def used_up_words(user) -> str:
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
-LOT = re.compile(r"\b(lot|plot|home|house|unit)\s*(no\.?|number|#)?\s*\d{1,4}\b", re.I)
+# "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
+# 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
+# Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
+# review SEC-004).
+LOT = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\s*\d{1,4}[a-z]?(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b",
+    re.I,
+)
+# A number after "number", "no.", "account", "acct" or "ref" ("I live at number 22").
+LABELLED_NUMBER = re.compile(
+    r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
+)
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
 
 
@@ -183,6 +195,28 @@ STREET_WORDS = (
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
+# Amounts written without "$": "250 dollars", "USD 400", "1,250.00" (review M-2).
+MONEY_WORDS = re.compile(
+    r"\b\d[\d,]*(?:\.\d{1,2})?\s*(?:dollars?|usd|bucks)\b|\busd\s*\d[\d,]*(?:\.\d{1,2})?", re.I
+)
+DECIMAL_AMOUNT = re.compile(r"(?<![\w.§])\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b|(?<![\w.§])\d+\.\d{2}\b")
+# A section number ("§ 8.10", "Sections 8.10 and 8.11", "Article 5.12", "Rule 4.12") is never
+# an amount (release 0.132.0 review BUG-003: plurals, lists and ranges too).
+SECTION_BEFORE = re.compile(
+    r"(?:§§?|sec(?:tion)?s?\.?|art(?:icle)?s?\.?|¶|rules?|paragraphs?|para\.?|exhibits?)\s*"
+    r"(?:\d+(?:\.\d+)*\s*(?:,|and|or|-|\u2013|to|through)\s*)*$",
+    re.I,
+)
+
+
+def _amounts_out(text: str) -> str:
+    text = MONEY_WORDS.sub(REMOVED, text)
+
+    def one(m):
+        before = text[max(0, m.start() - 40) : m.start()]
+        return m.group(0) if SECTION_BEFORE.search(before) else REMOVED
+
+    return DECIMAL_AMOUNT.sub(one, text)
 
 
 def _register_words() -> tuple[list[str], list[str], list[str]]:
@@ -245,6 +279,7 @@ def scrub(text: str, register=None) -> str:
     text = PHONE.sub(REMOVED, text)
     text = SHORT_PHONE.sub(REMOVED, text)
     text = MONEY.sub(REMOVED, text)
+    text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
     common = _common_names(names)
     for street in streets:
@@ -266,6 +301,7 @@ def scrub(text: str, register=None) -> str:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 
@@ -917,7 +953,7 @@ class Quote:
 
 @dataclass
 class Answer:
-    outcome: str  # answered, not_found, failed
+    outcome: str  # answered, not_found, failed, about_me (Acorn's own look)
     summary: str = ""
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
@@ -1068,6 +1104,11 @@ def ask(question: str, *, actor, request=None) -> Answer:
         raise AssistantError("Type a question first.")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
+    from community import acorn_looks
+
+    if acorn_looks.asks_about_me(raw):
+        # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
+        return Answer("about_me", summary=acorn_looks.about_me(request))
     if not ai_usage.usable():
         raise AssistantError(acorn_lines.unavailable())
     ensure_library()

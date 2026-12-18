@@ -99,20 +99,24 @@ def _waiting(user) -> frozenset:
     return waiting_ids(user)
 
 
-def has_passkey(user) -> bool:
+def has_passkey(user, exclude: frozenset = frozenset()) -> bool:
     from allauth.mfa.models import Authenticator
 
     return (
         Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
-        .exclude(pk__in=list(_waiting(user)))
+        .exclude(pk__in=list(_waiting(user) | frozenset(exclude)))
         .exists()
     )
 
 
-def accepted_types(user) -> frozenset[str]:
+def accepted_types(user, exclude: frozenset = frozenset()) -> frozenset[str]:
     """A passkey when the login has one (phishing-resistant); otherwise an
-    authenticator-app code until a passkey is added."""
-    return frozenset({PASSKEY}) if has_passkey(user) else frozenset({PASSKEY, APP})
+    authenticator-app code until a passkey is added. ``exclude``: passkeys
+    that don't count (release 0.132.0 review SEC-003: an unconfirmed passkey
+    beside a trusted app must not make the app's code unacceptable)."""
+    if has_passkey(user, exclude):
+        return frozenset({PASSKEY})
+    return frozenset({PASSKEY, APP})
 
 
 _IDS_ATTR = "_fresh_mfa_current_ids"
@@ -151,19 +155,23 @@ def _counts(entry, wanted, waiting, current) -> bool:
     return "id" not in entry or entry.get("id") in current
 
 
-def last_factor(request) -> tuple[float, str] | None:
+def last_factor(request, exclude: frozenset = frozenset()) -> tuple[float, str] | None:
     """(when, type) of the newest accepted second factor used in this
     session (a passkey, or an app code for a login without a passkey; the
-    sign-in itself counts; never one removed since, EXP-003), or None."""
+    sign-in itself counts; never one removed since, EXP-003), or None.
+    ``exclude``: authenticator ids that must not count (then a use recorded
+    without an id does not count either)."""
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return None
-    wanted = accepted_types(user)
-    waiting = _waiting(user)
+    wanted = accepted_types(user, exclude) if exclude else accepted_types(user)
+    waiting = _waiting(user) | frozenset(exclude)
     current = _current_ids(request, user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
         if not _counts(entry, wanted, waiting, current):
+            continue
+        if exclude and "id" not in entry:
             continue
         try:
             at = float(entry.get("at"))
@@ -186,12 +194,19 @@ def _switched(request) -> bool:
     return demo_mode.switched(request)
 
 
-def is_fresh(request, now: float | None = None, seconds: int | None = None) -> bool:
+def is_fresh(
+    request,
+    now: float | None = None,
+    seconds: int | None = None,
+    exclude: frozenset = frozenset(),
+) -> bool:
     """``seconds``: an approval rule's own window (D181), else the
-    community's one clock."""
+    community's one clock. ``exclude``: authenticator ids whose use does not
+    count (accounts.mfa_views: unconfirmed new methods)."""
     if request is None or _switched(request):
         return False
-    at = last_factor_at(request)
+    found = last_factor(request, exclude) if exclude else last_factor(request)
+    at = None if found is None else found[0]
     if at is None:
         return False
     now = time.time() if now is None else now
@@ -357,6 +372,8 @@ REGISTRY: dict[str, str] = {
     "documents.retention_views:disposal_decide": "Confirm a disposal of records",
     "operations.vendor_onboarding:_require_fresh_dispose": "Propose or confirm a W-9 disposal",
     "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
+    "accounts.mfa_views:_fresh_for_elevated": "Add or remove a passkey or authenticator app, "
+    "or make new recovery codes (board, staff and sysadmin logins that already have one)",
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",
