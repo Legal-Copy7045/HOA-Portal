@@ -479,6 +479,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "mail_phase": K,
     },
     "comms.MailPieceOutcome": {"kind": K},
+    # D-SENDREC: ids, lot ids and a month only.
+    "comms.AfterCommitSend": {"kind": K, "target_type": K, "lot_ids": K, "period": K},
     "comms.UspsPollState": {"last_failure": K},
     "comms.EmailBounce": {
         "address_hash": HASH,

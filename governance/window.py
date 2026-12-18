@@ -286,9 +286,13 @@ def _notify_extension_without_login(target, *, old, new, reason) -> None:
     from governance import paper_voting
 
     login_emails = {e.strip().lower() for e in _voter_emails().values()}
+    # Aikido PR 233: a home whose opening notice went on paper (its email
+    # failed) is not emailed now either.
+    on_paper = paper_voting.lots_sent_letters(target)
     addresses = {
         a
-        for found in paper_voting.notice_email_targets().values()
+        for lot_id, found in paper_voting.notice_email_targets().items()
+        if lot_id not in on_paper
         for a in found
         if a not in login_emails
     }

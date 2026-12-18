@@ -272,9 +272,9 @@ def deliver_notice(send) -> None:
     to the homes the record names, at their owners' addresses as they are
     now (``_homes``: owners without a login who chose email, no bounced
     address); a home none of whose addresses took it, or every home when
-    the mail service itself fails, gets a letter (``_paper_after_failed_email``).
-    A home a ballot email reaches by now needs neither. Raises when the
-    letters cannot be made, so the send is tried again."""
+    the mail service itself fails, gets a letter: a send of its own
+    (``deliver_letters``), so a failure there never repeats the emails. A
+    home a ballot email reaches by now needs neither."""
     model = Election if send.target_type == Election._meta.label_lower else Vote
     with system_access("voting notice: send"):
         target = model.objects.get(pk=send.target_id)
@@ -294,9 +294,44 @@ def deliver_notice(send) -> None:
     failed = sorted({lot for lot in failed if lot not in reached})
     if not failed:
         return
-    # A failure raises: the attempt is rolled back, recorded as failed and
-    # tried again; the last failure is audited (comms.after_commit_send_failed).
-    _paper_after_failed_email((model, target.pk), failed)
+    # The letters are a send of their own (Aikido PR 233): when making them
+    # fails, only they are tried again, never the emails already sent.
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
+
+
+def deliver_letters(send) -> None:
+    """The voting notice letters for the homes its email did not reach
+    (``comms.after_commit``): a Paper mail batch of their own. Raises when
+    they cannot be made, so they are tried again; the last failure is
+    audited (``comms.after_commit_send_failed``)."""
+    model = Election if send.target_type == Election._meta.label_lower else Vote
+    _paper_after_failed_email((model, send.target_id), list(send.lot_ids))
+
+
+def lots_sent_letters(target) -> set[int]:
+    """Homes this opening's notice went to (or is going to) on paper: the
+    opening's Paper mail batches and letters still to be made."""
+    from comms.models import AfterCommitSend, Mailing, MailingKind
+
+    with system_access("voting notice: homes sent letters"):
+        lots = {
+            int(g["lot"])
+            for mailing in Mailing.objects.filter(kind=MailingKind.VOTING).filter(
+                **{f"shared_values__{_key(target)}": target.pk}
+            )
+            for g in (mailing.groups or [])
+            if str(g.get("lot", "")).isdigit()
+        }
+    for lot_ids in AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.VOTE_LETTERS,
+        target_type=target._meta.label_lower,
+        target_id=target.pk,
+    ).values_list("lot_ids", flat=True):
+        lots |= {int(x) for x in lot_ids}
+    return lots
 
 
 def _email_text(target) -> tuple[str, str]:

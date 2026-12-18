@@ -39,6 +39,7 @@ KEEP_TRYING = datetime.timedelta(days=2)
 
 HANDLERS = {
     AfterCommitSend.VOTE_NOTICE: "governance.paper_voting.deliver_notice",
+    AfterCommitSend.VOTE_LETTERS: "governance.paper_voting.deliver_letters",
     AfterCommitSend.STATEMENT_MAIL: "ledger.statement_email.deliver_mail_fallback",
 }
 

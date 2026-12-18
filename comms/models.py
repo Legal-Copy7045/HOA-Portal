@@ -2611,9 +2611,11 @@ class AfterCommitSend(AppendOnlyModel):
     only: no address, name or text."""
 
     VOTE_NOTICE = "vote_notice"
+    VOTE_LETTERS = "vote_letters"
     STATEMENT_MAIL = "statement_mail"
     KINDS = [
         (VOTE_NOTICE, "Voting notice email to owners without a login"),
+        (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
         (STATEMENT_MAIL, "Statement mailed after its email failed"),
     ]
 

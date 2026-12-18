@@ -12,6 +12,7 @@ import json
 from unittest import mock
 
 import pytest
+from django.core import mail
 from django.utils import timezone
 
 from accounts.models import User
@@ -154,29 +155,44 @@ def test_a_send_whose_worker_died_is_sent_by_the_sweep(
     assert not after_commit.pending(timezone.now() + 3 * DAY).exists()
 
 
-def test_a_send_that_keeps_failing_is_tried_three_times_then_audited(
-    django_capture_on_commit_callbacks,
+def test_letters_that_keep_failing_are_tried_three_times_without_resending_the_emails(
+    mailoutbox, django_capture_on_commit_callbacks
 ):
+    """Aikido PR 233: the letters are a send of their own, so a failure there
+    never sends the emails again."""
     _notice_owner()
+    other = LotFactory()
+    _owner(other, "Morgan Fictional", "morgan.f@example.com", consent=True)
     vote, _board = _vote()
     later = timezone.now() + datetime.timedelta(minutes=11)
+    real_send = mail.EmailMessage.send
+
+    def casey_fails(message, *args, **kwargs):
+        if message.to == ["casey.m@example.com"]:
+            raise OSError("refused")
+        return real_send(message, *args, **kwargs)
+
     with mock.patch.object(
         paper_voting, "_paper_after_failed_email", side_effect=RuntimeError("no letters")
     ):
         with (
-            mock.patch("django.core.mail.get_connection", side_effect=OSError("down")),
+            mock.patch("django.core.mail.EmailMessage.send", casey_fails),
             django_capture_on_commit_callbacks(execute=True),
         ):
             paper_voting.email_notices(vote)
-        with mock.patch("django.core.mail.get_connection", side_effect=OSError("down")):
-            assert after_commit.sweep(later) == 0
-            assert after_commit.sweep(later) == 0
-            assert after_commit.sweep(later) == 0  # no tries left: nothing runs
-    send = AfterCommitSend.objects.get()
-    assert list(send.attempts.values_list("done", flat=True)) == [False, False, False]
+        assert after_commit.sweep(later) == 0
+        assert after_commit.sweep(later) == 0
+        assert after_commit.sweep(later) == 0  # no tries left: nothing runs
+    assert [m.to for m in mailoutbox] == [["morgan.f@example.com"]]  # once
+    notice = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_NOTICE)
+    assert list(notice.attempts.values_list("done", flat=True)) == [True]
+    letters = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LETTERS)
+    assert list(letters.attempts.values_list("done", flat=True)) == [False, False, False]
     event = AuditEvent.objects.get(action="comms.after_commit_send_failed")
     assert event.outcome == "failure"
-    assert event.metadata == {"kind": "vote_notice", "send_id": send.pk, "tries": 3}
+    assert event.metadata == {"kind": "vote_letters", "send_id": letters.pk, "tries": 3}
+    # Once the letters can be made, nothing more is tried (the tries are spent).
+    assert after_commit.sweep(later) == 0
 
 
 def test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send(
@@ -194,7 +210,9 @@ def test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send(
     with system_access("t"):
         mailing = Mailing.objects.get(kind=MailingKind.VOTING)
     assert [int(g["lot"]) for g in mailing.groups] == [lot.pk]
-    assert AfterCommitSend.objects.get().attempts.get().done is True
+    for send in AfterCommitSend.objects.all():
+        assert send.attempts.get().done is True
+    assert paper_voting.lots_sent_letters(vote) == {lot.pk}
 
 
 def test_send_records_and_attempts_are_append_only(django_capture_on_commit_callbacks):
@@ -244,6 +262,32 @@ def test_the_mailed_fallback_names_the_account_and_its_month(django_capture_on_c
     assert kwargs["period"] == f"{long_ago.year:04d}-{long_ago.month:02d}"
     send = AfterCommitSend.objects.get(kind=AfterCommitSend.STATEMENT_MAIL)
     assert (send.target_type, send.target_id) == ("community.account", account.pk)
+
+
+def test_the_mailed_fallback_really_mails_as_the_system(django_capture_on_commit_callbacks):
+    """Aikido PR 233: no mock of the send: the system's send is recorded
+    (no sender) and its letter waits in Paper mail."""
+    from ledger.models import StatementSend
+
+    lot = LotFactory(street_address="7 Lakeview Lane\nAnytown, PA 19380")
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    account = _account(lot)
+    today = timezone.localdate()
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert statement_email.send_for_account(account, year=today.year, month=today.month) == 0
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.STATEMENT_MAIL)
+    assert list(send.attempts.values_list("done", flat=True)) == [True]
+    with system_access("t"):
+        record = StatementSend.objects.get(account=account)
+    assert record.sent_by is None and record.channel == "mail" and record.letters == 1
+    assert record.mailing_id is not None
+    (row,) = statement_send.history(lot.pk)
+    assert row["by"] == "The portal"
+    event = AuditEvent.objects.get(action="ledger.statement_sent")
+    assert event.actor_id is None
 
 
 def test_the_fallback_period_stays_inside_the_account():
@@ -350,3 +394,22 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     assert "Sign in to vote" not in casey and "invitation code" in casey
     event = AuditEvent.objects.get(action="vote.extension_emailed_without_login")
     assert event.metadata == {"kind": "vote", "recipients": 1}
+
+
+def test_a_home_whose_opening_notice_went_on_paper_is_not_emailed_the_extension(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Aikido PR 233: its opening email failed, so it is a paper home."""
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.email_notices(vote)
+    assert paper_voting.lots_sent_letters(vote) == {lot.pk}
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+    assert not AuditEvent.objects.filter(action="vote.extension_emailed_without_login").exists()

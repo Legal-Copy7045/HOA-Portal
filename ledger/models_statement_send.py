@@ -50,8 +50,10 @@ class StatementSend(ScopedAppendOnlyModel):
     mailing = models.ForeignKey(
         "comms.Mailing", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Empty: the system sent it (the statement mailed after a failed email,
+    # D-SENDREC; Aikido PR 233).
     sent_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     sent_at = models.DateTimeField(default=timezone.now)
 

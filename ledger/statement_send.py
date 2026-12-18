@@ -58,7 +58,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import Account, AccountContact, ContactKind, Ownership, Person
 from core.money import format_cents
-from core.policy import can, require
+from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from ledger.models import StatementSend
 
@@ -538,8 +538,6 @@ def _pages(account: Account, key: str, as_of: datetime.date) -> int:
 def _given_account(lot, account: Account, actor) -> Account:
     """An account named by the system's mailed fallback (Aikido PR 224 round
     3): never from a page, and only an account of this home."""
-    from core.policy import SYSTEM
-
     if actor is not SYSTEM:
         raise StatementSendError("Choose the home's statement from its account page.")
     if account.lot_id != lot.pk:
@@ -871,7 +869,7 @@ def send(
                 email_failed=failed,
                 letters=len(p.letters),
                 mailing=mailing,
-                sent_by=actor,
+                sent_by=None if actor is SYSTEM else actor,
             )
     outcome, service = ("", {})
     if mailing is not None:
@@ -880,7 +878,7 @@ def send(
         )
     record_event(
         "ledger.statement_sent",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=p.account,
         metadata={
@@ -998,7 +996,8 @@ def history(lot_id: int, limit: int = 10) -> list[dict]:
                 "record": r,
                 "text": f"{what} sent " + " and ".join(how) + f" on {on:%b} {on.day}",
                 "post": post,
-                "by": senders.get(r.sent_by_id, ""),
+                # Empty sender: the portal mailed it after the email failed.
+                "by": senders.get(r.sent_by_id, "") if r.sent_by_id else "The portal",
                 "channel": CHANNEL_LABELS.get(r.channel, r.channel),
                 "mailing_id": r.mailing_id,
             }
