@@ -97,3 +97,22 @@ def test_he_stays_open_on_a_wide_screen_only():
     assert 'window.matchMedia("(min-width: 761px)")' in JS
     assert "remember(false);" in JS and "remember(true);" in JS
     assert "toLatest(carriedLog)" in JS
+
+
+def test_switching_keeping_off_drops_a_stored_conversation(client, on, owner):
+    """Aikido (PR 263): when the board sets keep_days 0 mid-session, the next page drops what
+    was carried, so raising it again later never brings the old exchanges back."""
+    from community import rules
+
+    real = rules.rule
+
+    def no_keeping(key, *a, **kw):
+        return "0" if key == "assistant.keep_days" else real(key, *a, **kw)
+
+    client.force_login(owner)
+    _ask(client, "Can I put in a fence?")
+    assert assistant_views.CARRY_KEY in client.session
+    with mock.patch.object(rules, "rule", side_effect=no_keeping):
+        assert "Can I put in a fence?" not in _panel(client, "my_account")
+    assert assistant_views.CARRY_KEY not in client.session
+    assert "Can I put in a fence?" not in _panel(client, "my_account")

@@ -171,12 +171,15 @@ def _carry(request, fragment: str) -> None:
 
 def carried(request) -> list[str]:
     """This session's conversation so far (fragments this portal rendered), for the panel."""
-    from community.rules import rule
-
-    if request is None or int(rule("assistant.keep_days") or 0) <= 0:
-        return []
     session = getattr(request, "session", None)
     if session is None:
+        return []
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        # Keeping nothing means nothing stays stored either (Aikido, PR 263): a conversation
+        # carried before the board set 0 is dropped now, so it can't come back if they raise it.
+        session.pop(CARRY_KEY, None)
         return []
     return [f for f in session.get(CARRY_KEY, []) if isinstance(f, str)]
 
