@@ -136,25 +136,44 @@ def test_one_look_at_random_per_visit_kept_for_the_day():
 
 def test_a_community_event_the_board_marked_dresses_him_for_its_day():
     from comms import services as comms
+
+    board = make_member(board=True, lots=[LotFactory(street_address="3 Lakeview Lane")])
+    owner = make_member(lots=[LotFactory(street_address="4 Lakeview Lane")], since=days_ago(60))
+    when = _at(2027, 7, 20, 10)
+    event = comms.create_event(
+        title="Clean-up day", starts_at=when, acorn_look="cleanup", actor=board
+    )
+    look = acorn_looks.today(_req(owner), now=_at(2027, 7, 20, 8))
+    assert look.look == "cleanup" and look.greeting == "Hi, neighbor! I'm Acorn"
+    assert acorn_looks.today(_req(owner), now=_at(2027, 7, 21, 8)).look == "straw"
+    # Only people who may see the calendar see an event's look.
+    assert acorn_looks.today(_req(), now=_at(2027, 7, 20, 8)).look == "straw"
+    from audit.models import AuditEvent
+
+    audit = AuditEvent.objects.filter(action="event.created", target_id=str(event.pk)).get()
+    assert audit.metadata["acorn_look"] == "cleanup"
+    # Cancelled events don't count.
+    comms.cancel_event(event, actor=board)
+    assert acorn_looks.today(_req(owner), now=_at(2027, 7, 20, 8)).look == "straw"
+
+
+def test_only_events_for_the_whole_community_get_a_look():
+    from comms import services as comms
     from comms.models import Audience
 
     board = make_member(board=True, lots=[LotFactory(street_address="3 Lakeview Lane")])
-    when = _at(2027, 7, 20, 10)
-    comms.create_event(title="Clean-up day", starts_at=when, acorn_look="cleanup", actor=board)
-    look = acorn_looks.today(_req(), now=_at(2027, 7, 20, 8))
-    assert look.look == "cleanup" and look.greeting == "Hi, neighbor! I'm Acorn"
-    assert acorn_looks.today(_req(), now=_at(2027, 7, 21, 8)).look == "straw"
-    # Board-only and cancelled events don't count.
-    comms.create_event(
-        title="Board walk",
-        starts_at=_at(2027, 7, 22, 10),
-        acorn_look="night_out",
-        audience=Audience.BOARD,
-        actor=board,
-    )
-    assert acorn_looks.today(_req(), now=_at(2027, 7, 22, 8)).look == "straw"
+    when = _at(2027, 7, 22, 10)
+    with pytest.raises(comms.CommsError):
+        comms.create_event(
+            title="Board walk",
+            starts_at=when,
+            acorn_look="night_out",
+            audience=Audience.BOARD,
+            actor=board,
+        )
     with pytest.raises(comms.CommsError):
         comms.create_event(title="Odd", starts_at=when, acorn_look="pirate", actor=board)
+    assert acorn_looks.today(_req(board), now=_at(2027, 7, 22, 8)).look == "straw"
 
 
 def test_the_annual_meeting_day_has_its_bow_tie():
@@ -195,6 +214,10 @@ def test_a_new_owner_sees_the_welcome_look_and_nobody_else_does():
         ("What do you know about the flag rules?", False),
         ("Why do I have a late fee?", False),
         ("Do I need approval to paint my front door?", False),
+        ("Why do you have to get ARC approval for a flag pole?", False),
+        ("How come you say I can't have a basketball hoop near my house?", False),
+        ("why the hat rule?", False),
+        ("why do you have a look at my request", False),
     ],
 )
 def test_he_knows_when_he_is_asked_about_his_look(question, about):
@@ -223,6 +246,10 @@ def test_he_explains_his_look_without_the_ai_or_using_a_question():
     usual = SimpleNamespace(user=owner, session={}, _acorn_today=plain)
     words = assistant.ask("Why does Acorn look like that?", actor=owner, request=usual).summary
     assert words.startswith("I'm an acorn because acorns grow on oak trees and this is Oak Creek.")
+    night = acorn_looks.Today(acorn_looks.OCCASIONS["veterans_day"], "night")
+    late = SimpleNamespace(user=owner, session={}, _acorn_today=night)
+    words = assistant.ask("why are you wearing a night cap?", actor=owner, request=late).summary
+    assert words.startswith("It's late, so I've got")
 
 
 def test_the_panel_greets_for_the_day_and_draws_todays_look(client):

@@ -405,8 +405,8 @@ def create_event(
         raise CommsError(" ".join(exc.messages)) from exc
     from community.acorn_looks import EVENT_LOOKS
 
-    if acorn_look and (acorn_look not in EVENT_LOOKS or committee is not None):
-        raise CommsError("Choose one of Acorn's looks.")
+    if acorn_look and (acorn_look not in EVENT_LOOKS or audience != Audience.MEMBERS):
+        raise CommsError("Acorn's look is only for events for the whole community.")
     event = Event.objects.create(
         title=single_line(title)[:200],
         starts_at=starts_at,
@@ -420,7 +420,11 @@ def create_event(
         created_by=actor,
     )
     record_event(
-        "event.created", actor=actor, request=request, target=event, metadata={"audience": audience}
+        "event.created",
+        actor=actor,
+        request=request,
+        target=event,
+        metadata={"audience": audience, "acorn_look": acorn_look or ""},
     )
     return event
 

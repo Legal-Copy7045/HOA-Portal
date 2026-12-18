@@ -411,19 +411,36 @@ class Today:
         return self.occasion.subtitle or "AI help assistant"
 
 
+def _signed_in(user) -> bool:
+    return user is not None and getattr(user, "is_authenticated", False)
+
+
+def _sees_calendar(user) -> bool:
+    """Community event looks only for people who may see the community calendar."""
+    from core import policy
+
+    return _signed_in(user) and policy.can(user, "calendar.view")
+
+
+def _occasion_on(user, day: datetime.date) -> tuple[Occasion, str]:
+    """(occasion, fixed look or '') for ``user`` on ``day``, before the night cap."""
+    from core import features
+
+    if not features.enabled(SEASONAL_FEATURE):
+        return EVERYDAY, ""
+    if _signed_in(user) and _new_owner(user, day):
+        return OCCASIONS["welcome"], ""
+    key, look = _community_day(day)
+    if key == "community_event" and not _sees_calendar(user):
+        key, look = (calendar_occasion(day) or "everyday"), ""
+    return OCCASIONS.get(key, EVERYDAY), look
+
+
 def occasion_for(user, now: datetime.datetime | None = None) -> Occasion:
     """Which occasion applies for ``user`` at ``now`` (community time), before the night cap."""
     from django.utils import timezone
 
-    from core import features
-
-    if not features.enabled(SEASONAL_FEATURE):
-        return EVERYDAY
-    day = timezone.localtime(now).date()
-    if user is not None and getattr(user, "is_authenticated", False) and _new_owner(user, day):
-        return OCCASIONS["welcome"]
-    key, _look = _community_day(day)
-    return OCCASIONS.get(key, EVERYDAY)
+    return _occasion_on(user, timezone.localtime(now).date())[0]
 
 
 def is_night(now: datetime.datetime | None = None) -> bool:
@@ -442,18 +459,18 @@ def today(request, now: datetime.datetime | None = None) -> Today:
 
     from core import features
 
+    local = timezone.localtime(now)  # the clock is read once per page
+    day = local.date()
     user = getattr(request, "user", None)
-    occasion = occasion_for(user, now)
-    if features.enabled(NIGHT_FEATURE) and is_night(now):
+    occasion, fixed = _occasion_on(user, day)
+    if features.enabled(NIGHT_FEATURE) and is_night(local):
         # The night cap wins; a day of remembrance keeps its plain words.
         occasion = occasion if occasion.quiet else NIGHT
         looks = NIGHT.looks
+        fixed = ""
     else:
         looks = occasion.looks
-    fixed = ""
-    if occasion.key == "community_event":
-        fixed = _community_day(timezone.localtime(now).date())[1]
-    look = fixed or _pick(request, occasion.key, looks, timezone.localtime(now).date())
+    look = fixed or _pick(request, occasion.key, looks, day)
     result = Today(occasion, look)
     if request is not None:
         request._acorn_today = result
@@ -546,38 +563,50 @@ _WHY = {
     "presidents": "Today is Presidents' Day. I'm wearing {w} to mark the day.",
 }
 _SEASONS = {"winter", "spring", "summer", "fall"}
+# Things he wears that no question about the community would name with "your" (no house, flag,
+# book, tools or snow: "why do you have to approve my house color?" goes to the AI).
 _THINGS = (
-    r"hat|cap|night ?cap|feathers?|ears|antlers|nose|tie|bow ?tie|flowers?|butterfly|scarf|"
-    r"earmuffs|beanie|bobble|glasses|book|pumpkin|ghost|bat|poppy|leaf|leaves|outfit|costume|"
-    r"badge|pin|flag|lantern|apple|pencil|rake|spatula|price tag|sapling|globe|shamrock|hearts?|"
-    r"confetti|snow|tools|house|groundhog"
+    r"hat|cap|night ?cap|(turkey )?feathers|ears|bunny ears|antlers|tie|bow ?tie|necktie|"
+    r"flowers?|butterfly|earmuffs|beanie|bobble|glasses|pumpkin|ghost|poppy|leaf|outfit|"
+    r"costume|badge|lantern|apple|pencil|spatula|price tag|sapling|globe|shamrock|hearts|"
+    r"confetti|groundhog"
 )
 _ABOUT_ME = (
+    # "Why do you look like that?", "how come Acorn is dressed up?"
+    re.compile(r"\b(why|how come)\b (do|does|are|is) (you|acorn) (look|looking|dressed|wearing)\b"),
+    # "Why do you have turkey feathers?", "why are you wearing a night cap?"
     re.compile(
-        r"\b(why|how come)\b.*\b(you|acorn)\b.*\b(look|looking|dressed|wearing|wear|have|got)\b"
+        r"\b(why|how come)\b (do|does|are|is) (you|acorn) (have|got|wearing|in)"
+        r"( (a|an|the|those|that|these|this|your|his|on))* (" + _THINGS + r")\b"
     ),
+    # "What's with your hat?", "why the antlers, Acorn?"
     re.compile(
-        r"\b(why|how come|what'?s with|what is with|what'?s that|what is that)\b"
-        r".*\b(your|acorn'?s?)\s+(" + _THINGS + r")\b"
+        r"\b(why|how come|what'?s with|what is with|what'?s that|what is that|why the)\b"
+        r".*\b(your|acorn'?s|the) (" + _THINGS + r")\b"
+        r"(?=.*\b(you|your|acorn)\b|)"
     ),
-    re.compile(r"\bwhat are you wearing\b|\bwhy (do|does) (you|acorn) look\b"),
+    re.compile(r"\bwhat are you wearing\b|\bwhat is acorn wearing\b"),
 )
 
 
 def asks_about_me(question: str) -> bool:
     """The question asks about Acorn's own look ("why do you have turkey feathers?")."""
-    q = " ".join((question or "").lower().replace("\u2019", "'").split())
-    if not any(p.search(q) for p in _ABOUT_ME):
-        return False
-    # "why do you have ..." must still name something he wears or how he looks.
-    return bool(re.search(r"\b(look|looking|dressed|wearing|wear|" + _THINGS + r")\b", q))
+    q = " ".join((question or "").lower().replace("\u2019", "'").rstrip("?!. ").split())
+    if _ABOUT_ME[2].search(q) and not re.search(r"\b(your|acorn'?s?)\b", q):
+        return False  # "why the hat rule?" is about the community, not him
+    return any(p.search(q) for p in _ABOUT_ME)
 
 
 def about_me(request) -> str:
     """Acorn explains today's look in his own words (plain on days of remembrance)."""
     now = today(request)
     occasion, wearing = now.occasion, WEARING.get(now.look, "my reading glasses")
-    key = "night" if now.look in NIGHT.looks and not occasion.quiet else occasion.key
+    if now.look in NIGHT.looks:
+        if occasion.quiet:
+            return f"It's late, so I've got {wearing} on."
+        key = "night"
+    else:
+        key = occasion.key
     if key in _WHY:
         text = _WHY[key].format(w=wearing)
     elif key in _SEASONS:
