@@ -513,20 +513,18 @@ def write_letter(brief: str, facts_json: str) -> str:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The writing service could not be reached.") from exc
-    ai_usage.record(
-        "letter",
-        model,
-        payload.get("usageMetadata") if isinstance(payload, dict) else None,
-        held=held,
-    )
+    usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         parts = payload["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        # Settled once, as a failure with its reason (Aikido PR 217).
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned something unexpected.") from exc
-    text = text.strip()
     if not text:
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned an empty draft.")
+    ai_usage.record("letter", model, usage, held=held)
     return text[:LETTER_MAX_CHARS]
 
 

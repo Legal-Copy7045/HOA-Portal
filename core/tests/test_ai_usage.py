@@ -421,3 +421,19 @@ def test_a_letter_draft_is_tried_again_when_the_ai_is_busy():
     ):
         text = ai.write_letter("A short letter.", "{}")
     assert len(calls) == 2 and "Dear neighbors" in text
+
+
+def test_an_empty_letter_draft_is_recorded_as_a_failure_with_its_reason():
+    """Aikido PR 217: an empty or odd draft is a failed call, not a success."""
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(
+            ai.urllib.request,
+            "urlopen",
+            return_value=_Reply({"candidates": [{"finishReason": "SAFETY"}]}),
+        ),
+        pytest.raises(ai.AIError),
+    ):
+        ai.write_letter("A short letter.", "{}")
+    row = AIUsage.objects.get()
+    assert (row.ok, row.reason) == (False, "blocked")

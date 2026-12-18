@@ -146,7 +146,14 @@ def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
 
 
 def test_acorn_has_a_few_friendly_lines_for_each_case_each_with_a_next_step():
-    assert set(acorn_lines.SETS) == {"busy", "not_found", "limit_day", "limit_month", "off_topic"}
+    assert set(acorn_lines.SETS) == {
+        "away",
+        "busy",
+        "not_found",
+        "limit_day",
+        "limit_month",
+        "off_topic",
+    }
     for kind, lines in acorn_lines.SETS.items():
         assert len(lines) >= 2 and len(set(lines)) == len(lines), kind
         for line in lines:
@@ -205,7 +212,7 @@ def test_money_fine_and_legal_questions_get_a_plain_sentence_not_a_joke(client, 
             {"question": "Can the association put a lien on a fence fine?"},
         )
     html = reply.content.decode()
-    assert "don&#x27;t answer that" in html
+    assert "The board can give you a proper answer." in html
     assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
     assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
 
@@ -219,3 +226,17 @@ def test_try_again_shows_only_when_the_ai_is_briefly_down():
         assert acorn_lines.unavailable() in acorn_lines.AWAY
     with mock.patch.object(ai_usage, "only_briefly_down", return_value=True):
         assert acorn_lines.unavailable() in acorn_lines.BUSY
+
+
+def test_acorn_can_answer_why_he_looks_like_he_does(on, owner):
+    """Owner 2026-12-18: "If someone asks acorn why he looks like he does or has
+    turkey feathers for example, he should answer": the owners' guide has an
+    About Acorn section, so these questions find it instead of an off-topic line."""
+    assistant.ensure_library(force=True)
+    for question in (
+        "Why does Acorn look like that?",
+        "Why does Acorn have turkey feathers?",
+        "Why does Acorn wear glasses?",
+    ):
+        found = assistant.find(assistant.scrub(question), scope=assistant.allowed(owner, None))
+        assert any("About Acorn" in p.label or "turkey feathers" in p.text for p in found), question
