@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("documents", "0019_filed_by_the_system"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
