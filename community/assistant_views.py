@@ -26,6 +26,7 @@ def _context(request, **extra) -> dict:
     from community.rules import rule
 
     return {
+        "can_send": assistant.can_send_to_board(request.user),
         "assistant_state": assistant.state(request.user, request),
         "used_up_words": assistant.used_up_words(request.user),
         "keep_days": int(rule("assistant.keep_days") or 0),
@@ -33,10 +34,38 @@ def _context(request, **extra) -> dict:
     }
 
 
-def _remember(request, answer) -> None:
+# This session's conversation, kept only in the person's own session so they
+# can send it to the board themselves (owner 2026-12-18): their own words and
+# the answers shown, never stored anywhere else.
+HISTORY_KEY = "assistant_history"
+HISTORY_KEEP = 6
+
+
+def _answer_text(answer) -> str:
+    if answer.outcome == "failed":
+        return "(Acorn couldn't answer just then.)"
+    lines = []
+    if answer.summary:
+        lines.append(answer.summary)
+    for q in answer.quotes:
+        lines.append(f"{q.label}: {q.text}")
+    if answer.mine is not None:
+        lines.append(answer.mine.heading)
+        lines += [line.text for line in answer.mine.lines]
+    if not lines:
+        lines.append("Not found in the Help guide or the community's documents.")
+    return "\n".join(lines)[:1500]
+
+
+def _remember(request, question, answer) -> int:
     if answer.question_id:
         asked = [i for i in request.session.get(SESSION_KEY, []) if isinstance(i, int)]
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
+    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    n = max([h.get("n", 0) for h in history] + [0]) + 1
+    history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
+    request.session[HISTORY_KEY] = history[-HISTORY_KEEP:]
+    return n
 
 
 def _ask(request):
@@ -45,8 +74,8 @@ def _ask(request):
         answer = assistant.ask(question, actor=request.user, request=request)
     except assistant.AssistantError as exc:
         return {"question": question, "refusal": str(exc)}
-    _remember(request, answer)
-    return {"question": question, "answer": answer}
+    n = _remember(request, question, answer)
+    return {"question": question, "answer": answer, "exchange_n": n}
 
 
 @login_required
@@ -127,3 +156,58 @@ def assistant_synonym(request, pk: int):
         pk, stopped=request.POST.get("stopped") == "1", actor=request.user, request=request
     )
     return redirect("assistant_asked")
+
+
+@login_required
+def assistant_send(request, pk: int):
+    n = pk
+    """Send a question (and, if the person ticks it, this conversation) to the
+    board as their own "Ask the board" request (owner 2026-12-18). The person
+    sees exactly what goes and sends it themselves; the AI sends nothing."""
+    from django.contrib import messages
+    from django.urls import reverse
+
+    policy.require(request.user, assistant.PERMISSION)
+    history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
+    upto = [h for h in history if h.get("n", 0) <= n]
+    if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):
+        raise Http404
+    lots = assistant.send_lots(request.user)
+    message = upto[-1]["q"]
+    include = False
+    error = ""
+    if request.method == "POST":
+        message = (request.POST.get("message") or "").strip()
+        include = request.POST.get("include") == "1"
+        lot_id = request.POST.get("lot") or (str(lots[0].pk) if len(lots) == 1 else "")
+        lot = next((x for x in lots if str(x.pk) == lot_id), None)
+        if lot is None:
+            error = "Choose which home this is about."
+        else:
+            try:
+                made = assistant.send_to_board(
+                    message,
+                    upto if include else [],
+                    lot=lot,
+                    actor=request.user,
+                    request=request,
+                )
+            except assistant.AssistantError as exc:
+                error = str(exc)
+            else:
+                messages.success(request, "Sent to the board. You'll see their answer here.")
+                return redirect(reverse("request_detail", args=[made.pk]))
+    elif request.method != "GET":
+        return HttpResponseNotAllowed(["GET", "POST"])
+    return render(
+        request,
+        "community/assistant/send.html",
+        {
+            "n": n,
+            "message": message,
+            "include": include,
+            "conversation": upto,
+            "lots": lots,
+            "error": error,
+        },
+    )

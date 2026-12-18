@@ -407,13 +407,45 @@ ITEM = re.compile(
 )
 
 
+# "ARTICLE VI" opening a line, its title on the same line or the next
+# all-capitals line; and a page number alone on its line.
+ARTICLE = re.compile(
+    r"(?m)^[ \t]*ARTICLE[ \t]+([IVXLC]+|\d{1,2})\b[^\n]*(?:\n[ \t]*)*"
+    r"(?:\n?[ \t]*[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
+)
+PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
+
+
+def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
+    """The text with every Article heading taken out, and where each Article
+    starts. A heading printed just after its first section's number ("6.1",
+    then "ARTICLE VI") leaves that section running on; otherwise the Article
+    starts a piece of its own, so the last section of one Article never runs
+    on into the next Article's heading or opening words."""
+    out, marks, pos = [], [], 0
+    for m in ARTICLE.finditer(text):
+        out.append(text[pos : m.start()])
+        before = list(SECTION.finditer(text, 0, m.start()))
+        number_only = before and not text[before[-1].end() : m.start()].strip(" \t\n.")
+        if not number_only:
+            marks.append((sum(len(x) for x in out), f"Article {m.group(1)}"))
+        out.append("\n")
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out), marks
+
+
 def split_sections(text: str) -> list[tuple[str, str]]:
     """(section, text) pieces of a governing document: each Section N.N
     (or § N.N), each lettered item of a section on its own ("5.1(g)"),
     anything still long cut at paragraph ends. Text before the first
-    section is section ""."""
-    text = text.replace("\r", "")
-    marks = [(m.start(), m.group(1) or m.group(2)) for m in SECTION.finditer(text)]
+    section is section ""; text between an Article's heading and its first
+    numbered section is "Article N"."""
+    text = PAGE_NUMBER.sub("", text.replace("\r", ""))
+    text, articles = _without_articles(text)
+    marks = sorted(
+        [(m.start(), m.group(1) or m.group(2)) for m in SECTION.finditer(text)] + articles
+    )
     pieces = []
     starts = [(0, ""), *marks]
     for i, (start, number) in enumerate(starts):
@@ -421,7 +453,7 @@ def split_sections(text: str) -> list[tuple[str, str]]:
         body = text[start:end].strip()
         if not body:
             continue
-        items = list(ITEM.finditer(body)) if number else []
+        items = list(ITEM.finditer(body)) if number and not number.startswith("Article") else []
         if not items:
             pieces.extend((number, chunk) for chunk in _cut(body))
             continue
@@ -479,7 +511,13 @@ def _document_passages(kind: str, document, register=None) -> list[dict] | None:
                 "kind": kind,
                 "document": document,
                 "title": document.title,
-                "label": f"{name} § {number}" if number else f"{name} (opening)",
+                "label": (
+                    f"{name} {number}"
+                    if number.startswith("Article")
+                    else f"{name} § {number}"
+                    if number
+                    else f"{name} (opening)"
+                ),
                 "url": url,
                 "text": (f"(Amends § {amends}, dated {dated.isoformat()}.) " if amends else "")
                 + scrub_passage(text, register),
@@ -570,13 +608,18 @@ def _amendments_of(passage, sent: list) -> list:
     return sorted(found, key=lambda p: p.dated or datetime.date.min, reverse=True)
 
 
+# Bump when split_sections cuts documents differently, so every library is
+# rebuilt once (2: Article headings end a piece, 2026-12-18).
+SPLIT_VERSION = 2
+
+
 def fingerprint(settings: list[dict] | None = None, register=None) -> str:
     """Changes when a guide, a document, a setting or the register changes:
     passages are scrubbed with the register's names and streets, so a new or
     renamed person rebuilds them (Aikido 2026-12-17, PR 211)."""
     from community import docread, guides
 
-    h = hashlib.sha256()
+    h = hashlib.sha256(f"split:{SPLIT_VERSION}".encode())
     for slug in guides.SLUGS:
         guide = guides.get(slug)
         h.update(f"|{slug}:".encode() + (guide.body if guide else "").encode())
@@ -1165,3 +1208,69 @@ def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
             request=request,
             metadata={"synonym_id": row.pk, "stopped": stopped},
         )
+
+
+# --- Sending a question to the board (owner 2026-12-18) -----------------------------------
+# "if a conversation doesn't get the answer the person's looking for, we need
+# to be able to send the question/interaction to the board, and optionally
+# (for the user) include the convo history." The person sends it, as their
+# own "Ask the board" request; nothing goes to the AI.
+
+SEND_SUBJECT = "Question from Ask Acorn"
+
+
+def can_send_to_board(user) -> bool:
+    from operations import services as operations
+
+    return bool(
+        user.is_authenticated
+        and policy.can(user, "request.submit")
+        and operations.request_lots(user)
+    )
+
+
+def send_lots(user) -> list:
+    from operations import services as operations
+
+    return list(operations.request_lots(user))
+
+
+def conversation_text(exchanges: list[dict]) -> str:
+    lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    for h in exchanges:
+        lines += [f"Q: {h.get('q', '')}", f"A: {h.get('a', '')}", ""]
+    return "\n".join(lines).rstrip()
+
+
+def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=None):
+    """Open the person's own general request with their words and, when they
+    chose it, the conversation. Returns the request."""
+    from audit.services import record_event
+    from operations import services as operations
+    from operations.models import RequestType
+
+    policy.require(actor, PERMISSION)
+    message = (message or "").strip()
+    if not message:
+        raise AssistantError("Write what you'd like to ask the board.")
+    description = message + (conversation_text(exchanges) if exchanges else "")
+    subject = " ".join(message.split())
+    subject = SEND_SUBJECT + ": " + (subject[:70] + ("…" if len(subject) > 70 else ""))
+    try:
+        made = operations.submit_request(
+            lot=lot,
+            request_type=RequestType.GENERAL,
+            subject=subject,
+            description=description[:10_000],
+            actor=actor,
+            request=request,
+        )
+    except operations.OperationsError as exc:
+        raise AssistantError(str(exc)) from exc
+    record_event(
+        "assistant.sent_to_board",
+        actor=actor,
+        request=request,
+        metadata={"request_id": made.pk, "conversation": bool(exchanges)},
+    )
+    return made

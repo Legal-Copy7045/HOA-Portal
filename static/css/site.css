@@ -611,6 +611,7 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-mine ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
 .assistant-quote p { font-style: italic; color: var(--ink-2); white-space: pre-line; }
+.assistant-sent-answer { white-space: pre-line; }
 .assistant-quote footer { margin-top: .35rem; font-size: .8rem; font-weight: 650; }
 .assistant-feedback { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-top: .55rem; }
 .assistant-panel .assistant-page-only { display: none; }
