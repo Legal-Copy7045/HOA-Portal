@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.137.0 — 2026-12-18
+
+Refund requests for online payments, an everyday name for the monthly charge, a quicker Acorn, and CI images through Google's Docker Hub mirror (owner, 2026-12-16 to 2026-12-18; D-REFUND-REQUEST, D-EVERYDAY-TERM, D-ASSISTANT-THINKING, D-ASSISTANT-QUICK, D-MIRROR).
+
+- New (owner 2026-12-17: "an owner that perhaps paid 400 instead of 40"): on a home's account, an online payment's Actions has Refund this payment: a board member asks for an amount (at most what is left of the payment and the account's credit) with a reason, and a different board member approves (approval rule `payments.refund_request`, permission `payments.refund_approve`); nobody acts on their own home. Payments over 170 days old are refunded by check.
+- New: the approved request shows the Stripe Dashboard steps for that exact payment; the portal's key still cannot refund. A refund of exactly the approved amount is recorded by itself and the owners are emailed (never naming the supplier, nothing posted); another amount is flagged for the board; an approved refund not made in 3 days is emailed to the board once, and any board member may cancel it with a reason.
+- New (owner: "I'd like it to show quicker than overnight"): refunds and disputes made at Stripe show in the portal within about 15 minutes (two read-only list calls in the 15-minute task); the nightly sweep stays as the safety net. Accounting unchanged and now tested: $40 owed, $400 paid, $360 refunded leaves $0; Stripe's fee stays a processing-fee expense. Append-only refund requests and steps (payments 0011).
+- New (owner 2026-12-18): an everyday name for the monthly charge (Community settings and the setup guide, optional, no citation, e.g. "Dues"), which owners read on every page, statement, email and Acorn's balance answer, also for charges posted before the change. The Declaration's official title stays in the books, on delinquency notices, payment plans and resale records (owner's choice: official title on legal papers). Blank keeps the official title everywhere.
+- Fixed: a multi-word charge name reads all lower case mid-sentence ("monthly common facility assessments").
+- New (owner 2026-12-18: "yes do both, but make the thinking concept something tunable in the portal settings"): Acorn is quicker. A plain question about the person's own records ("What's my balance?", payment method, statement, my lot, my ARC request, next meeting) is answered by the portal at once with no AI call and no question used, with "See more from the governing documents" to ask the documents; the board's Help assistant setting says how hard the AI thinks (quickest by default).
+- Security (release review regression/reviews/release-01370.md, 0 high, 2 medium and 4 low fixed): an online refund request and a check refund can no longer both take the same credit; after a sale the refund email goes to the seller's account, never the buyers; only refunds the payment service reports as completed are recorded; after a refund of a different amount nothing more on that request is recorded by itself; approval rechecks the online refund window; an unexpected error while recording still leaves the board its item. Aikido PR 235: 1 high and 2 medium fixed (the same).
+- CI (owner 2026-12-16, D-MIRROR): the walk database, the image build and the infrastructure scan read Docker Hub images through Google's free mirror (same digests), falling back to Docker Hub.
+
 ## 0.136.0 — 2026-12-18
 
 Acorn's personal touch: a personal welcome, answers that fit the question and his own voice (owner, 2026-12-18, D-ACORN-WELCOME, D-ASSISTANT-CONTEXT).

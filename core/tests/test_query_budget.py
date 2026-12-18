@@ -152,12 +152,14 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
+    # D-REFUND-REQUEST +1 on every board page below that draws My items: open refund
+    # requests are read once (one query), the steps only when one is open.
     # Owner 2026-12-13: Join live meeting at the top of the Dashboard reads the
     # running live meetings once (one query; owner home within its budget).
     (
         "board",
         "home",
-    ): 248,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3; +1; 0.108.0 +1
+    ): 249,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3; +1; 0.108.0 +1
     (
         "board",
         "my_items",
@@ -253,7 +255,7 @@ BUDGETS = {
     (
         "board",
         "our_community",
-    ): 204,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1
+    ): 205,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
     ("board", "board_and_committees"): 198,  # 187 measured with fixed data

@@ -338,11 +338,19 @@ def account_credit(account: Account) -> int:
 
 
 @internal("disbursement credit")
-def reserved_cents(account_id: int, *, exclude_batch_id: int | None = None) -> int:
+def reserved_cents(
+    account_id: int, *, exclude_batch_id: int | None = None, include_online: bool = True
+) -> int:
     """Refund lines on this account still waiting to be paid: proposed or
     approved, with no live check yet (once issued, the refund entry has
-    taken the credit)."""
+    taken the credit). With ``include_online``, also the online refund
+    requests still open on the account (D-REFUND-REQUEST; release 0.137.0
+    review BUG-001: the same credit never goes back twice)."""
     total = 0
+    if include_online:
+        from payments.services import open_refund_requests_cents
+
+        total += open_refund_requests_cents(account_id)
     lines = DisbursementLine.objects.filter(
         account_id=account_id, batch__kind=DisbursementKind.REFUND
     ).select_related("batch")

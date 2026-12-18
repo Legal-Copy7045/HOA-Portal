@@ -48,7 +48,7 @@ def assistant_on(world):
         yield
 
 
-def _fake(question, passages, pages):
+def _fake(question, passages, pages, **_settings):  # thinking= (D-ASSISTANT-THINKING)
     fence = next(p["id"] for p in passages if p["label"].endswith("5.1(c)"))
     return {
         "found": True,

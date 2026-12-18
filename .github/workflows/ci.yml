@@ -46,6 +46,7 @@ jobs:
       pins: ${{ steps.c.outputs.pins }}
       test_runner: ${{ steps.where.outputs.test_runner }}
       walk_runner: ${{ steps.where.outputs.walk_runner }}
+      walk_pg_image: ${{ steps.images.outputs.walk_pg_image }}
       test_shards: ${{ steps.where.outputs.test_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -91,6 +92,14 @@ jobs:
           else
             echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           fi | tee -a "$GITHUB_OUTPUT"
+      # The walk job's database is a job service, which cannot fall back by itself: the reference is picked
+      # here, Google's Docker Hub mirror (same digest) when it has the image, else Docker Hub (owner
+      # 2026-12-16; .github/scripts/mirror_ref.sh: one HEAD request, only when the walk runs).
+      - id: images
+        if: steps.c.outputs.walk == 'true'
+        env:
+          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        run: echo "walk_pg_image=$(bash .github/scripts/mirror_ref.sh "$PG_IMAGE")" | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
   lint:
@@ -357,8 +366,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
+      # The base and syntax images through Google's Docker Hub mirror first, Docker Hub when it has no
+      # copy (owner 2026-12-16; the same digests; .github/scripts/build_image.sh).
       - name: Build image
-        run: docker build -t oak-creek-portal:ci .
+        run: bash .github/scripts/build_image.sh oak-creek-portal:ci
       - name: Scan the portal image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
@@ -381,8 +392,10 @@ jobs:
           : > trivy-infra.txt
           for image in $(docker compose -f docker-compose.yml -f docker-compose.tunnel.yml --profile local-store config --images | grep -v '^oak-creek-portal' | sort -u); do
             echo "== $image" >> trivy-infra.txt
+            # Read through the Docker Hub mirror when it has the image (same digest).
             trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --format table "$image" >> trivy-infra.txt 2>&1 || echo "(scan failed)" >> trivy-infra.txt
+              --format table "$(bash .github/scripts/mirror_ref.sh "$image")" >> trivy-infra.txt 2>&1 \
+              || echo "(scan failed)" >> trivy-infra.txt
           done
       - name: Portal image report (in the log)
         if: always()
@@ -488,7 +501,8 @@ jobs:
       options: --shm-size=4g
     services:
       postgres:
-        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        # The docker-compose.yml pin, through the mirror when it has it (job "changes", step "images").
+        image: ${{ needs.changes.outputs.walk_pg_image }}  # zizmor: ignore[unpinned-images] (the digest pin in job changes, step images)
         env:
           POSTGRES_PASSWORD: ci-superuser
         options: >-

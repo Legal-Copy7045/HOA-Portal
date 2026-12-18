@@ -326,6 +326,57 @@ def test_full_refund_of_a_surcharged_payment_keeps_stripe_clearing_true(client, 
     assert _clearing() == _stripe_balance(w["fake"])
 
 
+def test_refund_request_of_an_overpayment_books_and_reconciles(
+    client, w, books, django_capture_on_commit_callbacks
+):
+    """D-REFUND-REQUEST (owner 2026-12-17, "will the accounting apply the
+    refund correctly?"): $40 owed, $400 paid by debit card, $360 refunded
+    through an approved refund request. The account ends at $0 with the $40
+    charge still paid (nothing reopened); Stripe's processing fee on the
+    payment stays a processing-fee expense (Stripe keeps it on a refund);
+    Stripe clearing equals what Stripe holds before and after the payout."""
+    from payments import refund_requests
+
+    for c in (w["c1"], w["c2"]):
+        ledger.reverse_entry(c, reason="Test set-up", actor=w["board"])
+    forty = ledger.post_charge(
+        lot=w["lot"], kind="other_charge", amount_cents=4_000, description="Gate key", actor=SYSTEM
+    )
+    # Up to a year of dues may be paid ahead (here $480 a year).
+    with mock.patch("payments.checkout.year_ahead_cents", return_value=48_000):
+        checkout = _start(client, w, "debit", amount="400.00")
+    _pi, ch_id = w["fake"].pay(checkout.session_id, funding="debit")
+    _return(client, checkout)
+    (payment,) = _payments()
+    assert payment.base_cents == 40_000 and payment.surcharge_cents == 0
+    assert ledger.balance(w["lot"].pk) == -36_000
+    assert allocation.charge_status(forty) == "paid"
+    board2 = make_member(board=True)
+    req = refund_requests.propose(
+        payment, account_cents=36_000, reason="Paid $400 instead of $40", actor=w["board"]
+    )
+    refund_requests.approve(req, actor=board2)
+    assert req.stripe_cents == 36_000
+    w["fake"].refunds[ch_id] = [{"id": "re_qa000360", "amount": 36_000, "status": "succeeded"}]
+    _bt(w["fake"], "refund", "re_qa000360", -36_000)
+    with django_capture_on_commit_callbacks(execute=True):
+        sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "recorded"
+    assert ledger.balance(w["lot"].pk) == 0
+    assert allocation.charge_status(forty) == "paid"  # no charge reopened
+    sync.sync_balance()
+    gl = AccountingSetup.get().accounts()
+    totals = journal_totals(journal())
+    fee = payment_fee = sum(b["fee"] for b in w["fake"].balance if b["type"] == "charge")
+    assert fee > 0
+    assert totals.get(gl["processing_fees"], 0) == payment_fee
+    assert _clearing() == _stripe_balance(w["fake"]) == 40_000 - fee - 36_000
+    w["fake"].payout(list(w["fake"].balance))
+    sync.sync_balance()
+    assert _clearing() == _stripe_balance(w["fake"]) == 0
+    _check(books, synced=True)
+
+
 # --- 8. Tampering ----------------------------------------------------------------------------
 
 

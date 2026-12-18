@@ -1179,6 +1179,10 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "payments.StripeDifferenceClosureDecision": {"outcome": K, "note": TEXT},
     "payments.StripeTestReset": {"dataset": K},
+    # D-REFUND-REQUEST: the reason and notes are typed text; the refund's
+    # Stripe id is a reference like a payment's.
+    "payments.RefundRequest": {"reason": TEXT},
+    "payments.RefundStep": {"kind": K, "note": TEXT, "stripe_id": REF},
     "payments.StripeCustomer": {"customer_id": REF},
     "payments.AutopaySetup": {
         "nonce": HASH,

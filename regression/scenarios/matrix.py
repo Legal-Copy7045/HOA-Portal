@@ -214,6 +214,23 @@ FUNCTIONS: tuple[Function, ...] = (
         (*_OWNERS, "former_owner"),
     ),
     F(
+        "payments.refund_request",
+        "Finance",
+        "Refund requests for online payments (D-REFUND-REQUEST): a board member asks, a "
+        "different board member approves, never on their own home; nobody off the board asks",
+        ("refund_requests.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sole_owner",
+            "arc_reviewer",
+            "sysadmin",
+            "tenant",
+            "committee_chair",
+        ),
+    ),
+    F(
         "ledger.charge_reversal",
         "Finance",
         "Charge reversal: manager proposes, a board member approves, never own home",
@@ -3152,6 +3169,23 @@ DECISIONS: dict[str, Decision] = {
     ),
     "notice.announcement": D(("former_owner", "sysadmin"), _NO_LOGIN, ("announcement.view",)),
     "ledger.balances": D((), "Not an owner or former owner: no balance of their own"),
+    "payments.refund_request": D(
+        (
+            "manager",
+            "auditor",
+            "sole_owner",
+            "arc_reviewer",
+            "sysadmin",
+            "tenant",
+            "committee_chair",
+        ),
+        _NOT_WALKED,
+        ("payments.manage", "payments.refund_approve"),
+        targets=(
+            ("revoke", "payments.refund_approve", "treasurer"),
+            ("grant", "payments.manage", "manager"),
+        ),
+    ),
     "ledger.charge_reversal": D(
         ("auditor", "sole_owner", "arc_reviewer", "sysadmin", "tenant", "committee_chair"),
         _NOT_WALKED,
