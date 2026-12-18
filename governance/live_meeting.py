@@ -878,6 +878,14 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             raise LiveMeetingError("Votes open once the meeting's start time has come.")
         if not item.needs_decision:
             raise LiveMeetingError("This item needs no decision.")
+        # A source that can't be adopted yet (the previous minutes before
+        # that meeting is held, a budget that doesn't balance): refused
+        # before the vote, never stuck after it (Aikido, 0.131).
+        from governance import agenda_sources
+
+        reason = agenda_sources.blocked_reason(item)
+        if reason:
+            raise LiveMeetingError(reason)
         if item.state not in (AgendaState.SENT, AgendaState.VOTING, AgendaState.PROPOSED):
             raise LiveMeetingError("This item has already been decided.")
         if open_decision(meeting) is not None:
@@ -947,7 +955,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
         checkin = _my_device_checkin(meeting, me, request) or ensure_checkin(
             meeting, actor, request
         )
-        if checkin is None:
+        if checkin is None or checkin.expires_at <= timezone.now():
             raise CheckInNeeded(
                 "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
                 "page): your sign-in is too old to cover the meeting."

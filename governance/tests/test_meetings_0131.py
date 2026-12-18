@@ -729,7 +729,7 @@ def test_a_held_or_canceled_meeting_is_never_covered_by_the_sign_in(w, rf):
         fresh_mfa.SESSION_KEY: [{"method": "mfa", "type": "totp", "at": time.time()}]
     }
     assert live_meeting.sign_in_covers(m, request)
-    for status in ("held", "canceled"):
+    for status in ("held", "cancelled"):
         Meeting.objects.filter(pk=m.pk).update(status=status)
         m.refresh_from_db()
         assert not live_meeting.sign_in_covers(m, request)
@@ -850,3 +850,68 @@ def test_two_meetings_scheduled_after_unapproved_minutes_put_them_on_the_first_o
         if i.kind == agenda.MINUTES_KIND and i.source_id == first.pk
     ]
     assert len(on) == 1
+
+
+# --- Aikido, round 1 ------------------------------------------------------------------------------
+
+
+def test_a_recused_member_never_reads_their_own_tabled_private_item_in_the_minutes(w):
+    b = w["board"]
+    m = _meeting(b[0])
+    own = _item(m, b[0], title="Fence at a board member's home", private=True)
+    AgendaItem.objects.unscoped("t").filter(pk=own.pk).update(subject_lot=w["lots"][1])
+    governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b[0],
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=own.pk)
+    live_chair.save_item(m, own.pk, notes="Fictional private note.", actor=b[0])
+    _post(clients[0], m, "table")
+    live_chair.end_and_review(m, actor=b[0])
+    private = LiveMinutes.objects.get(meeting=m).private
+    assert "Fictional private note." in private
+    seen = live_minutes.text_for(m, b[1], private, private=True)
+    assert "Fictional private note." not in seen
+    assert live_minutes.RECUSED_LINE in seen or seen == live_minutes.WITHHELD_ALL
+    # Not tabled, still private: the E label heading is found and redacted.
+    m2 = _meeting(b[0], title="Another board meeting")
+    own2 = _item(m2, b[0], title="Second fence", private=True)
+    AgendaItem.objects.unscoped("t").filter(pk=own2.pk).update(subject_lot=w["lots"][1])
+    text = "E1. Second fence\nNotes: Fictional second note."
+    seen = live_minutes.text_for(m2, b[1], text, private=True)
+    assert seen == "E1. Second fence\n" + live_minutes.RECUSED_LINE
+
+
+def test_the_previous_minutes_cannot_be_voted_before_that_meeting_is_held(w):
+    b = w["board"][0]
+    earlier = _meeting(b, ago=60, title="November board meeting")
+    later = _meeting(b, ago=5, title="December board meeting")
+    item = next(i for i in agenda.meeting_items(later) if i.kind == agenda.MINUTES_KIND)
+    assert item.source_id == earlier.pk
+    clients = _start(w, later)
+    _post(clients[0], later, "take", item=item.pk)
+    _post(clients[0], later, "open_vote")
+    assert live_meeting.open_decision(later) is None
+    item.refresh_from_db()
+    assert item.state == AgendaState.SENT
+
+
+def test_standard_items_carry_the_web_requests_audit_trail(w):
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/")
+    request.user = w["board"][0]
+    governance.create_meeting(
+        title="Web board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=3),
+        actor=w["board"][0],
+        request=request,
+    )
+    event = AuditEvent.objects.filter(action="agenda.item_added").latest("pk")
+    assert event.channel == "web"

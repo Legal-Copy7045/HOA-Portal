@@ -90,6 +90,13 @@ def _blocked(previous) -> str:
         return "These minutes are already approved."
     if LiveMinutes.objects.filter(meeting=previous).exists():
         return ""
+    if previous.status == MeetingStatus.CANCELLED:
+        return "That meeting was canceled: withdraw this item."
+    if (
+        previous.status != MeetingStatus.HELD
+        and not LiveMeeting.objects.filter(meeting=previous).exists()
+    ):
+        return "That meeting hasn't been held yet: its minutes can be approved once it has."
     if LiveMeeting.objects.filter(meeting=previous).exists():
         return "The previous meeting's minutes are not assembled yet: its chair ends it first."
     if previous.status == MeetingStatus.HELD and not previous.minutes_document_id:
@@ -202,7 +209,7 @@ def _is_minutes_line(line: str) -> bool:
     return "minutes" in words and ("approv" in words or "previous" in words or "last" in words)
 
 
-def add_standard_items(meeting, typed: str, *, actor) -> str:
+def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
     """Put a new board meeting's standard items and its typed agenda lines
     on its agenda (one agenda, R1/R2). Returns what stays of the typed
     agenda as the meeting's introduction: prose that is not a list.
@@ -270,6 +277,7 @@ def add_standard_items(meeting, typed: str, *, actor) -> str:
         record_event(
             "agenda.item_added",
             actor=user,
+            request=request,  # the web action that created the meeting (Aikido, 0.131)
             target=item,
             metadata={
                 "item_id": item.pk,

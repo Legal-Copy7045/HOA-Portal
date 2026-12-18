@@ -177,7 +177,7 @@ def create_meeting(
         # minutes) are agenda items; only prose stays as its introduction.
         from governance import minutes_item
 
-        intro = minutes_item.add_standard_items(meeting, agenda, actor=actor)
+        intro = minutes_item.add_standard_items(meeting, agenda, actor=actor, request=request)
         if intro != agenda:
             Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
             meeting.agenda = intro

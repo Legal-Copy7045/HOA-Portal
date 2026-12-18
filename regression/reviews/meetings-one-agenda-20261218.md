@@ -22,3 +22,10 @@ The meetings usability changes (owner 2026-12-17): one agenda numbering (private
 ## Checked and held
 
 No private title reaches owners, the manager's read-only view or the screen share (owners' agenda, present view, owner packets and .zip folders, open minutes, workspace). No new page or anonymous route; new live actions are chair- or member-only POSTs. Audit metadata carries ids and flags only. Append-only records are only inserted.
+
+## Aikido (PR 221), early pass: 2 medium, 2 low (all fixed in one push)
+
+- Tabled private items bypassed recusal in the old meeting's minutes (medium, fixed): `live_minutes.text_for` now reads the one agenda's rows (tabled items kept under their frozen numbers and privacy) and matches `E1.` headings; it found no own heading for E-labelled items before, so it showed nothing at all (failed closed). Test `test_a_recused_member_never_reads_their_own_tabled_private_item_in_the_minutes`.
+- The previous-minutes item could be adopted before that meeting was held, then stuck (medium, fixed): the source is blocked until the meeting is held (or says it was canceled), and the live vote refuses any blocked source before it opens. Test `test_the_previous_minutes_cannot_be_voted_before_that_meeting_is_held`.
+- Standard items' audit events lacked the web request (low, fixed): `create_meeting` passes its request. Test `test_standard_items_carry_the_web_requests_audit_trail`.
+- A check-in made at the deadline could carry a vote after `expires_at` (low, fixed): `cast` refuses an expired check-in.

@@ -1078,16 +1078,22 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     chair rewrote it), nothing is shown (fail closed)."""
     if not text:
         return text
-    items = agenda.meeting_items(meeting)
+    # The items the minutes list: the one agenda's, with those tabled to a
+    # later meeting kept under the numbers it ended with (Aikido, 0.131).
+    rows = [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
+    items = [r["item"] for r in rows]
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
     own = [
-        i
-        for i in items
-        if (i.private and not whole_executive) == private and agenda.is_own_item(user, i)
+        r["item"]
+        for r in rows
+        if (r["private"] and not whole_executive) == private and agenda.is_own_item(user, r["item"])
     ]
     if not own:
         return text
-    heads = {i.pk: re.compile(rf"^\d+\. {re.escape(i.title)}(?: \(.*\))?$") for i in items}
+    heads = {
+        i.pk: re.compile(rf"^{agenda.PRIVATE_MARK}?\d+\. {re.escape(i.title)}(?: \(.*\))?$")
+        for i in items
+    }
     own_ids = {i.pk for i in own}
     out, found, hiding = [], set(), False
     for block in text.split("\n\n"):

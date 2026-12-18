@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27737
+# highest issued: UNIT-27740
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19269,3 +19269,6 @@ UNIT-27734: "governance/tests/test_meetings_0131.py::test_a_tabled_private_item_
 UNIT-27735: "governance/tests/test_meetings_0131.py::test_the_published_minutes_use_the_agenda_numbers"
 UNIT-27736: "governance/tests/test_meetings_0131.py::test_confirming_too_early_says_when_to_confirm_again"
 UNIT-27737: "governance/tests/test_meetings_0131.py::test_two_meetings_scheduled_after_unapproved_minutes_put_them_on_the_first_only"
+UNIT-27738: "governance/tests/test_meetings_0131.py::test_a_recused_member_never_reads_their_own_tabled_private_item_in_the_minutes"
+UNIT-27739: "governance/tests/test_meetings_0131.py::test_the_previous_minutes_cannot_be_voted_before_that_meeting_is_held"
+UNIT-27740: "governance/tests/test_meetings_0131.py::test_standard_items_carry_the_web_requests_audit_trail"
