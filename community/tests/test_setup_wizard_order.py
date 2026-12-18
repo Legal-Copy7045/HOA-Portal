@@ -79,6 +79,7 @@ ORDER = [
     "requests",
     "common_areas",
     "vendor_reviews",
+    "help_assistant",  # D-ASSISTANT
     "records",
     # Server extras (for the sysadmin)
     "site_use",

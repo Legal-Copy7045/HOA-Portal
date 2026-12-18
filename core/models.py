@@ -1430,3 +1430,45 @@ class BackgroundRun(models.Model):
         if not self.total:
             return 0
         return min(100, int(self.done * 100 / self.total))
+
+
+class AIUsage(models.Model):
+    """One call to the AI service (owner 2026-12-17, D-AI-USAGE,
+    ``core/ai_usage.py``): which portal feature asked, the model, the token
+    counts the provider reported and the estimated cost at the provider's
+    paid prices, in millionths of a dollar. Never the text sent or returned,
+    never who asked."""
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    feature = models.CharField(max_length=24)
+    model = models.CharField(max_length=64)
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cost_micros = models.PositiveBigIntegerField(default=0)
+    ok = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"AI use: {self.feature} ({self.input_tokens}+{self.output_tokens} tokens)"
+
+
+class AIUsageNotice(models.Model):
+    """The board was told this month's estimated AI cost reached ``percent``
+    (80 or 100) of the portal's monthly AI limit: once per month and
+    threshold (the unique constraint), as for email use (comms.usage)."""
+
+    month = models.DateField()  # the 1st of the month, community time
+    percent = models.PositiveSmallIntegerField()
+    cost_micros = models.PositiveBigIntegerField()
+    limit_cents = models.PositiveIntegerField()
+    told_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["month", "percent"], name="ai_usage_notice_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"AI use {self.percent}% of the monthly limit"

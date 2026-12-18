@@ -584,6 +584,41 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=50,
             maximum=95,
         ),
+        # D-ASSISTANT (owner 2026-12-17): the help assistant's limits.
+        RuleSpec(
+            "assistant.per_day",
+            "Questions each person may ask the help assistant in a day",
+            INT,
+            "10",
+            "Help assistant",
+            "Keeps the AI bill small: once a person reaches it, the Ask a question button "
+            "says Back tomorrow until midnight. The portal-wide monthly AI limit (Server "
+            "warnings) applies as well.",
+            minimum=1,
+            maximum=50,
+        ),
+        RuleSpec(
+            "assistant.per_month",
+            "Questions each person may ask the help assistant in a month",
+            INT,
+            "60",
+            "Help assistant",
+            "As the daily number, for the calendar month.",
+            minimum=1,
+            maximum=500,
+        ),
+        RuleSpec(
+            "assistant.keep_days",
+            "Days the help assistant keeps questions (without names)",
+            DAYS,
+            "30",
+            "Help assistant",
+            "Questions are kept without the asker's name, with personal details removed, so "
+            "the board can see what people ask and improve the Help guides; then deleted. "
+            "0 keeps none.",
+            minimum=0,
+            maximum=90,
+        ),
         RuleSpec("resale.fee_cents", "Resale certificate fee", CENTS, None, "Resale"),
         RuleSpec(
             "resale.deadline_days", "Days to provide a resale certificate", DAYS, None, "Resale"
@@ -1475,6 +1510,21 @@ REGISTRY: dict[str, RuleSpec] = {
             "the provider's own figure: 1,000 for SMTP2Go, none for Amazon SES or an SMTP "
             "server.",
             maximum=100_000_000,
+        ),
+        # D-AI-USAGE (owner 2026-12-17): the portal-wide monthly AI limit
+        # (core/ai_usage.py); unlike email, reaching it stops every AI feature.
+        RuleSpec(
+            "ai.monthly_limit_cents",
+            "Monthly limit on the portal's estimated AI cost",
+            CENTS,
+            "500",
+            "Server warnings",
+            "Every AI feature (reading scans, statements and documents, the Annual Board "
+            "Letter, the help assistant) counts toward this estimate, at the AI provider's paid "
+            "prices. The board is emailed at 80%; at 100% every AI feature stops until the 1st "
+            "of next month and the work is done by hand. 0 stops all AI use.",
+            minimum=0,
+            maximum=100_000,
         ),
         # D137: the quarterly disaster recovery test (core/dr_test.py).
         RuleSpec(
@@ -3267,6 +3317,7 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
 OPERATIONAL_GROUPS: frozenset[str] = frozenset(
     {
         "Vendor reviews",
+        "Help assistant",
         "Privacy",
         "Account recovery",
         "Server warnings",

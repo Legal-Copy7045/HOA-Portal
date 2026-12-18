@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.urls import Resolver404, resolve
 
@@ -794,6 +795,24 @@ FEATURES.append(
         default=False,
     )
 )
+FEATURES.append(
+    _f(
+        "help_assistant",
+        "Help assistant (AI)",
+        "An Ask a question button on every page: people ask in plain words and get a short "
+        "answer with the exact words quoted from the Help guides and the governing documents, "
+        "or are sent to Ask the board. Uses AI within the monthly AI limit; turning it on "
+        "needs a second board member.",
+        {
+            "assistant",
+            "assistant_ask",
+            "assistant_feedback",
+            "assistant_asked",
+            "assistant_synonym",
+        },
+        default=False,
+    )
+)
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"
 # URL argument (SEC-011): off with that feature.
@@ -953,7 +972,125 @@ def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
     transaction.on_commit(go)
 
 
-def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
+# Features whose switching ON needs a second board member (approval rule
+# key; D-ASSISTANT, owner 2026-12-17). Off is always one board member's.
+SECOND_PERSON_ON = {"help_assistant": "assistant.turn_on"}
+TURN_ON_KIND = "feature_turn_on"
+
+
+def pending_turn_on(key: str):
+    """The open proposal to switch ``key`` on, else None."""
+    from core import delayed
+
+    for action in delayed.open_actions(TURN_ON_KIND):
+        if (action.payload or {}).get("feature") == key:
+            return action
+    return None
+
+
+def _propose_turn_on(key: str, actor, request):
+    """A proposal (another board member agrees from My items), or None when
+    the actor may switch it on alone (setup mode, the sole board member)."""
+    from audit.services import record_event
+    from core import approval_rules
+
+    rule = SECOND_PERSON_ON[key]
+    if not approval_rules.needs_second(rule) or approval_rules.fallback(rule, actor, request):
+        return None
+    existing = pending_turn_on(key)
+    if existing is not None:
+        return existing
+    proposal = approval_rules.propose(
+        rule,
+        TURN_ON_KIND,
+        actor=actor,
+        request=request,
+        payload={"feature": key, "proposed_by": actor.pk},
+        summary=f"Turn on {BY_KEY[key].label}",
+        delay_hours=0,
+        approvals_needed=1,
+    )
+    record_event(
+        "feature.switch_proposed",
+        actor=actor,
+        request=request,
+        metadata={"feature": key, "delayed_id": proposal.pk},
+    )
+    return proposal
+
+
+def _apply_turn_on(action) -> str:
+    """``core.delayed`` handler: a second board member agreed."""
+    from django.contrib.auth import get_user_model
+
+    payload = action.payload or {}
+    key = payload.get("feature")
+    if key not in SECOND_PERSON_ON:
+        return "Unknown feature."
+    proposer = get_user_model().objects.filter(pk=payload.get("proposed_by")).first()
+    if proposer is None:
+        return "The board member who asked is no longer there."
+    if enabled(key):
+        return "It is already on."
+    from core.models import FeatureSetting
+
+    switched = FeatureSetting.objects.filter(key=key).values_list("updated_at", flat=True).first()
+    if switched is not None and switched > action.proposed_at:
+        # Switched off after this was asked (Aikido 2026-12-17, PR 211): the
+        # board's later choice stands; asking again starts a new proposal.
+        return "It was switched off after this was asked. Ask again to turn it on."
+    from core import request_cache
+
+    request_cache.forget("features")
+    try:
+        set_feature(key, True, actor=proposer, _agreed=True)
+    except PermissionDenied:  # NarrowedError too (review BUG-004)
+        return "The board member who asked can no longer switch features."
+    return ""
+
+
+def _cancel_turn_on(key: str, actor, request=None) -> None:
+    """Switching a feature off ends any request to turn it on that is still
+    waiting for a second board member (Aikido 2026-12-17, PR 211)."""
+    from core import delayed
+
+    for action in delayed.open_actions(TURN_ON_KIND):
+        if (action.payload or {}).get("feature") == key:
+            try:
+                delayed.cancel(
+                    action,
+                    actor=actor,
+                    request=request,
+                    note="The feature was switched off.",
+                    _system=True,
+                )
+            except delayed.DelayedError:
+                continue
+
+
+def _turn_on_url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("setup_step", args=["help_assistant"])
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        TURN_ON_KIND,
+        delayed.Handler(
+            apply=_apply_turn_on,
+            url=_turn_on_url,
+            area="Keys, server and data",
+            rule_key="assistant.turn_on",
+        ),
+    )
+
+
+def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool = False):
+    """Switch a feature. Returns a ``core.delayed`` proposal instead when
+    switching it on waits for a second board member (``SECOND_PERSON_ON``)."""
     from django.utils import timezone
 
     from audit.services import record_event
@@ -963,6 +1100,16 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
     require(actor, "features.manage")
     if key not in BY_KEY:
         raise ValueError("Unknown feature.")
+    if (
+        key in SECOND_PERSON_ON
+        and enabled_
+        and actor is not SYSTEM
+        and not _agreed
+        and not enabled(key)
+    ):
+        proposal = _propose_turn_on(key, actor, request)
+        if proposal is not None:
+            return proposal
     security = key in SECURITY_FEATURES and actor is not SYSTEM
     if security and needs_fresh_check(key, request):
         record_event(
@@ -974,7 +1121,7 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
         )
         raise FreshCheckNeeded()
     was = enabled(key)
-    FeatureSetting.objects.update_or_create(
+    row, _created = FeatureSetting.objects.update_or_create(
         key=key,
         defaults={
             "enabled": bool(enabled_),
@@ -982,6 +1129,15 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
             "updated_at": timezone.now(),
         },
     )
+    if key in SECOND_PERSON_ON and not enabled_:
+        _cancel_turn_on(key, actor, request)
+    if key in SECOND_PERSON_ON and enabled_ and not was and actor is not SYSTEM and not _agreed:
+        from core import approval_rules
+
+        rule = SECOND_PERSON_ON[key]
+        basis = approval_rules.fallback(rule, actor, request)
+        if basis:
+            approval_rules.record_alone(rule, actor, request, "feature.switched", row, basis=basis)
     metadata = {"feature": key, "enabled": bool(enabled_)}
     if key in SECURITY_FEATURES:
         metadata["people"] = security_switch_count(key)
@@ -998,3 +1154,4 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
     from core import request_cache
 
     request_cache.forget("features")
+    return None

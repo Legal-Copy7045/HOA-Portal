@@ -1,0 +1,14 @@
+{% load portal %}<div class="assistant-q" data-testid="assistant-question">{{ question }}</div>
+<div class="assistant-a" data-testid="assistant-answer" aria-live="polite">
+  {% if answer.mine %}<div class="assistant-mine" data-testid="assistant-mine"><p><strong>{{ answer.mine.heading }}</strong></p><ul>{% for line in answer.mine.lines %}<li>{% if line.url %}<a href="{{ line.url }}">{{ line.text }}</a>{% else %}{{ line.text }}{% endif %}</li>{% endfor %}</ul>{% if answer.mine.link %}<p><a class="btn secondary small" href="{{ answer.mine.link.1 }}" data-testid="assistant-mine-link">{{ answer.mine.link.0 }}</a></p>{% endif %}<p class="small muted">From your records in the portal, not from the AI.</p></div>{% endif %}
+  {% if refusal %}<p>{{ refusal }}</p>
+  {% elif answer.outcome == "mine" %}
+  {% elif answer.outcome == "answered" %}<p><strong>{{ answer.summary }}</strong></p>
+    {% if answer.note %}<p class="small" data-testid="assistant-note-silent">{{ answer.note }}</p>{% endif %}
+    {% for q in answer.quotes %}<blockquote class="assistant-quote" data-testid="assistant-quote"><p>{{ q.text }}{% if q.cut %}…{% endif %}</p><footer><a href="{{ q.url }}">{% icon "book" %} {{ q.label }}</a></footer></blockquote>{% endfor %}
+    {% if answer.next_step %}<p><a class="btn secondary small" href="{{ answer.next_step.1 }}" data-testid="assistant-next">{{ answer.next_step.0 }}</a></p>{% endif %}
+  {% elif answer.outcome == "failed" %}<p>The assistant can't answer just now.</p>
+  {% else %}<p>I couldn't find that in the Help guide or the community's documents, so the board would need to answer it.</p>{% endif %}
+  <p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>
+  {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Was this helpful? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
+</div>

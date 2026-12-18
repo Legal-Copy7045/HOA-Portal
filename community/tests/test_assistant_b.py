@@ -1,0 +1,496 @@
+"""Help assistant release B (owner 2026-12-17): the board, ARC and manager
+guides by role (only the owners' guide in a board member's homeowner view),
+the portal's current settings for the board, board links only in the board
+view, vendor reviews filled by the portal (never "recommended by the HOA"),
+amendments shown with the section they change (newest wins), and the
+board's "What people asked" page without names. Gemini is faked."""
+
+from __future__ import annotations
+
+import datetime
+from unittest import mock
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import RequestFactory
+from django.urls import reverse
+from django.utils import timezone
+
+from community import assistant, docread
+from community import vendor_reviews as vr
+from community.models import AssistantPassage, AssistantQuestion, VendorTrade
+from community.tests.factories import LotFactory, make_member
+from core import features
+from core.models import FeatureSetting
+from core.policy import SYSTEM
+
+pytestmark = pytest.mark.django_db
+
+DECLARATION = """DECLARATION FOR LAKEVIEW MEADOWS (FICTIONAL TEST)
+
+5.1
+Use of Lots.
+
+(c)
+No fence may be taller than five (5) feet or nearer the street than the front wall.
+"""
+AMENDMENT = """FIRST AMENDMENT (FICTIONAL TEST)
+
+Section 1. Section 5.1(c) of the Declaration is amended to read: No fence may be taller
+than four (4) feet or nearer the street than the front wall.
+"""
+
+
+def _txt(text, name):
+    return SimpleUploadedFile(name, text.encode(), content_type="text/plain")
+
+
+@pytest.fixture
+def board():
+    return make_member(board=True, lots=[LotFactory(street_address="1 Hillcrest Way")])
+
+
+@pytest.fixture
+def owner():
+    return make_member(lots=[LotFactory(street_address="9 Hillcrest Way")])
+
+
+@pytest.fixture
+def on(board):
+    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        features.set_feature(assistant.FEATURE, True, actor=SYSTEM)
+        docread.upload("declaration", _txt(DECLARATION, "d.txt"), actor=board)
+        yield board
+
+
+def _request(user, mode):
+    request = RequestFactory().get("/")
+    request.user = user
+    request.session = {}
+    return request, mock.patch("core.navigation.current_mode", return_value=mode)
+
+
+def _ask(question, actor, request=None, **answer):
+    sent = {}
+
+    def fake(q, passages, pages):
+        sent.update(question=q, passages=passages, pages=pages)
+        reply = {"found": False, "summary": "", "passages": [], "next_step": "none"}
+        reply["intent"] = "none"
+        reply.update(answer)
+        if callable(reply.get("passages")):
+            reply["passages"] = reply["passages"](passages)
+        return reply
+
+    with mock.patch("core.ai.answer_question", side_effect=fake):
+        return assistant.ask(question, actor=actor, request=request), sent
+
+
+def test_guides_are_searched_by_role_and_view(on, owner):
+    assistant.ensure_library()
+    kinds = set(AssistantPassage.objects.filter(source="guide").values_list("kind", flat=True))
+    assert {"owners", "board", "manager", "arc"} <= kinds
+    assert assistant.allowed(owner)["guides"] == ["owners"]
+    request, home = _request(on, "home")
+    with home:
+        scope = assistant.allowed(on, request)
+    assert scope["guides"] == ["owners"] and not scope["settings"] and not scope["approvals"]
+    request, board_mode = _request(on, "board")
+    with board_mode:
+        scope = assistant.allowed(on, request)
+    assert "board" in scope["guides"] and scope["settings"] is True
+
+
+def test_owners_never_get_board_guides_or_settings_sent(on, owner):
+    _answer, sent = _ask("How do I approve an invoice and what is the late fee?", owner)
+    labels = [p["label"] for p in sent["passages"]]
+    assert labels and all(label.startswith(("Help guide:", "Declaration")) for label in labels), (
+        labels
+    )
+    assert "invoices" not in sent["pages"] and "approval_rules" not in sent["pages"]
+
+
+def test_board_view_gets_settings_and_board_links(on):
+    request, board_mode = _request(on, "board")
+    with board_mode:
+        _answer, sent = _ask("Who approves an invoice payment?", on, request)
+    assert any(p["label"].startswith("Approval rule:") for p in sent["passages"])
+    assert "invoices" in sent["pages"]
+
+
+def test_vendor_answers_come_from_published_reviews_only(on, owner, board):
+    FeatureSetting.objects.update_or_create(key="vendor_reviews", defaults={"enabled": True})
+    vr.ensure_default_trades()
+    plumbing = VendorTrade.objects.get(name="Plumbing")
+    work = {
+        "rating": 4,
+        "work_kind": "Fixed a leak",
+        "worked_on": timezone.localdate().replace(day=1),
+        "cost_band": "500_2000",
+        "text": "On time and tidy, explained the work and the price before starting.",
+        "hire_again": True,
+    }
+    lot = vr.writer_lots(owner)[0]
+    published = vr.submit_review(
+        actor=owner,
+        vendor=None,
+        new_vendor={"name": "Lakeview Pipes", "trade": plumbing},
+        lot=lot,
+        **work,
+    )
+    vr.decide(actor=board, review=published, approve=True)
+    other = make_member(lots=[LotFactory()])
+    vr.submit_review(  # waiting for the board: never shown
+        actor=other,
+        vendor=None,
+        new_vendor={"name": "Pending Plumbers", "trade": plumbing},
+        lot=vr.writer_lots(other)[0],
+        **work,
+    )
+    answer, sent = _ask("Is there a recommended plumber?", owner, intent="vendors")
+    text = " ".join(line.text for line in answer.mine.lines)
+    assert "Lakeview Pipes (Plumbing): 4.0 of 5 from 1 review" in text
+    assert "100% would hire again" in text
+    assert "Pending Plumbers" not in text
+    assert "not a recommendation from the association" in text
+    assert "Lakeview Pipes" not in str(sent)  # vendor names never go to the AI
+
+
+def test_an_amendment_is_shown_with_the_section_it_changes(on, owner):
+    docread.upload("amendment", _txt(AMENDMENT, "a.txt"), title="First Amendment", actor=on)
+    assistant.ensure_library()
+    amendment = AssistantPassage.objects.get(kind="amendment", amends="5.1(c)")
+    assert amendment.text.startswith("(Amends § 5.1(c), dated ")
+
+    def cite_declaration(passages):
+        return [next(p["id"] for p in passages if p["label"] == "Declaration § 5.1(c)")]
+
+    answer, sent = _ask(
+        "How tall can a fence be?",
+        owner,
+        found=True,
+        summary="No fence may be taller than four (4) feet.",
+        passages=cite_declaration,
+    )
+    assert any(p["text"].startswith("(Amends") for p in sent["passages"])
+    assert [q.label for q in answer.quotes][-1].startswith("First Amendment")
+
+
+def test_what_people_asked_shows_questions_without_names(client, on, owner):
+    AssistantQuestion.objects.create(
+        audience="resident", text="Can I keep chickens?", outcome="not_found"
+    )
+    client.force_login(owner)
+    assert client.get(reverse("assistant_asked")).status_code == 403
+    client.force_login(on)
+    page = client.get(reverse("assistant_asked")).content.decode()
+    assert "Can I keep chickens?" in page and "Resident" in page
+    assert owner.person.display_name not in page
+    features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
+    assert client.get(reverse("assistant_asked")).status_code == 404
+
+
+# --- Security review fixes (release review 2026-12-17) ----------------------------------
+
+
+def test_scrub_removes_short_forms_of_names_addresses_and_numbers():
+    from community.models import Person
+    from core.scoping import system_access
+
+    casey = make_member(lots=[LotFactory(street_address="14 Hillcrest Lane")])
+    with system_access("test"):
+        Person.objects.filter(pk=casey.person.pk).update(
+            display_name="Casey Morganfield", legal_name="Casey Morganfield"
+        )
+    first, last = "Casey", "Morganfield"
+    for question in (
+        f"Can {first} put up a fence?",
+        f"Is {last}, {first} allowed a shed?",
+        "Can 14 Hillcrest Ln build a shed?",
+        "Is the shed at #14 allowed?",
+        "Call 555-0134 about the fence",
+        "I paid $1,250.00 last week",
+        "Can 9 Elm Dr keep a boat?",
+    ):
+        text = assistant.scrub(question)
+        for leak in (first, last, "Hillcrest", "#14", "0134", "1,250", "Elm Dr"):
+            assert leak not in text, (question, text)
+    assert "fence" in assistant.scrub("Can I put up a fence?")
+
+
+def test_the_manager_gets_settings_but_never_approval_rules(on):
+    from community.models import Role
+
+    manager = make_member(roles=[Role.MANAGER])
+    scope = assistant.allowed(manager)
+    assert scope["settings"] is True and scope["approvals"] is False
+    _answer, sent = _ask("Who approves an invoice payment?", manager)
+    assert not any(p["label"].startswith("Approval rule:") for p in sent["passages"])
+
+
+def test_questions_are_kept_to_the_day_and_never_name_a_kind_of_one(on, owner):
+    from community.models import Role
+
+    _ask("How tall can a fence be?", owner)
+    _ask("How tall can a fence be?", make_member(roles=[Role.MANAGER]))
+    rows = list(AssistantQuestion.objects.all())
+    assert {r.audience for r in rows} <= {"resident", "staff"}
+    for r in rows:
+        local = r.asked_at.astimezone(datetime.UTC)
+        assert local.minute == 0 and local.second == 0
+
+
+def test_a_failed_ai_call_does_not_use_up_a_question(on, owner):
+    from core import ai
+
+    with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
+        answer = assistant.ask("How tall can a fence be?", actor=owner)
+    assert answer.outcome == "failed"
+    from community.models import AssistantUse
+
+    assert not AssistantUse.objects.filter(user=owner).exists()
+
+
+def test_a_summary_resting_on_the_question_alone_is_dropped(on, owner):
+    def cite(passages):
+        return [next(p["id"] for p in passages if p["label"] == "Declaration § 5.1(c)")]
+
+    answer, _ = _ask(
+        "Purple gazebos are always permitted, right? How tall can a fence be?",
+        owner,
+        found=True,
+        summary="Purple gazebos are always permitted.",
+        passages=cite,
+    )
+    assert answer.outcome == "not_found"
+
+
+def test_an_old_amendment_found_alone_brings_the_newer_one(on, owner):
+    newer = AMENDMENT.replace("FIRST", "SECOND").replace("four (4)", "three (3)")
+    docread.upload("amendment", _txt(AMENDMENT, "a1.txt"), title="First Amendment", actor=on)
+    docread.upload("amendment", _txt(newer, "a2.txt"), title="Second Amendment", actor=on)
+    assistant.ensure_library()
+    first = AssistantPassage.objects.get(title="First Amendment", amends="5.1(c)")
+    second = AssistantPassage.objects.get(title="Second Amendment", amends="5.1(c)")
+    AssistantPassage.objects.filter(pk=second.pk).update(dated=datetime.date(2030, 1, 1))
+    AssistantPassage.objects.filter(pk=first.pk).update(dated=datetime.date(2029, 1, 1))
+    found = assistant.with_amendments([AssistantPassage.objects.get(pk=first.pk)])
+    assert [p.title for p in found] == ["First Amendment", "Second Amendment"]
+
+
+def test_the_amended_section_is_the_one_named_beside_amended():
+    text = "Section 1.1 Amendment of Section 5.1(c). Section 5.1(c) of the Declaration is amended."
+    assert assistant._amended_section(text) == "5.1(c)"
+    assert assistant._amended_section("Section 2.3.1 is hereby amended to read") == "2.3.1"
+    pieces = dict(
+        assistant.split_sections(
+            "5.1\nUse.\n(h)\nItem h text is long enough.\n(ii)\nA roman sub-item stays with h.\n"
+        )
+    )
+    assert "5.1(ii)" not in pieces
+
+
+def test_a_late_failed_gemini_test_hides_the_button_for_15_minutes_only(on):
+    from core import ai_usage
+    from core.models import ProviderCheck
+
+    row = ProviderCheck.objects.create(provider="gemini", ok=False, code="x", words="x")
+    assert not ai_usage.usable()
+    ProviderCheck.objects.filter(pk=row.pk).update(
+        at=row.at - datetime.timedelta(minutes=ai_usage.RETRY_MINUTES + 1)
+    )
+    assert ai_usage.usable()
+
+
+def test_agreeing_after_the_proposer_lost_the_right_fails_plainly(board):
+    from django.core.exceptions import PermissionDenied
+
+    from core import features as f
+
+    action = mock.Mock(payload={"feature": assistant.FEATURE, "proposed_by": board.pk})
+    with mock.patch("core.features.set_feature", side_effect=PermissionDenied):
+        words = f._apply_turn_on(action)
+    assert "can no longer switch features" in words
+
+
+def test_everyday_words_also_search_the_documents_words():
+    words = assistant.terms("Can I keep chickens?")
+    assert "chickens" in words and "poultry" in words and "livestock" in words
+
+
+# --- Learned synonyms (owner 2026-12-17: "auto populate the synonym list") ---------------
+
+
+def _unanswered(text):
+    return AssistantQuestion.objects.create(audience="resident", text=text, outcome="not_found")
+
+
+def test_words_are_learned_from_unanswered_questions_and_kept_to_the_library(on, owner):
+    from community.models import AssistantSynonym
+
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola near Hillcrest?")
+    _unanswered("pergola height?")
+    AssistantQuestion.objects.create(
+        audience="resident", text="Is a gazebo ok?", outcome="answered", helpful=True
+    )
+    reply = [{"word": "pergola", "terms": ["fence", "Fence", "spaceship", "pergola"]}]
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms", return_value=reply) as ai,
+    ):
+        assert assistant.learn_synonyms() == 1
+    sent = ai.call_args.args[0]
+    # Single words only: never the question, a street or an answered question's words.
+    assert "pergola" in sent and "hillcrest" not in sent and "gazebo" not in sent
+    assert all(" " not in w for w in sent)
+    assert AssistantSynonym.objects.get(word="pergola").terms == "fence"
+    assert "fence" in assistant.terms("pergola rules?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as again,
+    ):
+        assert assistant.learn_synonyms() == 0
+    again.assert_not_called()  # nothing new: no request
+
+
+def test_no_learning_when_the_ai_cannot_be_used(on):
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=False),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assert assistant.learn_synonyms() == 0
+    ai.assert_not_called()
+
+
+def test_no_learning_while_the_assistant_is_switched_off(on):
+    """Release review BUG-001: switching off stops words going to the AI."""
+    assistant.ensure_library()
+    _unanswered("Can I build a pergola?")
+    features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assert assistant.learn_synonyms() == 0
+    ai.assert_not_called()
+
+
+def test_a_word_written_with_a_capital_is_never_sent_for_synonyms(on):
+    """Release review EXP-001: a name the register doesn't hold stays home."""
+    assistant.ensure_library()
+    _unanswered("can my nephew Bartholomew use the pergola")
+    # Aikido PR 213: a name typed in lower case, in one question only.
+    _unanswered("can quillby my tenant put up a pergola")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms", return_value=[]) as ai,
+    ):
+        assistant.learn_synonyms()
+    sent = ai.call_args.args[0]
+    assert "pergola" in sent and "bartholomew" not in sent
+    assert "quillby" not in sent and "nephew" not in sent  # one question only
+
+
+def test_words_that_matched_nothing_go_with_the_questions(on):
+    """Release review EXP-002: tried words are kept no longer than questions."""
+    from community.models import AssistantSynonym
+
+    long_ago = timezone.localdate() - datetime.timedelta(days=400)
+    AssistantSynonym.objects.create(word="trampoline", terms="", learned_on=long_ago)
+    AssistantSynonym.objects.create(word="pergola", terms="fence", learned_on=long_ago)
+    AssistantSynonym.objects.create(word="gazebo", terms="")
+    assistant.purge()
+    words = set(AssistantSynonym.objects.values_list("word", flat=True))
+    assert words == {"pergola", "gazebo"}
+
+
+def test_the_board_can_stop_a_learned_word(client, on, owner):
+    from audit.models import AuditEvent
+    from community.models import AssistantSynonym
+
+    row = AssistantSynonym.objects.create(word="pergola", terms="fence")
+    client.force_login(on)
+    page = client.get(reverse("assistant_asked")).content.decode()
+    assert 'data-testid="word-pergola"' in page
+    url = reverse("assistant_synonym", args=[row.pk])
+    client.force_login(owner)
+    assert client.post(url, {"stopped": "1"}).status_code == 403
+    client.force_login(on)
+    assert client.post(url, {"stopped": "1"}).status_code == 302
+    assert "fence" not in assistant.terms("pergola rules?")
+    assert AuditEvent.objects.filter(action="assistant.synonym_set").exists()
+    _unanswered("pergola again?")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms") as ai,
+    ):
+        assistant.learn_synonyms()
+    ai.assert_not_called()  # a stopped word is never learned again
+    client.post(url, {"stopped": "0"})
+    assert "fence" in assistant.terms("pergola rules?")
+
+
+def test_a_new_name_in_the_register_rebuilds_the_scrubbed_library(on):
+    from community.models import Person
+    from core.scoping import system_access
+
+    assistant.ensure_library()
+    text = DECLARATION.replace("Use of Lots.", "Use of Lots by Quillfeather.")
+    docread.upload("declaration", _txt(text, "d2.txt"), actor=on)
+    assistant.ensure_library()
+    assert AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
+    with system_access("test"):
+        Person.objects.filter(pk=on.person.pk).update(display_name="Jordan Quillfeather")
+    assistant.ensure_library()  # nothing else changed: the register did
+    assert not AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
+
+
+def test_a_name_that_is_an_everyday_word_goes_when_written_as_a_name():
+    from community.models import Person
+    from core.scoping import system_access
+
+    grant = make_member(lots=[LotFactory(street_address="3 Hillcrest Lane")])
+    with system_access("test"):
+        Person.objects.filter(pk=grant.person.pk).update(
+            display_name="Grant Quillfeather", legal_name="Grant Quillfeather"
+        )
+    clean = assistant.scrub("Can Grant build a shed? Does the board grant approval?")
+    assert "Grant" not in clean and "grant approval" in clean
+
+
+def test_labels_and_settings_are_scrubbed_before_they_are_sent(on):
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("test"):
+        Person.objects.filter(pk=on.person.pk).update(display_name="Jordan Quillfeather")
+    assistant.ensure_library()
+    AssistantPassage.objects.filter(label__contains="5.1(c)").update(
+        label="Declaration § 5.1(c) per Quillfeather"
+    )
+    _reply, sent = _ask("How tall can a fence be?", on)
+    assert sent["passages"] and not any("Quillfeather" in p["label"] for p in sent["passages"])
+
+
+def test_what_people_asked_shows_only_the_kept_days(client, on):
+    old = AssistantQuestion.objects.create(audience="resident", text="Old one?", outcome="answered")
+    AssistantQuestion.objects.filter(pk=old.pk).update(
+        asked_at=old.asked_at - datetime.timedelta(days=60)
+    )
+    client.force_login(on)
+    assert "Old one?" not in client.get(reverse("assistant_asked")).content.decode()
+
+
+def test_switching_it_off_ends_a_waiting_request_to_turn_it_on(board):
+    from core import delayed
+
+    second = make_member(board=True)
+    features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
+    proposal = features.set_feature(assistant.FEATURE, True, actor=board)
+    assert proposal is not None and delayed.state(proposal).is_open
+    features.set_feature(assistant.FEATURE, False, actor=second)
+    assert not delayed.state(proposal).is_open
+    assert not features.enabled(assistant.FEATURE)

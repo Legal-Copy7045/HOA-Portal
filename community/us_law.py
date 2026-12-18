@@ -418,6 +418,8 @@ STEP_LAW: dict[str, list[LawNote]] = {
 
 # Steps whose choices no particular statute governs: said explicitly.
 NO_SPECIFIC_LAW: dict[str, str] = {
+    "help_assistant": "No specific law governs a help service. Its answers quote the Help "
+    "guides and the adopted governing documents and are not legal advice or a board decision.",
     "security": "No specific law sets how many board members approve each step; these are "
     "the board's internal controls (D111). The Declaration and Bylaws may require more, "
     "and a recorded amount on Community settings wins over the preset.",

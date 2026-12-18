@@ -319,6 +319,8 @@ ROUTED_PERMISSIONS = {
     "reimbursement.submit": "expense_claim",
 }
 NOTHING_WAITS = {
+    "assistant.ask": "asking the help assistant answers at once; nothing waits for anyone "
+    "(D-ASSISTANT)",
     "committee.mine": "reads one's own committees",
     "committee.reply": "a reply on a committee thread: the thread's own unread marks",
     "committee.sender_propose": (

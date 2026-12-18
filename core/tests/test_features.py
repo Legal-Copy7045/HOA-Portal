@@ -34,6 +34,7 @@ OFF_BY_DEFAULT = {
     "print_mail_service",
     "bounce_tracking",
     "inbox",  # the association inbox (0.70.0): off until connected
+    "help_assistant",  # D-ASSISTANT (2026-12-17): off until two board members turn it on
     "vendor_onboarding",
     # Finance options (D80-D85)
     "overdue_interest",

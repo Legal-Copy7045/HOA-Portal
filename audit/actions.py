@@ -1293,6 +1293,25 @@ _SPECS = [
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
+        "feature.switch_proposed",
+        "Switching a feature on waits for a second board member",
+        "feature",
+        "delayed_id",
+    ),
+    _spec(
+        "assistant.synonym_set",
+        "A learned help assistant word stopped or used again",
+        "synonym_id",
+        "stopped",
+    ),
+    _spec(
+        "core.ai_usage_warned",
+        "AI use reached 80% or 100% of the monthly limit; the board was told",
+        "percent",
+        "cost_micros",
+        "limit_cents",
+    ),
+    _spec(
         "feature.switch_refused",
         "Sign-in feature switch refused (no fresh second factor)",
         "feature",
@@ -1971,6 +1990,12 @@ _SPECS = [
         "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
+    _spec(
+        "ledger.check_fee_not_charged",
+        "Check payment fee not charged (a closing check on a former owner's account)",
+        "lot_id",
+        "reason",
+    ),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),
     _spec(
         "ledger.credit_posted",

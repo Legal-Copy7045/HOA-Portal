@@ -161,6 +161,8 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 
 **Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what** (which also lists each board office and the duties the Bylaws give it; every board member has the same powers). Then search and **Ask the board**.
 
+**Ask a question** (D-ASSISTANT, optional feature, off until the board turns it on): the round button in the corner of every page, or the Help tile, opens the AI help assistant. It answers from the Help guides and the community's adopted documents, quoting the passage with a link; for "my balance", "my statement", "my ARC request", "my requests" and "the next meeting" the portal fills in the answer from your own current account (those figures are never sent to the AI), and for "a recommended plumber" it lists residents' published ratings (never the association's recommendation). It never does anything for you: it links to the page where you do it. Ten questions a day, sixty a month; questions are kept without your name for 30 days. The button hides while the AI can't be used.
+
 ## My profile and notices
 
 **Where:** the account block at the bottom of the menu → **My profile**.

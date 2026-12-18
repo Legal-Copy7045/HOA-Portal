@@ -1086,8 +1086,10 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
     states = features.states(request)
     for key, on in sorted(payload["features"].items()):
         if states.get(key, features.BY_KEY[key].default) != on:
-            features.set_feature(key, on, actor=actor, request=request)
-            result.features += 1
+            if features.set_feature(key, on, actor=actor, request=request) is not None:
+                result.waiting += 1  # a second board member agrees first (D-ASSISTANT)
+            else:
+                result.features += 1
     level = payload["security_level"]
     if level != security_level.current():
         outcome, _row = security_level.change(level=level, actor=actor, request=request)

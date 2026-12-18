@@ -1719,3 +1719,7 @@ class LotMapSettings(models.Model):
 
     def __str__(self) -> str:
         return f"lot map settings #{self.pk}"
+
+
+# --- The help assistant (D-ASSISTANT): community/models_assistant.py ---------------------------
+from community.models_assistant import *  # noqa: E402, F403

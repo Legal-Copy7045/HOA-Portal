@@ -401,6 +401,8 @@ SUBPAGES = {
     # Help pages (D73): the topics, Getting started and Welcome mark Help;
     # so do the FAQ and Who can do what, Help's first tiles (owner, 2026-11-30).
     "help": [
+        # D-ASSISTANT: the help assistant's page.
+        "assistant",
         "welcome",
         "getting_started",
         "getting_started_step",

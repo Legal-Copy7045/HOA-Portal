@@ -3,6 +3,7 @@ from django.views.generic import RedirectView
 
 from community import (
     account_views,
+    assistant_views,
     branding_views,
     clarity_views,
     config_views,
@@ -205,6 +206,19 @@ urlpatterns = [
     # Owner help (D73)
     path("help/", help_views.help_index, name="help"),
     path("help/ask/", help_views.ask_board, name="ask_board"),
+    path("help/assistant/", assistant_views.assistant_page, name="assistant"),
+    path("help/assistant/ask/", assistant_views.assistant_ask, name="assistant_ask"),
+    path(
+        "help/assistant/<int:pk>/feedback/",
+        assistant_views.assistant_feedback,
+        name="assistant_feedback",
+    ),
+    path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
+    path(
+        "help/assistant/words/<int:pk>/",
+        assistant_views.assistant_synonym,
+        name="assistant_synonym",
+    ),
     path("help/getting-started/", help_views.getting_started, name="getting_started"),
     # One step per screen (owner, 2026-11-30).
     path(

@@ -98,6 +98,8 @@ OWN_ACCOUNT = {
     "notice_choice",
     # D164: the signed-in login's own codes by phone (no id in the URL).
     "mfa_phone_setup",
+    # D-ASSISTANT: asking acts for the signed-in login only (no id).
+    "assistant_ask",
     "mfa_phone_confirm",
     "mfa_phone_remove",
     # 0.57.0 review: a new code to the current number (EXP-003) and the
@@ -232,6 +234,9 @@ MEMBER_PAGES = {
     "vendor_review_write",
     "vendor_review_mine",
     "vendor_review_suggest",
+    # D-ASSISTANT: the help assistant's page (answers come from public text
+    # and the signed-in person's own records only: community/tests/test_assistant*.py).
+    "assistant",
     # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
     # schedule, the same for every home; the board's booking details are
     # shown to finance roles only (ledger/tests/test_fees_and_fines.py).
@@ -291,6 +296,11 @@ PROTECTED = {
     # or its pictures (community/tests/test_guides.py has every role).
     "guide": ("GET", None),
     "guide_picture": ("GET", None),
+    # D-ASSISTANT: feedback only on a question asked in this session (404
+    # otherwise); What people asked is the board's (no names).
+    "assistant_feedback": ("POST", None),
+    "assistant_asked": ("GET", None),
+    "assistant_synonym": ("POST", None),
     "background_status": ("GET", "background_b"),
     # D203: bulk actions for low-risk items. The confirm step needs the single
     # action's permission (owners get 403 for the board's actions); the result
@@ -1204,6 +1214,8 @@ PROTECTED = {
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
+    "assistant_feedback",
+    "assistant_synonym",
     "renewal_policy",
     "renewal_declarations_file",
     "records_disposal_decide",
@@ -1313,6 +1325,7 @@ def build_world():
             "petty_cash",
             "vendor_onboarding",
             "vendor_reviews",  # D140
+            "help_assistant",  # D-ASSISTANT
             "paper_invitations",  # 0.55
             "inbox",  # association inbox, 0.70.0
         ):

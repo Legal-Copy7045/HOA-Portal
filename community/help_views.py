@@ -59,9 +59,19 @@ def help_index(request):
             "checklist": checklist.for_user(request.user, request),
             "clarity_on": bool(clarity.active_project_id()),
             "clarity_wording": clarity.masking() == clarity.WORDING,
+            "assistant_ready": _assistant_ready(request),
             **_ask_context(request),
         },
     )
+
+
+def _assistant_ready(request) -> bool:
+    """D-ASSISTANT: Help's "Ask a question" tile, only while it can answer."""
+    from community import assistant
+
+    if not features.enabled(assistant.FEATURE, request):
+        return False
+    return assistant.state(request.user, request) == "ready"
 
 
 def _topic_page(request, topic, *, form_body=None, error=""):

@@ -1259,6 +1259,22 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
+    "core.AIUsage": {"feature": K, "model": K},
+    # D-ASSISTANT: the library is rebuilt from the (masked) documents: the
+    # fingerprint is cleared so the first question rebuilds it.
+    "community.AssistantLibrary": {"fingerprint": CLEAR},
+    "community.AssistantPassage": {
+        "source": K,
+        "kind": K,
+        "title": TEXT,
+        "label": TEXT,
+        "url": K,
+        "text": TEXT,
+        "section": K,
+        "amends": K,
+    },
+    "community.AssistantQuestion": {"audience": K, "text": TEXT, "outcome": K, "sources": TEXT},
+    "community.AssistantSynonym": {"word": TEXT, "terms": TEXT},
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
     "core.ApprovalRuleUse": {
