@@ -70,7 +70,7 @@ def _page(request):
         request,
         "comms/testers.html",
         {
-            "testers": list(Tester.objects.all()),
+            "testers": list(Tester.objects.unscoped("page: testers").all()),
             "fallback": testmail.fallback(),
             "max_testers": testmail.MAX_TESTERS,
             # The test phone (owner 2026-12-08): set or not, its last four

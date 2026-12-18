@@ -312,13 +312,17 @@ def _not_voted_people(target) -> dict[int, str]:
     from community.models import Ownership
 
     if isinstance(target, Vote):
-        voted = set(Ballot.objects.filter(vote=target).values_list("lot_id", flat=True))
+        voted = set(
+            Ballot.objects.unscoped("not voted people: ballots")
+            .filter(vote=target)
+            .values_list("lot_id", flat=True)
+        )
     else:
         with system_access("voted homes"):
             voted = set(
-                ElectionParticipation.objects.filter(election=target).values_list(
-                    "lot_id", flat=True
-                )
+                ElectionParticipation.objects.unscoped("not voted people: election turnout")
+                .filter(election=target)
+                .values_list("lot_id", flat=True)
             )
     emails = _voter_emails()
     with system_access("homes not voted"):
@@ -427,7 +431,7 @@ def turnout(target) -> dict:
     pending = 0
     not_counted = None
     if isinstance(target, Vote):
-        voted = Ballot.objects.filter(vote=target).count()
+        voted = Ballot.objects.unscoped("turnout: ballots").filter(vote=target).count()
         if target.kind == VoteKind.FORMAL:
             unit = "homes"
             eligible = target.eligible_lots or _lot_count()
@@ -441,7 +445,11 @@ def turnout(target) -> dict:
             pending = mixing.pending_count(mixing.VOTE, target.pk)
     elif isinstance(target, Election):
         with system_access("election turnout"):
-            voted = ElectionParticipation.objects.filter(election=target).count()
+            voted = (
+                ElectionParticipation.objects.unscoped("turnout: election turnout")
+                .filter(election=target)
+                .count()
+            )
         unit = "homes"
         eligible = target.eligible_lots or _lot_count()
         not_counted = target.homes_not_counted
@@ -505,15 +513,17 @@ def who_has_voted(target) -> list[dict]:
         if target.kind != VoteKind.FORMAL:
             return []
         lot_ids = set(
-            Ballot.objects.filter(vote=target, lot__isnull=False).values_list("lot_id", flat=True)
+            Ballot.objects.unscoped("who has voted: ballots")
+            .filter(vote=target, lot__isnull=False)
+            .values_list("lot_id", flat=True)
         )
         proxy = set()
     elif isinstance(target, Election):
         with system_access("election participation"):
             rows = list(
-                ElectionParticipation.objects.filter(election=target).values_list(
-                    "lot_id", "by_proxy"
-                )
+                ElectionParticipation.objects.unscoped("who has voted: election turnout")
+                .filter(election=target)
+                .values_list("lot_id", "by_proxy")
             )
         lot_ids = {lot_id for lot_id, _ in rows}
         proxy = {lot_id for lot_id, by_proxy in rows if by_proxy}

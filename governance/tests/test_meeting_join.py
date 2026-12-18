@@ -55,7 +55,11 @@ def _started(m, minutes_ago=5):
 
 
 def _events(m, person):
-    return list(AttendanceEvent.objects.filter(meeting=m, person=person).order_by("at", "pk"))
+    return list(
+        AttendanceEvent.objects.unscoped("test")
+        .filter(meeting=m, person=person)
+        .order_by("at", "pk")
+    )
 
 
 # --- Meeting setup -------------------------------------------------------------------------------
@@ -259,7 +263,9 @@ def test_a_quiet_page_is_logged_as_left_but_still_counts(w):
     member = _client(b[1])
     member.get(reverse("meeting_live", args=[m.pk]) + "?part=1")
     quiet = timezone.now() - datetime.timedelta(minutes=attendance_log.QUIET_MINUTES + 2)
-    AttendancePing.objects.filter(meeting=m, person=b[1].person).update(last_seen=quiet)
+    AttendancePing.objects.unscoped("test").filter(meeting=m, person=b[1].person).update(
+        last_seen=quiet
+    )
     assert attendance_log.close_quiet(m) == 1
     last = _events(m, b[1].person)[-1]
     assert (last.kind, last.how) == ("left", "timeout")
@@ -278,7 +284,7 @@ def test_an_open_page_never_counts_someone_back_in_after_im_leaving(w):
     member = _client(b[1])
     member.get(reverse("meeting_live", args=[m.pk]) + "?part=1")
     member.post(reverse("meeting_leave", args=[m.pk]))
-    AttendancePing.objects.filter(meeting=m).update(
+    AttendancePing.objects.unscoped("test").filter(meeting=m).update(
         last_seen=timezone.now() - datetime.timedelta(minutes=1)
     )
     member.get(reverse("meeting_live", args=[m.pk]) + "?part=1")
@@ -290,7 +296,7 @@ def test_someone_who_joined_by_link_is_not_timed_out(w):
     owner = _client(w["owner"])
     owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
     owner.get(reverse("meeting_live_status", args=[m.pk]))
-    AttendancePing.objects.filter(meeting=m).update(
+    AttendancePing.objects.unscoped("test").filter(meeting=m).update(
         last_seen=timezone.now() - datetime.timedelta(hours=1)
     )
     attendance_log.close_quiet(m)

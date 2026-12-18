@@ -21,7 +21,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
+from core.scoping import ScopedModel, ScopedQuerySet
 
 
 class LiveMeeting(models.Model):
@@ -80,12 +81,14 @@ class CheckInHow(models.TextChoices):
     PHONE = "phone", "Present by phone"
 
 
-class MeetingCheckIn(AppendOnlyModel):
+class MeetingCheckIn(ScopedAppendOnlyModel):
     """A member's "I'm here" (on their own device, after a fresh passkey or
     authenticator check) or the chair marking them present by phone. A
     device check-in covers that member's votes in this meeting, on that
     browser session only (``token_hash``: the hash of a random token kept in
     the session), until ``expires_at`` or the meeting ends (D-LIVE)."""
+
+    scope_person_path = "person"
 
     meeting = models.ForeignKey(
         "governance.Meeting", on_delete=models.PROTECT, related_name="check_ins"
@@ -113,11 +116,13 @@ class MeetingCheckIn(AppendOnlyModel):
         return f"meeting check-in #{self.pk}"
 
 
-class LiveBallot(AppendOnlyModel):
+class LiveBallot(ScopedAppendOnlyModel):
     """One vote cast or changed while a vote is open: the latest per member
     counts when the chair closes it. ``how`` is "own" (the member, on their
     own device, under ``checkin``) or "recorded" (the chair, for a member
     present by phone)."""
+
+    scope_person_path = "person"
 
     decision = models.ForeignKey(
         "governance.BoardDecision", on_delete=models.PROTECT, related_name="live_ballots"
@@ -140,11 +145,13 @@ class LiveBallot(AppendOnlyModel):
         return f"live ballot #{self.pk}"
 
 
-class PhoneVoteAnswer(AppendOnlyModel):
+class PhoneVoteAnswer(ScopedAppendOnlyModel):
     """The member's answer to a vote the chair recorded for them by phone:
     confirmed, or disputed with a note. A dispute never changes the result;
     it waits for the board (``PhoneVoteDisputeResolution``) and blocks the
     approval of that meeting's minutes until then."""
+
+    scope_person_path = "person"
 
     vote = models.OneToOneField(
         "governance.BoardVote", on_delete=models.PROTECT, related_name="phone_answer"
@@ -271,11 +278,13 @@ class ArrivalHow(models.TextChoices):
     WALK_IN = "walk_in", "Added by the chair"
 
 
-class MeetingArrival(AppendOnlyModel):
+class MeetingArrival(ScopedAppendOnlyModel):
     """Who came and when: "I'm here" after scanning the meeting's code and
     signing in, or a walk-in the chair added by hand. Once per person per
     meeting. Listed as Present in the minutes of board and owners'
     meetings; counted for an owners' meeting's quorum."""
+
+    scope_person_path = "person"
 
     meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
@@ -356,10 +365,12 @@ class LiveMinutes(models.Model):
         return f"live minutes #{self.pk}"
 
 
-class LiveMinutesApproval(AppendOnlyModel):
+class LiveMinutesApproval(ScopedAppendOnlyModel):
     """A board member approved these minutes, on their own device: bound to
     the text's SHA-256. Published when a majority of the serving board has
     approved the same text."""
+
+    scope_person_path = "person"
 
     minutes = models.ForeignKey(LiveMinutes, on_delete=models.PROTECT, related_name="approvals")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
@@ -448,7 +459,7 @@ class AttendanceDevice(models.TextChoices):
     COMPUTER = "computer", "Computer"
 
 
-class AttendanceEvent(AppendOnlyModel):
+class AttendanceEvent(ScopedAppendOnlyModel):
     """One line of a meeting's attendance log: someone joined or left, when,
     how, from where and on what kind of device (a category only: never an IP
     address, browser or location, CLAUDE.md privacy). ``role`` and ``homes``
@@ -457,6 +468,8 @@ class AttendanceEvent(AppendOnlyModel):
     second pair; anyone with no "left" line was there until the meeting
     ended. A board-only record, read as the PDF and spreadsheet that go with
     the minutes (governance.attendance_log)."""
+
+    scope_person_path = "person"
 
     meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
@@ -481,12 +494,15 @@ class AttendanceEvent(AppendOnlyModel):
         return f"attendance event #{self.pk}"
 
 
-class AttendancePing(models.Model):
+class AttendancePing(ScopedModel):
     """When someone's open meeting page last checked in (owner 2026-12-16:
     having the live page open counts as present). Not a record: one row per
     person and meeting, overwritten as the page refreshes, so that someone
     whose page has been quiet for ten minutes is logged as having left
     (governance.attendance_log.seen and close_quiet)."""
+
+    scope_person_path = "person"
+    objects = ScopedQuerySet.as_manager()
 
     meeting = models.ForeignKey("governance.Meeting", on_delete=models.CASCADE, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.CASCADE, related_name="+")

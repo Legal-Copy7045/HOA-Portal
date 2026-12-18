@@ -178,12 +178,12 @@ def test_ballot_with_malformed_option_or_lot_gets_a_message_not_500(client, boar
         response = client.post(url, {"option": bad}, follow=True)
         assert response.status_code == 200
         assert b"Choose one of the options" in response.content
-    assert not Ballot.objects.filter(vote=vote).exists()
+    assert not Ballot.objects.unscoped("test").filter(vote=vote).exists()
     # A garbled lot field is refused or ignored, never a 500 (an informal
     # poll has no lot, so the ballot is recorded).
     response = client.post(url, {"option": str(yes.pk), "lot": "x"}, follow=True)
     assert response.status_code == 200
-    assert Ballot.objects.filter(vote=vote).count() == 1
+    assert Ballot.objects.unscoped("test").filter(vote=vote).count() == 1
 
 
 def test_formal_vote_needs_rules_and_counts_one_ballot_per_lot(board):
@@ -234,7 +234,7 @@ def test_closed_vote_takes_no_ballots(board):
     close_early(vote, board)
     with pytest.raises(services.GovernanceError):
         services.cast_ballot(vote, option_id=yes.pk, actor=owner)
-    assert Ballot.objects.count() == 0
+    assert Ballot.objects.unscoped("test").count() == 0
 
 
 # --- Security review 2026-11 ------------------------------------------------------
@@ -304,8 +304,8 @@ def test_secret_ballot_choice_is_not_stored_with_the_voter(board):
     services.cast_ballot(vote, option_id=yes.pk, actor=owners[1])
     services.cast_ballot(vote, option_id=no.pk, actor=owners[2])
     # Who voted is known (one ballot each), what they chose is not.
-    assert Ballot.objects.filter(vote=vote).count() == 3
-    assert not Ballot.objects.filter(vote=vote, option__isnull=False).exists()
+    assert Ballot.objects.unscoped("test").filter(vote=vote).count() == 3
+    assert not Ballot.objects.unscoped("test").filter(vote=vote, option__isnull=False).exists()
     # The choices carry no voter, lot, time or sequential id.
     fields = {f.name for f in SecretChoice._meta.get_fields()}
     assert fields == {"id", "vote", "option"}

@@ -90,7 +90,9 @@ def test_a_candidate_asks_and_a_board_member_schedules_the_session(
     from governance import statute_rules
     from governance.models import Candidate
 
-    cand = Candidate.objects.get(election=election, person=world["sole_owner"].person)
+    cand = Candidate.objects.unscoped("test").get(
+        election=election, person=world["sole_owner"].person
+    )
     effects.mark()
     as_("sole_owner").post(
         reverse("election_action", args=[election.pk, "sessionask"]), {"candidate": cand.pk}
@@ -134,7 +136,7 @@ def test_the_manager_records_facts_but_never_names_a_reviewer(world, as_, effect
         reverse("vote_reviewer", args=[vote.pk]), {"person": world["sole_owner"].person.pk}
     )
     assert response.status_code in (403, 404)
-    assert not AmendmentReviewer.objects.filter(vote=vote).exists()
+    assert not AmendmentReviewer.objects.unscoped("test").filter(vote=vote).exists()
     assert effects.nothing_changed(), effects.changes()
     # Data entry: the manager may add the recording link of a held meeting.
     client.post(reverse("meeting_recording_add", args=[past.pk]), {"url": LINK, "announced": "1"})

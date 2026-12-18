@@ -446,7 +446,9 @@ def test_nobody_removes_their_own_conflict_link_and_the_manager_removes_none(cli
         vo.approve(rnd, actor=w["b1"])
     row = vo.link_conflict(vendor, person_b1, removed=True, note="Resolved", actor=w["b2"])
     assert not vo.person_conflicted(w["b1"], vendor.pk)
-    assert VendorConflict.objects.filter(vendor=vendor, person=person_b1).count() == 2
+    assert (
+        VendorConflict.objects.unscoped("test").filter(vendor=vendor, person=person_b1).count() == 2
+    )
     with pytest.raises(AppendOnlyError):
         row.delete()
     event = AuditEvent.objects.filter(action="vendor.conflict_linked").latest("id")

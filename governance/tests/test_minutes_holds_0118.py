@@ -32,7 +32,7 @@ def test_minutes_corrected_after_a_dispute_wait_for_the_corrected_text(w):  # no
     for member in (b[0], b[1]):
         _client(member).post(review, {"action": "approve", "sha": sha})
     assert not LiveMinutes.objects.get(meeting=m).published_at  # the dispute holds it
-    answer = PhoneVoteAnswer.objects.get(vote=vote)
+    answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
     _client(b[1]).post(
         reverse("phone_votes"),
         {"action": "resolve", "answer": answer.pk, "outcome": "minutes", "note": "Corrected"},
@@ -62,7 +62,7 @@ def test_a_revote_outcome_publishes_the_minutes_as_held(w):  # noqa: F811
     sha = LiveMinutes.objects.get(meeting=m).sha256
     for member in (b[0], b[1]):
         _client(member).post(review, {"action": "approve", "sha": sha})
-    answer = PhoneVoteAnswer.objects.get(vote=vote)
+    answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
     _client(b[1]).post(
         reverse("phone_votes"),
         {"action": "resolve", "answer": answer.pk, "outcome": "revote", "note": "Next meeting"},

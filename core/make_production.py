@@ -105,7 +105,7 @@ def _stripe_test_keys() -> bool:
 def _testers() -> int:
     from comms.models import Tester
 
-    return Tester.objects.count()
+    return Tester.objects.unscoped("testers: testers").count()
 
 
 def checks() -> list[Check]:
@@ -304,7 +304,7 @@ def after_switch(task) -> int:
         return 0
     removed = 0
     try:
-        removed, _ = Tester.objects.all().delete()
+        removed, _ = Tester.objects.unscoped("after switch: testers").all().delete()
     except Exception as exc:  # the switch stands; the list stays for a sysadmin to clear
         logger.warning("make_production.testers_not_cleared", extra={"exc": type(exc).__name__})
     record_event(

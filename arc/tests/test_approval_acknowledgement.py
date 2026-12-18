@@ -278,12 +278,12 @@ def test_an_owner_acknowledges_and_both_sides_see_it(w, client):
     assert 'data-testid="approval-ack-form"' in page and "I have read and understand this" in page
     # The box must be ticked.
     client.post(reverse("arc_approval_acknowledge", args=[req.pk]), _ids(req))
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
     response = client.post(
         reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **_ids(req)}
     )
     assert response.status_code == 302
-    ack = ApprovalAcknowledgement.objects.get()
+    ack = ApprovalAcknowledgement.objects.unscoped("test").get()
     assert ack.decision_id == decision.pk and ack.user_id == co_owner.pk
     assert ack.notice.decision_id == decision.pk and ack.lot_id == req.lot_id
     event = AuditEvent.objects.get(action="arc.approval_acknowledged")
@@ -311,7 +311,7 @@ def test_the_board_and_staff_cannot_acknowledge_for_the_owner(w, client, who):
     assert client.post(
         reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **_ids(req)}
     ).status_code in (403, 404)
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
 
 
 def test_another_homes_owner_gets_404(w, client):
@@ -322,7 +322,7 @@ def test_another_homes_owner_gets_404(w, client):
         == 404
     )
     assert client.get(reverse("arc_detail", args=[req.pk])).status_code == 404
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
 
 
 def test_a_tenant_cannot_acknowledge(w):
@@ -337,7 +337,7 @@ def test_a_tenant_cannot_acknowledge(w):
     )
     with pytest.raises(PermissionDenied):
         _ack(req, tenant)
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
 
 
 def test_a_former_owner_cannot_acknowledge_and_the_new_owner_is_never_reminded(w):
@@ -665,7 +665,7 @@ def test_l3_no_acknowledgment_on_a_closed_request(w):
     req.refresh_from_db()
     with pytest.raises(an.NoticeError, match="closed"):
         an.acknowledge(req, read=True, actor=w["owner"], **ids)
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
 
 
 def test_l4_the_board_is_emailed_the_old_and_new_wording(w, django_capture_on_commit_callbacks):

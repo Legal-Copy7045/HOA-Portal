@@ -551,7 +551,9 @@ def test_a_board_member_opens_mail_and_send_none_discards_what_waited(
 
     _send(world["sole_owner"].email)
     assert not effects.emailed("sole_owner")
-    assert HeldPayload.objects.count() == 1, "the held message is kept for the review"
+    assert HeldPayload.objects.unscoped("test").count() == 1, (
+        "the held message is kept for the review"
+    )
     _open_mail(as_, who, "none", effects=effects)
     assert MailHold.get().on is False and not mailhold.active()
     changed = effects.audit("comms.mail_hold_changed")
@@ -561,7 +563,7 @@ def test_a_board_member_opens_mail_and_send_none_discards_what_waited(
     assert decided[-1].metadata == {"choice": "none", "chosen": 0, "discarded": 1}
     assert not effects.emailed("sole_owner"), "Send none: the held message is never sent"
     assert HeldOutcome.objects.filter(outcome="discarded").count() == 1
-    assert not HeldPayload.objects.exists(), "the kept copy is cleared"
+    assert not HeldPayload.objects.unscoped("test").exists(), "the kept copy is cleared"
     _send(world["sole_owner"].email)
     assert effects.emailed("sole_owner"), "after opening, owners get mail"
 
@@ -595,7 +597,7 @@ def test_sign_in_mail_is_counted_but_never_kept_or_sent_later(world, as_, effect
     with core_email.signin_mail():
         EmailMessage("Your sign-in link", "Body", None, [world["sole_owner"].email]).send()
     assert HeldMessage.objects.count() == 1
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert not payload.kept and payload.reason == "signin"
     _open_mail(as_, "president", "none", effects=effects)
     assert not effects.emailed("sole_owner")
@@ -628,8 +630,12 @@ def test_a_message_held_over_sixty_days_is_discarded_and_never_sent(
     effects.mark()
     assert resume_held_mail(timestamp=0) == 1
     assert HeldOutcome.objects.get(held=old).outcome == "expired"
-    assert not HeldPayload.objects.filter(held=old).exists(), "the kept copy is cleared"
-    assert HeldPayload.objects.filter(held=young).exists(), "the younger one is kept"
+    assert not HeldPayload.objects.unscoped("test").filter(held=old).exists(), (
+        "the kept copy is cleared"
+    )
+    assert HeldPayload.objects.unscoped("test").filter(held=young).exists(), (
+        "the younger one is kept"
+    )
     expired = effects.audit("comms.held_mail_expired")
     assert expired and expired[-1].metadata == {"expired": 1, "days": 60}
     assert world["sole_owner"].email not in str(expired[-1].metadata)

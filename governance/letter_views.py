@@ -27,7 +27,7 @@ from governance.models_letter import (
 
 def _letter(request, pk) -> PresidentsLetter:
     policy.require(request.user, "letter.manage")
-    return get_object_or_404(PresidentsLetter, pk=pk)
+    return get_object_or_404(PresidentsLetter.objects.unscoped("letter: board letters"), pk=pk)
 
 
 @login_required
@@ -74,7 +74,7 @@ def presidents_letters(request):
             return redirect("presidents_letter", pk=letter.pk)
     latest = letter_facts.latest_closed_year()
     skipped = service.skipped_years()
-    letters = list(PresidentsLetter.objects.all())
+    letters = list(PresidentsLetter.objects.unscoped("annual board letter: board letters").all())
     for letter in letters:
         letter.skip = skipped.get(letter.fiscal_year)
     started = {letter.fiscal_year for letter in letters}
@@ -103,9 +103,9 @@ def _skip_years(skipped: dict) -> list[int]:
     """Years the board may mark as not sending: ended, not published, not
     already skipped."""
     published = set(
-        PresidentsLetter.objects.filter(state=LetterState.PUBLISHED).values_list(
-            "fiscal_year", flat=True
-        )
+        PresidentsLetter.objects.unscoped("skip years: board letters")
+        .filter(state=LetterState.PUBLISHED)
+        .values_list("fiscal_year", flat=True)
     )
     return [y for y in letter_facts.year_choices() if y not in published and y not in skipped]
 
@@ -304,7 +304,9 @@ def presidents_letter_action(request, pk, action):
 @login_required
 def presidents_letter_sign(request, pk):
     policy.require(request.user, "letter.sign")
-    letter = get_object_or_404(PresidentsLetter, pk=pk)
+    letter = get_object_or_404(
+        PresidentsLetter.objects.unscoped("annual board letter sign: board letters"), pk=pk
+    )
     person, _office = service.signer(letter)
     if person is None or person.user_id != request.user.pk:
         raise Http404

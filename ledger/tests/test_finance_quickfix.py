@@ -225,7 +225,7 @@ def test_tax_card_never_shows_a_passed_due_date(money):
         recurrence="annual",
     )
     assert fo._tax(ctx) == "Form 1120-H was due Apr 15, 2026: not marked filed."
-    ComplianceItem.objects.filter(pk=item.pk).update(
+    ComplianceItem.objects.unscoped("test").filter(pk=item.pk).update(
         due_on=datetime.date(2027, 4, 15), last_done_on=datetime.date(2026, 4, 10)
     )
     assert fo._tax(ctx) == "Form 1120-H filed Apr 10, 2026; next due Apr 15, 2027."

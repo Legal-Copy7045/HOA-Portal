@@ -542,7 +542,7 @@ def test_the_page_is_404_off_test_systems_for_everyone(client, settings, sysadmi
         client.post(reverse("testers"), {"action": "add", "email": "x@example.com"}).status_code
         == 404
     )
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
 
 
 @pytest.mark.parametrize("who", ["owner", "board", "manager", "auditor"])
@@ -557,7 +557,7 @@ def test_owners_and_the_board_are_refused(client, test_system, who):
     assert client.get(reverse("testers")).status_code == 403
     response = client.post(reverse("testers"), {"action": "add", "email": "x@example.com"})
     assert response.status_code == 403
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
 
 
 def test_a_sysadmin_needs_no_fresh_second_factor(client, test_system, sysadmin):
@@ -565,7 +565,7 @@ def test_a_sysadmin_needs_no_fresh_second_factor(client, test_system, sysadmin):
     client.force_login(sysadmin)
     assert client.get(reverse("testers")).status_code == 200
     client.post(reverse("testers"), {"action": "add", "email": "x@example.com"})
-    assert Tester.objects.filter(email="x@example.com").exists()
+    assert Tester.objects.unscoped("test").filter(email="x@example.com").exists()
 
 
 def test_a_sysadmin_adds_and_removes_testers_audited_by_count_only(client, test_system, sysadmin):
@@ -582,15 +582,15 @@ def test_a_sysadmin_adds_and_removes_testers_audited_by_count_only(client, test_
         },
     )
     assert response.status_code == 302
-    row = Tester.objects.get()
+    row = Tester.objects.unscoped("test").get()
     assert row.email == "new.tester@example.com" and row.phone == "+16105550123"
     assert "new.tester@example.com" in client.get(reverse("testers")).content.decode()
     # A duplicate and a bad address are refused.
     client.post(reverse("testers"), {"action": "add", "email": "new.tester@EXAMPLE.com"})
     client.post(reverse("testers"), {"action": "add", "email": "not an address"})
-    assert Tester.objects.count() == 1
+    assert Tester.objects.unscoped("test").count() == 1
     client.post(reverse("testers"), {"action": "remove", "tester": str(row.pk)})
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
     events = list(AuditEvent.objects.filter(action__startswith="testers.").order_by("id"))
     assert [(e.action, e.metadata) for e in events] == [
         ("testers.added", {"count": 1}),

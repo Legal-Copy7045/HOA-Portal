@@ -19,7 +19,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
+from core.scoping import ScopedModel, ScopedQuerySet
 
 
 class LetterState(models.TextChoices):
@@ -42,7 +43,10 @@ class DraftSource(models.TextChoices):
     TEMPLATE = "template", "Drafted from the facts sheet (no AI)"
 
 
-class PresidentsLetter(models.Model):
+class PresidentsLetter(ScopedModel):
+    scope_person_path = "signer"
+    objects = ScopedQuerySet.as_manager()
+
     fiscal_year = models.PositiveSmallIntegerField(unique=True)
     state = models.CharField(max_length=16, choices=LetterState.choices, default=LetterState.FACTS)
     # The facts sheet as the board edited it, and as first computed.
@@ -111,9 +115,11 @@ class PresidentsLetterApproval(AppendOnlyModel):
         ordering = ["-decided_at", "-id"]
 
 
-class PublishedLetter(AppendOnlyModel):
+class PublishedLetter(ScopedAppendOnlyModel):
     """The letter as signed and published. Never changed: a correction would
     be a new letter that says so."""
+
+    scope_person_path = "signer_person"
 
     letter = models.OneToOneField(
         PresidentsLetter, on_delete=models.PROTECT, related_name="published"

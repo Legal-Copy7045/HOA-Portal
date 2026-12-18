@@ -307,7 +307,7 @@ def testers() -> dict:
     """Lower-cased address -> Tester row."""
     from comms.models import Tester
 
-    return {t.email.lower(): t for t in Tester.objects.all()}
+    return {t.email.lower(): t for t in Tester.objects.unscoped("testers: testers").all()}
 
 
 def _address_of_user(user_id) -> str:
@@ -767,9 +767,9 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = "", per
         validate_email(email)
     except ValidationError as exc:
         raise TesterError("Enter a valid email address.") from exc
-    if Tester.objects.filter(email__iexact=email).exists():
+    if Tester.objects.unscoped("insert: testers").filter(email__iexact=email).exists():
         raise TesterError("That address is already on the list.")
-    if Tester.objects.count() >= MAX_TESTERS:
+    if Tester.objects.unscoped("insert: testers").count() >= MAX_TESTERS:
         raise TesterError(f"The list holds at most {MAX_TESTERS} testers.")
     number = ""
     if (phone or "").strip():
@@ -779,7 +779,7 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = "", per
             raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.") from exc
         if not number:
             raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.")
-    row = Tester.objects.create(
+    row = Tester.objects.unscoped("insert: testers").create(
         email=email.lower(),
         label=_one_line(label)[:80],
         phone=number,
@@ -787,7 +787,9 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = "", per
         from_people=person is not None,
         person=person,
     )
-    _audit("testers.added", actor, request, count=Tester.objects.count())
+    _audit(
+        "testers.added", actor, request, count=Tester.objects.unscoped("insert: testers").count()
+    )
     return row
 
 
@@ -808,7 +810,11 @@ def tester_for(person):
     if not active():
         return None
     address = person_address(person)
-    return Tester.objects.filter(email__iexact=address).first() if address else None
+    return (
+        Tester.objects.unscoped("tester for: testers").filter(email__iexact=address).first()
+        if address
+        else None
+    )
 
 
 def add_person(*, actor, request, person_id):
@@ -852,10 +858,12 @@ def remove(*, actor, request, tester_id) -> None:
     from comms.models import Tester
 
     _refuse(actor, request)
-    deleted, _ = Tester.objects.filter(pk=tester_id).delete()
+    deleted, _ = Tester.objects.unscoped("remove: testers").filter(pk=tester_id).delete()
     if not deleted:
         raise TesterError("That tester is no longer on the list.")
-    _audit("testers.removed", actor, request, count=Tester.objects.count())
+    _audit(
+        "testers.removed", actor, request, count=Tester.objects.unscoped("remove: testers").count()
+    )
 
 
 def summary() -> dict:
@@ -865,6 +873,6 @@ def summary() -> dict:
     on = active()
     return {
         "active": on,
-        "count": Tester.objects.count() if on else 0,
+        "count": Tester.objects.unscoped("summary: testers").count() if on else 0,
         "fallback": bool(fallback()) if on else False,
     }

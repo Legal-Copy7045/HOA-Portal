@@ -138,7 +138,8 @@ def _my_device_checkin(meeting, person, request) -> MeetingCheckIn | None:
         return None
     now = timezone.now()
     return (
-        MeetingCheckIn.objects.filter(
+        MeetingCheckIn.objects.unscoped("my device checkin: check-ins")
+        .filter(
             meeting=meeting,
             person=person,
             how=CheckInHow.DEVICE,
@@ -154,13 +155,17 @@ def _my_device_checkin(meeting, person, request) -> MeetingCheckIn | None:
 def _on_own_device(meeting, person, live) -> bool:
     """Whether this member has a live check-in on their own device (then
     they vote there, never by the chair's hand)."""
-    return MeetingCheckIn.objects.filter(
-        meeting=meeting,
-        person=person,
-        how=CheckInHow.DEVICE,
-        expires_at__gt=timezone.now(),
-        checked_in_at__gte=live.started_at,
-    ).exists()
+    return (
+        MeetingCheckIn.objects.unscoped("on own device: check-ins")
+        .filter(
+            meeting=meeting,
+            person=person,
+            how=CheckInHow.DEVICE,
+            expires_at__gt=timezone.now(),
+            checked_in_at__gte=live.started_at,
+        )
+        .exists()
+    )
 
 
 def _checkin_ids(meeting) -> set[int]:
@@ -170,9 +175,9 @@ def _checkin_ids(meeting) -> set[int]:
     if live is None:
         return set()
     return set(
-        MeetingCheckIn.objects.filter(
-            meeting=meeting, checked_in_at__gte=live.started_at
-        ).values_list("person_id", flat=True)
+        MeetingCheckIn.objects.unscoped("checkin ids: check-ins")
+        .filter(meeting=meeting, checked_in_at__gte=live.started_at)
+        .values_list("person_id", flat=True)
     )
 
 
@@ -221,9 +226,9 @@ def _qr_ids(meeting) -> set[int]:
 
 def _device_ids(meeting, live) -> set[int]:
     return set(
-        MeetingCheckIn.objects.filter(
-            meeting=meeting, how=CheckInHow.DEVICE, checked_in_at__gte=live.started_at
-        ).values_list("person_id", flat=True)
+        MeetingCheckIn.objects.unscoped("device ids: check-ins")
+        .filter(meeting=meeting, how=CheckInHow.DEVICE, checked_in_at__gte=live.started_at)
+        .values_list("person_id", flat=True)
     )
 
 
@@ -247,9 +252,9 @@ def phone_ids(meeting) -> set[int]:
     if live is None:
         return set()
     phoned = set(
-        MeetingCheckIn.objects.filter(
-            meeting=meeting, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
-        ).values_list("person_id", flat=True)
+        MeetingCheckIn.objects.unscoped("phone ids: check-ins")
+        .filter(meeting=meeting, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at)
+        .values_list("person_id", flat=True)
     )
     from governance import attendance_log
 
@@ -290,7 +295,11 @@ def open_decision(meeting) -> BoardDecision | None:
 
 def latest_ballots(decision) -> dict[int, LiveBallot]:
     out: dict[int, LiveBallot] = {}
-    for b in LiveBallot.objects.filter(decision=decision).order_by("cast_at", "pk"):
+    for b in (
+        LiveBallot.objects.unscoped("latest ballots: live ballots")
+        .filter(decision=decision)
+        .order_by("cast_at", "pk")
+    ):
         out[b.person_id] = b
     return out
 
@@ -321,7 +330,14 @@ def live_tally(decision) -> LiveTally:
     phone = phone_ids(meeting)
     ballots = latest_ballots(decision)
     closed = BoardDecisionResult.objects.filter(decision=decision).exists()
-    final = {v.person_id: v for v in BoardVote.objects.filter(decision=decision)} if closed else {}
+    final = (
+        {
+            v.person_id: v
+            for v in BoardVote.objects.unscoped("live tally: board votes").filter(decision=decision)
+        }
+        if closed
+        else {}
+    )
     names = _names(list(decision.eligible) + list(decision.excluded))
     rows: list[TallyRow] = []
     counts = {"For": 0, "Against": 0, "Abstain": 0}
@@ -572,7 +588,7 @@ def _new_device_checkin(
         # Let through on the session's own sign-in: never past the meeting's
         # live window (0.106.0 review EXP-002, D-LIVE-SESSION).
         ends = min(ends, live.started_at + datetime.timedelta(hours=LIVE_WINDOW_HOURS))
-    checkin = MeetingCheckIn.objects.create(
+    checkin = MeetingCheckIn.objects.unscoped("new device checkin: check-ins").create(
         meeting=meeting,
         person=me,
         how=CheckInHow.DEVICE,
@@ -716,13 +732,20 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             raise LiveMeetingError("Only a serving board member can be marked present.")
         if person.user_id == actor.pk:
             raise LiveMeetingError("Check yourself in on your own device.")
-        if MeetingCheckIn.objects.filter(
-            meeting=meeting, person=person, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
-        ).exists():
+        if (
+            MeetingCheckIn.objects.unscoped("mark present by phone: check-ins")
+            .filter(
+                meeting=meeting,
+                person=person,
+                how=CheckInHow.PHONE,
+                checked_in_at__gte=live.started_at,
+            )
+            .exists()
+        ):
             raise LiveMeetingError("Already marked present by phone.")
         if _uses_portal(meeting, person, live):
             raise LiveMeetingError("This member checked in on their own device: they vote there.")
-        checkin = MeetingCheckIn.objects.create(
+        checkin = MeetingCheckIn.objects.unscoped("mark present by phone: check-ins").create(
             meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
         )
         _touch(live)
@@ -967,7 +990,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
                 "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
                 "page): your sign-in is too old to cover the meeting."
             )
-        ballot = LiveBallot.objects.create(
+        ballot = LiveBallot.objects.unscoped("cast: live ballots").create(
             decision=decision,
             person=me,
             choice=choice,
@@ -1013,7 +1036,7 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
                 "Only for a member marked present by phone: a member who is not present "
                 "cannot vote (this is not a proxy)."
             )
-        ballot = LiveBallot.objects.create(
+        ballot = LiveBallot.objects.unscoped("record phone vote: live ballots").create(
             decision=decision, person=person, choice=choice, how="recorded", recorded_by=actor
         )
         _audit(
@@ -1074,7 +1097,7 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
                         recorded_by=actor,
                     )
                 )
-        BoardVote.objects.bulk_create(rows)
+        BoardVote.objects.unscoped("close vote: board votes").bulk_create(rows)
         t = agenda.tally(decision)
         cast_total = t["approvals"] + t["objections"] + t["abstentions"]
         outcome = (
@@ -1184,11 +1207,15 @@ def end(meeting, *, actor, request=None) -> None:
 def _phone_votes_qs():
     """Final votes the chair recorded for a member present by phone in a
     guided meeting."""
-    return BoardVote.objects.filter(
-        how="recorded",
-        choice__in=list(CHOICES),
-        decision__live_ballots__how="recorded",
-    ).distinct()
+    return (
+        BoardVote.objects.unscoped("phone votes qs: board votes")
+        .filter(
+            how="recorded",
+            choice__in=list(CHOICES),
+            decision__live_ballots__how="recorded",
+        )
+        .distinct()
+    )
 
 
 def phone_votes_to_answer(user) -> list[BoardVote]:
@@ -1222,15 +1249,21 @@ def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, reques
         )
         if vote is None:
             raise LiveMeetingError("This is not a vote recorded for you.")
-        if not LiveBallot.objects.filter(
-            decision=vote.decision, person=me, how="recorded"
-        ).exists():
+        if (
+            not LiveBallot.objects.unscoped("answer phone vote: live ballots")
+            .filter(decision=vote.decision, person=me, how="recorded")
+            .exists()
+        ):
             raise LiveMeetingError("This is not a vote recorded for you.")
-        if PhoneVoteAnswer.objects.filter(vote=vote).exists():
+        if (
+            PhoneVoteAnswer.objects.unscoped("answer phone vote: phone votes")
+            .filter(vote=vote)
+            .exists()
+        ):
             raise LiveMeetingError("You have already answered.")
         if not confirmed and not note:
             raise LiveMeetingError("Say what you said instead.")
-        answer = PhoneVoteAnswer.objects.create(
+        answer = PhoneVoteAnswer.objects.unscoped("answer phone vote: phone votes").create(
             vote=vote,
             meeting=vote.decision.meeting,
             person=me,
@@ -1265,7 +1298,9 @@ def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, reques
 
 
 def open_disputes(meeting=None):
-    qs = PhoneVoteAnswer.objects.filter(confirmed=False, resolution__isnull=True)
+    qs = PhoneVoteAnswer.objects.unscoped("open disputes: phone votes").filter(
+        confirmed=False, resolution__isnull=True
+    )
     if meeting is not None:
         qs = qs.filter(meeting=meeting)
     return qs.select_related("vote", "vote__decision", "vote__decision__item", "meeting")
@@ -1345,9 +1380,11 @@ def attendance(meeting) -> list[dict]:
     serving = agenda.serving_people()
     serving_ids = {p.pk for p in serving}
     rows = {}
-    for c in MeetingCheckIn.objects.filter(
-        meeting=meeting, checked_in_at__gte=live.started_at
-    ).order_by("checked_in_at", "pk"):
+    for c in (
+        MeetingCheckIn.objects.unscoped("attendance: check-ins")
+        .filter(meeting=meeting, checked_in_at__gte=live.started_at)
+        .order_by("checked_in_at", "pk")
+    ):
         # A member's own check-in wins over a "present by phone" mark.
         if c.person_id not in rows or (
             c.how == CheckInHow.DEVICE and rows[c.person_id].how != CheckInHow.DEVICE

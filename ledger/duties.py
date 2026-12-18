@@ -183,8 +183,10 @@ def build(today: datetime.date | None = None) -> dict:
             key = (actor_id, event_names[action])
             counts[key] = counts.get(key, 0) + 1
         signed: dict[int, int] = {}
-        for pid in CheckSignature.objects.filter(created_at__gte=since).values_list(
-            "person_id", flat=True
+        for pid in (
+            CheckSignature.objects.unscoped("build: check signatures")
+            .filter(created_at__gte=since)
+            .values_list("person_id", flat=True)
         ):
             signed[pid] = signed.get(pid, 0) + 1
     rows = []

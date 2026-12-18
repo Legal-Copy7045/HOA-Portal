@@ -102,9 +102,11 @@ def _voted_against(key: str, pk: int, actor) -> bool:
     person = _person(actor)
     if decision is None or person is None:
         return False
-    return BoardVote.objects.filter(
-        decision=decision, person=person, choice=VoteChoice.OBJECT
-    ).exists()
+    return (
+        BoardVote.objects.unscoped("voted against: board votes")
+        .filter(decision=decision, person=person, choice=VoteChoice.OBJECT)
+        .exists()
+    )
 
 
 def _one_approval_completes(rule: str, need: int, have: int, actor, request, started_at) -> bool:

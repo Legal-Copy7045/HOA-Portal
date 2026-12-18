@@ -318,7 +318,7 @@ def test_after_the_switch_testers_go_and_the_board_is_told_how_to_open_mail(
     effects.mark()
     host_tasks.record_finished()
     with system_access("persona: testers"):
-        assert not Tester.objects.exists()
+        assert not Tester.objects.unscoped("test").exists()
     (event,) = effects.audit("system.production_switched")
     assert event.metadata["testers_removed"] == 1 and event.target_id == str(task.pk)
     told = [m for m in effects.emailed("president") if reverse("mail_hold_open") in m.body]

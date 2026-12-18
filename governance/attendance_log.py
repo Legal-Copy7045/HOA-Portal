@@ -123,7 +123,8 @@ def _roles(person_id: int, homes: list[dict], on) -> str:
 
 def _last(meeting, person_id) -> AttendanceEvent | None:
     return (
-        AttendanceEvent.objects.filter(meeting=meeting, person_id=person_id)
+        AttendanceEvent.objects.unscoped("last: attendance events")
+        .filter(meeting=meeting, person_id=person_id)
         .order_by("-at", "-pk")
         .first()
     )
@@ -146,7 +147,7 @@ def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True
             return None
         on = _on(meeting)
         homes = homes_of([person_id], on).get(person_id, [])
-        event = AttendanceEvent.objects.create(
+        event = AttendanceEvent.objects.unscoped("log join: attendance events").create(
             meeting=meeting,
             person_id=person_id,
             kind=AttendanceKind.JOINED,
@@ -177,7 +178,7 @@ def log_leave(meeting, person_id, how, *, actor, request=None, at=None):
         last = _last(meeting, person_id)
         if last is None or last.kind != AttendanceKind.JOINED:
             raise AttendanceError("Not here now.")
-        event = AttendanceEvent.objects.create(
+        event = AttendanceEvent.objects.unscoped("log leave: attendance events").create(
             meeting=meeting,
             person_id=person_id,
             kind=AttendanceKind.LEFT,
@@ -211,7 +212,7 @@ def mark_not_present(meeting, person_id, *, actor, request=None):
             last.kind == AttendanceKind.LEFT and last.how == AttendanceHow.NOT_PRESENT
         ):
             return None
-        event = AttendanceEvent.objects.create(
+        event = AttendanceEvent.objects.unscoped("mark not present: attendance events").create(
             meeting=meeting,
             person_id=person_id,
             kind=AttendanceKind.LEFT,
@@ -267,7 +268,11 @@ def present_ids(meeting) -> set[int]:
     less anyone whose latest line is the chair's "Not present"."""
     last: dict[int, AttendanceEvent] = {}
     joined: set[int] = set()
-    for e in AttendanceEvent.objects.filter(meeting=meeting).order_by("at", "pk"):
+    for e in (
+        AttendanceEvent.objects.unscoped("present ids: attendance events")
+        .filter(meeting=meeting)
+        .order_by("at", "pk")
+    ):
         last[e.person_id] = e
         if e.kind == AttendanceKind.JOINED:
             joined.add(e.person_id)
@@ -286,11 +291,13 @@ def own_ids(meeting) -> set[int]:
     they are never offered as "present by phone" and the chair never
     records their vote."""
     return set(
-        AttendanceEvent.objects.filter(
+        AttendanceEvent.objects.unscoped("own ids: attendance events")
+        .filter(
             meeting=meeting,
             kind=AttendanceKind.JOINED,
             how__in=(AttendanceHow.PAGE, AttendanceHow.JOIN),
-        ).values_list("person_id", flat=True)
+        )
+        .values_list("person_id", flat=True)
     ) & present_ids(meeting)
 
 
@@ -327,9 +334,15 @@ def seen(meeting, user, request=None) -> AttendanceEvent | None:
         return None
     now = timezone.now()
     fresh = now - datetime.timedelta(seconds=PING_SECONDS)
-    if AttendancePing.objects.filter(meeting=meeting, person=me, last_seen__gte=fresh).exists():
+    if (
+        AttendancePing.objects.unscoped("seen: attendance pings")
+        .filter(meeting=meeting, person=me, last_seen__gte=fresh)
+        .exists()
+    ):
         return None
-    AttendancePing.objects.update_or_create(meeting=meeting, person=me, defaults={"last_seen": now})
+    AttendancePing.objects.unscoped("seen: attendance pings").update_or_create(
+        meeting=meeting, person=me, defaults={"last_seen": now}
+    )
     close_quiet(meeting, now)
     last = _last(meeting, me.pk)
     if last is not None and (last.kind == AttendanceKind.JOINED or last.how in _STAYS_OUT):
@@ -347,7 +360,9 @@ def close_quiet(meeting, now=None) -> int:
     now = min(now or timezone.now(), meeting_end(meeting))
     cutoff = now - datetime.timedelta(minutes=QUIET_MINUTES)
     closed = 0
-    for ping in AttendancePing.objects.filter(meeting=meeting, last_seen__lt=cutoff):
+    for ping in AttendancePing.objects.unscoped("close quiet: attendance pings").filter(
+        meeting=meeting, last_seen__lt=cutoff
+    ):
         last = _last(meeting, ping.person_id)
         if last is None or last.kind != AttendanceKind.JOINED or last.how != AttendanceHow.PAGE:
             continue
@@ -423,7 +438,11 @@ def visits(meeting) -> list[dict]:
     """One row per visit (a join and the leave that follows it), in the
     order people arrived; a visit with no leave ran to the meeting's end."""
     close_quiet(meeting)
-    events = list(AttendanceEvent.objects.filter(meeting=meeting).order_by("at", "pk"))
+    events = list(
+        AttendanceEvent.objects.unscoped("visits: attendance events")
+        .filter(meeting=meeting)
+        .order_by("at", "pk")
+    )
     with system_access("attendance log: names, for the board's log"):
         names = dict(
             Person.objects.filter(pk__in={e.person_id for e in events}).values_list(
@@ -654,7 +673,9 @@ def my_status(meeting, user) -> dict | None:
     me = checkin._person(user)
     if me is None:
         return None
-    events = AttendanceEvent.objects.filter(meeting=meeting, person_id=me.pk)
+    events = AttendanceEvent.objects.unscoped("my status: attendance events").filter(
+        meeting=meeting, person_id=me.pk
+    )
     if not events.exists():
         return None
     homes = checkin.homes_summary(meeting)

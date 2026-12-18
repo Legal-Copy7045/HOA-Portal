@@ -16,7 +16,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 
 
 class CandidateSessionRequest(AppendOnlyModel):
@@ -89,11 +89,13 @@ class MeetingRecording(AppendOnlyModel):
         ]
 
 
-class AmendmentReviewer(AppendOnlyModel):
+class AmendmentReviewer(ScopedAppendOnlyModel):
     """§ 5306(a)(6)(ii): the independent reviewer the board names for one
     Bylaws amendment vote (owner decision 2026-12-11: named per vote, never
     a board member or the manager). Absentee ballots go to this person by
     the start of the meeting. Named before voting opens; one per vote."""
+
+    scope_person_path = "person"
 
     vote = models.OneToOneField(
         "governance.Vote", on_delete=models.PROTECT, related_name="amendment_reviewer"

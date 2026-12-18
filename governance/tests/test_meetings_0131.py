@@ -338,13 +338,13 @@ def test_opening_the_page_is_enough_to_vote(w):
     m = _meeting(b)
     item = _item(m, b, title="Snow contract")
     clients = _start(w, m)
-    assert MeetingCheckIn.objects.filter(meeting=m).count() == 3
+    assert MeetingCheckIn.objects.unscoped("test").filter(meeting=m).count() == 3
     page = _page(clients[1], m).content.decode()
     assert "I&#x27;m here" not in page and 'data-testid="live-checkin"' not in page
     assert 'data-testid="live-vote-covered"' in page
     decision = _vote(m, clients, item)
     assert decision.result.approvals == 3
-    row = MeetingCheckIn.objects.filter(meeting=m).first()
+    row = MeetingCheckIn.objects.unscoped("test").filter(meeting=m).first()
     assert row.basis == live_meeting.SIGN_IN
     assert row.expires_at == live_meeting.votes_until(m)
     event = AuditEvent.objects.filter(action="meeting.checked_in").first()
@@ -399,9 +399,11 @@ def test_an_old_sign_in_cannot_vote_until_confirmed(w):
     _post(chair, m, "start")
     old = _client(w["board"][1], signed_in_hours_ago=11.5)
     assert 'data-testid="live-confirm"' in _page(old, m).content.decode()
-    assert not MeetingCheckIn.objects.filter(
-        meeting=m, person=agenda._person(w["board"][1])
-    ).exists()
+    assert (
+        not MeetingCheckIn.objects.unscoped("test")
+        .filter(meeting=m, person=agenda._person(w["board"][1]))
+        .exists()
+    )
     _post(chair, m, "take", item=item.pk)
     _post(chair, m, "open_vote")
     decision = live_meeting.open_decision(m)
@@ -436,9 +438,11 @@ def test_the_manager_and_owners_never_get_a_check_in(w):
     _start(w, m)
     manager = _client(w["manager"])
     _page(manager, m)
-    assert not MeetingCheckIn.objects.filter(
-        meeting=m, person=agenda._person(w["manager"])
-    ).exists()
+    assert (
+        not MeetingCheckIn.objects.unscoped("test")
+        .filter(meeting=m, person=agenda._person(w["manager"]))
+        .exists()
+    )
 
 
 # --- Owner votes (D) -----------------------------------------------------------------------------
@@ -744,7 +748,7 @@ def test_a_fresh_check_in_never_lasts_past_six_hours_from_the_check(w):
     clients = [_client(u) for u in w["board"]]
     _post(clients[0], m, "start")
     _post(clients[1], m, "confirm")
-    row = MeetingCheckIn.objects.get(meeting=m, person=w["board"][1].person)
+    row = MeetingCheckIn.objects.unscoped("test").get(meeting=m, person=w["board"][1].person)
     limit = timezone.now() + datetime.timedelta(hours=live_meeting.CHECKIN_HOURS, minutes=1)
     assert row.expires_at <= limit
 
@@ -764,7 +768,9 @@ def test_a_narrowed_check_in_permission_gives_no_automatic_check_in(w, monkeypat
 
     monkeypatch.setattr(live_meeting, "can", narrowed)
     _page(clients[1], m)
-    assert not MeetingCheckIn.objects.filter(meeting=m, person=b[1].person).exists()
+    assert (
+        not MeetingCheckIn.objects.unscoped("test").filter(meeting=m, person=b[1].person).exists()
+    )
 
 
 def test_minutes_and_procedural_items_never_go_to_an_owner_vote(w):

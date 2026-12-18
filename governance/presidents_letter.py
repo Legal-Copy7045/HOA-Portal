@@ -169,7 +169,9 @@ def _hold(letter: PresidentsLetter) -> None:
     """Inside a transaction: lock the letter's row and check the skip again,
     so a skip and a step on the letter never pass each other (0.116.0
     review BUG-001/002; ``skip_year`` locks the same row)."""
-    PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).exists()
+    PresidentsLetter.objects.unscoped("hold: board letters").select_for_update().filter(
+        pk=letter.pk
+    ).exists()
     if skip_for(letter.fiscal_year) is not None:
         raise LetterError(SKIPPED_MESSAGE)
 
@@ -214,7 +216,10 @@ def skip_year(fiscal_year: int, *, reason: str, actor, request=None) -> LetterSk
         lock(LetterSkip, fiscal_year)
         # The letter's row lock orders this skip with any step on the letter (_hold).
         letter = (
-            PresidentsLetter.objects.select_for_update().filter(fiscal_year=fiscal_year).first()
+            PresidentsLetter.objects.unscoped("skip year: board letters")
+            .select_for_update()
+            .filter(fiscal_year=fiscal_year)
+            .first()
         )
         if letter is not None and letter.state == LetterState.PUBLISHED:
             raise LetterError("This year's letter is already published.")
@@ -245,7 +250,11 @@ def unskip_year(fiscal_year: int, *, actor, request=None) -> LetterSkip:
         lock(LetterSkip, fiscal_year)
         if skip_for(fiscal_year) is None:
             raise LetterError("This year's letter is not marked as skipped.")
-        letter = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        letter = (
+            PresidentsLetter.objects.unscoped("unskip year: board letters")
+            .filter(fiscal_year=fiscal_year)
+            .first()
+        )
         row = LetterSkip.objects.create(
             fiscal_year=fiscal_year, skipped=False, decided_by=_user(actor)
         )
@@ -287,7 +296,11 @@ def start(fiscal_year: int, *, actor, request=None) -> PresidentsLetter:
         raise LetterError("Choose a fiscal year that has ended.")
     if skip_for(fiscal_year) is not None:
         raise LetterError(SKIPPED_MESSAGE)
-    existing = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+    existing = (
+        PresidentsLetter.objects.unscoped("start: board letters")
+        .filter(fiscal_year=fiscal_year)
+        .first()
+    )
     if existing is not None:
         return existing
     sheet = letter_facts.build(fiscal_year)
@@ -297,10 +310,14 @@ def start(fiscal_year: int, *, actor, request=None) -> PresidentsLetter:
         lock(LetterSkip, fiscal_year)
         if skip_for(fiscal_year) is not None:
             raise LetterError(SKIPPED_MESSAGE)
-        existing = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        existing = (
+            PresidentsLetter.objects.unscoped("start: board letters")
+            .filter(fiscal_year=fiscal_year)
+            .first()
+        )
         if existing is not None:
             return existing
-        letter = PresidentsLetter.objects.create(
+        letter = PresidentsLetter.objects.unscoped("start: board letters").create(
             fiscal_year=fiscal_year,
             facts=sheet,
             computed_facts=sheet,
@@ -909,8 +926,17 @@ def sign_and_publish(letter: PresidentsLetter, *, actor, request=None) -> Publis
     )
     with transaction.atomic():
         _hold(letter)  # locks the row; a skip that won the race stops it (review BUG-001)
-        fresh = PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).first()
-        if PublishedLetter.objects.filter(letter=letter).exists():
+        fresh = (
+            PresidentsLetter.objects.unscoped("sign and publish: board letters")
+            .select_for_update()
+            .filter(pk=letter.pk)
+            .first()
+        )
+        if (
+            PublishedLetter.objects.unscoped("sign and publish: published letters")
+            .filter(letter=letter)
+            .exists()
+        ):
             raise LetterError("This letter is already published.")
         # Again under the lock (Aikido #40): a signer changed or the text sent
         # back meanwhile stops the old signer.
@@ -941,7 +967,7 @@ def sign_and_publish(letter: PresidentsLetter, *, actor, request=None) -> Publis
         mailing_id, paper_letters = _paper_mailing(
             title=letter.title, text=paper_text, actor=actor, request=request
         )
-        published = PublishedLetter.objects.create(
+        published = PublishedLetter.objects.unscoped("sign and publish: published letters").create(
             letter=letter,
             fiscal_year=letter.fiscal_year,
             title=letter.title,
@@ -1020,7 +1046,9 @@ def send_emails(published_id: int) -> dict:
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(PublishedLetter, published_id)
-        published = PublishedLetter.objects.get(pk=published_id)
+        published = PublishedLetter.objects.unscoped("send emails: published letters").get(
+            pk=published_id
+        )
         if PublishedLetterDelivery.objects.filter(published=published).exists():
             return {"emailed": 0, "paper": 0, "skipped": True}
         emails, paper = owner_notice_recipients()
@@ -1060,7 +1088,11 @@ def dashboard_letter(user) -> dict | None:
     from documents.models import Document
 
     today = timezone.localdate()
-    published = PublishedLetter.objects.filter(dashboard_until__gte=today).first()
+    published = (
+        PublishedLetter.objects.unscoped("dashboard letter: published letters")
+        .filter(dashboard_until__gte=today)
+        .first()
+    )
     if published is None:
         return None
     if not Document.objects.for_user(user).filter(pk=published.document_id).exists():
@@ -1106,7 +1138,10 @@ def my_items(user) -> list:
     out = []
     url = reverse("presidents_letters")
     year = letter_facts.latest_closed_year()
-    letters = {letter.fiscal_year: letter for letter in PresidentsLetter.objects.all()[:10]}
+    letters = {
+        letter.fiscal_year: letter
+        for letter in PresidentsLetter.objects.unscoped("my items: board letters").all()[:10]
+    }
     # A year the board chose not to send asks nothing (D-LETTER-SKIP); read
     # only when something would be asked (no query on most pages).
     asking = {

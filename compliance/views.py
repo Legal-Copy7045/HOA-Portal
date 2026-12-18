@@ -122,9 +122,7 @@ def violation_detail(request, pk):
             "action_url_name": "violation_action",
             # Owners see only their own written responses, never an earlier
             # owner's (review A4); the board sees them all.
-            "responses": v.responses.all()
-            if policy.can(request.user, "lot.view_all")
-            else v.responses.filter(person_id=policy.roles_for(request.user).person_id),
+            "responses": v.responses.for_user(request.user),
             "photos": _photos(v),
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "violation", v),

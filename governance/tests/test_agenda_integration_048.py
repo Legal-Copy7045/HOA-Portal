@@ -76,7 +76,7 @@ def test_the_conflict_of_interest_topic_opens_an_envelope(board):  # noqa: F811
     envelope = SignatureEnvelope.objects.get(kind="coi")
     assert item.link_url.endswith(f"/signatures/{envelope.pk}/")
     assert "sign electronically" in item.description
-    assert envelope.slots.count() == 3  # every serving board member
+    assert envelope.slots.unscoped("test").count() == 3  # every serving board member
 
 
 def test_the_topic_names_members_the_envelope_could_not_reach(board):  # noqa: F811

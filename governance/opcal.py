@@ -551,7 +551,8 @@ def _existing(ln: Line, p: Plan):
     from operations.models import ComplianceItem
 
     return (
-        ComplianceItem.objects.filter(active=True, title=ln.title[:200], due_on=ln.on)
+        ComplianceItem.objects.unscoped("existing: compliance items")
+        .filter(active=True, title=ln.title[:200], due_on=ln.on)
         .order_by("pk")
         .first()
     )

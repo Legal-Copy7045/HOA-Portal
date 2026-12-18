@@ -272,7 +272,11 @@ def _tax(ctx) -> str:
     from operations.models import ComplianceItem
 
     form = tax.chosen_form()  # Aikido PR 186: the board's recorded form
-    item = ComplianceItem.objects.filter(title=tax.DEADLINES[0][0], active=True).first()
+    item = (
+        ComplianceItem.objects.unscoped("tax: compliance items")
+        .filter(title=tax.DEADLINES[0][0], active=True)
+        .first()
+    )
     if item is not None:
         if item.due_on < ctx.today:
             return f"{form} was due {item.due_on:%b %-d, %Y}: not marked filed."

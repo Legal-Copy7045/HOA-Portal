@@ -324,7 +324,9 @@ def test_written_consent_is_folded_into_the_board_agenda(client, w):
         reverse("consents"),
         {"title": "Approve snow contract", "text": "Resolved: sign it.", "citation": "Bylaws §4"},
     )
-    assert not ConsentRequest.objects.filter(title="Approve snow contract").exists()
+    assert (
+        not ConsentRequest.objects.unscoped("test").filter(title="Approve snow contract").exists()
+    )
     item = AgendaItem.objects.unscoped("t").get(title="Approve snow contract")
     assert response.status_code == 302
     assert response["Location"] == reverse("agenda_item", args=[item.pk])
@@ -572,7 +574,7 @@ def test_notice_marks_the_annual_meeting_deadline_done(client, w, background_wor
     from operations.models import ComplianceItem
 
     operations.add_starter_items(actor=w["board"])
-    item = ComplianceItem.objects.get(title__startswith="Annual owners' meeting")
+    item = ComplianceItem.objects.unscoped("test").get(title__startswith="Annual owners' meeting")
     meeting = _meeting(w)
     client.force_login(w["board"])
     response = client.get(reverse("meeting_detail", args=[meeting.pk]))
@@ -606,7 +608,7 @@ def test_notice_without_a_deadline_leaves_board_tasks_alone(client, w, backgroun
     assert response.context["deadline_default"] is None
     with background_worker():
         client.post(reverse("meeting_action", args=[board_meeting.pk, "notice"]))
-    assert not ComplianceItem.objects.filter(last_done_on__isnull=False).exists()
+    assert not ComplianceItem.objects.unscoped("test").filter(last_done_on__isnull=False).exists()
     executive = _meeting(w, kind="executive", title="Executive session")
     assert gov.notice_deadlines(executive) == ([], None)
     with pytest.raises(gov.GovernanceError):

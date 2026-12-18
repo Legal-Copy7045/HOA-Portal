@@ -18,7 +18,7 @@ def create_task(
     require(actor, "task.manage")
     if not title.strip():
         raise OperationsError("A task needs a title.")
-    task = BoardTask.objects.create(
+    task = BoardTask.objects.unscoped("create task: board tasks").create(
         title=title.strip()[:200],
         description=description,
         assignee=assignee,
@@ -1461,7 +1461,7 @@ def create_committee_task(
     require_committee_member(actor, Committee.objects.get(pk=committee_id))
     if not title.strip():
         raise OperationsError("A task needs a title.")
-    task = BoardTask.objects.create(
+    task = BoardTask.objects.unscoped("create committee task: board tasks").create(
         title=title.strip()[:200],
         assignee=assignee,
         due_date=due_date,
@@ -1483,7 +1483,9 @@ def close_committee_task(
         raise OperationsError("That task belongs to another committee.")
     if status not in (TaskStatus.DONE, TaskStatus.DROPPED) or task.status != TaskStatus.OPEN:
         raise OperationsError("Only open tasks can be closed.")
-    BoardTask.objects.filter(pk=task.pk).update(status=status, closed_at=timezone.now())
+    BoardTask.objects.unscoped("close committee task: board tasks").filter(pk=task.pk).update(
+        status=status, closed_at=timezone.now()
+    )
     task.status = status
     record_event(
         "task.closed", actor=actor, request=request, target=task, metadata={"status": status}
@@ -1773,9 +1775,13 @@ def save_compliance_item(*, item=None, actor, request=None, **fields) -> Complia
         raise OperationsError("Remind between 0 and 365 days before.")
     fields["anchor_day"] = fields["due_on"].day
     if item is None:
-        item = ComplianceItem.objects.create(**fields)
+        item = ComplianceItem.objects.unscoped("save compliance item: compliance items").create(
+            **fields
+        )
     else:
-        ComplianceItem.objects.filter(pk=item.pk).update(**fields)
+        ComplianceItem.objects.unscoped("save compliance item: compliance items").filter(
+            pk=item.pk
+        ).update(**fields)
         item.refresh_from_db()
     record_event("compliance.saved", actor=actor, request=request, target=item)
     return item
@@ -1795,9 +1801,11 @@ def complete_compliance_item(
         fields.update(due_on=nxt, reminded_for=None)
     else:
         fields.update(active=False)
-    updated = ComplianceItem.objects.filter(
-        pk=item.pk, due_on=seen_due_on or item.due_on, active=True
-    ).update(**fields)
+    updated = (
+        ComplianceItem.objects.unscoped("complete compliance item: compliance items")
+        .filter(pk=item.pk, due_on=seen_due_on or item.due_on, active=True)
+        .update(**fields)
+    )
     if not updated:
         raise OperationsError("Already marked done.")
     record_event(
@@ -1814,7 +1822,7 @@ def complete_compliance_item(
 def due_soon(on=None):
     on = on or timezone.localdate()
     out = []
-    for item in ComplianceItem.objects.filter(active=True):
+    for item in ComplianceItem.objects.unscoped("due soon: compliance items").filter(active=True):
         if item.due_on - _dt.timedelta(days=item.remind_days) <= on:
             out.append(item)
     return out
@@ -1856,7 +1864,9 @@ def send_compliance_reminders(on=None) -> int:
         due=min(i.due_on for i in fresh),
     )
     for i in fresh:
-        ComplianceItem.objects.filter(pk=i.pk).update(reminded_for=i.due_on)
+        ComplianceItem.objects.unscoped("send compliance reminders: compliance items").filter(
+            pk=i.pk
+        ).update(reminded_for=i.due_on)
     return len(fresh)
 
 
@@ -1918,7 +1928,11 @@ def add_starter_items(*, actor) -> int:
     today = timezone.localdate()
     added = 0
     for title, category, month, day, recurrence, remind, notes in COMPLIANCE_STARTERS:
-        if ComplianceItem.objects.filter(title=title).exists():
+        if (
+            ComplianceItem.objects.unscoped("add starter items: compliance items")
+            .filter(title=title)
+            .exists()
+        ):
             continue
         if month:
             due = _dt.date(today.year, month, day)
@@ -1926,7 +1940,7 @@ def add_starter_items(*, actor) -> int:
                 due = _dt.date(today.year + 1, month, day)
         else:
             due = _add_months(today, 12)
-        ComplianceItem.objects.create(
+        ComplianceItem.objects.unscoped("add starter items: compliance items").create(
             title=title,
             category=category,
             due_on=due,

@@ -308,7 +308,7 @@ class BoardDigestItem(models.Model):
 
 # --- Installable app and text alerts (Milestone 4) -------------------------------------
 
-from core.scoping import ScopedQuerySet  # noqa: E402
+from core.scoping import ScopedModel, ScopedQuerySet  # noqa: E402
 
 
 class OwnLoginQuerySet(ScopedQuerySet):
@@ -399,8 +399,6 @@ class UrgentNotice(models.Model):
 # --- Event RSVPs and volunteer sign-ups -------------------------------------------------
 
 from simple_history.models import HistoricalRecords  # noqa: E402
-
-from core.scoping import ScopedModel  # noqa: E402
 
 
 class RsvpAnswer(models.TextChoices):
@@ -1660,12 +1658,15 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
         return queryset.none()
 
 
-class Tester(models.Model):
+class Tester(ScopedModel):
     """A tester on a test system (D163, owner 2026-12-01): the only
     addresses the portal's email, push and texts may reach there
     (``comms/testmail.py``). Kept by a sysadmin on Server tasks -> Testers;
     never used, nor shown, in production. A list setting, not a record:
     removing a tester deletes the row (audited by count)."""
+
+    scope_person_path = "person"
+    objects = ScopedQuerySet.as_manager()
 
     email = models.EmailField(max_length=254, unique=True)
     label = models.CharField(max_length=80, blank=True)
@@ -2474,7 +2475,7 @@ class HeldMessage(models.Model):
         return f"Held message #{self.pk}"
 
 
-class HeldPayload(models.Model):
+class HeldPayload(ScopedModel):
     """What a held message needs to be released later (D178, owner
     2026-12-08: "give options to not send any/all/some items waiting to be
     sent"). One per ``HeldMessage`` (one recipient): the full message sealed
@@ -2487,6 +2488,9 @@ class HeldPayload(models.Model):
     ``reason`` "signin"): they expire. Cleared (deleted) once the board has
     decided and the message was sent, skipped or discarded; the count row
     and its ``HeldOutcome`` stay (``comms/mailhold_release.py``)."""
+
+    scope_person_path = "person"
+    objects = ScopedQuerySet.as_manager()
 
     held = models.OneToOneField(HeldMessage, on_delete=models.CASCADE, related_name="payload")
     kept = models.BooleanField(default=True)

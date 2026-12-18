@@ -406,7 +406,11 @@ def render_meeting(
             "notice_delivery": _notice_delivery(meeting) if can_manage else None,
             "deadline_default": deadline_default,
             "can_record_resolution": policy.can(user, "resolution.record"),
-            "attendance": meeting.attendance.select_related("person") if can_manage else [],
+            "attendance": meeting.attendance.unscoped("meeting attendance list").select_related(
+                "person"
+            )
+            if can_manage
+            else [],
             "short_days": services.notice_shortfall_days(meeting) if can_manage else None,
             # "See the page owners see" (?view=owner) shows only what owners
             # get: the owner packet, never the board's (review M1, 0.69.0).
@@ -692,7 +696,9 @@ def render_resolutions(request, *, form=None, consent_form=None, open_panel=""):
         form = ResolutionForm(initial=initial, user=user)
     waiting, past_consents = [], []
     if consents_on:
-        consents = list(ConsentRequest.objects.all()[:100])
+        consents = list(
+            ConsentRequest.objects.unscoped("render resolutions: written consents").all()[:100]
+        )
         waiting = [c for c in consents if c.state == ConsentState.OPEN]
         past_consents = [c for c in consents if c.state != ConsentState.OPEN]
     # Unread marks (0.60.0): the same set as the menu's count.
@@ -940,7 +946,11 @@ def _render_vote(request, vote, *, window_form=None, extend_form=None, status=20
     show_results = vote.status == "closed"
     voters = []
     if show_results and services.can_see_voters(vote, request.user):
-        voters = Ballot.objects.filter(vote=vote).select_related("person", "lot", "option")
+        voters = (
+            Ballot.objects.unscoped("render vote: ballots")
+            .filter(vote=vote)
+            .select_related("person", "lot", "option")
+        )
     choices = services.ballot_choices_for(vote, request.user)
     if vote.kind == VoteKind.FORMAL:
         services.mark_shared_homes(choices["lots"])  # one ballot per home (0.60.0)

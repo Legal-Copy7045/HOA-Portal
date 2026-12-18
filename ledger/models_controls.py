@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 
 
 class SignerChange(models.TextChoices):
@@ -18,10 +18,12 @@ class SignerChange(models.TextChoices):
     REMOVED = "removed", "Removed"
 
 
-class BankSignerEvent(AppendOnlyModel):
+class BankSignerEvent(ScopedAppendOnlyModel):
     """A person added to, or removed from, the signers the bank holds for one
     association bank account, with the board resolution behind it. The
     person's current state on the account is their newest row."""
+
+    scope_person_path = "person"
 
     connection = models.ForeignKey(
         "ledger.BankConnection", on_delete=models.PROTECT, related_name="signer_events"
@@ -59,10 +61,12 @@ class CheckKind(models.TextChoices):
     VENDOR = "vendor", "Invoice or reimbursement"
 
 
-class CheckSignature(AppendOnlyModel):
+class CheckSignature(ScopedAppendOnlyModel):
     """A signer who signed one association check, recorded with the check
     when it is issued. ``two_required``: the check was at or above the
     two-signature rule then (its citation kept)."""
+
+    scope_person_path = "person"
 
     check_kind = models.CharField(max_length=12, choices=CheckKind.choices)
     check_id = models.PositiveBigIntegerField()

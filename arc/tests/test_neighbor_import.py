@@ -222,7 +222,7 @@ def test_a_file_with_problems_cannot_be_imported(client, board, lots):
         reverse("arc_neighbor_import_run", args=[record.pk]), {"expect": "anything"}
     )
     assert response.status_code == 302
-    assert not LotNeighbor.objects.exists()
+    assert not LotNeighbor.objects.unscoped("test").exists()
     record.refresh_from_db()
     assert record.imported_at is None
 
@@ -463,7 +463,7 @@ def test_only_the_board_may_import_export_or_see_the_file(client, lots, who):
         assert response.status_code == 403, (who.__name__, name)
     record.refresh_from_db()
     assert record.has_file and record.imported_at is None
-    assert not LotNeighbor.objects.exists()
+    assert not LotNeighbor.objects.unscoped("test").exists()
     assert not AuditEvent.objects.filter(action="arc.neighbors_exported").exists()
 
 
@@ -482,7 +482,7 @@ def test_the_services_refuse_anyone_but_the_board(lots):
             ni.export_rows(actor=user)
         with pytest.raises(PermissionDenied):
             ni.remove_file(record, actor=user)
-    assert not LotNeighbor.objects.exists()
+    assert not LotNeighbor.objects.unscoped("test").exists()
 
 
 def test_another_board_members_upload_is_imported_as_the_one_pressing_import(client, lots):

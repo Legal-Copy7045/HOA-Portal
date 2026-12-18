@@ -411,7 +411,11 @@ def _recusal(n) -> list[str]:
             out.append(f"decision #{d.pk} did not leave the recused member out")
         if n["member_person"] in (d.eligible or []):
             out.append(f"decision #{d.pk} counts the recused member as eligible")
-        if BoardVote.objects.filter(decision=d, person_id=n["member_person"]).exists():
+        if (
+            BoardVote.objects.unscoped("test")
+            .filter(decision=d, person_id=n["member_person"])
+            .exists()
+        ):
             out.append(f"decision #{d.pk} records a vote for the recused member")
         if d.sent_by_id == n["member"]:
             out.append(f"decision #{d.pk} recorded by the recused member")

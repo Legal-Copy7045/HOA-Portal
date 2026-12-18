@@ -33,6 +33,7 @@
   "cancel": {uses: 2, reason: "cancel new sign-in method"}
   "confirm": {uses: 2, reason: "confirm new sign-in method"}
   "hold": {uses: 2, reason: "new sign-in method; new method"}
+  "inherit": {uses: 2, reason: "SEC-002 option A: records the inherited 'not confirmed' mark on the person's own new passkey or app"}
   "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
@@ -134,8 +135,9 @@
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
   "_user_name": {uses: 1, reason: "ARC approval: who"}
-  "acknowledge": {uses: 1, reason: "ARC approval: the owner acknowledging"}
-  "collect": {uses: 1, reason: "ARC approvals waiting"}
+  "acknowledge": {uses: 2, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approval: the owner acknowledging"}
+  "acknowledgement_for": {uses: 1, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope"}
+  "collect": {uses: 3, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approvals waiting"}
   "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
   "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
@@ -150,7 +152,7 @@
   "_open_requests": {uses: 2, reason: "neighbors import: open requests; neighbors import"}
   "check": {uses: 1, reason: "neighbors import: lots"}
   "export_rows": {uses: 1, reason: "neighbors export"}
-  "recorded": {uses: 1, reason: "neighbors import: recorded"}
+  "recorded": {uses: 2, reason: "SEC-002: the homes' neighbor list for the board's Home neighbors upload (board only, audited); neighbors import: recorded"}
   "write": {uses: 1, reason: "neighbors import: write"}
 "arc/notify.py":
   "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
@@ -197,7 +199,7 @@
   "decision_letter": {uses: 1, reason: "decision letter"}
   "edit_request": {uses: 1, reason: "edit arc draft"}
   "intake_role.holders": {uses: 1, reason: "arc: who checks completeness"}
-  "is_recused": {uses: 1, reason: "recusal check"}
+  "is_recused": {uses: 2, reason: "SEC-002: a home's neighbors, to decide an ARC reviewer's recusal; recusal check"}
   "lapse_unresubmitted": {uses: 1, reason: "lapse sent-back requests"}
   "letter_shows_mailing_address": {uses: 1, reason: "decision letter: applicant"}
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
@@ -225,13 +227,13 @@
   "_owners_of": {uses: 1, reason: "signoff owners"}
   "_withdraw_waiting": {uses: 1, reason: "withdraw signoff"}
   "add_signoff_lot": {uses: 1, reason: "add signoff lot"}
-  "application_form_pdf": {uses: 2, reason: "blank application form; blank application neighbors"}
+  "application_form_pdf": {uses: 3, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); blank application form; blank application neighbors"}
   "ask_affected_homes": {uses: 1, reason: "affected homes to acknowledge"}
-  "asked_because": {uses: 1, reason: "neighbor side"}
+  "asked_because": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor side"}
   "deadline": {uses: 1, reason: "acknowledgement deadline"}
   "neighbor_address": {uses: 1, reason: "neighbor address"}
-  "neighbor_sides": {uses: 1, reason: "neighbor sides"}
-  "neighbors_of": {uses: 1, reason: "neighbors of lot"}
+  "neighbor_sides": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor sides"}
+  "neighbors_of": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbors of lot"}
   "owner_names": {uses: 1, reason: "neighbor names"}
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
   "recorded_answers": {uses: 1, reason: "signoff answers"}
@@ -239,13 +241,13 @@
   "run_deadlines": {uses: 2, reason: "acknowledgement deadlines"}
   "run_reading": {uses: 2, reason: "scan reading"}
   "send_signoffs": {uses: 1, reason: "send signoffs"}
-  "set_neighbors": {uses: 1, reason: "set neighbors"}
+  "set_neighbors": {uses: 3, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); set neighbors"}
   "signing_capacity": {uses: 1, reason: "neighbor capacity"}
   "signoff_for_token": {uses: 1, reason: "signoff by token"}
-  "signoff_form_pdf": {uses: 1, reason: "alteration form"}
+  "signoff_form_pdf": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); alteration form"}
   "submit_if_acknowledged": {uses: 2, reason: "applicant email; lapsed acknowledgements"}
   "summary": {uses: 2, reason: "signoff summary; signoff summary: lapses"}
-  "withdraw_removed_affected": {uses: 1, reason: "plan neighbors"}
+  "withdraw_removed_affected": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); plan neighbors"}
 "arc/views.py":
   "_affected_labels": {uses: 1, reason: "affected homes for intake form"}
   "_affected_value": {uses: 1, reason: "affected homes for intake form"}
@@ -399,7 +401,12 @@
   "_release_paper": {uses: 1, reason: "held paper: mailing"}
   "_role_words": {uses: 1, reason: "held mail review: roles"}
   "_source_changed": {uses: 1, reason: "held mail review: source"}
+  "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
+  "decide": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
+  "expire_old": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
+  "keep_none": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "keep_push": {uses: 1, reason: "held push: whose login"}
+  "run": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
 "comms/notify.py":
@@ -551,6 +558,14 @@
   "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
   "remove_want": {uses: 1, reason: "bring list: detach lines"}
   "wants_for": {uses: 1, reason: "bring list: wants"}
+"comms/testmail.py":
+  "_insert": {uses: 4, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+  "remove": {uses: 2, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+  "summary": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+  "tester_for": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+  "testers": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+"comms/testmail_views.py":
+  "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/thread_anonymity.py":
   "_apply_off": {uses: 1, reason: "thread anonymity apply"}
   "_off": {uses: 1, reason: "thread anonymity off"}
@@ -893,7 +908,7 @@
   "values": {uses: 1, reason: "welcome letter owners"}
 "compliance/services.py":
   "notice_letter": {uses: 1, reason: "violation notice letter"}
-  "respond": {uses: 1, reason: "owner response"}
+  "respond": {uses: 2, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
   "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
 "core/backups.py":
@@ -940,6 +955,8 @@
   "export_data": {uses: 1, reason: "keep_config export"}
   "import_data": {uses: 1, reason: "keep_config import"}
 "core/make_production.py":
+  "_testers": {uses: 1, reason: "SEC-002: Make this the production site counts and clears the test system's Testers list (sysadmin server task)"}
+  "after_switch": {uses: 1, reason: "SEC-002: Make this the production site counts and clears the test system's Testers list (sysadmin server task)"}
   "demo_people": {uses: 1, reason: "make production: demo data"}
 "core/manager_routing.py":
   "manager_serving.read": {uses: 1, reason: "who does the manager's work"}
@@ -947,7 +964,7 @@
   "write_placeholders": {uses: 1, reason: "test copy placeholders"}
 "core/my_items.py":
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
-  "items_for": {uses: 1, reason: "seats without a home"}
+  "items_for": {uses: 2, reason: "SEC-002: My items lists only the reader's own tasks, letters to sign and deadlines (each filtered by the reader); seats without a home"}
 "core/people.py":
   "_name_shared": {uses: 1, reason: "audit pages: whether a display name is shared (a count only)"}
   "display_name": {uses: 1, reason: "display name"}
@@ -970,7 +987,7 @@
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
 "core/subject_timeline.py":
-  "_election": {uses: 1, reason: "timeline: ballots cast per day, counts only"}
+  "_election": {uses: 2, reason: "SEC-002: an election's candidates on the board's subject timeline; timeline: ballots cast per day, counts only"}
   "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
 "core/views.py":
   "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
@@ -981,12 +998,16 @@
   "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
   "_resale_check": {uses: 1, reason: "verify: resale certificates"}
   "complete": {uses: 1, reason: "esign: file the signed document"}
-  "replace_signer": {uses: 1, reason: "esign: replacement signer"}
+  "may_open": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
+  "replace_signer": {uses: 2, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot); esign: replacement signer"}
   "resolve": {uses: 1, reason: "esign: resolve signers"}
+  "send": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
   "send_standing_for_seat": {uses: 1, reason: "esign: standing acknowledgements"}
+  "slot_for": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
   "standing_sweep": {uses: 1, reason: "esign: seats for standing acknowledgements"}
+  "state": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
 "documents/esign_views.py":
-  "signature_action": {uses: 1, reason: "esign: replacement person"}
+  "signature_action": {uses: 2, reason: "SEC-002: an envelope's signer slots on its page, after the envelope was opened in scope; esign: replacement person"}
 "documents/home_documents.py":
   "_arc": {uses: 1, reason: "home documents: ARC decisions of requests read through the reader's scoped queryset"}
   "_files": {uses: 1, reason: "home documents: files of matters read through the reader's scoped queryset"}
@@ -1028,20 +1049,24 @@
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
-  "_vote_rows": {uses: 1, reason: "agenda: names of voters"}
+  "_vote_rows": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
   "agree_reply": {uses: 2, reason: "lock; answer"}
+  "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "close_due": {uses: 1, reason: "lock"}
   "decline_topic": {uses: 1, reason: "decline"}
-  "record_meeting_votes": {uses: 1, reason: "lock"}
+  "record_meeting_votes": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
+  "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
-  "sign": {uses: 1, reason: "lock"}
+  "sign": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
   "update_item": {uses: 1, reason: "Locks and re-reads the agenda item being edited, after the caller's permission and own-matter checks, to refuse an edit once it left the editable state (Aikido #7)"}
   "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
+  "_arc_adopted": {uses: 1, reason: "SEC-002: board votes of an adopted ARC item, applied when the board's vote closes"}
   "_arc_get": {uses: 1, reason: "agenda: arc source: the ARC request an arc_referral agenda item is about, read for the board's adoption"}
   "_arc_item": {uses: 1, reason: "agenda: arc item: the board's open agenda item for an ARC request referred to the meeting"}
   "_case": {uses: 1, reason: "agenda: collection case"}
@@ -1053,48 +1078,71 @@
 "governance/agenda_views.py":
   "topic_request_file": {uses: 1, reason: "board reads a topic"}
 "governance/attendance_log.py":
+  "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "_roles": {uses: 1, reason: "attendance log: the attendee's board seat, manager role and committee membership on the meeting date, stored on their own log line (board and manager read the log)"}
-  "close_quiet": {uses: 1, reason: "attendance log: the login of the person whose own open page went quiet, to record their leave line; nothing is shown"}
-  "visits": {uses: 1, reason: "attendance log PDF and spreadsheet: attendees' names, read only by meeting.manage (the board and manager) in live_views.meeting_attendance_log"}
+  "close_quiet": {uses: 2, reason: "attendance log: the login of the person whose own open page went quiet, to record their leave line; nothing is shown"}
+  "log_join": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "log_leave": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "mark_not_present": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "my_status": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "own_ids": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "present_ids": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "seen": {uses: 2, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "visits": {uses: 2, reason: "attendance log PDF and spreadsheet: attendees' names, read only by meeting.manage (the board and manager) in live_views.meeting_attendance_log"}
+"governance/background_kinds.py":
+  "letter_draft": {uses: 1, reason: "SEC-002: the Annual Board Letter draft for the background job that writes it"}
 "governance/ballot_links.py":
   "issue": {uses: 1, reason: "ballot links"}
   "new_link": {uses: 1, reason: "ballot link"}
   "resolve": {uses: 1, reason: "ballot link"}
 "governance/checkin.py":
+  "_counted": {uses: 1, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
+  "_record": {uses: 3, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
   "add_walk_in": {uses: 1, reason: "check-in: the walk-in person, only the meeting's runner, and only someone in walk_in_choices"}
   "arrivals": {uses: 1, reason: "check-in: names of who came, shown only to the runner, the board and manager, or that committee's members (live_views.meeting_checkin)"}
-  "attendance": {uses: 2, reason: "check-in page: names of board members who said I'm here or were marked present by phone, and of who joined by the portal's join link or had the live page open, for the list shown only to the runner, the board and manager, or that committee's members"}
+  "attendance": {uses: 4, reason: "check-in page: names of board members who said I'm here or were marked present by phone, and of who joined by the portal's join link or had the live page open, for the list shown only to the runner, the board and manager, or that committee's members"}
   "committee_chaired": {uses: 1, reason: "check-in: the committees the signed-in person chairs (their own memberships)"}
   "homes_of": {uses: 1, reason: "check-in page and attendance log: each attendee's homes on the meeting date (ownership and household or tenant ties); shown only to the board, manager or runner, and counted for homes represented"}
-  "walk_in_choices": {uses: 1, reason: "check-in: who may be added by hand, for the person running the meeting"}
+  "my_arrival": {uses: 1, reason: "SEC-002: one meeting's check-ins and arrivals for the live meeting and its attendance list (meeting opened in scope first)"}
+  "walk_in_choices": {uses: 2, reason: "check-in: who may be added by hand, for the person running the meeting"}
+"governance/committee_views.py":
+  "committee_task_close": {uses: 1, reason: "SEC-002: a committee's board tasks, behind the committee membership check"}
+  "render_committee": {uses: 1, reason: "SEC-002: a committee's board tasks, behind the committee membership check"}
 "governance/election_views.py":
   "_owned_homes": {uses: 1, reason: "homes with owners"}
   "_owner_choices": {uses: 1, reason: "nomination choices"}
+  "_render_election": {uses: 1, reason: "SEC-002: an election's candidates and written consents on board pages behind vote.manage / resolution.record"}
   "_statute_extras": {uses: 1, reason: "board reads whether this owners meeting was adjourned for no quorum"}
-  "consent_detail": {uses: 1, reason: "consent signers"}
-  "election_action": {uses: 1, reason: "nominee"}
+  "consent_detail": {uses: 3, reason: "SEC-002: an election's candidates and written consents on board pages behind vote.manage / resolution.record; consent signers"}
+  "election_action": {uses: 3, reason: "SEC-002: an election's candidates and written consents on board pages behind vote.manage / resolution.record; nominee"}
   "meeting_extras": {uses: 2, reason: "board names; my lots"}
   "proxy_grant": {uses: 4, reason: "own lot checked by service; board member by id; holder must be on the board; proxy holder by home"}
 "governance/elections.py":
-  "_email_new_close": {uses: 1, reason: "live nominees"}
+  "_email_new_close": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; live nominees"}
   "_email_nominee": {uses: 1, reason: "nominee"}
   "_is_owner": {uses: 1, reason: "is owner"}
   "_login_email": {uses: 1, reason: "login email"}
   "_person.read": {uses: 1, reason: "person of actor"}
   "_tell_nominator": {uses: 1, reason: "nominee"}
-  "consents_awaiting": {uses: 1, reason: "consents awaiting a signer"}
+  "accept_nomination": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "ballot_candidates": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "cast_election_ballot": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "consents_awaiting": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consents awaiting a signer"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}
-  "is_candidate": {uses: 1, reason: "candidate check"}
-  "lots_actor_may_vote_for": {uses: 2, reason: "proxy lots; voted lots"}
-  "my_lots_participation": {uses: 1, reason: "my lots' election participation"}
-  "open_nominations_for": {uses: 1, reason: "my open nominations"}
-  "propose_consent": {uses: 1, reason: "consent signers"}
-  "quorum_status": {uses: 1, reason: "quorum"}
-  "remind_nominee": {uses: 1, reason: "nominee"}
+  "is_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; candidate check"}
+  "lots_actor_may_vote_for": {uses: 3, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; proxy lots; voted lots"}
+  "my_lots_participation": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my lots' election participation"}
+  "nominate": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "open_nominations_for": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my open nominations"}
+  "propose_consent": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
+  "quorum_status": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; quorum"}
+  "remind_nominee": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; nominee"}
   "revoke_proxy": {uses: 1, reason: "revoke proxy"}
-  "sign_consent": {uses: 1, reason: "consent signers"}
-  "tally": {uses: 1, reason: "turnout"}
-  "unaccepted_count": {uses: 1, reason: "unaccepted nominees"}
+  "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
+  "tally": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; turnout"}
+  "unaccepted_count": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; unaccepted nominees"}
+  "withdraw_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "withdraw_consent": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
 "governance/govcal.py":
   "_board_terms": {uses: 1, reason: "governance calendar: board terms"}
   "_open_coi_envelope": {uses: 1, reason: "governance calendar: conflict of interest"}
@@ -1102,22 +1150,50 @@
   "build": {uses: 1, reason: "letter: facts sheet"}
   "latest_closed_year": {uses: 1, reason: "letter: closed years"}
   "personal_terms": {uses: 2, reason: "letter: privacy guard"}
+"governance/letter_views.py":
+  "_letter": {uses: 1, reason: "SEC-002: the Annual Board Letter pages, behind letter.manage or letter.sign"}
+  "_skip_years": {uses: 1, reason: "SEC-002: the Annual Board Letter pages, behind letter.manage or letter.sign"}
+  "presidents_letter_sign": {uses: 1, reason: "SEC-002: the Annual Board Letter pages, behind letter.manage or letter.sign"}
+  "presidents_letters": {uses: 1, reason: "SEC-002: the Annual Board Letter pages, behind letter.manage or letter.sign"}
 "governance/live_chair.py":
   "assignee_choices": {uses: 1, reason: "action items: serving board members and the manager, for the live meeting's chair"}
 "governance/live_meeting.py":
+  "_checkin_ids": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "_device_ids": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "_my_device_checkin": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
   "_names": {uses: 1, reason: "live meeting: board members' names"}
+  "_new_device_checkin": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "_on_own_device": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "_phone_votes_qs": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "answer_phone_vote": {uses: 3, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "attendance": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "cast": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "close_vote": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "latest_ballots": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "live_tally": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "mark_present_by_phone": {uses: 2, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "open_disputes": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "phone_ids": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "record_phone_vote": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
 "governance/live_minutes.py":
+  "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "_publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
+  "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
+  "approve": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
+  "review_context": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
 "governance/live_views.py":
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
 "governance/minutes_item.py":
+  "_cast_live": {uses: 1, reason: "SEC-002: live ballots cast on one agenda item, recorded into its minutes"}
   "_decision_for": {uses: 1, reason: "the board's meeting vote on a previous meeting's minutes item (adopted, by source id): approval source, no actor"}
   "_voted_version": {uses: 1, reason: "minutes item: the version attached when the board's vote opened (approval source, no actor; the version is checked again by approve_minutes)"}
   "add_standard_items": {uses: 2, reason: "a new board meeting: is the previous minutes item already open on another meeting (one open item per source, D124), and moving it off a canceled meeting (0.133 review BUG-001); created under create_meeting's meeting.manage"}
 "governance/minutes_withheld.py":
   "withhold_from_recused": {uses: 1, reason: "Lists the members recused from this meeting's items when its board-only minutes are filed, to withhold them (0.118 review BUG-003); no actor, called by the filing services"}
+"governance/opcal.py":
+  "_existing": {uses: 1, reason: "SEC-002: the association's compliance items shown on the operational calendar (board and manager)"}
 "governance/packet_notice.py":
   "due_meetings": {uses: 1, reason: "packet notice: meetings with a board packet, for the scheduled ready notice (no actor)"}
 "governance/packet_sections.py":
@@ -1136,14 +1212,22 @@
   "_paper_after_failed_email": {uses: 1, reason: "voting notice: letters after a failed email (system task after commit)"}
   "existing": {uses: 1, reason: "voting notice batch"}
 "governance/presidents_letter.py":
+  "_hold": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "board_people": {uses: 1, reason: "letter: board members"}
+  "dashboard_letter": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "my_items": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "president": {uses: 1, reason: "letter: president"}
+  "send_emails": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "sign_and_publish": {uses: 3, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "signer": {uses: 1, reason: "letter: signer"}
+  "skip_year": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "start": {uses: 3, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
+  "unskip_year": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "year_closed": {uses: 1, reason: "letter: year closed"}
 "governance/record_sections.py":
   "_disbursement": {uses: 1, reason: "board packet section: the refund or surplus lines (D204)"}
   "_resale": {uses: 1, reason: "board packet section: the resale certificate's home (D204)"}
-  "_violation": {uses: 2, reason: "board packet section: the violation's home and the owner's responses (D204)"}
+  "_violation": {uses: 3, reason: "board packet section: the violation's home and the owner's responses (D204)"}
   "_writeoff": {uses: 1, reason: "the write-off's home for its board-only packet section; the packet itself is built for board readers"}
 "governance/record_sources.py":
   "_item_for": {uses: 1, reason: "the agenda item whose adoption is being applied (D204)"}
@@ -1154,6 +1238,7 @@
   "_resale_get": {uses: 1, reason: "the agenda item's resale certificate (D204)"}
   "_resale_waiting": {uses: 1, reason: "the board agenda lists resale requests waiting on the board (D204)"}
   "_violation_get": {uses: 1, reason: "the agenda item's violation (D204)"}
+  "_voted_against": {uses: 1, reason: "SEC-002: board votes on one decision, to show who voted against in the record"}
   "_writeoff_get": {uses: 1, reason: "the write-off behind an agenda item; shown only after _writeoff_visible checks finance.view"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
@@ -1167,15 +1252,20 @@
   "_tell_requester": {uses: 1, reason: "records request: fulfilled email"}
   "appoint_committee_member": {uses: 1, reason: "appoint committee member"}
   "approve_minutes": {uses: 1, reason: "approve minutes"}
-  "ballot_choices_for": {uses: 1, reason: "lots for ballot"}
+  "ballot_choices_for": {uses: 3, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); lots for ballot"}
+  "cast_ballot": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "committee_members": {uses: 1, reason: "committee members"}
+  "complete_notice_deadline": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "documents_requester_may_open": {uses: 3, reason: "records request: requester still current; records request: nothing to offer; records request: owner-wide documents"}
   "end_committee_membership": {uses: 1, reason: "end committee membership"}
   "mark_shared_homes": {uses: 1, reason: "co-owned homes"}
   "minutes_approval": {uses: 1, reason: "minutes approval status"}
   "move_memberships_for_merge": {uses: 1, reason: "merge: committee memberships"}
-  "my_ballots": {uses: 1, reason: "my lots' ballots"}
+  "my_ballots": {uses: 3, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); my lots' ballots"}
+  "notice_deadlines": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
+  "record_attendance": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "requester_homes": {uses: 1, reason: "records request: requester's home"}
+  "results": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "submit_records_request": {uses: 1, reason: "submit records request"}
   "submit_records_request_for_owner": {uses: 1, reason: "records request for owner"}
   "take_records_step": {uses: 1, reason: "fulfil: lock"}
@@ -1185,16 +1275,18 @@
   "committee_conversation_start": {uses: 1, reason: "own person for a committee conversation"}
 "governance/statute_rules.py":
   "_chain": {uses: 1, reason: "walks the adjournment chain of a meeting the caller can already open"}
-  "amendment_context": {uses: 1, reason: "counts online ballots for the named reviewer or the board, never who voted"}
+  "_standing": {uses: 1, reason: "SEC-002: the amendment reviewer named for one vote (board only)"}
+  "amendment_context": {uses: 2, reason: "counts online ballots for the named reviewer or the board, never who voted"}
   "can_request": {uses: 1, reason: "the signed-in user's own candidacy in an election they can open"}
   "certificate": {uses: 1, reason: "the vote's absentee certificate, shown on a vote page the caller can open"}
   "check_cancel": {uses: 1, reason: "whether the meeting being canceled holds a candidates session or an open Bylaws amendment vote; only a yes or no leaves the service"}
   "contested": {uses: 1, reason: "counts accepted candidates against seats; no names leave the service"}
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
+  "name_reviewer": {uses: 1, reason: "SEC-002: the amendment reviewer named for one vote (board only)"}
   "notice_sentence": {uses: 1, reason: "whether this meeting's notice carries the statutory quorum sentence"}
   "recordings": {uses: 1, reason: "recording links of a meeting the caller can already open"}
   "requests": {uses: 1, reason: "candidate names who asked for the session, shown on the election page like the ballot"}
-  "reviewer": {uses: 1, reason: "the reviewer's name on a vote page the caller can open"}
+  "reviewer": {uses: 2, reason: "the reviewer's name on a vote page the caller can open"}
   "reviewer_choices": {uses: 1, reason: "owners by name and home for the board's reviewer list, as on the nomination list"}
   "schedule_session": {uses: 1, reason: "candidate names for the session agenda, already public on the ballot"}
 "governance/statute_views.py":
@@ -1207,14 +1299,18 @@
   "my_answers": {uses: 1, reason: "own answers"}
   "results": {uses: 2, reason: "survey results; named survey authors"}
   "waiting_for": {uses: 1, reason: "my items"}
+"governance/views.py":
+  "_render_vote": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
+  "render_meeting": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
+  "render_resolutions": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
 "governance/vote_documents.py":
   "serve": {uses: 1, reason: "vote document upload"}
 "governance/window.py":
-  "_not_voted_people": {uses: 2, reason: "voted homes; homes not voted"}
+  "_not_voted_people": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; voted homes; homes not voted"}
   "_owner_people_count": {uses: 1, reason: "eligible owners"}
   "_voter_emails": {uses: 1, reason: "voters to notify"}
-  "turnout": {uses: 2, reason: "election turnout; survey turnout"}
-  "who_has_voted": {uses: 2, reason: "election participation; homes that voted"}
+  "turnout": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election turnout; survey turnout"}
+  "who_has_voted": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election participation; homes that voted"}
 "ledger/accounting.py":
   "_read_deposited_ids": {uses: 1, reason: "deposited payments"}
   "_returned_items": {uses: 1, reason: "returned items"}
@@ -1312,7 +1408,7 @@
   "_disbursement_files": {uses: 1, reason: "books package: checks"}
   "_owner_subledger": {uses: 1, reason: "books package: owner subledger"}
   "build": {uses: 1, reason: "books: build"}
-  "handover_paragraphs": {uses: 1, reason: "books: handover_paragraphs"}
+  "handover_paragraphs": {uses: 2, reason: "SEC-002: check signatures and bank signers in the month-end package (board, auditor); books: handover_paragraphs"}
 "ledger/books/start_history.py":
   "_posted_between": {uses: 1, reason: "books: start from history"}
 "ledger/books/statements.py":
@@ -1327,7 +1423,8 @@
   "statement_set": {uses: 1, reason: "books: statement_set"}
   "tax_worksheet": {uses: 1, reason: "books: tax_worksheet"}
 "ledger/books/tax.py":
-  "deadline_rows": {uses: 1, reason: "books: deadline_rows"}
+  "deadline_rows": {uses: 2, reason: "SEC-002: the association's tax filing deadlines in its compliance calendar; books: deadline_rows"}
+  "ensure_deadlines": {uses: 3, reason: "SEC-002: the association's tax filing deadlines in its compliance calendar"}
   "form_1120h": {uses: 1, reason: "books: form_1120h"}
   "iris_rows": {uses: 1, reason: "books: iris_rows"}
   "package_files": {uses: 1, reason: "books: package_files"}
@@ -1450,7 +1547,7 @@
   "flags": {uses: 1, reason: "double payment check"}
   "mark_checked": {uses: 1, reason: "double payment check"}
 "ledger/duties.py":
-  "build": {uses: 1, reason: "segregation of duties"}
+  "build": {uses: 2, reason: "SEC-002: bank signers and check signers for the separation-of-duties check (board financial controls); segregation of duties"}
 "ledger/exports.py":
   "_ledger": {uses: 1, reason: "export: own ownership start"}
 "ledger/fee_schedule.py":
@@ -1460,6 +1557,8 @@
   "payment_plan_letter": {uses: 1, reason: "payment plan letter"}
 "ledger/finance_option_views.py":
   "interest_page": {uses: 1, reason: "interest reversal"}
+"ledger/finance_overview.py":
+  "_tax": {uses: 1, reason: "SEC-002: the association's tax deadline on the finance overview (board, auditor)"}
 "ledger/former_owners.py":
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
@@ -1621,13 +1720,14 @@
   "with_moved_copies": {uses: 1, reason: "the books: copies of fee entries made by moves, ids only"}
 "ledger/signers.py":
   "_board_ids.read": {uses: 1, reason: "bank signers: board seats"}
-  "_read_current": {uses: 1, reason: "bank signers register"}
-  "add": {uses: 1, reason: "bank signer add"}
+  "_read_current": {uses: 2, reason: "SEC-002: bank signer events of the association's accounts (board financial controls); bank signers register"}
+  "add": {uses: 2, reason: "SEC-002: bank signer events of the association's accounts (board financial controls); bank signer add"}
   "capacity_of": {uses: 1, reason: "bank signer capacity"}
   "eligible_people": {uses: 1, reason: "bank signer candidates"}
-  "history": {uses: 1, reason: "bank signers history"}
-  "remove": {uses: 1, reason: "bank signer remove"}
-  "signed_by": {uses: 1, reason: "check signers"}
+  "history": {uses: 2, reason: "SEC-002: bank signer events of the association's accounts (board financial controls); bank signers history"}
+  "record": {uses: 1, reason: "SEC-002: bank signer events of the association's accounts (board financial controls)"}
+  "remove": {uses: 2, reason: "SEC-002: bank signer events of the association's accounts (board financial controls); bank signer remove"}
+  "signed_by": {uses: 2, reason: "SEC-002: bank signer events of the association's accounts (board financial controls); check signers"}
 "ledger/special_assessments.py":
   "_notice_title": {uses: 1, reason: "special assessment notice"}
   "_on_release": {uses: 1, reason: "special assessment notice"}
@@ -1731,10 +1831,18 @@
   "withdraw": {uses: 1, reason: "claim lock"}
 "operations/services.py":
   "_owner_spoke_last": {uses: 1, reason: "requests: who spoke last"}
+  "add_starter_items": {uses: 2, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "asker_names": {uses: 1, reason: "who asked"}
   "assign_request": {uses: 1, reason: "assign"}
+  "close_committee_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "complete_compliance_item": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "create_committee_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "create_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "due_soon": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "mark_request_responded": {uses: 1, reason: "first response"}
   "request_to_work_order": {uses: 2, reason: "to work order"}
+  "save_compliance_item": {uses: 2, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "send_compliance_reminders": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "set_request_sharing": {uses: 1, reason: "request sharing"}
   "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
   "submit_request": {uses: 1, reason: "open request cap"}
@@ -1743,7 +1851,13 @@
   "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
 "operations/vendor_onboarding.py":
   "_tell_inviter_activated": {uses: 1, reason: "vendor activated: who sent the link"}
+  "conflicted_person_ids": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}
+  "link_conflict": {uses: 1, reason: "SEC-002: board members' declared vendor conflicts, for the board's vendor review"}
   "possible_conflict_people": {uses: 1, reason: "vendor conflict names"}
+"operations/views.py":
+  "_deadlines": {uses: 4, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
+  "task_close": {uses: 1, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
+  "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/work_order_send.py":
   "_other_files": {uses: 1, reason: "work order files"}
   "_owner_lines": {uses: 1, reason: "work order access contact"}

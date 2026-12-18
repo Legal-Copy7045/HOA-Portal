@@ -228,7 +228,7 @@ def test_no_ballot_before_a_later_opening_time(w, clock):
         _cast(vote, owner)
     clock(start + HOUR)
     _cast(vote, owner)
-    assert vote.ballots.count() == 1
+    assert vote.ballots.unscoped("test").count() == 1
 
 
 # --- Closing at the deadline ---------------------------------------------------------

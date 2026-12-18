@@ -41,7 +41,7 @@ def _ballots(vote, **filters):
     from governance.models import Ballot
 
     with system_access("persona ballots"):
-        return list(Ballot.objects.filter(vote=vote, **filters))
+        return list(Ballot.objects.unscoped("test").filter(vote=vote, **filters))
 
 
 def _cast(client, vote, lot):

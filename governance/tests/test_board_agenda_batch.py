@@ -48,7 +48,7 @@ def test_one_confirmation_records_each_decision_separately(client, board):  # no
     # Not fresh: recorded all the same (D168).
     response = client.post(url, {"action": "confirm"})
     assert "reauthenticate" not in response["Location"]
-    votes = {v.decision_id: v for v in BoardVote.objects.all()}
+    votes = {v.decision_id: v for v in BoardVote.objects.unscoped("test").all()}
     assert set(votes) == {decisions[0].pk, decisions[1].pk}
     assert votes[decisions[0].pk].choice == "approve"
     assert votes[decisions[1].pk].choice == "object"
@@ -70,7 +70,7 @@ def test_signing_after_the_window_needs_no_new_check(client, board):  # noqa: F8
     for d in decisions:
         response = client.post(reverse("agenda_sign", args=[d.item_id]), {"choice": "approve"})
         assert "reauthenticate" not in response["Location"]
-    assert BoardVote.objects.filter(fresh_check=False).count() == 3
+    assert BoardVote.objects.unscoped("test").filter(fresh_check=False).count() == 3
 
 
 def test_no_implicit_approvals(client, board):  # noqa: F811
@@ -80,7 +80,7 @@ def test_no_implicit_approvals(client, board):  # noqa: F811
     client.force_login(board[1])
     _fresh(client)
     response = client.post(reverse("decisions"), {"action": "review"})
-    assert response.status_code == 200 and not BoardVote.objects.exists()
+    assert response.status_code == 200 and not BoardVote.objects.unscoped("test").exists()
     response = client.post(
         reverse("decisions"),
         {"action": "review", **{f"choice_{d.pk}": "skip" for d in decisions}},
@@ -90,7 +90,7 @@ def test_no_implicit_approvals(client, board):  # noqa: F811
         batch_decisions.record_all([], actor=board[1])
     with pytest.raises(batch_decisions.BatchError, match="reason"):
         batch_decisions.clean([batch_decisions.Decision("board_consent", 1, "object", "")])
-    assert not BoardVote.objects.exists()
+    assert not BoardVote.objects.unscoped("test").exists()
 
 
 def test_a_member_with_only_an_authenticator_app_can_approve(client, board):  # noqa: F811
@@ -100,7 +100,11 @@ def test_a_member_with_only_an_authenticator_app_can_approve(client, board):  # 
     client.force_login(board[1])
     _fresh(client)  # an authenticator-app check: the most secure method this member has
     client.post(reverse("agenda_sign", args=[item.pk]), {"choice": "approve"})
-    assert BoardVote.objects.filter(person=agenda._person(board[1]), fresh_check=True).exists()
+    assert (
+        BoardVote.objects.unscoped("test")
+        .filter(person=agenda._person(board[1]), fresh_check=True)
+        .exists()
+    )
 
 
 def test_recording_votes_and_publishing_need_no_fresh_check(client, board):  # noqa: F811
@@ -114,7 +118,7 @@ def test_recording_votes_and_publishing_need_no_fresh_check(client, board):  # n
     data.update({f"vote_{p.pk}": "approve" for p in eligible})
     response = client.post(reverse("agenda_item", args=[item.pk]), data)
     assert "reauthenticate" not in response["Location"]
-    assert BoardVote.objects.filter(how="recorded").count() == 3
+    assert BoardVote.objects.unscoped("test").filter(how="recorded").count() == 3
     governance.set_meeting_status(meeting, "held", actor=board[0])
     client.force_login(board[1])
     response = client.post(reverse("meeting_agenda", args=[meeting.pk]), {"action": "publish"})

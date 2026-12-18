@@ -637,7 +637,11 @@ def test_year_closes_by_itself_and_builds_the_package(fy, django_capture_on_comm
     # Deadlines were put on Recurring deadlines.
     from operations.models import ComplianceItem
 
-    assert ComplianceItem.objects.filter(title__startswith="Federal Form 1120-H").exists()
+    assert (
+        ComplianceItem.objects.unscoped("test")
+        .filter(title__startswith="Federal Form 1120-H")
+        .exists()
+    )
 
 
 def test_package_tampering_is_detected(fy, django_capture_on_commit_callbacks):
@@ -795,11 +799,11 @@ def test_deadlines_are_created_once(w):
 
     assert tax.ensure_deadlines(actor=w["board"], fiscal_year=2026) == 3
     assert tax.ensure_deadlines(actor=w["board"], fiscal_year=2026) == 0
-    pa = ComplianceItem.objects.get(category="corporate")
+    pa = ComplianceItem.objects.unscoped("test").get(category="corporate")
     assert "15 Pa.C.S." in pa.citation and pa.recurrence == "annual"
-    assert ComplianceItem.objects.get(title__startswith="Federal").due_on == datetime.date(
-        2027, 4, 15
-    )
+    assert ComplianceItem.objects.unscoped("test").get(
+        title__startswith="Federal"
+    ).due_on == datetime.date(2027, 4, 15)
 
 
 def test_filing_deadlines_link_to_the_forms_and_where_to_file(client, w):

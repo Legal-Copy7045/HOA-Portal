@@ -86,7 +86,9 @@ def is_recused(user, req: ArcRequest) -> bool:
         # once submitted (BUG-007): the same homes as signoffs.neighbors_of,
         # read as ids without loading the request's lot.
         lots |= set(
-            LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
+            LotNeighbor.objects.unscoped("is recused: neighbors")
+            .filter(lot_id=req.lot_id)
+            .values_list("neighbor_id", flat=True)
         )
         # Owner 2026-12-08 (D87 addendum): a home the committee or the board
         # put on the acknowledgement list is affected too, while it is still
