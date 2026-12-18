@@ -166,6 +166,14 @@ def record(
             target=req,
             metadata={"person_id": person.pk, "request_id": req.pk, "choice": choice},
         )
+        conflicts.record_own_step(
+            actor,
+            person,
+            area="person",
+            action="delivery_request",
+            request=request,
+            household=True,
+        )
         alone = approval_rules.alone(RULE, actor, request, started_at=req.recorded_at)
         if alone:
             approval_rules.record_alone(RULE, actor, request, PERMISSION, req, basis=alone)
@@ -198,9 +206,19 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
         raise DeliveryError(why)
     _fresh(actor, person, request)
     with transaction.atomic(), system_access("delivery request: approve"):
+        lock(Person, person.pk)
         lock(DeliveryRequest, req.pk)
         if DeliveryRequestDecision.objects.filter(request_id=req.pk).exists():
             raise DeliveryError("This request is already decided.")
+        # Release review: the email on record may have changed since the
+        # request was recorded; approving would then send to an address
+        # nobody checked. Refuse; the board records a new request.
+        current = Person.objects.filter(pk=person.pk).values_list("email", flat=True).first() or ""
+        if req.choice == DeliveryChoice.EMAIL and current.strip().lower() != req.email:
+            raise DeliveryError(
+                "The email on record changed after this request was recorded: refuse it and "
+                "record a new request for the address on record now."
+            )
         if alone:
             approval_rules.record_alone(RULE, actor, request, PERMISSION, req, basis=alone)
         return _apply(req, actor=actor, request=request, alone=alone)
@@ -341,6 +359,7 @@ def card(user, person) -> dict:
         "rows": rows,
         "waiting": waiting,
         "may_decide": waiting is not None
+        and not (conflicts.own_matter(user, person) or conflicts.shares_a_home(user, person))
         and (
             waiting.recorded_by_id != user.pk
             or approval_rules.starter_could_finish(RULE, user, started_at=waiting.recorded_at)

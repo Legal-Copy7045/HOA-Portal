@@ -668,6 +668,13 @@ def person_email(request, pk):
         return redirect(back)
     if not done["changed"]:
         messages.info(request, "No change: that email is already on record.")
+    elif done.get("email_choice_reset"):
+        messages.warning(
+            request,
+            "Email saved. They had chosen email, so notices, statements and letters go by mail "
+            "until you record their request for email at the new address under Asked for "
+            "email or mail. The earlier address was told.",
+        )
     elif done["invitations_cancelled"]:
         messages.success(
             request,

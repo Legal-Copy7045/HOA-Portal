@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27917
+# highest issued: UNIT-27925
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19429,3 +19429,11 @@ UNIT-27914: "community/tests/test_delivery_no_login.py::test_never_ones_own_hous
 UNIT-27915: "community/tests/test_delivery_no_login.py::test_owners_cannot_record_or_decide"
 UNIT-27916: "community/tests/test_delivery_no_login.py::test_records_are_append_only"
 UNIT-27917: "community/tests/test_delivery_no_login.py::test_the_person_page_shows_the_box_and_records_it"
+UNIT-27918: "community/tests/test_delivery_no_login.py::test_a_new_email_on_record_puts_an_email_choice_back_to_mail_and_tells_the_old_address"
+UNIT-27919: "community/tests/test_delivery_no_login.py::test_a_new_email_on_record_leaves_a_mail_choice_alone"
+UNIT-27920: "community/tests/test_delivery_no_login.py::test_approving_refuses_when_the_email_on_record_changed_since"
+UNIT-27921: "community/tests/test_delivery_no_login.py::test_a_board_member_of_the_household_gets_no_approve_button"
+UNIT-27922: "community/tests/test_delivery_no_login.py::test_a_failed_voting_notice_email_puts_that_home_in_a_paper_batch"
+UNIT-27923: "community/tests/test_delivery_no_login.py::test_a_bounced_address_gets_the_voting_letter_not_the_email"
+UNIT-27924: "community/tests/test_delivery_no_login.py::test_the_voting_notice_is_emailed_once_per_opening"
+UNIT-27925: "community/tests/test_delivery_no_login.py::test_a_letter_is_not_emailed_to_an_email_on_record_nobody_chose"

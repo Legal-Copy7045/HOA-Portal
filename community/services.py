@@ -2403,7 +2403,7 @@ def set_email_by_board(
         if person.user_id is not None:
             raise CommunityError(SIGNED_UP_EMAIL)
         if (person.email or "").strip().lower() == email:
-            return {"changed": False, "invitations_cancelled": 0}
+            return {"changed": False, "invitations_cancelled": 0, "email_choice_reset": False}
         if email_in_use(email, person_id=person.pk):
             raise CommunityError(
                 "That email belongs to someone else in the portal. If it is the same person, "
@@ -2412,10 +2412,12 @@ def set_email_by_board(
         conflicts.record_own_step(
             actor, person, area="person", action="email_set", request=request, household=True
         )
-        had_email = bool(person.email)
+        old_email = (person.email or "").strip().lower()
+        had_email = bool(old_email)
         person.email = email
         person.save(update_fields=["email"])
         cancelled = revoke_for_new_address(person, actor=actor, request=request)
+        choice_reset = _reset_email_choice_on_new_address(person)
         _audit(
             "person.email_set_by_board",
             actor=actor,
@@ -2425,9 +2427,55 @@ def set_email_by_board(
                 "person_id": person.pk,
                 "replaced": had_email,
                 "invitations_cancelled": cancelled,
+                "email_choice_reset": choice_reset,
             },
         )
-    return {"changed": True, "invitations_cancelled": cancelled}
+        if choice_reset and old_email:
+            _tell_old_address_email_changed(old_email)
+    return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
+
+
+def _reset_email_choice_on_new_address(person: Person) -> bool:
+    """D-NOLOGIN release review (MEDIUM, all three reviewers): for an owner
+    without a login, the email on record is where their statements, letters
+    and notices go once they chose email, so one board member changing it
+    would redirect them with no second person. A new address therefore
+    resets an email choice to "never answered" (paper, as D183 does on
+    becoming an owner); moving them to email at the new address is a new
+    request the board records (``community.delivery_requests``), which
+    follows the approval rule ``community.delivery_request``. Inside the
+    caller's transaction. Returns whether a choice was reset."""
+    from community.models import ContactProfile
+
+    profile = ContactProfile.objects.select_for_update().filter(person=person).first()
+    if profile is None or delivery_choice(profile) != EMAIL:
+        return False
+    profile.electronic_notice_consent = False
+    profile.consent_changed_at = None
+    profile.save(update_fields=["electronic_notice_consent", "consent_changed_at", "updated_at"])
+    return True
+
+
+def _tell_old_address_email_changed(old_email: str) -> None:
+    """Tell the previous address, after commit, that the association changed
+    the email it has on record and that mail is used until the owner asks
+    again (never the new address in the message)."""
+    from comms.notify import send_now
+
+    send_now(
+        [old_email],
+        subject="The email the association has on record for you was changed",
+        body="\n".join(
+            [
+                "The association changed the email it has on record for you. Until you ask "
+                "for email again, your notices, statements and letters will come by mail.",
+                "",
+                "If you did not ask for this change, please contact the association.",
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        ),
+    )
 
 
 def fill_email_from_register(person_id: int, email: str) -> bool:

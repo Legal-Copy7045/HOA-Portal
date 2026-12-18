@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.134.0 — 2026-12-18
+
+Email for owners who chose email but have no portal login, and the board records an owner's request for email or mail (owner, 2026-12-17, D-NOLOGIN).
+
+- New (owner 2026-12-17: "owners need to exist in the portal, whether they choose to create a login is their choice"): an owner who chose email gets monthly statements, generated letters and ARC decision notices at the email on file, with or without a login. Without a login the statement email has no My account, pay or profile links and says how to ask for an invitation.
+- New (owner's card 2026-12-17, "Email only, no paper"): owners without a login who chose email get the voting notice by email, with how to sign up, get help or give a proxy, and their home is left out of the paper voting batch. Voting itself still needs a login.
+- New (owner 2026-12-17: "the board should be able to elect to move them to email if they ask the board, but don't want an account"): Asked for email or mail on an owner's person page records the owner's request (date, how they asked, a note) and switches them to email or back to mail. One board member at Medium and Low security; a different board member at High, waiting in My items. Never for one's own household or someone with a login; the owner is emailed a confirmation. Records are append-only.
+- Security (release review of the prepared work, 2 medium fixed): a board member changing an owner's Email on record while that owner (no login) chose email puts them back on mail and tells the earlier address, so moving them to email at the new address is a new request under the approval rule; approving a request refuses when the email on record changed after it was recorded, and the waiting request shows the address. The voting notice email is no longer sent silently: a home none of whose addresses took it gets the letter in a Paper mail batch of its own; an address with a hard bounce gets the letter instead; the notice is emailed once per opening.
+- Security (lows): a generated letter is emailed to an owner without a login only when they chose email; the sole board member's own-household request is recorded as their own step; a recused board member is not offered Approve.
+- Still to do (catch-up): the one-off statement send still links My account for owners without a login; the vote deadline-extension email still reaches only logins.
+
 ## 0.133.0 — 2026-12-18
 
 Meetings are easier to run: one agenda numbered the same everywhere, a big Next button for the chair, and opening the live page is enough to vote (owner, 2026-12-17, D-ONE-AGENDA).

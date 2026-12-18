@@ -367,3 +367,151 @@ def test_the_person_page_shows_the_box_and_records_it(w, client):
     assert b"Recorded and applied" in response.content
     assert _profile(w["casey"]).electronic_notice_consent
     assert b'data-testid="delivery-history"' in response.content
+
+
+# --- 0.134.0 release fixes (release review and Aikido on the prepared work) -------------------
+
+
+def test_a_new_email_on_record_puts_an_email_choice_back_to_mail_and_tells_the_old_address(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    """MEDIUM (all three reviewers): one board member changing Email on record
+    must not redirect statements and notices of an owner who chose email."""
+    with (
+        mock.patch("core.approval_rules.alone", return_value="rule"),
+        mock.patch("core.approval_rules.record_alone"),
+    ):
+        _record(w)
+    assert services.statement_by_email(w["casey"], _profile(w["casey"]))
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        done = services.set_email_by_board(
+            w["casey"], "casey.new@example.com", actor=w["other"], request=w["other_req"]
+        )
+    assert done["changed"] and done["email_choice_reset"]
+    w["casey"].refresh_from_db()
+    profile = _profile(w["casey"])
+    assert not profile.electronic_notice_consent and profile.consent_changed_at is None
+    assert services.statement_by_post(w["casey"], profile)
+    [msg] = mailoutbox
+    assert msg.to == ["casey.m@example.com"]
+    assert "casey.new@example.com" not in msg.body
+    assert "by mail" in msg.body
+    event = AuditEvent.objects.get(action="person.email_set_by_board")
+    assert event.metadata["email_choice_reset"] is True
+    assert "@" not in json.dumps(event.metadata)
+
+
+def test_a_new_email_on_record_leaves_a_mail_choice_alone(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        done = services.set_email_by_board(
+            w["casey"], "casey.new@example.com", actor=w["other"], request=w["other_req"]
+        )
+    assert done["changed"] and not done["email_choice_reset"]
+    assert not mailoutbox
+
+
+def test_approving_refuses_when_the_email_on_record_changed_since(w):
+    with mock.patch("core.approval_rules.alone", return_value=""):
+        req = _record(w)
+        with system_access("t"):
+            Person.objects.filter(pk=w["casey"].pk).update(email="casey.new@example.com")
+        with pytest.raises(dr.DeliveryError, match="email on record changed"):
+            dr.approve(req, actor=w["other"], request=w["other_req"])
+    assert not _profile(w["casey"]) or not _profile(w["casey"]).electronic_notice_consent
+
+
+def test_a_board_member_of_the_household_gets_no_approve_button(w, rf):
+    """EXP-004: the card never offers Approve to a recused board member."""
+    with mock.patch("core.approval_rules.alone", return_value=""):
+        _record(w)
+    board_owner = make_member(board=True, lots=[w["lot"]])
+    assert not dr.card(board_owner, w["casey"])["may_decide"]
+    assert dr.card(w["other"], w["casey"])["may_decide"]
+
+
+def _vote_target(pk=7):
+    target = mock.MagicMock(spec=["pk", "title", "meeting_id"])
+    target.pk, target.title, target.meeting_id = pk, "Lakeview fence rule", None
+    return target
+
+
+def test_a_failed_voting_notice_email_puts_that_home_in_a_paper_batch(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """BUG-002: the email is not sent silently; a home it did not reach gets
+    the letter after all."""
+    from governance import paper_voting
+
+    lot = LotFactory()
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    target = _vote_target()
+    with (
+        mock.patch("governance.window.window", return_value=(None, None)),
+        mock.patch("governance.vote_documents.frozen", return_value=None),
+        mock.patch.object(paper_voting, "record_event"),
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        mock.patch.object(paper_voting, "_paper_after_failed_email") as paper,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert paper_voting.email_notices(target) == 1
+    paper.assert_called_once()
+    assert paper.call_args.args[1] == [lot.pk]
+
+
+def test_a_bounced_address_gets_the_voting_letter_not_the_email():
+    """Aikido (PR 217): a hard bounce since last cleared means paper."""
+    from comms import bounces
+    from comms.models import EmailBounce
+    from governance import paper_voting
+
+    lot = LotFactory()
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    assert paper_voting.notice_email_targets() == {lot.pk: ["casey.m@example.com"]}
+    with system_access("t"):
+        EmailBounce.objects.create(
+            address_hash=bounces.address_hash("casey.m@example.com"),
+            kind="hard",
+            mail_kind="notice",
+            received_at=timezone.now(),
+            dedupe="test-bounce-casey",
+        )
+    assert paper_voting.notice_email_targets() == {}
+    assert lot.pk in paper_voting.unreached_lot_ids()
+
+
+def test_the_voting_notice_is_emailed_once_per_opening(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Aikido (PR 217): a second prepare() with no paper batch sends nothing."""
+    from governance import paper_voting
+    from governance import services as gov
+    from governance.models import VoteKind
+
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    board = make_member(board=True)
+    vote = gov.create_vote(
+        title="Pond fountain?", kind=VoteKind.FORMAL, options=["Yes", "No"], actor=board
+    )
+    with (
+        mock.patch("governance.window.window", return_value=(None, None)),
+        mock.patch("governance.vote_documents.frozen", return_value=None),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.prepare(vote, actor=board)
+        paper_voting.prepare(vote, actor=board)
+    assert [m.to for m in mailoutbox] == [["casey.m@example.com"]]
+
+
+def test_a_letter_is_not_emailed_to_an_email_on_record_nobody_chose():
+    """BUG-003: without a login, only an owner who chose email is emailed."""
+    from comms import document_send
+
+    casey = _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    morgan = _owner(LotFactory(), "Morgan Fictional", "morgan.f@example.com")
+    doc = mock.MagicMock()
+    with mock.patch.object(document_send, "_people", return_value=[casey, morgan]):
+        targets = document_send.email_targets(doc)
+    assert [t["email"] for t in targets] == ["casey.m@example.com"]

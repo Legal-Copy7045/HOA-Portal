@@ -241,12 +241,17 @@ def preference_lines(doc: Document) -> list[dict]:
 
 
 def email_targets(doc: Document) -> list[dict]:
-    """The addressed people with an email on file, login or not (D-NOLOGIN)."""
+    """The addressed people with an email on file: everyone with a login's
+    sign-in email, as before; without a login only someone who chose email
+    (D-NOLOGIN; release review BUG-003: an email on record nobody confirmed
+    by choosing email is never written to)."""
     from community.services import email_on_file
 
     out = []
     for person in _people(doc):
         email = email_on_file(person)
+        if email and not person.user_id and chosen_way(person) != EMAIL:
+            continue
         if email:
             out.append({"person_id": person.pk, "name": person.display_name, "email": email})
     return out

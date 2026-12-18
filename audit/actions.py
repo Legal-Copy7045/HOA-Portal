@@ -372,6 +372,7 @@ _SPECS = [
         "person_id",
         "replaced",
         "invitations_cancelled",
+        "email_choice_reset",
     ),
     _spec(
         "person.delivery_request_recorded",
@@ -902,6 +903,12 @@ _SPECS = [
         "kind",
         "homes",
         "recipients",
+    ),
+    _spec(
+        "vote.notice_email_failed",
+        "Voting notice email failed: letters prepared instead",
+        "kind",
+        "homes",
     ),
     _spec("vote.co_owners_told", "Co-owners told their home has voted", "kind", "count"),
     _spec("vote.link_refused", "Ballot link opened by someone else", "reason"),
