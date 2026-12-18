@@ -141,6 +141,9 @@ def test_nothing_moves_onto_a_meeting_whose_time_has_passed(w):
     first, _ = _held_with_minutes(w)
     later = _create(b, 30, "February board meeting")
     [item] = _minutes_items(later)
-    _create(b, -2, "Special meeting recorded afterwards")
-    [still] = _minutes_items(later)
-    assert still.pk == item.pk and still.source_id == first.pk
+    recorded = _create(b, -2, "Special meeting recorded afterwards")
+    items = _minutes_items(later)
+    # The first meeting's item stays where it was, and the later meeting also takes the
+    # recorded meeting's minutes: both come up, none is stranded.
+    assert item.pk in [i.pk for i in items]
+    assert {i.source_id for i in items} == {first.pk, recorded.pk}

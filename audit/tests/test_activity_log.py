@@ -205,7 +205,7 @@ def test_the_auditor_sees_no_executive_session_events(client):
     auditor = make_member(roles=[Role.AUDITOR])
     exec_ = Meeting.objects.create(
         title="Executive session: fictional counsel letter", kind=MeetingKind.EXECUTIVE,
-        status=MeetingStatus.HELD, starts_at=timezone.now() - datetime.timedelta(hours=2),
+        status=MeetingStatus.SCHEDULED, starts_at=timezone.now() - datetime.timedelta(hours=2),
         created_by=board,
     )  # fmt: skip
     open_ = Meeting.objects.create(
@@ -223,6 +223,7 @@ def test_the_auditor_sees_no_executive_session_events(client):
         motion_text="Moved: accept the letter.", private=True, private_topic="collections",
         actor=board,
     )  # fmt: skip
+    Meeting.objects.filter(pk=exec_.pk).update(status=MeetingStatus.HELD)
     record_event("meeting.status_changed", actor=board, target=exec_, metadata={"status": "held"})
     record_event(
         "resolution.recorded",

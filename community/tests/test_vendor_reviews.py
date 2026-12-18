@@ -921,10 +921,10 @@ def test_the_form_is_grouped_in_sections_with_compact_choices(client, w):
     photo beside its description; no field sits alone beside a heading."""
     html = _body(client, w["owner_b"], reverse("vendor_review_write") + "?new=1&name=Acme")
     form = html.split('data-testid="review-form"', 1)[1].split("</form>", 1)[0]
-    assert 'class="form-grid"' not in form
-    assert form.count('class="review-section-head"') == 2  # The business, Your review
-    assert '<div class="review-pair">' in form
-    pair = form.split('<div class="review-pair">', 1)[1]
+    assert 'class="form-grid cols-3 review-form"' in html  # the shared three-column grid
+    assert form.count('class="form-section"') == 2  # The business, Your review
+    assert '<div class="field-pair">' in form
+    pair = form.split('<div class="field-pair">', 1)[1]
     assert pair.index('name="work_month"') < pair.index('name="work_year"') < pair.index("</div>\n")
     for name in ("rating", "hire_again"):
         fieldset = form.split(f'id="id_{name}"', 1)[1].split("</fieldset>", 1)[0]
@@ -941,7 +941,7 @@ def test_the_form_is_grouped_in_sections_with_compact_choices(client, w):
     from django.conf import settings
 
     css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
-    assert ".review-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))" in css
+    assert ".form-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr))" in css
 
 
 def test_the_form_keeps_choices_and_shows_errors_in_the_new_layout(client, w):

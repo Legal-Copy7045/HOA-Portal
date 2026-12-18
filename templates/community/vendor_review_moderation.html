@@ -18,14 +18,14 @@
       {% if c.photos %}<h3>Photos waiting</h3><ul class="review-photos">{% for ph in c.photos %}<li>
         {% if ph.ready %}<a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a>{% else %}<span class="photo-wait small muted">Not scanned clean yet</span>{% endif %}
         {% if ph.photo.caption %}<div class="small">{{ ph.photo.caption }}</div>{% endif %}
-        {% if can_moderate and not c.own %}<div class="review-decide">
+        {% if can_moderate and not c.own %}<div class="action-group">
           <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small"{% if not ph.ready %} disabled{% endif %}>Approve photo</button></form>
           <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'decline' %}" class="decide-row">{% csrf_token %}
             <div class="field"><label for="pd-{{ ph.photo.pk }}">Reason for declining this photo</label>
             <input type="text" name="reason" id="pd-{{ ph.photo.pk }}" maxlength="{{ reason_max }}" required></div>
             <button type="submit" class="secondary small">Decline photo</button></form></div>{% endif %}</li>{% endfor %}</ul>{% endif %}
       {% if c.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ c.own_note }}</span></div>
-      {% elif can_moderate and c.text_waiting %}<div class="review-decide">
+      {% elif can_moderate and c.text_waiting %}<div class="action-group">
         <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Approve</button></form>
         <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="decide-row">{% csrf_token %}
           <div class="field"><label for="dr-{{ c.review.pk }}">Reason for declining (the writer sees it)</label>
@@ -45,7 +45,7 @@
       <ul class="small">{% for rep in r.reports %}<li>Reported: {{ rep.reason }}</li>{% endfor %}</ul>
       {% if r.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ r.own_note }}</span></div>
       {% elif can_moderate %}
-        <div class="review-decide">
+        <div class="action-group">
         <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'keep' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Keep it visible</button></form>
         <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="decide-row">{% csrf_token %}
           <div class="field"><label for="hr-{{ r.review.pk }}">Reason for hiding (the writer sees it)</label>
