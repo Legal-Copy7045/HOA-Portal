@@ -2024,6 +2024,11 @@ class StatementRow:
     # The posted words behind plain ones (0.67.0, WP-HOME-003): an interest
     # or late fee line's calculation and citation, shown under "Why?".
     why: str = ""
+    # The ledger entry behind the line, and its receipt's download link when
+    # it is an online payment the viewer may open (D-RECEIPT-LINE).
+    entry_id: int | None = None
+    receipt_url: str = ""
+    receipt_number: str = ""
 
 
 def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
@@ -2052,6 +2057,7 @@ def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
                 max(-e.amount_cents, 0),
                 running,
                 why,
+                e.pk,
             )
         )
     return rows
