@@ -127,12 +127,23 @@
     }).then(function (r) { return r.ok ? r.text() : null; });
   }
 
+  // Only this portal's own pages (Aikido PR 238): the link comes from the server, but a
+  // fallback visit never leaves the site.
+  function sameSite(url) {
+    try { return new URL(url, window.location.href).origin === window.location.origin; }
+    catch (e) { return false; }
+  }
+
+  function goTo(url) {
+    if (sameSite(url)) window.location.assign(new URL(url, window.location.href).href);
+  }
+
   function openSend(link) {
     var row = link.closest("[data-testid=assistant-send-row]") || link.parentNode;
     fetch(link.href, { credentials: "same-origin", headers: { "X-Assistant": "1", Accept: "text/html" } })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (html) {
-        if (html === null) { window.location.href = link.href; return; }
+        if (html === null) { goTo(link.href); return; }
         var box = document.createElement("div");
         box.setAttribute("data-assistant-send-box", "");
         put(box, html, false);
@@ -141,7 +152,7 @@
         var area = box.querySelector("textarea");
         if (area) area.focus();
       })
-      .catch(function () { window.location.href = link.href; });
+      .catch(function () { goTo(link.href); });
   }
 
   function wire() {

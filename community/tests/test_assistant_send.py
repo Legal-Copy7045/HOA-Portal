@@ -252,4 +252,6 @@ def test_the_panel_script_opens_the_form_in_place_and_buttons_are_normal_size():
     css = Path(settings.BASE_DIR, "static/css/site.css").read_text()
     assert "function openSend(link)" in js and '"X-Assistant": "1"' in js
     assert "[data-assistant-send-form]" in js and "[data-assistant-send-cancel]" in js
+    # A fallback visit stays on this site (Aikido PR 238).
+    assert "function sameSite(url)" in js and "window.location.href = link" not in js
     assert ".assistant-send-actions > button, .assistant-send-actions > .btn { width: auto;" in css
