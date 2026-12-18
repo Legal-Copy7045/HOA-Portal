@@ -6,6 +6,15 @@
   <div class="page-head"><div><h1>Start the books where the history ends</h1>
     <p class="subtitle">Moves the books' start to the day after the last historic month and sets each account's opening balance to that month's imported closing balance, in one step. The old figures stay on record.</p></div></div>
 
+  {% if waiting %}<section class="card" data-testid="start-history-waiting"><h2>Waiting for a second board member</h2>
+    <p>Asked {{ waiting.requested_at|date:"M j, Y" }}{% if waiting.requested_by.email %} by {{ waiting.requested_by|person_name }}{% endif %}: the figures above are the ones asked for{% if plan.funds|length %}, split as shown{% endif %}. Everything is checked again when it is confirmed.</p>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ waiting.pk }}">
+      <div><label for="sh-note">Note</label><input id="sh-note" name="note" maxlength="500"></div>
+      {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="start-history-confirm">Confirm</button>{% endif %}
+      <button type="submit" name="action" value="decline" class="danger">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form>
+    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% endif %}
+  </section>{% endif %}
+
   {% if plan.missing %}
   <section class="card" data-testid="start-history-missing"><p>{{ plan.missing }}</p>
     <p class="small"><a href="{% url 'historic_import' %}">Historic data</a> · <a href="{% url 'books_accounts' %}">Bank accounts and funds</a></p></section>
@@ -41,15 +50,6 @@
     {% endif %}
   </form>
   {% endif %}
-
-  {% if waiting %}<section class="card" data-testid="start-history-waiting"><h2>Waiting for a second board member</h2>
-    <p>Asked {{ waiting.requested_at|date:"M j, Y" }}{% if waiting.requested_by.email %} by {{ waiting.requested_by|person_name }}{% endif %}: the figures above are the ones asked for{% if plan.funds|length %}, split as shown{% endif %}. Everything is checked again when it is confirmed.</p>
-    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ waiting.pk }}">
-      <div><label for="sh-note">Note</label><input id="sh-note" name="note" maxlength="500"></div>
-      {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="start-history-confirm">Confirm</button>{% endif %}
-      <button type="submit" name="action" value="decline" class="danger">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form>
-    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% endif %}
-  </section>{% endif %}
 
   {% if history %}<section class="card"><h2>Done before</h2><ul class="list small">{% for r in history %}<li><span class="grow">{{ r.recorded_at|date:"M j, Y" }}: start {% if r.old_start %}{{ r.old_start|date:"M j, Y" }}{% else %}none{% endif %} → {{ r.new_start|date:"M j, Y" }} (as at the end of the day), from historic import {{ r.batch_id }}, {{ r.accounts|length }} account{{ r.accounts|length|pluralize }}{% if r.request.requested_by_id == r.recorded_by_id %}, alone in initial setup mode{% else %}, confirmed by a second board member{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

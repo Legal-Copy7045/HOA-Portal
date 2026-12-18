@@ -2373,3 +2373,7 @@
   check: "On the POC with the help assistant on and a real Gemini key, as an owner with a balance: ask 'What's my balance?' and the answer appears almost at once, with 'See more from the governing documents' under it; tapping it shows the documents' answer unfolded (this one takes a few seconds). Ask 'Can I put up a fence?' with Help assistant > 'How hard the help assistant thinks' at 'As little as possible' and again at 'A lot': both answer, the first noticeably sooner. System status shows no failed AI request (D-ASSISTANT-THINKING, D-ASSISTANT-QUICK)."
   steps: "POC demo data with the help assistant on and the Gemini key on Keys and connections; an owner login with a balance; a board login for the setting."
   last: "not done yet"
+- key: "recent online transactions"
+  check: "On the POC as a board member, desktop and phone: Finance > Online payments opens with Needs the board at the top. Pay a test-mode payment as an owner (4242 4242 4242 4242), refund part of it in the Stripe test Dashboard without a refund request; within about 15 minutes Recent online transactions shows the refund above its payment as 'Refund' of OP-0000N with 'To record' linking to Needs the board; Record on the account posts it and 'To record' goes away. A home's account page shows Reversals and credits waiting and Refunds of online payments above Statements sent."
+  steps: "POC demo data in Stripe test mode; an owner login and a board login; desktop and phone."
+  last: "not done yet"

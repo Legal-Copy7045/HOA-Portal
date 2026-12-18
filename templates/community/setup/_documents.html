@@ -1,5 +1,18 @@
 {% load portal %}{# The Governing documents step (D103). Expects: docs (setup_views._documents_status). #}
 {% if docs.error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ docs.error }}</span></div>{% endif %}
+{% if docs.groups %}<section class="card setup-group" data-testid="setup-documents-proposals"><h2>Proposals waiting ({{ docs.pending_count }})</h2>
+  <p class="small muted">Each step also shows its proposals beside the settings. Confirm, correct or reject them here or there.</p>
+  {% for g in docs.groups %}<details class="fold-group"{% if forloop.first %} open{% endif %}><summary class="fold-head"><h3>{% if g.step %}{{ g.step.title }}{% else %}Other settings{% endif %}</h3><span class="badge-count">{{ g.items|length }}</span></summary>
+    {% if g.url %}<p class="small"><a href="{{ g.url }}">Open the {% if g.step %}{{ g.step.title }}{% endif %} step</a></p>{% endif %}
+    {% for p in g.items %}<div id="rule-{{ p.obj.key }}">{% include "community/setup/_proposal.html" %}</div>{% endfor %}
+  </details>{% endfor %}
+  {% if docs.high %}<form method="post" data-testid="setup-documents-confirm-shown">{% csrf_token %}
+    <input type="hidden" name="proposal_action" value="confirm_shown">
+    {% for p in docs.high %}<input type="hidden" name="shown" value="{{ p.obj.pk }}">{% endfor %}
+    <p class="small">{{ docs.high|length }} of these have the reader's confidence of {{ docs.threshold }}% or more and a quote found in the document: {% for p in docs.high %}{{ p.label }} ({{ p.shown }}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+    <button type="submit" class="secondary">Confirm these {{ docs.high|length }} as proposed</button>
+  </form>{% endif %}
+</section>{% endif %}
 <section class="card setup-group" id="governing-documents" data-testid="setup-documents"><h2>The governing documents</h2>
   <ul class="list">
     {% for r in docs.rows %}<li data-doc-kind="{{ r.kind }}"><div class="grow"><div class="title">{{ r.label }}</div><div class="small muted">{% if r.document %}<a href="{{ r.url }}">{{ r.document.title }}</a>{% if r.document.current_version %} · version {{ r.document.current_version.number }}{% endif %}{% if not r.readable %} · {{ r.why }}{% endif %}{% else %}Not listed yet: upload it below or pick it from the library.{% endif %}</div></div>
@@ -40,16 +53,3 @@
   {% if docs.reading %}<p class="small" data-testid="setup-documents-last-reading">Last reading: {{ docs.reading.get_state_display }}{% if docs.reading.state == "done" %}, {{ docs.reading.proposed }} setting{{ docs.reading.proposed|pluralize }} proposed{% if docs.reading.dropped %} ({{ docs.reading.dropped }} answer{{ docs.reading.dropped|pluralize }} from the reader did not pass the checks and were left out){% endif %}{% elif docs.reading.state == "failed" %}: {{ docs.reading.error }}{% else %}. Refresh in a minute.{% endif %} · {{ docs.reading.created_at|short_date }}</p>{% endif %}
 </section>
 
-{% if docs.groups %}<section class="card setup-group" data-testid="setup-documents-proposals"><h2>Proposals waiting ({{ docs.pending_count }})</h2>
-  <p class="small muted">Each step also shows its proposals beside the settings. Confirm, correct or reject them here or there.</p>
-  {% for g in docs.groups %}<details class="fold-group"{% if forloop.first %} open{% endif %}><summary class="fold-head"><h3>{% if g.step %}{{ g.step.title }}{% else %}Other settings{% endif %}</h3><span class="badge-count">{{ g.items|length }}</span></summary>
-    {% if g.url %}<p class="small"><a href="{{ g.url }}">Open the {% if g.step %}{{ g.step.title }}{% endif %} step</a></p>{% endif %}
-    {% for p in g.items %}<div id="rule-{{ p.obj.key }}">{% include "community/setup/_proposal.html" %}</div>{% endfor %}
-  </details>{% endfor %}
-  {% if docs.high %}<form method="post" data-testid="setup-documents-confirm-shown">{% csrf_token %}
-    <input type="hidden" name="proposal_action" value="confirm_shown">
-    {% for p in docs.high %}<input type="hidden" name="shown" value="{{ p.obj.pk }}">{% endfor %}
-    <p class="small">{{ docs.high|length }} of these have the reader's confidence of {{ docs.threshold }}% or more and a quote found in the document: {% for p in docs.high %}{{ p.label }} ({{ p.shown }}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>
-    <button type="submit" class="secondary">Confirm these {{ docs.high|length }} as proposed</button>
-  </form>{% endif %}
-</section>{% endif %}
