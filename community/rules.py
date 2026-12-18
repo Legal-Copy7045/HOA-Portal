@@ -62,6 +62,13 @@ class RuleSpec:
             return True
         return self.group not in OPERATIONAL_GROUPS and self.key not in OPERATIONAL_KEYS
 
+    # The setup wizard gives a list of choices, and free text (a provision, a
+    # description), the whole row, its citation beneath: a short column cut the
+    # text off (walk 2026-12-17, the officers' Bylaws provision on Resale).
+    @property
+    def wide(self) -> bool:
+        return self.multiple or (self.kind == TEXT and not self.choices)
+
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
     @property

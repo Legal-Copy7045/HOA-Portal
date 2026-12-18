@@ -64,11 +64,12 @@
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         {% if group.can_default %}<p class="setup-group-tools"><button type="submit" name="group_defaults" value="{{ group.title }}" class="small secondary" data-testid="setup-group-defaults">Use the defaults for this group</button> <span class="small muted">Records the default shown for each setting here that is still empty. A setting your documents govern still needs its citation.</span></p>{% endif %}
         {# B3 (0.104.0): one row per setting: the value and its citation side by side, flags and the documents' proposal beside them; help, PA law and the example behind "About this". #}
-        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row"{% if r.spec.multiple %} data-wide{% endif %}>
+        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row"{% if r.spec.wide %} data-wide{% endif %}>
           <div class="setup-row-value">
             {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
-            {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
-            {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}{% endif %}
+            {# Walk 2026-12-17: the default's note and its "Use the default" box share the row's last track (two loose items overlapped there). #}
+            {% if r.default %}<div class="setup-row-rest"><p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
+            {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}</div>{% endif %}
           </div>
           <div class="setup-row-citation">
             {% if r.spec.cited %}<div class="field{% if r.citation.errors %} has-error{% endif %}"><label for="{{ r.citation.id_for_label }}">Citation<span class="sr-only"> for {{ r.spec.shown_label }}</span></label>{{ r.citation }}{{ r.citation.errors }}{% if r.citation.help_text %}<div class="help" id="{{ r.citation.auto_id }}_helptext">{{ r.citation.help_text }}</div>{% endif %}</div>{% else %}<p class="help setup-row-none" data-operational>A working choice: no citation needed.</p>{% endif %}

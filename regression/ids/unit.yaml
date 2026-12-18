@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-28857
+# highest issued: UNIT-29205
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19804,3 +19804,9 @@ UNIT-28854: "community/tests/test_acorn_common_questions.py::test_only_the_pages
 UNIT-28855: "community/tests/test_acorn_common_questions.py::test_a_page_someone_may_not_open_never_reaches_their_answer"
 UNIT-28856: "community/tests/test_acorn_common_questions.py::test_who_is_on_the_board_lists_the_board_and_its_officers"
 UNIT-28857: "community/tests/test_acorn_common_questions.py::test_who_is_on_the_board_needs_the_community_pages"
+UNIT-29200: "core/tests/test_walk_layout_20261218.py::test_neighbors_put_left_and_right_in_one_wide_column"
+UNIT-29201: "core/tests/test_walk_layout_20261218.py::test_free_text_settings_take_the_whole_row"
+UNIT-29202: "core/tests/test_walk_layout_20261218.py::test_the_default_note_and_its_box_share_one_wrapper"
+UNIT-29203: "core/tests/test_walk_layout_20261218.py::test_the_payment_plan_schedule_label_fits_one_line"
+UNIT-29204: "core/tests/test_walk_layout_20261218.py::test_the_1099_show_and_csv_buttons_stay_together"
+UNIT-29205: "core/tests/test_walk_layout_20261218.py::test_a_waiting_steps_long_name_wraps_in_its_card"
