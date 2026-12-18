@@ -10,9 +10,11 @@
     <p>{{ claim.description|linebreaksbr }}</p>
     <ul class="list small">
       <li><span class="grow">Claimed by {{ claim.claimant.display_name }}</span><span class="muted">{{ claim.created_at|short_date }}</span></li>
+      {% if claim.startup %}<li data-testid="startup-cost"><span class="grow">Startup cost: paid before the association had its own bank account</span></li>{% endif %}
+      {% if claim.covers_from %}<li><span class="grow">Covers {{ claim.covers_months }} month{{ claim.covers_months|pluralize }} from {{ claim.covers_from|date:"F Y" }} (a prepaid cost, spread evenly over those months on the accrual basis)</span></li>{% endif %}
       <li><span class="grow">Needs {{ st.need }} approval{{ st.need|pluralize }} from board members other than the claimant; {{ st.have }} so far</span></li>
       {% for d in st.decisions %}<li><span class="grow">{{ d.get_decision_display }} by {% actor_label d.by %}{% if d.note %}: {{ d.note }}{% endif %}</span><span class="muted">{{ d.created_at|short_date }}</span></li>{% endfor %}
-      {% if st.invoice %}<li><span class="grow">Paid so far {{ st.paid_cents|cents }}</span></li>{% endif %}
+      {% if st.invoice %}<li><span class="grow">Paid so far {{ st.paid_cents|cents }}{% if st.status == "approved" %}; {{ owed_cents|cents }} still owed to {{ claim.claimant.display_name }} (on the books under 2150 Due to board and committee members until paid){% endif %}</span></li>{% endif %}
     </ul>
     <h3>Receipts</h3>
     <ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'reimbursement_file' claim.pk f.file.pk %}">{{ f.file.original_filename }}</a><span class="muted">{{ f.scan }}</span></li>{% empty %}<li>No receipt.</li>{% endfor %}</ul>

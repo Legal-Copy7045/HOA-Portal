@@ -127,7 +127,10 @@ def _paid_by_invoice(invoice_ids, as_of) -> dict[int, int]:
 @internal("payables aging")
 def aging(as_of: datetime.date | None = None) -> dict:
     """Unpaid vendor invoices on ``as_of`` by age: two groups, per vendor
-    (by name) and per fund, with the buckets' labels."""
+    (by name) and per fund, with the buckets' labels. A board or committee
+    member's expense claim is not a vendor's bill: what the association owes
+    them is 2150 Due to board and committee members, listed on
+    Reimbursements (D-ADVANCES), so its invoice is left out here."""
     from ledger.services import BUCKET_LABELS, BUCKETS
     from operations.models import Invoice
 
@@ -135,7 +138,9 @@ def aging(as_of: datetime.date | None = None) -> dict:
     invoices = list(
         Invoice.objects.filter(
             state__in=(APPROVED, *UNAPPROVED_STATES, "paid"), invoice_date__lte=as_of
-        ).select_related("vendor")
+        )
+        .filter(reimbursement__isnull=True)
+        .select_related("vendor")
     )
     paid = _paid_by_invoice([i.pk for i in invoices], as_of)
     groups = {}
