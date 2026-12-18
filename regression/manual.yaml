@@ -2367,3 +2367,7 @@
   check: "The booklet and the coded paper ballot after an amendment ballot's cover letter print clearly on a black-and-white printer ([brackets] and bold readable, boxes big enough to mark); a phone camera opens the ballot's QR code at the photo page; a photo taken there arrives for the teller; the same page, printed, scanned and emailed to the association, is matched by its QR code (D-AMEND-PAPER)."
   steps: "Open a ballot on the test site with a home without a login; print its Paper mail batch in black and white; sign one ballot; scan the QR with a real phone and send a photo; email a scan of a second copy to the association's address; sign in as the teller and check both."
   last: "not done yet"
+- key: amendment instrument signed and recorded
+  check: "The instrument to sign and record prints legibly, its notary block suits a Pennsylvania notary, the county's Recorder of Deeds accepts it (margins, first-page space, the exhibit of homes and record owners for indexing), and the association's attorney agrees with its wording before the first one is recorded (D-AMEND-RECORD)."
+  steps: "Certify a test ballot with a passed Declaration amendment on the test site; download the instrument; show it to the attorney and check the county recorder's requirements; after a real recording, enter the date, instrument number and stamped copy and check the documents as amended."
+  last: "not done yet"

@@ -859,6 +859,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "not_counted": K,
         "note": TEXT,
     },
+    "governance.AmendmentRecord": {
+        "step": K,
+        "office": K,
+        "instrument": K,
+        "note": TEXT,
+    },
     "operations.DisbursementRegisterSignature": {
         "month": K,
         "digest": K,

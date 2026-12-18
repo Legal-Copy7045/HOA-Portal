@@ -2002,6 +2002,13 @@ _SPECS = [
         "scan_id",
         "reason",
     ),
+    _spec("amendment.signed", "Signing of a passed amendment recorded", "record_id", "correction"),
+    _spec(
+        "amendment.recorded",
+        "Recording of a passed amendment in the county recorded",
+        "record_id",
+        "correction",
+    ),
     _spec("attachment.added", "File attached", "owner_type", "scan"),
     _spec("attachment.downloaded", "Attached file downloaded", "owner_type", "scan", "view"),
     _spec("arc.created", "ARC request started", "lot_id"),

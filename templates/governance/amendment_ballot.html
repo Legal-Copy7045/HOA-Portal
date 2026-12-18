@@ -35,7 +35,27 @@
 
   {% if results %}<section class="card" id="results"><h2>{% if state == "certified" %}Results{% else %}Count for the teller{% endif %}</h2>
     <ul class="list">{% for r in results %}<li data-testid="result"><div class="grow"><strong>Amendment {{ r.amendment.position }}: {{ r.amendment.label }}</strong><div class="small">For {{ r.for }}, Against {{ r.against }}, did not vote {{ r.not_voted }}, of {{ r.eligible }} homes. Needs {{ r.needed }} For ({{ r.pass_percent }}% of {{ r.basis }}){% if r.also_needed is not None %} and {{ r.also_needed }} for the other document ({{ r.also_percent }}% of {{ r.also_basis }}){% endif %}.{% if not r.quorum_met %} Quorum not met.{% endif %}</div></div><span class="status{% if r.passed %} tone-success{% endif %}">{% if r.passed %}Passed{% else %}Not passed{% endif %}</span></li>{% endfor %}</ul>
-    {% if state == "certified" %}<p class="small muted">An amendment that passed takes effect only once it is signed and recorded in the county's Recorder of Deeds office.</p>{% endif %}
+    {% if state == "certified" %}<p class="small muted">A Declaration amendment that passed takes effect only once it is signed and recorded in the county's Recorder of Deeds office. A Bylaws amendment is in effect from the day the count was certified.</p>{% endif %}
+  </section>{% endif %}
+
+  {% if record and record.passed %}<section class="card" id="recording" data-testid="recording"><h2>In effect</h2>
+    <ul class="list">{% for p in record.passed %}<li data-testid="in-effect"><div class="grow"><strong>Amendment {{ p.amendment.position }}: {{ p.amendment.label }}</strong><div class="small muted">{% if p.effective_on %}In effect from {{ p.effective_on|date:"M j, Y" }}{% elif p.needs_recording %}Takes effect once recorded in the county{% endif %}</div></div></li>{% endfor %}</ul>
+    {% if record.to_record %}
+      <p>{% if record.recorded %}Recorded on {{ record.recorded.on|date:"M j, Y" }}, instrument {{ record.recorded.instrument }}{% if record.recorded.document_id %} (<a href="{% url 'document_detail' record.recorded.document_id %}">recorded copy</a>){% endif %}. An action to challenge it must be brought by {{ record.challenge_ends|date:"M j, Y" }} (68 Pa.C.S. § 5219(b)).{% elif record.signed %}Signed by the {{ record.signed.office }} on {{ record.signed.on|date:"M j, Y" }}; not yet recorded in the county.{% else %}Not yet signed or recorded.{% endif %}</p>
+      {% if signed_form %}
+        <p class="small muted">Download the instrument, have the officer sign it before a notary, then take it to the county's Recorder of Deeds. It lists every home and its record owners so the recorder can index it against each of them.</p>
+        <p><a class="btn secondary" href="{% url 'amendment_instrument' ballot.pk %}" data-testid="instrument">{% icon "download" %} Download the instrument to sign</a></p>
+        <details{% if not record.signed %} open{% endif %}><summary>{% if record.signed %}Correct the signing date{% else %}Record the signing{% endif %}</summary>
+          <form method="post" action="{% url 'amendment_signed' ballot.pk %}" class="form-grid">{% csrf_token %}{{ signed_form.on.label_tag }}{{ signed_form.on }}{{ signed_form.office.label_tag }}{{ signed_form.office }}{% if record.signed %}{{ signed_form.note.label_tag }}{{ signed_form.note }}{% endif %}
+            <div class="form-actions"><button type="submit" class="secondary">Save the signing date</button></div></form></details>
+        {% if record.signed %}<details{% if not record.recorded %} open{% endif %}><summary>{% if record.recorded %}Correct the recording{% else %}Record it in the county{% endif %}</summary>
+          <form method="post" action="{% url 'amendment_recorded' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{{ recorded_form.on.label_tag }}{{ recorded_form.on }}{{ recorded_form.instrument.label_tag }}{{ recorded_form.instrument }}<span class="small muted">{{ recorded_form.instrument.help_text }}</span>
+            <p><label for="recorded-file">Recorded copy (the county's stamped pages){% if record.recorded %}, if it changed{% endif %}</label><input id="recorded-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf"{% if not record.recorded %} required{% endif %}></p>
+            {% if record.recorded %}{{ recorded_form.note.label_tag }}{{ recorded_form.note }}{% endif %}
+            <div class="form-actions"><button type="submit">Save the recording</button></div></form></details>{% endif %}
+      {% endif %}
+    {% endif %}
+    <p class="small"><a href="{% url 'amendment_as_amended' 'declaration' %}">Declaration as amended</a> · <a href="{% url 'amendment_as_amended' 'bylaws' %}">Bylaws as amended</a></p>
   </section>{% endif %}
 
   {% if manage and state == "draft" %}

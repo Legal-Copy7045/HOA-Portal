@@ -146,6 +146,17 @@ def coming_meetings() -> list[Meeting]:
 
 
 def library_sections(document: str) -> list[dict]:
+    """The sections as they read today: the adopted document with every
+    amendment in effect applied (release 3, governance.amendment_record)."""
+    from governance import amendment_record
+
+    return [
+        {"section": e["section"], "text": e["text"]}
+        for e in amendment_record.as_amended(document, library_base(document))
+    ]
+
+
+def library_base(document: str) -> list[dict]:
     """The sections of the adopted document the portal can read (the help
     assistant's library, community.assistant): one entry per numbered
     section, its lettered items joined back together, in document order."""

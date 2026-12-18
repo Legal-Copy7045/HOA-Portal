@@ -239,6 +239,18 @@ urlpatterns = [
     path("votes/amendments/<int:pk>/open/", amv.amendment_open, name="amendment_open"),
     path("votes/amendments/<int:pk>/cast/", amv.amendment_cast, name="amendment_cast"),
     path("votes/amendments/<int:pk>/certify/", amv.amendment_certify, name="amendment_certify"),
+    path(
+        "votes/amendments/<int:pk>/instrument/",
+        amv.amendment_instrument,
+        name="amendment_instrument",
+    ),
+    path("votes/amendments/<int:pk>/signed/", amv.amendment_signed, name="amendment_signed"),
+    path("votes/amendments/<int:pk>/recorded/", amv.amendment_recorded, name="amendment_recorded"),
+    path(
+        "votes/amendments/as-amended/<str:document>/",
+        amv.amendment_as_amended,
+        name="amendment_as_amended",
+    ),
     # Paper amendment ballots (2026-12-18): the teller's pages.
     path(
         "votes/amendments/<int:pk>/paper/<int:scan_id>/",

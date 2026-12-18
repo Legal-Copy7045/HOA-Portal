@@ -2026,3 +2026,20 @@ def committee_directory():
         }
         for c in Committee.objects.filter(active=True)
     ]
+
+
+# --- Amendments in effect, for the help assistant's library (D-AMEND-RECORD) ---------------
+
+
+def amendment_passages() -> list[dict]:
+    """Each amended section as it reads now (community.assistant)."""
+    from governance import amendment_record
+
+    return amendment_record.library_passages()
+
+
+def recorded_amendment_copy_ids() -> set[int]:
+    """Recorded copies of amendments: the library reads the amendment, not the scan."""
+    from governance import amendment_record
+
+    return amendment_record.recorded_copy_ids()

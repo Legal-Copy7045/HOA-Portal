@@ -420,10 +420,16 @@ def documents() -> list[tuple[str, object]]:
     """(kind, Document): the adopted governing documents owners can see."""
     from community import docread
     from documents.models import Visibility
+    from governance import services as governance
 
     out = []
+    # A recorded amendment's stamped copy: its text comes from the amendment
+    # itself (amended_passages), never from the scan (D-AMEND-RECORD).
+    recorded = governance.recorded_amendment_copy_ids()
     for kind, document in docread.sources().all():
         if document.visibility != Visibility.OWNERS or document.archived:
+            continue
+        if document.pk in recorded:
             continue
         if DRAFT.search(document.title or ""):
             continue
@@ -653,7 +659,21 @@ def _amendments_of(passage, sent: list) -> list:
 SPLIT_VERSION = 2
 
 
-def fingerprint(settings: list[dict] | None = None, register=None) -> str:
+def amended_passages(register=None) -> list[dict]:
+    """The amendments the owners passed and that are in effect, each
+    section as it reads now (governance, D-AMEND-RECORD), scrubbed like any
+    document passage."""
+    from governance import services as governance
+
+    out = []
+    for p in governance.amendment_passages():
+        out.append({**p, "text": scrub_passage(p["text"], register)})
+    return out
+
+
+def fingerprint(
+    settings: list[dict] | None = None, register=None, amended: list[dict] | None = None
+) -> str:
     """Changes when a guide, a document, a setting or the register changes:
     passages are scrubbed with the register's names and streets, so a new or
     renamed person rebuilds them (Aikido 2026-12-17, PR 211)."""
@@ -671,6 +691,8 @@ def fingerprint(settings: list[dict] | None = None, register=None) -> str:
         )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
+    for p in amended if amended is not None else amended_passages(register):
+        h.update(f"|{p['label']}={p['text']}".encode())
     h.update(repr(register if register is not None else _register_words()).encode())
     return h.hexdigest()
 
@@ -681,7 +703,8 @@ def ensure_library(*, force: bool = False) -> None:
 
     settings = _setting_passages()
     register = _register_words()
-    want = fingerprint(settings, register)
+    amended = amended_passages(register)
+    want = fingerprint(settings, register, amended)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
@@ -692,6 +715,7 @@ def ensure_library(*, force: bool = False) -> None:
             unreadable += 1
         else:
             passages.extend(found)
+    passages.extend(amended)
     passages.extend(settings)
     with transaction.atomic():
         row, _ = AssistantLibrary.objects.select_for_update().get_or_create(pk=1)

@@ -1466,6 +1466,10 @@ from governance.models_amendment_paper import (  # noqa: E402, F401
     PaperOutcome,
     PaperSource,
 )
+from governance.models_amendment_record import (  # noqa: E402, F401
+    AmendmentRecord,
+    RecordStep,
+)
 
 # Amendment ballots (owner 2026-12-18): governance/models_amendments.py.
 from governance.models_amendments import (  # noqa: E402, F401

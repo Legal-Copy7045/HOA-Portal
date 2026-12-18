@@ -50,3 +50,16 @@
   since: "0.135.0"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(only_the_teller|the_teller_never|audit_records|my_items_ask)", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[amendment_paper"]
+# Recording and the documents as amended (release 3, D-AMEND-RECORD).
+- feature: "After the count: a Bylaws amendment is in effect from certification, a Declaration amendment only once recorded; only the board records the signing and then the recording, in order, never in the future, a correction only with a reason; a ballot with only Bylaws amendments is not recorded; records are never changed"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_(bylaws_take_effect|only_the_board_signs|records_are_never|a_ballot_with_only_bylaws)"]
+- feature: "The instrument to sign and record: every passed amendment in full, the vote, the officer's certificate (5219(e)), a notary acknowledgment and every home with its record owners; the board's alone"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_the_instrument_holds", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[amendment_(instrument|signed|recorded)"]
+- feature: "The recorded copy is filed in Governing documents for owners; the ballot page shows the instrument number and the one-year challenge deadline (5219(b)); the documents as amended (page, next ballot's today's text, help assistant reading the amendment, never the scan); the newest amendment of a section wins"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_(the_recorded_copy|the_ballot_page_and|the_challenge_window|a_later_amendment)", "^unit:core/tests/test_url_matrix\\.py::test_community_detail_pages.*\\[amendment_as_amended"]

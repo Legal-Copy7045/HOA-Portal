@@ -280,6 +280,9 @@ COMMUNITY_DETAIL = {
     # pages reads it) and reporting a review (any resident; the board decides).
     "vendor_review_vendor": ("GET", "review_vendor"),
     "vendor_review_report": ("POST", "review_b"),
+    # Amendment voting release 3: a governing document as amended (the
+    # adopted text with the owners' amendments in effect; community-wide).
+    "amendment_as_amended": ("GET", None),
 }
 
 # Read marks on resolutions (0.60.0): a public resolution any member may
@@ -751,6 +754,10 @@ PROTECTED = {
     "amendment_paper_scan": ("GET", "draft_amendment_ballot"),
     "amendment_paper_file": ("GET", "draft_amendment_ballot"),
     "amendment_paper_mailed": ("POST", "draft_amendment_ballot"),
+    # Recording passed amendments: the board only.
+    "amendment_instrument": ("GET", "draft_amendment_ballot"),
+    "amendment_signed": ("POST", "draft_amendment_ballot"),
+    "amendment_recorded": ("POST", "draft_amendment_ballot"),
     "election_who_voted_csv": ("GET", "election"),
     # Surveys (M5): a draft is invisible to owners; board steps are refused.
     "survey_detail": ("GET", "draft_survey"),
@@ -2285,6 +2292,8 @@ def _url(name, key, targets):
         kwargs["step"] = "charge"
     elif name in ("help_topic", "help_text_save"):
         kwargs["slug"] = "paying"
+    elif name == "amendment_as_amended":
+        kwargs = {"document": "declaration"}
     elif name == "guide":
         kwargs = {"slug": "board"}
     elif name == "guide_picture":

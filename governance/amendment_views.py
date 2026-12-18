@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_POST
 
 from community.models import Person
@@ -239,6 +240,14 @@ def amendment_ballot(request, pk):
                 "closes_default": amendments.default_closes_at(ballot),
             }
         )
+    if state == "certified":
+        from governance import amendment_record
+
+        record = amendment_record.status(ballot)
+        context["record"] = record
+        if manage and record["to_record"]:
+            context["signed_form"] = SignedForm()
+            context["recorded_form"] = RecordedForm()
     if state == "counting":
         teller_login = None
         if ballot.teller_id:
@@ -439,3 +448,138 @@ def amendment_certify(request, pk):
         "Count certified. The results are now shown to owners.",
     )
     return redirect("amendment_ballot", pk=ballot.pk)
+
+
+# --- Recording and the documents as amended (release 3, D-AMEND-RECORD) --------------------
+
+
+class SignedForm(forms.Form):
+    on = forms.DateField(label="Date signed", widget=forms.DateInput(attrs={"type": "date"}))
+    office = forms.CharField(
+        max_length=60, label="Office of the officer who signed", initial="President"
+    )
+    note = forms.CharField(
+        max_length=300, required=False, label="Why this replaces the date already recorded"
+    )
+
+
+class RecordedForm(forms.Form):
+    on = forms.DateField(label="Date recorded", widget=forms.DateInput(attrs={"type": "date"}))
+    instrument = forms.CharField(
+        max_length=80,
+        label="Instrument number",
+        help_text="As stamped by the Recorder of Deeds (add the book and page, if given).",
+    )
+    note = forms.CharField(
+        max_length=300, required=False, label="Why this replaces the date already recorded"
+    )
+
+
+@login_required
+def amendment_instrument(request, pk):
+    """The instrument to sign and record (board): every amendment that passed."""
+    from django.http import HttpResponse
+
+    from governance import amendment_record
+
+    ballot = _managed(request, pk)
+    try:
+        data = amendment_record.instrument_pdf(ballot, actor=request.user)
+    except amendments.AmendmentError as exc:
+        messages.error(request, str(exc))
+        return redirect(amendments.page_url(ballot) + "#recording")
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="amendment-{ballot.pk}-to-record.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@login_required
+@require_POST
+def amendment_signed(request, pk):
+    from governance import amendment_record
+
+    ballot = _managed(request, pk)
+    form = SignedForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Give the date it was signed and the officer's office.")
+    else:
+        _run(
+            request,
+            lambda: amendment_record.record_signed(
+                ballot,
+                on=form.cleaned_data["on"],
+                office=form.cleaned_data["office"],
+                note=form.cleaned_data["note"],
+                actor=request.user,
+                request=request,
+            ),
+            "Signing date recorded. Next, record it in the county and add the recorded copy.",
+        )
+    return redirect(amendments.page_url(ballot) + "#recording")
+
+
+@csrf_exempt
+@login_required
+@require_POST
+def amendment_recorded(request, pk):
+    """The county recorded the instrument (its date, number and the copy)."""
+    from core.uploads import limit_uploads
+
+    ok = limit_uploads(request, RECORDED_COPY_BYTES)
+    return _amendment_recorded(request, pk, ok)
+
+
+RECORDED_COPY_BYTES = 25 * 1024 * 1024
+
+
+@csrf_protect
+def _amendment_recorded(request, pk, ok):
+    from governance import amendment_record
+
+    ballot = _managed(request, pk)
+    if not ok or getattr(request, "upload_too_large", False):
+        messages.error(request, "The recorded copy must be 25 MB or smaller.")
+        return redirect(amendments.page_url(ballot) + "#recording")
+    form = RecordedForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Give the date it was recorded and the instrument number.")
+    else:
+        _run(
+            request,
+            lambda: amendment_record.record_recorded(
+                ballot,
+                on=form.cleaned_data["on"],
+                instrument=form.cleaned_data["instrument"],
+                uploaded=request.FILES.get("file"),
+                note=form.cleaned_data["note"],
+                actor=request.user,
+                request=request,
+            ),
+            "Recorded. The Declaration amendments are in effect from the recorded date, and the "
+            "documents now read as amended.",
+        )
+    return redirect(amendments.page_url(ballot) + "#recording")
+
+
+@login_required
+def amendment_as_amended(request, document):
+    """A governing document as it reads today, every amendment in effect applied."""
+    from governance import amendment_record
+
+    policy.require(request.user, "vote.view")
+    if document not in AmendDocument.values:
+        raise Http404
+    sections = amendment_record.as_amended(document)
+    return render(
+        request,
+        "governance/amendment_as_amended.html",
+        {
+            "document": document,
+            "document_label": AmendDocument(document).label,
+            "sections": sections,
+            "amended": sum(1 for s in sections if s["amended_on"]),
+            "others": [(v, label) for v, label in AmendDocument.choices if v != document],
+        },
+    )
