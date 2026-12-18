@@ -321,6 +321,9 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-MERGE: codes and ids only (what moved, by id and field name).
     "community.PersonMerge": {"action": K, "how": K, "moved": K},
     "community.PersonMergeProposal": {"action": K, "outcome": K},
+    # D-NOLOGIN (owner 2026-12-17): an owner's request for email or mail.
+    "community.DeliveryRequest": {"choice": K, "email": EMAIL, "how": K, "note": TEXT},
+    "community.DeliveryRequestDecision": {"outcome": K, "note": TEXT, "alone": K},
     "community.Account": {"number": K},
     "community.Ownership": {"ownership_type": K},
     "community.BoardSeat": {"seat_type": K, "end_reason": K, "citation": K},

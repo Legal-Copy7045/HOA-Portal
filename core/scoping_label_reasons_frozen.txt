@@ -860,7 +860,6 @@ governance/packets.py :: approved_minutes :: 1
 governance/packets.py :: financial_summary :: 1
 governance/packets.py :: open_items :: 1
 governance/paper_voting.py :: existing :: 1
-governance/paper_voting.py :: unreached_lot_ids :: 1
 governance/presidents_letter.py :: board_people :: 1
 governance/presidents_letter.py :: president :: 1
 governance/presidents_letter.py :: signer :: 1

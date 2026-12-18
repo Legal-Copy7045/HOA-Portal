@@ -615,6 +615,17 @@
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
 "community/config_transfer.py":
   "blank_problems": {uses: 1, reason: "config import: is this install blank"}
+"community/delivery_requests.py":
+  "_apply": {uses: 1, reason: "delivery request: apply (board only: person.manage checked first, own household refused)"}
+  "_is_owner": {uses: 1, reason: "delivery request: owner on the deed (board only: person.manage checked first, own household refused)"}
+  "_person": {uses: 1, reason: "delivery request: the person (board only: person.manage checked first, own household refused)"}
+  "_waiting": {uses: 1, reason: "delivery request: waiting (board only: person.manage checked first, own household refused)"}
+  "approve": {uses: 1, reason: "delivery request: approve (board only: person.manage checked first, own household refused)"}
+  "board_items": {uses: 1, reason: "delivery requests waiting (board only: person.manage checked first, own household refused)"}
+  "card": {uses: 1, reason: "delivery request: person page (board only: person.manage checked first, own household refused)"}
+  "latest_applied": {uses: 1, reason: "delivery request: latest (board only: person.manage checked first, own household refused)"}
+  "record": {uses: 1, reason: "delivery request: record (board only: person.manage checked first, own household refused)"}
+  "refuse": {uses: 1, reason: "delivery request: refuse (board only: person.manage checked first, own household refused)"}
 "community/demo/attach.py":
   "attach_requester": {uses: 1, reason: "demo_attach_requester"}
 "community/demo/fresh_start.py":
@@ -741,6 +752,7 @@
   "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
+  "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
@@ -869,6 +881,7 @@
   "writer_lots": {uses: 1, reason: "vendor reviews: the writer's homes"}
 "community/views.py":
   "_board_mailing_form": {uses: 1, reason: "person page: mailing address"}
+  "_consented": {uses: 1, reason: "person page: delivery choice (board page, person scoped first)"}
   "_sale_money": {uses: 1, reason: "sellers' credits on the home page"}
 "community/welcome_letter.py":
   "_documents": {uses: 1, reason: "welcome letter documents"}
@@ -1119,8 +1132,9 @@
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
 "governance/paper_voting.py":
+  "_homes": {uses: 1, reason: "homes without a ballot email at a vote opening (system task, counts only)"}
+  "_paper_after_failed_email": {uses: 1, reason: "voting notice: letters after a failed email (system task after commit)"}
   "existing": {uses: 1, reason: "voting notice batch"}
-  "unreached_lot_ids": {uses: 1, reason: "homes without a ballot email"}
 "governance/presidents_letter.py":
   "board_people": {uses: 1, reason: "letter: board members"}
   "president": {uses: 1, reason: "letter: president"}
