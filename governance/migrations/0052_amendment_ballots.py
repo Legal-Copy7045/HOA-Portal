@@ -199,7 +199,12 @@ class Migration(migrations.Migration):
                 ("moves_to_section", models.CharField(blank=True, max_length=20)),
                 ("reason", models.TextField()),
                 ("impact", models.TextField()),
-                ("special_matter", models.BooleanField(default=False)),
+                (
+                    "special_matter",
+                    models.CharField(
+                        blank=True, choices=[("no", "No"), ("yes", "Yes")], max_length=3
+                    ),
+                ),
                 ("also_vote_type", models.CharField(blank=True, max_length=32)),
                 (
                     "also_pass_percent",

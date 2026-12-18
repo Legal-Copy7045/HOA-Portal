@@ -1607,6 +1607,7 @@ def build_world():
                 "proposed_text": "Five directors.",
                 "reason": "Draft: special assessment",
                 "impact": "Draft: special assessment",
+                "special_matter": "no",
             },
             actor=board,
         )

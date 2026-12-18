@@ -18,4 +18,5 @@
 {% endif %}
 <h4>Reason</h4><div class="prose" data-testid="amend-reason">{{ row.a.reason|linebreaks }}</div>
 <h4>Impact on owners</h4><div class="prose" data-testid="amend-impact">{{ row.a.impact|linebreaks }}</div>
-{% if row.a.special_matter %}<div class="alert danger">{% icon "alert" %}<span>Marked as changing a use of a home, an allocated interest, a boundary or a Declarant right: it needs every affected owner and the Declarant (68 Pa.C.S. § 5219(d)). The ballot can't open with it.</span></div>{% endif %}
+{% if row.a.special_matter == "yes" %}<div class="alert danger">{% icon "alert" %}<span>Marked as changing a use of a home, an allocated interest, a boundary or a Declarant right: it needs every affected owner and the Declarant (68 Pa.C.S. § 5219(d)). The ballot can't open with it.</span></div>{% endif %}
+{% if not row.a.special_matter and row.a.ballot.status == "draft" %}<div class="alert warning" data-testid="special-unanswered">{% icon "alert" %}<span>Not yet answered: does this change a use of a home, an allocated interest, a boundary or a Declarant right (68 Pa.C.S. § 5219(d))? Edit it to answer; the ballot can't open until you do.</span></div>{% endif %}

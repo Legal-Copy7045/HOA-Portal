@@ -304,7 +304,12 @@ def _validated(data: dict) -> dict:
     for key in ("section", "moves_to_section"):
         d[key] = single_line(d[key] or "").removeprefix("§").strip()[:20]
     d["heading"] = single_line(d["heading"] or "")[:200]
-    d["special_matter"] = bool(d["special_matter"])
+    d["special_matter"] = d["special_matter"] if d["special_matter"] in ("no", "yes") else ""
+    if not d["special_matter"]:
+        raise AmendmentError(
+            "Answer whether the change touches a use of a home, an allocated interest, a "
+            f"boundary or a Declarant right ({DECLARANT_CITATION})."
+        )
     if d["document"] not in AmendDocument.values:
         raise AmendmentError("Choose the Declaration or the Bylaws.")
     if d["kind"] not in AmendKind.values:
@@ -378,7 +383,12 @@ def save_amendment(
         actor=actor,
         request=request,
         target=ballot,
-        metadata={"amendment_id": amendment.pk, "kind": d["kind"], "document": d["document"]},
+        metadata={
+            "amendment_id": amendment.pk,
+            "kind": d["kind"],
+            "document": d["document"],
+            "special_matter": d["special_matter"],
+        },
     )
     return amendment
 
@@ -471,7 +481,7 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
                 _validated({k: getattr(a, k) for k in FIELDS})
             except AmendmentError as exc:
                 raise AmendmentError(f"Amendment {a.position} ({a.label}): {exc}") from exc
-            if a.special_matter:
+            if a.special_matter == "yes":
                 raise AmendmentError(
                     f"Amendment {a.position} ({a.label}) changes a use of a home, an "
                     "allocated interest, a boundary or a Declarant right: that needs the "

@@ -98,12 +98,14 @@ class AmendmentForm(forms.Form):
         max_length=amendments.TEXT_LIMIT,
         label="Impact on owners",
     )
-    special_matter = forms.BooleanField(
-        required=False,
-        label="This changes a use of a home, an allocated interest, a boundary or a "
-        "Declarant right",
+    special_matter = forms.ChoiceField(
+        choices=[("no", "No"), ("yes", "Yes")],
+        widget=forms.RadioSelect,
+        label="Does this change a use of a home, an allocated interest, a boundary or a "
+        "Declarant right?",
         help_text=f"Such a change needs every affected owner and the Declarant "
-        f"({amendments.DECLARANT_CITATION}), so the ballot can't open with it.",
+        f"({amendments.DECLARANT_CITATION}), so the ballot can't open with it. If you are "
+        "not sure, ask the association's attorney before answering No.",
     )
 
 

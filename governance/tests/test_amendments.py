@@ -79,6 +79,7 @@ def _change(**over):
         "proposed_text": NEW_TEXT,
         "reason": "More owners to share the work.",
         "impact": "Two more seats at the next election.",
+        "special_matter": "no",
     }
     data.update(over)
     return data
@@ -146,6 +147,8 @@ def test_a_ballot_needs_a_purpose_and_a_coming_owners_meeting(w):
         ({"kind": "move", "moves_to_document": "bylaws"}, "other document"),
         ({"kind": "move", "moves_to_document": "declaration"}, "section number it takes"),
         ({"document": "rules"}, "Declaration or the Bylaws"),
+        ({"special_matter": ""}, "5219"),
+        ({"special_matter": "maybe"}, "5219"),
     ],
 )
 def test_each_kind_of_change_says_what_it_needs(w, over, message):
@@ -255,7 +258,7 @@ def test_the_teller_is_independent(w):
 
 
 def test_a_5219d_matter_never_opens(w):
-    ballot = _ballot(w, _change(special_matter=True))
+    ballot = _ballot(w, _change(special_matter="yes"))
     _noticed(w["meeting"])
     with pytest.raises(amendments.AmendmentError, match="5219"):
         amendments.open_ballot(ballot, actor=w["board"])
@@ -503,3 +506,35 @@ def test_a_question_is_never_certified_on_its_own(w, client):
         r = client.post(reverse("vote_certify", args=[a.vote.pk]), {"absentee_ballots": "9"})
     assert r.status_code == 404
     assert _events("vote.absentee_certified") == 0
+
+
+def test_a_picked_section_opens_only_once_the_5219d_question_is_answered(w):
+    from community.models_assistant import AssistantPassage
+
+    AssistantPassage.objects.create(
+        source="document",
+        kind="bylaws",
+        title="Bylaws",
+        label="3.2",
+        url="/documents/1/",
+        text=TODAY_TEXT,
+        position=0,
+        section="3.2",
+    )
+    ballot = _ballot(w, _change(section="3.3"))
+    (picked,) = amendments.add_sections(
+        ballot, document="bylaws", sections=["3.2"], actor=w["board"]
+    )
+    assert picked.special_matter == ""
+    _noticed(w["meeting"])
+    with pytest.raises(amendments.AmendmentError, match="5219"):
+        amendments.open_ballot(ballot, actor=w["board"])
+    amendments.save_amendment(ballot, _change(), amendment=picked, actor=w["board"])
+    amendments.open_ballot(ballot, actor=w["board"])
+
+
+def test_who_voted_is_never_exported_for_a_question(w, client):
+    ballot = _open(w, _ballot(w))
+    (a,) = amendments.amendments(ballot)
+    client.force_login(w["board"])
+    assert client.get(reverse("vote_who_voted_csv", args=[a.vote.pk])).status_code == 404

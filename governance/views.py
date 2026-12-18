@@ -986,7 +986,9 @@ def vote_who_voted_csv(request, pk):
     from governance import window
 
     policy.require(request.user, "vote.turnout")
-    vote = get_object_or_404(Vote, pk=pk, kind=VoteKind.FORMAL)
+    # Aikido PR 232: a question of an amendment ballot shows the board only its
+    # turnout until the teller certifies, never which homes voted.
+    vote = get_object_or_404(Vote, pk=pk, kind=VoteKind.FORMAL, amendment__isnull=True)
     if vote.status == "draft":
         raise Http404
     return window.export_who_has_voted(vote, actor=request.user, request=request)

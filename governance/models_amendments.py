@@ -105,8 +105,13 @@ class Amendment(models.Model):
     # 68 Pa.C.S. § 5219(d): a change to a use of a home, an allocated
     # interest, a boundary or a Declarant right needs every affected owner and
     # the Declarant, never a ballot like this one; the board says so here and
-    # the ballot cannot open until the change is taken off it.
-    special_matter = models.BooleanField(default=False)
+    # the ballot cannot open until the change is taken off it. The board must
+    # answer for every amendment ("no" or "yes"); an unanswered one ("", as a
+    # picked section starts) never opens (Aikido PR 232: never a checkbox
+    # that is off by default).
+    special_matter = models.CharField(
+        max_length=3, blank=True, choices=[("no", "No"), ("yes", "Yes")]
+    )
     # Set when the ballot opens: the formal vote that counts this question.
     vote = models.OneToOneField(
         "governance.Vote",

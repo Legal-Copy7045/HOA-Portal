@@ -845,6 +845,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "also_vote_type": K,
         "also_basis": K,
         "also_citation": K,
+        "special_matter": K,
     },
     "operations.DisbursementRegisterSignature": {
         "month": K,
