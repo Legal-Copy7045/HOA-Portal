@@ -35,7 +35,7 @@ def assistant_button(context):
 
         from community.assistant_views import carried
 
-        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308 (portal-rendered)
+        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
     if state == "ready":
         # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
         # address name is used, never what's on it.
