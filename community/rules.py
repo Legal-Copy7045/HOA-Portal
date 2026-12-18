@@ -2114,7 +2114,8 @@ REGISTRY.update(
 # owners to the portal, balances that were already owed when it went live
 # carry no late fees or interest and get no new collection notice or stage
 # until the end date. Charges posted from the start date follow the normal
-# rules. Both dates need the board resolution as their citation
+# rules, unless golive.grace_all_charges (owner 2026-12-18) holds them too.
+# All three need the board resolution as their citation
 # (ledger/go_live.py).
 GO_LIVE_GROUP = "Go-live grace period"
 REGISTRY.update(
@@ -2143,6 +2144,23 @@ REGISTRY.update(
                 "collection rules again. Owners with an opening balance see the date on My "
                 "account and on their statements.",
                 citation_required=True,
+            ),
+            RuleSpec(
+                "golive.grace_all_charges",
+                "Go-live grace period: also hold charges made during it",
+                BOOL,
+                "false",
+                GO_LIVE_GROUP,
+                "Yes: from the first to the last day no balance gets a late fee, interest or an "
+                "overdue reminder or notice, including the monthly charges posted during the "
+                "period, and a charge that falls late during it never gets that late fee. "
+                "Every owner sees the date on My account and on their statements. No: only "
+                "balances owed before the first day are held.",
+                citation_required=True,
+                bool_labels=(
+                    "Hold every balance, including new charges",
+                    "Hold only balances owed before the first day",
+                ),
             ),
         ]
     }

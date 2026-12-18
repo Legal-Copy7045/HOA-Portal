@@ -740,7 +740,17 @@ def _switching(request=None) -> list[Section]:
     from ledger import go_live
 
     w = go_live.window()
-    if w is not None:
+    if w is not None and go_live.covers_all():
+        grace = Section("No late fees while you switch")
+        grace.paras.append(
+            f"From {w[0]:%B} {w[0].day}, {w[0].year} to {w[1]:%B} {w[1].day}, {w[1].year}"
+            f"{_cite(w[2])}, nothing you owe carries a late fee or interest and no overdue "
+            "reminder or notice goes out, including the monthly charges made in that time. "
+            "Charges are still due on their usual dates, so please pay as usual, or ask the "
+            "board about a payment plan."
+        )
+        out.append(grace)
+    elif w is not None:
         grace = Section("If you owe a balance from before")
         grace.paras.append(
             f"A balance owed before {w[0]:%B} {w[0].day}, {w[0].year} carries no late fee or "

@@ -1350,7 +1350,8 @@ GROUP_NOTES["Go-live grace period"] = (
     f"The association may impose charges for late payment ({ACT} § 5302(a)(11)), and the board "
     "may decide not to charge them for a time. A grace period at go-live is a board decision "
     "recorded by resolution: it pauses late fees, interest and new notices on balances owed "
-    "before the portal started, and waives nothing (the balance stays owed and keeps its lien "
+    "before the portal started (or, if the board chooses, on every balance while it runs), "
+    "and waives nothing (the balance stays owed and keeps its lien "
     f"under § 5315)."
 )
 for _key, _example in (
@@ -1364,6 +1365,14 @@ for _key, _example in (
         "the last day. Charges posted from the first day follow the normal rules.",
         _example,
     )
+GUIDES["golive.grace_all_charges"] = Guide(
+    BOARD,
+    "Not covered by the Act; a board decision on its collection policy (the association may "
+    f"impose charges for late payment, {ACT} § 5302(a)(11), and may choose not to for a time). "
+    "Every charge stays owed: only late fees, interest and overdue notices wait, and a month "
+    "that falls late inside the period never gets its late fee.",
+    "Yes: Board resolution 2027-03 (no late payment penalties for the first 60 days).",
+)
 
 
 def guide(key: str) -> Guide | None:

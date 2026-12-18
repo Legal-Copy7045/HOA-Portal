@@ -124,6 +124,21 @@ def test_the_grace_period_is_explained_when_recorded(client, w):
     assert f"{end:%B} {end.day}, {end.year} (Res. 2026-12)" in page
 
 
+def test_the_grace_period_covering_every_charge_is_explained(client, w):
+    today = timezone.localdate()
+    end = today + datetime.timedelta(days=60)
+    for key, value in (
+        ("golive.grace_start", today.isoformat()),
+        ("golive.grace_end", end.isoformat()),
+        ("golive.grace_all_charges", "true"),
+    ):
+        community.set_rule(key=key, value=value, citation="Res. 2027-03", actor=SYSTEM)
+    page = _page(client, w["owner"])
+    assert "No late fees while you switch" in page
+    assert "If you owe a balance from before" not in page
+    assert "including the monthly charges made in that time" in page
+
+
 def test_no_script_or_command_names(w, online):
     topic = helpdocs.BY_SLUG["switching-to-the-portal"]
     text = helpdocs.plain_text(topic)

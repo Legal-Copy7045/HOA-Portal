@@ -3240,8 +3240,9 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
                 or entry.lot_id in already
                 or entry.lot_id not in owned
                 or (entry.lot_id, entry.account_id) in suspended
-                # The go-live grace period holds dues owed before it began.
-                or go_live.is_held(entry.posted_on, on)
+                # The go-live grace period holds dues owed before it began
+                # (or every month that falls late inside it, when it covers all).
+                or go_live.late_fee_waived(entry.posted_on, late_from, on)
             ):
                 continue
             open_cents = _allocation().state_as_of(entry.lot_id, on).open.get(entry.pk, 0)
