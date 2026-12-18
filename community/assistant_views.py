@@ -50,9 +50,10 @@ def _answer_text(answer) -> str:
         lines.append(answer.summary)
     for q in answer.quotes:
         lines.append(f"{q.label}: {q.text}")
-    if answer.mine is not None:
-        lines.append(answer.mine.heading)
-        lines += [line.text for line in answer.mine.lines]
+    for mine in (answer.mine, answer.budget):
+        if mine is not None:
+            lines.append(mine.heading)
+            lines += [line.text for line in mine.lines]
     if not lines:
         lines.append("Not found in the Help guide or the community's documents.")
     return "\n".join(lines)[:1500]

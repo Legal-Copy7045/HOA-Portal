@@ -44,6 +44,15 @@
     var frag = document.importNode(tpl.content, true);
     var asked = frag.querySelector("[data-assistant-asked]");
     if (asked) asked.textContent = text;
+    // A different "thinking" line each time (owner 2026-12-18), read as data, never run.
+    var said = frag.querySelector("[data-assistant-thinking-text]");
+    var list = inner.querySelector("#acorn-thinking-lines");
+    if (said && list) {
+      try {
+        var lines = JSON.parse(list.textContent);
+        if (lines.length) said.textContent = lines[Math.floor(Math.random() * lines.length)];
+      } catch (e) { /* keep the line the page came with */ }
+    }
     var els = Array.prototype.slice.call(frag.children);
     log.appendChild(frag);
     return els;
@@ -74,19 +83,33 @@
     return update;
   }
 
-  // On a phone the panel fills the screen; it follows the visible area so the question
-  // box stays above the on-screen keyboard.
+  // On a phone the panel fills the screen; it follows the visible area so the header,
+  // the conversation and the question box all stay in view above the on-screen keyboard.
+  // iPhone pans the visible area down when the keyboard opens (owner 2026-12-18: the panel
+  // went almost off the screen), so the panel's top follows that pan as well as its height,
+  // and the page behind it is kept from scrolling while it is open.
+  var phone = window.matchMedia("(max-width: 760px)");
+  function fit() {
+    var vv = window.visualViewport;
+    var on = !panel.hidden && phone.matches;
+    document.documentElement.classList.toggle("assistant-open", on);
+    if (!vv || !on) {
+      panel.style.height = "";
+      panel.style.top = "";
+      panel.style.bottom = "";
+      return;
+    }
+    panel.style.top = vv.offsetTop + "px";
+    panel.style.bottom = "auto";
+    panel.style.height = vv.height + "px";
+  }
+
   function fitKeyboard() {
     var vv = window.visualViewport;
-    if (!vv) return;
-    function fit() {
-      if (panel.hidden || !window.matchMedia("(max-width: 760px)").matches) {
-        panel.style.height = "";
-        return;
-      }
-      panel.style.height = vv.height + "px";
+    if (vv) {
+      vv.addEventListener("resize", fit);
+      vv.addEventListener("scroll", fit);
     }
-    vv.addEventListener("resize", fit);
     window.addEventListener("orientationchange", fit);
     fit();
   }
@@ -117,7 +140,6 @@
         send.classList.add("is-working");
         var head = panel.querySelector("[data-acorn-head]");
         if (head) head.classList.add("is-thinking");
-        // The welcome card shrinks to one line once the conversation starts.
         log.classList.add("is-started");
         var wait = waiting(log, input.value.trim());
         toLatest(log);
@@ -163,7 +185,7 @@
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
     play(panel.querySelector("[data-acorn-head]"), "is-hello");
-    if (window.visualViewport) window.visualViewport.dispatchEvent(new Event("resize"));
+    fit();
     if (loaded) {
       var input = inner.querySelector("input[name=question]");
       if (input) input.focus();
@@ -184,6 +206,7 @@
 
   function close() {
     panel.hidden = true;
+    fit();
     button.setAttribute("aria-expanded", "false");
     button.focus();
   }

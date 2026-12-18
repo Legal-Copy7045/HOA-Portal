@@ -597,16 +597,18 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 .assistant-scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .assistant-latest { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); border-radius: 999px; box-shadow: var(--shadow-lg); }
 .assistant-latest[hidden] { display: none; }
-.assistant-body.is-started .assistant-intro-more { display: none; }
 .assistant-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; background: var(--bg); }
 .assistant-foot { flex: none; border-top: 1px solid var(--line); padding: .75rem 1rem; background: var(--surface); }
 .assistant-ask { display: flex; gap: .5rem; }
 .assistant-ask input { flex: 1; max-width: none; }
-.assistant-fine { font-size: .76rem; color: var(--muted); margin: .45rem 0 0; }
 .assistant-q { align-self: flex-end; background: var(--green-50); border: 1px solid var(--line); color: var(--ink); padding: .55rem .85rem; border-radius: 14px 14px 4px 14px; max-width: 85%; }
 .assistant-a { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: .85rem .95rem; box-shadow: var(--shadow); }
 .assistant-a p { margin: 0 0 .6rem; }
 .assistant-a p:last-child { margin-bottom: 0; }
+/* D-ASSISTANT-CONTEXT: the documents behind a personal answer, and a general answer's follow-on, fold away. */
+.assistant-more { margin: .6rem 0; border-top: 1px solid var(--line); padding-top: .55rem; }
+.assistant-more > summary { cursor: pointer; color: var(--link, var(--green-700)); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.assistant-more[open] > summary { margin-bottom: .5rem; }
 .assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-mine ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
@@ -656,6 +658,9 @@ button.assistant-fab { padding-left: .4rem; }
 @media (max-width: 760px) {
   button.assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
   .assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
+  /* Owner 2026-12-18 (iPhone): with the panel open the page behind it doesn't scroll, so the
+     keyboard can't push the panel off the screen (assistant.js follows the visible area). */
+  html.assistant-open, html.assistant-open body { overflow: hidden; }
 }
 
 /* The live meeting's one agenda and next step (0.131, owner 2026-12-17): the big Next button,
