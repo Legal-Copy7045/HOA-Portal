@@ -1570,6 +1570,17 @@ GUIDES["vendor_reviews.photo_quality"] = Guide(
     "Quality 80: board decision recorded in the minutes.",
 )
 
+GROUP_NOTES["Inspections"] = (
+    "Not regulated by the Act: the Declaration (here § 4.2 and Exhibit C) says how often the "
+    "stormwater facilities are inspected, including after heavy rain. Which weather station the "
+    "portal reads to notice heavy rain is a working choice, not a governing rule."
+)
+GUIDES["inspection.rain_station"] = Guide(
+    BOARD,
+    "The Act says nothing about it; the Declaration's after-storm inspections are what it serves.",
+    "KPIT (Pittsburgh International Airport), the nearest National Weather Service station.",
+)
+
 GROUP_NOTES["Help assistant"] = (
     "Not regulated by the Act: an optional help service that answers from the Help guides and "
     "the adopted governing documents. Its answers are not legal advice or a board decision. "

@@ -51,7 +51,7 @@
   {% else %}
   <div class="item-layout">
     <div class="item-main">
-      {% if inspection.state == "draft" %}<section class="card"><p>This inspection is not filed yet.{% if not may_record %} Its answers show here once filed.{% endif %}</p></section>{% endif %}
+      {% if inspection.state == "draft" %}<section class="card"><p>This inspection is not filed yet: these are the answers so far.</p></section>{% endif %}
       <section class="card" data-testid="filed-items"><h2>Checklist</h2>
         <ol class="list">{% for item in items %}<li id="item-{{ item.key }}"><div class="grow"><strong>{{ item.text }}</strong>
           {% if item.note %}<p class="small">{{ item.note }}</p>{% endif %}

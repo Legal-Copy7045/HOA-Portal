@@ -11,3 +11,11 @@
   since: "0.135"
   docs: docs/claude/governance.md
   match: ["^unit:operations/tests/test_inspections\\.py::test_(a_findings_work_order|a_cancelled_work_order|an_urgent_finding|reminders_go_once|my_items_lists|the_records_pdf)"]
+- feature: "Inspections & upkeep, rain watch: the weather station setting (3 to 5 letters or digits, blank for none); twice a day weather.gov's observations for yesterday and today, special reports never counted twice, each day's total kept; a day over a plan's amount opens one after-storm inspection (by nobody, due rain_days later) and emails the board; light rain, no station, a bad answer open nothing; the overview shows the station and readings"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections_b\\.py::test_(special_reports|the_rain_watch|light_rain|no_station|a_station_must|a_bad_answer|the_overview_shows)"]
+- feature: "Inspections & upkeep, money and owners: costs from the findings' and places' work orders and a maintenance plan's contract (approved and paid only), spent by place; owners' short upkeep status on Our community (last inspected, result, being fixed, next due; no notes or photos); Declaration § 3.3 through the violation process (board or manager picks the home, category Stormwater facilities, the finding linked, never twice; the manager never closes the finding)"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections_b\\.py::test_(costs_count|owners_see|an_owners_obstruction|the_manager_may)", "^scenarios:scenarios: inspections_d_inspect::"]

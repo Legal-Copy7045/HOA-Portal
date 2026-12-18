@@ -2866,7 +2866,7 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: plain text on one line, with no line breaks or "
                 "hidden characters. Type it again rather than pasting it."
             )
-        if key == "inspection.rain_station" and raw and not re.fullmatch(r"[A-Za-z0-9]{3,5}", raw):
+        if key in STATION_RULES and raw and not re.fullmatch(r"[A-Za-z0-9]{3,5}", raw):
             raise ValueError(
                 f"{spec.shown_label}: the station's 3 to 5 letters or digits, like KPIT."
             )
@@ -2881,6 +2881,8 @@ def validate_value(key: str, raw: str) -> str:
 
 # Free-text rules whose value is a list of lot numbers (0.125).
 LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
+# D-INSPECT: a weather station's id (3 to 5 letters or digits).
+STATION_RULES = frozenset({"inspection.rain_station"})
 # Blank, or at least one lot number (Aikido PR 186: "," alone is refused).
 LOT_NUMBERS = re.compile(r"(?:[ ,]*[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
