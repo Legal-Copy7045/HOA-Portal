@@ -81,6 +81,10 @@ GL_LABELS = {
     # Finance options (D80, D82)
     "interest": "Interest charged on overdue balances",
     "legal_cost": "Collection costs and attorney fees recovered",
+    # Fees and fines (D-FEES)
+    "returned_check_fee": "Returned check fees",
+    "check_fee": "Check payment fees",
+    "paper_fee": "Paper statement fees",
     # Bad-debt write-offs (0.55.0)
     "bad_debt": "Bad debt (charges written off)",
     "bad_debt_recovered": "Recovered bad debt",
@@ -104,7 +108,11 @@ GL_GROUPS = [
             ("assessment", "Monthly {terms} owners are charged."),
             ("late_fee", "Late fees posted on overdue accounts."),
             ("resale_fee", "Fees for resale certificates when a home is sold."),
-            ("other_charge", "Any other charge posted to an owner's account."),
+            (
+                "other_charge",
+                "Costs charged back to an owner (charge-backs) and any other owner charge "
+                "without an account of its own.",
+            ),
             ("special_assess", "Special assessment installments (D75)."),
             (
                 "capital_contrib",
@@ -113,6 +121,12 @@ GL_GROUPS = [
             ),
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
+            ("returned_check_fee", "The fee for a check or bank payment returned unpaid."),
+            ("check_fee", "The optional convenience fee for paying by check."),
+            (
+                "paper_fee",
+                "The paper statement fee for owners who ask for a paper statement every month.",
+            ),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
             (
                 "credit",
@@ -166,6 +180,7 @@ def standard_accounts() -> dict[str, str]:
         CAPITAL_GL,
         DEFAULT_GL,
         DISBURSEMENT_GL,
+        FEE_GL,
         ONLINE_GL,
         OWNER_FINANCE_GL,
         SPECIAL_ASSESSMENT_GL,
@@ -182,6 +197,7 @@ def standard_accounts() -> dict[str, str]:
         **DISBURSEMENT_GL,
         **SPECIAL_ASSESSMENT_GL,
         **OWNER_FINANCE_GL,
+        **FEE_GL,
         **CAPITAL_GL,
         **WRITE_OFF_GL,
     }
@@ -470,6 +486,14 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     from ledger import capital_contribution
 
     capital_funds = capital_contribution.fund_of_entries(end)
+    from ledger import returned_checks
+
+    # D-FEES: a returned-check fee is income of its own (and so is its reversal).
+    returned_fees = returned_checks.fee_entry_ids(end)
+    check_fees = returned_checks.check_fee_entry_ids(end)
+    from comms.services import paper_fee_entry_ids
+
+    paper_fees = paper_fee_entry_ids(end)
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
@@ -589,6 +613,22 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             # legal costs D82 included); a special assessment installment is
             # income of the levy's fund (D75), owed in operating receivables.
             income = gl.get(kind, gl["other_charge"])
+            # A fee with its own account (D-FEES); its reversal follows the
+            # account the fee itself was booked to, on its own date (a fee
+            # from a month closed before its account changed stays there;
+            # 0.129.0 review SEC-001).
+            fee_key = None
+            if kind == EntryKind.OTHER_CHARGE:
+                own = e.reverses_id or e.pk
+                if own in returned_fees:
+                    fee_key = "returned_check_fee"
+                elif own in check_fees:
+                    fee_key = "check_fee"
+                elif own in paper_fees:
+                    fee_key = "paper_fee"
+            if fee_key:
+                when = e.reverses.posted_on if e.reverses_id and e.reverses else e.posted_on
+                income = gl_on(when)[fee_key]
             pair(
                 e.posted_on,
                 "Owner charges",

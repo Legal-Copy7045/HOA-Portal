@@ -248,6 +248,18 @@ class IncomeSource(models.TextChoices):
     # fund is rule ``resale.capital_contribution_fund``: in the reserve fund
     # (the default) it never lowers the operating {term}.
     CAPITAL = "capital", "Capital contributions"
+    # Fees and fines (D-FEES, owner 2026-12-17): each owner fee may have its
+    # own budget line, read from its own income account; without one, the
+    # fee stays part of "Other income".
+    LATE_FEES = "late_fees", "Late fees"
+    INTEREST = "interest", "Interest on overdue balances"
+    COLLECTION_COSTS = "collection_costs", "Collection costs recovered"
+    RETURNED_CHECKS = "returned_checks", "Returned check fees"
+    CARD_SURCHARGE = "card_surcharge", "Credit card surcharges"
+    CHECK_FEES = "check_fees", "Check payment fees"
+    # D-PAPERFEE: the paper statement fee owners who ask for a monthly paper
+    # statement pay (comms/paper_fee.py).
+    PAPER_FEES = "paper_fees", "Paper statement fees"
 
 
 class LineRole(models.TextChoices):
@@ -639,6 +651,32 @@ OWNER_FINANCE_GL = {
     "legal_cost": "4250 Collection costs recovered",
 }
 
+# Fees and fines (D-FEES, owner 2026-12-17: "the most appropriate accounting
+# practice" for every fee): the returned-check fee is income of its own, not
+# one of the other owner charges (it was 4910 before 0.129; ledger migration
+# 0080 keeps closed months on the old account).
+FEE_GL = {
+    "returned_check_fee": "4120 Returned check fees",
+    # Owner 2026-12-17: the optional convenience fee for paying by check.
+    "check_fee": "4130 Check payment fees",
+    # D-PAPERFEE (0.128.0, posted as an other charge to 4910 until 0.129.0;
+    # ledger migration 0082 keeps closed months there).
+    "paper_fee": "4920 Paper statement fees",
+}
+# Each fee's budget income source and the Accounting setup keys its actual is
+# read from (ledger.books.statements.income_accounts). A source not listed
+# here (assessments, resale fees, special assessments, capital contributions)
+# keeps its own table entry there.
+FEE_INCOME_KEYS = {
+    "late_fees": ("late_fee",),
+    "interest": ("interest",),
+    "collection_costs": ("legal_cost",),
+    "returned_checks": ("returned_check_fee",),
+    "card_surcharge": ("card_surcharge",),
+    "check_fees": ("check_fee",),
+    "paper_fees": ("paper_fee",),
+}
+
 # Bad-debt write-offs (0.55.0, ledger/writeoffs.py): the expense a write-off
 # posts to, in the fund of the charge's income, and the income a recovery of
 # a charge written off in an earlier fiscal year posts to (accrual: the
@@ -688,6 +726,7 @@ class AccountingSetup(models.Model):
             **DISBURSEMENT_GL,
             **SPECIAL_ASSESSMENT_GL,
             **OWNER_FINANCE_GL,
+            **FEE_GL,
             **CAPITAL_GL,
             **WRITE_OFF_GL,
             **out,
@@ -1617,7 +1656,7 @@ from ledger.models_capital import *  # noqa: E402, F403
 from ledger.models_chart import *  # noqa: E402, F403
 
 # Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
-from ledger.models_collect import CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
+from ledger.models_collect import CheckFee, CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
 
 # Financial controls (0.55.0): bank signers, check signatures and owners'
 # approval of an assessment increase above the cap (append-only).

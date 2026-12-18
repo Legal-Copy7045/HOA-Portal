@@ -295,7 +295,7 @@ _RESET = {
         JournalDecision ChargeBack ChargeBackDecision AnomalyRun AnomalyFinding AnomalyDecision
         AuditExport AuditExportResult BudgetVersion ReserveMinimum ReserveExcess
         ReserveExcessProposal CapitalContribution CapitalContributionDecision
-        CapitalContributionEntry ReturnedCheck CollectionMailingCost
+        CapitalContributionEntry ReturnedCheck CheckFee CollectionMailingCost
         BankSignerEvent CheckSignature AssessmentIncreaseApproval AssessmentRate
         AssessmentRateCancel AssessmentRateHold SpecialAssessment SpecialAssessmentShare
         SpecialAssessmentInstallment SpecialAssessmentCharge SpecialAssessmentLateFee

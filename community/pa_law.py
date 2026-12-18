@@ -1665,6 +1665,16 @@ GUIDES["notices.paper_fee_cents"] = Guide(
     "fee (§ 5407(a)(3)). Have counsel confirm before charging real owners.",
     "$2.00: Board resolution 2027-02 adopting the paper statement fee.",
 )
+GUIDES["payments.check_fee_cents"] = Guide(
+    BOARD,
+    f"The Act lets the association impose charges for services it provides ({ACT} "
+    "§ 5302(a)(12)) and use its general powers (§ 5302(a)(16)), subject to the Declaration. "
+    "An optional convenience fee for paying by check is a board choice, charged only while "
+    "checks are accepted and told to owners wherever paying by check is explained; such fees "
+    "are subordinate to a first mortgage (Declaration § 8.5). List it on resale certificates "
+    "as another fee (§ 5407(a)(3)). Have counsel confirm before charging real owners.",
+    "$2.00: Board resolution 2027-02 adopting the check payment fee.",
+)
 GUIDES["notices.paper_fee_from"] = Guide(
     BOARD,
     "Not covered by the Act. Giving owners notice before a new fee starts is good practice: "

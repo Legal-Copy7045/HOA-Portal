@@ -237,6 +237,10 @@ MEMBER_PAGES = {
     # D-ASSISTANT: the help assistant's page (answers come from public text
     # and the signed-in person's own records only: community/tests/test_assistant*.py).
     "assistant",
+    # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
+    # schedule, the same for every home; the board's booking details are
+    # shown to finance roles only (ledger/tests/test_fees_and_fines.py).
+    "fees_and_fines",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to

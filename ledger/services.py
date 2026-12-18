@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
@@ -867,24 +867,56 @@ def record_payment(
     if account_id is None:
         account_id = accounts.account_on(lot.pk, received_on)
     _refuse_own_account(actor, account_id, "record_payment", request)
-    entry = _post_payment(
-        lot,
-        amount_cents=amount_cents,
-        received_on=received_on,
-        method=method,
-        reference=reference,
-        apply_to=_check_apply_to(lot, apply_to, account_id),
-        actor=actor,
-        account_id=account_id,
-    )
-    record_event(
-        "ledger.payment_recorded",
-        actor=_user(actor),
-        request=request,
-        target=entry,
-        metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
-    )
+    # The payment and its check fee (D-FEES) are saved together or not at
+    # all (0.129.0 review BUG-004).
+    with transaction.atomic():
+        entry = _post_payment(
+            lot,
+            amount_cents=amount_cents,
+            received_on=received_on,
+            method=method,
+            reference=reference,
+            apply_to=_check_apply_to(lot, apply_to, account_id),
+            actor=actor,
+            account_id=account_id,
+        )
+        record_event(
+            "ledger.payment_recorded",
+            actor=_user(actor),
+            request=request,
+            target=entry,
+            metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
+        )
+        if (method or "").strip().lower() == "check" and actor is not SYSTEM:
+            _charge_check_fee(entry, actor=actor, request=request)
     return entry
+
+
+def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
+    """The board's convenience fee for a check (D-FEES, owner 2026-12-17):
+    only with the rule set and cited, while checks are accepted; never for
+    payments the system records (imports). One fee per check, tied to it
+    (``CheckFee``) so the books book it to its own account and a returned
+    check takes it back."""
+    from ledger.models_collect import CheckFee
+    from payments.services import CHECK_FEE_RULE, check_fee
+
+    cents, citation = check_fee()
+    if not cents:
+        return
+    with transaction.atomic():
+        fee = post_charge(
+            lot=payment.lot,
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=cents,
+            description=f"Check payment fee ({citation})"[:200],
+            posted_on=payment.posted_on,
+            account_id=payment.account_id,
+            by_rule=CHECK_FEE_RULE,
+            actor=actor,
+            request=request,
+        )
+        CheckFee.objects.create(payment=payment, fee=fee, citation=citation[:200])
 
 
 @internal("ledger service")
@@ -1015,7 +1047,11 @@ def _approved_chargeback(chargeback, actor) -> bool:
 # Fees priced by a governing rule with its citation that post as other charges
 # (a fee the rule sets is not a free-form charge, D146 addendum A).
 RULE_PRICED_FEES = frozenset(
-    {"collections.returned_check_fee_cents", "notices.paper_fee_cents"}  # D-PAPERFEE
+    {
+        "collections.returned_check_fee_cents",
+        "notices.paper_fee_cents",  # D-PAPERFEE
+        "payments.check_fee_cents",  # D-FEES
+    }
 )
 
 
@@ -1330,6 +1366,13 @@ def reverse_entry(
                 from ledger.charge_reversals import close_for_direct_reversal
 
                 close_for_direct_reversal(entry, reversal, actor=actor, request=request)
+            if entry.kind == EntryKind.PAYMENT:
+                # A check payment taken back (entered in error, or returned
+                # by the bank) takes its convenience fee with it (D-FEES,
+                # 0.129.0 review BUG-003).
+                from ledger.returned_checks import take_back_check_fee
+
+                take_back_check_fee(entry, request=request)
     except IntegrityError as exc:
         raise LedgerError("This entry has already been reversed.") from exc
     record_event(
@@ -1344,6 +1387,91 @@ def reverse_entry(
         },
     )
     return reversal
+
+
+def with_moved_copies(ids) -> set[int]:
+    """``ids`` and every copy made of them when entries moved to another
+    account (``moved_from``, a sale recorded with an earlier date or a
+    reassigned payment), copies of copies too: a fee found by its first
+    entry stays that fee after a move (0.129.0 review BUG-002)."""
+    found = set(ids)
+    new = set(found)
+    with system_access("moved copies of fee entries"):
+        while new:
+            new = (
+                set(LedgerEntry.objects.filter(moved_from_id__in=new).values_list("pk", flat=True))
+                - found
+            )
+            found |= new
+    return found
+
+
+def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | None:
+    """Inside ``reassign_entry``: move a check payment's standing fee to the
+    payment's new account (a reversal and a ``moved_from`` copy, like the
+    payment). None when there is no fee to move."""
+    from ledger.models_collect import CheckFee
+
+    if payment.kind != EntryKind.PAYMENT:
+        return None
+    row = CheckFee.objects.unscoped("reassign: its check fee").filter(payment=first_of(payment))
+    row = row.first()
+    fee = live_copy(row.fee) if row is not None else None
+    if fee is None or fee.account_id == target.pk:
+        return None
+    lock(LedgerEntry, fee.pk)
+    LedgerEntry.objects.create(
+        lot_id=fee.lot_id,
+        posted_on=fee.posted_on,
+        kind=EntryKind.REVERSAL,
+        amount_cents=-fee.amount_cents,
+        reverses=fee,
+        description=f"Moved to account {target.number} with its check: #{fee.pk} ({reason})"[:200],
+        posted_by=_user(actor),
+    )
+    copy = LedgerEntry(
+        lot_id=fee.lot_id,
+        account_id=target.pk,
+        posted_on=fee.posted_on,
+        kind=fee.kind,
+        amount_cents=fee.amount_cents,
+        description=fee.description,
+        reference=fee.reference,
+        period=fee.period,
+        moved_from=fee,
+        posted_by=_user(actor),
+    )
+    copy._defer_allocation = True
+    copy.save()
+    return copy
+
+
+def entry_ids_posted_by(ids, end) -> set[int]:
+    """Of the entries ``ids``, those posted on or before ``end``."""
+    with system_access("entries by date"):
+        return set(
+            LedgerEntry.objects.filter(pk__in=ids, posted_on__lte=end).values_list("pk", flat=True)
+        )
+
+
+def first_of(entry: LedgerEntry) -> LedgerEntry:
+    """The entry a moved copy was first made from (itself if never moved)."""
+    seen = set()
+    while entry.moved_from_id and entry.pk not in seen:
+        seen.add(entry.pk)
+        with system_access("first of a moved entry"):
+            entry = LedgerEntry.objects.get(pk=entry.moved_from_id)
+    return entry
+
+
+def live_copy(entry: LedgerEntry) -> LedgerEntry | None:
+    """The copy of ``entry`` still standing (not reversed) after any moves,
+    or None when every copy is reversed."""
+    with system_access("live copy of a moved entry"):
+        ids = with_moved_copies({entry.pk})
+        return (
+            LedgerEntry.objects.filter(pk__in=ids, reversed_by__isnull=True).order_by("-pk").first()
+        )
 
 
 # --- Moving entries after a sale recorded with an earlier date (D34-fixmoney-1) -------------
@@ -1577,7 +1705,13 @@ def reassign_entry(
         )
         copy._defer_allocation = True
         copy.save()
-        allocation.post_moved(entry.lot_id, [(copy, [])])
+        moved = [(copy, [])]
+        # A check payment's convenience fee (D-FEES) goes with it (Aikido
+        # PR 210): the fee stays on the account its payment is on.
+        fee_copy = _move_check_fee(entry, target, numbers, reason, actor)
+        if fee_copy is not None:
+            moved.append((fee_copy, []))
+        allocation.post_moved(entry.lot_id, moved)
         record_event(
             "ledger.entry_reassigned",
             actor=_user(actor),
@@ -2202,10 +2336,67 @@ def _reserve_transfers(months) -> list[int]:
     return out
 
 
+# D-FEES (owner 2026-12-17): the fees a budget may give a line of their own,
+# with the owner charges each reads before the books start (the card surcharge
+# is not an owner charge: only the books have it).
+FEE_ENTRY_SOURCES = {
+    IncomeSource.LATE_FEES: (EntryKind.LATE_FEE,),
+    IncomeSource.INTEREST: (EntryKind.INTEREST,),
+    IncomeSource.COLLECTION_COSTS: (EntryKind.LEGAL_COST,),
+    IncomeSource.RETURNED_CHECKS: (),
+    IncomeSource.CARD_SURCHARGE: (),
+    IncomeSource.CHECK_FEES: (),
+    IncomeSource.PAPER_FEES: (),
+}
+
+
+def income_entries(source: str, present) -> Q:
+    """The owner charges an income line of ``source`` reads before the books
+    start. ``present``: the sources the budget has lines for; a fee without
+    a line of its own is part of Other income (late fees, interest, collection
+    costs, returned-check fees and charge-backs)."""
+    from ledger import returned_checks
+
+    present = set(present)
+    if source == IncomeSource.RETURNED_CHECKS:
+        return Q(kind=EntryKind.OTHER_CHARGE, pk__in=returned_checks.fee_entry_ids())
+    if source == IncomeSource.CHECK_FEES:
+        return Q(kind=EntryKind.OTHER_CHARGE, pk__in=returned_checks.check_fee_entry_ids())
+    if source == IncomeSource.PAPER_FEES:
+        from comms.services import paper_fee_entry_ids
+
+        return Q(kind=EntryKind.OTHER_CHARGE, pk__in=paper_fee_entry_ids())
+    if source in FEE_ENTRY_SOURCES:
+        return Q(kind__in=FEE_ENTRY_SOURCES[source]) if FEE_ENTRY_SOURCES[source] else Q(pk__in=[])
+    if source == IncomeSource.OTHER:
+        kinds = {EntryKind.OTHER_CHARGE}
+        for fee, fee_kinds in FEE_ENTRY_SOURCES.items():
+            if fee not in present:
+                kinds |= set(fee_kinds)
+        q = Q(kind__in=sorted(kinds))
+        if IncomeSource.RETURNED_CHECKS in present:
+            q &= ~Q(pk__in=returned_checks.fee_entry_ids())
+        if IncomeSource.CHECK_FEES in present:
+            q &= ~Q(pk__in=returned_checks.check_fee_entry_ids())
+        if IncomeSource.PAPER_FEES in present:
+            from comms.services import paper_fee_entry_ids
+
+            q &= ~Q(pk__in=paper_fee_entry_ids())
+        return q
+    kinds = {
+        IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
+        IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
+        # A special assessment line (Balance to Zero, D115; BUG-001).
+        IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
+    }
+    return Q(kind__in=kinds.get(source, []))
+
+
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
 
+    present = {x.income_source for x in line.budget.lines.all() if x.kind == LineKind.INCOME}
     out = []
     if line.kind == LineKind.EXPENSE and line.role:
         # The reserve contribution (no category): what the books moved to the
@@ -2223,16 +2414,9 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
                 or 0
             )
         else:
-            kinds = {
-                IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
-                IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
-                IncomeSource.OTHER: [EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE],
-                # A special assessment line (Balance to Zero, D115; BUG-001).
-                IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
-            }
             total = (
                 LedgerEntry.objects.filter(
-                    kind__in=kinds.get(line.income_source, []),
+                    income_entries(line.income_source, present),
                     posted_on__year=year,
                     posted_on__month=month,
                     reversed_by__isnull=True,

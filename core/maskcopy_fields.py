@@ -1582,6 +1582,7 @@ _LATER: dict[str, dict[str, str]] = {
     "ledger.ReserveStudyImport": {"rows": JSON_TEXT, "study_name": TEXT},
     "ledger.ReserveStudyImportDecision": {"outcome": K},
     "ledger.ReturnedCheck": {"fee_citation": K},
+    "ledger.CheckFee": {"citation": K},
     "ledger.SimpleFINAccount": {"note": TEXT},
     "ledger.WriteOff": {"citation": K, "lien": K, "note": TEXT, "reason": K},
     "ledger.WriteOffCharge": {"fund": K},

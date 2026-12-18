@@ -11,5 +11,6 @@
   {% if page_basis %}<p class="small muted" id="basis-line" data-testid="page-basis">{% icon "info" %} {{ page_basis }}</p>{% endif %}
   {% if finance_summary %}{% include "ledger/_owner_finance_body.html" %}{% else %}{% include "ledger/_owner_budget_body.html" %}{% endif %}
   {% if money_stands %}{% include "ledger/insights/_money_stands_body.html" %}{% endif %}
+  <p class="link-row" data-testid="fees-link"><a href="{% url 'fees_and_fines' %}">Fees and fines: every charge an owner can be asked to pay</a></p>
   {% if user|can:"request.submit" %}<p class="link-row"><a href="{% url 'requests' %}?mine=1">Ask the board a question about the association's money</a></p>{% endif %}
 {% endblock %}
