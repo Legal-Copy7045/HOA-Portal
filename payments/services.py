@@ -578,7 +578,7 @@ def payment_method_summary(user, lot) -> dict | None:
     saved = saved_bank.for_payer(user, lot)
     if auto is None and saved is None:
         return None
-    out = {"autopay": "", "autopay_method": "", "schedule": "", "saved": ""}
+    out = {"autopay": "", "autopay_method": "", "schedule": "", "saved": "", "saved_whose": ""}
     if auto is not None:
         account = autopay._current_account(lot.pk)
         st = autopay.state(account.pk) if account is not None else None
@@ -589,4 +589,12 @@ def payment_method_summary(user, lot) -> dict | None:
             out["autopay_method"] = _kind_and_last4(m.method_type, m.brand, m.funding, m.last4)
     if saved is not None and saved.get("saved") is not None:
         out["saved"] = _kind_and_last4("bank", "", "", saved["saved"].last4)
+        # Whose it is, as the Pay panel says it (release 0.136 review BUG-001): the account's
+        # saved bank may belong to another payer of the home, and only they can pay from it.
+        if saved.get("usable"):
+            out["saved_whose"] = "mine"
+        elif saved.get("mine"):
+            out["saved_whose"] = "mine_unusable"
+        else:
+            out["saved_whose"] = "other"
     return out

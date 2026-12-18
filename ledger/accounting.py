@@ -699,7 +699,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     from ledger.books import accrual as books_accrual
     from ledger.books import funds as books_funds
 
-    accrued = books_accrual.payable_funds() if basis == "accrual" else {}
+    accrued = books_accrual.payables_of_invoices() if basis == "accrual" else {}
     for p in payments:
         inv = p.invoice
         expense = f"{inv.category.code} {inv.category.name}".strip()
@@ -707,16 +707,18 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
         cash, fund = locate.item("payment", p.pk)
         if p.invoice_id in accrued:
             # Accrual (D138): the expense was booked on approval; paying it
-            # clears accounts payable in the invoice's fund.
+            # clears accounts payable in the invoice's fund (what is due to a
+            # board or committee member for their claim, D-ADVANCES).
+            owed_fund, owed_account = accrued[p.invoice_id]
             pair(
                 p.paid_on,
                 "Vendor payments",
                 f"P{p.pk}",
-                books_funds.PAYABLE_ACCOUNT,
+                owed_account,
                 cash,
                 p.amount_cents,
                 memo,
-                dfund=accrued[p.invoice_id],
+                dfund=owed_fund,
                 cfund=fund,
                 dkind="liability",
             )

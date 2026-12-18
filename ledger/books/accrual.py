@@ -69,6 +69,20 @@ def _expense_account(invoice) -> str:
     return f"{invoice.category.code} {invoice.category.name}".strip()
 
 
+def _payable_account(invoice) -> str:
+    """Owed to a vendor (2100, stored empty) or, for an expense a board or
+    committee member paid themselves, to that person (2150, D-ADVANCES)."""
+    from operations.models import ReimbursementInvoice
+
+    if ReimbursementInvoice.objects.filter(invoice_id=invoice.pk).exists():
+        return funds.DUE_TO_MEMBERS_ACCOUNT
+    return ""
+
+
+def payable_of(row: InvoiceAccrual) -> str:
+    return row.payable_account or funds.PAYABLE_ACCOUNT
+
+
 def accrue(invoice, *, actor=SYSTEM) -> InvoiceAccrual:
     """Post the approved invoice to the accrual books (once per invoice)."""
     existing = approved_row(invoice.pk)
@@ -98,6 +112,7 @@ def accrue(invoice, *, actor=SYSTEM) -> InvoiceAccrual:
         amount_cents=invoice.amount_cents,
         expense_account=_expense_account(invoice),
         fund=invoice.fund or "operating",
+        payable_account=_payable_account(invoice),
         covers_from=invoice.covers_from.replace(day=1) if months else None,
         covers_months=months,
         reference=reference,
@@ -133,6 +148,7 @@ def reverse(invoice, *, actor=SYSTEM, why: str = "voided") -> InvoiceAccrual | N
         amount_cents=original.amount_cents,
         expense_account=original.expense_account,
         fund=original.fund,
+        payable_account=original.payable_account,
         covers_from=original.covers_from,
         covers_months=original.covers_months,
         reverses=original,
@@ -154,7 +170,55 @@ def reverse(invoice, *, actor=SYSTEM, why: str = "voided") -> InvoiceAccrual | N
 def _in_books(rows, start) -> list[InvoiceAccrual]:
     if start is None:
         return []
-    return [r for r in rows if r.kind == AccrualKind.APPROVED and r.posted_on > start]
+    out = [r for r in rows if r.kind == AccrualKind.APPROVED and r.posted_on > start]
+    out += _owed_to_members_at_start(rows, start)
+    return sorted(out, key=lambda r: (r.posted_on, r.pk))
+
+
+def _owed_to_members_at_start(rows, start) -> list[InvoiceAccrual]:
+    """A member's claim approved before the books had a start (D-ADVANCES:
+    the usual startup cost) and still owed to them on the start: it enters
+    the books on the first day after the start, as a claim dated before the
+    start and approved after it does, so 2150 carries it until it is paid
+    back and the repayment is never a second expense. A claim paid back or
+    reversed by the start stays out of the books, as its cash does. The rows
+    are moved in memory only (accrual rows are append-only)."""
+    early = [
+        r
+        for r in rows
+        if r.kind == AccrualKind.APPROVED
+        and r.posted_on <= start
+        and r.payable_account == funds.DUE_TO_MEMBERS_ACCOUNT
+    ]
+    if not early:
+        return []
+    from django.db.models import Sum
+
+    from operations.models import InvoicePayment
+
+    paid = dict(
+        InvoicePayment.objects.filter(
+            invoice_id__in=[r.invoice_id for r in early], paid_on__lte=start
+        )
+        .values("invoice_id")
+        .annotate(total=Sum("amount_cents"))
+        .values_list("invoice_id", "total")
+    )
+    first = start + datetime.timedelta(days=1)
+    out = []
+    for r in early:
+        rev = getattr(r, "reversed_by", None)
+        if rev is not None and rev.posted_on <= start:
+            continue
+        if (paid.get(r.invoice_id) or 0) >= r.amount_cents:
+            continue
+        r.reference = (
+            f"Claim approved {r.posted_on:%Y-%m-%d}, before the books' start: "
+            "owed to the member when the books start"
+        )[:160]
+        r.posted_on = first
+        out.append(r)
+    return out
 
 
 def _rows():
@@ -165,17 +229,17 @@ def _rows():
     )
 
 
-def payable_funds() -> dict[int, str]:
-    """Invoice id -> fund, for invoices whose accrual is in the books: their
-    payments clear accounts payable on the accrual basis."""
-    return {r.invoice_id: r.fund for r in _in_books(_rows(), funds.books_start())}
+def payables_of_invoices() -> dict[int, tuple[str, str]]:
+    """Invoice id -> (fund, the liability its payment clears) for invoices
+    whose accrual is in the books (2100, or 2150 for a member's claim)."""
+    return {r.invoice_id: (r.fund, payable_of(r)) for r in _in_books(_rows(), funds.books_start())}
 
 
 def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
     """(date, journal, ref, debit, credit, cents, memo, fund, debit kind,
     credit kind) for the accrual lines dated ``start`` to ``end``."""
     out: list[tuple] = []
-    payable, prepaid = funds.PAYABLE_ACCOUNT, funds.PREPAID_ACCOUNT
+    prepaid = funds.PREPAID_ACCOUNT
 
     def add(day, journal, ref, debit, credit, cents, memo, fund, dkind, ckind):
         if cents and start <= day <= end:
@@ -185,6 +249,7 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
         memo = f"{a.invoice.vendor.name} invoice {a.invoice.number}"[:120]
         rev = getattr(a, "reversed_by", None)
         expense, fund, total = a.expense_account, a.fund, a.amount_cents
+        payable = payable_of(a)
         ref = f"A{a.pk}"
         if a.covers_months:
             add(

@@ -40,9 +40,30 @@ class ClaimForm(forms.Form):
     description = forms.CharField(
         label="What it was for", max_length=2000, widget=forms.Textarea(attrs={"rows": 3})
     )
+    startup = forms.BooleanField(
+        label="Startup cost: paid before the association had its own bank account",
+        required=False,
+        help_text="Listed with the other startup costs so the board can pay everyone back "
+        "once the account is open.",
+    )
+    covers_from = _date(
+        label="Covers a period from (optional)",
+        required=False,
+        help_text="For a cost paid ahead for several months, such as an insurance premium "
+        "or a year's web address: the first month it covers.",
+    )
+    covers_months = forms.IntegerField(
+        label="Number of months it covers", required=False, min_value=1, max_value=60
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            from ledger.books import funds
+
+            # No bank account in the books yet: a claim now is most likely
+            # a startup cost (D-ADVANCES).
+            self.fields["startup"].initial = funds.primary() is None
         self.fields["category"].queryset = ExpenseCategory.objects.filter(active=True).order_by(
             "code"
         )
@@ -65,11 +86,16 @@ def reimbursements(request):
     if mine:
         person_id = policy.roles_for(user).person_id
         claims = own_records(claims, user).filter(claimant_id=person_id)
+    startup_only = request.GET.get("startup") == "1"
+    all_rows = rb.rows(claims)
+    rows = [r for r in all_rows if r["claim"].startup] if startup_only else all_rows
     return render(
         request,
         "operations/reimbursements.html",
         {
-            "rows": rb.rows(claims),
+            "rows": rows,
+            "owed": rb.owed_to_people(all_rows),
+            "startup_only": startup_only,
             "mine": mine,
             "can_submit": policy.can(user, "reimbursement.submit"),
             "labels": rb.STATUS_LABELS,
@@ -93,6 +119,9 @@ def reimbursement_new(request):
                 files=request.FILES.getlist("receipts"),
                 actor=request.user,
                 request=request,
+                startup=d["startup"],
+                covers_from=d["covers_from"],
+                covers_months=d["covers_months"],
             )
         except rb.ReimbursementError as exc:
             form.add_error(None, str(exc))
@@ -130,6 +159,7 @@ def reimbursement_detail(request, pk):
             "claim": claim,
             "st": st,
             "label": rb.STATUS_LABELS[st["status"]],
+            "owed_cents": claim.amount_cents - st["paid_cents"],
             "files": files,
             **own,
             "can_decide": st["status"] == "awaiting"

@@ -45,6 +45,15 @@ class ReimbursementClaim(ScopedAppendOnlyModel):
     description = models.TextField()
     # Approvals needed, fixed when submitted (rule reimbursement.second_approval_cents).
     required_approvals = models.PositiveSmallIntegerField(default=1)
+    # Startup costs (D-ADVANCES, owner 2026-12-17): paid before the
+    # association had its own bank account. Listed together with what each
+    # person is still owed; the books treat them like any claim (expense,
+    # owed to the member under 2150 until repaid).
+    startup = models.BooleanField(default=False)
+    # A cost that covers a period (an insurance premium, a year's domain):
+    # the first month and how many months, as on an invoice (prepaid, D138).
+    covers_from = models.DateField(null=True, blank=True)
+    covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

@@ -377,14 +377,25 @@ def _payment_method(user, request) -> Mine | None:
         if info is None:
             continue
         if info["autopay"] == "on":
-            how = f" from your {info['autopay_method']}" if info["autopay_method"] else ""
+            # The home's method, which another payer may have set up (release review BUG-001).
+            how = f" from the {info['autopay_method']} on file" if info["autopay_method"] else ""
             out.lines.append(Line(f"{where}Autopay is on, paying {info['schedule']}{how}."))
         elif info["autopay"] == "paused":
             out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
         elif info["autopay"]:
             out.lines.append(Line(f"{where}Autopay is off."))
         if info["saved"]:
-            out.lines.append(Line(f"{where}Saved for one-time payments: your {info['saved']}."))
+            whose = info.get("saved_whose") or "mine"
+            if whose == "mine":
+                words = f"Saved for one-time payments: your {info['saved']}."
+            elif whose == "mine_unusable":
+                words = f"Your saved {info['saved']} can't be used for this home just now."
+            else:
+                words = (
+                    f"A {info['saved']} is saved by another payer of this home; "
+                    "only they can pay from it."
+                )
+            out.lines.append(Line(f"{where}{words}"))
         elif info["autopay"] != "on":
             out.lines.append(Line(f"{where}No payment method is saved."))
     if not out.lines:
@@ -555,8 +566,8 @@ def about_assessments(question: str) -> bool:
 
 
 def budget_sets(user, request=None) -> Mine | None:
-    """What the dues schedule sets per home this month (and from next January when the
-    adopted budget changes it): the community's figure, never a home's, for anyone who
+    """What the dues schedule sets per home this month (and from the next scheduled change,
+    whatever month it starts): the community's figure, never a home's, for anyone who
     may see the owners' budget page. Never goes to the AI."""
     from core import features
     from ledger import services
@@ -573,9 +584,13 @@ def budget_sets(user, request=None) -> Mine | None:
         return None
     out = Mine("budget", "What the budget sets")
     out.lines.append(Line(f"This month's assessment is {_money(now)} per home."))
-    january = datetime.date(today.year + 1, 1, 1)
-    later = services.monthly_assessment_cents(january)
-    if later and later != now:
-        out.lines.append(Line(f"From {_day(january)}: {_money(later)} per home."))
+    # The next scheduled change, whatever month it starts (release review BUG-002).
+    from ledger import dues
+
+    change = dues.next_change(today)
+    if change is not None:
+        later = services.monthly_assessment_cents(change["month"])
+        if later and later != now:
+            out.lines.append(Line(f"From {_day(change['month'])}: {_money(later)} per home."))
     out.link = _link("Open Budget and money", "owner_budget", request)
     return out

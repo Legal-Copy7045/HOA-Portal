@@ -174,13 +174,15 @@ owe?'"; "What's my current payment method?" must not get the balance card. In `e
   this from your account records"), never "not from the AI".
 - A general question leads with the documents; a question about assessments or dues
   (`assistant_mine.ASSESSMENTS`) adds "What the budget sets" (`budget_sets`: this month's
-  assessment per home from `ledger.services.monthly_assessment_cents`, and next January's when it
-  differs; `budget.view_owner` only); the AI's optional `related` intent adds a folded follow-on
+  assessment per home from `ledger.services.monthly_assessment_cents`, and the next scheduled
+  change (`ledger.dues.next_change`, any month) when it differs; `budget.view_owner` only); the AI's optional `related` intent adds a folded follow-on
   (`FOLLOW_LABELS`, e.g. "See what you currently owe") holding that personal answer, computed by
   the portal and never sent to the AI.
 - New personal intents: `payment_method` (autopay on, paused or off with its schedule, and the
   saved bank, from `payments.services.payment_method_summary`: the kind and last four only, never
-  a bank's or the payment company's name; link "Change how you pay"), `statement_delivery` (the
+  a bank's or the payment company's name; the autopay method is "the ... on file" and a bank
+  another payer of the home saved is never "yours", worded as the Pay panel words it
+  (`saved_whose`, release 0.136.0 review); link "Change how you pay"), `statement_delivery` (the
   one delivery choice, `community.services.statement_by_email`), `my_home` (lot number and
   address). `other_mine`, or a personal intent the person can't see, gets a plain "I can't look
   that up for you yet" line instead of an unrelated card.
