@@ -313,8 +313,11 @@ def test_the_homes_list_is_for_the_board_and_staff_only(world, as_, effects, who
 def test_system_status_is_for_the_sysadmin_only(world, as_, effects, who):
     response = as_(who).get(reverse("system_status"))
     if who == "sysadmin":
+        # D-SYSADMIN: the old address opens System administration.
+        assert response.status_code == 302 and response["Location"] == reverse("sysadmin_home")
+        response = as_(who).get(reverse("sysadmin_home"))
         assert response.status_code == 200
-        assert "<h1" in response.content.decode() and "status" in response.content.decode().lower()
+        assert "<h1>System administration</h1>" in response.content.decode()
     else:
         assert response.status_code in REFUSED, f"{who} opened System status"
         assert effects.nothing_changed(), effects.changes()

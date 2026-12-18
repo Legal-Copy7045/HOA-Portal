@@ -56,7 +56,7 @@
 
   {% if dash.system %}{% with sys=dash.system %}
     <section class="card" id="system-summary">
-      <div class="card-head"><h2>{% icon "activity" %} System status</h2><a class="small" href="{% url 'system_status' %}">Open System status</a></div>
+      <div class="card-head"><h2>{% icon "activity" %} System administration</h2><a class="small" href="{% url 'sysadmin_home' %}">Open System administration</a></div>
       {% if sys.failing %}
         <div class="alert warning">{% icon "alert" %}<span>{{ sys.failing|length }} of {{ sys.checks }} health check{{ sys.checks|pluralize }} failing.</span></div>
         {# WT-010: each failing check with the button that fixes it. #}

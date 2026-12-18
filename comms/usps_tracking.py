@@ -347,9 +347,10 @@ def _alert_auth_failure(state: UspsPollState, now) -> None:
     body = (
         "USPS turned down our sign-in to Informed Visibility, so we can't see where paper "
         "mail is.\n\nWhat to do: a sysadmin can enter the Business Customer Gateway login "
-        "again under System status, Keys and connections, and check that it still has IV-MTR "
+        "again under Keys and connections, and check that it still has IV-MTR "
         "access. We email this at most once a day.\n\n"
-        f"Open System status: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
+        f"Open System administration: {settings.PORTAL_BASE_URL}/ops/\n\n"
+        f"-- \n{settings.SITE_NAME}"
     )
     for address in sysadmin_emails():
         send_mail(
@@ -502,7 +503,7 @@ def setup_status() -> dict:
     if not cfg.configured:
         text = (
             "Not set up: a sysadmin enters the association's USPS Business Customer Gateway "
-            "login on System status, Keys and connections."
+            "login on Keys and connections."
         )
         if cfg.problem and not cfg.api_host:  # a wrong environment or host
             text = f"Not working: {cfg.problem}"

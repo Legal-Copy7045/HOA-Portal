@@ -16,7 +16,7 @@ Each person also has a short, illustrated how-to in the portal: **Help → Guide
 
 | If you are | Start with |
 |---|---|
-| Setting the portal up (sysadmin or first board officer) | [sysadmin-setup.md](sysadmin-setup.md): install, first sign-in, setup mode, the setup wizard, Keys and connections, Server tasks, System status, go-live. |
+| Setting the portal up (sysadmin or first board officer) | [sysadmin-setup.md](sysadmin-setup.md): install, first sign-in, setup mode, the setup wizard, Keys and connections, System administration, System administration, go-live. |
 | A board member | [board.md](board.md), then [finance.md](finance.md) and [security.md](security.md). |
 | The treasurer | [finance.md](finance.md). |
 | On the ARC | [arc.md](arc.md). |
@@ -27,7 +27,7 @@ Each person also has a short, illustrated how-to in the portal: **Help → Guide
 
 Each feature section says what it is for, who can use it, where it is, how to set it up, how to use it, and the rules it enforces. Decision numbers in brackets (for example D65) refer to `docs/decisions.md`, where the reasoning is recorded.
 
-Menu paths are written **Section → Page → Part**, for example **Server → System status → Keys and connections → Off-site backups: read-only key**.
+Menu paths are written **Section → Page → Part**, for example **Server → Keys and connections → Off-site backups: read-only key**.
 
 ## Who is who
 
@@ -44,7 +44,7 @@ Menu paths are written **Section → Page → Part**, for example **Server → S
 | **Manager** | A dated role the board grants (management-company staff). | Data entry and workflow steps: requests, intake, notices, invoices, payments, bank lines, mailings, drafts and proposals. **Never approves or decides** ([manager.md](manager.md)). |
 | **ARC reviewer** | A dated role the board grants (records who appointed them). | Read all architectural requests, check them, record positions and **decide** them; recused from their own and neighboring homes' requests. |
 | **Auditor** | A dated role the board grants. | Read the books, statements, reports, the year-end package and audit export, sysadmin activity and incidents. Changes nothing. Never sees an executive session (its meeting page, minutes or packets), nor the executive-session minutes and private items' documents of an open board meeting (their board packet comes without them): the board shares a specific document if an audit needs it. |
-| **Sysadmin** | Nominated by one board member, approved by a different one (D4). | Operations only: System status, Keys and connections, Server tasks, Incidents, Error reports, invitations (re-send, revoke), branding, demo data. No owner data by virtue of the role (D9). Every action audited and visible to the board. |
+| **Sysadmin** | Nominated by one board member, approved by a different one (D4). | Operations only: Keys and connections, System administration, Incidents, Error reports, invitations (re-send, revoke), branding, demo data. No owner data by virtue of the role (D9). Every action audited and visible to the board. |
 
 One person can hold several roles: for example the first officer is an owner, a board member, the president and the first sysadmin. Roles come from dated records and are checked at every request, so ending a seat or a role takes effect at once.
 

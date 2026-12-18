@@ -191,7 +191,7 @@ def _words(notice) -> tuple[str, str]:
         "Nothing has been stopped or delayed: the portal keeps sending. If the email "
         "provider's own limit is reached, the provider may refuse or hold messages until the "
         "period ends. A sysadmin can check the provider's plan, and the limit the portal "
-        "warns at is on System status (Email) and in Community setup, Server warnings."
+        "warns at is on System administration (Email) and in Community setup, Server warnings."
     )
     return subject, body
 
@@ -202,7 +202,7 @@ def _tell_board(notice) -> None:
     from core import delayed
 
     subject, body = _words(notice)
-    delayed.tell_board(subject, body, reverse("system_status"))
+    delayed.tell_board(subject, body, reverse("sysadmin_area", args=["usage"]) + "#email")
     from audit.models import Channel
     from audit.services import record_event
 
@@ -242,7 +242,7 @@ def health(now=None):
             f"Email use is near or over its limit {' and '.join(near)}: "
             + "; ".join(parts)
             + ". Nothing is stopped; the board was told. Check the email provider's plan or "
-            "the limits on System status (Email)"
+            "the limits on System administration (Email)"
         )
     return True, "Sent " + "; ".join(parts)
 

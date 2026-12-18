@@ -23,6 +23,7 @@ from community.tests.factories import make_member
 from core import browser_ops, guarded_tasks, host_tasks
 from core.host_tasks import HostTaskRefused
 from core.models import ChainVerification, HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 from core.tests.test_make_production import _fresh_client, fresh_request
 
 pytestmark = pytest.mark.django_db
@@ -123,7 +124,7 @@ def test_the_page_request_saves_the_reason(client, admin, board):
 def test_the_card_names_a_known_schema_change_and_links_to_the_task(client, admin):
     _mismatch(EXPECTED)
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="chain-expected"' in page and "0.86.0" in page
     assert reverse("server_secret", args=[KIND]) in page
     assert "No records were changed" in page
@@ -132,10 +133,10 @@ def test_the_card_names_a_known_schema_change_and_links_to_the_task(client, admi
 def test_any_other_problem_is_never_called_expected(client, admin):
     _mismatch(EXPECTED, "community_historicalperson: step 3 does not follow from step 2")
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="chain-expected"' not in page
     _mismatch(EXPECTED.replace("historicalcontactprofile", "historicalperson"), later=1)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="chain-expected"' not in page
 
 

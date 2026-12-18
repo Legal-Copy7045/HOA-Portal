@@ -33,6 +33,7 @@ from core import features, health
 from core.logging import JsonFormatter
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -659,7 +660,7 @@ def test_system_status_shows_ses_sandbox_quota_and_never_a_key(fake, owner, clie
     fake.report(_bounce(n, OWNER_EMAIL))
     delivery.pull()
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     card = page.split('id="email"', 1)[1].split("</details>", 1)[0]
     assert "Amazon SES (HTTP API)" in card and "Sandbox" in card and "200 a day" in card
     assert "Bounces in the last 7 days</dt><dd>1" in card

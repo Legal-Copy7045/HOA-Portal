@@ -14,7 +14,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import reverse
 
 from core import browser_ops, environment, host_tasks, policy, testcopy, testcopy_tasks
 from core.models import HostTask, TestCopyState
@@ -100,4 +99,6 @@ def paused_job_run(request):
                 f"{environment.JOBS_BY_NAME[name].label}: queued to run once now (email to "
                 "the test inbox only).",
             )
-    return redirect(reverse("server_tasks") + "#paused-jobs")
+    from core import sysadmin
+
+    return redirect(sysadmin.url("testing", "paused-jobs"))

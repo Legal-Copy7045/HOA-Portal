@@ -26,6 +26,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import demo_reseed, health, host_tasks, navigation
 from core.models import DemoSeed, HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -85,7 +86,7 @@ def test_page_is_404_and_absent_from_settings_when_not_allowed(
     assert "Demo data" not in response.content.decode()
     assert not HostTask.objects.exists()
     # Not offered on Server tasks either.
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "Reseed with demo data" not in page
 
 
@@ -245,7 +246,7 @@ def test_the_database_refuses_a_dataset_that_is_not_a_plain_name(admin):
 
 def test_server_tasks_shows_a_reseed_row_that_leads_to_demo_data(client, admin, poc):
     client.force_login(admin)
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "Reseed with demo data" in page and f'href="{URL}"' in page
     # Started only from Demo data (dataset and word): a bare request goes there.
     response = client.post(reverse("server_tasks"), {"kind": "reseed_demo"})
@@ -258,7 +259,7 @@ def test_reseed_shows_its_dataset_in_server_task_history(client, admin, poc):
         kind="reseed_demo", dataset="fresh_start", requested_by=admin, state="succeeded"
     )
     client.force_login(admin)
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "Reseed with demo data (Fresh start (just handed over))" in page
 
 

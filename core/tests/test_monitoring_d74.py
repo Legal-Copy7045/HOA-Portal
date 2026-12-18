@@ -15,6 +15,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import growth, health, job_health, ops_timeline
 from core.models import ErrorSignature, GrowthSnapshot, HostTask, OpsEvent
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -127,7 +128,7 @@ def test_system_status_lists_job_problems(client):
     admin = make_member(roles=[Role.SYSADMIN])
     _job("comms.tasks.weekly_digest", "failed", events=[("failed", _ago(minutes=5))])
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Background job problems" in page
     assert "Weekly summary emails failed 1 time" in page
     assert ARG_VALUE not in page
@@ -226,7 +227,7 @@ def test_timeline_page_is_for_sysadmins_only(client):
     page = client.get(reverse("ops_timeline") + "?kind=updates&page=1").content.decode()
     assert "Incident timeline" in page and "Update installed: Running abc" in page
     assert "9 Private Way" not in page and owner.email not in page
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert "Update installed: Running abc" in status and reverse("ops_timeline") in status
 
 
@@ -372,7 +373,7 @@ def test_system_status_shows_the_trend(client):
     for i in range(8):
         _snap(today - datetime.timedelta(days=8 - i), used=100 * 1024**2 + i * 1024**2)
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Storage and database growth" in page and "<polyline" in page
     assert "audit_auditevent" in page
 

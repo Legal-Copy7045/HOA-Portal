@@ -17,6 +17,7 @@ from django.urls import reverse
 
 from community.models import Role
 from community.tests.factories import PersonFactory, make_member
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -159,12 +160,12 @@ def test_board_pages_do_not_link_to_the_sysadmins_testers_page(client, test_syst
     for url in (reverse("setup_step", args=["server"]), reverse("server_tasks")):
         page = client.get(url).content.decode()
         assert f'href="{testers}"' not in page, url
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "The system administrator keeps the list on Testers." in page
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
     assert client.get(testers).status_code == 200
-    assert f'href="{testers}"' in client.get(reverse("server_tasks")).content.decode()
+    assert f'href="{testers}"' in ops_page(client, "server_tasks").content.decode()
 
 
 def test_the_test_box_page_links_keys_only_for_the_sysadmin(client, settings):
@@ -186,11 +187,11 @@ def test_templates_gate_every_sysadmin_only_link():
     inside a check of the same permission the page's view requires."""
     base = Path(dj_settings.BASE_DIR) / "templates"
     gated = {
-        "templates/core/server_tasks.html": ("testers", "testers.manage"),
+        "templates/core/ops/_tasks_testers.html": ("testers", "testers.manage"),
         "templates/community/person_detail.html": ("testers", "testers.manage"),
         "templates/core/test_copy.html": ("keys_connections", "system.manage_keys"),
         "templates/community/setup/step.html": ("testers", "testers.manage"),
-        "templates/core/keys_change.html": ("system_status", "system.view_status"),
+        "templates/core/keys_change.html": ("sysadmin_home", "system.view_status"),
     }
     for rel, (name, perm) in gated.items():
         text = (base.parent / rel).read_text()

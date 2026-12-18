@@ -20,6 +20,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks
 from core.models import Heartbeat, HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -115,21 +116,21 @@ def test_board_sees_the_history_but_no_start_buttons(client, admin):
         summary="Backup 2026-11-26T1830Z, 5.3M, copied off-site",
     )
     client.force_login(make_member(board=True))
-    page = client.get(URL).content.decode()
-    assert "<h1>Server tasks</h1>" in page
+    page = ops_page(client, "server_tasks").content.decode()
+    assert "<h1>Task history</h1>" in page  # D-SYSADMIN
     from core.people import display_name
 
     assert "Backup 2026-11-26T1830Z, 5.3M, copied off-site" in page
     assert display_name(admin) in page and admin.email not in page  # by name (0.91 follow-up)
     assert 'name="kind"' not in page and reverse("backup_now") not in page
-    assert "Sysadmins start tasks; the board sees the history." in page
+    assert "Sysadmins start tasks; the board sees what ran." in page
 
 
 def test_sysadmin_page_offers_the_tasks_with_confirm_texts(client, admin, settings):
     settings.BACKUP_S3_BUCKET = ""
     _agent_alive()
     client.force_login(admin)
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert f'href="{reverse("backup_now")}"' in page  # its own page (0.52.0)
     assert "uses extra memory on the server for a few minutes" in page
     assert 'value="restore_drill_offsite"' not in page  # off-site not set up
@@ -139,8 +140,8 @@ def test_sysadmin_page_offers_the_tasks_with_confirm_texts(client, admin, settin
 
 def test_test_email_starts_from_server_tasks_to_your_own_address(client, admin, mailoutbox):
     client.force_login(admin)
-    page = client.get(URL).content.decode()
-    assert 'name="action" value="test_email"' in page and 'name="next" value="server_tasks"' in page
+    page = ops_page(client, "server_tasks").content.decode()
+    assert 'name="action" value="test_email"' in page  # posts back to its own page
     response = client.post(
         reverse("system_status"), {"action": "test_email", "next": "server_tasks"}
     )
@@ -149,7 +150,7 @@ def test_test_email_starts_from_server_tasks_to_your_own_address(client, admin, 
     assert AuditEvent.objects.filter(action="system.test_email_sent").exists()
     board = make_member(board=True)
     client.force_login(board)
-    assert 'value="test_email"' not in client.get(URL).content.decode()
+    assert 'value="test_email"' not in ops_page(client, "server_tasks").content.decode()
     assert client.post(reverse("system_status"), {"action": "test_email"}).status_code == 403
 
 
@@ -160,7 +161,7 @@ def test_one_task_at_a_time(client, admin):
     assert "already waiting or running" in response.content.decode()
     assert HostTask.objects.count() == 1
     assert AuditEvent.objects.filter(action="system.task_requested").count() == 1
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert 'id="current-task"' in page and " disabled" in page
     # Once it has finished, the next one may start.
     HostTask.objects.update(state="succeeded", finished_at=timezone.now())
@@ -199,7 +200,7 @@ def test_agent_text_is_cleaned_and_escaped_on_the_page(client, admin):
         output_tail="line one\n\x1b[0m<b>two</b>",
     )
     client.force_login(admin)
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "\x1b" not in page and "\x07" not in page
     assert "<script>x</script>" not in page and "&lt;script&gt;" in page
     assert "&lt;b&gt;two&lt;/b&gt;" in page
@@ -207,19 +208,19 @@ def test_agent_text_is_cleaned_and_escaped_on_the_page(client, admin):
 
 def test_page_warns_when_the_agent_is_not_running(client, admin):
     client.force_login(admin)
-    assert "has not reported yet" in client.get(URL).content.decode()
+    assert "has not reported yet" in ops_page(client, "server_tasks").content.decode()
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now() - datetime.timedelta(minutes=9))
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     # WP-BOARD-010: one notice with the one fix; Start is off with the reason.
     assert "Tasks can&#x27;t run right now" in page or "Tasks can't run right now" in page
     assert 'data-testid="agent-down"' in page and 'data-testid="agent-fix"' in page
     assert 'data-testid="tasks-off-why"' in page and 'data-testid="task-start-off"' in page
     # A long task keeps the agent busy: no warning while it runs.
     HostTask.objects.create(kind="restore_drill", requested_by=admin, state="running")
-    assert 'data-testid="agent-down"' not in client.get(URL).content.decode()
+    assert 'data-testid="agent-down"' not in ops_page(client, "server_tasks").content.decode()
     HostTask.objects.update(state="succeeded")
     _agent_alive()
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert 'data-testid="agent-down"' not in page and 'data-testid="task-start-off"' not in page
 
 
@@ -230,7 +231,7 @@ def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
         Heartbeat.objects.create(name=name, at=now)
     _agent_alive()
     client.force_login(admin)
-    page = client.get(URL).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     card = page.split('id="backups"', 1)[1].split("</section>", 1)[0]
     assert "Last backup on the server" in card and "Off-site lock verified" in card
     assert "Last restore drill passed" in card
@@ -240,7 +241,7 @@ def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
 
 def test_system_status_has_take_a_backup_now_on_the_backups_row(client, admin):
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     row = page.split('<div class="title">Backups</div>', 1)[1].split("</li>", 1)[0]
     assert f'href="{reverse("backup_now")}"' in row and "Back up now" in row
     assert 'value="backup"' not in row

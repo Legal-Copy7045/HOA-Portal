@@ -7,7 +7,7 @@ import pytest
 from django.core import mail
 from django.http import HttpResponse
 from django.test import Client
-from django.urls import path, reverse
+from django.urls import path
 from django.utils import timezone
 
 from community.models import Role
@@ -15,6 +15,7 @@ from community.tests.factories import make_member
 from core import errors, health
 from core.email import EmailUnavailable
 from core.models import ErrorSignature, ErrorTally
+from core.tests.ops_pages import ops_page
 from core.urls import urlpatterns as core_urlpatterns
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("core.tests.test_error_signatures")]
@@ -95,7 +96,7 @@ def test_raised_exception_records_class_route_and_app_frame_but_no_message_or_pa
     assert "in boom (GET test_boom), HTTP 500, release 9.8.7" in body
     for leaked in ("zebra-words", "owner@example.org", "4242", "quokka", "test-errors/"):
         assert leaked not in body
-    assert "/ops/status/" in body
+    assert "/ops/\n" in body  # D-SYSADMIN: the dashboard
 
 
 @pytest.mark.parametrize(
@@ -201,8 +202,8 @@ def test_alert_lists_the_top_five_kinds_in_site_time_and_how_many_more():
     )
     counts = [line.split("\u00d7")[0].strip(" •") for line in listed[0:10:2]]
     assert counts == ["18", "7", "5", "4", "3"]
-    assert listed[10] == "  • and 2 more types (see System status)"
-    assert "Details: " in body and "/ops/status/" in body
+    assert listed[10] == "  • and 2 more types (see System administration)"
+    assert "Details: " in body and "/ops/\n" in body
 
 
 def test_alert_without_signatures_still_goes_out():
@@ -247,7 +248,7 @@ def test_status_page_shows_recent_errors_card_to_sysadmins_only():
     _signature(1, 5, timezone.now())
     client = Client()
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Recent server errors" in page
     assert "A page (route_1) failed because of a bug in the portal" in page
     assert "Technical: Error1" in page and "ledger/views.py:101 in view_1" in page
@@ -255,13 +256,13 @@ def test_status_page_shows_recent_errors_card_to_sysadmins_only():
     assert 'class="list health-list error-list"' in page  # wraps on phones
     for who in (make_member(board=True), make_member(lots=[])):
         client.force_login(who)
-        assert client.get(reverse("system_status")).status_code == 403
+        assert ops_page(client, "system_status").status_code == 403
 
 
 def test_status_page_says_when_there_were_none():
     client = Client()
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "No server errors in the last 24 hours." in page
 
 

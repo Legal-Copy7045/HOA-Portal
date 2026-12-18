@@ -84,7 +84,8 @@ def _page(client, user, states):
         pk=1, defaults={"host_security": states, "agent_seen_at": timezone.now()}
     )
     client.force_login(user)
-    return client.get(reverse("system_status")).content.decode()
+    # D-SYSADMIN: the host security card is on the Host security area page.
+    return client.get(reverse("sysadmin_area", args=["host"])).content.decode()
 
 
 def _recent():
@@ -105,8 +106,8 @@ def test_the_firewall_hint_links_server_tasks_for_a_sysadmin(client):
     page = _page(client, make_member(roles=[Role.SYSADMIN]), states)
     assert "Needs attention" in page and "Not installed" in page
     hint = page.split('data-testid="host-hint">', 1)[1].split("</div>", 1)[0]
-    assert reverse("server_tasks") in hint and "installs it" in hint
-    assert "Server tasks → Re-apply host security" in hint
+    assert reverse("sysadmin_area", args=["host"]) in hint and "installs it" in hint
+    assert "Host security → Re-apply host security" in hint
     # The board sees the words without a link it cannot use.
     page = _page(client, make_member(board=True), states)
     if 'data-testid="host-hint"' in page:

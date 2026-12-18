@@ -78,7 +78,7 @@ VISIBILITY_SECONDS = 120  # a message not deleted comes back after this
 
 FAILURE_WORDS = {
     "not_configured": "Amazon SES is the email provider but its keys are not all set: a "
-    "sysadmin enters them on System status, Keys and connections",
+    "sysadmin enters them on Keys and connections",
     "bad_region": "the SES region must look like us-east-1 (Keys and connections)",
     "bad_key": "the access key ID does not look like an AWS access key (AKIA...): enter it "
     "again on Keys and connections",

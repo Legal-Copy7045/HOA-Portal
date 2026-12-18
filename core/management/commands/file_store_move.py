@@ -14,7 +14,7 @@ from core import file_store
 
 
 class Command(BaseCommand):
-    help = "Copy, check and switch the portal's file store (Server tasks, D136)."
+    help = "Copy, check and switch the portal's file store (System administration, D136)."
 
     def add_arguments(self, parser):
         parser.add_argument("--to", required=True, choices=["r2", "local", "remove_local"])

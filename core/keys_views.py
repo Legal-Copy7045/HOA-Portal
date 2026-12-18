@@ -829,7 +829,7 @@ def _offsite_lock_action(request, svc):
         messages.error(
             request,
             f"{exc}. With Cloudflare R2, add a bucket lock rule on backups/ (90 days) in the "
-            "R2 dashboard instead, then run Check the off-site lock on Server tasks.",
+            "R2 dashboard instead, then run Check the off-site lock on System administration.",
         )
     else:
         record_event(

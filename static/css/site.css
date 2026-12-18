@@ -3256,3 +3256,18 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
 
+
+/* System administration's trend charts (D-SYSADMIN): drawn on the server as
+   inline SVG; colors only from tokens, so dark mode follows. */
+.ops-chart { width: 100%; height: 70px; display: block; }
+.ops-chart .line { fill: none; stroke: var(--accent-text, var(--green-700)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ops-chart .area { fill: var(--accent-text, var(--green-700)); opacity: .12; }
+.ops-chart .bar { fill: var(--accent-text, var(--green-700)); opacity: .8; }
+.ops-chart .bar.flag { fill: var(--danger); opacity: 1; }
+.ops-chart .limit { stroke: var(--danger); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.ops-chart .base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ops-nights .hs { width: 7px; height: 28px; }
+.history-strip .hs-none { background: var(--line); }
+.ops-key { display: inline-block; width: .7em; height: .7em; border-radius: 2px; }
+.ops-key-bar { background: var(--accent-text, var(--green-700)); }
+.ops-key-flag { background: var(--danger); }

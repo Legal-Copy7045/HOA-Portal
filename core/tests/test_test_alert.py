@@ -23,6 +23,7 @@ from community.tests.factories import make_member
 from core import host_tasks
 from core.management.commands.host_alert import mask
 from core.models import HostTask, OpsEvent, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 POC = Path("infra/poc")
@@ -88,10 +89,10 @@ def test_system_status_shows_the_result_or_a_silent_agent(client, admin):
     )
     client.force_login(admin)
     host_tasks.request_task(admin, "test_alert")
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Send a test alert" in page and "agent is not answering" in page
     HostTask.objects.update(state="succeeded", summary="Test alert: j***@example.com sent")
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "j***@example.com sent" in page
 
 

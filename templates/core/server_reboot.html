@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Restart the server · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Restart the server · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restart the server</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Restart the server</div>
   <div class="page-head"><div><h1>Restart the server</h1>
     <p class="subtitle">Restarts the whole server, for kernel and security updates that need it. The portal only asks; the server's own agent does it and reports back here when the server is up again.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}

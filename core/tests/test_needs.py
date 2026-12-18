@@ -71,7 +71,7 @@ LIST = re.compile(r"\{% for (\w+) in ([\w.]*(?:needs|problems|blockers|missing))
 NOT_SETTINGS = {
     "templates/ledger/historic/upload.html": "rows of an uploaded file that could not be read",
     "templates/ledger/bank_import_review.html": "lines of a bank statement, not settings",
-    "templates/core/system_status.html": "the audit chain's integrity findings",
+    "templates/core/ops/_status_record_chain.html": "the audit chain's integrity findings",
     "templates/community/config_import.html": "what the portal already holds, not settings",
     "templates/operations/onboarding/public_form.html": "the vendor's own form fields",
 }

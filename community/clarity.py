@@ -101,6 +101,8 @@ EXCLUDED_NAMES = frozenset(
     {
         "healthz",
         "system_status",
+        "sysadmin_home",  # D-SYSADMIN: System status's figures moved here
+        "sysadmin_area",
         "system_update_review",
         "provider_checks",
         "ops_timeline",

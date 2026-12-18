@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
-from django.urls import reverse
 from django.utils import timezone
 
 from community.models import Role
 from community.tests.factories import make_member
+from core.tests.ops_pages import ops_page
 
 VERSION = Path("VERSION").read_text().strip()
 
@@ -36,7 +36,7 @@ def test_status_page_shows_the_release_and_the_update_number(client):
     from core.models import UpdateStatus
 
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert f">{VERSION}<" in page and "Build " in page
     UpdateStatus.objects.create(
         pk=1,
@@ -46,7 +46,7 @@ def test_status_page_shows_the_release_and_the_update_number(client):
         agent_seen_at=timezone.now(),
         checked_at=timezone.now(),
     )
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Update available: version 9.9.9, 3 changes (build bbb2222)" in page
 
 

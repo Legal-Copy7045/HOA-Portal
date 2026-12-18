@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Show the last update log · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Show the last update log</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Show the last update log</div>
   <div class="page-head"><div><h1>Show the last update log</h1>
     <p class="subtitle">What the server wrote while it ran the latest update: useful when an install says "Not installed". The portal only asks; the server's own agent reads the update log, hides email addresses and anything that looks like a key or password, and sends back the latest update's lines. Nothing on the server changes.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="The log can be fetched once it is back." %}{% endif %}
@@ -19,7 +19,7 @@
     {% else %}<p class="muted">The update log has not been fetched yet.</p>{% endif %}
     {% if can_run %}<form method="post">{% csrf_token %}
       <div class="inline-form"><button type="submit"{% if current or agent_warning %} disabled title="{% if current %}A server task is waiting or running{% else %}The server's update agent is not answering{% endif %}"{% endif %} data-testid="update-log-fetch">{% if last %}Fetch it again{% else %}Fetch the update log{% endif %}</button>
-      <a class="btn secondary" href="{% url 'system_status' %}">System status</a></div>
+      <a class="btn secondary" href="{% url 'sysadmin_home' %}">System administration</a></div>
     </form>{% else %}<p class="small muted">A sysadmin fetches it from the server; the board can read it here.</p>{% endif %}
   </section>
 {% endblock %}

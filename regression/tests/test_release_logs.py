@@ -197,7 +197,7 @@ def test_a_security_review_on_this_version_answers_the_material_rule():
         ("audit/actions.py", True),
         ("infra/poc/update-portal.sh", True),
         ("docker-compose.tunnel.yml", True),
-        ("templates/core/system_status.html", False),
+        ("templates/core/ops/home.html", False),
         ("static/css/site.css", False),
         ("docs/decisions.md", False),
         ("regression/release_logs.py", False),
