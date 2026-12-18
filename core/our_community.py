@@ -255,7 +255,10 @@ def _upkeep(user, on) -> dict | None:
     rows = inspections.owner_status()
     if not rows:
         return None
-    ask = reverse("records_requests") if on("records_requests") else ""
+    # Only someone who may file a records request gets the link (a tenant or
+    # the auditor would land on a refused page; CI page crawl, PR 236).
+    may_ask = on("records_requests") and policy.can(user, "records_request.submit")
+    ask = reverse("records_requests") if may_ask else ""
     return {"rows": rows, "ask_url": ask}
 
 

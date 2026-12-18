@@ -260,6 +260,13 @@ def test_owners_see_a_short_status_and_nothing_more(client, w):
     assert "(Fair)" in page
     assert "Secret detail" not in page
     assert client.get(reverse("inspection_detail", args=[inspection.pk])).status_code == 403
+    ask = f'href="{reverse("records_requests")}"'
+    assert ask in page  # an owner may ask for the full records
+    # The auditor sees the card but may not file a records request: no link to
+    # a page that would refuse them (CI page crawl, PR 236).
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    page = client.get(reverse("our_community")).content.decode()
+    assert 'data-testid="oc-upkeep"' in page and ask not in page
 
 
 # --- Declaration § 3.3 ----------------------------------------------------------------------
