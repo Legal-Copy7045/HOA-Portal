@@ -147,22 +147,25 @@ def phone_session(request, user) -> bool:
 
 
 def vouched_by_unconfirmed(request, user, authenticator=None) -> bool:
-    """SEC-002 of the 0.132.0 review (option A, 2026-12-18): the session's only
-    passkey or app uses are methods that no second board member has
-    confirmed (added after a phone-code start, wait over or not). A method
-    added from such a session would otherwise get no hold and lift the
-    elevation guard later, so it inherits the "not confirmed" mark."""
-    session = getattr(request, "session", None)
-    if session is None:
-        return False
-    new_pk = getattr(authenticator, "pk", None)
-    used = [i for i in used_ids(session) if i is None or i != new_pk]
-    if not used:
-        return False
+    """SEC-002 of the 0.132.0 review (option A, 2026-12-18): the login has a
+    passkey or app that no second board member has confirmed (added after a
+    phone-code start, wait over or not), and the session used no trusted one.
+    A method added from such a session would otherwise get no hold and lift
+    the elevation guard later, so it inherits the "not confirmed" mark.
+
+    Fails closed (builder review): a session vouched for by a method since
+    removed, by an unknown id, by a recovery code or by nothing at all is not
+    trusted; only a passkey or app of this login that still exists and is
+    neither waiting nor unconfirmed is."""
     unconfirmed = unconfirmed_ids(user)
     if not unconfirmed:
         return False
-    return all(i is not None and i in unconfirmed for i in used)
+    session = getattr(request, "session", None)
+    new_pk = getattr(authenticator, "pk", None)
+    excluded = guard_excluded_ids(user)
+    trusted = {pk for pk, *_rest in strong_rows(user)} - excluded - {new_pk}
+    used = used_ids(session) if session is not None else []
+    return not any(i is not None and i in trusted for i in used)
 
 
 # --- The choke point ---------------------------------------------------------------------

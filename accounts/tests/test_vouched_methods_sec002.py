@@ -138,7 +138,29 @@ def test_a_board_confirmed_method_vouches_as_before():
     assert _hold(key) is None
 
 
-def test_a_session_without_a_passkey_or_app_use_is_not_vouched():
+def test_a_recovery_code_session_is_not_trusted():
+    """Builder review: a recovery code (or no passkey or app use at all) never
+    vouches while the login has an unconfirmed method."""
     owner, _planted = _homeowner_with_planted_passkey()
+    request = _request(owner)
+    request.session[new_methods.SESSION_KEY] = [{"method": "mfa", "type": "recovery_codes"}]
+    key = _add(owner, request)
+    assert key.pk in new_methods.unconfirmed_ids(owner)
+
+
+def test_a_removed_voucher_does_not_vouch():
+    """Builder review: add P2 with unconfirmed P1, remove P1, then add P3 in a
+    session that used P1: P3 still inherits the mark."""
+    owner, planted = _homeowner_with_planted_passkey()
+    second = _add(owner, _request(owner, planted))
+    request = _request(owner, planted)
+    planted.delete()
+    request_cache.forget_all()
+    third = _add(owner, request)
+    assert {second.pk, third.pk} <= new_methods.unconfirmed_ids(owner)
+
+
+def test_a_login_without_unconfirmed_methods_is_never_marked():
+    owner = make_member(lots=[LotFactory()])
     key = _add(owner, _request(owner))
     assert _hold(key) is None

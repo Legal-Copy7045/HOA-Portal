@@ -1300,7 +1300,7 @@
   "results": {uses: 2, reason: "survey results; named survey authors"}
   "waiting_for": {uses: 1, reason: "my items"}
 "governance/views.py":
-  "_render_vote": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
+  "_render_vote": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on a vote page: the ballots read only when services.can_see_voters allows the viewer"}
   "render_meeting": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
   "render_resolutions": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
 "governance/vote_documents.py":
