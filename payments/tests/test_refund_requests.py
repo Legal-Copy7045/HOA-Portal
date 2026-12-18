@@ -97,6 +97,22 @@ def _refund_at_stripe(r, amount, rid="re_test_refund1"):
     ]
 
 
+def test_the_refund_email_waits_for_the_recording_to_commit(r, django_capture_on_commit_callbacks):
+    """0.137.0 review, catch-up #249: the owners' email is sent after the
+    refund is recorded, never from inside the transaction."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    _refund_at_stripe(r, 5_000)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=False) as later:
+        assert sync.poll_recent_refunds() == 1
+    assert not [m for m in mail.outbox if "Your refund" in m.subject]
+    with django_capture_on_commit_callbacks(execute=True):
+        for callback in later:
+            callback()
+    assert [m for m in mail.outbox if "Your refund" in m.subject]
+
+
 # --- Asking and approving -----------------------------------------------------------------
 
 

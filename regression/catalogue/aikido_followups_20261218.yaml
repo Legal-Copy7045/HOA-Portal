@@ -6,3 +6,6 @@
 - feature: "A member's expense claim is named as owed to a board or committee member, never as a vendor's bill: the vendor statement ('Expense claim owed to a board or committee member', 'Repayment to a member'), the year-end package's invoices.csv (Kind column) and its approval trail ('Member repayment') (Aikido PR 225)"
   since: "0.138"
   match: ["^unit:ledger/tests/test_startup_costs\\.py::test_member_claims_are_named_as_owed_to_members_not_vendor_bills"]
+- feature: "The owners' refund email is sent only once the refund is recorded (after the transaction commits), never from inside it (0.137.0 review, catch-up issue 249)"
+  since: "0.138"
+  match: ["^unit:payments/tests/test_refund_requests\\.py::test_the_refund_email_waits_for_the_recording_to_commit"]
