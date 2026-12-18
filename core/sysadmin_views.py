@@ -319,6 +319,10 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
         ),
         "history": (f"{len(tasks['history'])} recent", "neutral"),
     }
+    if policy.can(user, "system.helper_insights"):
+        from community import assistant_insights
+
+        words["helper"] = assistant_insights.card_word()
     out = []
     for area in sysadmin.visible(user):
         word, tone = words.get(

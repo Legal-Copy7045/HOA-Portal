@@ -417,6 +417,8 @@ MEMBER_READS = {
             "sysadmin",
             {
                 "system.view_status",
+                # Helper insights (D-HELPER-INSIGHTS): counts only, sysadmins only.
+                "system.helper_insights",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",

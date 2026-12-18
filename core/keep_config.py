@@ -196,6 +196,7 @@ _RESET = {
     "community": """
         Lot Person Account Ownership BoardSeat OfficeHolding RoleAssignment SysadminNomination
         AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym
+        AssistantTally
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
         PersonNameChange BoardSeatNomination ReservationSettings Reservation RetentionRun
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource

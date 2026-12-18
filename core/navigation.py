@@ -383,6 +383,7 @@ SUBPAGES = {
     # (0.69.0), Restore from a backup (D98) and the rest open from there.
     "sysadmin_home": [
         "sysadmin_area",
+        "helper_insights",
         "system_status",
         "server_tasks",
         "ops_timeline",

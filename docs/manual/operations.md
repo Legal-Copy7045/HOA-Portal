@@ -16,6 +16,10 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Weekly habit:** System administration all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 
+## Helper insights
+
+**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Worth a look** at the top lists topics the helper often couldn't answer, that got "Not helpful" taps, or that people sent on to the board: add a line to the Help guide or the documents and the answers improve. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
+
 ## Error reports (0.82.0)
 
 **Where:** Board Mode → Server → **Error reports** (sysadmins only).

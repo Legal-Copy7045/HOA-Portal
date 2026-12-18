@@ -139,6 +139,13 @@ AREAS: tuple[Area, ...] = (
         "Security level, setup mode, suspended logins and invitations.",
     ),
     Area(
+        "helper",
+        "Helper insights",
+        "system.helper_insights",
+        "Which helper people use, what they ask, how well it answers and what it costs.",
+        url_name="helper_insights",
+    ),
+    Area(
         "history",
         "Task history",
         "system.view_tasks",

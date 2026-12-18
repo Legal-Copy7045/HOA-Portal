@@ -521,6 +521,8 @@ PROTECTED = {
     # pages; System status and Server tasks now send their viewers there.
     "sysadmin_home": ("GET", None),
     "sysadmin_area": ("GET", None),
+    # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, sysadmins only.
+    "helper_insights": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2416,6 +2418,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_home",
                 "people",
                 "sysadmin_home",
+                "helper_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2441,6 +2444,7 @@ def test_owner_sees_own_lot_detail(client, world):
             "sysadmin",
             [
                 "sysadmin_home",
+                "helper_insights",
                 "system_update_review",
                 "invitations",
                 "keys_connections",
@@ -2470,6 +2474,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_home",
                 "people",
                 "sysadmin_home",
+                "helper_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
