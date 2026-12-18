@@ -471,19 +471,40 @@ def test_the_board_can_stop_a_learned_word(client, on, owner):
     assert "fence" in assistant.terms("pergola rules?")
 
 
-def test_a_new_name_in_the_register_rebuilds_the_scrubbed_library(on):
+def test_a_name_in_a_document_is_quoted_word_for_word_but_never_sent(on):
+    """The library keeps the documents word for word, so a quote shows them as written
+    (owner 2026-12-18, D-ASSISTANT-CONTEXT: a "[removed]" inside a Declaration quote); a
+    name on the register, even one added after the library was built, is taken out only
+    on the way to the AI (Aikido 2026-12-17, PR 211)."""
     from community.models import Person
     from core.scoping import system_access
 
-    assistant.ensure_library()
     text = DECLARATION.replace("Use of Lots.", "Use of Lots by Quillfeather.")
     docread.upload("declaration", _txt(text, "d2.txt"), actor=on)
     assistant.ensure_library()
-    assert AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
     with system_access("test"):
         Person.objects.filter(pk=on.person.pk).update(display_name="Jordan Quillfeather")
-    assistant.ensure_library()  # nothing else changed: the register did
-    assert not AssistantPassage.objects.filter(text__contains="Quillfeather").exists()
+    assistant.ensure_library()
+    assert AssistantPassage.objects.filter(text__contains="by Quillfeather").exists()
+    sent = {}
+
+    def fake(q, passages, pages):
+        sent["passages"] = passages
+        pid = next(p["id"] for p in passages if "Use of Lots" in p["text"])
+        return {
+            "found": True,
+            "summary": "The use of the Lots is subject to these restrictions.",
+            "passages": [pid],
+            "next_step": "none",
+            "intent": "none",
+        }
+
+    with mock.patch("core.ai.answer_question", side_effect=fake):
+        answer = assistant.ask("What restrictions apply to the use of Lots?", actor=on)
+    assert "Quillfeather" not in repr(sent["passages"])
+    assert answer.outcome == "answered"
+    assert any("by Quillfeather" in q.text for q in answer.quotes)
+    assert not any(assistant.REMOVED in q.text for q in answer.quotes)
 
 
 def test_a_name_that_is_an_everyday_word_goes_when_written_as_a_name():

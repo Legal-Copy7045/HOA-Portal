@@ -35,6 +35,20 @@ PERSONAL = re.compile(
     re.I,
 )
 MAX_LINES = 5
+
+# A general question's follow-on (D-ASSISTANT-CONTEXT, owner 2026-12-18: "tell me about
+# assessments" -> the documents, what the budget sets and "see what you currently owe?").
+FOLLOW_LABELS = {
+    "balance": "See what you currently owe",
+    "statement": "See your latest statement",
+    "my_arc": "See your architectural requests",
+    "my_requests": "See your questions to the board",
+    "next_meeting": "See when the next meeting is",
+    "vendors": "See which vendors neighbors rate",
+    "arc_queue": "See the requests waiting for review",
+    "waiting": "See what's waiting for you",
+}
+ASSESSMENTS = re.compile(r"\b(assessments?|dues|hoa fees?|monthly fees?)\b", re.I)
 OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
 
 
@@ -374,3 +388,29 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     if intent in BOARD_INTENTS and board:
         return _arc_queue(user, request) if intent == "arc_queue" else _waiting(user, request)
     return None
+
+
+def about_assessments(question: str) -> bool:
+    return bool(ASSESSMENTS.search(question or ""))
+
+
+def budget_sets(user, request=None) -> Mine | None:
+    """What the dues schedule sets per home this month (and from next January when the
+    adopted budget changes it): the community's figure, never a home's, for anyone who
+    may see the owners' budget page. Never goes to the AI."""
+    from ledger import services
+
+    if not policy.can(user, "budget.view_owner"):
+        return None
+    today = timezone.localdate()
+    now = services.monthly_assessment_cents(today)
+    if not now:
+        return None
+    out = Mine("budget", "What the budget sets")
+    out.lines.append(Line(f"This month's assessment is {_money(now)} per home."))
+    january = datetime.date(today.year + 1, 1, 1)
+    later = services.monthly_assessment_cents(january)
+    if later and later != now:
+        out.lines.append(Line(f"From {_day(january)}: {_money(later)} per home."))
+    out.link = _link("Open Budget and money", "owner_budget", request)
+    return out
