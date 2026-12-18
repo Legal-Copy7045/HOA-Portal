@@ -96,7 +96,7 @@ def test_what_is_owed_and_when_autopay_takes_it(client, on, owner, lot):
     with mock.patch("payments.services.payment_method_summary", return_value=AUTOPAY_ON):
         text = _ask(client)
     assert "Your next payment" in text
-    assert "you owe $123.45" in text
+    assert "You owe $123.45 now" in text
     assert "Autopay takes $80.00 on January 1, 2027, from the bank account ending 6789." in text
     said = text.split('data-testid="assistant-mine-source">', 1)[1].split("</p>", 1)[0]
     assert said in acorn_lines.FROM_ACCOUNT
@@ -107,7 +107,7 @@ def test_what_is_owed_and_when_autopay_takes_it(client, on, owner, lot):
     [
         ({**AUTOPAY_ON, "next_cents": 0}, "your credit covers it"),
         ({**AUTOPAY_ON, "autopay": "paused", "next_on": None}, "Autopay is paused"),
-        ({**AUTOPAY_ON, "autopay": "off", "next_on": None}, "Autopay is off, so you pay it"),
+        ({**AUTOPAY_ON, "autopay": "off", "next_on": None}, "Autopay is off"),
     ],
 )
 def test_autopay_credit_paused_or_off_is_said_plainly(client, on, owner, info, expected):
@@ -123,7 +123,7 @@ def test_without_online_payments_it_still_says_what_is_owed(client, on, owner, l
     client.force_login(owner)
     with mock.patch("payments.services.payment_method_summary", return_value=None):
         text = _ask(client)
-    assert "you owe $42.00" in text and "Autopay" not in text
+    assert "You owe $42.00 now" in text and "Autopay" not in text
 
 
 def test_only_my_own_account(client, on, owner):
@@ -160,3 +160,47 @@ def test_the_question_box_hint_is_short_enough_to_fit():
     form = Path(settings.BASE_DIR, "templates/community/assistant/ask_form.html").read_text()
     assert 'placeholder="Ask a question…"' in form
     assert "the rules or the portal" not in form
+
+
+def _charge(days, cents, covered):
+    from ledger.services import UpcomingCharge
+
+    return UpcomingCharge(
+        datetime.date(2026, 12, 18) + datetime.timedelta(days=days), "Monthly dues", cents, covered
+    )
+
+
+def test_the_next_charge_is_found_however_far_ahead_and_credit_is_honoured(client, on, owner):
+    # Aikido PR 238: a charge more than 60 days away still shows; a charge credit covers is
+    # never told as one to pay.
+    client.force_login(owner)
+    coming = [_charge(30, 8000, True), _charge(120, 8000, False)]
+    with (
+        mock.patch("ledger.services.upcoming_within", return_value=coming) as asked,
+        mock.patch("ledger.accounts.household_since", return_value=datetime.date(2026, 1, 1)),
+        mock.patch(
+            "payments.services.payment_method_summary",
+            return_value={**AUTOPAY_ON, "autopay": "off", "next_on": None},
+        ),
+    ):
+        text = _ask(client)
+    assert asked.call_args.kwargs["days"] >= 365
+    assert "Next charge: Monthly dues, $80.00 due April 17, 2027." in text
+    assert "January 17, 2027" not in text  # the covered one isn't a payment
+    assert "Autopay is off, so you pay it yourself." in text
+
+
+def test_all_covered_by_credit_says_so_and_asks_nothing(client, on, owner):
+    client.force_login(owner)
+    coming = [_charge(14, 8000, True), _charge(45, 8000, True)]
+    with (
+        mock.patch("ledger.services.upcoming_within", return_value=coming),
+        mock.patch("ledger.accounts.household_since", return_value=datetime.date(2026, 1, 1)),
+        mock.patch(
+            "payments.services.payment_method_summary",
+            return_value={**AUTOPAY_ON, "autopay": "off", "next_on": None},
+        ),
+    ):
+        text = _ask(client)
+    assert "Your credit covers the charges due through February 1, 2027." in text
+    assert "Autopay is off." in text and "pay it yourself" not in text

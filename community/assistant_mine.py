@@ -265,17 +265,49 @@ def _balance(user, request) -> Mine | None:
 
 def _next_payment(user, request) -> Mine | None:
     """When the next payment is due and how much (owner 2026-12-18: "when is my next payment"
-    couldn't be answered): what is owed now and by when, the next charge, and when autopay
-    takes the next payment if it is on. From the person's own account only."""
+    couldn't be answered): what is owed now and by when, the next charge that credit doesn't
+    cover (looking a year ahead, Aikido PR 238), and when autopay takes the next payment if it
+    is on. From the person's own account only."""
+    from ledger import accounts, services
     from payments import services as payments
 
-    shown = _balance(user, request)
-    if shown is None:
+    if not policy.can(user, "ledger.view_own"):
         return None
-    out = Mine("next_payment", "Your next payment", list(shown.lines), shown.link)
     lots = _account_lots(user)
+    out = Mine("next_payment", "Your next payment")
     for lot in lots:
+        since = accounts.household_since(lot.pk)
+        if since is None:
+            continue
         where = f"{lot.street_address}: " if len(lots) > 1 else ""
+        balance = services.owner_statement(lot.pk, since).balance
+        owed = balance > 0
+        if owed:
+            due = services.amount_due(lot.pk)
+            words = f"You owe {_money(balance)} now"
+            if due.due_on and due.amount_cents:
+                words += f", {'overdue since' if due.past_due else 'due by'} {_day(due.due_on)}"
+            out.lines.append(Line(f"{where}{words}."))
+        elif balance < 0:
+            out.lines.append(Line(f"{where}You're {_money(-balance)} in credit."))
+        coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=400))
+        payable = next((c for c in coming if not c.covered_by_credit), None)
+        if payable is not None:
+            out.lines.append(
+                Line(
+                    f"{where}Next charge: {payable.description}, "
+                    f"{_money(payable.amount_cents)} due {_day(payable.due_on)}."
+                )
+            )
+            owed = True
+        elif coming:
+            out.lines.append(
+                Line(
+                    f"{where}Your credit covers the charges due through {_day(coming[-1].due_on)}."
+                )
+            )
+        elif not owed:
+            out.lines.append(Line(f"{where}Nothing is owed and no charges are scheduled yet."))
         info = payments.payment_method_summary(user, lot)
         if not info:
             continue
@@ -283,15 +315,19 @@ def _next_payment(user, request) -> Mine | None:
             amount = info.get("next_cents") or 0
             how = f", from the {info['autopay_method']}" if info["autopay_method"] else ""
             words = (
-                f"autopay takes {_money(amount)} on {_day(info['next_on'])}{how}"
+                f"Autopay takes {_money(amount)} on {_day(info['next_on'])}{how}"
                 if amount
-                else f"autopay's next date is {_day(info['next_on'])}, and your credit covers it"
+                else f"Autopay's next date is {_day(info['next_on'])}, and your credit covers it"
             )
-            out.lines.append(Line(f"{where}{words[0].upper()}{words[1:]}."))
+            out.lines.append(Line(f"{where}{words}."))
         elif info["autopay"] == "paused":
             out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
         elif info["autopay"] == "off":
-            out.lines.append(Line(f"{where}Autopay is off, so you pay it yourself."))
+            tail = ", so you pay it yourself" if owed else ""
+            out.lines.append(Line(f"{where}Autopay is off{tail}."))
+    if not out.lines:
+        out.lines.append(Line("I don't see an account in your name today."))
+    out.link = _link("Open My account", "my_account", request)
     return out
 
 
