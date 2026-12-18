@@ -1,6 +1,6 @@
 # Security review: release 0.137.0 (`v0.136.0..claude/project-thread-wvri2h`)
 
-Release 0.137.0: refund requests for online payments (folded PR 202, D-REFUND-REQUEST), an everyday name for the monthly charge (folded PR 229, D-EVERYDAY-TERM) and CI images through Google's Docker Hub mirror (folded PR 231, D-MIRROR). Three fresh read-only reviewers (bugs, claims, exposure) on `run.py brief`; bandit and pip-audit clean.
+Release 0.137.0: refund requests for online payments (folded PR 202, D-REFUND-REQUEST), an everyday name for the monthly charge (folded PR 229, D-EVERYDAY-TERM) a quicker Acorn (folded PR 230, D-ASSISTANT-THINKING, D-ASSISTANT-QUICK; its own builder review found nothing, and these reviewers saw the release without it) and CI images through Google's Docker Hub mirror (folded PR 231, D-MIRROR). Three fresh read-only reviewers (bugs, claims, exposure) on `run.py brief`; bandit and pip-audit clean.
 
 **Counts:** high 0, medium 2 (BUG-001; BUG-002 = EXP-001), all fixed; low 5 (4 fixed, SEC-001 = EXP-002 queued); info 1 (BUG-007, accepted). Claims: 51 of 52 held (CLM-036, the pre-existing SEC-001).
 
