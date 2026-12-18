@@ -208,7 +208,7 @@ def test_submit_page(client, w):
     )
     assert response.status_code == 302
     event = AuditEvent.objects.filter(action="reimbursement.submitted").get()
-    assert set(event.metadata) <= {"claim_id", "amount_cents", "need"}
+    assert set(event.metadata) <= {"claim_id", "amount_cents", "need", "startup"}
 
 
 # --- Vendor checks ------------------------------------------------------------------------

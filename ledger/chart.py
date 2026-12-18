@@ -65,6 +65,7 @@ FIXED = (
     (funds.TRANSFER_ACCOUNT, AccountKind.EQUITY, ""),
     (funds.INTERFUND_ACCOUNT, AccountKind.EQUITY, ""),
     (funds.PAYABLE_ACCOUNT, AccountKind.LIABILITY, ""),
+    (funds.DUE_TO_MEMBERS_ACCOUNT, AccountKind.LIABILITY, ""),
     (funds.PREPAID_ACCOUNT, AccountKind.ASSET, ""),
     # The budget's reserve contribution held in operating until the money
     # moves (D-RESERVE-DUE): operating owes it, the reserve is owed it. Part
