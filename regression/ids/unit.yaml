@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-28032
+# highest issued: UNIT-28034
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19496,3 +19496,5 @@ UNIT-27944: "ledger/tests/test_startup_costs.py::test_form_suggests_startup_unti
 UNIT-27945: "ledger/tests/test_startup_costs.py::test_a_claim_approved_before_the_books_start_is_owed_from_the_start"
 UNIT-27946: "ledger/tests/test_startup_costs.py::test_a_claim_paid_back_before_the_books_start_stays_out_of_the_books"
 UNIT-27947: "ledger/tests/test_startup_costs.py::test_payables_aging_leaves_out_what_members_are_owed"
+UNIT-28033: "governance/tests/test_catchup_meetings.py::test_a_minutes_item_taken_off_its_meeting_still_reaches_the_next_one"
+UNIT-28034: "accounts/tests/test_phone_not_stuck.py::test_the_latest_refusal_outlives_the_two_day_clean_up"

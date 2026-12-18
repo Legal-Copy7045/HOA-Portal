@@ -26,4 +26,4 @@
 - feature: "Phone-code numbers count as working on the board's warnings only once verified and not refused since"
   since: "catch-up 2026-12-18"
   docs: docs/decisions.md
-  match: ["^unit:accounts/tests/test_phone_not_stuck\\.py::test_a_number_(never_verified|refused_since)"]
+  match: ["^unit:accounts/tests/test_phone_not_stuck\\.py::test_(a_number_(never_verified|refused_since)|the_latest_refusal_outlives)"]
