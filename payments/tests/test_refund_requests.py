@@ -521,6 +521,7 @@ def test_the_owners_are_told_only_once_the_refund_is_committed(
         sync.poll_recent_refunds()
     assert refund_requests.status(req) == "recorded"
     assert not [m for m in mail.outbox if "Your refund" in m.subject]
-    for callback in waiting:
-        callback()
+    with django_capture_on_commit_callbacks(execute=True):  # sending queues its own
+        for callback in waiting:
+            callback()
     assert [m for m in mail.outbox if "Your refund" in m.subject]

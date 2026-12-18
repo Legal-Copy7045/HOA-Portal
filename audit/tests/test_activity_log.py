@@ -275,7 +275,7 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     board = make_member(board=True)
     auditor = make_member(roles=[Role.AUDITOR])
     meeting = Meeting.objects.create(
-        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.HELD,
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.SCHEDULED,
         starts_at=timezone.now() - datetime.timedelta(hours=3), created_by=board,
     )  # fmt: skip
     item = agenda.add_item(
