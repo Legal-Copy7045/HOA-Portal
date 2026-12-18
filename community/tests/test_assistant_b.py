@@ -104,9 +104,13 @@ def test_guides_are_searched_by_role_and_view(on, owner):
 def test_owners_never_get_board_guides_or_settings_sent(on, owner):
     _answer, sent = _ask("How do I approve an invoice and what is the late fee?", owner)
     labels = [p["label"] for p in sent["passages"]]
-    assert labels and all(label.startswith(("Help guide:", "Declaration")) for label in labels), (
-        labels
-    )
+    # The owners' How it works pages (D-ASSISTANT-COMMON) are theirs too; never a board guide
+    # or a setting.
+    from community import help as helpdocs
+
+    owners = ("Help guide:", "Declaration", *(f"{t.title}:" for t in helpdocs.TOPICS))
+    assert labels and all(label.startswith(owners) for label in labels), labels
+    assert not any(label.startswith(("Setting:", "Approval rule:")) for label in labels)
     assert "invoices" not in sent["pages"] and "approval_rules" not in sent["pages"]
 
 

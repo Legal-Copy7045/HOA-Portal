@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal assistant_tags %}
 {% block title %}Dashboard · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
 {% if not user.is_authenticated %}
@@ -28,6 +28,7 @@
     </div>
   </div>
   {% endwith %}
+  {% acorn_newcomer as newcomer %}{% if newcomer %}{% include "community/assistant/newcomer.html" %}{% endif %}
 
   {% if stronger %}<section class="card tone-info" id="stronger-signin" role="status" data-testid="stronger-signin">
     <div class="card-head"><h2>{% icon "shield" %} Make your sign-in safer</h2></div>

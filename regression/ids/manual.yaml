@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1116
+# highest issued: MAN-1125
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -596,6 +596,7 @@ MAN-1102: "help assistant"
 MAN-1103: "acorn the help assistant's mascot"
 MAN-1104: "acorn's looks for the day"
 MAN-1110: "one agenda: run a board meeting with the Next button on a phone and a desktop"
+MAN-1120: "Ask Acorn button never covers a page's buttons"
 MAN-1111: "owner without a login: board records email, statements and voting notice by email"
 MAN-1112: "startup costs: a board member's startup cost from claim to repayment"
 MAN-1113: "acorn's welcome and answers that fit the question"
@@ -603,3 +604,8 @@ MAN-1114: "refund request: Stripe Dashboard steps on a real test-mode payment"
 MAN-1115: "everyday name for the monthly charge"
 MAN-1116: "acorn answers quickly"
 MAN-1140: "system administration dashboard"
+MAN-1121: "acorn opens at once and about acorn"
+MAN-1122: "acorn welcomes someone new"
+MAN-1123: "acorn's questions to tap on the page"
+MAN-1124: "acorn in the phone's bottom bar"
+MAN-1125: "acorn keeps the conversation"

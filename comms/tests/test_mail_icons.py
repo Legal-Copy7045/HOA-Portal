@@ -6,12 +6,15 @@ Before 0.110 one envelope stood for email in about 25 places, for paper mail in 
 "Ask the board" in 7, and on the send buttons the envelope meant email while the paper plane
 meant paper. Now each icon has one meaning:
 
-- ``email`` (@): an email, an email address, sending by email;
-- ``paper-mail`` (a stamped envelope with address lines): a paper letter, Paper mail, sending
-  through the print and mail service;
+- ``email`` (an envelope with an @ in its corner): an email, an email address, sending by email;
+- ``paper-mail`` (the same envelope with a small delivery truck in its corner): a paper letter,
+  Paper mail, sending through the print and mail service;
 - ``message`` (a speech bubble): a message inside the portal (Ask the board, a committee topic);
 - ``send`` (paper plane): sending that goes each person's chosen way (notices, statements);
 - the plain envelope (``mail``) is gone, so it cannot mean both again.
+
+Owner 2026-12-17 ("the @ on its own is a little confusing"; option A of the mockup): the two
+share one envelope and differ only in the corner badge, @ for email and a truck for paper mail.
 """
 
 import re
@@ -89,3 +92,31 @@ def test_the_words_say_paper_mail_and_message_hold():
             if phrase in text:
                 bad.append(f"{path.relative_to(ROOT).as_posix()}: {phrase}")
     assert bad == []
+
+
+def _symbol(name):
+    found = re.search(rf'<symbol id="{name}" viewBox="0 0 24 24">(.*?)</symbol>', SPRITE)
+    assert found, name
+    return found.group(1)
+
+
+def test_email_and_paper_mail_share_one_envelope_with_their_own_badge():
+    # D-MAIL-ICONS, owner 2026-12-17: the same envelope for both, the corner says which.
+    email, paper = _symbol("email"), _symbol("paper-mail")
+    envelope = re.match(r'(<path d="[^"]+"/><path d="M2 4\.5l8 6 8-6"/>)', email)
+    assert envelope, "email starts with the envelope and its flap"
+    assert paper.startswith(envelope.group(1)), "paper mail uses the same envelope"
+    assert email != paper
+    # The @ badge: a small circle with the @ tail; the truck badge: box, cab and two wheels.
+    assert '<circle cx="18" cy="17.5" r="2"/>' in email and "a5 5 0 1 0" in email
+    assert paper.count("<circle") == 2 and "h6v6.5h-6z" in paper
+    # No badge spills out of the 24 x 24 box, which would be clipped at small sizes.
+    for body in (email, paper):
+        for cx, cy, r in re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', body):
+            assert float(cx) + float(r) <= 24 and float(cy) + float(r) <= 24
+
+
+def test_the_icons_draw_in_the_text_colour():
+    # Stroked in currentColor through .icon, so dark mode and every scheme work; never filled.
+    for body in (_symbol("email"), _symbol("paper-mail")):
+        assert "fill=" not in body and "stroke=" not in body and "style=" not in body

@@ -104,7 +104,7 @@ def test_night_cap_wins_late_at_night_and_quiet_days_keep_plain_words(settings):
     # Memorial Day at night: night cap, but the plain greeting and lines.
     quiet = acorn_looks.today(_req(), now=_at(2027, 5, 31, 23))
     assert quiet.look in ("night", "night2")
-    assert quiet.greeting == "Hi, I'm Acorn" and quiet.subtitle == "Remembering those who served."
+    assert quiet.greeting == "Hi, I'm Acorn" and quiet.subtitle == "In remembrance."
     assert acorn_looks.busy_line(SimpleNamespace(_acorn_today=quiet)) == ""
 
 
@@ -191,24 +191,35 @@ def test_the_annual_meeting_day_has_its_bow_tie():
     assert acorn_looks.today(_req(), now=_at(2027, 4, 14, 9)).look == "meeting"
 
 
-def test_a_new_owner_sees_the_welcome_look_and_nobody_else_does():
-    lot = LotFactory(street_address="9 Hillcrest Way")
-    newcomer = make_member(lots=[lot], since=days_ago(2))
-    neighbour = make_member(lots=[LotFactory(street_address="11 Hillcrest Way")])
+def _joined(user, days: int):
+    from django.contrib.auth import get_user_model
+
+    get_user_model().objects.filter(pk=user.pk).update(
+        date_joined=timezone.now() - datetime.timedelta(days=days)
+    )
+    user.refresh_from_db()
+    return user
+
+
+def test_someone_new_to_the_portal_sees_the_welcome_look_and_nobody_else_does():
+    """D-ACORN-NEWCOMER (owner 2026-12-18): new to the portal, not moving in: a login made in
+    the last week, whether a new owner, a household member just added or everyone at go-live."""
+    newcomer = _joined(make_member(lots=[LotFactory(street_address="9 Hillcrest Way")]), 2)
+    neighbour = _joined(make_member(lots=[LotFactory(street_address="11 Hillcrest Way")]), 200)
     now = timezone.now().replace(hour=12)
     mine = acorn_looks.today(_req(newcomer), now=now)
-    assert mine.look == "welcome" and mine.greeting == "Welcome home! I'm Acorn"
+    assert mine.look == "welcome" and mine.greeting == "Welcome! I'm Acorn"
     assert acorn_looks.today(_req(neighbour), now=now).look != "welcome"
-    old = make_member(lots=[LotFactory(street_address="13 Hillcrest Way")], since=days_ago(8))
+    old = _joined(make_member(lots=[LotFactory(street_address="13 Hillcrest Way")]), 8)
     assert acorn_looks.today(_req(old), now=now).look != "welcome"
 
 
 def test_an_owner_buying_a_second_home_is_not_welcomed_again():
-    """Release 0.132.0 review BUG-004: only a first home brings the welcome."""
+    """Release 0.132.0 review BUG-004: a long-time login is not new, whatever it buys."""
     from community import services
     from core.policy import SYSTEM
 
-    owner = make_member(lots=[LotFactory(street_address="17 Hillcrest Way")])
+    owner = _joined(make_member(lots=[LotFactory(street_address="17 Hillcrest Way")]), 400)
     services.record_ownership(
         person=owner.person,
         lot=LotFactory(street_address="19 Hillcrest Way"),

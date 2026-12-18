@@ -208,6 +208,7 @@ urlpatterns = [
     path("help/ask/", help_views.ask_board, name="ask_board"),
     path("help/assistant/", assistant_views.assistant_page, name="assistant"),
     path("help/assistant/ask/", assistant_views.assistant_ask, name="assistant_ask"),
+    path("help/assistant/about/", assistant_views.about_acorn, name="about_acorn"),
     path(
         "help/assistant/<int:pk>/feedback/",
         assistant_views.assistant_feedback,
@@ -250,6 +251,7 @@ urlpatterns = [
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),
+    path("help/acorn/welcome/hide/", help_views.acorn_welcome_hide, name="acorn_welcome_hide"),
     path("lots/", views.lot_list, name="lot_list"),
     # Import homes and owners (D54): board only.
     path("lots/import/", register_views.register_import, name="register_import"),

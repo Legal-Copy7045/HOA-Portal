@@ -100,6 +100,8 @@ OWN_ACCOUNT = {
     "mfa_phone_setup",
     # D-ASSISTANT: asking acts for the signed-in login only (no id).
     "assistant_ask",
+    # D-ACORN-NEWCOMER: hiding Acorn's welcome card marks the signed-in login only (no id).
+    "acorn_welcome_hide",
     "mfa_phone_confirm",
     "mfa_phone_remove",
     # 0.57.0 review: a new code to the current number (EXP-003) and the
@@ -237,6 +239,8 @@ MEMBER_PAGES = {
     # D-ASSISTANT: the help assistant's page (answers come from public text
     # and the signed-in person's own records only: community/tests/test_assistant*.py).
     "assistant",
+    # About Acorn (owner 2026-12-18): the same small print for everyone who may ask him.
+    "about_acorn",
     # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
     # schedule, the same for every home; the board's booking details are
     # shown to finance roles only (ledger/tests/test_fees_and_fines.py).

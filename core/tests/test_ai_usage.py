@@ -387,6 +387,21 @@ def test_a_latest_alias_that_stays_busy_falls_back_to_the_pinned_model():
     assert AIUsage.objects.get().model == ai.BUSY_FALLBACK_MODEL
 
 
+def test_a_failure_after_the_fallback_is_recorded_under_the_fallback_model():
+    """0.131.0 review EXP-004: the row names the model that failed last."""
+    result, urls, _waits = _ask_with([_busy(), _busy(), _busy(), TimeoutError("timed out")])
+    assert result is None and ai.BUSY_FALLBACK_MODEL in urls[-1]
+    row = AIUsage.objects.get()
+    assert (row.model, row.ok, row.reason) == (ai.BUSY_FALLBACK_MODEL, False, "timeout")
+
+
+def test_a_busy_fallback_is_recorded_under_the_fallback_model():
+    result, urls, _waits = _ask_with([_busy()] * 4)
+    assert result is None and len(urls) == 4
+    row = AIUsage.objects.get()
+    assert (row.model, row.reason) == (ai.BUSY_FALLBACK_MODEL, "http_503")
+
+
 def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():
     result, urls, _waits = _ask_with([_busy()] * 3, model="gemini-2.5-flash-lite")
     assert result is None and len(urls) == 3  # a pinned model: no fallback

@@ -9,7 +9,9 @@
   var panel = document.getElementById("assistant-panel");
   if (!button || !panel) return;
   var inner = panel.querySelector("[data-assistant-inner]");
-  var loaded = false;
+  // The panel's inside comes with the page (owner 2026-12-18: "takes a second to load on
+  // cell"), so it opens at once; the old fetch stays only for a page without it.
+  var loaded = !!(inner && inner.children.length);
 
   function csrf(form) {
     var input = form.querySelector("input[name=csrfmiddlewaretoken]");
@@ -122,7 +124,55 @@
       body: data,
       credentials: "same-origin",
       headers: { "X-CSRFToken": csrf(form), "X-Assistant": "1", Accept: "text/html" }
-    }).then(function (r) { return r.ok ? r.text() : null; });
+    }).then(function (r) {
+      // 0.131.0 review EXP-002: a sign-in that ended (sent on to the sign-in page) or a
+      // page left open past its form key (403) says so, not "busy".
+      if (r.redirected || r.status === 401 || r.status === 403) return SIGNED_OUT;
+      return r.ok ? r.text() : null;
+    });
+  }
+  var SIGNED_OUT = {};
+
+  function signedOut(log) {
+    var tpl = inner.querySelector("template[data-assistant-signed-out]");
+    if (!tpl || !log) { failed(log); return; }
+    var frag = document.importNode(tpl.content, true);
+    var again = frag.querySelector("[data-assistant-reload]");
+    if (again) again.setAttribute("href", window.location.pathname + window.location.search);
+    log.appendChild(frag);
+  }
+
+  // Only this portal's own pages (Aikido PR 238): the link comes from the server, but a
+  // fallback visit never leaves the site.
+  function sameSite(url) {
+    try { return new URL(url, window.location.href).origin === window.location.origin; }
+    catch (e) { return false; }
+  }
+
+  function goTo(url) {
+    if (sameSite(url)) window.location.assign(new URL(url, window.location.href).href);
+  }
+
+  function openSend(link) {
+    var row = link.closest("[data-testid=assistant-send-row]") || link.parentNode;
+    fetch(link.href, { credentials: "same-origin", headers: { "X-Assistant": "1", Accept: "text/html" } })
+      .then(function (r) {
+        // 0.138.0 review BUG-02: an ended sign-in says so, never the sign-in page in the panel.
+        if (r.redirected || r.status === 401 || r.status === 403) return SIGNED_OUT;
+        return r.ok ? r.text() : null;
+      })
+      .then(function (html) {
+        if (html === SIGNED_OUT) { signedOut(inner.querySelector("[data-assistant-log]")); return; }
+        if (html === null) { goTo(link.href); return; }
+        var box = document.createElement("div");
+        box.setAttribute("data-assistant-send-box", "");
+        put(box, html, false);
+        row.hidden = true;
+        row.parentNode.insertBefore(box, row.nextSibling);
+        var area = box.querySelector("textarea");
+        if (area) area.focus();
+      })
+      .catch(function () { goTo(link.href); });
   }
 
   function wire() {
@@ -150,7 +200,9 @@
         post(form, extra).then(function (html) {
           settle();
           var before = log.children.length;
-          if (html) {
+          if (html === SIGNED_OUT) {
+            signedOut(log);
+          } else if (html) {
             put(log, html, true);
             input.value = "";
             var said = log.querySelectorAll("[data-acorn-answer]");
@@ -169,8 +221,33 @@
         });
       });
     }
+    // Page-aware welcome (D-ACORN-PAGE-TIPS): a tap asks the question exactly as if it were typed.
+    var tipBox = inner.querySelector("[data-acorn-tips]");
+    if (tipBox && form && !tipBox.assistantReady) {
+      tipBox.assistantReady = true;
+      tipBox.addEventListener("click", function (e) {
+        var tip = e.target.closest("[data-acorn-tip]");
+        var box = form.querySelector("input[name=question]");
+        if (!tip || !box) return;
+        box.value = tip.textContent.trim();
+        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+      });
+    }
     if (log && !log.assistantReady) {
       log.assistantReady = true;
+      log.addEventListener("click", function (e) {
+        var link = e.target.closest("a[data-testid=assistant-send]");
+        if (link) { e.preventDefault(); openSend(link); return; }
+        var cancel = e.target.closest("[data-assistant-send-cancel]");
+        if (cancel) {
+          var box = cancel.closest("[data-assistant-send-box]");
+          if (box) {
+            var row = box.previousElementSibling;
+            if (row) row.hidden = false;
+            box.remove();
+          }
+        }
+      });
       log.addEventListener("submit", function (e) {
         // "See more from the governing documents" under a quick answer (D-ASSISTANT-QUICK):
         // asked again through the question box, this time with the documents.
@@ -185,25 +262,62 @@
           if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
           return;
         }
+        // Send to the board inside the panel (owner 2026-12-18: "could it be done from the
+        // Acorn window?"): the form replaces the link; Send puts a "Sent!" line in its place.
+        var sendForm = e.target.closest("[data-assistant-send-form]");
+        if (sendForm) {
+          e.preventDefault();
+          var go = sendForm.querySelector("button[type=submit]");
+          if (go) { go.disabled = true; go.classList.add("is-working"); }
+          post(sendForm).then(function (html) {
+            // 0.138.0 review BUG-01: an ended sign-in keeps the typed message and says so.
+            if (html === SIGNED_OUT) {
+              if (go) { go.disabled = false; go.classList.remove("is-working"); }
+              signedOut(log);
+            } else if (html) { put(sendForm.parentNode, html, false); }
+            else if (go) { go.disabled = false; go.classList.remove("is-working"); }
+          }).catch(function () { if (go) { go.disabled = false; go.classList.remove("is-working"); } });
+          return;
+        }
         var fb = e.target.closest("[data-assistant-feedback]");
         if (!fb) return;
         e.preventDefault();
         var pressed = e.submitter && fb.contains(e.submitter) ? e.submitter : null;
         post(fb, pressed ? { name: pressed.name, value: pressed.value } : null).then(function (html) {
-          if (html) put(fb, html, false);
+          if (html && html !== SIGNED_OUT) put(fb, html, false);
         }).catch(function () {});
       });
     }
   }
 
-  function open() {
+  // He stays open from page to page on a wider screen (owner 2026-12-18: "can his
+  // conversation remain current and open through the session?"). Only an open/closed flag is
+  // kept in this tab; the conversation itself comes with the page from the server. On a phone
+  // he opens full screen, so a link followed from an answer shows its page, not Acorn again.
+  var OPEN_KEY = "acorn-open";
+  function remember(isOpen) {
+    try {
+      if (isOpen) window.sessionStorage.setItem(OPEN_KEY, "1");
+      else window.sessionStorage.removeItem(OPEN_KEY);
+    } catch (e) { /* storage off: he just starts closed */ }
+  }
+  function wasOpen() {
+    try { return window.sessionStorage.getItem(OPEN_KEY) === "1"; } catch (e) { return false; }
+  }
+  function wide() { return window.matchMedia("(min-width: 761px)").matches; }
+
+  function open(quiet) {
+    remember(true);
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    play(panel.querySelector("[data-acorn-head]"), "is-hello");
+    if (tab) tab.setAttribute("aria-expanded", "true");
+    if (quiet !== true) play(panel.querySelector("[data-acorn-head]"), "is-hello");
     fit();
     if (loaded) {
+      var carriedLog = inner.querySelector("[data-assistant-carried]");
+      if (carriedLog) { toLatest(carriedLog); carriedLog.removeAttribute("data-assistant-carried"); }
       var input = inner.querySelector("input[name=question]");
-      if (input) input.focus();
+      if (input && quiet !== true) input.focus();
       return;
     }
     loaded = true;
@@ -219,15 +333,82 @@
       .catch(function () { loaded = false; });
   }
 
+  // On a phone Acorn is a tab in the bottom bar (owner 2026-12-18: "The button still blocks
+  // other buttons underneath"), so he never covers the page; the floating button stays on a
+  // wider screen. The tab is made here because the panel needs this script anyway.
+  var tab = null;
+  var bar = document.querySelector(".tabbar");
+  if (bar) {
+    tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "tab-acorn" + (button.classList.contains("is-off") ? " is-off" : "");
+    tab.setAttribute("aria-controls", "assistant-panel");
+    tab.setAttribute("aria-expanded", "false");
+    tab.setAttribute("data-testid", "assistant-tab");
+    var face = button.querySelector(".acorn-port");
+    var port = document.createElement("span");
+    port.className = "acorn-port";
+    if (face) port.appendChild(face.firstElementChild.cloneNode(true));
+    var words = document.createElement("span");
+    words.textContent = "Acorn";
+    tab.appendChild(port);
+    tab.appendChild(words);
+    var menu = bar.querySelector("[data-nav-toggle]");
+    bar.insertBefore(tab, menu);
+    document.documentElement.classList.add("acorn-in-tabbar");
+  }
+
+  function opener() {
+    return tab && window.getComputedStyle(tab).display !== "none" ? tab : button;
+  }
+
   function close() {
+    remember(false);
     panel.hidden = true;
     fit();
     button.setAttribute("aria-expanded", "false");
-    button.focus();
+    if (tab) tab.setAttribute("aria-expanded", "false");
+    opener().focus();
   }
 
+  // D-FAB-CLEAR (owner 2026-12-18): the button never sits on a page's buttons. Over a
+  // sticky bottom bar (the setup wizard's Save and next and Back, a bulk editor's Save)
+  // it is lifted just above the bar; elsewhere the page ends with room for it (site.css).
+  var BARS = ".save-bar, .setup-actions, [data-sticky-bottom]";
+  var queued = false;
+  function clearBars() {
+    queued = false;
+    button.style.setProperty("--fab-lift", "0px");
+    var f = button.getBoundingClientRect();
+    if (!f.height) return;
+    var need = 0;
+    Array.prototype.forEach.call(document.querySelectorAll(BARS), function (bar) {
+      var r = bar.getBoundingClientRect();
+      if (!r.height || r.bottom <= f.top || r.top >= f.bottom || r.right <= f.left || r.left >= f.right) return;
+      need = Math.max(need, Math.ceil(f.bottom - r.top) + 10);
+    });
+    if (need) button.style.setProperty("--fab-lift", need + "px");
+  }
+  function soon() {
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(clearBars);
+  }
+  window.addEventListener("scroll", soon, { passive: true });
+  window.addEventListener("resize", soon);
+  document.addEventListener("htmx:afterSettle", soon);
+  if (window.ResizeObserver) new ResizeObserver(soon).observe(document.body);
+  soon();
+
   fitKeyboard();
+  if (loaded) wire();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
+  if (loaded && wasOpen() && wide()) open(true);
+  if (tab) tab.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
+  // "Ask me anything" on his welcome card for someone new (D-ACORN-NEWCOMER).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-acorn-open]"), function (el) {
+    el.addEventListener("click", function () { if (panel.hidden) open(); });
+  });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !panel.hidden) close();

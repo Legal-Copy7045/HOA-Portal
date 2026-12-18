@@ -6,6 +6,26 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.138.0 — 2026-12-18
+
+Acorn improvements and a catch-up batch: Acorn opens at once, knows the page he is opened on, welcomes people new to the portal and answers owners' common questions; the Ask Acorn button never covers a page's buttons; security lows (owner, 2026-12-18; D-ACORN-INSTANT, D-ACORN-ABOUT, D-ACORN-PAGE-TIPS, D-ACORN-NEWCOMER, D-ASSISTANT-COMMON, D-FAB-CLEAR).
+
+- New (owner 2026-12-18: "Ask Acorn take a second to load on cell"): Acorn's panel comes with the page, so it opens at once; the old fetch stays only as a fallback.
+- New: an About Acorn page in Help (and "More about me" at the end of his welcome) says what he reads, what goes to the AI, that he can be wrong and never acts, and how long questions are kept; the "deleted after 30 days" line left his welcome.
+- New (owner: "it couldn't answer"): "When is my next payment?" gives what is owed and by when, the next charge and when autopay takes it, saying so when credit covers it or autopay is paused or off.
+- New (owner: "acorn convo should be included by default and the button is huge"): Send to the board opens inside Acorn's panel with the conversation ticked, normal-size Send and Cancel, and "Sent!" with a link to the request.
+- New (owner picked option B): on a phone Acorn is a tab in the bottom bar; the floating button stays on desktop. The question box hint is "Ask a question…".
+- New (owner: "I'd prefer for the initial message to be context aware"): on Home change requests, Fees and fines and Voting, Acorn's welcome speaks to the page with two or three questions to tap; only the page's address name is used, nothing more goes to the AI. His subtitle rotates.
+- New (owner 2026-12-18): Acorn's conversation follows you from page to page (your own sign-in only, the last six exchanges, none when the board keeps no questions, gone on sign-out or after a sale), and on a wide screen he stays open as you move between pages (D-ASSISTANT-CARRY).
+- New: Acorn writes American English (his fixed lines, pages, the guides he reads, and the AI is told to).
+- New (owner: "it's actually awesome ... keep this"): for anyone whose login is less than 30 days old, a "Welcome aboard" card on the Dashboard with places to start and "Hide this"; in the first week Acorn holds a WELCOME banner.
+- New (owner: "ensure that Acorn is able to answer them"): Acorn answers owners' common questions; the question set (`regression/assistant/questions.yaml`, 149 entries) is the test. Help's How it works pages are in his library for people who may open them; "Who is on the board?" is answered at once from Board and committees; a question the documents don't cover ("Can I keep chickens?") is said plainly with Send to the board. New owners' guide sections.
+- Fixed: Declaration §§ 8.10 to 8.14 and 3.10 were quoted as 8.9 and 3.9 (a bare "8.10" was skipped as a possible amount); the library is rebuilt (community 0059).
+- Fixed (owner's phone screenshot): the floating Ask Acorn button never covers a page's buttons; it lifts above sticky Save and Back bars and every page ends with room for it.
+- Fixed (catch-up, folds PRs 203, 207, 209): the email and paper-mail icons are redrawn, the email header has a gap between the logo and the name, the vendor review form and its moderation are laid out with the shared form styles.
+- Fixed (meetings BUG-006): a board meeting created between two scheduled ones takes the right previous minutes; a canceled meeting gives its minutes item back; a cancel and a live step can no longer cross.
+- Security (whole-codebase review lows L-1 to L-3, Acorn lows): production refuses the `.env.example` key values (now read from the shipped file, no hashes in the code); the vendor form's rate limit counts parallel hits; executive-session records stay off the auditor's Activity log; an ended sign-in says "sign in again"; keeping no questions is honoured on the send page and the about-me answer; names the library never uses are kept from the AI; a phone-code number counts as working only once a code to it was approved.
+
 ## 0.137.0 — 2026-12-18
 
 Refund requests for online payments, an everyday name for the monthly charge, a quicker Acorn, and CI images through Google's Docker Hub mirror (owner, 2026-12-16 to 2026-12-18; D-REFUND-REQUEST, D-EVERYDAY-TERM, D-ASSISTANT-THINKING, D-ASSISTANT-QUICK, D-MIRROR).

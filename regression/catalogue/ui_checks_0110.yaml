@@ -1,7 +1,7 @@
 # Release 0.110 (owner 2026-12-14): email and paper mail told apart portal-wide
 # (D-MAIL-ICONS), and layout checks built from every owner report that stop a
 # release (D-WALK-GATE).
-- feature: "Email shows an @, paper mail a stamped envelope, messages a speech bubble, sending a paper plane; the old envelope that meant both is gone; buttons say Send by email and Send by paper mail; the hold is the pre-launch message hold"
+- feature: "Email shows an envelope with an @, paper mail the same envelope with a small truck, messages a speech bubble, sending a paper plane; the old envelope that meant both is gone; buttons say Send by email and Send by paper mail; the hold is the pre-launch message hold"
   since: "0.110"
   match: ["^unit:comms/tests/test_mail_icons.py::", "^unit:comms/tests/test_mailhold.py::test_the_banner_by_role"]
 - feature: "Every layout problem the owner reported has a reproduction a walk rule catches and a fixed version that passes (squeezed words, field rows, one-edge bands, program names, doubled buttons, ragged button rows, mixed label sides, crowded headings, tall narrow cells, icons that draw nothing, buttons on the next section, unaligned like tables)"

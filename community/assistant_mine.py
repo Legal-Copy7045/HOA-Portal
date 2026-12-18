@@ -35,6 +35,8 @@ OWNER_INTENTS = (
     "payment_method",
     "statement_delivery",
     "my_home",
+    # Owner 2026-12-18: "I just asked 'when is my next payment' and it couldn't answer".
+    "next_payment",
 )
 BOARD_INTENTS = ("arc_queue", "waiting")
 # About the person's own records, but nothing above: said plainly, never another card.
@@ -64,6 +66,7 @@ FOLLOW_LABELS = {
     "payment_method": "See how you pay",
     "statement_delivery": "See how your statements reach you",
     "my_home": "See your home's details",
+    "next_payment": "See when your next payment is due",
 }
 # Clear questions about the person's own records, answered straight from the portal with no
 # AI call (D-ASSISTANT-QUICK, owner 2026-12-18: "is there an improvement we can make to make
@@ -75,17 +78,26 @@ QUICK = (
         "balance",
         r"(?:what(?:'s| is) my " + _OPT + r"balance|my " + _OPT + r"balance"
         r"|how much (?:do|does) (?:i|we) (?:currently )?owe(?: the (?:hoa|association))?"
-        r"|what (?:do|does) (?:i|we) (?:currently )?owe|do (?:i|we) owe (?:anything|money))",
+        r"|what (?:do|does) (?:i|we) (?:currently )?owe(?: the (?:hoa|association))?"
+        r"|do (?:i|we) owe (?:anything|money)(?: to the (?:hoa|association))?"
+        # D-ASSISTANT-COMMON (owner 2026-12-18): the everyday ways owners ask it.
+        r"|(?:account )?balance|am i (?:all )?paid up|are we (?:all )?paid up"
+        r"|(?:am i|are we) (?:behind|current|up to date)(?: on (?:my|our) "
+        r"(?:dues|assessments?|payments?|account))?"
+        r"|is (?:my|our) account (?:current|up to date|paid(?: up)?|in good standing))",
     ),
     (
         "payment_method",
         r"(?:what(?:'s| is) my " + _OPT + r"(?:payment method|card on file|autopay)"
         r"|my " + _OPT + r"payment method|how am i paying|am i (?:on|set up for|signed up for) "
-        r"autopay|is my autopay (?:on|set up))",
+        r"autopay|is my autopay (?:on|set up)"
+        r"|(?:which|what) (?:card|bank(?: account)?) (?:is|do i have) on file"
+        r"|(?:which|what) (?:card|bank(?: account)?) (?:do|am) i pay(?:ing)? (?:with|from))",
     ),
     (
         "statement",
         r"(?:(?:show|send|give|get) me my " + _OPT + r"statement"
+        r"|(?:download|see|get|view|open) my " + _OPT + r"statement"
         r"|(?:where(?:'s| is)|what(?:'s| is)) my " + _OPT + r"statement|my " + _OPT + r"statement)",
     ),
     (
@@ -97,18 +109,46 @@ QUICK = (
     (
         "my_home",
         r"(?:what(?:'s| is) my (?:lot(?: number)?|address|property address)"
-        r"|which lot (?:am i|is mine|do i own)|my lot(?: number)?)",
+        r"|which lot (?:am i|is mine|do i own)|my lot(?: number)?"
+        r"|what lot (?:am i(?: on| in)?|is mine|do i own)"
+        r"|what(?:'s| is) (?:my|the) (?:property |mailing )?address (?:you have )?on file)",
     ),
     (
         "my_arc",
         r"(?:(?:what(?:'s| is) the status of|where(?:'s| is)|how(?:'s| is)) my "
         r"(?:arc|architectural)(?: review)? (?:request|application)"
-        r"|my (?:arc|architectural)(?: review)? (?:request|application)s?)",
+        r"|my (?:arc|architectural)(?: review)? (?:request|application)s?"
+        r"|(?:has|have) my (?:\w+ ){0,2}(?:request|application|project|plans?|fence|shed|deck|"
+        r"patio|pool|addition|garage|roof|siding|paint|porch) (?:been )?(?:approved|reviewed|"
+        r"decided)"
+        r"|did (?:the (?:committee|arc|board)|they) (?:approve|review|decide on) my "
+        r"(?:\w+ ){0,2}(?:request|application|project|plans?|fence|shed|deck|patio|pool|"
+        r"addition|garage|roof|siding|paint|porch))",
     ),
     (
         "next_meeting",
         r"(?:when(?:'s| is) the next (?:board |hoa |annual |community )?meeting"
         r"|next (?:board )?meeting)",
+    ),
+    # D-ASSISTANT-COMMON (owner 2026-12-18): who is on the board, from the Board and committees
+    # page's own list. Quick only: the AI never names it, and the names never go to the AI.
+    (
+        "board",
+        r"(?:who(?:'s| is| are) (?:on )?(?:the|our) (?:hoa |current )?board"
+        r"(?: members| of directors)?"
+        r"|who are the (?:hoa |current )?(?:board members|directors|officers)"
+        r"|who(?:'s| is) (?:the |our )?(?:hoa |board )?(?:president|vice president|treasurer|"
+        r"secretary)|who runs the (?:hoa|association))",
+    ),
+)
+QUICK += (
+    (
+        "next_payment",
+        r"(?:when(?:'s| is| are) my next (?:payment|bill|assessment|dues)(?: due)?"
+        r"|when(?:'s| is| are) my (?:payment|bill|assessment|dues) due"
+        r"|what(?:'s| is) my next (?:payment|bill)|when do i (?:next )?(?:pay|have to pay)"
+        r"|when(?:'s| is) the next payment(?: due)?|when does (?:my )?autopay (?:next )?"
+        r"(?:pay|take (?:it|the money|money)|charge me|run))",
     ),
 )
 _QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
@@ -244,6 +284,74 @@ def _balance(user, request) -> Mine | None:
                     f"{_money(c.amount_cents)} on {_day(c.due_on)}."
                 )
             )
+    if not out.lines:
+        out.lines.append(Line("I don't see an account in your name today."))
+    out.link = _link("Open My account", "my_account", request)
+    return out
+
+
+def _next_payment(user, request) -> Mine | None:
+    """When the next payment is due and how much (owner 2026-12-18: "when is my next payment"
+    couldn't be answered): what is owed now and by when, the next charge that credit doesn't
+    cover (looking a year ahead, Aikido PR 238), and when autopay takes the next payment if it
+    is on. From the person's own account only."""
+    from ledger import accounts, services
+    from payments import services as payments
+
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    lots = _account_lots(user)
+    out = Mine("next_payment", "Your next payment")
+    for lot in lots:
+        since = accounts.household_since(lot.pk)
+        if since is None:
+            continue
+        where = f"{lot.street_address}: " if len(lots) > 1 else ""
+        balance = services.owner_statement(lot.pk, since).balance
+        owed = balance > 0
+        if owed:
+            due = services.amount_due(lot.pk)
+            words = f"You owe {_money(balance)} now"
+            if due.due_on and due.amount_cents:
+                words += f", {'overdue since' if due.past_due else 'due by'} {_day(due.due_on)}"
+            out.lines.append(Line(f"{where}{words}."))
+        elif balance < 0:
+            out.lines.append(Line(f"{where}You're {_money(-balance)} in credit."))
+        coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=400))
+        payable = next((c for c in coming if not c.covered_by_credit), None)
+        if payable is not None:
+            out.lines.append(
+                Line(
+                    f"{where}Next charge: {payable.description}, "
+                    f"{_money(payable.amount_cents)} due {_day(payable.due_on)}."
+                )
+            )
+            owed = True
+        elif coming:
+            out.lines.append(
+                Line(
+                    f"{where}Your credit covers the charges due through {_day(coming[-1].due_on)}."
+                )
+            )
+        elif not owed:
+            out.lines.append(Line(f"{where}Nothing is owed and no charges are scheduled yet."))
+        info = payments.payment_method_summary(user, lot)
+        if not info:
+            continue
+        if info["autopay"] == "on" and info.get("next_on"):
+            amount = info.get("next_cents") or 0
+            how = f", from the {info['autopay_method']}" if info["autopay_method"] else ""
+            words = (
+                f"Autopay takes {_money(amount)} on {_day(info['next_on'])}{how}"
+                if amount
+                else f"Autopay's next date is {_day(info['next_on'])}, and your credit covers it"
+            )
+            out.lines.append(Line(f"{where}{words}."))
+        elif info["autopay"] == "paused":
+            out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
+        elif info["autopay"] == "off":
+            tail = ", so you pay it yourself" if owed else ""
+            out.lines.append(Line(f"{where}Autopay is off{tail}."))
     if not out.lines:
         out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
@@ -533,6 +641,22 @@ def _waiting(user, request) -> Mine | None:
     return out
 
 
+def _board(user, request) -> Mine | None:
+    """The current board and its officers, as Board and committees shows them to everyone."""
+    from community.services import board_members_public
+
+    if not policy.can(user, "board_committees.view"):
+        return None
+    out = Mine("board", "The board")
+    for row in board_members_public(actor=user)[: MAX_LINES * 2]:
+        offices = ", ".join(row["offices"])
+        out.lines.append(Line(f"{row['name']}: {offices}" if offices else row["name"]))
+    if not out.lines:
+        out.lines.append(Line("No board members are recorded yet."))
+    out.link = _link("Open Board and committees", "board_and_committees", request)
+    return out
+
+
 def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
@@ -548,6 +672,10 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
         return _statement_delivery(user, request)
     if intent == "my_home":
         return _my_home(user, request)
+    if intent == "next_payment":
+        return _next_payment(user, request)
+    if intent == "board":
+        return _board(user, request)
     if intent == "vendors":
         return _vendors(user, request, question)
     if intent == "my_arc":

@@ -2,7 +2,7 @@
 # docs/decisions.md and docs/security-review-2026-11.md. The claims reviewer checks each one whose code changed
 # (delta audit) or all of them (full audit). code: globs of the files that keep it. Append; never renumber.
 - id: CLM-001
-  claim: No anonymous access - every page needs sign-in except the sign-in steps (login, invitation, reset code, "Can't sign in?") and the vendor onboarding form.
+  claim: No anonymous access - every page needs sign-in except the sign-in steps (login, invitation, reset code, "Can't sign in?") and the vendor onboarding form; the only other anonymous answers are the home address sending a visitor to sign-in, the health check, and the community's public branding pictures (logo, icons and sign-in background, D87 D126 D182).
   where: [CLAUDE.md, docs/claude/security.md, docs/decisions.md D62 D79]
   code: ["core/urls.py", "*/urls.py", "core/middleware.py", "accounts/*.py", "core/tests/test_url_matrix.py"]
 - id: CLM-002
