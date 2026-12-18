@@ -88,6 +88,27 @@ SALT = "governance.amendment_paper.photo"
 # One home's ballots arrive one at a time: an online ballot and a paper ballot
 # received at the same moment are ordered by this lock (first received counts).
 HOME_LOCK = "amendment_paper_home"
+# One lock per ballot, taken first by the teller's certificate and by every
+# path that adds or checks a paper ballot, so none lands after the count is
+# certified (Aikido 2026-12-18). Order: ballot, then code, then home.
+BALLOT_LOCK = "amendment_paper_ballot"
+
+
+def _hold_ballot(ballot_id: int) -> AmendmentBallot:
+    """Take the ballot's lock (inside a transaction) and read it again."""
+    from core.locks import lock
+
+    lock(BALLOT_LOCK, ballot_id)
+    with system_access("amendment paper ballot"):
+        return AmendmentBallot.objects.get(pk=ballot_id)
+
+
+def _refuse_if_locked(actor, what: str) -> None:
+    from accounts.recovery import refuse_if_locked
+
+    refuse_if_locked(actor, what, PaperBallotError)  # D58
+
+
 FOR, AGAINST, BLANK = "for", "against", "blank"
 MARKS = (FOR, AGAINST, BLANK)
 
@@ -420,6 +441,10 @@ def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
 # --- Receiving -----------------------------------------------------------------------------
 
 
+class _Closed(Exception):
+    """The ballot closed or was certified before the lock was taken."""
+
+
 def from_inbox(email) -> AmendmentPaperScan | None:
     """Match one new Inbox email to a home's paper ballot by its reference
     (subject, text, or a QR code in a released file). Exactly one valid
@@ -483,6 +508,9 @@ def from_inbox(email) -> AmendmentPaperScan | None:
         with transaction.atomic(), system_access("amendment paper scan"):
             from core.locks import lock
 
+            ballot = _hold_ballot(ballot.pk)
+            if ballot.status != AmendmentBallotStatus.OPEN or amendments.certified(ballot):
+                raise _Closed
             lock(HOME_LOCK, ref.lot_id)
             scan = AmendmentPaperScan.objects.create(
                 ballot=ballot,
@@ -490,11 +518,19 @@ def from_inbox(email) -> AmendmentPaperScan | None:
                 lot_id=ref.lot_id,
                 source=PaperSource.EMAIL,
                 email=email,
+                received_at=email.received_at,
                 attachment_ids=[a.pk for a in files[:MAX_FILES]],
             )
             _copy_email_files(scan, files[:MAX_FILES])
             inbox.file_on_amendment_ballot(email, ballot.pk)
     except IntegrityError:  # the same email matched twice
+        return None
+    except _Closed:  # certified while it was being matched
+        record_event(
+            "amendment.paper_unmatched",
+            actor=None,
+            metadata={"email_id": email.pk, "reason": "closed", "references": 1},
+        )
         return None
     except PaperBallotError:  # no file could be kept: the email stays in the Inbox
         record_event(
@@ -562,6 +598,9 @@ def add_photo(ref: AmendmentPaperCode, uploaded, *, request=None) -> AmendmentPa
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
     with transaction.atomic():
+        ballot = _hold_ballot(ballot.pk)
+        if not receiving(ballot):
+            raise PaperBallotError("Voting on this ballot has closed.")
         lock(AmendmentPaperCode, ref.pk)
         lock(HOME_LOCK, ref.lot_id)
         with system_access("amendment paper photo"):
@@ -593,6 +632,7 @@ def add_mailed(
     """The teller adds a paper ballot that came by mail: its scan or photo
     and the reference printed on it."""
     _require_teller(actor, ballot)
+    _refuse_if_locked(actor, "paper ballot")
     if ballot.status != AmendmentBallotStatus.OPEN:
         raise PaperBallotError("This ballot is not open.")
     from governance import amendments
@@ -619,6 +659,9 @@ def add_mailed(
     from core.locks import lock
 
     with transaction.atomic():
+        ballot = _hold_ballot(ballot.pk)
+        if amendments.certified(ballot):
+            raise PaperBallotError("The count is already certified.")
         lock(HOME_LOCK, ref.lot_id)
         with system_access("amendment paper mailed"):
             scan = AmendmentPaperScan.objects.create(
@@ -803,6 +846,14 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
         )
 
 
+def _still_open(scan: AmendmentPaperScan) -> None:
+    """Under the ballot's lock: refuse once the count is certified."""
+    from governance import amendments
+
+    if amendments.certified(_hold_ballot(scan.ballot_id)):
+        raise PaperBallotError("The count is already certified.")
+
+
 def check(
     scan: AmendmentPaperScan,
     *,
@@ -821,6 +872,7 @@ def check(
     from governance import services as gov
 
     ballot = _checkable(scan, actor, request)
+    _refuse_if_locked(actor, "vote")
     signer_name = single_line(signer_name or "")[:MAX_NAME]
     owners = {p.pk: p for p in owners_at(scan)}
     signer = owners.get(int(signer_id)) if str(signer_id or "").isdigit() else None
@@ -843,6 +895,7 @@ def check(
     from core.locks import lock
 
     with transaction.atomic():
+        _still_open(scan)
         lock(HOME_LOCK, scan.lot_id)
         _lock_unchecked(scan)
         if not late:
@@ -911,10 +964,12 @@ def reject(scan: AmendmentPaperScan, *, actor, note: str, request=None) -> Amend
     unreadable, not this ballot): kept, nothing counted; the home may vote
     again."""
     ballot = _checkable(scan, actor, request)
+    _refuse_if_locked(actor, "vote")
     note = single_line(note or "")[:MAX_NOTE]
     if not note:
         raise PaperBallotError("Say why the ballot is not valid.")
     with transaction.atomic():
+        _still_open(scan)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(
@@ -937,6 +992,7 @@ def return_to_inbox(
     from comms import inbox
 
     ballot = _checkable(scan, actor, request)
+    _refuse_if_locked(actor, "vote")
     if scan.source != PaperSource.EMAIL:
         raise PaperBallotError("Only an emailed scan goes back to the Inbox.")
     note = single_line(note or "")[:MAX_NOTE]

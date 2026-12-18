@@ -794,16 +794,19 @@ def certify(ballot: AmendmentBallot, *, actor, on_paper: bool = False, request=N
         raise AmendmentError("The teller certifies the count after voting closes.")
     from governance import amendment_paper
 
-    waiting = amendment_paper.counts(ballot)["waiting"]
-    if waiting:
-        raise AmendmentError(
-            f"{waiting} paper ballot{'s' if waiting != 1 else ''} still wait"
-            f"{'' if waiting != 1 else 's'} for the teller's check: check every paper ballot "
-            "received before certifying."
-        )
     done = 0
     try:
         with transaction.atomic():
+            # The ballot's paper lock: no paper ballot is added or checked
+            # while the count is certified (amendment_paper.BALLOT_LOCK).
+            ballot = amendment_paper._hold_ballot(ballot.pk)
+            waiting = amendment_paper.counts(ballot)["waiting"]
+            if waiting:
+                raise AmendmentError(
+                    f"{waiting} paper ballot{'s' if waiting != 1 else ''} still wait"
+                    f"{'' if waiting != 1 else 's'} for the teller's check: check every paper "
+                    "ballot received before certifying."
+                )
             for v in votes(ballot):
                 if statute_rules.certificate(v) is not None:
                     continue

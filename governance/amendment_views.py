@@ -133,9 +133,13 @@ def _run(request, fn, ok: str):
 
 
 def _is_teller(user, ballot) -> bool:
-    from governance import amendment_paper
+    from governance import amendment_paper, statute_rules
 
-    return amendment_paper.is_teller(user, ballot)
+    # A teller who is no longer independent (became a director, manager or an
+    # owner on the ballot) loses the teller's view too, not only the actions.
+    return amendment_paper.is_teller(user, ballot) and not statute_rules._not_independent(
+        amendment_paper._person(user)
+    )
 
 
 def _shown(a: Amendment) -> dict:

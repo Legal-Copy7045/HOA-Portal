@@ -521,6 +521,7 @@ def test_an_emailed_scan_is_matched_by_its_reference_and_leaves_the_inbox(pw, in
     deliver(raw_email(to=ARC_ADDR, subject=f"My ballot {pw['ref'].text}", files=files))
     (scan,) = _scans()
     assert scan.source == PaperSource.EMAIL and scan.lot_id == pw["paper_lot"].pk
+    assert scan.received_at == scan.email.received_at  # when it arrived, not when it was read
     assert len(paper.files(scan)) == 1
     assert _email_state(scan.email_id) == InboxState.FILED
     # The teller sends one that is not a ballot back to the Inbox.
@@ -612,3 +613,71 @@ def test_the_teller_cannot_add_their_own_homes_posted_ballot(pw):
     ref = paper.reference_for(pw["ballot"], lot)
     with pytest.raises(paper.PaperBallotError, match="your own home"):
         paper.add_mailed(pw["ballot"], reference=ref.text, uploaded=_png(), actor=pw["teller"])
+
+
+# --- Aikido 2026-12-18 ------------------------------------------------------------------------
+
+
+def test_a_recently_recovered_teller_cannot_add_or_count_paper_ballots(pw, monkeypatch):
+    """D58: the recovery lock covers counting a paper ballot like voting."""
+    import datetime
+
+    from accounts import recovery
+
+    scan = paper.add_photo(pw["ref"], _png())
+    until = timezone.now() + datetime.timedelta(hours=24)
+    monkeypatch.setattr(recovery, "locked_until", lambda user: until)
+    with pytest.raises(paper.PaperBallotError):
+        paper.check(
+            scan,
+            actor=pw["teller"],
+            signer_id=pw["paper_person"].pk,
+            signer_name="P",
+            marks=_marks(pw["ballot"], "for", "for"),
+        )
+    with pytest.raises(paper.PaperBallotError):
+        paper.reject(scan, actor=pw["teller"], note="Unsigned")
+    with pytest.raises(paper.PaperBallotError):
+        paper.add_mailed(
+            pw["ballot"], reference=pw["ref"].text, uploaded=_png(), actor=pw["teller"]
+        )
+    assert not AmendmentPaperCheck.objects.filter(scan=scan).exists()
+
+
+def test_a_teller_no_longer_independent_loses_the_paper_list(pw, client, monkeypatch):
+    from governance import statute_rules
+
+    paper.add_photo(pw["ref"], _png())
+    client.force_login(pw["teller"])
+    assert (
+        'data-testid="paper-scan"' in client.get(amendments.page_url(pw["ballot"])).content.decode()
+    )
+    monkeypatch.setattr(statute_rules, "_not_independent", lambda person: "now a director")
+    page = client.get(amendments.page_url(pw["ballot"])).content.decode()
+    assert 'data-testid="paper-scan"' not in page and pw["ref"].text not in page
+
+
+def test_certifying_and_adding_paper_take_the_same_ballot_lock(pw, monkeypatch):
+    """No paper ballot lands between the waiting check and the certificate."""
+    from core import locks
+
+    taken = []
+    real = locks.lock
+
+    def spy(model_or_table, *keys):
+        taken.append((model_or_table, keys))
+        return real(model_or_table, *keys)
+
+    monkeypatch.setattr(locks, "lock", spy)
+    paper.add_photo(pw["ref"], _png())
+    assert taken[0] == (paper.BALLOT_LOCK, (pw["ballot"].pk,))
+    taken.clear()
+    with _after_close(pw):
+        paper.add_mailed(
+            pw["ballot"], reference=pw["ref"].text, uploaded=_png(), actor=pw["teller"]
+        )
+        assert taken[0] == (paper.BALLOT_LOCK, (pw["ballot"].pk,))
+        taken.clear()
+        with pytest.raises(amendments.AmendmentError, match="still wait"):
+            amendments.certify(pw["ballot"], actor=pw["teller"])
+        assert taken[0] == (paper.BALLOT_LOCK, (pw["ballot"].pk,))
