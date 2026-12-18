@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.138.0 — 2026-12-18
+
+Autopay won't clear the balance (owner, 2026-12-18; D-AUTOPAY-SHORT).
+
+- New (owner: "something that shows if the autopay won't clear the balance and guide them to clearing it"): autopay pays each month's charge, and special assessment installments only when included, never an open balance. When the next automatic payment leaves money owed, My account shows "Autopay won't clear this" under the autopay line with how much stays owed and a Pay $X now button (that amount filled in on the one-time payment) and, when part of it is installments, Include in monthly payment. The dashboard's You owe card shows the same warning. Nothing changes in what autopay charges.
+
 ## 0.137.0 — 2026-12-18
 
 Refund requests for online payments, an everyday name for the monthly charge, a quicker Acorn, and CI images through Google's Docker Hub mirror (owner, 2026-12-16 to 2026-12-18; D-REFUND-REQUEST, D-EVERYDAY-TERM, D-ASSISTANT-THINKING, D-ASSISTANT-QUICK, D-MIRROR).

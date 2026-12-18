@@ -204,9 +204,7 @@ def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
             f"{pays}, so {left} {owed} stays on your account until you pay it."
         ),
         "pay_label": f"Pay {left} now",
-        "pay_url": (
-            hub.option_url(lot_id, hub.PAY, amount=amount) if a["can_pay_online"] else ""
-        ),
+        "pay_url": (hub.option_url(lot_id, hub.PAY, amount=amount) if a["can_pay_online"] else ""),
         "include_url": a["include_url"] if short["installments_cents"] else "",
         "installments": format_cents(short["installments_cents"]),
     }

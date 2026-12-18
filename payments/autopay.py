@@ -2482,9 +2482,7 @@ def shortfall(lot_id: int) -> dict | None:
     if owed <= 0:
         return None
     kind, when, base, surcharge = nxt
-    open_now = [
-        v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed
-    ]
+    open_now = [v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed]
     installments = [v for v in open_now if v.entry.kind == "special_assess"]
     if kind == ANNUAL:
         first, through = annual_window(account.pk, _period(when))

@@ -8,6 +8,7 @@ One-time payment) and, when part of it is installments, "Include in
 monthly payment". A fake stands in for api.stripe.com."""
 
 import datetime
+import html
 
 import pytest
 from django.urls import reverse
@@ -33,7 +34,9 @@ def _levy(aw, *due_dates, total=20_000):
 
 
 def _note(page: str) -> str:
-    return page.split('data-testid="autopay-short"', 1)[1].split("</div></div>", 1)[0]
+    return html.unescape(
+        page.split('data-testid="autopay-short"', 1)[1].split("</div></div>", 1)[0]
+    )
 
 
 def test_no_note_without_autopay(client, aw):
@@ -51,7 +54,7 @@ def test_open_charges_autopay_does_not_pay_get_the_note_and_a_pay_link(client, a
     note = _note(page)
     assert "Autopay won't clear this." in note
     assert "$150.00" in note and "pays only each month" in note
-    pay = hub.option_url(aw["lot"].pk, hub.PAY, amount="150.00").replace("&", "&amp;")
+    pay = hub.option_url(aw["lot"].pk, hub.PAY, amount="150.00")
     assert f'href="{pay}" data-testid="autopay-short-pay"' in note
     assert "Pay $150.00 now" in note
     assert 'data-testid="autopay-short-include"' not in note
@@ -74,7 +77,7 @@ def test_installments_not_included_offer_include_in_monthly_payment(client, aw):
     short = autopay.shortfall(aw["lot"].pk)
     assert short["left_cents"] == OLD + 5_000 and short["installments_cents"] == 5_000
     note = _note(client.get(reverse("my_account")).content.decode())
-    include = hub.option_url(aw["lot"].pk, hub.MONTHLY, include=1).replace("&", "&amp;")
+    include = hub.option_url(aw["lot"].pk, hub.MONTHLY, include=1)
     assert 'data-testid="autopay-short-include"' in note
     assert "$50.00 of it is special assessment installments" in note
     assert f'href="{include}"' in note
@@ -133,3 +136,20 @@ def test_a_strange_or_too_large_amount_is_ignored(client, aw, bad):
     """Only a plain figure up to what is due; else the amount due as before."""
     _fresh(client, aw["owner"])
     assert 'value="150.00"' in _amount_box(client, aw, bad)
+
+
+# --- The dashboard -------------------------------------------------------------------------
+
+
+def test_the_dashboard_you_owe_card_warns_too(client, aw):
+    _enrol(client, aw, "card", funding="debit")
+    page = html.unescape(client.get(reverse("home")).content.decode())
+    line = page.split('data-testid="owner-autopay-short"', 1)[1].split("</span>", 1)[0]
+    assert "Autopay won't clear the $150.00 you owe now" in line
+    assert "Pay it with Pay now." in line
+
+
+def test_no_dashboard_warning_without_autopay(client, aw):
+    _fresh(client, aw["owner"])
+    page = client.get(reverse("home")).content.decode()
+    assert 'data-testid="owner-autopay-short"' not in page
