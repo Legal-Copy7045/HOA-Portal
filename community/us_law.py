@@ -457,6 +457,12 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "post.",
     # D129: the association's own records of earlier years (the Act's records
     # and annual-accounting duties are on the books and governance steps).
+    # D-VOLUNTEER: owners taking turns at a shared job.
+    "volunteering": "No specific planned community law governs volunteer turns. Pennsylvania's "
+    "volunteer protection law (42 Pa.C.S. § 8332.4) covers volunteers of tax-exempt "
+    "501(c)(3), (4) and (6) groups, so ask counsel whether it reaches an association filing "
+    "Form 1120-H, and ask the insurer whether volunteers are covered before the first turn. "
+    "The volunteer terms each volunteer accepts are a draft until counsel reviews them.",
     "history": "No specific law governs bringing in figures from before the portal; they are "
     "kept as unaudited history, never as the association's books.",
 }
