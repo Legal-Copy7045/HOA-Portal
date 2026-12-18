@@ -2,18 +2,18 @@
 # the covenants' official title stays in the books and on legal papers; owners
 # read the board's everyday name. Posted history is never rewritten.
 - feature: "Everyday name for the monthly charge: optional, no citation, one or two plain words never starting 'monthly', blank uses the official title, never proposed by the documents reader, on Community settings and the setup wizard, saved with history; owners cannot set it"
-  since: "0.134"
+  since: "0.135"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_everyday_term\\.py::test_(blank_everyday_name|the_everyday_name_is_what|the_everyday_name_takes|the_documents_reader|the_settings_page_offers|an_owner_cannot_set)", "^unit:community/tests/test_setup_wizard_order\\.py::test_the_monthly_charge_step_is_the_charge_only"]
 - feature: "Owners read the everyday name, the books keep the official title: new charges stored with the official title; My account, My history, upcoming charges, the statement PDF and Acorn's balance answer use the everyday name, also for charges posted before the change, prorated and written-off lines; board-typed lines are left alone"
-  since: "0.134"
+  since: "0.135"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_everyday_term\\.py::test_(the_books_keep|old_charges_show|a_prorated_line|a_board_typed_line|written_off_lines|upcoming_charges_and_acorns|the_statement_pdf)"]
 - feature: "Legal papers keep the official title: default delinquency notices name the covenants' title whatever the everyday name"
-  since: "0.134"
+  since: "0.135"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_everyday_term\\.py::test_legal_papers_keep_the_official_title"]
 - feature: "Everyday name on the POC: settings, owner pages, statement, email, Acorn and legal letters checked by a person"
-  since: "0.134"
+  since: "0.135"
   docs: docs/decisions.md
   match: ["^manual:everyday name for the monthly charge"]

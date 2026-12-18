@@ -76,6 +76,9 @@ KIND_EXAMPLES = {
     TEXT: "e.g. Assessment",
     DATE: "e.g. 2027-01-31",
 }
+# A rule whose kind's example would mislead (D-EVERYDAY-TERM: the everyday
+# name is not the covenants' word).
+KEY_EXAMPLES = {"charge.everyday_term": "e.g. Dues or HOA fee"}
 _EXAMPLE_PATTERNS = {
     CENTS: r"\$([0-9][0-9,]*(?:\.[0-9]{2})?)",
     PERCENT: r"([0-9]{1,3})\s*%",
@@ -101,6 +104,8 @@ def example_value(spec: RuleSpec) -> str:
 
     if spec.kind == BOOL:
         return ""
+    if spec.key in KEY_EXAMPLES:
+        return KEY_EXAMPLES[spec.key]
     g = guide(spec.key)
     pattern = _EXAMPLE_PATTERNS.get(spec.kind)
     if g and pattern:

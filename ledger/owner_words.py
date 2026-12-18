@@ -152,19 +152,26 @@ def everyday(entry, names=None) -> str:
     month ("(Prorated: 10 of 31 days)"); "Written off: Dues - ..."
     likewise. Presentation only: the stored description is the record and is
     never changed (append-only)."""
-    from ledger.allocation import DASH, charge_title
+    from ledger.allocation import DASH, MONTHS
 
     text = entry.description or ""
     official, daily = names or everyday_names()
-    if entry.kind == EntryKind.ASSESSMENT and not getattr(entry, "reverses_id", None):
-        title = charge_title(entry)
-        if title != text:
-            month = title.rsplit(f" {DASH} ", 1)[-1]
-            at = text.find(f" {DASH} {month}")
-            # Only a posted monthly title ("<name> - <Month YYYY>..."), never a
-            # board-typed line that happens to name the month.
-            if at > 0 and month != title and len(text[:at].split()) <= 4:
-                return title + text[at + len(f" {DASH} {month}") :]
+    period = entry.period or ""
+    if (
+        entry.kind == EntryKind.ASSESSMENT
+        and not getattr(entry, "reverses_id", None)
+        and len(period) == 7
+        and period[4] == "-"
+        and period[5:].isdigit()
+        and 1 <= int(period[5:]) <= 12
+    ):
+        month = f"{MONTHS[int(period[5:]) - 1]} {period[:4]}"
+        at = text.find(f" {DASH} {month}")
+        # Only a posted monthly title ("<name> - <Month YYYY>..."), never a
+        # board-typed line that happens to name the month.
+        if at > 0 and len(text[:at].split()) <= 4:
+            title = f"{daily.variants()['Term']} {DASH} {month}"
+            return title + text[at + len(f" {DASH} {month}") :]
     if official != daily:
         old = f"{official.variants()['Term']} {DASH} "
         if old in text:

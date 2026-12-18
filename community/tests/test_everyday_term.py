@@ -185,7 +185,8 @@ def test_the_settings_page_offers_both_names_and_saving_is_audited(client):
     page = client.get(reverse("community_settings")).content.decode()
     assert "Official name of the regular monthly charge" in page
     assert "Everyday name for the monthly charge" in page
-    assert 'id="rule-charge.everyday_term"' in page or "charge.everyday_term" in page
+    assert 'id="rule-charge.everyday_term"' in page
+    assert 'placeholder="e.g. Dues or HOA fee"' in page
     from community.models import GoverningRule
 
     _everyday("Dues")
