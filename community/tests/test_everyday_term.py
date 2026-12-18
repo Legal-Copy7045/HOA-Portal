@@ -201,3 +201,15 @@ def test_an_owner_cannot_set_the_everyday_name(client, home):
     )
     assert response.status_code in (403, 404)
     assert charge_term().singular != "Owner fee"
+
+
+def test_a_line_stored_under_an_earlier_official_title_reads_in_the_everyday_name():
+    """Aikido 0.136 early review: a write-off stored under an older official
+    title still reads in the everyday name after the title changes."""
+    _official()
+    _everyday("Dues")
+    _official("Common Charge")
+    entry = LedgerEntry(
+        kind=EntryKind.WRITE_OFF, period="", description=f"Written off: {OFFICIAL} {DASH} June 2026"
+    )
+    assert owner_words.everyday(entry) == f"Written off: Dues {DASH} June 2026"

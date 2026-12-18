@@ -138,11 +138,24 @@ def plain(entries) -> dict[int, tuple[str, str]]:
 
 
 def everyday_names():
-    """(official title, everyday name) of the monthly charge, read once per
-    page (D-EVERYDAY-TERM)."""
-    from community.terms import charge_term, official_term
+    """(every official title the charge has had, newest first; everyday
+    name) of the monthly charge, read once per page (D-EVERYDAY-TERM). Past
+    titles come from the setting's history, so a line stored under an
+    earlier official title still reads in the everyday name."""
+    from community.models import GoverningRule
+    from community.terms import RULE_KEY, charge_term, official_term, parse
 
-    return official_term(), charge_term()
+    titles = [official_term()]
+    daily = charge_term()
+    if daily == titles[0]:
+        return tuple(titles), daily  # no everyday name: nothing to rename, no read
+    with system_access("owner words: past charge titles"):
+        past = GoverningRule.history.filter(key=RULE_KEY).order_by("-history_date")
+        for raw in past.values_list("value", flat=True):
+            term = parse(raw)
+            if term not in titles:
+                titles.append(term)
+    return tuple(titles), daily
 
 
 def everyday(entry, names=None) -> str:
@@ -155,7 +168,7 @@ def everyday(entry, names=None) -> str:
     from ledger.allocation import DASH, MONTHS
 
     text = entry.description or ""
-    official, daily = names or everyday_names()
+    officials, daily = names or everyday_names()
     period = entry.period or ""
     if (
         entry.kind == EntryKind.ASSESSMENT
@@ -172,8 +185,8 @@ def everyday(entry, names=None) -> str:
         if at > 0 and len(text[:at].split()) <= 4:
             title = f"{daily.variants()['Term']} {DASH} {month}"
             return title + text[at + len(f" {DASH} {month}") :]
-    if official != daily:
+    for official in officials:
         old = f"{official.variants()['Term']} {DASH} "
-        if old in text:
+        if official != daily and old in text:
             return text.replace(old, f"{daily.variants()['Term']} {DASH} ")
     return text
