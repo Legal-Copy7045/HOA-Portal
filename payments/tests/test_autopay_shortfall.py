@@ -153,3 +153,56 @@ def test_no_dashboard_warning_without_autopay(client, aw):
     _fresh(client, aw["owner"])
     page = client.get(reverse("home")).content.decode()
     assert 'data-testid="owner-autopay-short"' not in page
+
+
+def test_a_view_only_contact_never_sees_the_note_or_the_warning(client, aw):
+    """Aikido PR 264 (low): view-only contacts are not payers."""
+    from payments.tests.test_autopay import _contact
+
+    _enrol(client, aw, "card", funding="debit")
+    client.force_login(_contact(aw["lot"], "view_only"))
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="autopay-short"' not in page
+    page = client.get(reverse("home")).content.decode()
+    assert 'data-testid="owner-autopay-short"' not in page
+
+
+def test_credit_that_lowers_the_next_charge_is_not_counted_twice(client, aw, monkeypatch):
+    """Aikido PR 264 (medium): the next charge pays only what it charges, so
+    with 50.00 credit against this month's 200.00 the old 150.00 is still
+    left, not 100.00."""
+    from payments import checkout
+
+    _enrol(client, aw, "card", funding="debit")
+    _post_dues(aw)
+    monkeypatch.setattr(autopay, "_credit_and_on_the_way", lambda *a, **k: 5_000)
+    monkeypatch.setattr(checkout, "payable_cents", lambda lot_id: OLD + MONTHLY - 5_000)
+    short = autopay.shortfall(aw["lot"].pk)
+    assert short["next_cents"] == MONTHLY - 5_000
+    assert short["left_cents"] == OLD
+
+
+def test_an_automatic_bank_debit_on_its_way_is_not_asked_for_again(client, aw):
+    """Aikido PR 264 (medium): this month's automatic bank debit is still
+    processing, so the next charge is next month's; the note asks only for
+    the older charges, not the month the debit already pays."""
+    from core.scoping import system_access
+    from payments.models import AutopayAttempt, CheckoutState, PendingCheckout
+    from payments.tests.test_autopay import _account
+    from payments.tests.test_autopay_late_bank_failure import _bank_payment_for
+
+    _enrol(client, aw, "card", funding="debit")
+    dues = _post_dues(aw)
+    checkout = _bank_payment_for(aw, dues)
+    with system_access("t"):
+        AutopayAttempt.objects.create(
+            lot=aw["lot"],
+            account=_account(aw["lot"]),
+            charge=dues,
+            period=aw["period"],
+            checkout=checkout,
+        )
+        assert PendingCheckout.objects.get(pk=checkout.pk).state == CheckoutState.PROCESSING
+    short = autopay.shortfall(aw["lot"].pk)
+    assert short["when"] > aw["due"]
+    assert short["left_cents"] == OLD

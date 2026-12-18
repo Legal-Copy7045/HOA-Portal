@@ -2478,7 +2478,11 @@ def shortfall(lot_id: int) -> dict | None:
     nxt = next_charge_kind(account) if st.status == ON else None
     if nxt is None:
         return None
-    owed = checkout.payable_cents(lot_id) - checkout.processing_cents(lot_id)
+    from payments import bank_status
+
+    # Bank payments on their way, automatic ones too, already pay part of it
+    # (Aikido PR 264).
+    owed = checkout.payable_cents(lot_id) - bank_status.all_processing_cents(lot_id)
     if owed <= 0:
         return None
     kind, when, base, surcharge = nxt
@@ -2495,6 +2499,9 @@ def shortfall(lot_id: int) -> dict | None:
         if st.pays_installments:
             end = _month_end(period)
             covered += sum(v.open_cents for v in installments if v.entry.posted_on <= end)
+    # Credit or a bank payment on its way already lowers the next charge
+    # (Aikido PR 264): it pays only what it charges.
+    covered = min(covered, base)
     left = owed - covered
     if left <= 0:
         return None
