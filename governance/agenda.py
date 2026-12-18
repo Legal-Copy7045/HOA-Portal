@@ -1042,6 +1042,7 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     text = (motion_text or draft_motion(item)).strip()[:5000]
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
+    refuse_owner_vote_words(text)
     # 0.48.0: a source may refuse to be sent (a budget that does not
     # balance), and the figures sent are captured so that exactly those are
     # adopted (BUG-003).
@@ -1743,6 +1744,20 @@ def close_due(now=None) -> int:
 # --- At a meeting ------------------------------------------------------------------------------
 
 
+# The words only "Put to an owner vote" may open a motion with (live_chair
+# reads them as a question sent to owners): refused wherever else a motion is
+# stored (Aikido, 0.133).
+OWNER_VOTE_WORDS = "Send this question to an owner vote:"
+
+
+def refuse_owner_vote_words(text: str) -> None:
+    if (text or "").strip().lower().startswith(OWNER_VOTE_WORDS.lower()):
+        raise AgendaError(
+            'Reword the motion: to send the question to owners, use "Put to an owner vote" '
+            "at the live meeting."
+        )
+
+
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
@@ -1773,6 +1788,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
         if reason:
             raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
+    refuse_owner_vote_words(text)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:

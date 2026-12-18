@@ -903,12 +903,10 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
         motion = (item.motion_text or agenda.draft_motion(item)).strip()
         # Only "Put to an owner vote" may open with its words: a motion typed
         # with them would read as sent to owners when none was (Aikido, 0.133).
-        from governance import live_chair
-
-        if not text_prefix and motion.lower().startswith(live_chair.OWNER_VOTE_PREFIX.lower()):
-            raise LiveMeetingError(
-                'Reword the motion: to send the question to owners, use "Put to an owner vote".'
-            )
+        try:
+            agenda.refuse_owner_vote_words(motion)
+        except agenda.AgendaError as exc:
+            raise LiveMeetingError(str(exc)) from exc
         decision = BoardDecision.objects.create(
             item=item,
             path=DecisionPath.MEETING,

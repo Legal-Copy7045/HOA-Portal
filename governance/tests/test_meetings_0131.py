@@ -1093,3 +1093,22 @@ def test_the_owner_packet_never_points_to_draft_minutes(w):
         section = packet_sections.build(item, "2", ctx)
         words = " ".join(str(p[1]) for p in section.paragraphs)
         assert ("The draft is in this packet" in words) is draft
+
+
+def test_recorded_votes_and_sent_motions_cannot_pose_as_an_owner_vote(w):
+    # Aikido round 2: the same words are refused wherever a motion is stored.
+    from governance.models import DecisionPath
+
+    b = w["board"][0]
+    m = _meeting(b)
+    item = _item(m, b, title="Trash can storage rule")
+    words = live_chair.OWNER_VOTE_PREFIX + "Adopt the trash can rule."
+    eligible, _excluded = agenda.voters(item)
+    with pytest.raises(agenda.AgendaError, match="Put to an owner vote"):
+        agenda.record_meeting_votes(
+            item, votes={p.pk: "approve" for p in eligible}, motion_text=words, actor=b
+        )
+    other = agenda.add_item(title="Fence rule", kind="other", needs_decision=False, actor=b)
+    with pytest.raises(agenda.AgendaError, match="Put to an owner vote"):
+        agenda.send(other, path=DecisionPath.CONSENT, motion_text=words, actor=b)
+    assert not item.decisions.exists()

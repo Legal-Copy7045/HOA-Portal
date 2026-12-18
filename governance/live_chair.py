@@ -82,7 +82,7 @@ def _short(value) -> str:
     return f"{d:%b} {d.day}, {d.year}"
 
 
-OWNER_VOTE_PREFIX = "Send this question to an owner vote: "
+OWNER_VOTE_PREFIX = agenda.OWNER_VOTE_WORDS + " "
 
 
 def is_owner_vote_question(decision) -> bool:

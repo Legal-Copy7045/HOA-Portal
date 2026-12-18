@@ -2,7 +2,7 @@
 
 Release 0.133.0 (owner 2026-12-17): meetings made easier to run (folded PR 221, D-ONE-AGENDA: one agenda with private items E1, E2 at the end, standard Call to order and previous-minutes items, the chair's Next button and executive-session offer, votes at the noticed time, open live page is enough to vote). The branch had its own review (`meetings-one-agenda-20261218.md`) and an early Aikido pass. Three fresh, read-only reviewers (bugs, claims, exposure), full audit (52 claims), plus Aikido's PR 223 round. bandit clean.
 
-**Counts:** high 0, medium 1 (fixed), low 5 (all fixed). Claims: 52 of 52 held. Aikido PR 223: 3 medium, all fixed.
+**Counts:** high 0, medium 1 (fixed), low 5 (all fixed). Claims: 52 of 52 held. Aikido PR 223: 4 medium (3 in round 1, 1 in round 2), all fixed.
 
 ## Fixed
 
@@ -18,6 +18,10 @@ Release 0.133.0 (owner 2026-12-17): meetings made easier to run (folded PR 221, 
 - A motion typed to begin with "Send this question to an owner vote:" read as sent to owners when none was. `live_meeting.open_vote` refuses it unless it comes from Put to an owner vote. Test `test_a_typed_motion_cannot_pose_as_an_owner_vote`.
 - Typed agenda lines that merely mention minutes or call to order (for example "Approve minutes retention policy") were dropped. Only a line that is a standard item is left out (`minutes_item._is_call_to_order`, `_is_minutes_line`, whole-line match). Test `test_only_standard_lines_are_left_out_of_the_typed_agenda`.
 - Rebuilding an ended meeting's packet split sections and recused copies by the item's current flag and meeting, so a tabled private item made public later went into the open board packet and the auditor copy, and the recused member lost their copy. Sections, recused members and the auditor-copy check now read the agenda the meeting ended with. Test `test_a_rebuilt_packet_keeps_a_tabled_private_item_sealed`.
+
+## Aikido (PR 223), round 2: 1 medium, fixed
+
+- Record the board's votes (and a written consent) could still store a motion that begins with the owner-vote words, so the result and minutes would say it was sent to owners. `agenda.refuse_owner_vote_words` now guards every place a motion is stored (`open_vote`, `record_meeting_votes`, `send`). Test `test_recorded_votes_and_sent_motions_cannot_pose_as_an_owner_vote`.
 
 ## Queued for the catch-up release
 
