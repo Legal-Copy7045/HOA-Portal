@@ -2037,7 +2037,7 @@ _SPECS = [
     _spec("inspection.finding_fixed", "Inspection finding fixed", "finding_id", "work_order_id"),
     _spec(
         "inspection.finding_reopened",
-        "Inspection finding reopened (work order cancelled)",
+        "Inspection finding reopened (work order canceled)",
         "finding_id",
         "work_order_id",
     ),

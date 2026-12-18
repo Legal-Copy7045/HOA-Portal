@@ -210,7 +210,7 @@ def _tell(inspection_id: int) -> None:
     url = settings.PORTAL_BASE_URL + reverse("inspection_detail", args=[inspection.pk])
     mail_board(
         to,
-        subject=f"Heavy rain: {plan.title} inspection due {due:%B} {due.day}"[:200],
+        subject=f"Heavy rain: after-storm inspection due {due:%B} {due.day} ({plan.title})"[:200],
         body=(
             f"The rain watch measured {inches(inspection.rain_hundredths)} inches of rain on "
             f"{inspection.storm_on:%B} {inspection.storm_on.day}, over the plan's "
