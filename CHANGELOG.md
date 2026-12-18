@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.136.0 — 2026-12-18
+
+Acorn's personal touch: a personal welcome, answers that fit the question and his own voice (owner, 2026-12-18, D-ACORN-WELCOME, D-ASSISTANT-CONTEXT).
+
+- New (owner 2026-12-18): Acorn's first message greets the person by first name and carries the careful words (check the documents, how long questions are kept), with the wording rotating so it never reads the same twice; nothing sits under the Ask box any more. The first name is built into the page and never sent to the AI; days of remembrance stay plain.
+- New: answers fit the question. "What is my balance?" opens with "Here's what I found on your account:", the figures and "I got this from your account records", with the documents folded behind "See more from the governing documents". "Tell me about assessments" leads with the documents, then what the budget sets, then a folded "See what you currently owe".
+- New: Acorn answers "What's my payment method?" (autopay and any saved method, kind and last four only), "Do I get statements by email?" and "What's my lot number?"; when he can't look something up he says so plainly.
+- New: quotes read word for word (the library keeps the documents as written and removes names and numbers only from what goes to the AI), so no "[removed]" inside a Declaration quote.
+- New: Acorn's thinking lines and source lines are in his own first-person voice and rotate.
+- Fixed: on an iPhone the keyboard no longer pushes the Acorn panel off the screen.
+- Security (release review regression/reviews/release-01360.md, 0 high, 0 medium; 1 low and 1 info fixed): a bank another payer of the home saved is never called "your bank account" (worded as the Pay panel does), and the autopay line names "the card on file"; the budget card shows the next dues change whatever month it starts. Aikido PR 226: 1 medium fixed (no budget figure while owners aren't shown the budget), 1 answered.
+
 ## 0.135.0 — 2026-12-18
 
 Startup costs: what board and committee members paid themselves before the association had a bank account is owed to them until repaid (owner, 2026-12-17, D-ADVANCES).

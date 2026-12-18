@@ -364,8 +364,8 @@ def test_page_asks_and_shows_the_quote_without_scripts(client, on, owner):
     html = page.content.decode()
     assert page.status_code == 200
     assert 'data-testid="assistant-quote"' in html and "Declaration § 5.1(c)" in html
-    assert "don&#x27;t treat them as fact" in html or "don't treat them as fact" in html
-    assert "Questions deleted after 30 days." in html
+    assert "legal advice" in html and "check the linked source" in html  # Acorn's welcome
+    assert "Questions are deleted after 30 days." in html
 
 
 def test_panel_fragment_and_feedback_only_for_ones_own_question(client, on, owner):
