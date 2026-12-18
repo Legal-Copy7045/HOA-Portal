@@ -497,8 +497,13 @@ def budget_sets(user, request=None) -> Mine | None:
     """What the dues schedule sets per home this month (and from next January when the
     adopted budget changes it): the community's figure, never a home's, for anyone who
     may see the owners' budget page. Never goes to the AI."""
+    from core import features
     from ledger import services
 
+    # Only while owners are shown the budget (Aikido PR 226): the Budget and money page can be
+    # on for its other parts with the budget itself switched off.
+    if not features.enabled("owner_budget", request):
+        return None
     if not policy.can(user, "budget.view_owner"):
         return None
     today = timezone.localdate()

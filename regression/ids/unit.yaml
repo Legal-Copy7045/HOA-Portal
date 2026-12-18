@@ -19470,3 +19470,5 @@ UNIT-27955: "community/tests/test_acorn_welcome.py::test_a_login_with_no_name_ge
 UNIT-27956: "community/tests/test_acorn_welcome.py::test_the_name_is_escaped"
 UNIT-27957: "community/tests/test_acorn_welcome.py::test_days_of_remembrance_stay_plain"
 UNIT-27958: "community/tests/test_acorn_welcome.py::test_the_name_never_reaches_the_ai"
+UNIT-27959: "community/tests/test_assistant_context.py::test_no_budget_figure_while_owners_are_not_shown_the_budget"
+UNIT-27960: "community/tests/test_assistant_context.py::test_statement_delivery_reads_the_owners_own_email_choice"

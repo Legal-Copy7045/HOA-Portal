@@ -293,3 +293,32 @@ def test_acorn_never_says_ai_bot_things():
             assert robot not in low, (line, robot)
     assert "never mention being an AI" in ai.ASSISTANT_SYSTEM
     assert "never open with 'The association'" in ai.ASSISTANT_SYSTEM
+
+
+def test_no_budget_figure_while_owners_are_not_shown_the_budget(client, on, owner):
+    """Aikido PR 226: Budget and money may stay on for reserves with the budget part off."""
+    features.set_feature("owner_budget", False, actor=SYSTEM)
+    fake, _ = _fake(related="balance")
+    client.force_login(owner)
+    with mock.patch("ledger.services.monthly_assessment_cents", return_value=800):
+        html = _post(client, "Tell me about assessments", fake)
+    assert 'data-testid="assistant-mine-budget"' not in html
+    assert 'data-testid="assistant-follow"' in html  # their own balance is still offered
+
+
+def test_statement_delivery_reads_the_owners_own_email_choice(client, on, owner):
+    """Aikido PR 226 asked whether an owner's own ContactProfile is in scope: it is
+    (ContactProfile.scope_person_path = "person"), so an owner who chose email hears so."""
+    from django.utils import timezone
+
+    from community.models import ContactProfile
+    from core.scoping import system_access
+
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=owner.person,
+            defaults={"electronic_notice_consent": True, "consent_changed_at": timezone.now()},
+        )
+    client.force_login(owner)
+    html = _post(client, "Do I get statements by email?", _personal("statement_delivery"))
+    assert "By email" in html and "By mail" not in html
