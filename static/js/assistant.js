@@ -264,15 +264,34 @@
     }
   }
 
-  function open() {
+  // He stays open from page to page on a wider screen (owner 2026-12-18: "can his
+  // conversation remain current and open through the session?"). Only an open/closed flag is
+  // kept in this tab; the conversation itself comes with the page from the server. On a phone
+  // he opens full screen, so a link followed from an answer shows its page, not Acorn again.
+  var OPEN_KEY = "acorn-open";
+  function remember(isOpen) {
+    try {
+      if (isOpen) window.sessionStorage.setItem(OPEN_KEY, "1");
+      else window.sessionStorage.removeItem(OPEN_KEY);
+    } catch (e) { /* storage off: he just starts closed */ }
+  }
+  function wasOpen() {
+    try { return window.sessionStorage.getItem(OPEN_KEY) === "1"; } catch (e) { return false; }
+  }
+  function wide() { return window.matchMedia("(min-width: 761px)").matches; }
+
+  function open(quiet) {
+    remember(true);
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
     if (tab) tab.setAttribute("aria-expanded", "true");
-    play(panel.querySelector("[data-acorn-head]"), "is-hello");
+    if (quiet !== true) play(panel.querySelector("[data-acorn-head]"), "is-hello");
     fit();
     if (loaded) {
+      var carriedLog = inner.querySelector("[data-assistant-carried]");
+      if (carriedLog) { toLatest(carriedLog); carriedLog.removeAttribute("data-assistant-carried"); }
       var input = inner.querySelector("input[name=question]");
-      if (input) input.focus();
+      if (input && quiet !== true) input.focus();
       return;
     }
     loaded = true;
@@ -318,6 +337,7 @@
   }
 
   function close() {
+    remember(false);
     panel.hidden = true;
     fit();
     button.setAttribute("aria-expanded", "false");
@@ -328,6 +348,7 @@
   fitKeyboard();
   if (loaded) wire();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
+  if (loaded && wasOpen() && wide()) open(true);
   if (tab) tab.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   // "Ask me anything" on his welcome card for someone new (D-ACORN-NEWCOMER).
   Array.prototype.forEach.call(document.querySelectorAll("[data-acorn-open]"), function (el) {

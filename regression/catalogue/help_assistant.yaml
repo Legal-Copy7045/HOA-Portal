@@ -107,3 +107,7 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_newcomer\\.py::", "^unit:community/tests/test_acorn_looks\\.py::test_someone_new", "^manual:acorn welcomes someone new"]
+- feature: "Acorn's conversation follows the person from page to page and he stays open on a wide screen (owner 2026-12-18); own session only, last 6, none when no questions are kept, gone on sign-out"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_carry\\.py::", "^manual:acorn keeps the conversation"]

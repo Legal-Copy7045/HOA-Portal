@@ -133,9 +133,50 @@ def about_acorn(request):
 @login_required
 @require_POST
 def assistant_ask(request):
-    """The panel's question: the question and its answer as an HTML fragment."""
+    """The panel's question: the question and its answer as an HTML fragment. The fragment is
+    also kept in the person's own session so the conversation follows them from page to page
+    (D-ASSISTANT-CARRY, owner 2026-12-18)."""
     policy.require(request.user, assistant.PERMISSION)
-    return render(request, "community/assistant/exchange.html", _context(request, **_ask(request)))
+    response = render(
+        request, "community/assistant/exchange.html", _context(request, **_ask(request))
+    )
+    _carry(request, response.content.decode())
+    return response
+
+
+# The conversation follows the person from page to page (owner 2026-12-18: "Navigating to a new
+# page, Acorn loses the conversation ... can his conversation remain current and open through
+# the session?"): each exchange as the portal drew it, in the person's own session only (like
+# HISTORY_KEY), the last CARRY_KEEP, gone when they sign out or the session ends (the daily
+# purge). Nothing is carried when the board keeps no questions (assistant.keep_days 0).
+CARRY_KEY = "assistant_convo"
+CARRY_KEEP = 6
+CARRY_MAX = 60_000  # characters in all
+
+
+def _carry(request, fragment: str) -> None:
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        request.session.pop(CARRY_KEY, None)
+        return
+    kept = [f for f in request.session.get(CARRY_KEY, []) if isinstance(f, str)]
+    kept = [*kept, fragment][-CARRY_KEEP:]
+    while len(kept) > 1 and sum(map(len, kept)) > CARRY_MAX:
+        kept.pop(0)
+    request.session[CARRY_KEY] = kept
+
+
+def carried(request) -> list[str]:
+    """This session's conversation so far (fragments this portal rendered), for the panel."""
+    from community.rules import rule
+
+    if request is None or int(rule("assistant.keep_days") or 0) <= 0:
+        return []
+    session = getattr(request, "session", None)
+    if session is None:
+        return []
+    return [f for f in session.get(CARRY_KEY, []) if isinstance(f, str)]
 
 
 @login_required
