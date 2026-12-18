@@ -1734,6 +1734,11 @@ def items_for(user) -> list[Item]:
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
     out.extend(_committee_sender_items(user))
+    # D-NOLOGIN (owner 2026-12-17): an owner's request for email or mail,
+    # recorded by one board member, waiting for another.
+    from community import delivery_requests
+
+    out.extend(delivery_requests.board_items(user))
     # What a committee asked this person's home to bring (owner 2026-12-07).
     from comms.social import assignment_items
 

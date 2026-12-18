@@ -601,6 +601,9 @@ PROTECTED = {
     # D54 addendum (owner 2026-12-07): the board sets the email on record
     # of someone who has not signed up.
     "person_email": ("POST", "person"),
+    # D-NOLOGIN (owner 2026-12-17): the board records an owner's request for email.
+    "person_delivery": ("POST", "person"),
+    "person_delivery_decide": ("POST", None),
     # Add as tester (D163 addendum): board, test systems only (404 elsewhere).
     "person_add_tester": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
@@ -1220,6 +1223,7 @@ PK_ONE = {
     "assistant_feedback",
     "assistant_send",
     "assistant_synonym",
+    "person_delivery_decide",  # D-NOLOGIN: board only, refused before the request is read
     "renewal_policy",
     "renewal_declarations_file",
     "records_disposal_decide",
