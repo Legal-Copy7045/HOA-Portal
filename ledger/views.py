@@ -182,6 +182,36 @@ def _online_receipts(user, lot_id, since):
     return list(rows[:12])
 
 
+def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
+    """The "autopay won't clear this" note's words and links (D-AUTOPAY-SHORT)."""
+    from payments import hub
+
+    if not short:
+        return None
+    if short["annual"]:
+        pays = term_text("the year's {terms}")
+    elif short["with_installments"]:
+        pays = term_text("each month's {term} and special assessment installments")
+    else:
+        pays = term_text("each month's {term}")
+    left = format_cents(short["left_cents"])
+    owed = "past due" if a["due"].past_due else "owed now"
+    amount = left.lstrip("$").replace(",", "")
+    return {
+        "lead": "Autopay won't clear this.",
+        "text": (
+            f"Your next automatic payment, on {short['when']:%b} {short['when'].day}, pays only "
+            f"{pays}, so {left} {owed} stays on your account until you pay it."
+        ),
+        "pay_label": f"Pay {left} now",
+        "pay_url": (
+            hub.option_url(lot_id, hub.PAY, amount=amount) if a["can_pay_online"] else ""
+        ),
+        "include_url": a["include_url"] if short["installments_cents"] else "",
+        "installments": format_cents(short["installments_cents"]),
+    }
+
+
 # Auto-pay set-up and changes need only the signed-in session (D168
 # withdrew D46's password or passkey re-check).
 @login_required
@@ -202,6 +232,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments.autopay import mark_upcoming as autopay_mark_upcoming
     from payments.autopay import paying as autopay_paying
     from payments.autopay import pays_installments as autopay_pays_installments
+    from payments.autopay import shortfall as autopay_shortfall
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
@@ -298,6 +329,14 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 for sa in a["special_assessments"]
                 for row in sa.get("installments", [])
             )
+            else None
+        )
+        # Owner 2026-12-18 (D-AUTOPAY-SHORT): autopay never pays an open
+        # balance, so say when the next payment won't clear what is owed now,
+        # with Pay (the rest prefilled) and Include in monthly payment.
+        a["autopay_short"] = (
+            _autopay_short(lot.pk, autopay_shortfall(lot.pk), a)
+            if a["autopay_line"] and a["autopay_line"]["tone"] == "success"
             else None
         )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:

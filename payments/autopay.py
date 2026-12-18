@@ -2457,6 +2457,62 @@ def status_line(lot_id: int) -> dict | None:
     return {"tone": "danger", "chip": "Autopay: Off", "text": "", "fix": False}
 
 
+@internal("autopay shortfall")
+def shortfall(lot_id: int) -> dict | None:
+    """What the home's current account owes now that the next automatic
+    payment will not pay (Steve 2026-12-18, D-AUTOPAY-SHORT): autopay pays
+    each month's {term}, and special assessment installments only when the
+    payer included them; never an open balance (back {terms}, fees, fines).
+    None when autopay is not on, nothing is owed, or the next payment pays
+    all of it. ``left_cents`` is what stays owed; ``installments_cents`` the
+    part of it that is installments autopay would pay if included."""
+    if not autopay_enabled():
+        return None
+    from ledger import allocation
+    from payments import checkout
+
+    account = _current_account(lot_id)
+    if account is None:
+        return None
+    st = state(account.pk)
+    nxt = next_charge_kind(account) if st.status == ON else None
+    if nxt is None:
+        return None
+    owed = checkout.payable_cents(lot_id) - checkout.processing_cents(lot_id)
+    if owed <= 0:
+        return None
+    kind, when, base, surcharge = nxt
+    open_now = [
+        v for v in allocation.open_charges(lot_id, account=account.pk) if not v.reversed
+    ]
+    installments = [v for v in open_now if v.entry.kind == "special_assess"]
+    if kind == ANNUAL:
+        first, through = annual_window(account.pk, _period(when))
+        views, _cost = annual_amount(lot_id, account.pk, first, through)
+        covered = sum(v.open_cents for v in views)
+    else:
+        period = _period(when)
+        view = _assessment(lot_id, account.pk, period)
+        covered = view.open_cents if view is not None else 0
+        if st.pays_installments:
+            end = _month_end(period)
+            covered += sum(v.open_cents for v in installments if v.entry.posted_on <= end)
+    left = owed - covered
+    if left <= 0:
+        return None
+    pays_them = st.pays_installments and kind != ANNUAL
+    return {
+        "when": when,
+        "next_cents": base + surcharge,
+        "left_cents": left,
+        "installments_cents": (
+            0 if pays_them else min(sum(v.open_cents for v in installments), left)
+        ),
+        "annual": kind == ANNUAL,
+        "with_installments": pays_them,
+    }
+
+
 @internal("autopay owner view")
 def for_payer(user, lot) -> dict | None:
     """What My account shows a payer about automatic payments."""
