@@ -351,3 +351,34 @@ def test_payables_aging_leaves_out_what_members_are_owed(w):
     approved = payables.aging(TODAY)["groups"][0]
     assert [v.vendor.name for v in approved.vendors] == ["Pond Pros"]
     assert approved.total == 3000
+
+
+def test_member_claims_are_named_as_owed_to_members_not_vendor_bills(w):
+    """Aikido PR 225 (queued for the catch-up): the vendor statement, the
+    year-end invoices.csv and the approval trail name a member's claim and
+    its repayment as such, never as a vendor's invoice and payment."""
+    import csv
+    import io
+
+    from ledger import payables
+    from ledger.books import package
+
+    claim = _claim(w)
+    rb.approve(claim, actor=w.board2)
+    invoice = rb.state(claim)["invoice"]
+    _bank(w.board)
+    paid_on = datetime.date(2026, 10, 20)
+    rb.pay_by_transfer(claim, paid_on=paid_on, reference="TRF-9", actor=w.board2)
+    texts = [line.text for line in payables.vendor_statement(invoice.vendor)["lines"]]
+    assert any(t.startswith("Expense claim owed to a board or committee member") for t in texts)
+    assert any(t.startswith("Repayment to a member (") for t in texts)
+    assert not any(t.startswith(("Invoice ", "Payment (")) for t in texts)
+
+    files, _docs, _skipped = package._invoice_files(START, NOV30, lambda _pk: "someone")
+    rows = list(csv.reader(io.StringIO(files["invoices/invoices.csv"].decode())))
+    assert rows[0][-1] == "Kind"
+    assert [r[-1] for r in rows[1:]] == ["Owed to a board or committee member"]
+    trail_csv = package._approval_trail(START, NOV30, lambda _pk: "x").decode()
+    trail = list(csv.reader(io.StringIO(trail_csv)))
+    assert [r[0] for r in trail[1:] if r[0].endswith("repayment")] == ["Member repayment"]
+    assert not any(r[0] == "Vendor payment" for r in trail[1:])
