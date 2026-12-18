@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.132.0 — 2026-12-18
+
+Acorn dresses for the day: a night cap late at night, holiday, season and community event looks, and he explains his look when asked; fixes from the whole-codebase security review (owner, 2026-12-18).
+
+- New (owner 2026-12-18: "a little night cap for late nights, and maybe seasonal different looks"): from 10 PM to 6 AM community time Acorn wears a night cap; in the day he wears the look for the holiday or season (Christmas, New Year, MLK Day, Groundhog Day, Valentine's, Presidents' Day, St Patrick's, Easter, Earth Day, Arbor Day, Mother's and Father's Day, Memorial Day, Juneteenth, July 4, back to school, Labor Day, Halloween, Veterans Day, Thanksgiving, and the four seasons). Several looks for one day: one at random per visit, kept for the day. Every look stays inside the cream circle and keeps his hello, thinking and happy moves; reduced motion still stops everything. Answers never change; only the panel's greeting and his busy line do, and days of remembrance keep his usual words (D-ACORN-LOOKS).
+- New (owner 2026-12-18: "Make community event ones"): the board can give a members' calendar event Acorn's look for its day (cook-out, yard sale, clean-up, National Night Out) on the New event form, seen only by people who may see the calendar; never on board or committee events. The annual owners' meeting day has his bow tie, and a new owner sees a welcome look in their first week (comms 0054).
+- New (owner 2026-12-18): "Why do you look like that?" and the like are answered from today's look in his own words before any AI call, without using a question.
+- New: the board turns the looks or the night cap off on the Features step (both on by default).
+- Change (Aikido): an AI busy retry shares one overall deadline (one try's timeout plus 10 seconds).
+- Security (whole-codebase review, regression/reviews/whole-codebase-20261218.md, 0 high, 2 medium fixed): a board, staff or sysadmin login re-confirms with a working passkey or authenticator app before adding or removing one (a new D168 fresh-check item), and every passkey or app added or removed is emailed to every address on file (M-1); Acorn's privacy filter also removes amounts without "$", lot numbers and account numbers before any AI request (M-2). Three lows are queued for the catch-up release.
+
 ## 0.131.0 — 2026-12-18
 
 Acorn: the help assistant gets a name and a face, a panel that scrolls with the question box pinned, friendly lines when it can't answer, a way to send a question to the board, and retries when the AI is busy (owner, 2026-12-18).

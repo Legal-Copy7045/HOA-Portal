@@ -73,6 +73,7 @@ def _req(user=None, session=None):
         ((2027, 11, 25), "thanksgiving"),  # fourth Thursday of November
         ((2027, 12, 5), "winter"),
     ],
+    ids=lambda v: "-".join(map(str, v)) if isinstance(v, tuple) else (v or "none"),
 )
 def test_the_day_decides_the_occasion(day, occasion):
     assert acorn_looks.calendar_occasion(datetime.date(*day)) == occasion
@@ -219,6 +220,7 @@ def test_a_new_owner_sees_the_welcome_look_and_nobody_else_does():
         ("why the hat rule?", False),
         ("why do you have a look at my request", False),
     ],
+    ids=[f"q{n:02d}" for n in range(13)],
 )
 def test_he_knows_when_he_is_asked_about_his_look(question, about):
     assert acorn_looks.asks_about_me(question) is about
