@@ -660,6 +660,11 @@ def tell_owners(req, payment, *, refund_cents: int) -> int:
     return len(to)
 
 
+def has_approved(payment) -> bool:
+    """An approved request on this payment is still waiting for its refund."""
+    return bool(_approved_open(payment))
+
+
 def watched_payment_ids() -> set[int]:
     """Payments the daily check asks about beyond its 120 days: those with
     an approved refund not yet made."""

@@ -493,3 +493,17 @@ def test_after_a_sale_the_refund_email_goes_to_the_sellers_not_the_buyers(
     (sent,) = [m for m in mail.outbox if "Your refund" in m.subject]
     assert r["owner"].email in sent.to
     assert "casey.buyer@example.test" not in sent.to
+
+
+def test_a_pending_refund_without_a_request_still_reaches_the_board_at_once(r):
+    """Aikido 0.137 round 2: without an approved request a pending refund is
+    shown to the board as before (recorded by hand), so it can't drop out of
+    the two-hour window unseen."""
+    r["fake"].refunds[r["payment"].charge_id] = [
+        {"id": "re_test_pend2", "amount": 2_500, "status": "pending"}
+    ]
+    assert sync.poll_recent_refunds() == 1
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert alert.resolved_at is None and alert.amount_cents == 2_500
+    assert ledger.balance(r["lot"].pk) == -5_000  # nothing recorded by itself

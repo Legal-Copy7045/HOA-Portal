@@ -329,11 +329,14 @@ def _watch(payment: StripePayment) -> None:
     if charge.get("status") == "failed":
         _returned(payment)
     for refund in stripe_api.list_refunds(payment.charge_id).get("data") or []:
-        # Only a refund Stripe has completed (release 0.137.0, Aikido): a pending one
-        # may still fail, so it is left unseen and the next check reads it again (a
-        # payment with an approved request is checked every 15 minutes, the others
-        # daily for 120 days).
-        if not isinstance(refund, dict) or refund.get("status") != "succeeded":
+        if not isinstance(refund, dict) or refund.get("status") not in ("succeeded", "pending"):
+            continue
+        # A pending refund is never recorded by itself (release 0.137.0, Aikido): it
+        # may still fail. On a payment with an approved request it is left unseen
+        # and read again on the next check (those payments are checked every 15
+        # minutes until the request closes); otherwise the board is told now, as
+        # before, and records it by hand.
+        if refund.get("status") == "pending" and refund_requests.has_approved(payment):
             continue
         refund_id, amount = str(refund.get("id") or ""), int(refund.get("amount") or 0)
         if not refund_id or not _event(payment, EventKind.REFUND_SEEN, refund_id, amount):
