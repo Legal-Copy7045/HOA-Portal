@@ -50,4 +50,9 @@ regexes = [
   # (0.91.0, walk flows) before it was built from bytes; the whole-history scan flags them as
   # generic-api-key (owner 2026-12-11: mark as safe). An exact value, never a pattern.
   '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+  # SHA-256 hashes of the example CREDENTIALS_PUBLIC_KEY and CREDENTIALS_KEK_ID published in
+  # .env.example: core/settings/production.py refuses those values in production (catch-up
+  # 2026-12-18, release review EXP-002). Hashes of public values, not secrets; exact values.
+  '''a59a367c21782933c91737e96ca42764092b52056609f248540d2c98bfc7f650''',
+  '''ea7eaa2c708ffe90b43dcab823661c75a4bece4e91069e788a913c7b44bca4cf''',
 ]
