@@ -74,7 +74,7 @@ def test_a_board_member_setting_up_their_first_method_is_not_asked(rf):
     request = rf.get(reverse("mfa_activate_totp"))
     request.user = board
     request.session = {}
-    assert _fresh_for_elevated(request) is None
+    assert _fresh_for_elevated(request, adding=True) is None
 
 
 def test_a_second_method_added_or_one_removed_is_told_by_email(django_capture_on_commit_callbacks):
@@ -113,3 +113,48 @@ def test_the_first_method_set_up_sends_no_notice(django_capture_on_commit_callba
             sender=Authenticator, request=None, user=owner, authenticator=key
         )
     assert mail.outbox == []
+
+
+def _held_past_wait(user, authenticator):
+    """A method added from a phone-code session: past its wait, never
+    confirmed by a second board member."""
+    import datetime
+
+    from accounts.models import AuthenticatorHold
+    from core import request_cache
+
+    now = timezone.now()
+    AuthenticatorHold.objects.unscoped("test").create(
+        authenticator=authenticator,
+        user=user,
+        kind=str(authenticator.type),
+        created_at=now - datetime.timedelta(days=2),
+        active_from=now - datetime.timedelta(days=1),
+    )
+    request_cache.forget_all()
+
+
+def test_an_unconfirmed_method_cannot_vouch_for_a_new_one(client):
+    """Aikido PR 222: a method planted from a phone-code session, past its
+    wait but never confirmed, does not count as the fresh check for adding
+    another, which would then skip the board's confirmation."""
+    board = make_member(board=True, lots=[LotFactory()])  # a confirmed app
+    planted = Authenticator.objects.create(
+        user=board, type=Authenticator.Type.WEBAUTHN, data={"name": "Other"}
+    )
+    _held_past_wait(board, planted)
+    _signed_in(client, board, method="mfa", type="webauthn", id=planted.pk)
+    response = client.get(reverse("mfa_activate_totp"))
+    assert response.status_code == 302
+    assert "reauthenticate" in response["Location"]
+
+
+def test_with_only_an_unconfirmed_method_adding_is_refused_and_removing_is_not(client):
+    board = make_member(board=True, lots=[LotFactory()], mfa=False)
+    planted = Authenticator.objects.create(
+        user=board, type=Authenticator.Type.WEBAUTHN, data={"name": "Other"}
+    )
+    _held_past_wait(board, planted)
+    _signed_in(client, board, method="mfa", type="webauthn", id=planted.pk)
+    assert client.get(reverse("mfa_activate_totp")).status_code == 403
+    assert client.get(reverse("mfa_remove_webauthn", args=[planted.pk])).status_code != 403

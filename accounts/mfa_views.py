@@ -45,33 +45,51 @@ class RemovePasskeyView(RemoveWebAuthnView):
         return self._refuse_last() or super().form_valid(form)
 
 
-def _fresh_for_elevated(request):
+UNCONFIRMED_ONLY = (
+    "Your new passkey or authenticator app is waiting for a second board member to confirm "
+    "it, so you can't add another one yet. You can still remove it."
+)
+
+
+def _fresh_for_elevated(request, *, adding: bool):
     """Whole-codebase review 2026-12-18 M-1: a board, staff or sysadmin login
     that already has a working passkey or app must confirm it with that
     passkey or app (never only the password) before adding or removing one,
     so a session left open cannot plant its own passkey and keep the
-    elevated powers it guards. Returns the prompt, or None to go on."""
-    from accounts.new_methods import has_active, privileged
+    elevated powers it guards. Aikido (PR 222): a method added from a
+    phone-code session that no second board member has confirmed never
+    counts for that check, so it cannot vouch for another method that would
+    then skip the board's confirmation; with only such methods, adding is
+    refused (removing stays possible). Returns the prompt, or None to go on."""
+    from django.core.exceptions import PermissionDenied
+
+    from accounts.new_methods import guard_excluded_ids, has_active, privileged, strong_rows
     from core import fresh_mfa
 
     user = request.user
     if not user.is_authenticated or not privileged(user) or not has_active(user):
         return None
-    if fresh_mfa.is_fresh(request):
+    excluded = guard_excluded_ids(user)
+    trusted = any(pk not in excluded for pk, *_rest in strong_rows(user))
+    if not trusted:
+        if adding:
+            raise PermissionDenied(UNCONFIRMED_ONLY)
+        return None if fresh_mfa.is_fresh(request) else fresh_mfa.ask(request)
+    if fresh_mfa.is_fresh(request, exclude=excluded):
         return None
     return fresh_mfa.ask(request)
 
 
-def _guarded(view):
+def _guarded(view, *, adding: bool):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        return _fresh_for_elevated(request) or view(request, *args, **kwargs)
+        return _fresh_for_elevated(request, adding=adding) or view(request, *args, **kwargs)
 
     return wrapper
 
 
 list_passkeys = ListPasskeysView.as_view()
-remove_passkey = _guarded(RemovePasskeyView.as_view())
-add_passkey = _guarded(webauthn_views.add_webauthn)
-activate_app = _guarded(totp_views.activate_totp)
-deactivate_app = _guarded(totp_views.deactivate_totp)
+remove_passkey = _guarded(RemovePasskeyView.as_view(), adding=False)
+add_passkey = _guarded(webauthn_views.add_webauthn, adding=True)
+activate_app = _guarded(totp_views.activate_totp, adding=True)
+deactivate_app = _guarded(totp_views.deactivate_totp, adding=False)

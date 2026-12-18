@@ -151,19 +151,23 @@ def _counts(entry, wanted, waiting, current) -> bool:
     return "id" not in entry or entry.get("id") in current
 
 
-def last_factor(request) -> tuple[float, str] | None:
+def last_factor(request, exclude: frozenset = frozenset()) -> tuple[float, str] | None:
     """(when, type) of the newest accepted second factor used in this
     session (a passkey, or an app code for a login without a passkey; the
-    sign-in itself counts; never one removed since, EXP-003), or None."""
+    sign-in itself counts; never one removed since, EXP-003), or None.
+    ``exclude``: authenticator ids that must not count (then a use recorded
+    without an id does not count either)."""
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return None
     wanted = accepted_types(user)
-    waiting = _waiting(user)
+    waiting = _waiting(user) | frozenset(exclude)
     current = _current_ids(request, user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
         if not _counts(entry, wanted, waiting, current):
+            continue
+        if exclude and "id" not in entry:
             continue
         try:
             at = float(entry.get("at"))
@@ -186,12 +190,19 @@ def _switched(request) -> bool:
     return demo_mode.switched(request)
 
 
-def is_fresh(request, now: float | None = None, seconds: int | None = None) -> bool:
+def is_fresh(
+    request,
+    now: float | None = None,
+    seconds: int | None = None,
+    exclude: frozenset = frozenset(),
+) -> bool:
     """``seconds``: an approval rule's own window (D181), else the
-    community's one clock."""
+    community's one clock. ``exclude``: authenticator ids whose use does not
+    count (accounts.mfa_views: unconfirmed new methods)."""
     if request is None or _switched(request):
         return False
-    at = last_factor_at(request)
+    found = last_factor(request, exclude) if exclude else last_factor(request)
+    at = None if found is None else found[0]
     if at is None:
         return False
     now = time.time() if now is None else now
