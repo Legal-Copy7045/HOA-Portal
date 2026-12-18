@@ -284,3 +284,70 @@ def test_form_suggests_startup_until_there_is_a_bank_account(client, w):
     assert response.status_code == 302
     claim = rb.ReimbursementClaim.objects.unscoped("t").get(payee="Insurer")
     assert claim.startup and claim.covers_months == 12
+
+
+def test_a_claim_approved_before_the_books_start_is_owed_from_the_start(w):
+    """Release review BUG-001 (0.135.0): no books yet, the claim is approved
+    (its accrual dated before the start), then the opening date is set. It is
+    owed under 2150 from the first day after the start, expensed then, and
+    paying it back clears 2150 with no second expense."""
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = None
+    setup.save()
+    claim = _claim(w, day=datetime.date(2026, 8, 20))
+    rb.approve(claim, actor=w.board2)
+    invoice = rb.state(claim)["invoice"]
+    assert InvoiceAccrual.objects.get(invoice=invoice).posted_on == datetime.date(2026, 8, 20)
+
+    _books(w.board)
+    assert accrual.payables_of_invoices()[invoice.pk] == ("operating", DUE)
+    assert _liabilities(OCT31)[DUE] == 12500
+    oct_ = statements.income_statement(datetime.date(2026, 10, 1), OCT31, basis=ACC)
+    assert oct_["expense_total"] == 12500
+    _balanced(OCT31)
+
+    _bank(w.board)
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-9", actor=w.board2)
+    assert _liabilities(NOV30).get(DUE, 0) == 0
+    nov = statements.income_statement(NOV1, NOV30, basis=ACC)
+    assert nov["expense_total"] == 0
+    _balanced(NOV30)
+
+
+def test_a_claim_paid_back_before_the_books_start_stays_out_of_the_books(w):
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = None
+    setup.save()
+    claim = _claim(w, day=datetime.date(2026, 8, 20))
+    rb.approve(claim, actor=w.board2)
+    invoice = rb.state(claim)["invoice"]
+    _bank(w.board)
+    rb.pay_by_transfer(claim, paid_on=datetime.date(2026, 9, 10), reference="TRF-8", actor=w.board2)
+    _books(w.board)
+    assert invoice.pk not in accrual.payables_of_invoices()
+    assert _liabilities(OCT31).get(DUE, 0) == 0
+
+
+def test_payables_aging_leaves_out_what_members_are_owed(w):
+    """Release review BUG-002 / Aikido PR 225: a member's claim is owed
+    under 2150, not a vendor's bill, so the aging (and the month-end
+    package built from it) leaves it out; vendor invoices stay."""
+    from ledger import payables
+
+    claim = _claim(w)
+    rb.approve(claim, actor=w.board2)
+    vendor = ops.save_vendor(name="Pond Pros", address="1 Water Ln", actor=w.manager)
+    inv = ops.create_invoice(
+        vendor=vendor,
+        number="G-2",
+        invoice_date=datetime.date(2026, 10, 10),
+        amount_cents=3000,
+        category=w.legal,
+        actor=w.manager,
+    )
+    attach_sample_invoice(inv, w.manager)
+    ops.INVOICE.apply(inv, "submit", actor=w.manager)
+    ops.approve(inv, actor=w.board)
+    approved = payables.aging(TODAY)["groups"][0]
+    assert [v.vendor.name for v in approved.vendors] == ["Pond Pros"]
+    assert approved.total == 3000

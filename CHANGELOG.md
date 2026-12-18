@@ -14,6 +14,7 @@ Startup costs: what board and committee members paid themselves before the assoc
 - New: an approved claim is the expense in its month, owed to the member under the new fixed chart account 2150 Due to board and committee members, kept apart from 2100 Accounts payable; paying the member back clears 2150 with no second expense. Older approved claims keep 2100, so closed months never move.
 - New: Reimbursements shows what the association owes each board and committee member (approved claims not yet paid, with their startup part) and the startup costs in all, paid back and still owed, with a Startup costs only filter; a member sees only their own.
 - Owner's choice (2026-12-17): repayment only for now; giving up repayment (a donation) waits for the CPA.
+- Security and accounting (release review regression/reviews/release-01350.md, 0 high, 1 medium and 1 low fixed; Aikido PR 225, 1 medium, the same as the low): a claim approved before the books had a start date and still owed on the start now enters 2150 the day after the start, so paying it back never lands as the expense; the payables aging and month-end package no longer list members' claims as vendor bills.
 
 ## 0.134.0 — 2026-12-18
 

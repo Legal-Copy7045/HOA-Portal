@@ -170,7 +170,55 @@ def reverse(invoice, *, actor=SYSTEM, why: str = "voided") -> InvoiceAccrual | N
 def _in_books(rows, start) -> list[InvoiceAccrual]:
     if start is None:
         return []
-    return [r for r in rows if r.kind == AccrualKind.APPROVED and r.posted_on > start]
+    out = [r for r in rows if r.kind == AccrualKind.APPROVED and r.posted_on > start]
+    out += _owed_to_members_at_start(rows, start)
+    return sorted(out, key=lambda r: (r.posted_on, r.pk))
+
+
+def _owed_to_members_at_start(rows, start) -> list[InvoiceAccrual]:
+    """A member's claim approved before the books had a start (D-ADVANCES:
+    the usual startup cost) and still owed to them on the start: it enters
+    the books on the first day after the start, as a claim dated before the
+    start and approved after it does, so 2150 carries it until it is paid
+    back and the repayment is never a second expense. A claim paid back or
+    reversed by the start stays out of the books, as its cash does. The rows
+    are moved in memory only (accrual rows are append-only)."""
+    early = [
+        r
+        for r in rows
+        if r.kind == AccrualKind.APPROVED
+        and r.posted_on <= start
+        and r.payable_account == funds.DUE_TO_MEMBERS_ACCOUNT
+    ]
+    if not early:
+        return []
+    from django.db.models import Sum
+
+    from operations.models import InvoicePayment
+
+    paid = dict(
+        InvoicePayment.objects.filter(
+            invoice_id__in=[r.invoice_id for r in early], paid_on__lte=start
+        )
+        .values("invoice_id")
+        .annotate(total=Sum("amount_cents"))
+        .values_list("invoice_id", "total")
+    )
+    first = start + datetime.timedelta(days=1)
+    out = []
+    for r in early:
+        rev = getattr(r, "reversed_by", None)
+        if rev is not None and rev.posted_on <= start:
+            continue
+        if (paid.get(r.invoice_id) or 0) >= r.amount_cents:
+            continue
+        r.reference = (
+            f"Claim approved {r.posted_on:%Y-%m-%d}, before the books' start: "
+            "owed to the member when the books start"
+        )[:160]
+        r.posted_on = first
+        out.append(r)
+    return out
 
 
 def _rows():
