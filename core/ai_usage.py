@@ -199,38 +199,62 @@ RESERVE_LOCK = 7_310_019
 BYTES_PER_TOKEN = 3  # deliberately low, so the estimate is high
 
 
-# A file sent inline (a PDF or picture) is billed by page or image (about
-# 258 tokens each), not by its base64 bytes: allow a generous 100 pages a
-# file (release review BUG-002).
-FILE_TOKENS = 258 * 100
+# A file sent inline is billed by page or image (258 tokens each), not by
+# its base64 bytes (release review BUG-002). A PDF's real page count is read
+# from the file, so a long document reserves its full cost (Aikido PR 213);
+# a picture counts one page. A little extra per page for safety.
+PAGE_TOKENS = 300
 
 
-def estimate_micros(model: str, body_bytes: int, max_output_tokens: int, files: int = 0) -> int:
+def estimate_micros(model: str, body_bytes: int, max_output_tokens: int, pages: int = 0) -> int:
     """The most a request is likely to cost: its text as tokens (generously),
-    each inline file at :data:`FILE_TOKENS`, plus the whole output allowance.
-    ``body_bytes`` leaves the files' data out."""
-    tokens = -(-body_bytes // BYTES_PER_TOKEN) + files * FILE_TOKENS
+    each inline page at :data:`PAGE_TOKENS`, plus the whole output allowance
+    (always sent, so the provider can't exceed it). ``body_bytes`` leaves the
+    files' data out."""
+    tokens = -(-body_bytes // BYTES_PER_TOKEN) + pages * PAGE_TOKENS
     return cost_micros(model, tokens, max_output_tokens or 8192)
 
 
+def _pages(inline: dict) -> int:
+    """Pages in one inline file: a PDF's page count (a file that can't be
+    read counts as many pages as its size could hold), else one picture."""
+    import base64
+    import io
+
+    mime = str(inline.get("mime_type") or inline.get("mimeType") or "")
+    if "pdf" not in mime:
+        return 1
+    try:
+        data = base64.b64decode(inline.get("data") or "")
+    except (ValueError, TypeError):
+        return 1
+    try:
+        from pypdf import PdfReader
+
+        return max(1, len(PdfReader(io.BytesIO(data)).pages))
+    except Exception:
+        return max(1, len(data) // 20_000)
+
+
 def request_size(body: dict) -> tuple[int, int]:
-    """(bytes of the request without inline file data, number of inline files)."""
-    files = 0
+    """(bytes of the request without inline file data, pages in its files)."""
+    pages = 0
 
     def strip(node):
-        nonlocal files
+        nonlocal pages
         if isinstance(node, dict):
-            if "inline_data" in node or "inlineData" in node:
-                files += 1
-                return {
-                    k: strip(v) for k, v in node.items() if k not in ("inline_data", "inlineData")
-                }
-            return {k: strip(v) for k, v in node.items()}
+            out = {}
+            for k, v in node.items():
+                if k in ("inline_data", "inlineData") and isinstance(v, dict):
+                    pages += _pages(v)
+                    continue
+                out[k] = strip(v)
+            return out
         if isinstance(node, list):
             return [strip(v) for v in node]
         return node
 
-    return len(json.dumps(strip(body)).encode()), files
+    return len(json.dumps(strip(body)).encode()), pages
 
 
 def reserve(feature: str, model: str, estimate: int):

@@ -39,6 +39,10 @@
   since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_a_persons_count", "^unit:community/tests/test_assistant_b\\.py::test_(no_learning_while|a_word_written_with|words_that_matched)", "^unit:core/tests/test_ai_usage\\.py::test_(a_file_sent_inline|any_failure_after)"]
+- feature: "Aikido PR 213: a long PDF reserves every page and every reader sends its output cap, so the AI limit covers the whole call; a synonym word is sent only when two or more kept questions use it"
+  since: "0.130.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:core/tests/test_ai_usage\\.py::test_a_long_pdf"]
 - feature: "Acorn, the assistant's mascot (D-ACORN): Ask Acorn on the button, Help tile and page, Hi, I'm Acorn in the panel, the drawing beside every answer with its colours once per page; it says hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives, never moves at rest and stays still with reduced motion"
   since: "next"
   docs: docs/claude/assistant.md

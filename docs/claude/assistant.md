@@ -46,8 +46,8 @@ counter per login per day, no time of day and no row per question); `ai.monthly_
 board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
 shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
 failing, no failed call in the last 15 minutes. Every Gemini request first reserves its
-largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 25,800 tokens per inline file, plus the
-whole output allowance) under one advisory lock, so concurrent calls can't pass the limit together; the
+largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 300 tokens per page of an inline file (a PDF's real page count), plus the
+whole output allowance, which every call now sends: readers without their own cap send 65,536) under one advisory lock, so concurrent calls can't pass the limit together; the
 reservation is the call's `AIUsage` row, corrected to the reported tokens (a refused call keeps
 no cost; a call lost after it was sent, or failing any other way, keeps the estimate). The Gemini test (a model lookup, no tokens) is skipped once the allowance is used up.
 Switching the assistant off cancels any turn-on still waiting for a second board member.
@@ -76,7 +76,7 @@ question (nothing about who asked is kept anywhere).
 searches "poultry livestock"); search only, never sent to the AI. The daily task
 `community.tasks.assistant_learn_synonyms` (22:40 community time) adds more: the words of the
 last two days' unanswered or not-helpful questions that the library doesn't use, no synonym
-covers, and that aren't register names, streets or written with a capital anywhere in the question,
+covers, and that aren't register names, streets or written with a capital anywhere in the question, or used by fewer than two kept questions,
 at most 25, go to Gemini in ONE request
 as single words (`ai.suggest_synonyms`, counted as the assistant's use, skipped when the AI
 can't be used or the assistant is switched off; words that matched nothing are deleted after

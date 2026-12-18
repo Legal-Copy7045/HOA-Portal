@@ -330,6 +330,7 @@ def test_words_are_learned_from_unanswered_questions_and_kept_to_the_library(on,
 
     assistant.ensure_library()
     _unanswered("Can I build a pergola near Hillcrest?")
+    _unanswered("pergola height?")
     AssistantQuestion.objects.create(
         audience="resident", text="Is a gazebo ok?", outcome="answered", helpful=True
     )
@@ -381,6 +382,8 @@ def test_a_word_written_with_a_capital_is_never_sent_for_synonyms(on):
     """Release review EXP-001: a name the register doesn't hold stays home."""
     assistant.ensure_library()
     _unanswered("can my nephew Bartholomew use the pergola")
+    # Aikido PR 213: a name typed in lower case, in one question only.
+    _unanswered("can quillby my tenant put up a pergola")
     with (
         mock.patch("core.ai_usage.usable", return_value=True),
         mock.patch("core.ai.suggest_synonyms", return_value=[]) as ai,
@@ -388,6 +391,7 @@ def test_a_word_written_with_a_capital_is_never_sent_for_synonyms(on):
         assistant.learn_synonyms()
     sent = ai.call_args.args[0]
     assert "pergola" in sent and "bartholomew" not in sent
+    assert "quillby" not in sent and "nephew" not in sent  # one question only
 
 
 def test_words_that_matched_nothing_go_with_the_questions(on):

@@ -892,6 +892,17 @@ def record_payment(
     return entry
 
 
+def _closed_account(lot_id: int, account_id: int | None) -> bool:
+    """A former owner's account, closed by a sale on or before today: only a
+    check on one is a closing check (Aikido PR 213: a future buyer's or any
+    other account that isn't open today still carries the fee)."""
+    today = timezone.localdate()
+    return account_id is not None and any(
+        pk == account_id and closed is not None and closed <= today
+        for pk, _opened, closed in accounts.periods(lot_id)
+    )
+
+
 def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
     """The board's convenience fee for a check (D-FEES, owner 2026-12-17):
     only with the rule set and cited, while checks are accepted; never for
@@ -904,7 +915,7 @@ def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
     cents, citation = check_fee()
     if not cents:
         return
-    if payment.account_id != accounts.current_account_id(payment.lot_id):
+    if _closed_account(payment.lot_id, payment.account_id):
         # A closing check (a sale's settlement, paying a former owner's
         # account) carries no convenience fee (owner 2026-12-18). Recorded,
         # so a check put on a closed account to skip the fee shows on the
@@ -1437,7 +1448,7 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     lock(LedgerEntry, fee.pk)
     # A check moved onto a former owner's (closed) account is a closing
     # check: its fee is taken back, not moved (owner 2026-12-18).
-    closing = target.pk != accounts.current_account_id(fee.lot_id)
+    closing = _closed_account(fee.lot_id, target.pk)
     words = (
         f"{CLOSING_WORDS} {target.number}: no check fee"
         if closing
@@ -1479,7 +1490,7 @@ def _restore_check_fee(row, target, actor) -> LedgerEntry | None:
     and now moved back onto the current account carries its fee again
     (release review BUG-004). Only a fee taken back by that closing move
     returns: a fee reversed for any other reason (a correction) stays off."""
-    if target.pk != accounts.current_account_id(row.fee.lot_id):
+    if _closed_account(row.fee.lot_id, target.pk):
         return None
     with system_access("restore a check fee taken back by a closing move"):
         last = (
