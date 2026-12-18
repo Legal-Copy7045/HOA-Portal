@@ -169,10 +169,8 @@ BUDGETS = {
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
-    (
-        "sysadmin",
-        "home",
-    ): 64,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once); D-AI-USAGE +2 (the month's AI use and limit)
+    # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
+    ("sysadmin", "home"): 64,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 34,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 34,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
