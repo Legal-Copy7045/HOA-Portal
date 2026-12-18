@@ -18,19 +18,19 @@
       {% if c.photos %}<h3>Photos waiting</h3><ul class="review-photos">{% for ph in c.photos %}<li>
         {% if ph.ready %}<a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a>{% else %}<span class="photo-wait small muted">Not scanned clean yet</span>{% endif %}
         {% if ph.photo.caption %}<div class="small">{{ ph.photo.caption }}</div>{% endif %}
-        {% if can_moderate and not c.own %}
+        {% if can_moderate and not c.own %}<div class="review-decide">
           <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small"{% if not ph.ready %} disabled{% endif %}>Approve photo</button></form>
-          <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'decline' %}" class="form-grid">{% csrf_token %}
-            <label for="pd-{{ ph.photo.pk }}">Reason for declining this photo</label>
-            <input type="text" name="reason" id="pd-{{ ph.photo.pk }}" maxlength="{{ reason_max }}" required>
-            <div class="form-actions"><button type="submit" class="secondary small">Decline photo</button></div></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+          <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'decline' %}" class="decide-row">{% csrf_token %}
+            <div class="field"><label for="pd-{{ ph.photo.pk }}">Reason for declining this photo</label>
+            <input type="text" name="reason" id="pd-{{ ph.photo.pk }}" maxlength="{{ reason_max }}" required></div>
+            <button type="submit" class="secondary small">Decline photo</button></form></div>{% endif %}</li>{% endfor %}</ul>{% endif %}
       {% if c.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ c.own_note }}</span></div>
-      {% elif can_moderate and c.text_waiting %}<div class="actions">
-        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Approve</button></form></div>
-        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="form-grid">{% csrf_token %}
-          <label for="dr-{{ c.review.pk }}">Reason for declining (the writer sees it)</label>
-          <input type="text" name="reason" id="dr-{{ c.review.pk }}" maxlength="{{ reason_max }}" required>
-          <div class="form-actions"><button type="submit" class="secondary">Decline</button></div></form>
+      {% elif can_moderate and c.text_waiting %}<div class="review-decide">
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Approve</button></form>
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="decide-row">{% csrf_token %}
+          <div class="field"><label for="dr-{{ c.review.pk }}">Reason for declining (the writer sees it)</label>
+          <input type="text" name="reason" id="dr-{{ c.review.pk }}" maxlength="{{ reason_max }}" required></div>
+          <button type="submit" class="secondary">Decline</button></form></div>
       {% endif %}
     </div></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing waiting" %}{% endif %}
@@ -45,21 +45,22 @@
       <ul class="small">{% for rep in r.reports %}<li>Reported: {{ rep.reason }}</li>{% endfor %}</ul>
       {% if r.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ r.own_note }}</span></div>
       {% elif can_moderate %}
+        <div class="review-decide">
         <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'keep' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Keep it visible</button></form>
-        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="form-grid">{% csrf_token %}
-          <label for="hr-{{ r.review.pk }}">Reason for hiding (the writer sees it)</label>
-          <input type="text" name="reason" id="hr-{{ r.review.pk }}" maxlength="{{ reason_max }}" required>
-          <div class="form-actions"><button type="submit">Hide it</button></div></form>
+        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="decide-row">{% csrf_token %}
+          <div class="field"><label for="hr-{{ r.review.pk }}">Reason for hiding (the writer sees it)</label>
+          <input type="text" name="reason" id="hr-{{ r.review.pk }}" maxlength="{{ reason_max }}" required></div>
+          <button type="submit">Hide it</button></form></div>
       {% endif %}
     </div></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="No reports" %}{% endif %}
   </section>
 
   {% if can_manage %}<section class="card"><h2>Trades</h2><p class="small muted">The types of work a business can be listed under.</p>
-    <ul class="list">{% for t in trades %}<li><form method="post" action="{% url 'vendor_review_trade' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="trade" value="{{ t.pk }}">
-      <label for="tn-{{ t.pk }}">Name</label><input type="text" name="name" id="tn-{{ t.pk }}" value="{{ t.name }}" maxlength="60">
-      <label><input type="checkbox" name="active"{% if t.active %} checked{% endif %}> In use</label>
-      <div class="form-actions"><button type="submit" class="secondary small">Save</button></div></form></li>{% endfor %}</ul>
-    <form method="post" action="{% url 'vendor_review_trade' %}" class="form-grid">{% csrf_token %}<label for="tn-new">Add a trade</label><input type="text" name="name" id="tn-new" maxlength="60" required><div class="form-actions"><button type="submit">Add</button></div></form>
+    <ul class="list">{% for t in trades %}<li><form method="post" action="{% url 'vendor_review_trade' %}" class="decide-row">{% csrf_token %}<input type="hidden" name="trade" value="{{ t.pk }}">
+      <div class="field"><label class="sr-only" for="tn-{{ t.pk }}">Name</label><input type="text" name="name" id="tn-{{ t.pk }}" value="{{ t.name }}" maxlength="60"></div>
+      <label class="choice"><input type="checkbox" name="active"{% if t.active %} checked{% endif %}> In use</label>
+      <button type="submit" class="secondary small">Save</button></form></li>{% endfor %}</ul>
+    <form method="post" action="{% url 'vendor_review_trade' %}" class="decide-row">{% csrf_token %}<div class="field"><label for="tn-new">Add a trade</label><input type="text" name="name" id="tn-new" maxlength="60" required></div><button type="submit">Add</button></form>
   </section>{% endif %}
 {% endblock %}
