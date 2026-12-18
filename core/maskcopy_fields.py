@@ -418,6 +418,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "description": TEXT,
         "audience": K,
         "category": K,
+        "acorn_look": K,  # a fixed choice of Acorn's look (D-ACORN-LOOKS)
     },
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
     "comms.FaqEntry": {"question": K, "answer": K, "category": K},

@@ -534,7 +534,10 @@ _WHY = {
     "community_event": "There's a community event today, so I'm wearing {w}.",
     "annual_meeting": "It's the annual owners' meeting today, so I've put on {w}.",
     "everyday": (
-        "This is just me: {w}. I dress up a little for holidays, the seasons and community events."
+        "I'm an acorn because acorns grow on oak trees and this is Oak Creek. I wear round "
+        "glasses and hold a book because I answer by reading the Help guide and the community's "
+        "documents, and the oak leaf on my cap is for the community's name. Now and then I dress "
+        "up for a season or a holiday."
     ),
     "memorial_day": "Today is Memorial Day. I'm wearing {w} to remember those who served.",
     "veterans_day": "Today is Veterans Day. I'm wearing {w} to remember those who served.",
@@ -581,6 +584,6 @@ def about_me(request) -> str:
         text = f"It's {occasion.label.lower()}, so I'm wearing {wearing}."
     else:
         text = f"It's {occasion.label}, so I'm wearing {wearing}!"
-    if not occasion.quiet:
-        text += " Ask me anything about Oak Creek's rules, your home or the portal."
+    if not occasion.quiet and key != "everyday":
+        text += " It's just for fun and changes nothing about my answers."
     return text

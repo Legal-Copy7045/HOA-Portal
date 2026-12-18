@@ -36,15 +36,12 @@ def acorn_line(context, kind):
 
 
 @register.simple_tag(takes_context=True)
-def acorn_look_art(context):
-    """{% acorn_look_art as art %}: today's look (D-ACORN-LOOKS): ``art.key`` and ``art.body``,
-    the inside of the drawing, empty for his everyday look (drawn in acorn.html)."""
-    from django.utils.safestring import mark_safe
+def acorn_look(context):
+    """{% acorn_look as look %}: today's look (D-ACORN-LOOKS): "everyday", drawn in acorn.html,
+    or one of the looks drawn in acorn_looks.html."""
+    from community import acorn_looks
 
-    from community import acorn_art, acorn_looks
-
-    look = acorn_looks.today(context.get("request")).look
-    return {"key": look, "body": mark_safe(acorn_art.ART.get(look, ""))}  # noqa: S308 - fixed drawings
+    return acorn_looks.today(context.get("request")).look
 
 
 @register.simple_tag(takes_context=True)

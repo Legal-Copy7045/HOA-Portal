@@ -19,7 +19,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community import acorn_art, acorn_looks, assistant, docread
+from community import acorn_looks, assistant, docread
 from community.tests.factories import LotFactory, days_ago, make_member
 from community.tests.test_assistant import DECLARATION, _txt
 from core import features
@@ -28,6 +28,8 @@ from core.policy import SYSTEM
 pytestmark = pytest.mark.django_db
 
 DEFS = Path(settings.BASE_DIR, "templates/community/assistant/acorn_defs.html").read_text()
+LOOKS = Path(settings.BASE_DIR, "templates/community/assistant/acorn_looks.html").read_text()
+ART = dict(re.findall(r'\{% (?:el)?if look == "(\w+)" %\}(.*?)(?=\{% (?:elif|endif))', LOOKS, re.S))
 
 
 def _at(y, m, d, hour=12):
@@ -78,9 +80,9 @@ def test_the_day_decides_the_occasion(day, occasion):
 
 def test_every_look_is_drawn_inside_the_circle_with_the_moving_parts():
     looks = {k for o in acorn_looks.OCCASIONS.values() for k in o.looks}
-    assert looks - {"everyday"} == set(acorn_art.ART), "every look has a drawing and no spares"
+    assert looks - {"everyday"} == set(ART), "every look has a drawing and no spares"
     defined = set(re.findall(r'id="([\w-]+)"', DEFS))
-    for key, body in acorn_art.ART.items():
+    for key, body in ART.items():
         assert set(re.findall(r"url\(#([\w-]+)\)", body)) <= defined, key
         assert "acorn-eyes" in body and "acorn-mouth" in body, key
         # Fixed drawings only: nothing a person typed, no script or link.
@@ -217,6 +219,10 @@ def test_he_explains_his_look_without_the_ai_or_using_a_question():
     quiet = SimpleNamespace(user=owner, session={}, _acorn_today=poppy)
     words = assistant.ask("why do you look like that?", actor=owner, request=quiet).summary
     assert words == "Today is Veterans Day. I'm wearing a poppy to remember those who served."
+    plain = acorn_looks.Today(acorn_looks.EVERYDAY, "everyday")
+    usual = SimpleNamespace(user=owner, session={}, _acorn_today=plain)
+    words = assistant.ask("Why does Acorn look like that?", actor=owner, request=usual).summary
+    assert words.startswith("I'm an acorn because acorns grow on oak trees and this is Oak Creek.")
 
 
 def test_the_panel_greets_for_the_day_and_draws_todays_look(client):

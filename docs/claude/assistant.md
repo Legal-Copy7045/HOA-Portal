@@ -151,7 +151,7 @@ Day, Juneteenth, July 1-5, back to school Aug 25-Sep 7, Labor Day, Halloween wee
 Thanksgiving week, Christmas Dec 15-26, New Year Dec 31-Jan 2), then the season (winter Dec 1-Mar
 13, spring Mar 20-May 31, summer Jun 21-Sep 1, fall Sep 22-Nov 30), else everyday. Several looks
 for one occasion: one at random per visit, kept in the session for the day (`acorn_look`). The
-drawings are fixed SVG in `community/acorn_art.py` with their colours in `acorn_defs.html`; they
+drawings are fixed SVG in `templates/community/assistant/acorn_looks.html` with their colours in `acorn_defs.html`; they
 keep the animated parts, so reduced motion still stops everything. Only the panel's greeting
 (`{% acorn_greeting %}`) and his busy line change for the day; answers never do; the days of
 remembrance (MLK, Presidents', Memorial, Veterans, Juneteenth) keep "Hi, I'm Acorn" and his usual
