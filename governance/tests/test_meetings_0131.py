@@ -1112,3 +1112,40 @@ def test_recorded_votes_and_sent_motions_cannot_pose_as_an_owner_vote(w):
     with pytest.raises(agenda.AgendaError, match="Put to an owner vote"):
         agenda.send(other, path=DecisionPath.CONSENT, motion_text=words, actor=b)
     assert not item.decisions.exists()
+
+
+def test_a_tabled_item_withdrawn_later_leaves_the_ended_meetings_agenda(w):
+    # Aikido round 2: a rebuilt packet never brings back a withdrawn item.
+    b = w["board"][0]
+    m = _meeting(b)
+    later = _item(m, b, title="Fence rule")
+    governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b,
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=later.pk)
+    _post(clients[0], m, "table")
+    live_chair.end_and_review(m, actor=b)
+    assert "Fence rule" in [t for _n, t in _labels(m)]
+    AgendaItem.objects.unscoped("t").filter(pk=later.pk).update(state=AgendaState.WITHDRAWN)
+    assert "Fence rule" not in [t for _n, t in _labels(m)]
+    assert "Fence rule" not in [t for _n, t in _labels(m, board=False)]
+
+
+def test_minutes_voting_on_a_canceled_meeting_move_to_the_next_one(w):
+    # Aikido round 2: canceled with the vote open, item 2 still moves on.
+    from governance.models import MeetingStatus
+
+    b = w["board"][0]
+    _held_with_minutes(w)
+    january = _meeting(b, ago=-60 * 24 * 10, title="January board meeting")
+    item = next(i for i in agenda.meeting_items(january) if i.kind == agenda.MINUTES_KIND)
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(state=AgendaState.VOTING)
+    governance.set_meeting_status(january, MeetingStatus.CANCELLED, actor=b)
+    february = _meeting(b, ago=-60 * 24 * 40, title="February board meeting")
+    item.refresh_from_db()
+    assert item.meeting_id == february.pk and item.state == AgendaState.SENT

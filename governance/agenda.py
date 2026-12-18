@@ -2208,7 +2208,8 @@ def numbered(meeting, *, board: bool, items=None) -> list[dict]:
         have = {i.pk for i in items}
         extra = [pk for pk in frozen if pk not in have]
         if extra:
-            items += list(_items().filter(pk__in=extra))
+            # A tabled item withdrawn since is no longer on any agenda (Aikido, 0.133).
+            items += list(_items().filter(pk__in=extra).exclude(state=AgendaState.WITHDRAWN))
         items.sort(key=lambda i: _frozen_order(frozen, i))
     # A whole executive session numbers its (private) items 1, 2, 3, for
     # the board only; owners never get a private item from here.
