@@ -63,7 +63,7 @@
   since: "0.132.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_(amounts_lot_and_account_numbers_however_written|more_lot_forms_and_keeps_section_lists)"]
-- feature: "Acorn's personal welcome (D-ACORN-WELCOME): greets the person by first name (built into the page, never sent to the AI; none for a login with no name), a hello, invitation and careful line picked at random, plain on days of remembrance, how long questions are kept from assistant.keep_days, nothing under the question box"
+- feature: "Acorn's personal welcome (D-ACORN-WELCOME): greets the person by first name (built into the page, never sent to the AI; none for a login with no name), a hello, invitation and careful line picked at random, plain on days of remembrance, a More about me link to About Acorn, nothing under the question box"
   since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_welcome\\.py::", "^manual:acorn's welcome and answers that fit the question"]
@@ -79,3 +79,7 @@
   since: "0.137.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_speed\\.py::test_(clear_questions|anything_more|a_clear_question|see_more|nothing_more|the_quick_path|without_permission|the_panel_asks)", "^manual:acorn answers quickly"]
+- feature: "Instant panel and About Acorn (D-ASSISTANT-INSTANT, D-ACORN-ABOUT): the panel's inside (welcome, question box, thinking lines) comes with every page so Acorn opens without a server trip; his welcome links to About Acorn instead of saying how long questions are kept; About Acorn in Help says what he reads, what goes to the AI, that he can be wrong and never acts, what is kept for assistant.keep_days, his limits and today's look, and is not there while he is off"
+  since: "0.137.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_about\\.py::", "^unit:community/tests/test_acorn_welcome\\.py::test_keep_days_follows_the_rule", "^manual:acorn opens at once and about acorn"]

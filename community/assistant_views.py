@@ -109,6 +109,28 @@ def assistant_page(request):
 
 
 @login_required
+def about_acorn(request):
+    """About Acorn (owner 2026-12-18: "Create an About Acorn page in the help"): who he is,
+    what he reads, what goes to the AI, what is kept and for how long, his limits and his
+    looks. The small print that used to sit in his welcome."""
+    policy.require(request.user, assistant.PERMISSION)
+    from community import acorn_looks
+    from core import features
+
+    if not features.enabled(assistant.FEATURE, request):
+        raise Http404
+    return render(
+        request,
+        "community/assistant/about.html",
+        _context(
+            request,
+            limits=assistant.limits(),
+            look_words=acorn_looks.about_me(request),
+        ),
+    )
+
+
+@login_required
 @require_POST
 def assistant_ask(request):
     """The panel's question: the question and its answer as an HTML fragment."""

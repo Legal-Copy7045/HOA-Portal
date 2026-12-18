@@ -21,7 +21,14 @@ def assistant_button(context):
         on_page = match is not None and match.url_name == "assistant"
         if features.enabled(assistant.FEATURE, request) and not on_page:
             state = assistant.state(user, request)
-    return {"assistant_state": state, "request": request}
+    # The panel's inside comes with the page (owner 2026-12-18: "Ask Acorn takes a second to
+    # load on cell"), so opening him needs no trip to the server.
+    out = {"assistant_state": state, "request": request, "csrf_token": context.get("csrf_token")}
+    if state == "used_up":
+        from community import assistant
+
+        out["used_up_words"] = assistant.used_up_words(user)
+    return out
 
 
 @register.simple_tag(takes_context=True)

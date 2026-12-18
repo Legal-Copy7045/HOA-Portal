@@ -150,8 +150,8 @@ computer generated", "do a full review to make sure he doesn't sound too much li
 The first message (`intro.html`, `{% acorn_welcome %}`) is a hello with the person's first name
 (`core.people.display_name` -> `first_name`, escaped; a login with no name gets the twin without
 one), an invitation and a careful line (`acorn_lines.HELLO`, `ASK`, `CAREFUL`, each picked at
-random), then "Questions are deleted after N days" from `assistant.keep_days` ("Questions aren't
-kept" at 0). The name is built into the page on the server and never goes to the AI. Days of
+random), then "More about me", a link to About Acorn (owner 2026-12-18: "drop the 'Questions are
+deleted after 30 days' not important"; how long questions are kept is on About Acorn). The name is built into the page on the server and never goes to the AI. Days of
 remembrance get the plain set (`QUIET_*`). Every careful line keeps the same message: I can be
 wrong; not facts, board decisions or legal advice; check the linked source or ask the board.
 Nothing is under the question box. The welcome stays in the conversation (no shrinking). Every
@@ -219,6 +219,26 @@ Google's products), so speed comes from the two changes below.
   Under a quick answer, "See more from the governing documents" (a form with `documents=1`; the
   panel asks again through the question box) runs the full AI answer, with the documents unfolded,
   or "I looked, but the documents don't say any more about that."
+
+## About Acorn and an instant panel (D-ACORN-ABOUT, D-ASSISTANT-INSTANT)
+
+Owner 2026-12-18: "Ask Acorn take a second to load on cell, which makes you think it's not
+working - can we fix that, or pre-load something?"; "drop the 'Questions are deleted after 30
+days' not important"; "Create an About Acorn page in the help with that kind of information".
+- Instant panel: the floating button's template (`button.html`, `{% assistant_button %}`) now
+  includes `panel_body.html` inside the hidden panel, so the welcome, the question box (with its
+  CSRF token) and the thinking lines arrive with the page; `assistant.js` uses them (`loaded`
+  when the panel already has children) and only fetches `?panel=1` when a page lacks them. On a
+  phone network the old first open waited a whole round trip. Cost: about 2 KB more per page
+  (gzip), and the welcome's first-name lookup on every page while Acorn is on.
+- About Acorn: `about_acorn` at `/help/assistant/about/` (login, `assistant.ask`, 404 while the
+  feature is off), linked from the welcome ("More about me") and a Help tile beside Ask Acorn.
+  First person: who he is, what he reads (Help guides and adopted documents, never the internet,
+  quotes word for word), own-account answers filled by the portal (name and figures never sent
+  to the AI service, which is never named), he can be wrong, he never acts, what's kept
+  (`assistant.keep_days`, "Did that help?", the session conversation; nothing at 0), the
+  limits (`assistant.per_day`, `per_month`; portal-only answers don't count) and today's look
+  (`acorn_looks.about_me`).
 
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 

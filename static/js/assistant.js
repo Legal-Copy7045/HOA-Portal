@@ -9,7 +9,9 @@
   var panel = document.getElementById("assistant-panel");
   if (!button || !panel) return;
   var inner = panel.querySelector("[data-assistant-inner]");
-  var loaded = false;
+  // The panel's inside comes with the page (owner 2026-12-18: "takes a second to load on
+  // cell"), so it opens at once; the old fetch stays only for a page without it.
+  var loaded = !!(inner && inner.children.length);
 
   function csrf(form) {
     var input = form.querySelector("input[name=csrfmiddlewaretoken]");
@@ -227,6 +229,7 @@
   }
 
   fitKeyboard();
+  if (loaded) wire();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {
