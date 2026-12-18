@@ -170,3 +170,27 @@ def test_payment_emails_never_name_the_payment_supplier():
         "statement",
     )
     assert "stripe" not in html.lower()
+
+
+def test_the_logo_and_the_name_sit_in_their_own_middle_cells_with_a_gap():
+    # Owner 2026-12-17: the name touched the logo and sat low beside it, in
+    # mail programs that drop an image's margin and vertical-align. Two cells,
+    # both valign="middle", centre the name on the logo; the gap is the logo
+    # cell's padding, so it holds in Gmail, Outlook (Word engine) and phones.
+    html = email_html.render_html("S", "Body.", "notice", logo_src="cid:logo")
+    bar = html[
+        html.index('class="brandbar"') : html.index("</table>", html.index('class="brandbar"'))
+    ]
+    logo_cell = re.search(r'<td class="brand-logo"([^>]*)><img[^>]*></td>', bar)
+    name_cell = re.search(r'<td class="brand-name"([^>]*)><span class="name-full">', bar)
+    assert logo_cell and name_cell
+    assert 'valign="middle"' in logo_cell.group(1) and 'valign="middle"' in name_cell.group(1)
+    assert re.search(r"padding:0 1[0-9]px 0 0", logo_cell.group(1))  # the gap
+    img = re.search(r"<img[^>]*>", bar).group(0)
+    assert "margin" not in img and "vertical-align" not in img and "display:block" in img
+    assert "vertical-align" not in bar  # alignment never rests on CSS a client may drop
+
+
+def test_without_a_logo_the_name_stands_alone_with_no_empty_cell():
+    html = email_html.render_html("S", "Body.", "notice")
+    assert 'class="brandbar"' in html and 'class="brand-logo"' not in html
