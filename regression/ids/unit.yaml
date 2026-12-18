@@ -19581,3 +19581,4 @@ UNIT-28066: "community/tests/test_acorn_american.py::test_his_pages_and_panel_ar
 UNIT-28067: "community/tests/test_acorn_american.py::test_the_help_guides_he_reads_are_american"
 UNIT-28068: "community/tests/test_acorn_american.py::test_the_ai_is_told_to_write_american_english"
 UNIT-28069: "community/tests/test_acorn_american.py::test_british_spellings_in_a_summary_are_put_right"
+UNIT-28070: "community/tests/test_acorn_american.py::test_the_support_check_sees_the_summary_as_written"

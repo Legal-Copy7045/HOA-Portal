@@ -1267,7 +1267,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
-            summary = american(_sentences(str(result.get("summary") or "")))
+            # Checked against the passages as written, shown in American spelling (Aikido PR 240).
+            summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
                 and cited
@@ -1276,7 +1277,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             ):
                 answer = Answer(
                     "answered",
-                    summary=summary,
+                    summary=american(summary),
                     quotes=[_quote(p) for p in cited],
                     note=_silent_note(raw, cited),
                     next_step=_next_step(str(result.get("next_step") or ""), actor, request),

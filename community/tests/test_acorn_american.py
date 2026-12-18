@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.conf import settings
 
@@ -66,3 +67,17 @@ def test_british_spellings_in_a_summary_are_put_right():
     assert assistant.american("fulfilment and enrolment") == "fulfillment and enrollment"
     assert assistant.american("NEIGHBOUR") == "NEIGHBOR"
     assert assistant.american("greyhound") == "greyhound"
+
+
+def test_the_support_check_sees_the_summary_as_written():
+    """Aikido PR 240: a passage spelled "colour" still supports a summary that repeats it; the
+    American spelling is applied only to what is shown."""
+    import inspect
+
+    source = inspect.getsource(assistant.ask)
+    assert "supported(summary, cited, clean)" in source
+    assert "summary=american(summary)" in source
+    passage = SimpleNamespace(text="The colour of every fence must be approved by the committee.")
+    said = "The fence colour must be approved by the committee."
+    assert assistant.supported(said, [passage])
+    assert assistant.american(said) == "The fence color must be approved by the committee."
