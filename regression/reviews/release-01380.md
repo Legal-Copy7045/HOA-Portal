@@ -19,7 +19,7 @@ Release 0.138.0 folds the catch-up batch (PR 227: D-FAB-CLEAR, whole-codebase re
 ## Aikido
 
 - PR 227, check code HIGH on 26f4266e: the SHA-256 hashes of the `.env.example` values held in `core/settings/production.py` and allowed in `.gitleaks.toml` read as secrets. Production now reads the values from the shipped `.env.example`; no values or hashes in code; allowance removed; test `test_the_example_values_are_read_from_the_shipped_env_example_not_held_in_code`.
-- PR 243 early round, 3 medium, fixed: a topic request's audit events now follow its agenda item through the one-to-one link (`_parent_field`); live-meeting events naming a private agenda item (`item_id`) or an executive phase are withheld from viewers without executive access (`_withhold`); quick answers record the scrubbed question. Tests `test_a_topic_request_follows_its_agenda_item`, `test_live_events_of_a_private_item_on_an_open_meeting_are_withheld`, `test_a_quick_question_keeps_no_unknown_name_for_the_board`.
+- PR 243 early round, 3 medium, fixed: a topic request's audit events now follow its agenda item through the one-to-one link (`_parent_field`); live-meeting events naming a private agenda item (`item_id`) or an executive phase are withheld from viewers without executive access (`_withhold`); quick answers record the scrubbed question. Round 2 ("partially fixed"): `meeting.vote_cast` carries only `decision_id` and `meeting.action_item_done` only `action_id`; both now resolve to their agenda item (or a private action item) and are withheld the same way. Tests `test_a_topic_request_follows_its_agenda_item`, `test_live_events_of_a_private_item_on_an_open_meeting_are_withheld`, `test_a_quick_question_keeps_no_unknown_name_for_the_board`.
 
 ## Catch-up issues closed
 

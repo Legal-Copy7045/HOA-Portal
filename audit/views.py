@@ -362,39 +362,52 @@ def _withhold(user, events) -> None:
             if recused:
                 hidden.add((label, str(pk)))
     # 0.138.0 Aikido: a live-meeting event targets the meeting, but its metadata can name a
-    # private agenda item (item_id) or an executive phase; without executive access those
-    # events are withheld too, even on an ordinary board meeting (only those events: the
-    # meeting's other events stay).
+    # private agenda item (item_id), a decision or an action item of one (decision_id,
+    # action_id), or an executive phase; without executive access those events are withheld
+    # too, even on an ordinary board meeting (only those events: the meeting's others stay).
     meeting_label = Meeting._meta.label_lower
     by_meta: set[int] = set()
     if not policy.can(user, "meeting.view_executive"):
-        from governance.models_agenda import AgendaItem
+        from governance.models_agenda import AgendaItem, BoardDecision
+        from governance.models_live import ActionItem
 
         def _live(e):
-            meta = e.metadata if isinstance(e.metadata, dict) else {}
             if (e.target_type or "").lower() != meeting_label:
                 return None
-            return meta
+            return e.metadata if isinstance(e.metadata, dict) else {}
 
-        item_ids = set()
+        keys = {"item_id": set(), "decision_id": set(), "action_id": set()}
         for e in events:
             meta = _live(e)
-            if meta is not None and str(meta.get("item_id", "")).isdigit():
-                item_ids.add(int(meta["item_id"]))
-        private_items: set[int] = set()
-        if item_ids:
+            for key, ids in keys.items():
+                if meta is not None and str(meta.get(key, "")).isdigit():
+                    ids.add(int(meta[key]))
+        private = {key: set() for key in keys}
+        if any(keys.values()):
             with system_access("activity log: private agenda items"):
-                private_items = set(
-                    AgendaItem._default_manager.filter(pk__in=item_ids, private=True).values_list(
-                        "pk", flat=True
-                    )
+                private["item_id"] = set(
+                    AgendaItem._default_manager.filter(
+                        pk__in=keys["item_id"], private=True
+                    ).values_list("pk", flat=True)
+                )
+                private["decision_id"] = set(
+                    BoardDecision._default_manager.filter(
+                        pk__in=keys["decision_id"], item__private=True
+                    ).values_list("pk", flat=True)
+                )
+                private["action_id"] = set(
+                    ActionItem._default_manager.filter(pk__in=keys["action_id"])
+                    .filter(Q(private=True) | Q(item__private=True))
+                    .values_list("pk", flat=True)
                 )
         for e in events:
             meta = _live(e)
             if meta is None:
                 continue
-            item = str(meta.get("item_id", ""))
-            if meta.get("executive") is True or (item.isdigit() and int(item) in private_items):
+            named = any(
+                str(meta.get(key, "")).isdigit() and int(meta[key]) in private[key] for key in keys
+            )
+            if meta.get("executive") is True or named:
                 by_meta.add(id(e))
     for e in events:
         if (e.target_type, e.target_id) in hidden or id(e) in by_meta:

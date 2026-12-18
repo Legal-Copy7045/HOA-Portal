@@ -286,6 +286,25 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     record_event("meeting.live_started", actor=board, target=meeting, metadata={"executive": False})
     record_event("meeting.live_item", actor=board, target=meeting, metadata={"item_id": item.pk})
     record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": True})
+    from governance.models_agenda import BoardDecision
+    from governance.models_live import ActionItem
+
+    decision = BoardDecision.objects.create(
+        item=item, path="meeting", text="Moved: refer it.", rule="meeting", meeting=meeting,
+        sent_by=board,
+    )  # fmt: skip
+    action = ActionItem.objects.create(
+        meeting=meeting, item=item, text="Send the letter", assignee=board,
+        due_on=timezone.localdate(), created_by=board,
+    )  # fmt: skip
+    record_event(
+        "meeting.vote_cast", actor=board, target=meeting,
+        metadata={"decision_id": decision.pk, "choice": "yes"},
+    )  # fmt: skip
+    record_event(
+        "meeting.action_item_done", actor=board, target=meeting,
+        metadata={"action_id": action.pk},
+    )  # fmt: skip
 
     def rows(user):
         client.force_login(user)
@@ -295,8 +314,13 @@ def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
     seen = rows(auditor)
     started = [r for r in seen if "meeting.live_started" in r]
     assert started and not any(RECUSED_WORDS in r for r in started)
-    for name in ("meeting.live_item", "meeting.live_phase"):
+    for name in (
+        "meeting.live_item",
+        "meeting.live_phase",
+        "meeting.vote_cast",
+        "meeting.action_item_done",
+    ):
         mine = [r for r in seen if name in r]
         assert mine and all(RECUSED_WORDS in r for r in mine)
-    live = [r for r in rows(board) if "meeting.live_" in r]
-    assert len(live) == 3 and not any(RECUSED_WORDS in r for r in live)
+    live = [r for r in rows(board) if "meeting." in r]
+    assert len(live) == 5 and not any(RECUSED_WORDS in r for r in live)
