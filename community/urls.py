@@ -215,6 +215,11 @@ urlpatterns = [
     ),
     path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
     path(
+        "help/assistant/send/<int:pk>/",
+        assistant_views.assistant_send,
+        name="assistant_send",
+    ),
+    path(
         "help/assistant/words/<int:pk>/",
         assistant_views.assistant_synonym,
         name="assistant_synonym",

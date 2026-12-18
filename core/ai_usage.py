@@ -126,9 +126,16 @@ def available(now=None) -> bool:
 
 
 # Owner 2026-12-17: "If the API is unavailable, the 'Ask a question'
-# shouldn't show." After a failed call the help assistant is hidden this long,
-# then offered again (the next question tries the service once more).
+# shouldn't show." (Now the Ask Acorn button, D-ACORN.) After a failed call the help
+# assistant is hidden this long, then offered again (the next question tries the service once more).
 RETRY_MINUTES = 15
+BLIP_MINUTES = 2
+BLIPS = frozenset({"http_503", "http_429", "http_5xx", "timeout", "unreachable", "lost"})
+# Failures caused by one request's own content (its question or document): they
+# say nothing about the service, so they never hide the assistant from everyone
+# (0.131.0 review BUG-001 / EXP-002: an owner could otherwise trip the safety
+# filter to hide Ask Acorn for the whole community).
+CONTENT_FAILURES = frozenset({"blocked", "too_long", "bad_reply"})
 
 
 def recently_failed(now=None) -> bool:
@@ -140,10 +147,18 @@ def recently_failed(now=None) -> bool:
     now = now or timezone.now()
     newest = (
         AIUsage.objects.filter(at__gte=now - datetime.timedelta(minutes=RETRY_MINUTES))
+        .exclude(ok=False, reason__in=CONTENT_FAILURES)
         .order_by("-at", "-id")
         .first()
     )
-    return newest is not None and not newest.ok
+    if newest is None or newest.ok:
+        return False
+    # A provider blip (busy, rate limit, timeout) hides the button for
+    # BLIP_MINUTES only (owner 2026-12-18); a refused key or a missing model
+    # for the full RETRY_MINUTES.
+    if newest.reason in BLIPS:
+        return now - newest.at < datetime.timedelta(minutes=BLIP_MINUTES)
+    return True
 
 
 def provider_test_failing() -> bool:
@@ -174,6 +189,18 @@ def usable(now=None) -> bool:
         )
     except Exception as exc:  # never breaks a page
         log.warning("ai availability unknown", extra={"exc_type": type(exc).__name__})
+        return False
+
+
+def only_briefly_down(now=None) -> bool:
+    """Whether the AI can't be used only for a short while (a failed call or
+    a failing provider test), not for the month or for want of a key, so
+    "try again in a minute" is true (0.131.0 review BUG-001)."""
+    from core import ai
+
+    try:
+        return bool(ai.api_key()) and available(now)
+    except Exception:  # never breaks a page
         return False
 
 
@@ -284,8 +311,47 @@ def reserve(feature: str, model: str, estimate: int):
         )
 
 
+# Why a call failed (owner 2026-12-18: "is there any logging?"): a code kept
+# on the call's usage row and shown on System status, never any text.
+REASONS = {
+    "too_long": "the answer ran past its length limit (the model used it up thinking)",
+    "blocked": "the AI service declined to answer (its safety filter)",
+    "bad_reply": "the AI service's answer could not be read",
+    "timeout": "the AI service took too long to answer",
+    "unreachable": "the AI service could not be reached",
+    "lost": "the connection broke before the answer arrived",
+    "http_400": "the AI service refused the request (400)",
+    "http_401": "the AI key was refused (401)",
+    "http_403": "the AI key was refused (403)",
+    "http_404": "the AI model was not found (404)",
+    "http_429": "the AI service's rate limit or quota was reached (429), even after trying again",
+    "http_503": "the AI service was busy or unavailable (503), even after trying again",
+    "http_5xx": "the AI service had an error of its own (5xx)",
+}
+
+
+def http_reason(code: int) -> str:
+    if code == 503:
+        return "http_503"
+    if code >= 500:
+        return "http_5xx"
+    key = f"http_{code}"
+    return key if key in REASONS else "http_400"
+
+
+def reason_words(code: str) -> str:
+    return REASONS.get(code, "unknown")
+
+
 def record(
-    feature: str, model: str, usage=None, *, ok: bool = True, held=None, maybe_billed: bool = False
+    feature: str,
+    model: str,
+    usage=None,
+    *,
+    ok: bool = True,
+    held=None,
+    maybe_billed: bool = False,
+    reason: str = "",
 ):
     """Record one call (counts only) and tell the board when a threshold is
     crossed. ``held`` is the call's reservation (:func:`reserve`), corrected
@@ -302,6 +368,7 @@ def record(
             "output_tokens": out,
             "cost_micros": cost_micros(model, inp, out),
             "ok": ok,
+            "reason": "" if ok else (reason or "unknown")[:24],
         }
         if held is not None and held.pk:
             # A refused call keeps no cost; a reply without counts, or a call
@@ -424,7 +491,19 @@ def overview(now=None) -> dict:
         for r in rows
     ]
     spent, limit = spent_micros(now), limit_cents()
+    failed = AIUsage.objects.filter(ok=False).order_by("-at", "-id").first()
+    last_failure = None
+    if failed is not None:
+        last_failure = {
+            "at": failed.at,
+            "feature": FEATURES.get(failed.feature, "Other"),
+            "why": reason_words(failed.reason),
+            "failed_today": AIUsage.objects.filter(
+                ok=False, at__gte=(now or timezone.now()) - datetime.timedelta(days=1)
+            ).count(),
+        }
     return {
+        "last_failure": last_failure,
         "by_feature": by_feature,
         "calls": sum(r["calls"] for r in by_feature),
         "spent": dollars(spent),

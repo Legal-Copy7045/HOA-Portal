@@ -6,6 +6,7 @@ just worked, which is recorded as the test). Counts only: no text kept."""
 from __future__ import annotations
 
 import datetime
+import json
 from unittest import mock
 
 import pytest
@@ -243,3 +244,196 @@ def test_a_long_pdf_reserves_every_page_and_every_reader_sends_its_output_cap():
             feature="governing",
         )
     never.assert_not_called()
+
+
+# --- Why a call failed (owner 2026-12-18: "is there any logging?") -------------------------
+
+
+class _Reply:
+    def __init__(self, payload):
+        self.body = json.dumps(payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, n):
+        return self.body
+
+
+def _answer(payload=None, error=None):
+    sent = []
+
+    def fake_open(req, timeout):
+        sent.append(json.loads(req.data))
+        if error is not None:
+            raise error
+        return _Reply(payload)
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        pytest.raises(ai.AIError),
+    ):
+        ai.answer_question("How tall can a fence be?", [], [])
+    return sent, AIUsage.objects.get()
+
+
+def test_an_answer_cut_off_by_its_length_limit_is_a_failure_with_its_reason():
+    thinking_only = {
+        "candidates": [{"content": {"role": "model"}, "finishReason": "MAX_TOKENS"}],
+        "usageMetadata": {"promptTokenCount": 900, "thoughtsTokenCount": 4096},
+    }
+    sent, row = _answer(thinking_only)
+    assert (row.ok, row.reason, row.output_tokens) == (False, "too_long", 4096)
+    # One question's own failure never hides the button from everyone (0.131.0 review).
+    assert not ai_usage.recently_failed()
+    # The assistant leaves room for thinking (600 ran out in 0.130.0).
+    assert sent[0]["generationConfig"]["maxOutputTokens"] == ai.ASSISTANT_MAX_OUTPUT >= 4096
+
+
+def test_a_refused_request_keeps_its_status_as_the_reason():
+    error = ai.urllib.error.HTTPError("https://example.invalid", 429, "quota", {}, None)
+    _sent, row = _answer(error=error)
+    assert (row.ok, row.reason) == (False, "http_429")
+
+
+def test_a_blocked_answer_says_so():
+    _sent, row = _answer({"candidates": [{"finishReason": "SAFETY"}]})
+    assert row.reason == "blocked"
+    assert not ai_usage.recently_failed()  # an asker can't hide Acorn for everyone
+
+
+def test_a_content_failure_does_not_hide_an_earlier_service_failure():
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="http_401")
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="blocked")
+    assert ai_usage.recently_failed()
+
+
+def test_an_odd_answer_shape_is_a_bad_reply_not_a_crash():
+    assert ai._unreadable({"candidates": {"x": 1}}) == "bad_reply"
+
+
+def test_system_status_says_when_and_why_the_last_call_failed(client):
+    from django.urls import reverse
+
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="too_long")
+    from community.models import Role
+
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    client.force_login(sysadmin)
+    page = client.get(reverse("system_status")).content.decode()
+    assert 'data-testid="ai-last-failure"' in page
+    assert "Help assistant: the answer ran past its length limit" in page
+    assert "1 failed in the last 24 hours" in page
+
+
+# --- Busy replies (owner 2026-12-18: Google showed a 503) ---------------------------------
+
+
+def _busy():
+    return ai.urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None)
+
+
+def _ok_payload():
+    return {
+        "candidates": [
+            {
+                "content": {"parts": [{"text": json.dumps({"found": False})}]},
+                "finishReason": "STOP",
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 50, "candidatesTokenCount": 5},
+    }
+
+
+def _ask_with(replies, model="gemini-flash-lite-latest"):
+    urls = []
+
+    def fake_open(req, timeout):
+        urls.append(req.full_url)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return _Reply(reply)
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai, "current_model", return_value=model),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        mock.patch.object(ai, "_sleep") as slept,
+    ):
+        try:
+            result = ai.answer_question("How tall can a fence be?", [], [])
+        except ai.AIError:
+            result = None
+    return result, urls, [c.args[0] for c in slept.call_args_list]
+
+
+def test_a_busy_model_is_tried_again_and_the_answer_counts_once():
+    result, urls, waits = _ask_with([_busy(), _busy(), _ok_payload()])
+    assert result == {"found": False} and len(urls) == 3
+    assert sum(waits) < 10
+    row = AIUsage.objects.get()
+    assert row.ok and row.input_tokens == 50
+
+
+def test_a_latest_alias_that_stays_busy_falls_back_to_the_pinned_model():
+    result, urls, _waits = _ask_with([_busy(), _busy(), _busy(), _ok_payload()])
+    assert result == {"found": False}
+    assert ai.BUSY_FALLBACK_MODEL in urls[-1] and "latest" in urls[0]
+    assert AIUsage.objects.get().model == ai.BUSY_FALLBACK_MODEL
+
+
+def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():
+    result, urls, _waits = _ask_with([_busy()] * 3, model="gemini-2.5-flash-lite")
+    assert result is None and len(urls) == 3  # a pinned model: no fallback
+    row = AIUsage.objects.get()
+    assert (row.ok, row.reason) == (False, "http_503")
+    assert ai_usage.recently_failed()
+    later = timezone.now() + datetime.timedelta(minutes=ai_usage.BLIP_MINUTES + 1)
+    assert not ai_usage.recently_failed(later)
+
+
+def test_a_refused_key_is_not_retried():
+    error = ai.urllib.error.HTTPError("https://example.invalid", 403, "no", {}, None)
+    result, urls, _waits = _ask_with([error])
+    assert result is None and len(urls) == 1
+    assert AIUsage.objects.get().reason == "http_403"
+
+
+def test_a_letter_draft_is_tried_again_when_the_ai_is_busy():
+    """Aikido PR 217: letter drafting goes through the same busy retries."""
+    calls = []
+
+    def fake_open(req, timeout=None):
+        calls.append(req)
+        if len(calls) == 1:
+            raise ai.urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None)
+        return _Reply({"candidates": [{"content": {"parts": [{"text": "Dear neighbors"}]}}]})
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        mock.patch.object(ai, "_sleep"),
+    ):
+        text = ai.write_letter("A short letter.", "{}")
+    assert len(calls) == 2 and "Dear neighbors" in text
+
+
+def test_an_empty_letter_draft_is_recorded_as_a_failure_with_its_reason():
+    """Aikido PR 217: an empty or odd draft is a failed call, not a success."""
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(
+            ai.urllib.request,
+            "urlopen",
+            return_value=_Reply({"candidates": [{"finishReason": "SAFETY"}]}),
+        ),
+        pytest.raises(ai.AIError),
+    ):
+        ai.write_letter("A short letter.", "{}")
+    row = AIUsage.objects.get()
+    assert (row.ok, row.reason) == (False, "blocked")

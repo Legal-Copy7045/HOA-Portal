@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Send to the board · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Send your question to the board</h1>
+    <p class="subtitle">It goes to the board as your own request, like Ask the board. Nothing is sent until you press Send.</p></div></div>
+  <section class="card" data-testid="assistant-send-page">
+    {% if error %}<p class="error" role="alert" data-testid="assistant-send-error">{{ error }}</p>{% endif %}
+    <form method="post" class="stack">{% csrf_token %}
+      {% if lots|length > 1 %}<label for="send-lot">Which home is this about?</label>
+      <select id="send-lot" name="lot" required>{% for lot in lots %}<option value="{{ lot.pk }}">{{ lot }}</option>{% endfor %}</select>{% endif %}
+      <label for="send-message">Your question</label>
+      <textarea id="send-message" name="message" rows="4" maxlength="2000" required data-testid="assistant-send-message">{{ message }}</textarea>
+      <label class="check"><input type="checkbox" name="include" value="1"{% if include %} checked{% endif %} data-testid="assistant-send-include"> Include this conversation with Acorn</label>
+      <details class="small" data-testid="assistant-send-conversation"><summary>What "this conversation" adds</summary>
+        <div class="stack">{% if left_out %}<p class="muted" data-testid="assistant-send-left-out">{{ left_out }} earlier question{{ left_out|pluralize }} left out to fit.</p>{% endif %}{% for h in conversation %}<div><p><strong>Q:</strong> {{ h.q }}</p><p class="muted assistant-sent-answer"><strong>A:</strong> {{ h.a }}</p></div>{% endfor %}</div>
+      </details>
+      <p class="small muted">The board sees your name and home on the request, as with any question you ask them.</p>
+      <div class="actions"><button type="submit" class="btn" data-testid="assistant-send-submit">Send to the board</button><a class="btn secondary" href="{% url 'assistant' %}">Back to Acorn</a></div>
+    </form>
+  </section>
+{% endblock %}

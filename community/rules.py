@@ -591,7 +591,7 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "10",
             "Help assistant",
-            "Keeps the AI bill small: once a person reaches it, the Ask a question button "
+            "Keeps the AI bill small: once a person reaches it, the Ask Acorn button "
             "says Back tomorrow until midnight. The portal-wide monthly AI limit (Server "
             "warnings) applies as well.",
             minimum=1,

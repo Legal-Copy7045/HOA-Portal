@@ -298,7 +298,7 @@ MEMBER_READS = {
             | {
                 "agenda.request_topic",  # D124: ask for a board meeting topic
                 "vendor_review.write",  # D140
-                "assistant.ask",  # D-ASSISTANT: Ask a question
+                "assistant.ask",  # D-ASSISTANT: Ask Acorn
                 "guide.owners",  # D-GUIDES: the owners' illustrated guide
                 "lot.view_own",
                 "directory.view",

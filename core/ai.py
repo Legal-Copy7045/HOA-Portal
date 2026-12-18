@@ -210,49 +210,118 @@ def _generate_json(
     body = {"contents": [{"parts": parts}], "generationConfig": config}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
-    url = ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
     data = json.dumps(body).encode()
     size, pages = ai_usage.request_size(body)
     held = ai_usage.reserve(
         feature, model, ai_usage.estimate_micros(model, size, max_output_tokens, pages)
     )
-    req = http_request(
-        url,
-        data=data,
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310  # nosec B310
-            raw = resp.read(RESPONSE_LIMIT + 1)
-        if len(raw) > RESPONSE_LIMIT:
-            raise ValueError("answer too large")
-        payload = json.loads(raw)
+        payload, model = _post_with_retries(model, data, key, timeout)
     except urllib.error.HTTPError as exc:
         log.warning("gemini request failed", extra={"status": exc.code})
-        ai_usage.record(feature, model, None, ok=False, held=held)
+        ai_usage.record(
+            feature, model, None, ok=False, held=held, reason=ai_usage.http_reason(exc.code)
+        )
         raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True)
+        ai_usage.record(
+            feature, model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
+        )
         raise AIError("The reading service could not be reached.") from exc
     except Exception as exc:
         # Any other failure (a reset connection, a cut-off reply) still
         # settles the reservation (release review BUG-003).
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True)
+        ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True, reason="lost")
         raise AIError("The reading service could not be reached.") from exc
-    ai_usage.record(
-        feature,
-        model,
-        payload.get("usageMetadata") if isinstance(payload, dict) else None,
-        held=held,
-    )
+    usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         text = payload["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(text)
+        result = json.loads(text)
     except (KeyError, IndexError, TypeError, ValueError) as exc:
+        why = _unreadable(payload)
+        log.warning("gemini answer unreadable", extra={"reason": why})
+        ai_usage.record(feature, model, usage, ok=False, held=held, reason=why)
         raise AIError("The reading service returned something unexpected.") from exc
+    ai_usage.record(feature, model, usage, held=held)
+    return result
+
+
+# Owner 2026-12-18: a busy model (503, Google's "overloaded") or a rate
+# limit (429) is retried twice with a short wait, under 10 seconds in all;
+# when the "-latest" alias stays busy the pinned Flash-Lite is tried once.
+RETRY_STATUSES = frozenset({429, 500, 503})
+RETRY_WAITS = (1.5, 3.5)
+BUSY_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+
+
+def _sleep(seconds: float) -> None:
+    import time
+
+    time.sleep(seconds)
+
+
+def _post_once(model: str, data: bytes, key: str, timeout: int):
+    req = http_request(
+        ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
+        data=data,
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310  # nosec B310
+        raw = resp.read(RESPONSE_LIMIT + 1)
+    if len(raw) > RESPONSE_LIMIT:
+        raise ValueError("answer too large")
+    return json.loads(raw)
+
+
+def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
+    """POST the request; returns (payload, the model that answered). Raises
+    the last HTTPError when every try was busy."""
+    models = [model] * (1 + len(RETRY_WAITS))
+    if model.endswith("-latest") and valid_model(BUSY_FALLBACK_MODEL):
+        models.append(BUSY_FALLBACK_MODEL)
+    last = None
+    for i, name in enumerate(models):
+        if i:
+            _sleep(RETRY_WAITS[min(i - 1, len(RETRY_WAITS) - 1)] if name == model else 0)
+        try:
+            return _post_once(name, data, key, timeout), name
+        except urllib.error.HTTPError as exc:
+            if exc.code not in RETRY_STATUSES:
+                raise
+            log.warning("gemini busy, trying again", extra={"status": exc.code, "try": i + 1})
+            if last is not None:
+                last.close()  # each kept HTTPError holds its response open
+            last = exc
+    raise last
+
+
+def _lost(exc) -> str:
+    """The reason code for a call that got no answer."""
+    if isinstance(exc, TimeoutError) or "timed out" in str(getattr(exc, "reason", exc)):
+        return "timeout"
+    if isinstance(exc, urllib.error.URLError):
+        return "unreachable"
+    return "bad_reply"  # ValueError: too large or not JSON
+
+
+def _unreadable(payload) -> str:
+    """Why an answer that arrived has no usable text: the model ran out of
+    room (thinking counts against the output allowance), a filter stopped
+    it, or the text wasn't the JSON asked for."""
+    try:
+        candidate = (payload.get("candidates") or [{}])[0]
+        finish = str(candidate.get("finishReason") or "")
+        blocked = (payload.get("promptFeedback") or {}).get("blockReason")
+    except (AttributeError, IndexError, KeyError, TypeError):
+        return "bad_reply"
+    if finish == "MAX_TOKENS":
+        return "too_long"
+    if blocked or finish in {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"}:
+        return "blocked"
+    return "bad_reply"
 
 
 # --- Governing documents for the setup wizard (D103) -----------------------------------
@@ -425,41 +494,37 @@ def write_letter(brief: str, facts_json: str) -> str:
     }
     data = json.dumps(body).encode()
     held = ai_usage.reserve("letter", model, ai_usage.estimate_micros(model, len(data), 4096))
-    req = http_request(
-        ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
-        data=data,
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310  # nosec B310
-            payload = json.loads(resp.read(2 * 1024 * 1024))
+        # Busy replies are tried again like every other request (Aikido PR 217).
+        payload, model = _post_with_retries(model, data, key, 90)
     except urllib.error.HTTPError as exc:
         log.warning("gemini letter request failed", extra={"status": exc.code})
-        ai_usage.record("letter", model, None, ok=False, held=held)
+        ai_usage.record(
+            "letter", model, None, ok=False, held=held, reason=ai_usage.http_reason(exc.code)
+        )
         raise AIError(_refusal("writing", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
-        ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
+        ai_usage.record(
+            "letter", model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
+        )
         raise AIError("The writing service could not be reached.") from exc
     except Exception as exc:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The writing service could not be reached.") from exc
-    ai_usage.record(
-        "letter",
-        model,
-        payload.get("usageMetadata") if isinstance(payload, dict) else None,
-        held=held,
-    )
+    usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         parts = payload["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        # Settled once, as a failure with its reason (Aikido PR 217).
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned something unexpected.") from exc
-    text = text.strip()
     if not text:
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned an empty draft.")
+    ai_usage.record("letter", model, usage, held=held)
     return text[:LETTER_MAX_CHARS]
 
 
@@ -674,6 +739,8 @@ ASSISTANT_INTENTS = (
     "waiting",
 )
 
+ASSISTANT_MAX_OUTPUT = 4096
+
 ASSISTANT_SCHEMA = {
     "type": "OBJECT",
     "properties": {
@@ -703,7 +770,10 @@ def answer_question(question: str, passages: list[dict], pages: list[str]) -> di
         timeout=30,
         feature="assistant",
         system=ASSISTANT_SYSTEM.format(pages=", ".join([*pages, "none"])),
-        max_output_tokens=600,
+        # Room for the model's thinking as well as the short answer: thinking
+        # counts against this allowance, and at 600 a thinking model ran out
+        # before it wrote anything (0.130.0, owner 2026-12-18).
+        max_output_tokens=ASSISTANT_MAX_OUTPUT,
     )
     if not isinstance(result, dict):
         raise AIError("The assistant returned something unexpected.")
@@ -743,7 +813,7 @@ def suggest_synonyms(words: list[str]) -> list[dict]:
         timeout=30,
         feature="assistant",
         system=SYNONYM_SYSTEM,
-        max_output_tokens=1200,
+        max_output_tokens=ASSISTANT_MAX_OUTPUT,
     )
     if not isinstance(result, list):
         raise AIError("The assistant returned something unexpected.")

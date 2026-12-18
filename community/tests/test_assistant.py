@@ -132,6 +132,40 @@ def test_sections_and_lettered_items_become_passages():
     assert "(a)" not in pieces  # a lone label is never a passage
 
 
+def test_an_article_heading_ends_the_section_before_it():
+    """The last item of Article V never runs on into "ARTICLE VI ..."; a
+    section number printed before its Article's heading (as the recorded
+    Declaration's text comes out) keeps its section; opening words before an
+    Article's first numbered section are that Article's own piece; page
+    numbers alone on a line are dropped."""
+    pieces = dict(assistant.split_sections(DECLARATION))
+    assert "ARTICLE" not in pieces["5.1(c)"] and "ARCHITECTURAL" not in pieces["5.1(c)"]
+    recorded = (
+        "2.6\n\nRelocation of Lots. The Declarant may relocate boundaries before a sale.\n\n3\n\n"
+        "ARTICLE III EASEMENTS\n\nEasements. The Declarant hereby creates these easements:\n\n"
+        "3.1 Utility Easements. Every Lot carries an easement for the utility lines.\n\n"
+        "6.1\n\nARTICLE VI\n\nARCHITECTURAL CONTROL\n\nDeclarant's Right to Control. "
+        "Plans are approved in writing first.\n"
+    )
+    pieces = dict(assistant.split_sections(recorded))
+    assert pieces["2.6"].endswith("before a sale.")
+    assert pieces["Article III"] == "Easements. The Declarant hereby creates these easements:"
+    assert "Declarant's Right to Control" in pieces["6.1"] and "ARTICLE" not in pieces["6.1"]
+
+
+def test_a_titled_article_heading_keeps_the_section_heading_after_it():
+    """A title on the ARTICLE line itself never swallows the next all-capitals
+    line, so "SECTION 6.1 FENCES" stays a section (0.131.0 review BUG-002)."""
+    text = (
+        "ARTICLE VI USE RESTRICTIONS\nSECTION 6.1 FENCES\n"
+        "No fence may stand taller than four feet.\n"
+    )
+    pieces = dict(assistant.split_sections(text))
+    assert "6.1" in pieces and "four feet" in pieces["6.1"]
+    assert "FENCES" in pieces["6.1"]
+    assert "Article VI" not in pieces
+
+
 def test_library_holds_the_owners_guide_and_adopted_documents_only(on):
     docread.upload("bylaws", _txt(DRAFT_BYLAWS, "bylaws.txt"), title="Proposed Bylaws", actor=on)
     docread.upload(
@@ -159,11 +193,11 @@ def test_library_is_rebuilt_only_when_its_sources_change(on):
 def test_scrub_removes_emails_phones_addresses_names_and_lot_numbers(owner):
     name = owner.person.display_name
     text = assistant.scrub(
-        f"I'm {name} at 12 Hillcrest Lane, lot 14, morgan@example.org or 555-201-3344: fence?"
+        f"I'm {name} at 7 Lakeview Court, lot 9, casey.test@example.com or 555-0142: fence?"
     )
     assert name not in text
-    assert "Hillcrest" not in text and "example.org" not in text and "3344" not in text
-    assert "14" not in text
+    assert "Lakeview" not in text and "example.com" not in text and "0142" not in text
+    assert "lot 9" not in text
     assert "fence?" in text
 
 
@@ -274,7 +308,7 @@ def test_the_daily_limit_says_back_tomorrow(on, owner):
     GoverningRule.objects.create(key="assistant.per_day", value="1")
     _ask("Can I put in a fence?", owner)
     assert assistant.state(owner) == "used_up"
-    with pytest.raises(assistant.AssistantError, match="back tomorrow"):
+    with pytest.raises(assistant.AssistantError, match="questions today"):
         assistant.ask("Can I put in a fence?", actor=owner)
 
 
@@ -304,7 +338,7 @@ def test_the_button_is_hidden_once_the_monthly_ai_limit_is_reached(on, owner):
 def test_floating_button_on_pages_while_on_and_usable(client, on, owner):
     client.force_login(owner)
     page = client.get(reverse("my_lot")).content.decode()
-    assert 'data-testid="assistant-button"' in page and "Ask a question" in page
+    assert 'data-testid="assistant-button"' in page and "Ask Acorn" in page
     # A styled button, never the browser's grey default (coordinator, 0.130.0).
     assert 'class="primary assistant-fab' in page
     AIUsage.objects.create(feature="letter", model="m", ok=False)
