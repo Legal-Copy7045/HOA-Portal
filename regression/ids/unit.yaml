@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-29702
+# highest issued: UNIT-29809
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19820,3 +19820,13 @@ UNIT-28113: "accounts/tests/test_vouched_methods_sec002.py::test_a_login_without
 UNIT-29700: "community/tests/test_assistant_b.py::test_a_question_past_its_keeping_time_never_qualifies_a_word"
 UNIT-29701: "ledger/tests/test_startup_costs.py::test_member_claims_are_named_as_owed_to_members_not_vendor_bills"
 UNIT-29702: "payments/tests/test_refund_requests.py::test_the_refund_email_waits_for_the_recording_to_commit"
+UNIT-29800: "ledger/tests/test_go_live_grace.py::test_covering_every_charge_needs_the_board_resolution"
+UNIT-29801: "ledger/tests/test_go_live_grace.py::test_it_is_on_the_collections_step_too"
+UNIT-29802: "ledger/tests/test_go_live_grace.py::test_every_charge_is_held_while_it_runs"
+UNIT-29803: "ledger/tests/test_go_live_grace.py::test_no_late_fee_for_months_that_fall_late_inside_it"
+UNIT-29804: "ledger/tests/test_go_live_grace.py::test_special_assessment_installments_inside_it_get_no_late_fee"
+UNIT-29805: "ledger/tests/test_go_live_grace.py::test_no_interest_on_new_charges_while_it_runs"
+UNIT-29806: "ledger/tests/test_go_live_grace.py::test_new_charges_get_no_reminder_step_or_notice"
+UNIT-29807: "ledger/tests/test_go_live_grace.py::test_every_owner_sees_the_line"
+UNIT-29808: "ledger/tests/test_go_live_grace.py::test_after_the_last_day_the_normal_rules_return"
+UNIT-29809: "community/tests/test_switching_help.py::test_the_grace_period_covering_every_charge_is_explained"

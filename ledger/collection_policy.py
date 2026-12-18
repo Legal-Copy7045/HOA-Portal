@@ -427,8 +427,8 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError("This account is not past due.")
     if go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
         raise CollectionPolicyError(
-            "Only the opening balance is past due, and the go-live grace period holds it: "
-            "no reminder until it ends."
+            f"Nothing past due is due a reminder: {go_live.notice_words(today)}. "
+            "No reminder until it ends."
         )
     from ledger import carried_stage
 
