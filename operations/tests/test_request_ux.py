@@ -24,7 +24,7 @@ def png(name="photo.png"):
 
 @pytest.fixture
 def w():
-    lot, other = LotFactory(street_address="12 Oak Creek Drive"), LotFactory()
+    lot, other = LotFactory(street_address="12 Fictional Court"), LotFactory()
     owner = make_member(lots=[lot])
     return {
         "lot": lot,
@@ -67,7 +67,7 @@ def test_owner_list_first_one_ask_the_board_button(client, w):
 def test_owner_form_with_address_and_type_descriptions(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("requests") + "?mine=1").content.decode()
-    assert "12 Oak Creek Drive" in page
+    assert "12 Fictional Court" in page
     assert '<select name="lot"' not in page  # one home: no dropdown
     assert "Your assessment, a charge or a payment on your account." in page
     assert 'type="radio" name="request_type"' in page
@@ -76,12 +76,12 @@ def test_owner_form_with_address_and_type_descriptions(client, w):
 
 
 def test_two_homes_are_chosen_by_address(client, w):
-    second = LotFactory(street_address="14 Oak Creek Drive")
+    second = LotFactory(street_address="14 Fictional Court")
     owner = make_member(lots=[w["lot"], second])
     client.force_login(owner)
     page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert '<select name="lot"' in page
-    assert ">14 Oak Creek Drive<" in page and ">12 Oak Creek Drive<" in page
+    assert ">14 Fictional Court<" in page and ">12 Fictional Court<" in page
 
 
 def test_invalid_request_keeps_what_was_typed(client, w):
@@ -112,7 +112,7 @@ def test_new_request_with_photos(client, w):
     image = attachments_for(req).get(content_type="image/png")
     assert f'<img src="{reverse("request_file", args=[req.pk, image.pk])}?view=thumb"' in page
     assert f'href="{reverse("requests")}?mine=1">My requests' in page
-    assert "12 Oak Creek Drive" in page
+    assert "12 Fictional Court" in page
 
 
 def test_requester_adds_photos_while_open(client, w):

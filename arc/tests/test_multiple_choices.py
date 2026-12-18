@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def w():
-    lot, other_lot = LotFactory(street_address="12 Oak Creek Drive"), LotFactory()
+    lot, other_lot = LotFactory(street_address="12 Fictional Court"), LotFactory()
     for name in ("Patio", "Hot tub", "Fence"):
         ArcProjectType.objects.update_or_create(name=name, defaults={"active": True})
     owner = make_member(lots=[lot])

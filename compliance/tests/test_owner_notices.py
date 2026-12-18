@@ -19,7 +19,7 @@ def png(name="fixed.png"):
 
 @pytest.fixture
 def w():
-    lot, other = LotFactory(street_address="12 Oak Creek Drive"), LotFactory()
+    lot, other = LotFactory(street_address="12 Fictional Court"), LotFactory()
     board = make_member(board=True)
     community.set_rule(key="violation.cure_days", value="14", citation="Rules §2", actor=board)
     v = services.report(lot=lot, category="parking", description="Boat in driveway", actor=board)
@@ -40,7 +40,7 @@ def test_owner_list_wording(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("violations")).content.decode()
     assert "Please fix by" in page and "Cure by" not in page
-    assert "V-" not in page and "12 Oak Creek Drive" in page
+    assert "V-" not in page and "12 Fictional Court" in page
     # 0.43.0: the owner's list is "Violation notices" (menu, heading, tab title).
     assert "<h1>Violation notices</h1>" in page and "<title>Violation notices ·" in page
     assert "Notices about my home" not in page
