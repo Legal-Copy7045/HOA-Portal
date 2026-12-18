@@ -29,7 +29,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # still exist (EXP-003, core.fresh_mfa._current_ids), once per request.
 # 0.116.0 board +1: My items reads whether a closed year's Annual Board Letter is
 # skipped (D-LETTER-SKIP), only when it would ask for the letter.
-BUDGET = {"board": 208, "manager": 95}
+# 0.134.0 board +1: My items reads delivery requests waiting for a board member
+# (D-NOLOGIN, community.delivery_requests.board_items), once per request.
+BUDGET = {"board": 209, "manager": 95}
 
 
 @pytest.fixture(autouse=True)

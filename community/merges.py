@@ -552,6 +552,16 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
     return moved
 
 
+def _reset_email_choice(person: Person) -> None:
+    """Release review EXP-001 (D-NOLOGIN): a no-login person's email choice
+    never carries over to an email on record that changes by a merge or its
+    undo; they get mail until the board records a new request."""
+    from community.services import _reset_email_choice_on_new_address
+
+    if not person.user_id:
+        _reset_email_choice_on_new_address(person)
+
+
 def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     """Contact details only where the keeper has none (the keeper wins). An
     email address never goes onto a record with a sign-in (it would reach
@@ -561,6 +571,7 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     moved: list[dict] = []
     if dup.email and not keeper.email and not keeper.user_id:
         Person.objects.filter(pk=keeper.pk).update(email=dup.email)
+        _reset_email_choice(keeper)
         moved.append({"kind": "person_email"})
     mine = {_norm(m.value) for m in ContactMethod.objects.filter(person=keeper)}
     for m in ContactMethod.objects.filter(person=dup).order_by("pk"):
@@ -706,6 +717,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
         elif kind == "person_email":
             n = Person.objects.filter(pk=keeper.pk, email=dup.email).update(email="")
             if n:
+                _reset_email_choice(keeper)
                 back.append({"kind": kind})
         elif kind == "contact_method":
             row = ContactMethod.objects.filter(pk=new, person=keeper).first()

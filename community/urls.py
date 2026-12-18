@@ -369,6 +369,12 @@ urlpatterns = [
     path("board/people/<int:pk>/offices/", views.person_add_office, name="person_add_office"),
     path("board/people/<int:pk>/roles/", views.person_add_role, name="person_add_role"),
     path("board/people/<int:pk>/email/", views.person_email, name="person_email"),
+    path("board/people/<int:pk>/delivery/", views.person_delivery, name="person_delivery"),
+    path(
+        "board/people/delivery-requests/<int:pk>/decide/",
+        views.person_delivery_decide,
+        name="person_delivery_decide",
+    ),
     path(
         "board/people/<int:pk>/mailing-address/",
         views.person_mailing_address,

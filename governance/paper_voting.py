@@ -19,6 +19,8 @@ nothing here is logged, and no address leaves the batch.
 
 from __future__ import annotations
 
+import logging
+
 from django.conf import settings
 from django.urls import reverse
 
@@ -27,23 +29,58 @@ from community.models import Ownership
 from core.scoping import system_access
 from governance.models import Election, Vote
 
+logger = logging.getLogger(__name__)
+
 
 def _key(target) -> str:
     return "election_id" if isinstance(target, Election) else "vote_id"
 
 
-def unreached_lot_ids() -> list[int]:
-    """Homes where no current owner has an active login with an email
-    address: exactly the homes ``ballot_links.issue`` sends nothing to."""
-    reached, homes = set(), set()
+def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
+    """(every home with a current owner, homes a ballot email reaches,
+    home -> notice addresses of its owners without a login who chose email).
+    The addresses are ``arc.approval_notice.email_targets``: the email on
+    file of an owner who agreed to notices by email, plus their notice
+    copies, never an address with a hard bounce or complaint since it was
+    last cleared (Aikido PR 217: a bounced home must get the letter)."""
+    from arc.approval_notice import email_targets
+
+    reached, homes, candidates = set(), set(), {}
     with system_access("homes without a ballot email"):
-        for lot_id, user_id, active, email in Ownership.objects.active().values_list(
-            "lot_id", "person__user_id", "person__user__is_active", "person__user__email"
-        ):
-            homes.add(lot_id)
-            if user_id and active and (email or "").strip():
-                reached.add(lot_id)
-    return sorted(homes - reached)
+        owns = list(Ownership.objects.active().select_related("person__user"))
+    for o in owns:
+        homes.add(o.lot_id)
+        user = o.person.user if o.person.user_id else None
+        if user is not None and user.is_active and (user.email or "").strip():
+            reached.add(o.lot_id)
+        elif user is None:
+            # Aikido PR 224: an owner without a login who chose email gets the
+            # notice even when a co-owner's login gets the ballot link.
+            candidates.setdefault(o.lot_id, set()).add(o.person_id)
+    targets = email_targets([pid for pids in candidates.values() for pid in pids])
+    by_email: dict[int, list[str]] = {}
+    for lot_id, pids in candidates.items():
+        found = sorted({a.strip().lower() for pid in pids for a in targets.get(pid, [])})
+        if found:
+            by_email[lot_id] = found
+    return homes, reached, by_email
+
+
+def unreached_lot_ids() -> list[int]:
+    """Homes neither a ballot email nor a voting notice email reaches: no
+    current owner has an active login with an email address, and none who
+    chose email has a deliverable email on file (owner 2026-12-17, "Email
+    only, no paper": an owner without a login who chose email gets the
+    notice by email, ``notice_email_targets``, and no letter)."""
+    homes, reached, by_email = _homes()
+    return sorted(homes - reached - set(by_email))
+
+
+def notice_email_targets() -> dict[int, list[str]]:
+    """Home -> addresses for the voting notice email (D-NOLOGIN, owner
+    2026-12-17): homes no ballot email reaches, where an owner without a
+    login chose email and has a deliverable email on file."""
+    return _homes()[2]
 
 
 def _groups(lot_ids: list[int]) -> list[dict]:
@@ -72,8 +109,9 @@ def existing(target):
         )
 
 
-def letter_text(target) -> tuple[str, str]:
-    """Subject and body (Paper mail fills {association} and {contact})."""
+def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
+    """Subject and body (Paper mail fills {association} and {contact};
+    ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
     is_election = isinstance(target, Election)
@@ -84,8 +122,14 @@ def letter_text(target) -> tuple[str, str]:
         f"Voting opens {window.when(opens_at)} and closes {window.when(closes_at)}."
         if opens_at and closes_at
         else "",
-        "Each home has one ballot, cast on the owners' portal. Your home has no portal "
-        "login with an email address yet, so this letter comes by mail.",
+        "Each home has one ballot, cast on the owners' portal. "
+        + (
+            "You chose email for notices, so this notice comes by email; you have no portal "
+            "login yet."
+            if by_email
+            else "Your home has no portal login with an email address yet, so this letter "
+            "comes by mail."
+        ),
         "To vote, sign up for the portal with the invitation code mailed with your "
         f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
         "code or it no longer works, or you need help to vote, please contact {contact} before "
@@ -111,18 +155,36 @@ def letter_text(target) -> tuple[str, str]:
 
 
 def prepare(target: Vote | Election, *, actor) -> int:
-    """At opening: one Paper mail batch for the homes no ballot email
-    reaches. Returns the number of homes (0: nothing prepared)."""
+    """At opening: the voting notice by email to owners without a login who
+    chose email (``email_notices``), and one Paper mail batch for the homes
+    neither a ballot email nor that notice reaches. Once per opening: a
+    second call sends and prepares nothing. A home whose notice email fails
+    gets its letter after all (``_paper_after_failed_email``). Returns the
+    number of homes in the batch (0: nothing prepared)."""
+    from django.db import transaction
+
+    from core.locks import lock
+
+    with transaction.atomic():
+        # Aikido PR 224: one preparation per opening, even when two workers
+        # open it at once (the second waits, then finds the first's records).
+        lock(type(target), target.pk)
+        return _prepare(target, actor=actor)
+
+
+def _prepare(target: Vote | Election, *, actor) -> int:
     from comms import papermail
     from comms.models import MailingKind
 
-    if existing(target) is not None:
+    if existing(target) is not None or _emailed_already(target):
         return 0
-    lot_ids = unreached_lot_ids()
-    if not lot_ids:
-        return 0
-    groups = _groups(lot_ids)
+    homes, reached, by_email = _homes()
+    lot_ids = sorted(homes - reached - set(by_email))
+    groups = _groups(lot_ids) if lot_ids else []
+    # The letters' batch first, then the emails (release review BUG-002: a
+    # failure in the emails never costs the other homes their letters).
     if not groups:
+        email_notices(target, targets=by_email, reached=reached)
         return 0
     subject, body = letter_text(target)
     mailing = papermail.create_mailing(
@@ -142,4 +204,167 @@ def prepare(target: Vote | Election, *, actor) -> int:
             "homes": mailing.homes_count,
         },
     )
+    email_notices(target, targets=by_email, reached=reached)
+    return mailing.homes_count
+
+
+EMAILED = "vote.notice_emailed_without_login"
+
+
+def _emailed_already(target) -> bool:
+    """Whether this opening's voting notice email was already sent (its
+    audit event is the record), so it is never sent twice."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action=EMAILED, target_type=target._meta.label_lower, target_id=str(target.pk)
+    ).exists()
+
+
+def email_notices(
+    target: Vote | Election,
+    *,
+    targets: dict[int, list[str]] | None = None,
+    reached: set[int] | None = None,
+) -> int:
+    """At opening (owner 2026-12-17, "Email only, no paper"): the voting
+    notice by email to owners without a login who chose email, at their
+    email on file; their home gets no letter. Sent after the transaction
+    commits, never silently: a home none of whose addresses took the email
+    goes into a Paper mail batch of its own (BUG-002), so no home is left
+    without the notice. Audit counts only. Returns the number of
+    addresses."""
+    from django.db import transaction
+
+    if targets is None or reached is None:
+        _all, reached, found = _homes()
+        targets = found if targets is None else targets
+    targets = {lot: list(found) for lot, found in targets.items() if found}
+    if not targets:
+        return 0
+    subject, body = _email_text(target)
+    recipients = len({a for found in targets.values() for a in found})
+    record_event(
+        EMAILED,
+        actor=None,
+        target=target,
+        metadata={
+            "kind": "election" if isinstance(target, Election) else "vote",
+            "homes": len(targets),
+            "recipients": recipients,
+        },
+    )
+    target_ref = (type(target), target.pk)
+
+    def send():
+        try:
+            failed = _send_each(targets, subject, body)
+        except Exception:  # the mail backend itself failed: every home gets a letter
+            logger.warning("voting notice emails could not be sent")
+            failed = list(targets)
+        # A home a co-owner's ballot email reaches never needs a letter.
+        failed = [lot for lot in failed if lot not in reached]
+        if not failed:
+            return
+        try:
+            _paper_after_failed_email(target_ref, failed)
+        except Exception:  # never a 500 after the vote opened; recorded as a failure
+            logger.exception("voting notice letters after a failed email could not be prepared")
+            record_event(
+                "vote.notice_email_failed",
+                actor=None,
+                target=target_ref[0](pk=target_ref[1]),
+                outcome="failure",
+                metadata={"kind": target_ref[0].__name__.lower(), "homes": len(failed)},
+            )
+
+    transaction.on_commit(send)
+    return recipients
+
+
+def _email_text(target) -> tuple[str, str]:
+    from comms.papermail import fill
+    from community.models import CommunityProfile
+    from core.site_name import short_name
+
+    profile = CommunityProfile.get()
+    values = {
+        "association": profile.legal_name,
+        "contact": profile.letter_contact or "the association's management office",
+    }
+    subject, body = letter_text(target, by_email=True)
+    subject = f"[{short_name()}] {fill(subject, values)}"
+    body = (
+        fill(body, values)
+        + "\n\nYou are getting this email because you chose email for notices, statements "
+        "and letters. To get them by mail again, contact the association."
+        + f"\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject, body
+
+
+def _send_each(targets: dict[int, list[str]], subject: str, body: str) -> list[int]:
+    """Send to every address; the homes none of whose addresses took it."""
+    from django.core.mail import EmailMessage, get_connection
+
+    from core.email import KIND_HEADER, NOTICE
+
+    connection = get_connection(fail_silently=False)  # a failure here: the caller sends letters
+    failed = []
+    for lot_id, addresses in targets.items():
+        delivered = False
+        for address in addresses:
+            try:
+                sent = EmailMessage(
+                    subject,
+                    body,
+                    None,
+                    [address],
+                    connection=connection,
+                    headers={KIND_HEADER: NOTICE},
+                ).send()
+            except Exception:  # any send failure means paper for that home
+                logger.warning("voting notice email failed for one home")
+                sent = 0
+            delivered = delivered or bool(sent)
+        if not delivered:
+            failed.append(lot_id)
+    return failed
+
+
+def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
+    """The homes whose voting notice email failed get the letter after all:
+    a Paper mail batch of their own for this opening, which My items asks
+    the board to send like any voting batch. Audit counts only."""
+    from django.db import transaction
+
+    from comms import papermail
+    from comms.models import MailingKind
+    from core.policy import SYSTEM
+
+    model, pk = target_ref
+    with system_access("voting notice: letters after a failed email"):
+        target = model.objects.get(pk=pk)
+    groups = _groups(sorted(lot_ids))
+    if not groups:
+        return 0
+    subject, body = letter_text(target)
+    with transaction.atomic():
+        mailing = papermail.create_mailing(
+            actor=SYSTEM,
+            defaults={"kind": MailingKind.VOTING, "values": {_key(target): target.pk}},
+            subject=subject,
+            body=body,
+            everyone=True,
+            groups=groups,
+        )
+        record_event(
+            "vote.notice_email_failed",
+            actor=None,
+            target=target,
+            metadata={
+                "kind": "election" if isinstance(target, Election) else "vote",
+                "homes": mailing.homes_count,
+            },
+        )
     return mailing.homes_count

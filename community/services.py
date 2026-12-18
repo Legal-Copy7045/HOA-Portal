@@ -2403,7 +2403,7 @@ def set_email_by_board(
         if person.user_id is not None:
             raise CommunityError(SIGNED_UP_EMAIL)
         if (person.email or "").strip().lower() == email:
-            return {"changed": False, "invitations_cancelled": 0}
+            return {"changed": False, "invitations_cancelled": 0, "email_choice_reset": False}
         if email_in_use(email, person_id=person.pk):
             raise CommunityError(
                 "That email belongs to someone else in the portal. If it is the same person, "
@@ -2412,10 +2412,12 @@ def set_email_by_board(
         conflicts.record_own_step(
             actor, person, area="person", action="email_set", request=request, household=True
         )
-        had_email = bool(person.email)
+        old_email = (person.email or "").strip().lower()
+        had_email = bool(old_email)
         person.email = email
         person.save(update_fields=["email"])
         cancelled = revoke_for_new_address(person, actor=actor, request=request)
+        choice_reset = _reset_email_choice_on_new_address(person)
         _audit(
             "person.email_set_by_board",
             actor=actor,
@@ -2425,9 +2427,82 @@ def set_email_by_board(
                 "person_id": person.pk,
                 "replaced": had_email,
                 "invitations_cancelled": cancelled,
+                "email_choice_reset": choice_reset,
             },
         )
-    return {"changed": True, "invitations_cancelled": cancelled}
+        if old_email:
+            # Release review BUG-001: the earlier address hears of every
+            # change, whatever the choice, so nobody is moved quietly.
+            _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
+    return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
+
+
+def _reset_email_choice_on_new_address(person: Person) -> bool:
+    """D-NOLOGIN release review (MEDIUM, all three reviewers): for an owner
+    without a login, the email on record is where their statements, letters
+    and notices go once they chose email, so one board member changing it
+    would redirect them with no second person. A new address therefore
+    resets an email choice to "never answered" (paper, as D183 does on
+    becoming an owner); moving them to email at the new address is a new
+    request the board records (``community.delivery_requests``), which
+    follows the approval rule ``community.delivery_request``. Inside the
+    caller's transaction. Returns whether a choice was reset."""
+    from community.models import ContactProfile
+
+    # Aikido PR 224 round 2: read the login now (under the person's row lock),
+    # never from a copy loaded earlier: someone who just signed up chooses
+    # for themselves.
+    with system_access("email choice: login now and the choice"):
+        user_id = (
+            Person.objects.select_for_update()
+            .filter(pk=person.pk)
+            .values_list("user_id", flat=True)
+            .first()
+        )
+        if user_id is not None:
+            return False
+        profile = ContactProfile.objects.select_for_update().filter(person=person).first()
+    if profile is None or delivery_choice(profile) != EMAIL:
+        return False
+    profile.electronic_notice_consent = False
+    profile.consent_changed_at = None
+    profile.save(update_fields=["electronic_notice_consent", "consent_changed_at", "updated_at"])
+    # Aikido PR 224 round 2 (low): the reset is in the audit trail too.
+    _audit(
+        "profile.delivery_reset",
+        actor=None,
+        request=None,
+        target=profile,
+        metadata={"person_id": person.pk, "had": EMAIL},
+    )
+    return True
+
+
+def _tell_old_address_email_changed(old_email: str, *, choice_reset: bool) -> None:
+    """Tell the previous address, after commit, that the association changed
+    the email it has on record (and, when the owner had chosen email, that
+    mail is used until they ask again); never the new address."""
+    from comms.notify import send_now
+
+    first = "The association changed the email it has on record for you."
+    if choice_reset:
+        first += (
+            " Until you ask for email again, your notices, statements and letters will come "
+            "by mail."
+        )
+    send_now(
+        [old_email],
+        subject="The email the association has on record for you was changed",
+        body="\n".join(
+            [
+                first,
+                "",
+                "If you did not ask for this change, please contact the association.",
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        ),
+    )
 
 
 def fill_email_from_register(person_id: int, email: str) -> bool:
@@ -2448,6 +2523,9 @@ def fill_email_from_register(person_id: int, email: str) -> bool:
             return False
         person.email = email.strip().lower()
         person.save(update_fields=["email"])
+        # Release review EXP-001: an email choice left from an earlier
+        # address never carries over to an address the import fills in.
+        _reset_email_choice_on_new_address(person)
     return True
 
 
@@ -4328,17 +4406,32 @@ def statement_by_post(person, profile) -> bool:
     return not statement_by_email(person, profile)
 
 
-def statement_by_email(person, profile) -> bool:
-    """Whether someone gets the periodic statement email: an active login
-    with an address and the delivery choice email (D44 consent). Owner
-    2026-12-08 (0.88.0): "If the HO hasn't opted into email, then we should
-    mail everything, including statements": an owner who chose mail or never
-    answered gets the statement on paper, whatever was set before; 0.86.0's
-    "keep emailing until the association mails statements" and D42's
-    "email until they answer" are gone."""
+def email_on_file(person) -> str:
+    """Where email for ``person`` goes, login or not (D-NOLOGIN, owner
+    2026-12-17: "owners need to exist in the portal, whether they choose to
+    create a login is their choice"): their sign-in email while they have a
+    login (none while it is switched off), else, with no login, the email on
+    record for them (the person page's "Email on record", the register
+    import). "" when there is none.
+    The caller loads ``person.user`` (select_related) where it loops."""
     user = person.user if person.user_id else None
-    has_login = bool(user is not None and user.is_active and user.email)
-    return has_login and delivery_choice(profile) == EMAIL
+    if user is not None:
+        # A login switched off (suspended or removed) gets nothing by email,
+        # as before: that is a security step, not a delivery choice.
+        return (user.email or "").strip().lower() if user.is_active else ""
+    return (person.email or "").strip().lower()
+
+
+def statement_by_email(person, profile) -> bool:
+    """Whether someone gets the periodic statement email: the delivery
+    choice email (D44 consent) and an email on file (``email_on_file``),
+    login or not (D-NOLOGIN, owner 2026-12-17: send as little as possible by
+    post; a login is the owner's choice). Owner 2026-12-08 (0.88.0): "If the
+    HO hasn't opted into email, then we should mail everything, including
+    statements": an owner who chose mail or never answered gets the
+    statement on paper; 0.86.0's "keep emailing until the association mails
+    statements" and D42's "email until they answer" are gone."""
+    return delivery_choice(profile) == EMAIL and bool(email_on_file(person))
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
