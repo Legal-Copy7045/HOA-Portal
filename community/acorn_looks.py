@@ -53,7 +53,7 @@ class Occasion:
         return acorn_lines.day(self.key)[0]
 
     @property
-    def subtitle(self) -> str:  # under it; empty: "AI help assistant"
+    def subtitle(self) -> str:  # under it; empty: "Your AI helper"
         return acorn_lines.day(self.key)[1]
 
     @property
@@ -268,7 +268,7 @@ class Today:
 
     @property
     def subtitle(self) -> str:
-        return self.occasion.subtitle or "AI help assistant"
+        return self.occasion.subtitle or "Your AI helper"
 
 
 def _signed_in(user) -> bool:

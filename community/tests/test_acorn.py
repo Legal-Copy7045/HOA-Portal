@@ -84,12 +84,13 @@ def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, o
     client.force_login(owner)
     panel = client.get(reverse("assistant") + "?panel=1").content.decode()
     assert "data-assistant-thinking" in panel
-    assert "Acorn is looking that up in the documents" in panel
+    assert any(line.replace("'", "&#x27;") in panel for line in acorn_lines.THINKING)
+    assert 'id="acorn-thinking-lines"' in panel
     # The conversation scrolls between the header and the box; Latest brings back the newest.
     assert 'class="assistant-scroll"' in panel and "data-assistant-latest hidden" in panel
     assert "data-assistant-failed" in panel
     assert any(line.replace("'", "&#x27;") in panel for line in acorn_lines.BUSY)
-    assert "assistant-intro-more" in panel  # shrinks once the chat starts
+    assert 'data-testid="assistant-intro"' in panel  # his welcome (test_acorn_welcome.py)
     with mock.patch(
         "core.ai.answer_question",
         side_effect=lambda q, ps, pages: fake_answer(
@@ -149,7 +150,6 @@ def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
     assert inner in CSS
     assert ".assistant-body { flex: 1; min-height: 0; overflow: auto;" in CSS
     assert ".assistant-latest[hidden] { display: none; }" in CSS
-    assert ".assistant-body.is-started .assistant-intro-more { display: none; }" in CSS
     for hook in ("data-assistant-latest", "is-started", "visualViewport", "showFrom"):
         assert hook in JS, hook
     # Full screen on a phone.

@@ -23,9 +23,23 @@ from django.utils import timezone
 from core import policy
 
 # What the AI may say a question is about. Anything else is "none".
-OWNER_INTENTS = ("balance", "statement", "my_arc", "my_requests", "next_meeting", "vendors")
+OWNER_INTENTS = (
+    "balance",
+    "statement",
+    "my_arc",
+    "my_requests",
+    "next_meeting",
+    "vendors",
+    # D-ASSISTANT-CONTEXT (owner 2026-12-18: "What's my current payment method?" got the
+    # balance card): each personal question gets its own answer.
+    "payment_method",
+    "statement_delivery",
+    "my_home",
+)
 BOARD_INTENTS = ("arc_queue", "waiting")
-INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS)
+# About the person's own records, but nothing above: said plainly, never another card.
+OTHER_MINE = "other_mine"
+INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS, OTHER_MINE)
 
 # A question about the person's own things: worth asking the AI what it is
 # even when no passage matched (otherwise nothing is sent at all).
@@ -35,6 +49,23 @@ PERSONAL = re.compile(
     re.I,
 )
 MAX_LINES = 5
+
+# A general question's follow-on (D-ASSISTANT-CONTEXT, owner 2026-12-18: "tell me about
+# assessments" -> the documents, what the budget sets and "see what you currently owe?").
+FOLLOW_LABELS = {
+    "balance": "See what you currently owe",
+    "statement": "See your latest statement",
+    "my_arc": "See your architectural requests",
+    "my_requests": "See your questions to the board",
+    "next_meeting": "See when the next meeting is",
+    "vendors": "See which vendors neighbors rate",
+    "arc_queue": "See the requests waiting for review",
+    "waiting": "See what's waiting for you",
+    "payment_method": "See how you pay",
+    "statement_delivery": "See how your statements reach you",
+    "my_home": "See your home's details",
+}
+ASSESSMENTS = re.compile(r"\b(assessments?|dues|hoa fees?|monthly fees?)\b", re.I)
 OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
 
 
@@ -153,7 +184,7 @@ def _balance(user, request) -> Mine | None:
                 )
             )
     if not out.lines:
-        out.lines.append(Line("There's no account in your name today."))
+        out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
     return out
 
@@ -176,7 +207,7 @@ def _statement(user, request) -> Mine | None:
                 Line(f"{words}: {lot.street_address}" if len(lots) > 1 else words, url)
             )
     if not out.lines:
-        out.lines.append(Line("There's no account in your name today."))
+        out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
     return out
 
@@ -199,7 +230,9 @@ def _my_arc(user, request) -> Mine | None:
     for r in rows[:MAX_LINES]:
         out.lines.append(_arc_line(r, request))
     if not rows:
-        out.lines.append(Line("You have no architectural requests in your time at your home."))
+        out.lines.append(
+            Line("I don't see any architectural requests from your time at your home.")
+        )
     elif len(rows) > MAX_LINES:
         out.lines.append(Line("Older ones are on the Architectural requests page."))
     out.link = _link("Open Architectural requests", "arc_list", request)
@@ -230,7 +263,7 @@ def _my_requests(user, request) -> Mine | None:
             )
         )
     if not rows:
-        out.lines.append(Line("You have no open requests."))
+        out.lines.append(Line("You don't have any open requests right now."))
     out.link = _link("Open Requests", "requests", request)
     return out
 
@@ -248,7 +281,7 @@ def _next_meeting(user, request, *, board: bool) -> Mine | None:
     m = qs.order_by("starts_at").first()
     out = Mine("next_meeting", "Next meeting")
     if m is None:
-        out.lines.append(Line("No meeting is scheduled yet."))
+        out.lines.append(Line("There's no meeting on the calendar yet."))
     else:
         at = timezone.localtime(m.starts_at)
         out.lines.append(
@@ -258,6 +291,91 @@ def _next_meeting(user, request, *, board: bool) -> Mine | None:
             )
         )
     out.link = _link("Open Meetings", "meetings", request)
+    return out
+
+
+def _account_lots(user):
+    from community.models import Lot
+
+    roles = _current_roles(user)
+    return list(Lot.objects.for_user(user).filter(pk__in=roles.account_lot_ids).order_by("number"))
+
+
+def _payment_method(user, request) -> Mine | None:
+    """How the person pays: automatic payments and the saved bank, as the kind of method
+    and its last four digits (never a bank's or the payment supplier's name)."""
+    from payments import services as payments
+
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    lots = _account_lots(user)
+    out = Mine("payment_method", "How you pay")
+    for lot in lots:
+        where = f"{lot.street_address}: " if len(lots) > 1 else ""
+        info = payments.payment_method_summary(user, lot)
+        if info is None:
+            continue
+        if info["autopay"] == "on":
+            # The home's method, which another payer may have set up (release review BUG-001).
+            how = f" from the {info['autopay_method']} on file" if info["autopay_method"] else ""
+            out.lines.append(Line(f"{where}Autopay is on, paying {info['schedule']}{how}."))
+        elif info["autopay"] == "paused":
+            out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
+        elif info["autopay"]:
+            out.lines.append(Line(f"{where}Autopay is off."))
+        if info["saved"]:
+            whose = info.get("saved_whose") or "mine"
+            if whose == "mine":
+                words = f"Saved for one-time payments: your {info['saved']}."
+            elif whose == "mine_unusable":
+                words = f"Your saved {info['saved']} can't be used for this home just now."
+            else:
+                words = (
+                    f"A {info['saved']} is saved by another payer of this home; "
+                    "only they can pay from it."
+                )
+            out.lines.append(Line(f"{where}{words}"))
+        elif info["autopay"] != "on":
+            out.lines.append(Line(f"{where}No payment method is saved."))
+    if not out.lines:
+        out.lines.append(
+            Line("Online payments aren't set up for your account, so nothing is saved.")
+        )
+    out.link = _link("Change how you pay", "my_account", request)
+    return out
+
+
+def _statement_delivery(user, request) -> Mine | None:
+    """Whether statements and notices reach the person by email or by mail: their one
+    delivery choice on My profile (community.services.statement_by_email)."""
+    from community import services
+    from community.models import ContactProfile, Person
+
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    person = Person.objects.for_user(user).filter(user=user).first()
+    if person is None:
+        return None
+    profile = ContactProfile.objects.for_user(user).filter(person=person).first()
+    out = Mine("statement_delivery", "How your statements reach you")
+    if services.statement_by_email(person, profile):
+        out.lines.append(Line("By email: statements and notices come to your inbox."))
+    else:
+        out.lines.append(Line("By mail: statements and notices come on paper."))
+    out.link = _link("Change it on My profile", "my_profile", request)
+    return out
+
+
+def _my_home(user, request) -> Mine | None:
+    """The person's own homes: lot number and address."""
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    out = Mine("my_home", "Your home")
+    for lot in _account_lots(user):
+        out.lines.append(Line(f"Lot {lot.number}, {lot.street_address}."))
+    if not out.lines:
+        out.lines.append(Line("I don't see a home in your name today."))
+    out.link = _link("Open My home", "my_lot", request)
     return out
 
 
@@ -363,6 +481,12 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
         return _balance(user, request)
     if intent == "statement":
         return _statement(user, request)
+    if intent == "payment_method":
+        return _payment_method(user, request)
+    if intent == "statement_delivery":
+        return _statement_delivery(user, request)
+    if intent == "my_home":
+        return _my_home(user, request)
     if intent == "vendors":
         return _vendors(user, request, question)
     if intent == "my_arc":
@@ -374,3 +498,38 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     if intent in BOARD_INTENTS and board:
         return _arc_queue(user, request) if intent == "arc_queue" else _waiting(user, request)
     return None
+
+
+def about_assessments(question: str) -> bool:
+    return bool(ASSESSMENTS.search(question or ""))
+
+
+def budget_sets(user, request=None) -> Mine | None:
+    """What the dues schedule sets per home this month (and from the next scheduled change,
+    whatever month it starts): the community's figure, never a home's, for anyone who
+    may see the owners' budget page. Never goes to the AI."""
+    from core import features
+    from ledger import services
+
+    # Only while owners are shown the budget (Aikido PR 226): the Budget and money page can be
+    # on for its other parts with the budget itself switched off.
+    if not features.enabled("owner_budget", request):
+        return None
+    if not policy.can(user, "budget.view_owner"):
+        return None
+    today = timezone.localdate()
+    now = services.monthly_assessment_cents(today)
+    if not now:
+        return None
+    out = Mine("budget", "What the budget sets")
+    out.lines.append(Line(f"This month's assessment is {_money(now)} per home."))
+    # The next scheduled change, whatever month it starts (release review BUG-002).
+    from ledger import dues
+
+    change = dues.next_change(today)
+    if change is not None:
+        later = services.monthly_assessment_cents(change["month"])
+        if later and later != now:
+            out.lines.append(Line(f"From {_day(change['month'])}: {_money(later)} per home."))
+    out.link = _link("Open Budget and money", "owner_budget", request)
+    return out

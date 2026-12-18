@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         ("community", "0058_delivery_requests"),
         ("compliance", "0003_inspections"),
         ("governance", "0052_inspections"),
-        ("operations", "0026_disbursement_register"),
+        ("operations", "0027_board_member_advances"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

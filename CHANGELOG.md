@@ -6,6 +6,28 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.136.0 — 2026-12-18
+
+Acorn's personal touch: a personal welcome, answers that fit the question and his own voice (owner, 2026-12-18, D-ACORN-WELCOME, D-ASSISTANT-CONTEXT).
+
+- New (owner 2026-12-18): Acorn's first message greets the person by first name and carries the careful words (check the documents, how long questions are kept), with the wording rotating so it never reads the same twice; nothing sits under the Ask box any more. The first name is built into the page and never sent to the AI; days of remembrance stay plain.
+- New: answers fit the question. "What is my balance?" opens with "Here's what I found on your account:", the figures and "I got this from your account records", with the documents folded behind "See more from the governing documents". "Tell me about assessments" leads with the documents, then what the budget sets, then a folded "See what you currently owe".
+- New: Acorn answers "What's my payment method?" (autopay and any saved method, kind and last four only), "Do I get statements by email?" and "What's my lot number?"; when he can't look something up he says so plainly.
+- New: quotes read word for word (the library keeps the documents as written and removes names and numbers only from what goes to the AI), so no "[removed]" inside a Declaration quote.
+- New: Acorn's thinking lines and source lines are in his own first-person voice and rotate.
+- Fixed: on an iPhone the keyboard no longer pushes the Acorn panel off the screen.
+- Security (release review regression/reviews/release-01360.md, 0 high, 0 medium; 1 low and 1 info fixed): a bank another payer of the home saved is never called "your bank account" (worded as the Pay panel does), and the autopay line names "the card on file"; the budget card shows the next dues change whatever month it starts. Aikido PR 226: 1 medium fixed (no budget figure while owners aren't shown the budget), 1 answered.
+
+## 0.135.0 — 2026-12-18
+
+Startup costs: what board and committee members paid themselves before the association had a bank account is owed to them until repaid (owner, 2026-12-17, D-ADVANCES).
+
+- New (owner 2026-12-17: "account for some startup costs, where the board might pay for things personally ahead of having a bank account created"): Claim an expense has a Startup cost box, ticked by default while the books have no bank account, and an optional period (first month and 1 to 60 months) for a cost such as an insurance premium or a year's web address, spread over its months as a prepaid cost.
+- New: an approved claim is the expense in its month, owed to the member under the new fixed chart account 2150 Due to board and committee members, kept apart from 2100 Accounts payable; paying the member back clears 2150 with no second expense. Older approved claims keep 2100, so closed months never move.
+- New: Reimbursements shows what the association owes each board and committee member (approved claims not yet paid, with their startup part) and the startup costs in all, paid back and still owed, with a Startup costs only filter; a member sees only their own.
+- Owner's choice (2026-12-17): repayment only for now; giving up repayment (a donation) waits for the CPA.
+- Security and accounting (release review regression/reviews/release-01350.md, 0 high, 1 medium and 1 low fixed; Aikido PR 225, 1 medium, the same as the low): a claim approved before the books had a start date and still owed on the start now enters 2150 the day after the start, so paying it back never lands as the expense; the payables aging and month-end package no longer list members' claims as vendor bills.
+
 ## 0.134.0 — 2026-12-18
 
 Email for owners who chose email but have no portal login, and the board records an owner's request for email or mail (owner, 2026-12-17, D-NOLOGIN).
