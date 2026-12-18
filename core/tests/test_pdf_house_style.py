@@ -82,6 +82,8 @@ EXEMPT = {
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
+    "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "
+    "(governance/paper_voting.py), which carries the letterhead (D-AMEND-PAPER)",
     "ledger/books/filing.py": "ledger/books/statements.py's pdf_paragraphs (its letterhead), "
     "filed in Documents on each month close",
     "comms/combine.py": "a combined envelope is its parts' own letters (comms/papermail.py), "
