@@ -70,6 +70,7 @@ WORDS = {
     "read_governing_documents": "Reading the governing documents for the Setup guide",
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
+    "inspection_reminders": "Inspection reminders",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
     "prune_site_use": "Deleting old site use counts and search words",

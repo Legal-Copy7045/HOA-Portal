@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ plan.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'inspections' %}">Inspections & upkeep</a> / {{ plan.title }}</div>
+  <div class="page-head"><div><h1>{{ plan.title }}</h1>
+    <div class="meta">{% if plan.active %}<span class="status tone-success">In use</span>{% else %}<span class="status tone-neutral">Retired</span>{% endif %}<span>{{ plan.get_kind_display }}</span>{% if plan.citation %}<span>{% icon "book" %}{{ plan.citation }}</span>{% endif %}</div></div>
+    {% if can_manage %}<div class="actions"><a class="btn secondary small" href="{% url 'inspection_plan_edit' plan.pk %}">{% icon "pencil" %} Change the plan</a>
+      <form method="post" action="{% url 'inspection_plan_action' plan.pk plan.active|yesno:'retire,restore' %}"{% if plan.active %} data-confirm="Retire this plan? Its records stay; no more reminders."{% endif %}>{% csrf_token %}<button type="submit" class="secondary small">{% if plan.active %}Retire{% else %}Put back in use{% endif %}</button></form></div>{% endif %}</div>
+
+  <div class="item-layout">
+    <div class="item-main">
+      {% if may_record and plan.active %}<section class="card" data-testid="start-card"><h2>Record an inspection</h2>
+        <p>{% if next %}Next round due <strong>{{ next|date:"M j, Y" }}</strong>{% if next < today %} <span class="status tone-danger">Overdue</span>{% endif %}.{% else %}No scheduled round is due.{% endif %}</p>
+        <div class="form-actions">
+          {% if next %}<form method="post" action="{% url 'inspection_plan_action' plan.pk 'start' %}">{% csrf_token %}<button type="submit" data-testid="start-round">{% icon "clipboard" %} Start the {{ next|date:"M j" }} round</button></form>{% endif %}
+          <form method="post" action="{% url 'inspection_plan_action' plan.pk 'extra' %}">{% csrf_token %}<button type="submit" class="secondary" data-testid="start-extra">Extra inspection</button></form>
+        </div>
+        {% if plan.rain_hundredths %}<details class="panel" data-testid="log-storm"><summary>Log a storm</summary><div class="panel-body">
+          <p class="small">{{ rain }}. Log the day it rained and the inspection is due {{ plan.rain_days }} day{{ plan.rain_days|pluralize }} after.</p>
+          <form method="post" action="{% url 'inspection_plan_action' plan.pk 'storm' %}" class="form-grid">{% csrf_token %}
+            <div class="field"><label for="storm-on">Day it rained</label><input type="date" id="storm-on" name="storm_on" required min="{{ storm_min }}" max="{{ storm_max }}"></div>
+            <div class="field"><label for="storm-rain">Rain in inches <span class="muted">(optional)</span></label><input type="number" id="storm-rain" name="rain" step="0.01" min="0" max="20" inputmode="decimal"></div>
+            <div class="form-actions"><button type="submit" class="secondary">Log the storm and start</button></div>
+          </form></div></details>{% endif %}
+      </section>{% endif %}
+
+      <section class="card" data-testid="year-rounds"><div class="card-head"><h2>{{ year }}</h2>
+        {% if years|length > 1 %}<form method="get" class="inline" data-autosubmit><label for="year" class="sr-only">Year</label><select id="year" name="year">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select><noscript><button type="submit" class="secondary small">Show</button></noscript></form>{% endif %}</div>
+        {% if rounds %}<ul class="list">{% for r in rounds %}<li><span class="grow">Due {{ r.when|date:"M j" }}</span>
+          {% if r.inspection %}<a href="{% url 'inspection_detail' r.inspection.pk %}">Done {{ r.inspection.filed_at|date:"M j" }}</a>{% if r.inspection.rating %} <span class="small muted">{{ r.inspection.get_rating_display }}</span>{% endif %}
+          {% elif r.when < today %}<span class="status tone-danger">Missed</span>{% else %}<span class="muted small">Not yet</span>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p class="muted small">No scheduled dates this year.</p>{% endif %}
+        {% if storms %}<h3>After storms</h3><ul class="list">{% for s in storms %}<li><a class="grow" href="{% url 'inspection_detail' s.pk %}">Rain on {{ s.storm_on|date:"M j" }}</a>{% if s.state == "filed" %}<span class="small muted">Done {{ s.filed_at|date:"M j" }}</span>{% else %}<span class="status tone-warning">Due {{ s.round_due|date:"M j" }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      </section>
+
+      {% if findings %}<section class="card" data-testid="plan-findings"><h2>Open findings</h2><ul class="list">{% for f in findings %}<li><a class="grow" href="{% url 'inspection_detail' f.inspection_id %}#finding-{{ f.pk }}">{{ f.item_text }}</a>{% if f.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}{% status f.state f.get_state_display %}</li>{% endfor %}</ul></section>{% endif %}
+
+      <section class="card" data-testid="plan-history"><h2>Every inspection</h2>
+        {% if history %}<ul class="list">{% for i in history %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.get_reason_display }}{% if i.round_due %} · due {{ i.round_due|date:"M j, Y" }}{% endif %}</a><span class="small muted">{% if i.state == "filed" %}Filed {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}{% else %}Started {{ i.started_at|date:"M j" }} by {{ i.started_by.get_full_name|default:"a member" }}{% endif %}</span></li>{% endfor %}</ul>
+        {% else %}{% include "partials/empty.html" with icon="clipboard" title="No inspections yet" %}{% endif %}
+      </section>
+    </div>
+    <aside class="item-side" aria-label="Plan details">
+      <section class="card"><h3>When</h3><p>{{ schedule }}</p>{% if rain %}<p class="small">{{ rain }}</p>{% endif %}<p class="small muted">Reminders {{ plan.remind_days }} day{{ plan.remind_days|pluralize }} before{% if plan.assignee %}, to {{ plan.assignee.display_name }}{% else %}, to the board{% endif %}.</p></section>
+      <section class="card"><h3>Places</h3>{% if places %}<ul class="list small">{% for p in places %}<li>{% icon "pin" %}{{ p.name }}</li>{% endfor %}</ul>{% else %}<p class="small muted">None chosen.</p>{% endif %}</section>
+      <section class="card"><h3>Checklist</h3><ol class="small">{% for item in plan.checklist %}<li>{{ item.text }}{% if item.hint %}<div class="muted">{{ item.hint }}</div>{% endif %}</li>{% endfor %}</ol>
+        {% if plan.committee %}<p class="small muted">The {{ plan.committee.name }} also records this plan's inspections.</p>{% endif %}</section>
+      {% if spent %}<section class="card" data-testid="plan-costs"><h3>Spent in {{ year }}</h3><p><strong>{{ spent.total|cents }}</strong></p><p class="small muted">Operating {{ spent.operating|cents }} · reserve {{ spent.reserve|cents }}{% if plan.category %} · coded to {{ plan.category }}{% endif %}</p>
+        {% if spent.invoices %}<ul class="list small">{% for inv in spent.invoices|slice:":8" %}<li><a class="grow" href="{% url 'invoice_detail' inv.pk %}">{{ inv.vendor }}</a><span class="num">{{ inv.amount_cents|cents }}</span></li>{% endfor %}</ul>{% endif %}</section>{% endif %}
+    </aside>
+  </div>
+{% endblock %}

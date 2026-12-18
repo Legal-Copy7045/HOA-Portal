@@ -20,6 +20,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Budget for owners | on | |
 | Violations | on | |
 | Work orders and vendors | on | |
+| Inspections & upkeep | on | |
 | Contracts | on | |
 | Renewals | on | |
 | Records retention | on | |
@@ -110,6 +111,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
 | Work orders | BM → Property & vendors → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
+| Inspections & upkeep, Inspection records | BM → Property & vendors → Inspections & upkeep (a facilities volunteer: My committees) | Inspections & upkeep | board, manager record and set up; auditor reads; facilities committee records its plans; board closes findings | [board](board.md#inspections-and-upkeep-d-inspect) |
 | Vendors, Vendor onboarding | BM → Property & vendors → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |
 | Contracts | BM → Property & vendors → Contracts | Contracts | board, manager | [manager](manager.md) |
 | Renewals | BM → Property & vendors overview → Renewals | Renewals | board, manager, auditor | [operations](operations.md#records-retention-and-legal-holds) |

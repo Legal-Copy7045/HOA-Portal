@@ -147,6 +147,8 @@ AREA_NAV = {
     "Violations": "violations",
     "Collections": "collections",
     "Work orders": "work_orders",
+    # D-INSPECT: rounds due and findings waiting for a work order.
+    "Inspections": "inspections",
     "Records requests": "records_requests",
     # 0.88.0: resale certificates count on the Finance overview's Resale
     # certificates card (its bubble sums the cards, D89).
@@ -188,6 +190,7 @@ AREA_ICONS = {
     "Collections": "dollar",
     "Finance overview": "receipt",
     "Work orders": "wrench",
+    "Inspections": "clipboard",
     "Vendors": "shield",
     "Renewals": "shield",
     "Records retention": "clock",
@@ -225,6 +228,7 @@ AREAS = [
     "Collections",
     "Finance overview",
     "Work orders",
+    "Inspections",
     "Vendors",
     "Renewals",
     "Records requests",
@@ -926,6 +930,11 @@ def items_for(user) -> list[Item]:
                     w.follow_up_on,
                 )
             )
+    # D-INSPECT: inspection rounds due and findings waiting for a work order.
+    if can(user, "inspection.record"):
+        from operations import inspections as _inspections
+
+        out.extend(_inspections.my_items(user, today))
     # Renewals (D72): policies, vendors' certificates and contract deadlines
     # within their reminder rules; with the feature off, vendors' insurance
     # stays on Vendors as before.

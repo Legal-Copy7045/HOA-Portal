@@ -412,6 +412,15 @@ SUBPAGES = {
     ],
     # The chart of accounts and the general ledger (0.54.0) open from Accounting.
     "accounting": ["chart_of_accounts", "general_ledger"],
+    # D-INSPECT: a plan, an inspection and the township records open from
+    # Inspections & upkeep.
+    "inspections": [
+        "inspection_plan",
+        "inspection_plan_new",
+        "inspection_plan_edit",
+        "inspection_detail",
+        "inspection_records",
+    ],
     # Fees and fines (D-FEES, owner 2026-12-17): the schedule opens from Budget
     # and money (owners) and from the Finance overview (the board).
     "owner_budget": ["fees_and_fines"],
@@ -725,6 +734,14 @@ SECTION_HUBS = {
                 True,
             ),
             (
+                "Inspections & upkeep",
+                "inspections",
+                "clipboard",
+                "inspection.menu",
+                "Inspection and upkeep plans, records with photos, and the fixes.",
+                True,
+            ),
+            (
                 "Vendors",
                 "vendors",
                 "truck",
@@ -898,6 +915,8 @@ SECTIONS = [
         [
             ("Property & vendors overview", "property_hub", "toolbox", SECTION_HUB),
             ("Work orders", "work_orders", "wrench", "finance.view"),
+            # D-INSPECT (owner 2026-12-18): inspection and upkeep plans.
+            ("Inspections & upkeep", "inspections", "clipboard", "inspection.menu"),
             ("Vendors", "vendors", "truck", "finance.view"),
             ("Contracts", "contracts", "briefcase", "finance.view"),
         ],

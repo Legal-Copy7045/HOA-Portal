@@ -199,6 +199,18 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "invoice.enter": frozenset({BOARD, MANAGER}),
     "contract.manage": frozenset({BOARD, MANAGER}),
     "compliance.manage": frozenset({BOARD, MANAGER}),
+    # Inspections and upkeep (D-INSPECT, owner 2026-12-18): the board and the
+    # manager see and record every plan; a facilities committee's members see
+    # and record only the plans naming their committee (operations/inspections.py
+    # checks the committee); the board and the manager set plans up; closing a
+    # finding without work is the board's.
+    # The menu entry and hub tile; a facilities volunteer (COMMITTEE_MEMBER)
+    # reaches their plans from My committees and My items instead.
+    "inspection.menu": frozenset({BOARD, MANAGER, AUDITOR}),
+    "inspection.view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
+    "inspection.record": frozenset({BOARD, MANAGER, COMMITTEE_MEMBER}),
+    "inspection.plan_manage": frozenset({BOARD, MANAGER}),
+    "inspection.finding_close": frozenset({BOARD}),
     "invoice.approve": frozenset({BOARD}),
     "invoice.record_payment": frozenset({BOARD, MANAGER}),
     "finance.view": frozenset({BOARD, AUDITOR, MANAGER}),

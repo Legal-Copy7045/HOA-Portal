@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ plan.title }} inspection · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'inspections' %}">Inspections & upkeep</a> / <a href="{% url 'inspection_plan' plan.pk %}">{{ plan.title }}</a> / {% if inspection.state == "filed" %}{{ inspection.filed_at|date:"M j, Y" }}{% else %}Inspection{% endif %}</div>
+  <div class="page-head"><div><h1>{% if inspection.reason == "storm" %}After-storm inspection{% elif inspection.reason == "extra" %}Extra inspection{% else %}{{ plan.title }}{% endif %}</h1>
+    <div class="meta" data-testid="inspection-meta">
+      {% if inspection.state == "filed" %}<span class="status tone-success">Filed {{ inspection.filed_at|date:"M j, Y" }}</span>{% elif inspection.state == "draft" %}<span class="status tone-warning">Not filed yet</span>{% else %}<span class="status tone-neutral">Discarded</span>{% endif %}
+      {% if inspection.round_due %}<span>{% icon "clock" %}Due {{ inspection.round_due|date:"M j, Y" }}</span>{% endif %}
+      {% if inspection.storm_on %}<span>Rain on {{ inspection.storm_on|date:"M j" }}{% if rain %} ({{ rain }}){% endif %}</span>{% endif %}
+      {% if plan.citation %}<span>{% icon "book" %}{{ plan.citation }}</span>{% endif %}
+      {% if record %}<span>By {{ record.filed_by.get_full_name|default:"a member" }}</span>{% endif %}
+    </div></div></div>
+
+  {% if editable %}
+  <form method="post" enctype="multipart/form-data" data-testid="answers-form">{% csrf_token %}
+    {# Enter in a text box saves (the first submit button), never removes a photo. #}
+    <button type="submit" name="action" value="save" class="sr-only" tabindex="-1" aria-hidden="true">Save</button>
+    <section class="card" data-testid="progress"><div class="card-head"><h2>{{ answered }} of {{ items|length }} answered</h2></div>
+      <progress max="100" value="{{ percent }}" aria-label="Checklist answered">{{ percent }}%</progress>
+      {% if missing %}<ul class="small" data-testid="missing">{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+      <p class="small muted">Save as you go: nothing is final until you file it. Photos lose their location and camera details when added.</p>
+    </section>
+
+    {% for item in items %}<section class="card" id="item-{{ item.key }}" data-testid="check-item">
+      <h3>{{ forloop.counter }}. {{ item.text }}</h3>{% if item.hint %}<p class="small muted">{{ item.hint }}</p>{% endif %}
+      <fieldset class="seg"><legend class="sr-only">Result for {{ item.text }}</legend>
+        {% for value, label in results.choices %}<label class="seg-opt"><input type="radio" class="sr-only" name="r_{{ item.key }}" value="{{ value }}"{% if item.result == value %} checked{% endif %}>{{ label }}</label>{% endfor %}
+      </fieldset>
+      <div class="field"><label for="n-{{ item.key }}">What you saw <span class="muted">(needed for a problem)</span></label><textarea id="n-{{ item.key }}" name="n_{{ item.key }}" rows="2" maxlength="2000">{{ item.note|default:"" }}</textarea></div>
+      <div class="field"><label><input type="checkbox" name="u_{{ item.key }}" value="1"{% if item.urgent %} checked{% endif %}> Urgent: tell the board as soon as it is filed</label></div>
+      {% if item.photos %}<ul class="review-photos" aria-label="Photos for {{ item.text }}">{% for ph in item.photos %}<li><a class="photo-link" href="{{ ph.url }}" target="_blank" rel="noopener" aria-label="Open the full-size photo"><img src="{{ ph.thumb_url }}" alt="Photo for {{ item.text }}" loading="lazy"></a><button type="submit" class="link small" formaction="{% url 'inspection_photo_remove' inspection.pk ph.photo.pk %}" formnovalidate>Remove</button></li>{% endfor %}</ul>{% endif %}
+      <div class="field"><label for="p-{{ item.key }}">{% icon "camera" %} Add photos</label><input type="file" id="p-{{ item.key }}" name="p_{{ item.key }}" accept="image/jpeg,image/png,image/heic,image/webp" capture="environment" multiple></div>
+    </section>{% endfor %}
+
+    <section class="card" data-testid="visit"><h2>The visit</h2>
+      <div class="field"><label for="weather">Weather and ground <span class="muted">(optional)</span></label><input id="weather" name="weather" maxlength="200" value="{{ inspection.weather }}"></div>
+      {% if plan.kind == "inspection" %}<fieldset class="seg"><legend class="sr-only">Overall result</legend>{% for value, label in ratings %}<label class="seg-opt"><input type="radio" class="sr-only" name="rating" value="{{ value }}"{% if inspection.rating == value %} checked{% endif %}>{{ label }}</label>{% endfor %}</fieldset>{% endif %}
+      <div class="field"><label for="summary">Summary <span class="muted">(optional)</span></label><textarea id="summary" name="summary" rows="3" maxlength="2000">{{ inspection.summary }}</textarea></div>
+      {% if general_photos %}<ul class="review-photos" aria-label="Other photos">{% for ph in general_photos %}<li><a class="photo-link" href="{{ ph.url }}" target="_blank" rel="noopener" aria-label="Open the full-size photo"><img src="{{ ph.thumb_url }}" alt="Photo from the visit" loading="lazy"></a><button type="submit" class="link small" formaction="{% url 'inspection_photo_remove' inspection.pk ph.photo.pk %}" formnovalidate>Remove</button></li>{% endfor %}</ul>{% endif %}
+      <div class="field"><label for="p-general">{% icon "camera" %} Other photos</label><input type="file" id="p-general" name="p_" accept="image/jpeg,image/png,image/heic,image/webp" multiple></div>
+    </section>
+
+    <div class="form-actions" data-testid="inspection-actions">
+      <button type="submit" name="action" value="save" class="secondary">Save</button>
+      <button type="submit" name="action" value="file" data-confirm="File this inspection? The record can't be changed after this; you can add notes and reports." data-testid="file-inspection">{% icon "check" %} File the inspection</button>
+      <button type="submit" name="action" value="discard" class="danger" formnovalidate data-confirm="Discard this draft? Nothing is kept on the record.">Discard</button>
+    </div>
+  </form>
+
+  {% else %}
+  <div class="item-layout">
+    <div class="item-main">
+      {% if inspection.state == "draft" %}<section class="card"><p>This inspection is not filed yet.{% if not may_record %} Its answers show here once filed.{% endif %}</p></section>{% endif %}
+      <section class="card" data-testid="filed-items"><h2>Checklist</h2>
+        <ol class="list">{% for item in items %}<li id="item-{{ item.key }}"><div class="grow"><strong>{{ item.text }}</strong>
+          {% if item.note %}<p class="small">{{ item.note }}</p>{% endif %}
+          {% if item.photos %}<ul class="review-photos">{% for ph in item.photos %}<li><a class="photo-link" href="{{ ph.url }}" target="_blank" rel="noopener" aria-label="Open the full-size photo"><img src="{{ ph.thumb_url }}" alt="Photo for {{ item.text }}" loading="lazy"></a></li>{% endfor %}</ul>{% endif %}</div>
+          {% if item.result == "problem" %}<span class="status tone-danger">Problem{% if item.urgent %}, urgent{% endif %}</span>{% elif item.result == "ok" %}<span class="status tone-success">OK</span>{% elif item.result == "na" %}<span class="status tone-neutral">N/A</span>{% else %}<span class="muted small">Not answered</span>{% endif %}
+        </li>{% endfor %}</ol>
+        {% if general_photos %}<h3>Other photos</h3><ul class="review-photos">{% for ph in general_photos %}<li><a class="photo-link" href="{{ ph.url }}" target="_blank" rel="noopener" aria-label="Open the full-size photo"><img src="{{ ph.thumb_url }}" alt="Photo from the visit" loading="lazy"></a></li>{% endfor %}</ul>{% endif %}
+      </section>
+
+      {% if findings %}<section class="card" data-testid="findings"><h2>Findings</h2>
+        {% for f in findings %}<article id="finding-{{ f.pk }}" class="card" data-testid="finding">
+          <div class="card-head"><h3>{{ f.item_text }}</h3>{% status f.state f.get_state_display %}</div>
+          {% if f.urgent %}<p><span class="status tone-danger">Urgent</span></p>{% endif %}
+          {% if f.note %}<p>{{ f.note }}</p>{% endif %}
+          {% if f.work_order %}<p class="small">{% icon "wrench" %} <a href="{% url 'work_order_detail' f.work_order_id %}">Work order WO-{{ f.work_order_id }}</a>: {{ f.work_order.get_state_display }}</p>{% endif %}
+          {% if f.resolution %}<p class="small">{% if f.state == "fixed" %}Fixed{% else %}Closed{% endif %} {{ f.resolved_at|date:"M j, Y" }}: {{ f.resolution }}</p>{% endif %}
+          {% if f.follow_up_on %}<p class="small muted">Follow up {{ f.follow_up_on|date:"M j, Y" }}</p>{% endif %}
+          {% if f.is_open %}<div class="form-actions">
+            {% if can_work_order and f.state == "open" %}<form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'work_order' %}">{% csrf_token %}<button type="submit" class="small" data-testid="make-wo">{% icon "wrench" %} Make a work order</button></form>{% endif %}
+          </div>
+          {% if can_close %}<details><summary class="small">Close without a work order</summary><form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'close' %}">{% csrf_token %}<label for="close-{{ f.pk }}">Why it needs no work</label><textarea id="close-{{ f.pk }}" name="note" rows="2" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="secondary small">Close the finding</button></div></form></details>{% endif %}
+          {% if can_follow_up %}<details><summary class="small">Follow-up date</summary><form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'follow_up' %}" class="inline-form">{% csrf_token %}<div><label for="fu-{{ f.pk }}">Look again on</label><input type="date" id="fu-{{ f.pk }}" name="follow_up_on" value="{{ f.follow_up_on|date:'Y-m-d' }}"></div><button type="submit" class="secondary small">Save</button></form></details>{% endif %}
+          {% endif %}
+        </article>{% endfor %}
+      </section>{% endif %}
+
+      {% if record or notes %}<section class="card" data-testid="notes"><h2>Notes added later</h2>
+        {% if notes %}<ul class="list">{% for n in notes %}<li><div class="grow">{{ n.text|linebreaksbr }}<div class="small muted">{{ n.by.get_full_name|default:"A member" }} · {{ n.at|date:"M j, Y g:i A" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="small muted">None. The filed record never changes; a correction is a note.</p>{% endif %}
+        {% if may_record and record %}<form method="post" action="{% url 'inspection_note' inspection.pk %}">{% csrf_token %}<label for="note-text">Add a note</label><textarea id="note-text" name="text" rows="2" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="secondary small">Add the note</button></div></form>{% endif %}
+      </section>{% endif %}
+    </div>
+    <aside class="item-side" aria-label="Details">
+      {% if record %}<section class="card"><h3>Result</h3>{% if record.rating %}<p><strong>{{ inspection.get_rating_display }}</strong></p>{% endif %}{% if record.weather %}<p class="small">{{ record.weather }}</p>{% endif %}{% if record.summary %}<p class="small">{{ record.summary|linebreaksbr }}</p>{% endif %}{% if not record.rating and not record.weather and not record.summary %}<p class="small muted">No summary.</p>{% endif %}</section>{% endif %}
+      {% if spent %}<section class="card"><h3>Cost of the fixes</h3><p><strong>{{ spent.total|cents }}</strong></p><p class="small muted">Approved invoices on these findings' work orders.</p></section>{% endif %}
+      <section class="card" id="reports" data-testid="reports"><h3>Vendor or engineer reports</h3>
+        {% if reports %}<ul class="list small">{% for r in reports %}<li>{% icon "file" %}<a class="grow" href="{% url 'inspection_report_file' inspection.pk r.pk %}">{{ r.original_filename }}</a></li>{% endfor %}</ul>{% else %}<p class="small muted">None.</p>{% endif %}
+        {% if may_record and inspection.state != "discarded" %}<form method="post" action="{% url 'inspection_report' inspection.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="report-file">Add a report (PDF or photo)</label><input type="file" id="report-file" name="report" accept="application/pdf,image/*" required><div class="form-actions"><button type="submit" class="secondary small">Upload</button></div></form>{% endif %}
+      </section>
+    </aside>
+  </div>
+  {% endif %}
+{% endblock %}

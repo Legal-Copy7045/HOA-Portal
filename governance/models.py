@@ -567,6 +567,9 @@ class CommitteeKind(models.TextChoices):
     # events (Social category), RSVPs, bring lists and event announcements
     # without board sign-off; never approves spending.
     SOCIAL = "social", "Social (runs its own community events)"
+    # Facilities (owner 2026-12-18, D-INSPECT): its members record inspections
+    # for the inspection plans that name the committee, and nothing more.
+    FACILITIES = "facilities", "Facilities (records inspections)"
 
 
 # Longest committee sender display name (owner 2026-12-04, decision 5).

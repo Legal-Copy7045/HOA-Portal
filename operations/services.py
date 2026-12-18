@@ -192,6 +192,19 @@ def _has_vendor(obj, actor):
     return None if obj.vendor_id else "Assign a vendor first."
 
 
+def _findings_fixed(obj, actor) -> None:
+    """D-INSPECT: completing a work order made from inspection findings fixes them."""
+    from operations.inspections import work_order_done
+
+    work_order_done(obj, actor)
+
+
+def _findings_reopened(obj, actor) -> None:
+    from operations.inspections import work_order_cancelled
+
+    work_order_cancelled(obj, actor)
+
+
 WORK_ORDER = Workflow(
     "work_order",
     [
@@ -211,6 +224,7 @@ WORK_ORDER = Workflow(
             "workorder.manage",
             "Work completed",
             note_required=True,
+            after=_findings_fixed,
         ),
         Transition("close", {"completed"}, "closed", "workorder.manage", "Close"),
         Transition(
@@ -220,6 +234,7 @@ WORK_ORDER = Workflow(
             "workorder.manage",
             "Cancel",
             note_required=True,
+            after=_findings_reopened,
         ),
     ],
     # The stage tracker (D99).

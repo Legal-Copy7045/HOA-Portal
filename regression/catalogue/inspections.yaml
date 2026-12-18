@@ -1,0 +1,13 @@
+# Inspections and upkeep (D-INSPECT, owner 2026-12-18). `match` runs over "<stage>:<check>".
+- feature: "Inspections & upkeep: plans (inspection or maintenance) with fixed yearly dates, every N months or on demand, a reminder window, an after-rain trigger and a checklist; ready-made plans (stormwater per Declaration Exhibit C, pipe cleaning, street sweeping); scheduled, extra and logged-storm inspections; answers OK/Problem/N/A with notes, urgent flags and photos (re-encoded: no location or camera data; private, streamed after the same check); filing needs every answer, a note and a photo per problem and the overall result; the filed record is an append-only snapshot, later notes append-only; vendor or engineer reports added any time"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(the_stormwater|only_a_facilities|filing_needs|the_filed_record|photos_lose|a_photo_removed|a_storm_inspection|a_report_can|system_never|the_overview)"]
+- feature: "Inspections & upkeep, who: board and manager set up plans and record; the auditor reads; a facilities committee member (committee kind Facilities) records only their committee's plans, reaches them from My committees and My items, never another plan (404); owners and other committees never reach it; only the board closes a finding without work"
+  since: "0.135"
+  docs: docs/claude/authorization.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(owners_and_other|a_facilities_volunteer|the_auditor_reads|the_manager_records)", "^unit:core/tests/test_url_matrix\\.py::.*inspection"]
+- feature: "Inspections & upkeep, findings: each problem becomes a finding; a work order made from it (place, words, urgent priority) fixes it when completed and reopens it when cancelled; urgent findings emailed to the board on filing; reminders when a round enters its window, on the due day and weekly overdue (once a day); My items; the township records PDF (rounds, storms, deficiencies and corrective actions, each checklist, the problems' photos, costs only when asked), audited"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(a_findings_work_order|a_cancelled_work_order|an_urgent_finding|reminders_go_once|my_items_lists|the_records_pdf)"]
