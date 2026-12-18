@@ -594,6 +594,9 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 .assistant-panel[hidden] { display: none; }
 .assistant-head { display: flex; align-items: center; gap: .6rem; padding: .85rem 1rem; border-bottom: 1px solid var(--line); }
 .assistant-head .assistant-close { margin-left: auto; }
+.assistant-title { min-width: 0; }
+/* His subtitle stays on one line (owner 2026-12-18: "fits on one line and doesn't spill over"). */
+.assistant-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .assistant-scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .assistant-latest { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); border-radius: 999px; box-shadow: var(--shadow-lg); }
 .assistant-latest[hidden] { display: none; }

@@ -168,6 +168,21 @@ def source(intent: str) -> str:
 
 
 # A day of remembrance (community.acorn_looks, quiet): plain words, no jokes.
+# The line under his name in the panel header (owner 2026-12-18: "rephrase the 'Your AI Helper'
+# subtitle ... rotating subtitles, that don't lean on it being AI"; "As long as it fits on one
+# line and doesn't spill over"). One at random each page; a day's own subtitle wins. That he is an
+# AI helper is said on About Acorn. Each must fit one line at 320 px (checked in a browser).
+SUBTITLES = (
+    "Oak Creek's bookworm",
+    "Small nut, big library",
+    "Nose always in a book",
+    "Your friendly rule finder",
+    "Happy to look it up",
+    "I've read everything",
+    "Reads the rules for you",
+)
+
+
 # Page-aware welcome (D-ACORN-PAGE-TIPS, owner 2026-12-18: "Can Acorn be context aware...";
 # "Build it, but if there's going to be short-cut questions, they need to be visible on the
 # screen"; "I'd prefer for the initial message to be context aware, and have 'something else?
@@ -337,7 +352,7 @@ DAYS = {
     ),
     "memorial_day": (
         "",
-        "Remembering those who served.",
+        "In remembrance.",
         "",
     ),
     "summer": (
@@ -352,7 +367,7 @@ DAYS = {
     ),
     "juneteenth": (
         "",
-        "Marking Juneteenth today.",
+        "Marking Juneteenth.",
         "",
     ),
     "july_4": (
@@ -382,7 +397,7 @@ DAYS = {
     ),
     "veterans_day": (
         "",
-        "Remembering those who served.",
+        "In remembrance.",
         "",
     ),
     "thanksgiving": (

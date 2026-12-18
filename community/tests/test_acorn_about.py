@@ -84,7 +84,9 @@ def test_about_acorn_has_the_small_print(client, on, owner):
     for words in (
         "never the internet",
         "word for word",
-        "Your name and your figures are never sent to the AI service",
+        "No personal details are sent to it",
+        "Your name is never sent",
+        "filled in by the portal itself",
         "a board decision or legal advice",
         "I never do it myself",
         "kept for 30 days without your name",

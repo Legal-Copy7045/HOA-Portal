@@ -281,6 +281,16 @@ the question in the box and submits it: answered and counted exactly like a type
 hit a quick own-records answer (a test). Only the address name is used: nothing on the page,
 nothing extra to the AI. About Acorn explains it ("Questions to tap").
 
+### His subtitle and "no personal details are sent"
+
+Owner 2026-12-18: "rephrase the 'Your AI Helper' subtitle ... rotating subtitles, that don't lean
+on it being AI"; "As long as it fits on one line"; "I'm fine keeping AI in the about Acorn. Make
+sure the about Acorn page states that no personal details are sent." The header (and the Ask
+Acorn page) shows one of `acorn_lines.SUBTITLES` at random; a day's own subtitle wins. Every
+subtitle, the days' included, is at most 25 characters and fits one line at 320 px (browser
+check; `.assistant-subtitle` also never wraps). About Acorn says he is an AI helper and, under
+"No personal details are sent", what `assistant.scrub` takes out.
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",

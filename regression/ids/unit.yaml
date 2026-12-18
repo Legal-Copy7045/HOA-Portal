@@ -19575,3 +19575,4 @@ UNIT-28060: "community/tests/test_acorn_page_tips.py::test_a_quiet_day_uses_the_
 UNIT-28061: "community/tests/test_acorn_page_tips.py::test_every_question_goes_to_the_documents_not_an_account_shortcut"
 UNIT-28062: "community/tests/test_acorn_page_tips.py::test_a_tap_asks_it_like_typing_and_the_panel_fits_the_welcome"
 UNIT-28063: "community/tests/test_acorn_page_tips.py::test_about_acorn_explains_the_questions"
+UNIT-28064: "community/tests/test_acorn_page_tips.py::test_his_subtitle_rotates_and_does_not_lean_on_ai"

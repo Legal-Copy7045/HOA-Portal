@@ -104,7 +104,7 @@ def test_night_cap_wins_late_at_night_and_quiet_days_keep_plain_words(settings):
     # Memorial Day at night: night cap, but the plain greeting and lines.
     quiet = acorn_looks.today(_req(), now=_at(2027, 5, 31, 23))
     assert quiet.look in ("night", "night2")
-    assert quiet.greeting == "Hi, I'm Acorn" and quiet.subtitle == "Remembering those who served."
+    assert quiet.greeting == "Hi, I'm Acorn" and quiet.subtitle == "In remembrance."
     assert acorn_looks.busy_line(SimpleNamespace(_acorn_today=quiet)) == ""
 
 

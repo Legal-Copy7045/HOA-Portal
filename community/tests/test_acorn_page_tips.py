@@ -127,3 +127,25 @@ def test_about_acorn_explains_the_questions(client, on, owner):
     page = client.get(reverse("about_acorn")).content.decode()
     assert 'data-testid="about-acorn-tips"' in page
     assert "never what" in page
+
+
+def test_his_subtitle_rotates_and_does_not_lean_on_ai(client, on, owner):
+    """Owner 2026-12-18: rotating subtitles "that don't lean on it being AI", each on one line;
+    About Acorn keeps saying he's an AI helper and that no personal details are sent."""
+    assert len(acorn_lines.SUBTITLES) >= 5
+    for line in acorn_lines.SUBTITLES:
+        assert "AI" not in line.split()
+    days = [words[1] for words in acorn_lines.DAYS.values() if words[1]]
+    for line in (*acorn_lines.SUBTITLES, *days):
+        assert len(line) <= 25, line  # one line at 320 px (checked in a browser)
+    assert acorn_looks.Today(acorn_looks.EVERYDAY, "everyday").subtitle in acorn_lines.SUBTITLES
+    client.force_login(owner)
+    page = html.unescape(client.get(reverse("help")).content.decode())
+    assert "Your AI helper" not in page
+    assert any(f'data-testid="acorn-subtitle">{line}<' in page for line in acorn_lines.SUBTITLES)
+    assert (
+        ".assistant-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
+        in CSS
+    )
+    about = html.unescape(client.get(reverse("about_acorn")).content.decode())
+    assert "I'm an AI helper" in about and "No personal details are sent" in about
