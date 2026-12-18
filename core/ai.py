@@ -215,7 +215,7 @@ def _generate_json(
 
     def data(name: str, with_thinking: bool = True) -> bytes:
         # Each model gets the thinking setting in the form it accepts (D-ASSISTANT-THINKING):
-        # the busy fallback is a 2.5 model, which takes a budget, not a level.
+        # the busy fallbacks are 3.1 (a level) then 2.5 (a budget, not a level).
         made = thinking_config(name, thinking) if with_thinking else None
         if not made:
             return json.dumps(body).encode()
@@ -259,10 +259,12 @@ def _generate_json(
 
 # Owner 2026-12-18: a busy model (503, Google's "overloaded") or a rate
 # limit (429) is retried twice with a short wait, under 10 seconds in all;
-# when the "-latest" alias stays busy the pinned Flash-Lite is tried once.
+# when the "-latest" alias stays busy the pinned Flash-Lite models are tried
+# once each, in order (owner 2026-12-18: "fallback to 3.1 then 2.5"); each is
+# tried only when the one before it was busy too.
 RETRY_STATUSES = frozenset({429, 500, 503})
 RETRY_WAITS = (1.5, 3.5)
-BUSY_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+BUSY_FALLBACK_MODELS = ("gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
 
 
 def _sleep(seconds: float) -> None:
@@ -309,8 +311,8 @@ def _post_with_retries(model: str, data, key: str, timeout: int):
             return body
 
     models = [model] * (1 + len(RETRY_WAITS))
-    if model.endswith("-latest") and valid_model(BUSY_FALLBACK_MODEL):
-        models.append(BUSY_FALLBACK_MODEL)
+    if model.endswith("-latest"):
+        models += [m for m in BUSY_FALLBACK_MODELS if m != model and valid_model(m)]
     last = None
     deadline = _clock() + timeout + RETRY_SLACK
     for i, name in enumerate(models):
@@ -336,7 +338,9 @@ def _post_with_retries(model: str, data, key: str, timeout: int):
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_STATUSES:
                 raise
-            log.warning("gemini busy, trying again", extra={"status": exc.code, "try": i + 1})
+            log.warning(
+                "gemini busy, trying again", extra={"status": exc.code, "try": i + 1, "model": name}
+            )
             if last is not None:
                 last.close()  # each kept HTTPError holds its response open
             last = exc

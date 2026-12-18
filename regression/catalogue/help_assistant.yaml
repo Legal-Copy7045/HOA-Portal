@@ -51,6 +51,10 @@
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(an_answer_cut_off|a_refused_request_keeps|a_blocked_answer|system_status_says|a_busy_model|a_latest_alias|still_busy|a_refused_key|a_content_failure|an_odd_answer_shape|a_letter_draft|an_empty_letter_draft)"]
+- feature: "Busy fallback chain: a -latest model that stays busy tries gemini-3.1-flash-lite, then gemini-2.5-flash-lite, each only after the one before was busy, each with its own thinking form (3.1 a level, 2.5 a budget); the usage row names the model that answered; 3.1 Flash-Lite priced at $0.25/$1.50 per million tokens"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:core/tests/test_ai_usage\\.py::test_(a_latest_alias|a_price_for_each)", "^unit:community/tests/test_assistant_speed\\.py::test_(each_busy_fallback|the_setting_goes)"]
 - feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (unticked, shown first) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
   since: "0.131.0"
   docs: docs/claude/assistant.md
