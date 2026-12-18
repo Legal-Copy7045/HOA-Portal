@@ -161,7 +161,11 @@ class EnvelopeState:
 
 def state(envelope: SignatureEnvelope) -> EnvelopeState:
     events = list(envelope.events.select_related("slot", "actor"))
-    slots = list(envelope.slots.select_related("person", "user").order_by("position", "id"))
+    slots = list(
+        envelope.slots.unscoped("envelope state: signer slots")
+        .select_related("person", "user")
+        .order_by("position", "id")
+    )
     replaced_ids = {s.replaces_id for s in slots if s.replaces_id}
     active = [s for s in slots if s.pk not in replaced_ids]
     by_slot = {}
@@ -487,7 +491,7 @@ def send(
             created_by=sender,
         )
         for position, s in enumerate(signers, start=1):
-            SignerSlot.objects.create(
+            SignerSlot.objects.unscoped("send: signer slots").create(
                 envelope=envelope,
                 position=position,
                 person=s.person,
@@ -800,7 +804,7 @@ def replace_signer(
         if person.pk in {s.slot.person_id for s in st.slots}:
             raise EsignError(f"{person.display_name} already signs this envelope.")
         before = _ready_ids(envelope)
-        new = SignerSlot.objects.create(
+        new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
             envelope=envelope,
             position=slot.position,
             person=person,
@@ -1309,7 +1313,8 @@ def slot_for(user, pk: int) -> SignerSlot:
     from django.http import Http404
 
     slot = (
-        SignerSlot.objects.filter(pk=pk, user_id=getattr(user, "pk", None))
+        SignerSlot.objects.unscoped("slot for: signer slots")
+        .filter(pk=pk, user_id=getattr(user, "pk", None))
         .select_related("envelope", "person")
         .first()
     )
@@ -1326,7 +1331,11 @@ def may_open(user, envelope: SignatureEnvelope) -> bool:
         and _board_may_read(user).filter(pk=envelope.document_id).exists()
     ):
         return True
-    return SignerSlot.objects.filter(envelope=envelope, user_id=getattr(user, "pk", None)).exists()
+    return (
+        SignerSlot.objects.unscoped("may open: signer slots")
+        .filter(envelope=envelope, user_id=getattr(user, "pk", None))
+        .exists()
+    )
 
 
 def my_items(user) -> list:

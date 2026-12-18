@@ -146,6 +146,28 @@ def phone_session(request, user) -> bool:
     return not any(i not in blocked for i in used_ids(session))
 
 
+def vouched_by_unconfirmed(request, user, authenticator=None) -> bool:
+    """SEC-002 of the 0.132.0 review (option A, 2026-12-18): the login has a
+    passkey or app that no second board member has confirmed (added after a
+    phone-code start, wait over or not), and the session used no trusted one.
+    A method added from such a session would otherwise get no hold and lift
+    the elevation guard later, so it inherits the "not confirmed" mark.
+
+    Fails closed (builder review): a session vouched for by a method since
+    removed, by an unknown id, by a recovery code or by nothing at all is not
+    trusted; only a passkey or app of this login that still exists and is
+    neither waiting nor unconfirmed is."""
+    unconfirmed = unconfirmed_ids(user)
+    if not unconfirmed:
+        return False
+    session = getattr(request, "session", None)
+    new_pk = getattr(authenticator, "pk", None)
+    excluded = guard_excluded_ids(user)
+    trusted = {pk for pk, *_rest in strong_rows(user)} - excluded - {new_pk}
+    used = used_ids(session) if session is not None else []
+    return not any(i is not None and i in trusted for i in used)
+
+
 # --- The choke point ---------------------------------------------------------------------
 
 
@@ -156,9 +178,10 @@ def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> No
     if authenticator.type not in STRONG_TYPES or request is None or user is None:
         return
     try:
-        if not phone_session(request, user):
-            return
-        hold(user, authenticator, request=request)
+        if phone_session(request, user):
+            hold(user, authenticator, request=request)
+        elif vouched_by_unconfirmed(request, user, authenticator):
+            inherit(user, authenticator, request=request)
     except Exception:
         logger.warning("new_methods.hold_failed")
         from allauth.mfa.models import Authenticator
@@ -259,6 +282,40 @@ def hold(user, authenticator, *, request=None):
         )
     request_cache.forget_all()
     notify(user, row)
+    return row
+
+
+def inherit(user, authenticator, *, request=None):
+    """Option A (SEC-002, coordinator 2026-12-18): a passkey or app added from
+    a session vouched for only by an unconfirmed method is unconfirmed too,
+    with no wait: it signs in and counts as a second factor at once (a
+    homeowner sees no change), but it never lifts the elevation guard until
+    a second board member confirms it, like the method that vouched for it.
+    No hold notice: the usual "a sign-in method changed" email goes out."""
+    from accounts.models import AuthenticatorHold
+    from core import request_cache
+
+    now = timezone.now()
+    with transaction.atomic(), system_access("new sign-in method"):
+        row, _ = AuthenticatorHold.objects.unscoped(
+            "a method vouched for by an unconfirmed one inherits its mark"
+        ).get_or_create(
+            authenticator_id=authenticator.pk,
+            defaults={
+                "user_id": user.pk,
+                "kind": str(authenticator.type)[:20],
+                "created_at": now,
+                "active_from": now,
+            },
+        )
+        record_event(
+            "mfa.new_method_inherited",
+            request=request,
+            actor=user,
+            target=user,
+            metadata={"type": row.kind, "hold_id": row.pk},
+        )
+    request_cache.forget_all()
     return row
 
 

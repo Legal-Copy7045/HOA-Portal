@@ -45,7 +45,11 @@ def _checkin_page(client, m) -> str:
 
 
 def _events(m, person):
-    return list(AttendanceEvent.objects.filter(meeting=m, person=person).order_by("at", "pk"))
+    return list(
+        AttendanceEvent.objects.unscoped("test")
+        .filter(meeting=m, person=person)
+        .order_by("at", "pk")
+    )
 
 
 def test_a_qr_check_in_logs_how_where_device_role_and_home(w):
@@ -131,11 +135,11 @@ def test_not_present_closes_the_visit_in_the_log(w):
 
 def test_log_lines_are_append_only(w):
     m, _c = _running(w, present=1)
-    e = AttendanceEvent.objects.filter(meeting=m).first()
+    e = AttendanceEvent.objects.unscoped("test").filter(meeting=m).first()
     with pytest.raises(AppendOnlyError):
         e.save()
     with pytest.raises(AppendOnlyError):
-        AttendanceEvent.objects.filter(pk=e.pk).delete()
+        AttendanceEvent.objects.unscoped("test").filter(pk=e.pk).delete()
 
 
 def test_homes_count_once_and_household_members_are_apart(w):

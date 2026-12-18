@@ -17,7 +17,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 
 __all__ = [
     "OPEN_ROUND_STATES",
@@ -316,10 +316,12 @@ class OnboardingDecision(AppendOnlyModel):
         return f"vendor decision #{self.pk}"
 
 
-class VendorConflict(AppendOnlyModel):
+class VendorConflict(ScopedAppendOnlyModel):
     """A portal Person the board linked to a vendor's conflict-of-interest
     disclosure (D79, D65): that person may not approve the vendor or its
     invoices. ``removed`` rows end an earlier link; the newest row wins."""
+
+    scope_person_path = "person"
 
     vendor = models.ForeignKey(
         "operations.Vendor", on_delete=models.PROTECT, related_name="conflict_links"

@@ -264,7 +264,8 @@ def acknowledgement_for(decision):
     from arc.models import ApprovalAcknowledgement
 
     return (
-        ApprovalAcknowledgement.objects.filter(decision_id__in=_same_wording_decisions(decision))
+        ApprovalAcknowledgement.objects.unscoped("acknowledgement for: ARC acknowledgements")
+        .filter(decision_id__in=_same_wording_decisions(decision))
         .order_by("created_at", "id")
         .first()
     )
@@ -480,7 +481,11 @@ def collect(*, request_ids=None, lot_ids=None, today=None) -> list[Waiting]:
             decision__request__state__in=CLOSED_STATES
         )
         notices = notices.exclude(
-            Exists(ApprovalAcknowledgement.objects.filter(decision_id=OuterRef("decision_id")))
+            Exists(
+                ApprovalAcknowledgement.objects.unscoped("collect: ARC acknowledgements").filter(
+                    decision_id=OuterRef("decision_id")
+                )
+            )
         )
         if request_ids is not None:
             notices = notices.filter(decision__request_id__in=list(request_ids))
@@ -503,9 +508,9 @@ def collect(*, request_ids=None, lot_ids=None, today=None) -> list[Waiting]:
         rids = {n.decision.request_id for n in rows}
         # Same-wording carry-over (acknowledgments and stops, review L1).
         acked = set(
-            ApprovalAcknowledgement.objects.filter(decision__request_id__in=rids).values_list(
-                "decision__request_id", "notice__text"
-            )
+            ApprovalAcknowledgement.objects.unscoped("collect: ARC acknowledgements")
+            .filter(decision__request_id__in=rids)
+            .values_list("decision__request_id", "notice__text")
         )
         stops: dict[tuple, object] = {}
         for stop in (
@@ -635,7 +640,9 @@ def acknowledge(req, *, read: bool, actor, decision_id=None, notice_id=None, req
         raise PermissionDenied
     try:
         with transaction.atomic():
-            ack = ApprovalAcknowledgement.objects.create(
+            ack = ApprovalAcknowledgement.objects.unscoped(
+                "acknowledge: ARC acknowledgements"
+            ).create(
                 decision=decision,
                 notice=notice,
                 lot_id=req.lot_id,

@@ -83,7 +83,7 @@ def test_a_candidate_cannot_close_their_election_early(w):
 def _withdraw_own(w):
     from governance.models import Candidate
 
-    own = Candidate.objects.get(election=w["e"], person=_person(w["candidate"]))
+    own = Candidate.objects.unscoped("test").get(election=w["e"], person=_person(w["candidate"]))
     elections.withdraw_candidate(own, actor=w["candidate"])
 
 

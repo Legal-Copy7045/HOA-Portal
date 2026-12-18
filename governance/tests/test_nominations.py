@@ -238,7 +238,7 @@ def test_a_board_member_who_stands_takes_no_step_for_other_nominees(client, w, r
     assert "Send a reminder" not in page and "Record acceptance" not in page
     # Their own nomination stays theirs to answer; once they withdraw, they
     # may act for the other nominees again (D87 addendum).
-    own = Candidate.objects.get(election=w["e"], person=_person(board_owner))
+    own = Candidate.objects.unscoped("test").get(election=w["e"], person=_person(board_owner))
     elections.withdraw_candidate(own, actor=board_owner)
     run(lambda: elections.remind_nominee(cand, actor=board_owner))
     assert [m.to for m in mail.outbox] == [[b.email]]
@@ -279,7 +279,7 @@ def test_reminder_at_most_once_a_day_and_audited_by_ids(client, w, run):
     assert len(mail.outbox) == 1
     with pytest.raises(elections.ElectionError):
         elections.remind_nominee(cand, actor=w["board"])
-    Candidate.objects.filter(pk=cand.pk).update(
+    Candidate.objects.unscoped("test").filter(pk=cand.pk).update(
         reminded_at=timezone.now() - datetime.timedelta(hours=25)
     )
     cand.refresh_from_db()

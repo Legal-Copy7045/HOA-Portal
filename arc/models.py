@@ -466,12 +466,15 @@ class NeighborSide(models.TextChoices):
     OTHER = "other", "Also affected"
 
 
-class LotNeighbor(models.Model):
+class LotNeighbor(ScopedModel):
     """For each lot, the board records its left and right neighbors (from the
     development plan) and any other lots a project there affects. They are
     asked to sign off on that lot's ARC requests, and are treated as affected
     lots (their owners are recused from reviewing). Defined per lot: a corner
     lot's neighbors need not mirror."""
+
+    scope_lot_path = "lot"
+    objects = ScopedQuerySet.as_manager()
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     neighbor = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
@@ -1001,10 +1004,13 @@ class DecisionNotice(AppendOnlyModel):
         return f"decision notice #{self.pk}"
 
 
-class ApprovalAcknowledgement(AppendOnlyModel):
+class ApprovalAcknowledgement(ScopedAppendOnlyModel):
     """An owner of the home read and acknowledged the approval wording
     (who, when, which decision, which wording). One owner's acknowledgment
     covers the home. Never changed."""
+
+    scope_lot_path = "lot"
+    scope_person_path = "person"
 
     decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
     notice = models.ForeignKey(DecisionNotice, on_delete=models.PROTECT, related_name="+")

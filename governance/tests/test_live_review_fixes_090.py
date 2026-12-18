@@ -279,7 +279,7 @@ def test_settling_the_last_dispute_publishes_minutes_a_majority_approved(w):
     _post(c[0], m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "phone_vote", person=b[2].person.pk, choice="approve", decision=decision.pk)
     _post(c[0], m, "close_vote")
-    vote = BoardVote.objects.get(decision=decision, person=b[2].person)
+    vote = BoardVote.objects.unscoped("test").get(decision=decision, person=b[2].person)
     c[2].post(reverse("phone_votes"), {"action": "dispute", "vote": vote.pk, "note": "No."})
     _post(c[0], m, "end_review")
     review = reverse("live_minutes", args=[m.pk])
@@ -289,7 +289,7 @@ def test_settling_the_last_dispute_publishes_minutes_a_majority_approved(w):
     r = c[1].post(review, {"action": "approve", "sha": sha}, follow=True)
     assert r.status_code == 200 and "disputed" in r.content.decode()
     assert not LiveMinutes.objects.get(meeting=m).published_at
-    answer = PhoneVoteAnswer.objects.get(vote=vote)
+    answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
     c[1].post(
         reverse("phone_votes"),
         {"action": "resolve", "answer": answer.pk, "outcome": "revote", "note": "Next meeting"},

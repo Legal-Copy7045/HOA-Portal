@@ -83,7 +83,7 @@ def test_casting_needs_no_re_authentication(client, w):
     assert "reauthenticate" not in response.get("Location", "")
     from governance.models import ElectionParticipation
 
-    assert ElectionParticipation.objects.filter(election=w["e"]).exists()
+    assert ElectionParticipation.objects.unscoped("test").filter(election=w["e"]).exists()
 
 
 def test_formal_votes_also_send_personal_links(w, django_capture_on_commit_callbacks):

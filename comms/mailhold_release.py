@@ -147,9 +147,11 @@ def _store(row, *, content: dict, summary: dict, person=None, user_id=None, sour
         body, shown = _seal(row.pk, content, summary)
     except ValueError as exc:
         reason = str(exc) if str(exc) in (KEYS, LARGE) else UNKNOWN
-        HeldPayload.objects.create(held=row, kept=False, reason=reason, source=source[:40])
+        HeldPayload.objects.unscoped("store: held mail").create(
+            held=row, kept=False, reason=reason, source=source[:40]
+        )
         return
-    HeldPayload.objects.create(
+    HeldPayload.objects.unscoped("store: held mail").create(
         held=row,
         person_id=getattr(person, "pk", person),
         user_id=user_id,
@@ -166,7 +168,9 @@ def keep_none(rows, *, reason: str = SIGNIN) -> None:
     from comms.models import HeldPayload
 
     for row in rows:
-        HeldPayload.objects.create(held=row, kept=False, reason=reason)
+        HeldPayload.objects.unscoped("keep none: held mail").create(
+            held=row, kept=False, reason=reason
+        )
 
 
 def _people_by_address() -> dict:
@@ -648,7 +652,9 @@ def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None
                 )
             )
         HeldOutcome.objects.bulk_create(outcomes)
-        HeldPayload.objects.filter(held_id__in=[o.held_id for o in outcomes]).delete()
+        HeldPayload.objects.unscoped("decide: held mail").filter(
+            held_id__in=[o.held_id for o in outcomes]
+        ).delete()
         request_cache.forget("mailhold.")
         mailhold._audit(actor, request, on=False, held=len(pending), alone=alone)
         record_event(
@@ -978,7 +984,7 @@ def run(release_id: int) -> dict:
             )
             if held is None or HeldOutcome.objects.filter(held_id=held_id).exists():
                 continue
-            payload = HeldPayload.objects.filter(held_id=held_id).first()
+            payload = HeldPayload.objects.unscoped("run: held mail").filter(held_id=held_id).first()
             try:
                 outcome, reason = _release_one(release, held, payload)
             except Exception as exc:  # one message never stops the others
@@ -991,7 +997,7 @@ def run(release_id: int) -> dict:
                 reason=reason,
                 decided_by=release.decided_by,
             )
-            HeldPayload.objects.filter(held_id=held_id).delete()
+            HeldPayload.objects.unscoped("run: held mail").filter(held_id=held_id).delete()
     state = progress(release)
     if state["finished"]:
         _finish(release, state)
@@ -1148,7 +1154,9 @@ def expire_old(now=None) -> int:
                 for r in rows
             ]
         )
-        HeldPayload.objects.filter(held_id__in=[r.pk for r in rows]).delete()
+        HeldPayload.objects.unscoped("expire old: held mail").filter(
+            held_id__in=[r.pk for r in rows]
+        ).delete()
         request_cache.forget("mailhold.")
         record_event(
             "comms.held_mail_expired",

@@ -173,7 +173,9 @@ def signature_action(request, pk):
             messages.success(request, "Canceled. The signers who had not signed were told.")
         elif action == "replace":
             slot = get_object_or_404(
-                SignerSlot, pk=request.POST.get("slot") or 0, envelope=envelope
+                SignerSlot.objects.unscoped("signature action: signer slots"),
+                pk=request.POST.get("slot") or 0,
+                envelope=envelope,
             )
             person = None
             use_office = request.POST.get("signer") == "office"

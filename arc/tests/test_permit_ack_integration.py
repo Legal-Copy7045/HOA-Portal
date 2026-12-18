@@ -215,13 +215,13 @@ def test_m1_a_stale_or_replayed_form_is_refused(w, kinds, client):  # noqa: F811
     req, _final = _confirm_permit(w, req)
     client.force_login(w["owner"])
     client.post(reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **old})
-    assert not ApprovalAcknowledgement.objects.exists()
+    assert not ApprovalAcknowledgement.objects.unscoped("test").exists()
     with pytest.raises(an.NoticeError, match="changed"):
         an.acknowledge(req, read=True, actor=w["owner"], **old)
     with pytest.raises(an.NoticeError, match="changed"):
         an.acknowledge(req, read=True, actor=w["owner"])  # no ids at all
     _ack(req, w["owner"])
-    assert ApprovalAcknowledgement.objects.get().decision_id != first.pk
+    assert ApprovalAcknowledgement.objects.unscoped("test").get().decision_id != first.pk
 
 
 def test_l1_a_stop_carries_over_to_the_full_approval_with_the_same_wording(w, kinds):  # noqa: F811

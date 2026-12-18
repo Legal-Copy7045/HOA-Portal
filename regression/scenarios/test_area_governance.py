@@ -1964,7 +1964,7 @@ def test_b_board_member_signs_a_written_consent_on_the_sign_page(
     response = _b_sign(as_, who, b_consent)
     assert response.status_code == 302
     with system_access("persona: votes"):
-        vote = BoardVote.objects.get(person=world[who].person)
+        vote = BoardVote.objects.unscoped("test").get(person=world[who].person)
     assert (vote.choice, vote.how) == ("approve", "signed")
     [signed] = effects.audit("agenda.vote_signed")
     assert signed.actor_id == world.user(who).pk
@@ -2139,11 +2139,11 @@ def test_b_board_votes_and_results_cannot_be_changed_or_deleted(world, as_, b_co
     for k in P.BOARD:
         _b_sign(as_, k, b_consent)
     with system_access("persona: append-only"):
-        vote = BoardVote.objects.filter(decision__item=b_consent).first()
+        vote = BoardVote.objects.unscoped("test").filter(decision__item=b_consent).first()
         with pytest.raises(AppendOnlyError):
             vote.save()
         with pytest.raises(AppendOnlyError):
-            BoardVote.objects.filter(decision__item=b_consent).delete()
+            BoardVote.objects.unscoped("test").filter(decision__item=b_consent).delete()
         with pytest.raises(AppendOnlyError):
             BoardDecisionResult.objects.filter(decision__item=b_consent).update(approvals=0)
     assert _b_count(BoardVote, decision__item=b_consent) == 4
@@ -2428,8 +2428,16 @@ def test_b_board_member_chairs_a_guided_meeting_to_an_adopted_resolution(world, 
     _b_live(chair, m, "close_vote")
     with system_access("persona: result"):
         result = BoardDecisionResult.objects.get(decision=decision)
-        votes = dict(BoardVote.objects.filter(decision=decision).values_list("person", "choice"))
-        hows = set(BoardVote.objects.filter(decision=decision).values_list("how", flat=True))
+        votes = dict(
+            BoardVote.objects.unscoped("test")
+            .filter(decision=decision)
+            .values_list("person", "choice")
+        )
+        hows = set(
+            BoardVote.objects.unscoped("test")
+            .filter(decision=decision)
+            .values_list("how", flat=True)
+        )
     assert (result.outcome, result.approvals, result.objections) == ("adopted", 3, 1)
     assert result.resolution_id and hows == {"own"}
     assert votes[world[changer].person.pk] == "object"
@@ -2579,7 +2587,7 @@ def test_b_treasurer_confirms_the_phone_vote_the_chair_recorded_and_nobody_else_
     _b_live(president, m, "phone_vote", person=treasurer, choice="approve", decision=decision.pk)
     _b_live(president, m, "close_vote")
     with system_access("persona: phone vote"):
-        vote = BoardVote.objects.get(decision=decision, person_id=treasurer)
+        vote = BoardVote.objects.unscoped("test").get(decision=decision, person_id=treasurer)
     assert (vote.how, vote.recorded_by_id, vote.choice) == (
         "recorded",
         world.user("president").pk,
@@ -2592,7 +2600,7 @@ def test_b_treasurer_confirms_the_phone_vote_the_chair_recorded_and_nobody_else_
     assert "Confirm the votes the chair recorded for you" in page
     as_("treasurer").post(reverse("phone_votes"), {"action": "confirm", "vote": vote.pk})
     with system_access("persona: answer"):
-        answer = PhoneVoteAnswer.objects.get(vote=vote)
+        answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
         assert answer.confirmed
         with pytest.raises(AppendOnlyError):
             answer.save()
@@ -3406,7 +3414,10 @@ def test_b_board_member_approves_one_objects_to_one_and_skips_one_in_one_confirm
     effects.mark()
     assert c.post(reverse("decisions"), {"action": "confirm"}).status_code == 302
     with system_access("persona: votes"):
-        votes = {v.decision_id: v for v in BoardVote.objects.filter(person=world[who].person)}
+        votes = {
+            v.decision_id: v
+            for v in BoardVote.objects.unscoped("test").filter(person=world[who].person)
+        }
     assert set(votes) == {d[0].pk, d[1].pk}
     assert (votes[d[0].pk].choice, votes[d[1].pk].choice) == ("approve", "object")
     assert votes[d[1].pk].note == "Too costly (persona)"
@@ -3466,9 +3477,9 @@ def test_b_variant_a_batch_records_whether_a_fresh_check_was_there(
     assert "reauthenticate" not in response["Location"]  # D168: never asked again
     with system_access("persona: votes"):
         flags = set(
-            BoardVote.objects.filter(person=world["director"].person).values_list(
-                "fresh_check", flat=True
-            )
+            BoardVote.objects.unscoped("test")
+            .filter(person=world["director"].person)
+            .values_list("fresh_check", flat=True)
         )
     assert _b_count(BoardVote, person=world["director"].person) == 3
     assert flags == {fresh}
@@ -5260,7 +5271,7 @@ def test_c_a_published_letter_cannot_be_changed(world, as_, effects, c_approved,
 
     effects.mark()
     with pytest.raises(AppendOnlyError):
-        PublishedLetter.objects.filter(pk=c_published.pk).update(title="Changed")
+        PublishedLetter.objects.unscoped("test").filter(pk=c_published.pk).update(title="Changed")
     response = as_("president").post(
         _c_letter_url(c_approved, "save"), {"title": "Changed", "body": "Changed"}
     )
@@ -5978,14 +5989,14 @@ def _d_candidates(election):
     from governance.models import Candidate
 
     with _d_sys():
-        return list(Candidate.objects.filter(election=election).order_by("id"))
+        return list(Candidate.objects.unscoped("test").filter(election=election).order_by("id"))
 
 
 def _d_candidate(election, world, who):
     from governance.models import Candidate
 
     with _d_sys():
-        return Candidate.objects.get(election=election, person=world[who].person)
+        return Candidate.objects.unscoped("test").get(election=election, person=world[who].person)
 
 
 def _d_nominated(world, election, nominee, by):

@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from core.scoping import ScopedModel, ScopedQuerySet
+
 
 class TaskStatus(models.TextChoices):
     OPEN = "open", "Open"
@@ -9,8 +11,11 @@ class TaskStatus(models.TextChoices):
     DROPPED = "dropped", "Dropped"
 
 
-class BoardTask(models.Model):
+class BoardTask(ScopedModel):
     """Follow-ups for the board and manager (not visible to owners)."""
+
+    scope_person_path = "assignee"
+    objects = ScopedQuerySet.as_manager()
 
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -579,8 +584,11 @@ class ComplianceCategory(models.TextChoices):
     OTHER = "other", "Other"
 
 
-class ComplianceItem(models.Model):
+class ComplianceItem(ScopedModel):
     """A recurring obligation with a due date and a reminder window."""
+
+    scope_person_path = "responsible"
+    objects = ScopedQuerySet.as_manager()
 
     title = models.CharField(max_length=200)
     category = models.CharField(max_length=12, choices=ComplianceCategory.choices)

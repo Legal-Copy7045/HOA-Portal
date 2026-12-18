@@ -123,7 +123,7 @@ def _decision(m):
 
 
 def _ballots():
-    return LiveBallot.objects.count()
+    return LiveBallot.objects.unscoped("test").count()
 
 
 # --- The whole flow -----------------------------------------------------------------------------
@@ -133,7 +133,7 @@ def test_a_meeting_from_start_to_adopted_resolution(w):
     b = w["board"]
     m, c = _start_with(w)
     item = _item(m, b[0])
-    assert MeetingCheckIn.objects.filter(meeting=m, how="device").count() == 3
+    assert MeetingCheckIn.objects.unscoped("test").filter(meeting=m, how="device").count() == 3
     assert live_meeting.quorum(m) == {"present": 3, "of": 3, "needed": 2, "met": True}
     _take_up(m, c[0], item)
     _post(c[0], m, "amend", motion="Moved: repave the pool deck for up to $9,000.")
@@ -154,7 +154,7 @@ def test_a_meeting_from_start_to_adopted_resolution(w):
     result = BoardDecisionResult.objects.get(decision=decision)
     assert (result.outcome, result.approvals, result.objections) == ("adopted", 2, 1)
     assert result.resolution_id
-    votes = BoardVote.objects.filter(decision=decision)
+    votes = BoardVote.objects.unscoped("test").filter(decision=decision)
     assert {v.how for v in votes} == {"own"}
     # Changing after the close is refused.
     r = _post(c[2], m, "cast", choice="approve", decision=decision.pk)
@@ -206,7 +206,7 @@ def test_check_in_needs_a_fresh_second_factor(w):
     stale = _client(b[1], fresh=False)
     r = _post(stale, m, "check_in")
     assert r.status_code == 302 and "reauthenticate" in r["Location"]
-    assert not MeetingCheckIn.objects.filter(person=b[1].person).exists()
+    assert not MeetingCheckIn.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def _age_sign_in(c, hours) -> None:
@@ -228,16 +228,16 @@ def test_check_in_covers_this_browser_session_only(w):
     decision = _decision(m)
     other_device = _client(b[1], fresh=False)  # same login, another session
     _post(other_device, m, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[1].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[1].person).exists()
     # Signing out ends it: signing in again (no recent passkey) needs a confirm.
     c[1].logout()
     c[1].force_login(b[1])
     _post(c[1], m, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[1].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[1].person).exists()
     _age_sign_in(other_device, 0)
     _post(other_device, m, "confirm")
     _post(other_device, m, "cast", choice="approve", decision=decision.pk)
-    assert LiveBallot.objects.filter(person=b[1].person).count() == 1
+    assert LiveBallot.objects.unscoped("test").filter(person=b[1].person).count() == 1
 
 
 def test_check_in_lapses_after_six_hours(w):
@@ -250,9 +250,9 @@ def test_check_in_lapses_after_six_hours(w):
     later = timezone.now() + datetime.timedelta(hours=6, minutes=1)
     with mock.patch("django.utils.timezone.now", return_value=later):
         _post(c[1], m, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[1].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[1].person).exists()
     _post(c[1], m, "cast", choice="approve", decision=decision.pk)
-    assert LiveBallot.objects.filter(person=b[1].person).count() == 1
+    assert LiveBallot.objects.unscoped("test").filter(person=b[1].person).count() == 1
 
 
 def test_check_in_does_not_cover_another_meeting(w):
@@ -269,10 +269,10 @@ def test_check_in_does_not_cover_another_meeting(w):
     decision = _decision(other)
     # Checked in to the first meeting only.
     _post(c[1], other, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[1].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[1].person).exists()
     # A vote id from the other meeting is not this meeting's open vote.
     _post(c[1], m, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[1].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def test_the_check_in_ends_with_the_meeting(w):
@@ -302,7 +302,7 @@ def test_a_recused_member_cannot_vote(w):
     page = c[0].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
     assert "You&#x27;re recused" in page or "You're recused" in page
     _post(c[0], m, "cast", choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(person=b[0].person).exists()
+    assert not LiveBallot.objects.unscoped("test").filter(person=b[0].person).exists()
     assert AuditEvent.objects.filter(action="meeting.live_chair_taken").exists()
 
 
@@ -330,7 +330,7 @@ def test_the_manager_reads_but_never_votes_or_checks_in(w):
     assert _post(mgr, m, "cast", choice="approve", decision=decision.pk).status_code == 403
     assert _post(mgr, m, "close_vote").status_code == 403
     assert _post(mgr, m, "start").status_code == 403
-    assert not MeetingCheckIn.objects.filter(recorded_by=w["manager"]).exists()
+    assert not MeetingCheckIn.objects.unscoped("test").filter(recorded_by=w["manager"]).exists()
 
 
 @pytest.mark.parametrize("who", ["owner", "auditor"])
@@ -366,7 +366,10 @@ def test_present_and_not_voting_counts_for_quorum_not_the_result(w):
     result = BoardDecisionResult.objects.get(decision=decision)
     # 1 for out of 2 cast (for + abstain): not a majority of the votes cast.
     assert (result.outcome, result.not_voting, result.absent) == ("failed", 1, 0)
-    assert BoardVote.objects.get(decision=decision, person=b[2].person).choice == "novote"
+    assert (
+        BoardVote.objects.unscoped("test").get(decision=decision, person=b[2].person).choice
+        == "novote"
+    )
 
 
 def test_withdrawing_a_vote_counts_nothing(w):
@@ -379,7 +382,7 @@ def test_withdrawing_a_vote_counts_nothing(w):
     _post(c[1], m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "withdraw_vote")
     assert BoardDecisionResult.objects.get(decision=decision).outcome == "withdrawn"
-    assert not BoardVote.objects.filter(decision=decision).exists()
+    assert not BoardVote.objects.unscoped("test").filter(decision=decision).exists()
     item.refresh_from_db()
     assert item.state == "sent"
 
@@ -398,7 +401,7 @@ def _phone_vote_flow(w, choice="approve"):
     _post(c[0], m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "phone_vote", person=b[2].person.pk, choice=choice, decision=decision.pk)
     _post(c[0], m, "close_vote")
-    vote = BoardVote.objects.get(decision=decision, person=b[2].person)
+    vote = BoardVote.objects.unscoped("test").get(decision=decision, person=b[2].person)
     return m, c, decision, vote
 
 
@@ -413,7 +416,7 @@ def test_the_chair_records_a_phone_vote_and_the_member_confirms(w):
 
     assert any("Confirm the votes" in i.title for i in items_for(b[2]))
     member.post(reverse("phone_votes"), {"action": "confirm", "vote": vote.pk})
-    answer = PhoneVoteAnswer.objects.get(vote=vote)
+    answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
     assert answer.confirmed
     assert not live_meeting.phone_votes_to_answer(b[2])
     # Someone else cannot answer for the member.
@@ -432,7 +435,7 @@ def test_a_dispute_keeps_the_result_and_blocks_the_minutes(w):
         reverse("phone_votes"),
         {"action": "dispute", "vote": vote.pk, "note": "I said against."},
     )
-    answer = PhoneVoteAnswer.objects.get(vote=vote)
+    answer = PhoneVoteAnswer.objects.unscoped("test").get(vote=vote)
     assert not answer.confirmed
     assert BoardDecisionResult.objects.get(decision=decision).outcome == before
     from core.my_items import items_for
@@ -465,14 +468,14 @@ def test_never_a_phone_vote_for_a_member_who_is_not_present(w):
     # b[2] is absent; b[1] is checked in on a device, not by phone.
     for person in (b[2].person, b[1].person):
         _post(c[0], m, "phone_vote", person=person.pk, choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(how="recorded").exists()
+    assert not LiveBallot.objects.unscoped("test").filter(how="recorded").exists()
     # A member checked in on their own device is never marked present by phone.
     _post(c[0], m, "phone_present", person=b[1].person.pk)
     assert b[1].person.pk not in live_meeting.phone_ids(m)
     # Only the chair records them.
     _post(c[0], m, "phone_present", person=b[2].person.pk)
     _post(c[1], m, "phone_vote", person=b[2].person.pk, choice="approve", decision=decision.pk)
-    assert not LiveBallot.objects.filter(how="recorded").exists()
+    assert not LiveBallot.objects.unscoped("test").filter(how="recorded").exists()
 
 
 # --- Executive session and what others see ------------------------------------------------------
@@ -568,14 +571,14 @@ def test_check_ins_and_ballots_are_append_only(w):
     _take_up(m, c[0], item)
     _post(c[0], m, "open_vote")
     _post(c[1], m, "cast", choice="approve", decision=_decision(m).pk)
-    ballot = LiveBallot.objects.get()
-    checkin = MeetingCheckIn.objects.first()
+    ballot = LiveBallot.objects.unscoped("test").get()
+    checkin = MeetingCheckIn.objects.unscoped("test").first()
     with pytest.raises(AppendOnlyError):
         ballot.delete()
     with pytest.raises(AppendOnlyError):
         checkin.save()
     with pytest.raises(AppendOnlyError):
-        LiveBallot.objects.filter(pk=ballot.pk).update(choice="object")
+        LiveBallot.objects.unscoped("test").filter(pk=ballot.pk).update(choice="object")
 
 
 def test_audit_metadata_is_scalar_and_names_nobody(w):

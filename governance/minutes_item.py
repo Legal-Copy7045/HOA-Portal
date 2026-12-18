@@ -178,7 +178,12 @@ def _cast_live(decision) -> bool:
     typed in afterwards are all ``how="recorded"``)."""
     from governance.models import BoardVote
 
-    return BoardVote.objects.filter(decision=decision).exclude(how="recorded").exists()
+    return (
+        BoardVote.objects.unscoped("cast live: board votes")
+        .filter(decision=decision)
+        .exclude(how="recorded")
+        .exists()
+    )
 
 
 def _adopted(previous, resolution, actor, request) -> str:

@@ -123,7 +123,7 @@ def test_bank_signers_added_and_removed_as_the_app_role():
     with as_app_role():
         signers.add(conn, person_id=pid, on=TODAY, resolution_ref="R-1", actor=board)
         signers.remove(conn, person_id=pid, on=TODAY, resolution_ref="R-2", actor=board)
-    assert BankSignerEvent.objects.count() == 2
+    assert BankSignerEvent.objects.unscoped("test").count() == 2
 
 
 def test_closing_a_month_and_reopening_it_as_the_app_role():
@@ -314,7 +314,7 @@ def test_signing_an_envelope_to_completion_as_the_app_role(high_security_level):
     )
     with as_app_role():
         for user in (signer1, signer2):
-            slot = envelope.slots.get(user=user, replaced_by__isnull=True)
+            slot = envelope.slots.unscoped("test").get(user=user, replaced_by__isnull=True)
             esign.sign(
                 slot,
                 actor=user,

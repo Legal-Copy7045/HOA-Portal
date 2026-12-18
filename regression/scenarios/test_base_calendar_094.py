@@ -73,9 +73,11 @@ def test_a_board_member_confirms_the_annual_meeting_and_its_notice(
     (meeting,) = _annual_meetings()
     assert meeting.kind == "annual" and meeting.calendar_event_id is not None
     assert meeting.notice_sent_at is None
-    assert ComplianceItem.objects.filter(
-        title__startswith="Send every owner the notice of the annual meeting", active=True
-    ).exists()
+    assert (
+        ComplianceItem.objects.unscoped("test")
+        .filter(title__startswith="Send every owner the notice of the annual meeting", active=True)
+        .exists()
+    )
     assert set(
         BaseCalendarEntry.objects.filter(fiscal_year=year).values_list("key", flat=True)
     ) == {"annual", "annual-notice"}

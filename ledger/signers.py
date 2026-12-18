@@ -107,7 +107,9 @@ def current(connection_id: int | None = None) -> dict[int, list[Signer]]:
 
 def _read_current(connection_id: int | None) -> dict[int, list[Signer]]:
     with system_access("bank signers register"):
-        qs = BankSignerEvent.objects.select_related("person", "resolution")
+        qs = BankSignerEvent.objects.unscoped("read current: bank signers").select_related(
+            "person", "resolution"
+        )
         if connection_id is not None:
             qs = qs.filter(connection_id=connection_id)
         newest = _newest(qs.order_by("on", "created_at", "id"))
@@ -127,7 +129,8 @@ def history(connection_id: int) -> list[BankSignerEvent]:
     """Every change on one account, newest first (names read inside)."""
     with system_access("bank signers history"):
         rows = list(
-            BankSignerEvent.objects.filter(connection_id=connection_id)
+            BankSignerEvent.objects.unscoped("history: bank signers")
+            .filter(connection_id=connection_id)
             .select_related("person", "resolution")
             .order_by("-on", "-created_at", "-id")
         )
@@ -190,7 +193,7 @@ def add(
         if any(s.person_id == person_id for s in current(connection.pk).get(connection.pk, [])):
             raise SignerError("This person is already a signer on this account.")
         with system_access("bank signer add"):
-            event = BankSignerEvent.objects.create(
+            event = BankSignerEvent.objects.unscoped("add: bank signers").create(
                 connection=connection,
                 person_id=person_id,
                 change=SignerChange.ADDED,
@@ -241,7 +244,7 @@ def remove(
         if on < signer.added.on:
             raise SignerError("A signer cannot be removed before the date they were added.")
         with system_access("bank signer remove"):
-            event = BankSignerEvent.objects.create(
+            event = BankSignerEvent.objects.unscoped("remove: bank signers").create(
                 connection=connection,
                 person_id=person_id,
                 change=SignerChange.REMOVED,
@@ -394,7 +397,7 @@ def record(kind: str, check, choice: SignerChoice, *, actor, request=None) -> li
     if not choice.person_ids:
         return []
     rows = [
-        CheckSignature.objects.create(
+        CheckSignature.objects.unscoped("record: check signatures").create(
             check_kind=kind,
             check_id=check.pk,
             check_number=check.number,
@@ -425,7 +428,8 @@ def signed_by(kind: str, check_ids) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
     with system_access("check signers"):
         for s in (
-            CheckSignature.objects.filter(check_kind=kind, check_id__in=list(check_ids))
+            CheckSignature.objects.unscoped("signed by: check signatures")
+            .filter(check_kind=kind, check_id__in=list(check_ids))
             .select_related("person")
             .order_by("id")
         ):

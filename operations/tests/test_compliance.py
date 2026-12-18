@@ -116,8 +116,8 @@ def test_deadline_forms_post_to_the_tab_and_stay_audited(client, board):
     assert response.status_code == 302 and response["Location"] == _deadlines_url()
     from operations.models import BoardTask, ComplianceItem
 
-    item = ComplianceItem.objects.get(title="Annual report")
-    assert not BoardTask.objects.filter(title="Annual report").exists()
+    item = ComplianceItem.objects.unscoped("test").get(title="Annual report")
+    assert not BoardTask.objects.unscoped("test").filter(title="Annual report").exists()
     before = AuditEvent.objects.count()
     client.post(_deadlines_url(), {"action": "done", "item": item.pk, "due_on": "2027-04-15"})
     item.refresh_from_db()

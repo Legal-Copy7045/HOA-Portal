@@ -480,7 +480,7 @@ def test_sign_needs_the_signer_and_a_fresh_second_factor(client, w):
     assert client.get(url).status_code == 200  # no fresh check (D168)
     response = client.post(url)
     assert response.status_code == 302, response.content[:500]
-    published = PublishedLetter.objects.get()
+    published = PublishedLetter.objects.unscoped("test").get()
     assert service.verify(published)
     letter.refresh_from_db()
     assert letter.state == LetterState.PUBLISHED
@@ -493,18 +493,20 @@ def test_a_stale_sign_off_after_the_letter_went_back_is_refused(w):
     from governance.models import PresidentsLetter
 
     letter = _approved(w)
-    stale = PresidentsLetter.objects.get(pk=letter.pk)
-    PresidentsLetter.objects.filter(pk=letter.pk).update(state=LetterState.BOARD_REVIEW)
+    stale = PresidentsLetter.objects.unscoped("test").get(pk=letter.pk)
+    PresidentsLetter.objects.unscoped("test").filter(pk=letter.pk).update(
+        state=LetterState.BOARD_REVIEW
+    )
     with pytest.raises(service.LetterError, match="changed meanwhile"):
         service.sign_and_publish(stale, actor=w["pres"])
-    assert not PublishedLetter.objects.exists()
+    assert not PublishedLetter.objects.unscoped("test").exists()
 
 
 def _publish(w, client):
     letter = _approved(w)
     _fresh(client, w["pres"])
     client.post(reverse("presidents_letter_sign", args=[letter.pk]))
-    return PublishedLetter.objects.get()
+    return PublishedLetter.objects.unscoped("test").get()
 
 
 # --- 4. Publish ---------------------------------------------------------------------------
@@ -516,9 +518,9 @@ def test_published_letter_is_append_only(client, w):
         published.title = "Changed"
         published.save()
     with pytest.raises(AppendOnlyError):
-        PublishedLetter.objects.filter(pk=published.pk).update(title="x")
+        PublishedLetter.objects.unscoped("test").filter(pk=published.pk).update(title="x")
     with pytest.raises((InternalError, ProgrammingError)), transaction.atomic():
-        PublishedLetter.objects.raw(
+        PublishedLetter.objects.unscoped("test").raw(
             "UPDATE governance_publishedletter SET title = 'x' RETURNING id"
         )[0]
     published.refresh_from_db()
@@ -619,7 +621,7 @@ def test_services_refuse_owners(w):
 def test_board_pages_load_and_say_what_is_sent(client, w):
     client.force_login(w["pres"])
     response = client.post(reverse("presidents_letters"), {"fiscal_year": FY})
-    letter = PresidentsLetter.objects.get()
+    letter = PresidentsLetter.objects.unscoped("test").get()
     assert response["Location"] == reverse("presidents_letter", args=[letter.pk])
     page = client.get(response["Location"]).content.decode()
     assert "sends only the approved facts sheet" in page

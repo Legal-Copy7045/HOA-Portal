@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import ScopedAppendOnlyModel
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -79,7 +79,9 @@ class Violation(ScopedModel):
         raise PermissionError("Violations are dismissed or closed, never deleted.")
 
 
-class OwnerResponse(AppendOnlyModel):
+class OwnerResponse(ScopedAppendOnlyModel):
+    scope_person_path = "person"
+
     violation = models.ForeignKey(Violation, on_delete=models.PROTECT, related_name="responses")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     text = models.TextField()

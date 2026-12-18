@@ -106,6 +106,15 @@ _SPECS = [
         "hold_id",
         "wait_hours",
     ),
+    # SEC-002 (option A, 2026-12-18): added from a session vouched for only by
+    # an unconfirmed passkey or app; no wait, but it never lifts the guard
+    # until a second board member confirms it.
+    _spec(
+        "mfa.new_method_inherited",
+        "New passkey or app not yet confirmed (added with an unconfirmed one)",
+        "type",
+        "hold_id",
+    ),
     _spec("mfa.new_method_cancelled", "New passkey or app canceled", "type", "hold_id"),
     _spec(
         "mfa.new_method_confirmed",

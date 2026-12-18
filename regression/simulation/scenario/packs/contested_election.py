@@ -209,7 +209,7 @@ def _withdraw(sc, st):
         from governance.models import Candidate
 
         with system_access("simulation lookup"):
-            cand = Candidate.objects.get(pk=st.notes["candidates"][3])
+            cand = Candidate.objects.unscoped("test").get(pk=st.notes["candidates"][3])
         user = next(u for h in sc.world.homes.values() for u in h.owners if u.person == cand.person)
         elections.withdraw_candidate(cand, actor=user)
         st.notes["withdrawn"] = cand.pk
@@ -299,7 +299,7 @@ def _probe_revoked(sc, st):
     def run():
         e = _election(st)
         p = st.notes["proxy"]
-        first = e.candidates.filter(withdrawn=False).first()
+        first = e.candidates.unscoped("simulation").filter(withdrawn=False).first()
         _cast(st, e, _home(sc, p["g1"]).lot_id, [first.pk], _home(sc, p["h1"]).owners[0])
 
     return run
@@ -309,7 +309,7 @@ def _probe_other(sc, st):
     def run():
         e = _election(st)
         p = st.notes["proxy"]
-        first = e.candidates.filter(withdrawn=False).first()
+        first = e.candidates.unscoped("simulation").filter(withdrawn=False).first()
         _cast(st, e, _home(sc, p["g3"]).lot_id, [first.pk], _home(sc, p["h3"]).owners[0])
 
     return run
@@ -319,7 +319,7 @@ def _probe_twice(sc, st):
     def run():
         e = _election(st)
         p = st.notes["proxy"]
-        first = e.candidates.filter(withdrawn=False).first()
+        first = e.candidates.unscoped("simulation").filter(withdrawn=False).first()
         g2 = _home(sc, p["g2"])
         _cast(st, e, g2.lot_id, [first.pk], g2.owners[0])
 
@@ -394,7 +394,7 @@ def _recount(sc, st):
         again = elections.tally(e)
         with system_access("simulation recount"):
             certified = {r.candidate_id: r.votes for r in ElectionResult.objects.filter(election=e)}
-            turnout = ElectionParticipation.objects.filter(election=e).count()
+            turnout = ElectionParticipation.objects.unscoped("test").filter(election=e).count()
         st.notes["recount"] = {
             "votes": {str(r["candidate"].pk): r["votes"] for r in again["rows"]},
             "certified": {str(k): v for k, v in certified.items()},
@@ -468,7 +468,9 @@ def _secret(st, e) -> list[str]:
     if extra:
         out.append(f"secret choices carry {sorted(extra)}")
     secret_votes = Vote.objects.filter(secret=True)
-    named = Ballot.objects.filter(vote__in=secret_votes, option__isnull=False).count()
+    named = (
+        Ballot.objects.unscoped("test").filter(vote__in=secret_votes, option__isnull=False).count()
+    )
     if named:
         out.append(f"{named} ballot(s) of a secret vote record the option chosen")
     if e.state in ("closed", "certified") and mixing.pending_count(mixing.ELECTION, e.pk):
@@ -492,8 +494,10 @@ def _proxies_ok(sc, st, e) -> list[str]:
     from governance.models import ElectionParticipation, Proxy
 
     out = []
-    for p in ElectionParticipation.objects.filter(election=e, by_proxy=True).select_related(
-        "cast_by"
+    for p in (
+        ElectionParticipation.objects.unscoped("test")
+        .filter(election=e, by_proxy=True)
+        .select_related("cast_by")
     ):
         person = getattr(p.cast_by, "person", None)
         held = Proxy.objects.unscoped("simulation").filter(
@@ -505,11 +509,19 @@ def _proxies_ok(sc, st, e) -> list[str]:
     proxies = st.notes.get("proxy")
     if proxies:
         g3 = sc.world.homes[proxies["g3"]].lot_id
-        if ElectionParticipation.objects.filter(election=e, lot_id=g3, by_proxy=True).exists():
+        if (
+            ElectionParticipation.objects.unscoped("test")
+            .filter(election=e, lot_id=g3, by_proxy=True)
+            .exists()
+        ):
             out.append("a proxy for another meeting cast a ballot in this election")
         h1 = sc.world.homes[proxies["h1"]].owners[0]
         g1 = sc.world.homes[proxies["g1"]].lot_id
-        if ElectionParticipation.objects.filter(election=e, lot_id=g1, cast_by=h1).exists():
+        if (
+            ElectionParticipation.objects.unscoped("test")
+            .filter(election=e, lot_id=g1, cast_by=h1)
+            .exists()
+        ):
             out.append("a revoked proxy cast a ballot")
     return out
 
@@ -520,7 +532,9 @@ def _certifier(e) -> list[str]:
     person = getattr(e.certified_by, "person", None)
     if (
         person is not None
-        and Candidate.objects.filter(election=e, person=person, withdrawn=False).exists()
+        and Candidate.objects.unscoped("test")
+        .filter(election=e, person=person, withdrawn=False)
+        .exists()
     ):
         return [f"election #{e.pk} certified by a candidate"]
     return []

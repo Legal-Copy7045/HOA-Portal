@@ -97,7 +97,7 @@ def test_a_qr_member_who_does_not_vote_is_present_not_voting(w):
     for client in c[:2]:
         _post(client, m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "close_vote")
-    vote = BoardVote.objects.get(decision=decision, person=b[2].person)
+    vote = BoardVote.objects.unscoped("test").get(decision=decision, person=b[2].person)
     assert vote.choice == VoteChoice.NOT_VOTING
 
 
@@ -163,9 +163,11 @@ def test_the_chair_cannot_record_or_change_the_vote_of_a_self_checked_in_member(
     checkin.arrive(m, checkin.current_code(m), actor=b[1])
     assert b[1].person.pk not in live_meeting.phone_ids(m)
     _post(c[1], m, "check_in")
-    assert MeetingCheckIn.objects.filter(
-        meeting=m, person=b[1].person, how=CheckInHow.DEVICE
-    ).exists()
+    assert (
+        MeetingCheckIn.objects.unscoped("test")
+        .filter(meeting=m, person=b[1].person, how=CheckInHow.DEVICE)
+        .exists()
+    )
     row = next(a for a in live_meeting.attendance(m) if a["person_id"] == b[1].person.pk)
     assert row["mode"] == "device" and not row["by_phone"]
     item = _item(m, b[0])

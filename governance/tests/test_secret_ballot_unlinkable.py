@@ -144,7 +144,7 @@ def test_a_snapshot_during_voting_links_each_home_only_to_an_opaque_row(settings
     opened = sorted(sealing.unseal("vote", vote.pk, blob)["option"] for blob in sealed)
     assert opened == sorted(o.pk for o in picks)
     # The ballot rows hold no choice either.
-    assert not Ballot.objects.filter(vote=vote, option__isnull=False).exists()
+    assert not Ballot.objects.unscoped("test").filter(vote=vote, option__isnull=False).exists()
 
 
 @COMMITTED
@@ -328,7 +328,7 @@ def test_concurrent_submissions_for_one_home_record_one_ballot_and_one_choice(se
     for t in threads:
         t.join()
     assert sorted(outcomes) == ["cast", "refused"]
-    assert Ballot.objects.filter(vote=vote).count() == 1
+    assert Ballot.objects.unscoped("test").filter(vote=vote).count() == 1
     assert PendingSecretChoice.objects.filter(vote=vote).count() == 1
 
 
@@ -346,11 +346,11 @@ def test_a_failure_after_the_participation_loses_nothing_and_allows_a_retry(monk
     with pytest.raises(RuntimeError):
         services.cast_ballot(vote, option_id=yes.pk, lot_id=lot.pk, actor=user)
     # The participation rolled back with the choice: the home did not "vote".
-    assert not Ballot.objects.filter(vote=vote).exists()
+    assert not Ballot.objects.unscoped("test").filter(vote=vote).exists()
     assert not PendingSecretChoice.objects.filter(vote=vote).exists()
     monkeypatch.setattr(sealing, "seal", real_seal)
     services.cast_ballot(vote, option_id=yes.pk, lot_id=lot.pk, actor=user)
-    assert Ballot.objects.filter(vote=vote).count() == 1
+    assert Ballot.objects.unscoped("test").filter(vote=vote).count() == 1
     assert PendingSecretChoice.objects.filter(vote=vote).count() == 1
 
 

@@ -493,7 +493,11 @@ def notice_deadlines(meeting: Meeting) -> tuple[list, int | None]:
         return [], None
     from operations.models import ComplianceCategory, ComplianceItem
 
-    items = list(ComplianceItem.objects.filter(active=True, category=ComplianceCategory.GOVERNANCE))
+    items = list(
+        ComplianceItem.objects.unscoped("notice deadlines: compliance items").filter(
+            active=True, category=ComplianceCategory.GOVERNANCE
+        )
+    )
     default = None
     if meeting.kind == MeetingKind.ANNUAL:
         default = next((i.pk for i in items if "annual" in i.title.lower()), None)
@@ -509,9 +513,11 @@ def complete_notice_deadline(meeting: Meeting, item_id: int, *, actor, request=N
     require(actor, "meeting.manage")
     if meeting.kind == MeetingKind.EXECUTIVE:
         raise GovernanceError("Executive sessions are not noticed to owners.")
-    item = ComplianceItem.objects.filter(
-        active=True, category=ComplianceCategory.GOVERNANCE, pk=item_id
-    ).first()
+    item = (
+        ComplianceItem.objects.unscoped("complete notice deadline: compliance items")
+        .filter(active=True, category=ComplianceCategory.GOVERNANCE, pk=item_id)
+        .first()
+    )
     if item is None:
         raise GovernanceError("That deadline is not open.")
     try:
@@ -714,7 +720,7 @@ def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, acto
 
 def record_attendance(meeting, person, *, present=True, by_proxy=False, actor, request=None):
     require(actor, "meeting.manage")
-    Attendance.objects.update_or_create(
+    Attendance.objects.unscoped("record attendance: attendance").update_or_create(
         meeting=meeting, person=person, defaults={"present": present, "by_proxy": by_proxy}
     )
     record_event(
@@ -1511,14 +1517,18 @@ def ballot_choices_for(vote: Vote, user) -> dict:
         return {"can_vote": False, "lots": []}
     roles = policy.roles_for(user)
     if vote.kind == VoteKind.INFORMAL:
-        voted = Ballot.objects.filter(vote=vote, person_id=roles.person_id).exists()
+        voted = (
+            Ballot.objects.unscoped("ballot choices for: ballots")
+            .filter(vote=vote, person_id=roles.person_id)
+            .exists()
+        )
         return {"can_vote": not voted, "lots": []}
     if not roles.owned_lot_ids:
         return {"can_vote": False, "lots": []}
     voted_lots = set(
-        Ballot.objects.filter(vote=vote, lot_id__in=roles.owned_lot_ids).values_list(
-            "lot_id", flat=True
-        )
+        Ballot.objects.unscoped("ballot choices for: ballots")
+        .filter(vote=vote, lot_id__in=roles.owned_lot_ids)
+        .values_list("lot_id", flat=True)
     )
     remaining = roles.owned_lot_ids - voted_lots
     if not remaining:
@@ -1538,7 +1548,11 @@ def my_ballots(vote: Vote, user) -> list[Ballot]:
     if vote.kind == VoteKind.INFORMAL:
         if not roles.person_id:
             return []
-        return list(Ballot.objects.filter(vote=vote, person_id=roles.person_id, lot__isnull=True))
+        return list(
+            Ballot.objects.unscoped("my ballots: ballots").filter(
+                vote=vote, person_id=roles.person_id, lot__isnull=True
+            )
+        )
     if not roles.owned_lot_ids:
         return []
     # Only ballots cast while this person has owned the lot: a buyer must not
@@ -1548,7 +1562,8 @@ def my_ballots(vote: Vote, user) -> list[Ballot]:
 
     with system_access("my lots' ballots"):
         rows = (
-            Ballot.objects.filter(vote=vote, lot_id__in=roles.owned_lot_ids)
+            Ballot.objects.unscoped("my ballots: ballots")
+            .filter(vote=vote, lot_id__in=roles.owned_lot_ids)
             .select_related("lot", "option")
             .order_by("lot__number")
         )
@@ -1660,7 +1675,7 @@ def cast_ballot(
                 lot = next((lot for lot in choices["lots"] if lot.pk == lot_id), None)
                 if lot is None:
                     raise GovernanceError("Choose which of your homes this ballot is for.")
-            ballot = Ballot.objects.create(
+            ballot = Ballot.objects.unscoped("cast ballot: ballots").create(
                 vote=vote,
                 option=None if vote.secret else option,
                 person_id=person_id,
@@ -1702,8 +1717,13 @@ def results(vote: Vote) -> dict:
 
         mixing.settle_if_final(mixing.VOTE, vote)
         pending = mixing.pending_count(mixing.VOTE, vote.pk)
+    rows = (
+        Ballot.objects.unscoped("vote results: every ballot of this vote is counted")
+        if source is Ballot
+        else source.objects
+    )
     counts = dict(
-        source.objects.filter(vote=vote)
+        rows.filter(vote=vote)
         .values_list("option")
         .annotate(n=Count("pk"))
         .values_list("option", "n")

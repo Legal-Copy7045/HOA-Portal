@@ -756,7 +756,7 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
                 ),
             )
         )
-    for item in ComplianceItem.objects.filter(
+    for item in ComplianceItem.objects.unscoped("handover paragraphs: compliance items").filter(
         active=True, category__in=["tax", "insurance", "corporate", "reserve"]
     ):
         p.append(

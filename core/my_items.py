@@ -1059,7 +1059,9 @@ def items_for(user) -> list[Item]:
     if can(user, "task.manage") and roles.person_id:
         from operations.models import BoardTask
 
-        for t in BoardTask.objects.filter(status="open", assignee_id=roles.person_id):
+        for t in BoardTask.objects.unscoped("items for: board tasks").filter(
+            status="open", assignee_id=roles.person_id
+        ):
             out.append(
                 Item(
                     "Tasks",

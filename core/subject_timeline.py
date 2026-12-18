@@ -426,7 +426,8 @@ def _election(pk: int, user) -> Timeline:
     # How many ballots were cast each day: never which home or how.
     with system_access("timeline: ballots cast per day, counts only"):
         days = (
-            ElectionParticipation.objects.filter(election=election)
+            ElectionParticipation.objects.unscoped("election: election turnout")
+            .filter(election=election)
             .annotate(day=TruncDate("cast_at"))
             .values("day")
             .annotate(n=Count("id"))

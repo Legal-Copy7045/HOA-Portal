@@ -149,7 +149,9 @@ def render_committee(request, committee, *, survey_form=None):
             "committee": committee,
             "members": members,
             "topics": CommitteeTopic.objects.filter(committee=committee),
-            "tasks": BoardTask.objects.filter(committee=committee, status="open"),
+            "tasks": BoardTask.objects.unscoped("render committee: board tasks").filter(
+                committee=committee, status="open"
+            ),
             "events": Event.objects.for_user(request.user)
             .filter(committee=committee, cancelled=False)
             .filter(starts_at__gte=timezone.now() - datetime.timedelta(hours=6)),
@@ -259,7 +261,11 @@ def committee_task_close(request, pk, task_id):
     from operations.models import BoardTask
     from operations.services import OperationsError
 
-    task = get_object_or_404(BoardTask, pk=task_id, committee=committee)
+    task = get_object_or_404(
+        BoardTask.objects.unscoped("committee task close: board tasks"),
+        pk=task_id,
+        committee=committee,
+    )
     try:
         services.close_committee_task(
             committee, task, status=request.POST.get("status", "done"), actor=request.user

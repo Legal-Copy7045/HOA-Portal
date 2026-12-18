@@ -97,7 +97,11 @@ def _render_election(
     user = request.user
     can_manage = policy.can(user, "vote.manage")
     me = elections._person(user)
-    candidates = list(Candidate.objects.filter(election=election).select_related("person"))
+    candidates = list(
+        Candidate.objects.unscoped("render election: candidates")
+        .filter(election=election)
+        .select_related("person")
+    )
     # The board's view of nominees who have not answered (0.60.0): a
     # reminder at most once a day; a board member who stands in the election
     # takes no step for the other nominees (D87).
@@ -217,7 +221,9 @@ def election_action(request, pk, action):
     elif action in ("accept", "withdraw", "remind"):
         raw = request.POST.get("candidate", "")
         candidate = get_object_or_404(
-            Candidate, pk=int(raw) if raw.isdigit() else 0, election=election
+            Candidate.objects.unscoped("election action: candidates"),
+            pk=int(raw) if raw.isdigit() else 0,
+            election=election,
         )
         if action == "remind":
             _flash(
@@ -246,7 +252,9 @@ def election_action(request, pk, action):
 
         raw = request.POST.get("candidate", "")
         candidate = get_object_or_404(
-            Candidate, pk=int(raw) if raw.isdigit() else 0, election=election
+            Candidate.objects.unscoped("election action: candidates"),
+            pk=int(raw) if raw.isdigit() else 0,
+            election=election,
         )
         _flash(
             request,
@@ -545,7 +553,9 @@ def consents(request):
 @login_required
 def consent_detail(request, pk):
     policy.require(request.user, "resolution.record")
-    consent = get_object_or_404(ConsentRequest, pk=pk)
+    consent = get_object_or_404(
+        ConsentRequest.objects.unscoped("consent detail: written consents"), pk=pk
+    )
     me = elections._person(request.user)
     if request.method == "POST":
         action = request.POST.get("action")
@@ -560,7 +570,9 @@ def consent_detail(request, pk):
         elif action == "withdraw":
             elections.withdraw_consent(consent, actor=request.user, request=request)
         return redirect("consent_detail", pk=consent.pk)
-    signed = {s.person_id: s for s in consent.signatures.all()}
+    signed = {
+        s.person_id: s for s in consent.signatures.unscoped("consent detail: signatures").all()
+    }
     with system_access("consent signers"):
         signers = [(p, signed.get(p.pk)) for p in consent.signers.order_by("display_name")]
     return render(
