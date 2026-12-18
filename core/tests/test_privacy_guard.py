@@ -37,7 +37,6 @@ FORMATS = [
     r"(\w\w:){5}\w\w",  # any MAC address
     r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}",  # any IP address
     r"-?\d+\.\d{5,}",  # any coordinate
-    r"1{8}",  # the 0.119.0 value's digit run
 ]
 TRIPPED = [
     # The lines that held back the 0.119.0 and 0.130.0 tags.
@@ -58,7 +57,7 @@ def test_every_format_is_left_out_with_a_warning_naming_only_its_number(monkeypa
     assert len(rules) == len(FORMATS)
     out = capsys.readouterr().out
     for n, term in enumerate(FORMATS, 1):
-        assert f"term #{n} matches made-up test data" in out
+        assert f"term #{n} matches many different made-up values" in out
         assert term not in out  # the term itself is never printed
     for line in TRIPPED:
         assert not any(rule.search(line) for rule in rules)
@@ -72,8 +71,25 @@ def test_numbers_stay_those_of_the_owners_list(monkeypatch, capsys):
     assert rules[0].search(EXACT) and rules[3].search("zebrawood hollow")
     assert not rules[1].search("555-0142") and not rules[2].search("(unclosed")
     out = capsys.readouterr().out
-    assert "term #2 matches made-up test data" in out
+    assert "term #2 matches many different made-up values" in out
     assert "term #3 isn't a valid regular expression" in out
+
+
+def test_an_exact_term_inside_a_made_up_value_is_still_checked(monkeypatch, capsys):
+    # Aikido PR 216: a real value that is also part of a fixture (a name in a made-up email, a
+    # street in a made-up address) always matches the same text: an exact value, not a format.
+    terms = ["Morgan", "Hillcrest", "Hillcrest Lane", "555-0142", r"Steven?", r"Hillcrest\s+Lane"]
+    monkeypatch.setenv("PRIVACY_DENYLIST", "\n".join(terms))
+    rules = guard.denylist()
+    assert "made-up values" not in capsys.readouterr().out
+    assert all(rule.pattern != guard.NEVER.pattern for rule in rules)
+    assert rules[0].search("morgan@example.org") and rules[3].search("call 555-0142")
+
+
+def test_a_term_that_matches_everything_is_a_format(monkeypatch):
+    monkeypatch.setenv("PRIVACY_DENYLIST", "x*")
+    (rule,) = guard.denylist()
+    assert rule is guard.NEVER
 
 
 def test_made_up_data_is_reserved_or_random():
@@ -115,6 +131,14 @@ def test_made_up_fixtures_pass_main_even_when_every_term_is_a_format(tmp_path):
     result = _run(tmp_path, env, FORMATS)
     assert result.returncode == 0, result.stdout
     assert "isn't available" not in result.stdout  # a list of formats is still a list
+
+
+def test_a_list_of_only_comments_is_missing_on_main(tmp_path):
+    # Aikido PR 216: comments and blank lines are no list at all.
+    env = _repo(tmp_path, "nothing private\n")
+    result = _run(tmp_path, env, ["# only a comment", ""])
+    assert result.returncode == 1
+    assert "PRIVACY_DENYLIST isn't available" in result.stdout
 
 
 def test_an_exact_real_value_still_fails_main_without_repeating_it(tmp_path):

@@ -11,10 +11,10 @@ Runs in CI (the privacy and privacy-denylist jobs, through the standard's reusab
    tokens, JWTs such as Home Assistant tokens, private keys);
 3. the same text matches a private term from the PRIVACY_DENYLIST secret: one Python regular expression per line
    (case-insensitive; lines starting with # are ignored), e.g. real names, places, home coordinates, band or
-   device IDs. Only the owner's exact real values count (STANDARD 1.4): a term that also matches made-up test data
-   (MADE_UP below: reserved example emails, 555 phone numbers, random UUIDs and MAC addresses, the standard's
-   example streets, documentation IP addresses) is a format, not a real value, so it is left out with a warning
-   that names only its number (this repository's addition, owner 2026-12-18: deny only his own details);
+   device IDs. Only the owner's exact real values count (STANDARD 1.4): a term that matches several different
+   made-up values (made_up below: reserved example emails, 555 phone numbers, random UUIDs and MAC addresses,
+   streets, lot numbers, documentation IP addresses) is a format, not a real value, so it is left out with a
+   warning that names only its number (this repository's addition, owner 2026-12-18: deny only his own details);
 4. an image (tracked, or added by those commits) carries camera or location metadata: EXIF (which holds GPS
    positions) or XMP in a JPEG, PNG, WebP or GIF; HEIC/HEIF/TIFF photos aren't accepted at all. Strip it first,
    e.g. `exiftool -all= photo.jpg` or re-save the image without metadata.
@@ -156,36 +156,55 @@ NEVER = re.compile(r"(?!)")
 
 
 def made_up() -> list[str]:
-    """Made-up test data in the shapes tests use. A private term that matches any of these is a whole format (an
-    email, phone, UUID or street shape), not one of the owner's exact real values: it would only ever catch test
-    fixtures. Reserved or fictional values only (example domains, 555-01xx, documentation IP ranges, the standard's
-    example names), plus fresh random UUIDs, MAC addresses and tokens, so no real value can be among them."""
-    rand = [str(uuid.uuid4()) for _ in range(3)]
-    return [
-        # Emails at reserved domains (RFC 2606)
-        "morgan@example.org", "casey.test@example.com", "owner+tag@mail.example.net", "someone@test.invalid",
-        f"{secrets.token_hex(4)}@example.com",
-        # Fictional phone numbers (555) in the usual shapes
-        "555-0142", "555-201-3344", "(555) 555-0199", "+1 555 010 0123", "555.201.3344", "5552013344",
-        # The standard's example streets and places, lot numbers that can't be a real lot
-        "12 Hillcrest Lane", "7 Lakeview Court", "4821 Hillcrest Road", "PO Box 1234", "Lakeview, PA 00000",
-        "lot 0",
-        # Random identifiers (UUIDs, MAC addresses, hex tokens, long digit runs)
-        *rand, *(r.upper() for r in rand), "TESTONLY-11111111-2222-3333-4444-555555555555",
-        ":".join(["02"] + [secrets.token_hex(1) for _ in range(5)]), secrets.token_hex(16),
-        "123456789", "0000000000000000",
-        # Documentation IP addresses (RFC 5737) and made-up coordinates far from any real home
-        "192.0.2.15", "198.51.100.7", "203.0.113.42", "12.345678, -98.765432",
-        # A made-up URL
-        "https://ping.example.org/heartbeat-test-value",
+    """Made-up test data in the shapes tests use: emails at reserved domains, 555 phone numbers, street addresses,
+    lot numbers, UUIDs, MAC addresses, tokens, digit runs, documentation IP addresses, coordinates and URLs. Each
+    shape comes several times with fresh random parts, so a format matches different text in each (see denylist)."""
+    rng = secrets.SystemRandom()
+
+    def word() -> str:
+        return "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(5, 9))).capitalize()
+
+    def digits(k: int) -> str:
+        return "".join(rng.choice("0123456789") for _ in range(k))
+
+    samples = [
+        # The fixed made-up values tests use (the standard's example names, reserved domains, 555 numbers).
+        "morgan@example.org", "casey.test@example.com", "555-0142", "555-201-3344", "12 Hillcrest Lane",
+        "7 Lakeview Court", "TESTONLY-11111111-2222-3333-4444-555555555555",
     ]
+    for _ in range(4):
+        u = str(uuid.uuid4())
+        samples += [
+            f"{word().lower()}.{word().lower()}@{word().lower()}.{rng.choice(['example', 'test', 'invalid'])}",
+            f"{word().lower()}+{digits(3)}@example.{rng.choice(['com', 'org', 'net'])}",
+            f"555-01{digits(2)}", f"({digits(3)}) 555-{digits(4)}", f"555.{digits(3)}.{digits(4)}",
+            f"+1 555 {digits(3)} {digits(4)}", f"555{digits(7)}",
+            f"{rng.randint(1, 9999)} {word()} {rng.choice(['Lane', 'Court', 'Road', 'Street', 'Drive', 'Avenue'])}",
+            f"PO Box {rng.randint(1, 9999)}", f"{word()}, PA {digits(5)}", f"lot {rng.randint(1, 999)}",
+            u, u.upper(), ":".join(secrets.token_hex(1) for _ in range(6)), secrets.token_hex(16),
+            digits(9), digits(16), f"192.0.2.{rng.randint(1, 254)}", f"203.0.113.{rng.randint(1, 254)}",
+            f"{rng.randint(1, 80)}.{digits(6)}, -{rng.randint(1, 170)}.{digits(6)}",
+            f"https://{word().lower()}.example.org/{word().lower()}-{digits(4)}",
+        ]
+    return samples
+
+
+def is_format(rule: re.Pattern, samples: list[str]) -> bool:
+    """Whether a private term is a format rather than one exact value: it matches the empty string (so every line),
+    or it matches two or more different texts in the made-up samples. An exact value (Morgan, Hillcrest Lane, a
+    real phone number, or a narrow pattern for one value such as Steven?) always matches the same text, even
+    where it happens to be part of a sample, so it is kept (Aikido PR 216)."""
+    if rule.search(""):
+        return True
+    seen = {m.group(0).lower() for sample in samples for m in rule.finditer(sample)}
+    return len(seen) >= 2
 
 
 def denylist() -> list[re.Pattern]:
     """The private terms, numbered like the list (blank and # lines don't count). A term that isn't a valid regular
-    expression is an error; a term that matches made-up test data is a format, not an exact real value: it is left
-    out with a warning naming its number. Either keeps its place (it never matches), so the numbers stay those of
-    the owner's list and tools/check-private-terms.sh."""
+    expression is an error; a format (is_format) is not one of the owner's exact real values: it is left out with a
+    warning naming its number. Either keeps its place (it never matches), so the numbers stay those of the owner's
+    list and tools/check-private-terms.sh."""
     raw = os.environ.get("PRIVACY_DENYLIST", "")
     samples = made_up()
     rules = []
@@ -201,9 +220,9 @@ def denylist() -> list[re.Pattern]:
             error(f"PRIVACY_DENYLIST term #{n} isn't a valid regular expression")
             rules.append(NEVER)
             continue
-        if any(rule.search(sample) for sample in samples):
-            print(f"::warning::PRIVACY_DENYLIST term #{n} matches made-up test data, so it is a format, not one of "
-                  "your exact real values: not checked. Replace it with the exact value (STANDARD 1.4).")
+        if is_format(rule, samples):
+            print(f"::warning::PRIVACY_DENYLIST term #{n} matches many different made-up values, so it is a format, "
+                  "not one of your exact real values: not checked. Replace it with the exact value (STANDARD 1.4).")
             rules.append(NEVER)
             continue
         rules.append(rule)
@@ -254,7 +273,7 @@ def added_files(sha: str) -> list[str]:
 def main() -> int:
     rules = denylist()
     problems = 0
-    if not os.environ.get("PRIVACY_DENYLIST", "").strip():
+    if not rules:
         if os.environ.get("PRIVACY_DENYLIST_REQUIRED") == "1":
             error("PRIVACY_DENYLIST isn't available to this job: add it to the 'privacy' environment's secrets")
             problems += 1
