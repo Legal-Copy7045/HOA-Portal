@@ -4,24 +4,24 @@
 {% block content %}
   {% if board %}{% include "ledger/finance_nav.html" %}{% endif %}
   <div class="page-head"><div><h1>Fees and fines</h1><p class="subtitle">Every charge an owner can be asked to pay besides the {% term "term" %}: {{ charged }} charged today. Each one is set by the board, with the rule or resolution behind it.{% if board %} Change a fee where it is set (the link on each card); this page always shows today's values.{% endif %}</p></div></div>
-  <ul class="fee-list" data-testid="fee-list">{% for f in rows %}
-    <li class="card" id="fee-{{ f.key }}" data-testid="fee-row" data-fee="{{ f.key }}">
-      <div class="fee-head"><h2>{{ f.name }}</h2><span class="status {% if f.charged %}tone-info{% else %}tone-neutral{% endif %}" data-testid="fee-status">{{ f.status_words }}</span></div>
-      <p class="fee-amount"><strong data-testid="fee-amount">{{ f.amount }}</strong></p>
+  <div class="grid" data-testid="fee-list">{% for f in rows %}
+    <section class="card" id="fee-{{ f.key }}" data-testid="fee-row" data-fee="{{ f.key }}">
+      <div class="card-head"><h2>{{ f.name }}</h2><span class="status {% if f.charged %}tone-info{% else %}tone-neutral{% endif %}" data-testid="fee-status">{{ f.status_words }}</span></div>
+      <p><strong data-testid="fee-amount">{{ f.amount }}</strong></p>
       <p>{{ f.applies }}</p>
       {% if f.why_not %}<p class="small muted" data-testid="fee-why-not">{{ f.why_not }}</p>{% endif %}
-      <dl class="meta-list">
-        <div><dt>Who pays</dt><dd>{{ f.who_pays }}</dd></div>
-        <div><dt>Authority</dt><dd data-testid="fee-authority">{{ f.authority }}</dd></div>
-        <div><dt>If unpaid</dt><dd>{{ f.lien }}</dd></div>
+      <dl class="kv">
+        <dt>Who pays</dt><dd>{{ f.who_pays }}</dd>
+        <dt>Authority</dt><dd data-testid="fee-authority">{{ f.authority }}</dd>
+        <dt>If unpaid</dt><dd>{{ f.lien }}</dd>
         {% if board %}
-        {% if f.account %}<div><dt>Booked to</dt><dd data-testid="fee-account">{{ f.account }} · {{ f.fund_words }}</dd></div>{% endif %}
-        {% if f.budget %}<div><dt>Budget line</dt><dd data-testid="fee-budget">{{ f.budget }}</dd></div>{% endif %}
-        <div><dt>Earns interest</dt><dd data-testid="fee-interest">{{ f.earns_interest }}</dd></div>
+        {% if f.account %}<dt>Booked to</dt><dd data-testid="fee-account">{{ f.account }} · {{ f.fund_words }}</dd>{% endif %}
+        {% if f.budget %}<dt>Budget line</dt><dd data-testid="fee-budget">{{ f.budget }}</dd>{% endif %}
+        <dt>Earns interest</dt><dd data-testid="fee-interest">{{ f.earns_interest }}</dd>
         {% endif %}
       </dl>
       {% if board and can_change and f.settings %}<p class="small">Set in Community settings: {% for label, url in f.settings %}<a href="{{ url }}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    </li>{% endfor %}
-  </ul>
+    </section>{% endfor %}
+  </div>
   <p class="small muted">How the association's lien on a home ranks against a mortgage depends on the Declaration and the Act (68 Pa.C.S. § 5315(b)); counsel confirms before a lien is enforced.</p>
 {% endblock %}

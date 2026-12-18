@@ -311,10 +311,9 @@ def _interest(ctx) -> str:
 
 
 def _fees(ctx) -> str:
-    from ledger import fee_schedule
-
-    n = sum(1 for f in fee_schedule.schedule(ctx.request, with_accounts=False) if f.charged)
-    return f"{_n(n, 'fee')} charged today, each with its rule and account."
+    # No count here: the schedule reads a dozen settings, too many for a
+    # card (test_overview_queries_are_bounded); the page itself counts them.
+    return "Every charge an owner can be asked to pay, each with its rule and account."
 
 
 def _cashflow(ctx) -> str:
