@@ -222,6 +222,7 @@ _TONES = {
         "read",  # an insurance declarations page read (D199)
     },
     "info": {
+        "mine",  # D-ASSISTANT: answered from the person's own records
         "nominations",
         "acknowledged",  # a paper ARC acknowledgement (0.62)
         "received",  # a paper ARC form checked and received (0.71.0)
@@ -235,6 +236,7 @@ _TONES = {
         "not_scanned",  # a declarations page waiting for its malware scan (D199)
     },
     "warning": {
+        "not_found",  # D-ASSISTANT: not in the documents
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)
         "pending_approval",
         "submitted",

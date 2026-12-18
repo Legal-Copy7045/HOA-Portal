@@ -1570,6 +1570,33 @@ GUIDES["vendor_reviews.photo_quality"] = Guide(
     "Quality 80: board decision recorded in the minutes.",
 )
 
+GROUP_NOTES["Help assistant"] = (
+    "Not regulated by the Act: an optional help service that answers from the Help guides and "
+    "the adopted governing documents. Its answers are not legal advice or a board decision. "
+    "These are internal limits on how many questions a person may ask and how long the "
+    "nameless questions are kept."
+)
+GUIDES["assistant.per_day"] = Guide(
+    BOARD,
+    "The Act says nothing about it; an internal limit that keeps the AI bill small.",
+    "10 questions a person a day: board decision recorded in the minutes.",
+)
+GUIDES["assistant.per_month"] = Guide(
+    BOARD,
+    "The Act says nothing about it; an internal limit that keeps the AI bill small.",
+    "60 questions a person a month: board decision recorded in the minutes.",
+)
+GUIDES["assistant.keep_days"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a privacy choice. Questions are kept without who asked.",
+    "30 days: board decision recorded in the minutes.",
+)
+GUIDES["ai.monthly_limit_cents"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a spending limit the board sets for every AI feature.",
+    "$5.00 a month: board decision recorded in the minutes.",
+)
+
 # The collection policy (0.55.0, ledger/collection_policy.py).
 GROUP_NOTES["Collection policy"] = (
     f"Unpaid assessments, late charges and fees are a lien on the home from the day they are due "

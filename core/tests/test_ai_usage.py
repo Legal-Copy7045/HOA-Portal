@@ -50,6 +50,7 @@ def test_a_call_records_counts_only():
     assert ai_usage.record("made-up", MODEL, None).feature == "other"
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_board_is_told_once_at_80_and_100_percent(settings):
     make_member(board=True)
     with mock.patch.object(ai_usage, "limit_cents", return_value=1):  # $0.01

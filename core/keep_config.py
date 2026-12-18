@@ -184,7 +184,7 @@ _RESET = {
     "core": """
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
-        DashboardVisit HostTaskDecision DrTest BackgroundRun
+        DashboardVisit HostTaskDecision DrTest BackgroundRun AIUsage AIUsageNotice
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
@@ -195,6 +195,7 @@ _RESET = {
     "audit": "AuditEvent AuditEventNetwork WorkerJob WorkerDay",
     "community": """
         Lot Person Account Ownership BoardSeat OfficeHolding RoleAssignment SysadminNomination
+        AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
         PersonNameChange BoardSeatNomination ReservationSettings Reservation RetentionRun
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
@@ -330,6 +331,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "rules.household_private",
         "approval_rules.loosen",
         "setup_mode.reopen",  # kept with the setup mode history it explains
+        "feature_turn_on",  # D-ASSISTANT: a feature switched on by two board members
     }
 )
 DATA_DELAYED_KINDS = frozenset(

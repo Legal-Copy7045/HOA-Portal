@@ -14,6 +14,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 from community import assistant, docread
 from community import vendor_reviews as vr
@@ -124,7 +125,7 @@ def test_vendor_answers_come_from_published_reviews_only(on, owner, board):
     work = {
         "rating": 4,
         "work_kind": "Fixed a leak",
-        "worked_on": datetime.date.today().replace(day=1),
+        "worked_on": timezone.localdate().replace(day=1),
         "cost_band": "500_2000",
         "text": "On time and tidy, explained the work and the price before starting.",
         "hire_again": True,

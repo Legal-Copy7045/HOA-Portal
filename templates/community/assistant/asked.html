@@ -14,12 +14,12 @@
     <div class="table-wrap"><table class="stack-sm" data-testid="asked-table">
       <thead><tr><th>Asked</th><th>By</th><th>Question</th><th>Result</th><th>From</th><th>Helpful</th></tr></thead>
       <tbody>{% for q in rows %}<tr>
-        <td>{{ q.asked_at|date:"M j" }}</td>
-        <td>{{ q.audience|capfirst }}</td>
-        <td>{{ q.text }}</td>
-        <td>{{ q.get_outcome_display }}</td>
-        <td class="small">{{ q.sources|default:"—" }}</td>
-        <td>{% if q.helpful is True %}Yes{% elif q.helpful is False %}No{% else %}—{% endif %}</td>
+        <td data-label="Asked">{{ q.asked_at|date:"M j" }}</td>
+        <td data-label="By">{{ q.audience|capfirst }}</td>
+        <td data-label="Question">{{ q.text }}</td>
+        <td data-label="Result">{{ q.get_outcome_display }}</td>
+        <td data-label="From" class="small">{{ q.sources|default:"—" }}</td>
+        <td data-label="Helpful">{% if q.helpful is True %}Yes{% elif q.helpful is False %}No{% else %}—{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table></div>
     {% else %}<p class="muted" data-testid="asked-empty">No questions yet.</p>{% endif %}
@@ -31,9 +31,9 @@
     <div class="table-wrap"><table class="stack-sm" data-testid="words-table">
       <thead><tr><th>Asked as</th><th>Also searches for</th><th>Learned</th><th></th></tr></thead>
       <tbody>{% for w in synonyms %}<tr data-testid="word-{{ w.word }}">
-        <td>{{ w.word }}</td>
-        <td>{% if w.stopped %}<span class="muted">Stopped</span>{% else %}{{ w.terms }}{% endif %}</td>
-        <td>{{ w.learned_on|date:"M j" }}</td>
+        <td data-label="Asked as">{{ w.word }}</td>
+        <td data-label="Also searches for">{% if w.stopped %}<span class="muted">Stopped</span>{% else %}{{ w.terms }}{% endif %}</td>
+        <td data-label="Learned">{{ w.learned_on|date:"M j" }}</td>
         <td><form method="post" action="{% url 'assistant_synonym' w.pk %}">{% csrf_token %}
           <input type="hidden" name="stopped" value="{% if w.stopped %}0{% else %}1{% endif %}">
           <button type="submit" class="btn secondary small">{% if w.stopped %}Use again{% else %}Stop{% endif %}</button></form></td>

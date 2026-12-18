@@ -94,6 +94,7 @@ SURFACED = {
     "rules.loosen": "core.delayed.board_items",
     "setup_mode.reopen": "core.delayed.board_items",  # 0.105.0, D-SETUPREOPEN
     "books.close_history": "ledger.books.close_history.board_items",  # 0.112.0
+    "assistant.turn_on": "core.delayed.board_items",  # D-ASSISTANT (feature_turn_on)
     "approval_rules.loosen": "core.delayed.board_items",
 }
 

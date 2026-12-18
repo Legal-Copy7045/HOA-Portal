@@ -96,7 +96,7 @@ def test_balance_is_filled_by_the_portal_and_never_sent_to_the_ai(on, owner, lot
 
 
 def test_arc_status_lists_only_my_own_time_on_my_current_home(on, lot):
-    seller = make_member(lots=[lot], since=datetime.date.today() - datetime.timedelta(days=900))
+    seller = make_member(lots=[lot], since=timezone.localdate() - datetime.timedelta(days=900))
     _arc(lot, seller, "Seller's deck", created=timezone.now() - datetime.timedelta(days=400))
     buyer = make_member()
     from community import services as community_services
@@ -104,7 +104,7 @@ def test_arc_status_lists_only_my_own_time_on_my_current_home(on, lot):
     community_services.transfer_lot(
         lot,
         new_owners=[buyer.person],
-        transfer_date=datetime.date.today() - datetime.timedelta(days=200),
+        transfer_date=timezone.localdate() - datetime.timedelta(days=200),
         actor=SYSTEM,
     )
     _arc(lot, buyer, "Buyer's shed", created=timezone.now() - datetime.timedelta(days=150))
@@ -126,7 +126,7 @@ def test_arc_status_lists_only_my_own_time_on_my_current_home(on, lot):
 
 
 def test_my_old_arc_request_from_my_own_time_is_included(on, lot):
-    owner = make_member(lots=[lot], since=datetime.date.today() - datetime.timedelta(days=2000))
+    owner = make_member(lots=[lot], since=timezone.localdate() - datetime.timedelta(days=2000))
     _arc(lot, owner, "Old fence", ArcState.APPROVED, timezone.now() - datetime.timedelta(days=1500))
     answer, _ = _ask("Was my fence approved?", owner, "my_arc")
     assert "Old fence: Approved" in answer.mine.lines[0].text

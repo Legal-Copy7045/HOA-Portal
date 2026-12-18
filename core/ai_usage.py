@@ -325,8 +325,7 @@ def _tell_board(notice) -> None:
     body = (
         f"The portal's estimated AI cost this month is {spent} of its {limit} limit "
         f"({notice.percent}%). {what}\n\nThe estimate uses the AI provider's paid prices; on "
-        "a free key nothing is billed. The board can change the limit in Community setup, "
-        "Server warnings; System status shows the use by feature."
+        "a free key nothing is billed. The link shows the use by feature and the limit."
     )
     delayed.tell_board(subject, body, reverse("system_status"))
     record_event(

@@ -149,6 +149,11 @@ NOT_CONTROL_GROUPS = frozenset(
 # ... and single rules in groups that also hold guarded ones.
 NOT_CONTROLS = frozenset(
     {
+        # D-ASSISTANT: each person's question allowance and how long the
+        # nameless questions are kept; the AI bill's cap is ai.monthly_limit_cents.
+        "assistant.per_day",
+        "assistant.per_month",
+        "assistant.keep_days",
         "arc.completeness_days",
         "arc.review_days",
         "arc.appeal_days",
