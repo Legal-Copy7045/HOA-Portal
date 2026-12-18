@@ -66,7 +66,7 @@ def help_index(request):
 
 
 def _assistant_ready(request) -> bool:
-    """D-ASSISTANT: Help's "Ask a question" tile, only while it can answer."""
+    """D-ASSISTANT: Help's "Ask Acorn" tile, only while it can answer."""
     from community import assistant
 
     if not features.enabled(assistant.FEATURE, request):

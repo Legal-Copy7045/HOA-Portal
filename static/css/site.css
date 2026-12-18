@@ -583,15 +583,23 @@ button.is-working::after { content: ""; display: inline-block; width: .9em; heig
 .working-note { margin: .4rem 0 0; }
 
 /* Shared, every page (D-ASSISTANT, static/js/assistant.js): the help assistant's floating
-   "Ask a question" button and its side panel (full screen on a phone), and its answers. */
+   "Ask Acorn" button and its panel (full screen on a phone), and its answers. */
 button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
 .assistant-fab.is-off { opacity: .75; }
-.assistant-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 60; }
+/* Owner 2026-12-18: not the whole height of the page on a computer. A floating panel in the corner,
+   at most 70% of the window tall, with the question box pinned to its bottom and the conversation
+   scrolling above it. Full screen on a phone (below), the box still at the bottom. */
+.assistant-panel { position: fixed; right: 24px; bottom: 24px; width: min(440px, calc(100vw - 48px)); height: min(70vh, 720px); min-height: min(420px, calc(100vh - 48px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 60; }
+.assistant-panel > [data-assistant-inner] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .assistant-panel[hidden] { display: none; }
 .assistant-head { display: flex; align-items: center; gap: .6rem; padding: .85rem 1rem; border-bottom: 1px solid var(--line); }
 .assistant-head .assistant-close { margin-left: auto; }
-.assistant-body { flex: 1; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; background: var(--bg); }
-.assistant-foot { border-top: 1px solid var(--line); padding: .75rem 1rem; background: var(--surface); }
+.assistant-scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.assistant-latest { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); border-radius: 999px; box-shadow: var(--shadow-lg); }
+.assistant-latest[hidden] { display: none; }
+.assistant-body.is-started .assistant-intro-more { display: none; }
+.assistant-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; background: var(--bg); }
+.assistant-foot { flex: none; border-top: 1px solid var(--line); padding: .75rem 1rem; background: var(--surface); }
 .assistant-ask { display: flex; gap: .5rem; }
 .assistant-ask input { flex: 1; max-width: none; }
 .assistant-fine { font-size: .76rem; color: var(--muted); margin: .45rem 0 0; }
@@ -603,12 +611,51 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-mine ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
 .assistant-quote p { font-style: italic; color: var(--ink-2); white-space: pre-line; }
+.assistant-sent-answer { white-space: pre-line; }
 .assistant-quote footer { margin-top: .35rem; font-size: .8rem; font-weight: 650; }
 .assistant-feedback { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-top: .55rem; }
 .assistant-panel .assistant-page-only { display: none; }
+/* Acorn, the assistant's mascot (D-ACORN, owner 2026-12-18): a full-colour drawing on a cream
+   circle, so it reads on the green button and in dark mode. It moves only at three moments, set by
+   static/js/assistant.js: hello when the panel opens, thinking while an answer is looked up, one happy
+   bounce when it arrives. Nothing loops while it sits on the page; reduced motion keeps it still. */
+.acorn-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.acorn-port { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #f7efe1; box-shadow: inset 0 0 0 1px rgba(91, 58, 29, .18); }
+.acorn-port-head { width: 48px; height: 48px; }
+.acorn-port-answer { width: 36px; height: 36px; margin-top: 2px; }
+.acorn-m { width: 80%; height: 80%; overflow: visible; display: block; }
+.acorn-m * { transform-box: view-box; }
+.acorn-m .acorn-all { transform-origin: 32px 60px; }
+.acorn-m .acorn-cap { transform-origin: 32px 34px; }
+.acorn-m .acorn-eyes { transform-origin: 32px 42px; }
+.acorn-m .acorn-leaf { transform-origin: 37px 8px; }
+.acorn-m .acorn-page { transform-origin: 32px 57px; }
+button.assistant-fab { padding-left: .4rem; }
+.acorn-row { display: flex; gap: .55rem; align-items: flex-start; }
+.acorn-row > .assistant-a { flex: 1; min-width: 0; }
+.assistant-thinking-text { color: var(--muted); font-style: italic; }
+.is-hello .acorn-all { animation: acorn-hop .9s cubic-bezier(.3, .7, .4, 1.4) 1; }
+.is-hello .acorn-eyes { animation: acorn-blink .9s 1; }
+.is-hello .acorn-leaf { animation: acorn-flutter .9s ease-in-out 1; }
+.is-thinking .acorn-cap { animation: acorn-bob .5s ease-in-out infinite alternate; }
+.is-thinking .acorn-pupils { animation: acorn-glance 1.6s ease-in-out infinite; }
+.is-thinking .acorn-all { animation: acorn-sway 1.6s ease-in-out infinite; }
+.is-thinking .acorn-page { animation: acorn-page 1.2s ease-in-out infinite; }
+.is-happy .acorn-all { animation: acorn-happy .8s cubic-bezier(.3, .7, .4, 1) 1; }
+.is-happy .acorn-mouth { animation: acorn-grin .8s 1; transform-origin: 32px 50px; }
+@keyframes acorn-hop { 0% { transform: none; } 30% { transform: translateY(-6px) rotate(-4deg); } 60% { transform: scale(1.04, .95); } 80% { transform: scale(.98, 1.02); } 100% { transform: none; } }
+@keyframes acorn-blink { 0%, 40%, 52%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.1); } }
+@keyframes acorn-flutter { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 55% { transform: rotate(10deg); } 80% { transform: rotate(-4deg); } }
+@keyframes acorn-bob { from { transform: translateY(0); } to { transform: translateY(-3.5px) rotate(-6deg); } }
+@keyframes acorn-glance { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.6px); } 50% { transform: translateY(-1px); } 75% { transform: translateX(1.6px); } }
+@keyframes acorn-sway { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes acorn-page { 0%, 30% { transform: scaleX(1); } 60%, 100% { transform: scaleX(-1); } }
+@keyframes acorn-happy { 0% { transform: none; } 25% { transform: translateY(-9px) scale(.97, 1.04); } 50% { transform: scale(1.08, .9); } 70% { transform: translateY(-3px); } 85% { transform: scale(1.02, .98); } 100% { transform: none; } }
+@keyframes acorn-grin { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.3, 1.5); } }
+@media (prefers-reduced-motion: reduce) { .acorn-m, .acorn-m * { animation: none !important; } }
 @media (max-width: 760px) {
   button.assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
-  .assistant-panel { border-left: 0; }
+  .assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
 }
 
 /* ========== Page-specific styles ==========

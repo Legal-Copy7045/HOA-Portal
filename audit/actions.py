@@ -1299,6 +1299,12 @@ _SPECS = [
         "delayed_id",
     ),
     _spec(
+        "assistant.sent_to_board",
+        "A question to the help assistant sent to the board by the person who asked",
+        "request_id",
+        "conversation",
+    ),
+    _spec(
         "assistant.synonym_set",
         "A learned help assistant word stopped or used again",
         "synonym_id",

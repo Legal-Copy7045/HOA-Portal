@@ -1446,6 +1446,8 @@ class AIUsage(models.Model):
     output_tokens = models.PositiveIntegerField(default=0)
     cost_micros = models.PositiveBigIntegerField(default=0)
     ok = models.BooleanField(default=True)
+    # Why a call failed, as a code (core.ai_usage.REASONS), never its text.
+    reason = models.CharField(max_length=24, blank=True)
 
     class Meta:
         ordering = ["-at", "-id"]

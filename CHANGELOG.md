@@ -6,6 +6,21 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.131.0 — 2026-12-18
+
+Acorn: the help assistant gets a name and a face, a panel that scrolls with the question box pinned, friendly lines when it can't answer, a way to send a question to the board, and retries when the AI is busy (owner, 2026-12-18).
+
+- New (owner 2026-12-18: "I like the one with the glasses, but add the leaf to the hat"): the help assistant is Acorn, a small acorn in round glasses holding a book, with an oak leaf on his cap. "Ask Acorn" on the floating button, the Help tile and its page; "Hi, I'm Acorn" in the panel; Acorn beside every answer. He waves hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives; he never moves at rest and stays still with reduced motion. The answers, rules and "not legal advice or a board decision" note are unchanged (D-ACORN).
+- Change (owner 2026-12-18): the conversation scrolls between the panel's header and the pinned question box; a new answer shows from its question, Latest returns to the newest after scrolling up, and the welcome card shrinks once the chat starts. A corner panel at most 70% tall on a computer; full screen on a phone, above the keyboard.
+- New (owner 2026-12-18: "give it some fun responses when it can't answer"): friendly rotating lines when Acorn is busy, finds nothing, is asked something off topic or reaches the day's or month's limit, each ending with the next step; never about money owed, fines or legal matters.
+- New (owner 2026-12-18: "If someone asks acorn why he looks like he does or has turkey feathers for example, he should answer"): the owners' guide has an About Acorn section (his glasses, book and oak leaf, and the outfits he wears for seasons and holidays), so Acorn answers questions about himself.
+- New (owner 2026-12-18): "Send this question to the board" under each answer: the person edits the question, may include the conversation with Acorn (unticked, shown first) and sends it as their own Ask the board request; audited without the text (D-ASSISTANT-SEND).
+- Change (owner 2026-12-18): a busy AI reply (429, 500, 503) is tried twice more, and for a -latest model once more on the pinned gemini-2.5-flash-lite (letter drafting is not retried); a busy failure hides Ask Acorn for 2 minutes instead of 15; every failed AI call keeps a reason code (no text) and System status shows the last failure; answers get a 4,096-token allowance (D-AI-RETRY).
+- Fix: documents are cut at Article headings too, so the last item of an Article no longer runs into the next Article's heading; every library is rebuilt once.
+- Fix: the help assistant's scrub test uses made-up values only, so the private-terms check on `main` passes again (0.130.0's tag was made by hand).
+- Change (PR 216, owner 2026-12-18): the private-terms check on `main` denies only exact real values; terms that behave like formats are left out with a warning naming only their number.
+- Security review (regression/reviews/release-01310.md): 1 medium and 6 low fixed before release: ended sessions (which hold the send-to-board conversation) are deleted daily; a blocked, cut-off or unreadable answer no longer hides Acorn for everyone; a titled Article heading no longer swallows the Section heading after it; an odd answer shape is a failure, not a crash; "try again in a minute" only when the AI is briefly down; plain words, never a playful line, for money, fine and legal questions; the send message is limited on the server.
+
 ## 0.130.0 — 2026-12-18
 
 An AI help assistant that answers from the portal's own guides and governing documents and from the person's own records, never acting for them; AI usage counted with a monthly limit; closing checks exempt from the check fee (owner, 2026-12-17 and 2026-12-18).
