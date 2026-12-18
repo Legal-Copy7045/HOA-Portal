@@ -168,18 +168,33 @@ def _ownership_start(user, lot_id):
     return ledger_accounts.household_since(lot_id)
 
 
-def _online_receipts(user, lot_id, since):
-    """Online payments on this account in the viewer's own time (receipts)."""
+def _attach_receipts(user, lot_id, rows) -> None:
+    """A Receipt link on each statement line that is an online payment
+    (owner 2026-12-18, D-RECEIPT-LINE): the same PDF the receipt email
+    carries. Only payments the viewer's scope reaches, on the account they
+    were paid on: never a former owner's (SEC-001); the download view checks
+    again."""
+    from django.urls import reverse
+
     from ledger.accounts import current_account_id
     from payments.models import StripePayment
 
-    # The account it was paid on only: never the former owners' (SEC-001).
-    rows = StripePayment.objects.for_user(user).filter(
-        lot_id=lot_id, entry__account_id=current_account_id(lot_id)
-    )
-    if since:
-        rows = rows.filter(recorded_at__date__gte=since)
-    return list(rows[:12])
+    entry_ids = [r.entry_id for r in rows if r.entry_id and r.payment_cents]
+    if not entry_ids:
+        return
+    payments = {
+        p.entry_id: p
+        for p in StripePayment.objects.for_user(user).filter(
+            lot_id=lot_id,
+            entry_id__in=entry_ids,
+            entry__account_id=current_account_id(lot_id),
+        )
+    }
+    for r in rows:
+        p = payments.get(r.entry_id)
+        if p is not None:
+            r.receipt_url = reverse("payment_receipt", args=[p.pk])
+            r.receipt_number = p.receipt_number
 
 
 # Auto-pay set-up and changes need only the signed-in session (D168
@@ -252,7 +267,6 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 # Resale certificates are asked for by an owner on the deed
                 # (WT-001): contacts see a line saying so, not a link to a 403.
                 "is_owner": lot.pk in roles.owned_lot_ids,
-                "online_receipts": _online_receipts(request.user, lot.pk, since),
                 # Checks the association wrote to this account's owners (D52).
                 "checks_to_you": _checks_to_you(lot.pk),
                 # Payment plans (D76) and special assessments (D75).
@@ -261,6 +275,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             }
         )
         a = accounts[-1]
+        _attach_receipts(request.user, lot.pk, a["rows"])
         # Bank payments on their way (owner, 2026-11-30): everyone who sees
         # the account, the current account and the viewer's own time only.
         a["bank_processing"] = bank_processing(request.user, lot.pk, since) if online else []

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-29809
+# highest issued: UNIT-29816
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -15874,8 +15874,8 @@ UNIT-761: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_si
 UNIT-7610: "ledger/tests/test_bank_position.py::test_switched_off_books_shows_no_bank_tiles"
 UNIT-7611: "ledger/tests/test_bank_position.py::test_bank_tiles_stack_on_phones_with_44px_links"
 UNIT-7612: "payments/tests/test_my_account_layout.py::test_make_a_payment_heading_is_sentence_case"
-UNIT-7613: "payments/tests/test_my_account_layout.py::test_online_payment_row_shows_the_amount_and_the_surcharge_apart"
-UNIT-7614: "payments/tests/test_my_account_layout.py::test_a_bank_payment_row_has_no_surcharge_text"
+UNIT-7613: "payments/tests/test_my_account_layout.py::test_online_payment_line_shows_the_statement_amount_and_its_receipt"
+UNIT-7614: "payments/tests/test_my_account_layout.py::test_a_bank_payment_line_has_no_surcharge_text"
 UNIT-7615: "payments/tests/test_my_account_layout.py::test_check_mailing_setting_is_linked_only_for_those_who_may_change_it"
 UNIT-7616: "payments/tests/test_my_account_layout.py::test_phone_layout_rules"
 UNIT-7617: "community/tests/test_pa_law.py::test_yes_no_settings_are_a_dropdown_not_a_text_box"
@@ -19830,3 +19830,10 @@ UNIT-29806: "ledger/tests/test_go_live_grace.py::test_new_charges_get_no_reminde
 UNIT-29807: "ledger/tests/test_go_live_grace.py::test_every_owner_sees_the_line"
 UNIT-29808: "ledger/tests/test_go_live_grace.py::test_after_the_last_day_the_normal_rules_return"
 UNIT-29809: "community/tests/test_switching_help.py::test_the_grace_period_covering_every_charge_is_explained"
+UNIT-29810: "payments/tests/test_receipt_on_line.py::test_the_payment_line_carries_its_receipt_link"
+UNIT-29811: "payments/tests/test_receipt_on_line.py::test_charge_lines_and_check_payments_have_no_receipt_link"
+UNIT-29812: "payments/tests/test_receipt_on_line.py::test_another_owner_sees_no_link_and_cannot_open_it"
+UNIT-29813: "payments/tests/test_receipt_on_line.py::test_people_on_the_account_see_the_link"
+UNIT-29814: "payments/tests/test_receipt_on_line.py::test_a_tenant_or_manager_sees_no_link"
+UNIT-29815: "payments/tests/test_receipt_on_line.py::test_after_a_sale_the_buyer_never_sees_the_sellers_receipt"
+UNIT-29816: "payments/tests/test_receipt_on_line.py::test_the_board_still_opens_any_receipt"
