@@ -474,9 +474,10 @@ TEMPLATES = {
 # --- Inspections -----------------------------------------------------------------------------
 
 
-def lock_plan(plan: InspectionPlan) -> None:
-    """Hold the plan's row until the transaction ends (call inside one)."""
-    InspectionPlan.objects.select_for_update().filter(pk=plan.pk).first()
+def lock_plan(plan: InspectionPlan) -> InspectionPlan:
+    """Hold the plan's row until the transaction ends (call inside one) and
+    return it as it is now, so what follows never uses an older copy."""
+    return InspectionPlan.objects.select_for_update().get(pk=plan.pk)
 
 
 def start_inspection(
@@ -497,7 +498,8 @@ def start_inspection(
     with transaction.atomic():
         # One draft per round or rainy day: the plan's row is the lock, so two
         # people starting the same round at once get the same draft (Aikido PR 236).
-        lock_plan(plan)
+        plan = lock_plan(plan)
+        _require_record(actor, plan)  # again on the locked row: retired meanwhile refuses
         today = timezone.localdate()
         round_due = None
         if reason == Reason.SCHEDULED:

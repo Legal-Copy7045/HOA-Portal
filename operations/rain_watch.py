@@ -159,7 +159,12 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     from operations.inspections import lock_plan
 
     with transaction.atomic():
-        lock_plan(plan)  # one storm inspection per plan and day (Aikido PR 236)
+        # One storm inspection per plan and day, decided on the plan as it is
+        # once locked: retired or its threshold raised meanwhile opens nothing
+        # (Aikido PR 236).
+        plan = lock_plan(plan)
+        if not plan.active or not plan.rain_hundredths or amount <= plan.rain_hundredths:
+            return False
         exists = (
             Inspection.objects.filter(plan=plan, reason=Reason.STORM, storm_on=day)
             .exclude(state=InspectionState.DISCARDED)

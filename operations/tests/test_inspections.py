@@ -37,6 +37,7 @@ from operations.inspection_models import (
     Inspection,
     InspectionNote,
     InspectionPhoto,
+    InspectionPlan,
     InspectionRecord,
     InspectionState,
     Reason,
@@ -459,6 +460,19 @@ def test_a_failed_reminder_is_tried_again_the_same_day(w):
         assert svc.send_reminders(on=start) == 0
     assert svc.send_reminders(on=start) >= 1  # the next run sends it
     assert svc.send_reminders(on=start) == 0  # and then never twice
+
+
+def test_a_plan_retired_meanwhile_opens_nothing(w):
+    """Aikido PR 236: the start and the rain watch decide on the locked,
+    current plan, never on an older copy."""
+    from operations import rain_watch
+
+    stale = InspectionPlan.objects.get(pk=w["plan"].pk)
+    svc.set_plan_active(w["plan"], False, actor=w["board"])
+    with pytest.raises(PermissionDenied):
+        svc.start_inspection(stale, actor=w["board"])
+    assert not rain_watch._open_storm(stale, datetime.date(2027, 2, 18), 300, "KXYZ")
+    assert not Inspection.objects.filter(plan=w["plan"]).exists()
 
 
 def test_two_starts_of_one_round_share_one_draft_under_the_plans_lock(w):
