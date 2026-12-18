@@ -269,7 +269,7 @@ def booklet_paragraphs(ballot: AmendmentBallot) -> list:
 
 
 def _amendment_paragraphs(a: Amendment) -> list:
-    heading = f"Amendment {a.position}: {a.label}" + (
+    heading = f"Amendment {a.position}: {pdf.plain(a.label)}" + (
         f", {pdf.plain(a.heading)}" if a.heading else ""
     )
     paras: list = [("gap", ""), ("subheading", heading)]
@@ -342,7 +342,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
         ),
     ]
     for a in amendments.amendments(ballot):
-        line = f"{a.position}. {a.label}" + (f", {pdf.plain(a.heading)}" if a.heading else "")
+        line = f"{a.position}. {pdf.plain(a.label)}" + (
+            f", {pdf.plain(a.heading)}" if a.heading else ""
+        )
         paras += [
             ("form", f"**{line}** ({a.get_kind_display()})"),
             ("mono", "      [   ] FOR            [   ] AGAINST"),
@@ -369,8 +371,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
             "note",
             "The first ballot received for your home counts; a later one is kept but not "
             "counted. Once your paper ballot is received, your home can't also vote online "
-            "unless the teller finds it not valid. Only the independent teller reads paper "
-            "ballots; the board sees how many came back, never how anyone voted.",
+            "unless the teller finds it not valid. Only the independent teller checks and "
+            "counts paper ballots; in the portal the board sees how many came back, never how "
+            "anyone voted. For the most privacy, send the photo through the QR code.",
         ),
     ]
     return paras
@@ -587,7 +590,7 @@ def add_photo(ref: AmendmentPaperCode, uploaded, *, request=None) -> AmendmentPa
 def add_mailed(
     ballot: AmendmentBallot, *, reference: str, uploaded, actor, request=None
 ) -> AmendmentPaperScan:
-    """The teller adds a paper ballot that came by post: its scan or photo
+    """The teller adds a paper ballot that came by mail: its scan or photo
     and the reference printed on it."""
     _require_teller(actor, ballot)
     if ballot.status != AmendmentBallotStatus.OPEN:
@@ -601,6 +604,13 @@ def add_mailed(
         raise PaperBallotError(
             "Type the reference printed on the ballot (AMD-, a number, then 8 letters and "
             "digits). That one is not a reference of this ballot."
+        )
+    from core.policy import roles_for
+
+    if ref.lot_id in roles_for(actor).owned_lot_ids:
+        raise PaperBallotError(
+            "This is your own home's ballot: you can't add or check it. Vote online for your "
+            "home instead, or ask the board to name another teller for the count."
         )
     if uploaded is None:
         raise PaperBallotError("Choose the scan or photo of the paper ballot.")
@@ -662,16 +672,6 @@ def waiting_lot_ids(ballot: AmendmentBallot) -> set[int]:
             AmendmentPaperScan.objects.filter(ballot=ballot)
             .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
             .values_list("lot_id", flat=True)
-        )
-
-
-def waiting_ballot_ids() -> list[int]:
-    """Ballots with a paper ballot waiting (My items, for their teller)."""
-    with system_access("amendment paper waiting ballots"):
-        return list(
-            AmendmentPaperScan.objects.exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
-            .values_list("ballot_id", flat=True)
-            .distinct()
         )
 
 
@@ -753,7 +753,9 @@ def _checkable(scan: AmendmentPaperScan, actor, request=None) -> AmendmentBallot
     with system_access("amendment paper ballot"):
         ballot = AmendmentBallot.objects.get(pk=scan.ballot_id)
     _require_teller(actor, ballot)
-    if scan.lot_id in roles_for(actor).owned_lot_ids:
+    me = _person(actor)
+    owners_then = {p.pk for p in owners_at(scan)}
+    if scan.lot_id in roles_for(actor).owned_lot_ids or (me is not None and me.pk in owners_then):
         record_event(
             "amendment.paper_check_refused",
             actor=actor,

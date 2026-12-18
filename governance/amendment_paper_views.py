@@ -12,7 +12,7 @@
   referrer, and shows nothing of the portal. Voting online is a link to the
   ballot page, which signs in first.
 * The teller's pages: each received paper ballot with its files, the check
-  form, and adding a ballot that came by post. Only the ballot's teller.
+  form, and adding a ballot that came by mail. Only the ballot's teller.
 """
 
 from __future__ import annotations
@@ -244,6 +244,11 @@ def _teller_ballot(request, pk) -> AmendmentBallot:
     ballot = get_object_or_404(amendments.visible_ballots(request.user), pk=pk)
     if not paper.is_teller(request.user, ballot):
         raise Http404
+    from governance import statute_rules
+
+    # A teller who joined the board or became the manager reads nothing more.
+    if statute_rules._not_independent(paper._person(request.user)):
+        raise Http404
     return ballot
 
 
@@ -327,7 +332,7 @@ def paper_file(request, pk, scan_id, file_id):
 @login_required
 @require_POST
 def paper_mailed(request, pk):
-    """The teller adds a paper ballot that came by post (its scan and the
+    """The teller adds a paper ballot that came by mail (its scan and the
     reference printed on it)."""
     from core.uploads import limit_uploads
 

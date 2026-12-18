@@ -469,7 +469,8 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
         "To vote on paper, mark For or Against each amendment, sign the ballot, and send it "
         "back: scan the QR code on the ballot and send a photo of it, or email a scan of it, or "
         "mail it, as the ballot says. The first ballot received for your home counts; a later "
-        "one is kept but not counted. Only the independent teller reads paper ballots.",
+        "one is kept but not counted. Only the independent teller checks and counts paper "
+        "ballots; for the most privacy, send the photo through the QR code.",
         "To vote online instead, sign up for the portal with the invitation code mailed with "
         f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
         "have no code or it no longer works, or you need help to vote, please contact "

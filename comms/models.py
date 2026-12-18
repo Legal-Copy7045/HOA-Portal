@@ -2028,6 +2028,19 @@ def _staff_hidden(roles, user, path: str = ""):
             inbound_email_id=OuterRef(f"{path}pk"), internal=True, subject_kind=kind
         )
         hidden |= Exists(noted)
+    # A signed amendment ballot matched by its reference or QR code
+    # (2026-12-18, D-AMEND-PAPER): only the ballot's independent teller reads
+    # it, on the ballot, so nobody sees it in the Inbox, its text or its files;
+    # one the teller found is not a ballot goes back to the Inbox like any email.
+    from governance.models_amendment_paper import AmendmentPaperCheck, AmendmentPaperScan
+
+    returned = AmendmentPaperCheck.objects.filter(scan_id=OuterRef("pk"), outcome="returned")
+    ballot = (
+        AmendmentPaperScan.objects.unscoped("inbox: paper ballots hidden")
+        .filter(email_id=OuterRef(f"{path}pk"))
+        .exclude(Exists(returned))
+    )
+    hidden |= Exists(ballot)
     return hidden
 
 

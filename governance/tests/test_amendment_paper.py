@@ -3,7 +3,7 @@
 The cover letter travels with a black-and-white booklet and the home's coded
 paper ballot; the QR code opens the one public page, which takes a photo of
 the signed ballot and nothing else; emailed scans are matched by reference
-or QR code; the teller adds ballots that came by post; only the teller reads
+or QR code; the teller adds ballots that came by mail; only the teller reads
 and checks them; the first ballot received for a home counts; the teller
 certifies only once every paper ballot is checked. Fictional data only.
 """
@@ -586,3 +586,29 @@ def test_my_items_ask_the_teller_to_check_paper_ballots(pw):
     assert f"Check paper ballots: {pw['ballot'].title}" in titles
     board_titles = [i.title for i in items_for(pw["board"])]
     assert not any(t.startswith("Check paper ballots") for t in board_titles)
+
+
+def test_an_emailed_ballot_is_hidden_from_the_inbox_until_the_teller_returns_it(
+    pw, inbox_on, client
+):
+    from comms.models import InboundEmail
+
+    files = [("ballot.png", "image/png", png_bytes())]
+    deliver(raw_email(to=ARC_ADDR, subject=f"My ballot {pw['ref'].text}", files=files))
+    (scan,) = _scans()
+    url = reverse("inbox_email", args=[scan.email_id])
+    for who in (pw["board"], pw["manager"]):
+        client.force_login(who)
+        assert client.get(url).status_code == 404
+    with system_access("t"):
+        assert InboundEmail.objects.filter(pk=scan.email_id).exists()
+    paper.return_to_inbox(scan, actor=pw["teller"], note="A letter, not a ballot")
+    client.force_login(pw["board"])
+    assert client.get(url).status_code == 200
+
+
+def test_the_teller_cannot_add_their_own_homes_posted_ballot(pw):
+    (lot,) = amendments.ballot_page(pw["ballot"], pw["teller"])["lots"]
+    ref = paper.reference_for(pw["ballot"], lot)
+    with pytest.raises(paper.PaperBallotError, match="your own home"):
+        paper.add_mailed(pw["ballot"], reference=ref.text, uploaded=_png(), actor=pw["teller"])

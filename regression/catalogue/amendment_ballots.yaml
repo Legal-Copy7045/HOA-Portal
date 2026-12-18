@@ -38,7 +38,7 @@
   since: "0.135.0"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(the_qr_link|a_retired_key|the_photo_link|a_photo_is_received|wrong_expired|the_photo_page_takes|a_signed_in_owner|the_photo_session)"]
-- feature: "Emailed scans are matched by their reference or QR code and filed for the teller (a wrong code or no clean file stays in the Inbox); the teller adds ballots that came by post"
+- feature: "Emailed scans are matched by their reference or QR code and filed for the teller (a wrong code or no clean file stays in the Inbox); the teller adds ballots that came by mail"
   since: "0.135.0"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(an_emailed_scan|a_wrong_code|the_teller_adds)"]

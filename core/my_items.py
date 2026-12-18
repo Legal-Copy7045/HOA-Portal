@@ -1605,6 +1605,10 @@ def items_for(user) -> list[Item]:
         from governance.window import when
 
         for ballot in amendments.visible_ballots(user).filter(status="open"):
+            if roles.person_id and ballot.teller_id == roles.person_id:
+                # Paper ballots waiting for this person as the ballot's
+                # independent teller (2026-12-18): counts only, never a mark.
+                _teller_item(out, ballot, user)
             if amendments.state(ballot) != "open":
                 continue
             if amendments.ballot_page(ballot, user)["can_vote"]:
@@ -1620,36 +1624,6 @@ def items_for(user) -> list[Item]:
                         icon="vote",
                         side=HOME,
                         kind=BALLOT,
-                    )
-                )
-    if roles.person_id:
-        # Paper amendment ballots waiting for this person as the ballot's
-        # independent teller (2026-12-18): counts only, never a mark.
-        from governance import amendment_paper
-        from governance.models_amendments import AmendmentBallot
-
-        waiting_ids = amendment_paper.waiting_ballot_ids()
-        if waiting_ids:
-            with system_access("my items: paper ballots for the teller"):
-                mine = list(
-                    AmendmentBallot.objects.filter(pk__in=waiting_ids, teller_id=roles.person_id)
-                )
-            for ballot in mine:
-                if not amendment_paper.is_teller(user, ballot):
-                    continue
-                count = amendment_paper.counts(ballot)["waiting"]
-                out.append(
-                    Item(
-                        "Voting",
-                        f"Check paper ballots: {ballot.title}",
-                        f"{count} paper ballot{'s' if count != 1 else ''} to check as the "
-                        "independent teller",
-                        reverse("amendment_ballot", args=[ballot.pk]) + "#paper",
-                        "warning",
-                        None,
-                        nav="voting",
-                        icon="vote",
-                        side=HOME,
                     )
                 )
     if can(user, "vote.view") and roles.person_id:
@@ -2673,3 +2647,27 @@ def side_stats(request) -> dict[str, dict[str, int]]:
 def _asked(name: str | None, home: str) -> str:
     """ "name, home", or the home alone (Anonymous mode, release review B6)."""
     return f"{name}, {home}" if name else home
+
+
+def _teller_item(out: list, ballot, user) -> None:
+    """Check paper ballots: one row while any wait for this teller."""
+    from governance import amendment_paper
+
+    if not amendment_paper.is_teller(user, ballot):
+        return
+    count = amendment_paper.counts(ballot)["waiting"]
+    if not count:
+        return
+    out.append(
+        Item(
+            "Voting",
+            f"Check paper ballots: {ballot.title}",
+            f"{count} paper ballot{'s' if count != 1 else ''} to check as the independent teller",
+            reverse("amendment_ballot", args=[ballot.pk]) + "#paper",
+            "warning",
+            None,
+            nav="voting",
+            icon="vote",
+            side=HOME,
+        )
+    )
