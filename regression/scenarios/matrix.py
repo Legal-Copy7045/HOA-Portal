@@ -105,7 +105,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "access.home_pages",
         "Access",
         "Another home's page 404; My account shows own homes only",
-        ("homeowner_ux.yaml", "owner_pages_054.yaml"),
+        ("homeowner_ux.yaml", "owner_pages_054.yaml", "scoping_sec002.yaml"),
         _WITH_MFA,
     ),
     F(
@@ -630,7 +630,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "mail.prelaunch_hold",
         "Notices",
         "D173: on production while held, only board and sysadmins get mail; held never sent later; only a board member opens it; testers play no part",
-        ("mail_hold_173.yaml",),
+        ("mail_hold_173.yaml", "prelaunch_send.yaml"),
         (
             *_BOARD,
             "sysadmin",

@@ -39,7 +39,7 @@ class AnnouncementForm(forms.Form):
     prelaunch = forms.BooleanField(
         label="Send now, before launch (pre-launch send)",
         required=False,
-        help_text="The pre-launch message hold is on. Ticked, this goes past it once two board "
+        help_text="The pre-launch message hold is on. Checked, this goes past it once two board "
         "members other than you approve it, each with a fresh passkey or app check: by email "
         "to every owner with an email address on file, by paper letter to the rest. "
         "Everything else stays held.",

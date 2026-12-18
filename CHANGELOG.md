@@ -16,7 +16,7 @@ Record scoping, receipts on each payment line, a go-live grace period that holds
 - New (owner: no late fees for the first 60 days): board rule `golive.grace_all_charges` lets the go-live grace period also hold charges made during it: no late fee, interest, reminder or notice letter while it runs, and owners see "No late fees until <date>". Needs the board resolution as its citation; off by default.
 - New (owner: a "Board only" portal before opening to homeowners; D-PRELAUNCH, comms 0055): while the pre-launch message hold is on, the board may send one announcement past it. It goes only after two board members other than its writer approve it, each with a fresh passkey or app check (approval rule `owner_comms.prelaunch`, fixed at two); it emails every owner with an address on file, without a sign-in link, and mails the rest. Everything else stays held.
 - Changed (owner): Acorn's Christmas Santa hat is fluffier, with a fur brim and a pom-pom, and stays inside his circle.
-- Fixed (catch-up #255, #256): Acorn's word learning counts only questions still inside the keeping time; member expense claims are named as owed to board or committee members (vendor statement, year-end package Kind column, approval trail), not as vendor bills.
+- Fixed (catch-up #255, #256): Acorn's word learning counts only questions still inside the keeping time; member expense claims are named as owed to board or committee members (vendor statement, year-end package Type column, approval trail), not as vendor bills.
 - Tests: the made-up test street is "Fictional Court" (owner, for the private-terms list).
 
 ## 0.138.0 — 2026-12-18

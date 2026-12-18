@@ -2036,7 +2036,7 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .account-card .receipt-link { gap: .3rem; white-space: nowrap; margin-left: .35rem; }
 .account-card .statement .receipt-link { justify-content: center; min-width: 44px; min-height: 44px; margin: -.7rem 0 -.7rem .15rem; vertical-align: middle; border-radius: 8px; }
 .account-card .statement .receipt-link .icon { width: 1.15rem; height: 1.15rem; }
-.account-card .statement .receipt-link:hover { background: var(--line-2); }
+@media (hover: hover) { .account-card .statement .receipt-link:hover { background: var(--line-2); } }
 @media (max-width: 640px) {
   .account-card .card-head .balance { text-align: left; }
   .account-card table.stack-sm tr { padding-left: 0; padding-right: 0; }

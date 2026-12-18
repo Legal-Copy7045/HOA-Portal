@@ -419,6 +419,7 @@
   "_bounce_copies": {uses: 1, reason: "owner communications"}
   "_of_source": {uses: 1, reason: "owner communications"}
   "_open_for_my_items": {uses: 1, reason: "owner communications"}
+  "_released_prelaunch": {uses: 1, reason: "hold check reads the released pre-launch send by id (system, no actor)"}
   "_waiting_paper": {uses: 1, reason: "owner communications"}
   "deliveries": {uses: 1, reason: "owner communication deliveries"}
   "email_people": {uses: 1, reason: "owner communication deliveries"}
@@ -426,6 +427,8 @@
   "held_mailing_ids": {uses: 1, reason: "owner communications"}
   "on_bounce": {uses: 3, reason: "owner communication bounce"}
   "paper_state": {uses: 1, reason: "owner communication mailing"}
+  "prelaunch_mailing": {uses: 1, reason: "hold check finds the release of a paper mailing (system, no actor)"}
+  "prelaunch_plan": {uses: 1, reason: "pre-launch send recipients: owners waiting for paper, to use their email on file"}
   "release_of": {uses: 1, reason: "owner communication release"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":

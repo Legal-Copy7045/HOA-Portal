@@ -483,7 +483,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
     rows, docs, skipped = [], [], []
     total_bytes = 0
     # A member's expense claim is owed to them under 2150, not a vendor's
-    # bill (Aikido PR 225, D-ADVANCES): the Kind column says which.
+    # bill (Aikido PR 225, D-ADVANCES): the Type column says which.
     claims = set(
         Invoice.objects.filter(pk__in=invoice_ids, reimbursement__isnull=False).values_list(
             "pk", flat=True
@@ -548,7 +548,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
                 "Entered by",
                 "Approvals",
                 "Payments",
-                "Kind",
+                "Type",
             ],
             rows,
         )

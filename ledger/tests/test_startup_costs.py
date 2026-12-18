@@ -376,7 +376,7 @@ def test_member_claims_are_named_as_owed_to_members_not_vendor_bills(w):
 
     files, _docs, _skipped = package._invoice_files(START, NOV30, lambda _pk: "someone")
     rows = list(csv.reader(io.StringIO(files["invoices/invoices.csv"].decode())))
-    assert rows[0][-1] == "Kind"
+    assert rows[0][-1] == "Type"
     assert [r[-1] for r in rows[1:]] == ["Owed to a board or committee member"]
     trail_csv = package._approval_trail(START, NOV30, lambda _pk: "x").decode()
     trail = list(csv.reader(io.StringIO(trail_csv)))
