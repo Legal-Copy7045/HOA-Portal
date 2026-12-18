@@ -48,10 +48,10 @@
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn\\.py::", "^manual:acorn the help assistant's mascot"]
 - feature: "Busy AI replies (429/500/503) tried again twice within 10 seconds, a -latest model falling back to a pinned one; every failed AI call keeps a reason code shown on System status (when, feature, why); a busy failure hides Ask Acorn for 2 minutes; 4,096-token answer allowance"
-  since: "next"
+  since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(an_answer_cut_off|a_refused_request_keeps|a_blocked_answer|system_status_says|a_busy_model|a_latest_alias|still_busy|a_refused_key)"]
 - feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (unticked, shown first) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
-  since: "next"
+  since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_send\\.py::"]

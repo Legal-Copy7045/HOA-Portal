@@ -8,11 +8,14 @@ adds an entry here.
 
 ## 0.131.0 — 2026-12-18
 
-Acorn: the help assistant gets a name and a face, a panel that scrolls with the question box pinned, and friendly lines when it can't answer (owner, 2026-12-18).
+Acorn: the help assistant gets a name and a face, a panel that scrolls with the question box pinned, friendly lines when it can't answer, a way to send a question to the board, and retries when the AI is busy (owner, 2026-12-18).
 
 - New (owner 2026-12-18: "I like the one with the glasses, but add the leaf to the hat"): the help assistant is Acorn, a small acorn in round glasses holding a book, with an oak leaf on his cap. "Ask Acorn" on the floating button, the Help tile and its page; "Hi, I'm Acorn" in the panel; Acorn beside every answer. He waves hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives; he never moves at rest and stays still with reduced motion. The answers, rules and "not legal advice or a board decision" note are unchanged (D-ACORN).
 - Change (owner 2026-12-18): the conversation scrolls between the panel's header and the pinned question box; a new answer shows from its question, Latest returns to the newest after scrolling up, and the welcome card shrinks once the chat starts. A corner panel at most 70% tall on a computer; full screen on a phone, above the keyboard.
 - New (owner 2026-12-18: "give it some fun responses when it can't answer"): friendly rotating lines when Acorn is busy, finds nothing, is asked something off topic or reaches the day's or month's limit, each ending with the next step; never about money owed, fines or legal matters.
+- New (owner 2026-12-18): "Send this question to the board" under each answer: the person edits the question, may include the conversation with Acorn (unticked, shown first) and sends it as their own Ask the board request; audited without the text (D-ASSISTANT-SEND).
+- Change (owner 2026-12-18): a busy AI reply (429, 500, 503) is tried again twice within 10 seconds, the last try on the pinned gemini-2.5-flash-lite; a busy failure hides Ask Acorn for 2 minutes instead of 15; every failed AI call keeps a reason code (no text) and System status shows the last failure; answers get a 4,096-token allowance (D-AI-RETRY).
+- Fix: documents are cut at Article headings too, so the last item of an Article no longer runs into the next Article's heading; every library is rebuilt once.
 - Fix: the help assistant's scrub test uses made-up values only, so the private-terms check on `main` passes again (0.130.0's tag was made by hand).
 - Security review: regression/reviews/release-01310.md.
 
