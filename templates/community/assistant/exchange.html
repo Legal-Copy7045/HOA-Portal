@@ -1,18 +1,19 @@
 {% load portal assistant_tags %}<div class="assistant-q" data-testid="assistant-question">{{ question }}</div>
 <div class="acorn-row"><span class="acorn-port acorn-port-answer" data-acorn-answer>{% include "community/assistant/acorn.html" %}</span><div class="assistant-a" data-testid="assistant-answer" aria-live="polite">
   {# Answers fit the question (D-ASSISTANT-CONTEXT, owner 2026-12-18): the person's own records lead and the documents fold away; a general question leads with the documents, then what the budget sets and a folded follow-on. #}
-  {% if answer.mine %}{% include "community/assistant/mine.html" with mine=answer.mine testid="" %}{% endif %}
+  {% if answer.mine %}{% include "community/assistant/mine.html" with mine=answer.mine testid="" lead=True %}{% endif %}
   {% if refusal %}<p>{{ refusal }}</p>
   {% elif answer.outcome == "mine" %}
   {% elif answer.outcome == "answered" and answer.mine %}<details class="assistant-more" data-testid="assistant-more"><summary>{{ answer.more_label }}</summary>{% include "community/assistant/documents.html" %}</details>
   {% elif answer.outcome == "answered" %}{% include "community/assistant/documents.html" %}
   {% elif answer.outcome == "about_me" %}<p data-testid="assistant-about-acorn">{{ answer.summary }}</p>
+  {% elif answer.cant_see %}<p data-testid="assistant-cant-see">{% acorn_line "cant_see" %}</p>
   {% elif answer.outcome == "failed" %}<p data-testid="assistant-busy">{% acorn_line "busy" %}</p>
-  {% elif answer.serious %}<p data-testid="assistant-not-found">The Help guide and the community's documents don't answer that. The board can give you a proper answer.</p>
+  {% elif answer.serious %}<p data-testid="assistant-not-found">I couldn't find that in the Help guide or the community's documents. The board can give you a proper answer.</p>
   {% elif answer.off_topic %}<p data-testid="assistant-off-topic">{% acorn_line "off_topic" %}</p>{% else %}<p data-testid="assistant-not-found">{% acorn_line "not_found" %}</p>{% endif %}
   {% if not refusal and answer.outcome != "failed" %}{% if answer.budget %}{% include "community/assistant/mine.html" with mine=answer.budget testid="budget" %}{% endif %}
   {% if answer.follow %}<details class="assistant-more" data-testid="assistant-follow"><summary>{{ answer.follow_label }}</summary>{% include "community/assistant/mine.html" with mine=answer.follow testid="follow" %}</details>{% endif %}{% endif %}
   {% if exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
   {% else %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}
-  {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Was this helpful? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
+  {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Did that help? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
 </div></div>

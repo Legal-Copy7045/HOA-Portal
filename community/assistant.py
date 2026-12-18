@@ -102,7 +102,7 @@ STOP = frozenset(
     me more most my myself no nor not now of off on once only or other our out over own
     same she should so some such than that the their them then there these they this
     those through to too under until up very was we were what when where which while who
-    whom why will with would you your yours allowed allow okay ok please tell say says
+    whom why will with would you your yours yes sure long allowed allow okay ok please tell say says
     said hoa association portal anything something need want know question""".split()  # noqa: SIM905
 )
 WORD = re.compile(r"[a-z0-9]+")
@@ -971,6 +971,7 @@ class Answer:
     budget: object = None  # assistant_mine.Mine: what the adopted budget sets
     follow: object = None  # assistant_mine.Mine: the person's own records, folded
     follow_label: str = ""
+    cant_see: bool = False  # about their own records, but nothing the portal can show
 
     @property
     def more_label(self) -> str:
@@ -1113,12 +1114,14 @@ def ask(question: str, *, actor, request=None) -> Answer:
 
     policy.require(actor, PERMISSION)
     if not features.enabled(FEATURE, request):
-        raise AssistantError("Acorn is switched off.")
+        raise AssistantError("I'm switched off just now. The board can still help.")
     raw = " ".join((question or "").split())
     if len(raw) < 3:
-        raise AssistantError("Type a question first.")
+        raise AssistantError("Ask me something first!")
     if len(raw) > MAX_QUESTION:
-        raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
+        raise AssistantError(
+            f"That's a long one! Could you keep it under {MAX_QUESTION} characters?"
+        )
     from community import acorn_looks
 
     if acorn_looks.asks_about_me(raw):
@@ -1183,6 +1186,10 @@ def ask(question: str, *, actor, request=None) -> Answer:
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
+            if answer.mine is None and intent in assistant_mine.INTENTS and intent != "none":
+                # Their own records, but none the portal can show here: said plainly
+                # rather than with an unrelated card (owner 2026-12-18).
+                answer.cant_see = answer.outcome != "answered"
             if answer.mine is None:
                 # A general question: the person's own records as a folded follow-on.
                 related = str(result.get("related") or "none")

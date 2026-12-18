@@ -1,6 +1,8 @@
 """The help assistant's floating button (D-ASSISTANT): on every signed-in page
 while the feature is on, the person may ask and the AI can be used now."""
 
+import secrets
+
 from django import template
 
 register = template.Library()
@@ -32,6 +34,10 @@ def acorn_line(context, kind):
         return acorn_lines.unavailable()
     if kind.startswith("source:"):
         return acorn_lines.source(kind.split(":", 1)[1])
+    if kind in ("cant_see", "thinking"):
+        return secrets.choice(acorn_lines.CANT_SEE if kind == "cant_see" else acorn_lines.THINKING)
+    if kind.startswith("found:"):
+        return acorn_lines.found(kind.split(":", 1)[1])
     if kind == "busy":
         seasonal = acorn_looks.busy_line(context.get("request"))
         if seasonal:
@@ -78,3 +84,12 @@ def acorn_welcome(context):
     (with_name, without_name), ask, careful = acorn_lines.welcome(quiet)
     hello = format_html(with_name, name=name) if name else without_name
     return {"hello": hello, "ask": ask, "careful": careful}
+
+
+@register.simple_tag
+def acorn_thinking_lines():
+    """{% acorn_thinking_lines as lines %}: all his "thinking" lines, for the panel's script
+    to pick one each time a question is asked."""
+    from community import acorn_lines
+
+    return list(acorn_lines.THINKING)

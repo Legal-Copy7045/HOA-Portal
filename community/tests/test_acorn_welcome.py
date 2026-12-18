@@ -137,9 +137,7 @@ def test_the_name_is_escaped(client, on):
 def test_days_of_remembrance_stay_plain(client, on, owner):
     quiet = next(o for o in acorn_looks.OCCASIONS.values() if o.quiet)
     client.force_login(owner)
-    with mock.patch(
-        "community.acorn_looks.today", return_value=acorn_looks.Today(quiet, "poppy")
-    ):
+    with mock.patch("community.acorn_looks.today", return_value=acorn_looks.Today(quiet, "poppy")):
         page = client.get(reverse("assistant") + "?panel=1").content.decode()
     assert _hello(page) == "Hello, Morgan."
     intro = _intro(page)

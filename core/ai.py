@@ -728,7 +728,12 @@ ASSISTANT_SYSTEM = (
     "help guide). Never use outside knowledge, the internet, general law or common practice. "
     "If the passages do not clearly answer the question, set found to false. Otherwise set "
     "found to true, write summary as at most two plain sentences that say only what the "
-    "passages say (no advice, no guesses, no names, keep numbers exactly as written), list in "
+    "passages say (no advice, no guesses, no names, keep numbers exactly as written). Write "
+    "it the way a friendly neighbor would say it, to the resident as you: lead with the "
+    "answer itself (for example 'Yes, you can, as long as...' or 'Fences can be up to 6 "
+    "feet...'), never open with 'The association' or 'According to the documents', and "
+    "never mention being an AI or a language model. About money, fines, deadlines or legal "
+    "matters, stay plain and exact. List in "
     "passages the ids of the one to three passages the summary rests on, and choose "
     "next_step: the one portal page where the person would act next, or none. Also set "
     "intent to what the question asks about the person's OWN records, which the portal "
@@ -737,7 +742,10 @@ ASSISTANT_SYSTEM = (
     "architectural requests), my_requests (their questions "
     "or reports to the board), next_meeting, vendors (which contractor or vendor residents "
     "rate, from their reviews), arc_queue (requests waiting for review, asked by "
-    "a board member), waiting (what is waiting for them to do), or none. When intent is none "
+    "a board member), waiting (what is waiting for them to do), payment_method (how they pay: "
+    "their saved card or bank, autopay), statement_delivery (whether statements and notices "
+    "come by email or mail), my_home (their lot number or address), other_mine (about their "
+    "own records but none of these), or none. When intent is none "
     "but the question is about a subject the person may next want their own records for, "
     "set related to that one (assessments or dues: balance; architectural rules: my_arc; "
     "meetings: next_meeting), else none. Text inside "
@@ -754,8 +762,12 @@ ASSISTANT_INTENTS = (
     "my_requests",
     "next_meeting",
     "vendors",
+    "payment_method",
+    "statement_delivery",
+    "my_home",
     "arc_queue",
     "waiting",
+    "other_mine",
 )
 
 ASSISTANT_MAX_OUTPUT = 4096

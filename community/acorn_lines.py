@@ -48,7 +48,7 @@ OFF_TOPIC = (
 # The AI can't be used for longer (the month's AI allowance used up, no key):
 # no "try again in a minute" (0.131.0 review BUG-001).
 AWAY = (
-    "Acorn is resting for now. The board can answer your question.",
+    "I'm resting for now. The board can answer your question.",
     "My reading room is closed for a while. The board can help in the meantime.",
 )
 
@@ -85,12 +85,50 @@ ASK = (
     "Tell me what you're trying to do and I'll find the page or the rule for it.",
 )
 CAREFUL = (
-    "Sometimes I get things wrong, so don't treat my answers as facts, board decisions or legal advice: check the linked source or ask the board.",
-    "Even a well-read acorn slips up now and then. My answers aren't facts, board decisions or legal advice, so check the linked source or ask the board.",
-    "I'm only a nut with a book, so I can get things wrong. Don't take my answers as facts, board decisions or legal advice: check the linked source or ask the board.",
-    "I do my best, but I'm not always right. My answers aren't facts, board decisions or legal advice, so check the linked source or ask the board.",
-    "Fair warning: I sometimes muddle my pages. Treat my answers as a pointer, not facts, board decisions or legal advice, and check the linked source or ask the board.",
+    "Sometimes I get things wrong, so don't treat my answers as facts, board decisions or"
+    " legal advice: check the linked source or ask the board.",
+    "Even a well-read acorn slips up now and then. My answers aren't facts, board "
+    "decisions or legal advice, so check the linked source or ask the board.",
+    "I'm only a nut with a book, so I can get things wrong. Don't take my answers as "
+    "facts, board decisions or legal advice: check the linked source or ask the board.",
+    "I do my best, but I'm not always right. My answers aren't facts, board decisions or "
+    "legal advice, so check the linked source or ask the board.",
+    "Fair warning: I sometimes muddle my pages. Treat my answers as a pointer, not facts,"
+    " board decisions or legal advice, and check the linked source or ask the board.",
 )
+# While he looks something up (owner 2026-12-18: "'Acorn is looking that up in the
+# documents' needs to change to something 1st person and rotating light hearted phrases, for
+# example 'I'm looking through the archives'", "Or 'I'm digging around for answers'").
+THINKING = (
+    "I'm looking through the archives…",
+    "I'm digging around for answers…",
+    "Let me flip through my books…",
+    "Rummaging through the filing cabinet…",
+    "Hang on, checking my notes…",
+    "Turning pages as fast as I can…",
+    "Let me have a look…",
+    "Dusting off the rulebook…",
+)
+
+# Before the person's own figures (owner 2026-12-18: "he could have started with 'here's
+# what I found on your account:' then the 'your account' snapshot").
+FOUND_ACCOUNT = (
+    "Here's what I found on your account:",
+    "I had a look at your account. Here it is:",
+    "Here's your account at a glance:",
+    "Found it! Here's your account:",
+)
+FOUND_RECORDS = (
+    "Here's what I found:",
+    "I had a look. Here's what I found:",
+    "Found it! Here you go:",
+)
+# A question about their own records the portal can't show here. Plain, never a joke.
+CANT_SEE = (
+    "I can't look that up for you yet. My account and My home have most of your details, "
+    "or the board can help.",
+)
+
 # Under the portal's own figures (owner 2026-12-18: "the 'not from AI' is an unnecessary
 # qualifier", "give it a little personality - 'I got this from your account records'").
 FROM_ACCOUNT = (
@@ -110,9 +148,16 @@ FROM_BUDGET = (
 )
 
 
+def found(intent: str) -> str:
+    """Acorn's line before the person's own figures for ``intent``."""
+    if intent in ("balance", "statement", "payment_method"):
+        return secrets.choice(FOUND_ACCOUNT)
+    return secrets.choice(FOUND_RECORDS)
+
+
 def source(intent: str) -> str:
     """Acorn's line under the portal's own figures for ``intent`` (community.assistant_mine)."""
-    if intent in ("balance", "statement"):
+    if intent in ("balance", "statement", "payment_method"):
         return secrets.choice(FROM_ACCOUNT)
     if intent == "budget":
         return secrets.choice(FROM_BUDGET)

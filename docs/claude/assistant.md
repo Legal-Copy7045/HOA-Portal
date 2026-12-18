@@ -114,14 +114,14 @@ lists them; a board member stops one or uses it again (`assistant_synonym`, audi
 ## Acorn, the mascot (D-ACORN)
 
 Owner 2026-12-18: the assistant is "Acorn" ("Ask Acorn" button, Help tile and page; panel
-header "Hi, I'm Acorn", "AI help assistant" under it). Acorn is a full-colour inline SVG
+header "Hi, I'm Acorn", "Your AI helper" under it). Acorn is a full-colour inline SVG
 (`templates/community/assistant/acorn.html`: an acorn in round glasses holding an open book,
 an oak leaf on his cap) on a cream circle so it reads on the green button and in dark mode;
 its colours are drawn once per page (`acorn_defs.html`, outside the hidden panel). The
 persona is visual only: answers, rules and the prompt are unchanged, and Acorn never speaks
 for the board. Motion (`static/js/assistant.js`, CSS `.is-hello`, `.is-thinking`,
 `.is-happy`): a hop, blink and leaf flutter when the panel opens; while an answer is looked
-up, the question at once and an "Acorn is looking that up in the documents…" row whose acorn bobs its cap, glances and turns a
+up, the question at once and one of his first-person thinking lines ("I'm digging around for answers…", `acorn_lines.THINKING`, a different one each question) whose acorn bobs its cap, glances and turns a
 page; one happy bounce when the answer arrives. Nothing loops at rest, and
 `prefers-reduced-motion` stops every animation. The Help tile uses the line `acorn` icon.
 Panel (owner 2026-12-18, "the conversation disappears off the bottom"): on a computer a floating
@@ -129,8 +129,7 @@ corner panel at most 70% of the window tall; on a phone full screen, following
 `visualViewport` so the box stays above the keyboard. The header is fixed, the conversation
 (`.assistant-scroll` > `[data-assistant-log]`) scrolls on its own and the question box is
 pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
-to the newest message. The welcome card shrinks to one line once the chat starts. Messages
-name Acorn ("Acorn is switched off."). When the AI can't be used, a busy line ("try again in
+to the newest message. Messages are in his own voice ("I'm switched off just now."). When the AI can't be used, a busy line ("try again in
 a minute") shows only for a short failure; with the month's AI allowance used or no key, a
 plain "away" line (`acorn_lines.unavailable`). A question about money owed, fines or legal
 matters (`assistant.SERIOUS`) that Acorn can't answer gets a plain sentence, never a line.
@@ -141,6 +140,57 @@ isn't responding"): `community/acorn_lines.py`, picked on the server each time
 are silent), off topic (no passage and no personal question, so no AI call), and the day's or
 month's limit (after the plain count). Friendly, each with its next step; never about money
 owed, fines or legal matters, which stay plain. A new failure state uses the busy set.
+
+## Acorn's welcome and his voice (D-ACORN-WELCOME)
+
+Owner 2026-12-18: "move the disclaimer type text into the first message - and personalise it",
+"then nothing under the ask box", "make each one slightly randomly different ... or a lot of
+personality", "my text is to be considered guidance ... I just don't want acorn to appear too
+computer generated", "do a full review to make sure he doesn't sound too much like an ai bot".
+The first message (`intro.html`, `{% acorn_welcome %}`) is a hello with the person's first name
+(`core.people.display_name` -> `first_name`, escaped; a login with no name gets the twin without
+one), an invitation and a careful line (`acorn_lines.HELLO`, `ASK`, `CAREFUL`, each picked at
+random), then "Questions are deleted after N days" from `assistant.keep_days` ("Questions aren't
+kept" at 0). The name is built into the page on the server and never goes to the AI. Days of
+remembrance get the plain set (`QUIET_*`). Every careful line keeps the same message: I can be
+wrong; not facts, board decisions or legal advice; check the linked source or ask the board.
+Nothing is under the question box. The welcome stays in the conversation (no shrinking). Every
+fixed line is first person and friendly; none says "as an AI", "query", "processing" or "not
+from the AI" (guard `test_acorn_never_says_ai_bot_things`); money, fines and legal wording stay
+plain. The AI's summary style is in `core.ai.ASSISTANT_SYSTEM`: like a friendly neighbor, to
+the resident as "you", the answer first, never "The association..." or "According to the
+documents", never mentioning being an AI; plain and exact about money, fines, deadlines and law.
+
+## Answers that fit the question (D-ASSISTANT-CONTEXT)
+
+Owner 2026-12-18: "What is my balance" should give "the exact answer ... but given me the option
+to 'see more from the governing documents'"; "tell me about assessments" should lead with the
+documents, "what is currently set in the budget and a follow on to 'see what you currently
+owe?'"; "What's my current payment method?" must not get the balance card. In `exchange.html`:
+- A personal question (the AI's `intent`) with the portal's answer leads with Acorn's line
+  (`acorn_lines.found`: "Here's what I found on your account:") and the card; the summary and
+  quotes fold into `<details>` "See more from the governing documents" (or "...from the Help
+  guide"), closed by default. Under every card, Acorn's source line (`acorn_lines.source`: "I got
+  this from your account records"), never "not from the AI".
+- A general question leads with the documents; a question about assessments or dues
+  (`assistant_mine.ASSESSMENTS`) adds "What the budget sets" (`budget_sets`: this month's
+  assessment per home from `ledger.services.monthly_assessment_cents`, and next January's when it
+  differs; `budget.view_owner` only); the AI's optional `related` intent adds a folded follow-on
+  (`FOLLOW_LABELS`, e.g. "See what you currently owe") holding that personal answer, computed by
+  the portal and never sent to the AI.
+- New personal intents: `payment_method` (autopay on, paused or off with its schedule, and the
+  saved bank, from `payments.services.payment_method_summary`: the kind and last four only, never
+  a bank's or the payment company's name; link "Change how you pay"), `statement_delivery` (the
+  one delivery choice, `community.services.statement_by_email`), `my_home` (lot number and
+  address). `other_mine`, or a personal intent the person can't see, gets a plain "I can't look
+  that up for you yet" line instead of an unrelated card.
+- Quotes are word for word: the library (`AssistantPassage.text`) keeps the documents as written
+  (SPLIT_VERSION 3); names, addresses and numbers are scrubbed only from what goes to the AI.
+  Before, the stored text was scrubbed, so a capitalised word matching a register name showed as
+  "[removed]" inside a Declaration quote.
+- Phone: with the panel open, `html.assistant-open` stops the page behind from scrolling and the
+  panel follows `visualViewport` (top = `offsetTop`, height = `height`, on resize and scroll), so
+  the iPhone keyboard no longer pushes it off the screen.
 
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 

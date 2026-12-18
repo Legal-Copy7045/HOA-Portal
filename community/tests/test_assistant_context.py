@@ -115,9 +115,7 @@ def test_my_balance_leads_and_the_documents_fold_away(client, on, owner, lot):
     assert 'data-testid="assistant-follow"' not in html  # the balance is already there
 
 
-def test_a_general_question_leads_with_the_documents_then_offers_my_balance(
-    client, on, owner, lot
-):
+def test_a_general_question_leads_with_the_documents_then_offers_my_balance(client, on, owner, lot):
     ledger_services.post_charge(
         lot=lot, kind="other_charge", amount_cents=4200, description="Test charge", actor=SYSTEM
     )
@@ -166,3 +164,132 @@ def test_the_phone_panel_follows_the_keyboard():
     for hook in ("vv.offsetTop", 'addEventListener("scroll", fit)', "assistant-open"):
         assert hook in JS, hook
     assert "html.assistant-open, html.assistant-open body { overflow: hidden; }" in CSS
+
+
+def _personal(intent):
+    def fake(q, passages, pages):
+        return {
+            "found": False,
+            "summary": "",
+            "passages": [],
+            "next_step": "none",
+            "intent": intent,
+        }
+
+    return fake
+
+
+def test_my_balance_starts_with_acorns_own_line(client, on, owner):
+    client.force_login(owner)
+    html = _post(client, "What is my balance?", _personal("balance"))
+    found = html.split('data-testid="assistant-found">', 1)[1].split("</p>", 1)[0]
+    assert found.replace("&#x27;", "'") in acorn_lines.FOUND_ACCOUNT
+    assert html.index('data-testid="assistant-found"') < html.index('data-testid="assistant-mine"')
+
+
+@pytest.mark.parametrize(
+    ("info", "expected", "absent"),
+    [
+        (
+            {
+                "autopay": "on",
+                "autopay_method": "Visa card ending 4242",
+                "schedule": "monthly",
+                "saved": "",
+            },
+            ["Autopay is on, paying monthly from your Visa card ending 4242."],
+            ["No payment method is saved"],
+        ),
+        (
+            {
+                "autopay": "off",
+                "autopay_method": "",
+                "schedule": "",
+                "saved": "bank account ending 6789",
+            },
+            ["Autopay is off.", "Saved for one-time payments: your bank account ending 6789."],
+            [],
+        ),
+        (
+            {"autopay": "off", "autopay_method": "", "schedule": "", "saved": ""},
+            ["Autopay is off.", "No payment method is saved."],
+            [],
+        ),
+    ],
+)
+def test_my_payment_method_answers_the_question_not_the_balance(
+    client, on, owner, info, expected, absent
+):
+    client.force_login(owner)
+    with mock.patch("payments.services.payment_method_summary", return_value=info):
+        html = _post(client, "What's my current payment method?", _personal("payment_method"))
+    text = html.replace("&#x27;", "'")
+    assert "How you pay" in text and "Your account" not in text
+    for words in expected:
+        assert words in text
+    for words in absent:
+        assert words not in text
+    assert "Change how you pay" in text
+
+
+def test_the_payment_method_names_only_the_kind_and_last_four():
+    from payments.services import _kind_and_last4
+
+    assert _kind_and_last4("card", "visa", "credit", "4242") == "Visa card ending 4242"
+    assert _kind_and_last4("card", "amex", "", "1005") == "American Express card ending 1005"
+    assert _kind_and_last4("card", "mastercard", "debit", "") == "Mastercard debit card"
+    assert _kind_and_last4("bank", "", "", "6789") == "bank account ending 6789"
+
+
+def test_statement_delivery_follows_the_one_delivery_choice(client, on, owner):
+    client.force_login(owner)
+    with mock.patch("community.services.statement_by_email", return_value=True):
+        html = _post(client, "Do I get statements by email?", _personal("statement_delivery"))
+    assert "By email" in html and "Change it on My profile" in html
+    with mock.patch("community.services.statement_by_email", return_value=False):
+        html = _post(client, "Do I get statements by email?", _personal("statement_delivery"))
+    assert "By mail" in html
+
+
+def test_my_home_shows_my_lot_and_address_only(client, on, owner, lot):
+    client.force_login(owner)
+    html = _post(client, "What's my lot number?", _personal("my_home"))
+    assert f"Lot {lot.number}, 7 Lakeview Court." in html
+    assert "5 Lakeview Court" not in html  # the board member's home, not mine
+
+
+def test_a_personal_question_the_portal_cant_answer_is_said_plainly(client, on, owner):
+    client.force_login(owner)
+    html = _post(client, "When was my house built?", _personal("other_mine"))
+    assert 'data-testid="assistant-cant-see"' in html
+    assert 'data-testid="assistant-mine"' not in html
+    assert 'data-testid="assistant-off-topic"' not in html
+
+
+def test_acorn_never_says_ai_bot_things():
+    """Owner 2026-12-18: "make sure he doesn't sound too much like an ai bot / computer"."""
+    every = [
+        *acorn_lines.THINKING,
+        *acorn_lines.FOUND_ACCOUNT,
+        *acorn_lines.FOUND_RECORDS,
+        *acorn_lines.FROM_ACCOUNT,
+        *acorn_lines.FROM_RECORDS,
+        *acorn_lines.FROM_BUDGET,
+        *acorn_lines.CAREFUL,
+        *acorn_lines.ASK,
+        *acorn_lines.CANT_SEE,
+        *[line for kind in acorn_lines.SETS.values() for line in kind],
+    ]
+    for line in every:
+        low = line.lower()
+        for robot in (
+            "as an ai",
+            "language model",
+            "not from the ai",
+            "processing",
+            "query",
+            "acorn is ",
+        ):
+            assert robot not in low, (line, robot)
+    assert "never mention being an AI" in ai.ASSISTANT_SYSTEM
+    assert "never open with 'The association'" in ai.ASSISTANT_SYSTEM

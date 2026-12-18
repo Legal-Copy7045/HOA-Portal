@@ -493,7 +493,7 @@ def test_a_name_in_a_document_is_quoted_word_for_word_but_never_sent(on):
         pid = next(p["id"] for p in passages if "Use of Lots" in p["text"])
         return {
             "found": True,
-            "summary": "The use of the Lots is subject to these restrictions.",
+            "summary": "It covers the use of Lots.",
             "passages": [pid],
             "next_step": "none",
             "intent": "none",

@@ -547,3 +547,46 @@ def ownership_changed(lot_id: int) -> int:
 
     # D-SAVED-BANK: saved banks of closed accounts end too (detached).
     return cancel_closed(lot_id) + end_saved_banks(lot_id)
+
+
+# --- The help assistant's "how do I pay" answer (D-ASSISTANT-CONTEXT, owner 2026-12-18) --------
+
+
+def _kind_and_last4(method_type: str, brand: str, funding: str, last4: str) -> str:
+    """ "Visa card ending 4242", "bank account ending 6789": the kind of method and its last
+    four digits only, never a bank's or the payment supplier's name."""
+    tail = f" ending {last4}" if last4 else ""
+    if method_type == "bank":
+        return "bank account" + tail
+    name = (brand or "").replace("_", " ").title()
+    if name.lower() in ("amex", "american express"):
+        name = "American Express"
+    kind = f"{funding} card" if funding in ("debit", "prepaid") else "card"
+    return (f"{name} {kind}" if name else kind) + tail
+
+
+def payment_method_summary(user, lot) -> dict | None:
+    """How ``user`` pays for ``lot`` today, for the help assistant: automatic payments
+    (on, paused or off, with the schedule and the method) and the bank saved for one-time
+    payments. None when online payments are off or they may not pay for this home. Reads
+    the same records as My account's autopay and Pay panels."""
+    from payments import autopay, saved_bank
+
+    if not online_payments_enabled():
+        return None
+    auto = autopay.for_payer(user, lot) if autopay.autopay_enabled() else None
+    saved = saved_bank.for_payer(user, lot)
+    if auto is None and saved is None:
+        return None
+    out = {"autopay": "", "autopay_method": "", "schedule": "", "saved": ""}
+    if auto is not None:
+        account = autopay._current_account(lot.pk)
+        st = autopay.state(account.pk) if account is not None else None
+        out["autopay"] = auto["status"]
+        out["schedule"] = auto["schedule_text"] if auto["status"] != autopay.OFF else ""
+        if st is not None and st.method is not None and auto["status"] != autopay.OFF:
+            m = st.method
+            out["autopay_method"] = _kind_and_last4(m.method_type, m.brand, m.funding, m.last4)
+    if saved is not None and saved.get("saved") is not None:
+        out["saved"] = _kind_and_last4("bank", "", "", saved["saved"].last4)
+    return out

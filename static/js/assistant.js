@@ -44,6 +44,15 @@
     var frag = document.importNode(tpl.content, true);
     var asked = frag.querySelector("[data-assistant-asked]");
     if (asked) asked.textContent = text;
+    // A different "thinking" line each time (owner 2026-12-18), read as data, never run.
+    var said = frag.querySelector("[data-assistant-thinking-text]");
+    var list = inner.querySelector("#acorn-thinking-lines");
+    if (said && list) {
+      try {
+        var lines = JSON.parse(list.textContent);
+        if (lines.length) said.textContent = lines[Math.floor(Math.random() * lines.length)];
+      } catch (e) { /* keep the line the page came with */ }
+    }
     var els = Array.prototype.slice.call(frag.children);
     log.appendChild(frag);
     return els;

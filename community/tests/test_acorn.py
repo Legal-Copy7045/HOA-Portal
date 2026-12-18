@@ -84,7 +84,8 @@ def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, o
     client.force_login(owner)
     panel = client.get(reverse("assistant") + "?panel=1").content.decode()
     assert "data-assistant-thinking" in panel
-    assert "Acorn is looking that up in the documents" in panel
+    assert any(line.replace("'", "&#x27;") in panel for line in acorn_lines.THINKING)
+    assert 'id="acorn-thinking-lines"' in panel
     # The conversation scrolls between the header and the box; Latest brings back the newest.
     assert 'class="assistant-scroll"' in panel and "data-assistant-latest hidden" in panel
     assert "data-assistant-failed" in panel
