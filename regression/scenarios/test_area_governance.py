@@ -2440,7 +2440,8 @@ def test_b_board_member_chairs_a_guided_meeting_to_an_adopted_resolution(world, 
     assert m.status == "held"
     draft = agenda.minutes_draft(m)
     assert [a["present"] for a in draft["attendance"]] == [True] * 4
-    assert draft["public"][0]["decision"]["approvals"] == 3
+    voted = [r for r in draft["public"] if r.get("decision")]  # 1 is Call to order
+    assert voted[0]["decision"]["approvals"] == 3
 
 
 @pytest.mark.scenario("board.guided_meeting", persona="secretary")
@@ -2524,7 +2525,9 @@ def test_b_owner_watches_now_discussing_and_gets_404_on_the_board_pages(world, a
     watch = c.get(reverse("meeting_live_status", args=[m.pk]))
     assert watch.status_code == 200
     text = watch.content.decode()
-    assert f"Now discussing: item 1: {B_PUBLIC}" in text and "Zebra" not in text
+    assert (
+        f"Now discussing: item 2: {B_PUBLIC}" in text and "Zebra" not in text
+    )  # 1 is Call to order
     assert c.get(reverse("meeting_live", args=[m.pk])).status_code == 404
     assert c.get(reverse("meeting_present", args=[m.pk])).status_code == 404
     assert _b_live(c, m, "check_in").status_code == 404
@@ -2846,7 +2849,9 @@ def test_b_an_owners_topic_is_suggested_and_the_board_adds_it(world, as_, effect
         {"action": "add_suggested", "suggested": ["topic:0"]},
     )
     assert response.status_code in (302, 403, 404)
-    assert len(agenda.meeting_items(m)) == 1
+    # Only the board's addition beside the standard Call to order (D-ONE-AGENDA).
+    chosen = [i for i in agenda.meeting_items(m) if i.kind not in ("procedural", "minutes")]
+    assert len(chosen) == 1
 
 
 @pytest.mark.scenario("board.meeting_workspace")
