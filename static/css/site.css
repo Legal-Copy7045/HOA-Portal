@@ -608,6 +608,8 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 /* D-ASSISTANT-CONTEXT: the documents behind a personal answer, and a general answer's follow-on, fold away. */
 .assistant-more { margin: .6rem 0; border-top: 1px solid var(--line); padding-top: .55rem; }
 .assistant-more > summary { cursor: pointer; color: var(--link, var(--green-700)); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.assistant-more-ask { margin: .6rem 0; border-top: 1px solid var(--line); padding-top: .55rem; }
+.assistant-more-ask button.link { font-weight: 600; min-height: 44px; }
 .assistant-more[open] > summary { margin-bottom: .5rem; }
 .assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
 .assistant-mine { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }

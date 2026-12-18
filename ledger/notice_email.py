@@ -87,6 +87,34 @@ def recipients(lot_id: int) -> list[str]:
     return sorted(out)
 
 
+def account_recipients(account_id: int) -> list[str]:
+    """Consented notice addresses of everyone on the deed of one ownership
+    account, current or past (a seller's dormant account after a sale)."""
+    from community.models import ContactProfile, Ownership, Person
+    from community.services import notice_emails
+
+    with system_access("account notice email recipients"):
+        people = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.filter(account_id=account_id).values("person_id")
+            ).select_related("user")
+        )
+        consent = set(
+            ContactProfile.objects.filter(
+                person__in=people, electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
+        )
+    out: set[str] = set()
+    for person in people:
+        if person.pk not in consent:
+            continue
+        address = person.user.email if person.user_id else person.email
+        if address:
+            out.add(address.strip().lower())
+        out |= {e.strip().lower() for e in notice_emails(person) if e}
+    return sorted(out)
+
+
 def recipients_by_lot() -> dict[int, list[str]]:
     """``recipients`` for every home at once (lot id -> addresses), in a
     fixed number of queries (the opening statement run, D169)."""

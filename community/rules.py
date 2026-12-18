@@ -192,13 +192,31 @@ REGISTRY: dict[str, RuleSpec] = {
         # ("assessments") is the statutory fallback in community/pa_law.py.
         RuleSpec(
             "charge.term",
-            "What the regular monthly charge is called",
+            "Official name of the regular monthly charge",
             TEXT,
             None,
             "Dues",
-            "The word in your covenants, e.g. Assessment, Dues or Fee. For an unusual plural "
-            "type both: Levy / Levies. Used on pages, emails, letters and new charges; charges "
+            "The title in your covenants, e.g. Assessment or Common Facility Assessment. For an "
+            "unusual plural type both: Levy / Levies. Used on new charges in the books and on "
+            "legal papers, and everywhere else unless you set an everyday name below; charges "
             "already posted keep their wording.",
+        ),
+        # D-EVERYDAY-TERM (Steve 2026-12-18): the official title above can be
+        # long ("Common Facility Assessment"); owners read this shorter name on
+        # pages, statements, emails, letters and the help assistant. Legal
+        # papers and the books keep the official title (community/terms.py).
+        RuleSpec(
+            "charge.everyday_term",
+            "Everyday name for the monthly charge",
+            TEXT,
+            None,
+            "Dues",
+            'What owners call it day to day, e.g. Dues or HOA fee (without "monthly": the '
+            "portal adds it where it fits). Shown on pages, "
+            "statements, emails, letters and Acorn's answers; delinquency notices, payment plan "
+            "agreements, resale certificates and the books keep the official title above. "
+            "Leave blank to use the official title everywhere.",
+            optional=True,
         ),
         RuleSpec(
             "dues.monthly_cents",
@@ -606,6 +624,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "As the daily number, for the calendar month.",
             minimum=1,
             maximum=500,
+        ),
+        # D-ASSISTANT-THINKING (owner 2026-12-18: "make the thinking concept something tunable
+        # in the portal settings"): how much the AI model thinks before it answers.
+        RuleSpec(
+            "assistant.thinking",
+            "How hard the help assistant thinks before answering",
+            TEXT,
+            "least",
+            "Help assistant",
+            "Less thinking answers sooner; more can help with harder questions about the "
+            "documents but takes longer and uses more of the monthly AI allowance. Questions "
+            "about a person's own account are answered by the portal and never wait for this.",
+            choices=(
+                ("least", "As little as possible (quickest)"),
+                ("low", "A little"),
+                ("medium", "Some"),
+                ("high", "A lot (slowest)"),
+                ("google", "Whatever Google's model does by default"),
+            ),
         ),
         RuleSpec(
             "assistant.keep_days",
@@ -2813,7 +2850,7 @@ def _parse(spec: RuleSpec, raw: str | None):
 # The one-word rules (the covenants' word for the charge): one or two plain
 # words. Every other free-text rule is plain text (B084: the board offices'
 # duties and the tax lists were refused by the word check).
-TERM_RULES = frozenset({"charge.term"})
+TERM_RULES = frozenset({"charge.term", "charge.everyday_term"})
 TEXT_MAX = 200  # GoverningRule.value's length
 
 
@@ -2850,6 +2887,12 @@ def validate_value(key: str, raw: str) -> str:
             raise ValueError(
                 f"{spec.shown_label}: one or two plain words (letters only), e.g. Assessment, "
                 "or Levy / Levies."
+            )
+        if key == "charge.everyday_term" and raw.lower().split(" ", 1)[0] == "monthly":
+            # D-EVERYDAY-TERM: pages already say "the monthly {term}".
+            raise ValueError(
+                f'{spec.shown_label}: leave out "monthly" (the portal adds it where it '
+                "fits), e.g. Dues or HOA fee."
             )
     elif spec.kind == TEXT:
         # Words people read or a list the code splits (a board office's duties,
@@ -3337,6 +3380,8 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
     {
         # A1: it is itself a citation.
         "board.general_powers",
+        # D-EVERYDAY-TERM: a plain-words choice, not a governing rule.
+        "charge.everyday_term",
         # Dues: how the portal posts and reminds, not what is owed.
         "dues.auto_post",
         "late_fee.auto_apply",

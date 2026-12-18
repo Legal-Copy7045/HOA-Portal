@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from community.models import Account, CommunityProfile, Lot, Ownership
 from community.rules import rule
-from community.terms import term_text
+from community.terms import official_text, term_text
 from core import pdf
 from core.money import format_cents
 from core.scoping import system_access
@@ -99,8 +99,9 @@ def template(kind: str) -> LetterTemplate:
     if found:
         return found
     subject, body, certified = DEFAULTS[kind]
-    # The default wording names the charge with the board's word (D42).
-    subject, body = term_text(subject), term_text(body)
+    # The default wording names the charge with the covenants' official title
+    # (D42, D-EVERYDAY-TERM): these are delinquency notices, legal papers.
+    subject, body = official_text(subject), official_text(body)
     default = LetterTemplate(kind=kind, subject=subject, body=body, certified=certified)
     default.is_default = True
     return default
@@ -1161,7 +1162,7 @@ def payment_plan_pdf(plan) -> bytes:
             f"This letter sets out the payment plan for the {format_cents(plan.total_cents)} "
             f"that was open on your account on {_long(plan.start_on)}. Please pay these "
             "installments on or before their due dates, in addition to each new monthly "
-            + term_text("{term}")
+            + official_text("{term}")  # an agreement: the official title (D-EVERYDAY-TERM)
             + " as it falls due:",
         ),
     ]

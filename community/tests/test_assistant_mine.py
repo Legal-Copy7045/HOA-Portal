@@ -48,7 +48,7 @@ def _classify(intent):
     """Gemini faked: no passages answer it, it is about the person's own records."""
     sent = {}
 
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         sent["question"], sent["passages"] = q, passages
         return {
             "found": False,
@@ -85,7 +85,7 @@ def test_balance_is_filled_by_the_portal_and_never_sent_to_the_ai(on, owner, lot
     ledger_services.post_charge(
         lot=lot, kind="other_charge", amount_cents=12345, description="Test charge", actor=SYSTEM
     )
-    answer, sent = _ask("What is my balance?", owner, "balance")
+    answer, sent = _ask("How does my account look this month?", owner, "balance")
     assert answer.outcome == "mine"
     text = " ".join(line.text for line in answer.mine.lines)
     assert "$123.45" in text and "you owe" in text
@@ -149,7 +149,7 @@ def test_board_questions_need_the_board_view(on, owner, lot):
 
 
 def test_an_intent_outside_the_list_is_ignored(on, owner):
-    answer, _ = _ask("What is my balance?", owner, "everyone's balances")
+    answer, _ = _ask("How does my account look this month?", owner, "everyone's balances")
     assert answer.mine is None and answer.outcome == "not_found"
 
 

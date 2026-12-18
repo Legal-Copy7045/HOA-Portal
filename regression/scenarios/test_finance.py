@@ -381,3 +381,111 @@ def _reversal_requests(entry) -> int:
 
     with system_access("persona reversal requests"):
         return ChargeReversalRequest.objects.filter(entry=entry).count()
+
+
+# --- Refund requests for online payments (D-REFUND-REQUEST, 0.137.0) --------------------------
+
+
+def _online_payment(world, owner="credit_owner", cents=None):
+    """An online payment of a month's charge on ``owner``'s home, recorded as
+    the Stripe sync records one (the persona world has no Stripe)."""
+    import datetime
+    import secrets
+
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+    from ledger import services as ledger
+    from payments.models import PendingCheckout, StripePayment
+
+    cents = cents or M
+    persona = world[owner]
+    lot = persona.lot
+    tag = secrets.token_hex(6)
+    with system_access("persona online payment"):
+        account_id = ledger.accounts.account_on(lot.pk, timezone.localdate())
+        checkout = PendingCheckout.objects.create(
+            nonce=secrets.token_hex(32),
+            lot=lot,
+            account_id=account_id,
+            person=persona.person,
+            user=persona.user,
+            method="bank",
+            base_cents=cents,
+            total_cents=cents,
+            expires_at=timezone.now() + datetime.timedelta(hours=1),
+        )
+        entry = ledger.record_online_payment(
+            lot=lot,
+            amount_cents=cents,
+            received_on=timezone.localdate(),
+            payment_intent_id=f"pi_persona_{tag}",
+            apply_to=[],
+            account_id=account_id,
+            actor=SYSTEM,
+        )
+        return StripePayment.objects.create(
+            checkout=checkout,
+            lot=lot,
+            entry=entry,
+            payment_intent_id=f"pi_persona_{tag}",
+            charge_id=f"py_persona_{tag}",
+            method="bank",
+            funding="bank",
+            base_cents=cents,
+        )
+
+
+@pytest.mark.scenario("payments.refund_request")
+@pytest.mark.parametrize("who", ["president", "treasurer", "secretary", "director"])
+def test_a_board_member_approves_a_refund_another_one_asked_for(world, effects, who):
+    from payments import refund_requests
+
+    payment = _online_payment(world)
+    asker = "secretary" if who != "secretary" else "director"
+    req = refund_requests.propose(
+        payment, account_cents=M, reason="Paid twice (persona)", actor=world.user(asker)
+    )
+    assert effects.audit("payments.refund_requested")
+    with pytest.raises(refund_requests.RefundRequestError):
+        refund_requests.approve(req, actor=world.user(asker))
+    refund_requests.approve(req, actor=world.user(who))
+    assert refund_requests.status(req) == "approved"
+    assert effects.audit("payments.refund_request_decided")
+
+
+@pytest.mark.scenario("payments.refund_request")
+@pytest.mark.parametrize("who", ["president", "treasurer"])
+def test_a_board_member_never_asks_for_a_refund_on_their_own_home(world, effects, who):
+    from payments import refund_requests
+
+    payment = _online_payment(world, owner=who)
+    with pytest.raises(refund_requests.RefundRequestError):
+        refund_requests.propose(
+            payment, account_cents=M, reason="Own home (persona)", actor=world.user(who)
+        )
+    assert effects.audit("policy.own_matter_refused")
+
+
+@pytest.mark.scenario("payments.refund_request")
+@pytest.mark.parametrize(
+    "who",
+    ["manager", "auditor", "sole_owner", "arc_reviewer", "sysadmin", "tenant", "committee_chair"],
+)
+def test_nobody_off_the_board_asks_for_or_approves_a_refund(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
+    from payments import refund_requests
+
+    payment = _online_payment(world)
+    effects.mark()
+    with pytest.raises(PermissionDenied):
+        refund_requests.propose(payment, account_cents=M, reason="Persona", actor=world.user(who))
+    assert effects.nothing_changed(), effects.changes()
+    req = refund_requests.propose(
+        payment, account_cents=M, reason="Persona", actor=world.user("secretary")
+    )
+    effects.mark()
+    with pytest.raises((PermissionDenied, refund_requests.RefundRequestError)):
+        refund_requests.approve(req, actor=world.user(who))
+    assert refund_requests.status(req) == "waiting", f"{who} approved the refund"
+    assert effects.nothing_changed(), effects.changes()

@@ -3,8 +3,9 @@
   {# Answers fit the question (D-ASSISTANT-CONTEXT, owner 2026-12-18): the person's own records lead and the documents fold away; a general question leads with the documents, then what the budget sets and a folded follow-on. #}
   {% if answer.mine %}{% include "community/assistant/mine.html" with mine=answer.mine testid="" lead=True %}{% endif %}
   {% if refusal %}<p>{{ refusal }}</p>
-  {% elif answer.outcome == "mine" %}
-  {% elif answer.outcome == "answered" and answer.mine %}<details class="assistant-more" data-testid="assistant-more"><summary>{{ answer.more_label }}</summary>{% include "community/assistant/documents.html" %}</details>
+  {% elif answer.outcome == "mine" and answer.quick %}<form method="post" action="{% url 'assistant' %}" class="assistant-more-ask" data-assistant-more>{% csrf_token %}<input type="hidden" name="question" value="{{ question }}"><input type="hidden" name="documents" value="1"><button type="submit" class="link small" data-testid="assistant-more-ask">See more from the governing documents</button></form>
+  {% elif answer.outcome == "mine" %}{% if answer.documents_asked %}<p class="small" data-testid="assistant-no-more">I looked, but the documents don't say any more about that.</p>{% endif %}
+  {% elif answer.outcome == "answered" and answer.mine %}<details class="assistant-more" data-testid="assistant-more"{% if answer.documents_asked %} open{% endif %}><summary>{{ answer.more_label }}</summary>{% include "community/assistant/documents.html" %}</details>
   {% elif answer.outcome == "answered" %}{% include "community/assistant/documents.html" %}
   {% elif answer.outcome == "about_me" %}<p data-testid="assistant-about-acorn">{{ answer.summary }}</p>
   {% elif answer.cant_see %}<p data-testid="assistant-cant-see">{% acorn_line "cant_see" %}</p>

@@ -739,6 +739,16 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D-STRIPE-CLOSE",
     ),
     _entry(
+        "payments.refund_request",
+        A_MONEY,
+        "Approve a refund of an online payment",
+        "One person sending association money back to themselves or a friend.",
+        approvers=OTHER,
+        decision="D-REFUND-REQUEST",
+        note="The refund itself is made in the Stripe Dashboard once approved; the portal's "
+        "key cannot refund. Nobody acts on their own home.",
+    ),
+    _entry(
         "vendor.activate",
         A_MONEY,
         "Activate a vendor (onboarding)",

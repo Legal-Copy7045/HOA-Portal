@@ -1,0 +1,5 @@
+# D-MIRROR (owner 2026-12-16): CI's Docker Hub images through Google's free mirror, falling back to Docker Hub.
+# `match` runs over "<stage>:<check>".
+- feature: "CI pulls Docker Hub images through mirror.gcr.io (same digest), falling back to Docker Hub: the walk job's Postgres service (picked in job changes), the image build's base and syntax images (a copy of the Dockerfile), the report-only infrastructure scan; no account or secret"
+  since: "0.137"
+  match: ["^unit:core/tests/test_ci_mirror\\.py::"]

@@ -73,7 +73,7 @@ def _request(user, mode):
 def _ask(question, actor, request=None, **answer):
     sent = {}
 
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         sent.update(question=q, passages=passages, pages=pages)
         reply = {"found": False, "summary": "", "passages": [], "next_step": "none"}
         reply["intent"] = "none"
@@ -488,7 +488,7 @@ def test_a_name_in_a_document_is_quoted_word_for_word_but_never_sent(on):
     assert AssistantPassage.objects.filter(text__contains="by Quillfeather").exists()
     sent = {}
 
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         sent["passages"] = passages
         pid = next(p["id"] for p in passages if "Use of Lots" in p["text"])
         return {

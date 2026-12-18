@@ -566,7 +566,8 @@ How long a self-service recovery waits (48 hours, at least 48, at most 336), how
 
 | Setting | Default | Choose |
 |---|---|---|
-| What the regular monthly charge is called | (Act's word: assessments) | The word in your covenants: Assessment, Dues or Fee. Used everywhere people read it (D42). |
+| Official name of the regular monthly charge | (Act's word: assessments) | The title in your covenants, e.g. Assessment or Common Facility Assessment. Used in the books and on legal papers, and everywhere else unless you set an everyday name (D42). |
+| Everyday name for the monthly charge | blank (the official name) | What owners call it, e.g. Dues or HOA fee (without "monthly": the portal adds it). Pages, statements, emails, letters and Acorn use it; delinquency notices, payment plan agreements, resale certificates and the books keep the official name. No citation needed (D-EVERYDAY-TERM). |
 | Monthly charge per home | none | The amount from the adopted budget. |
 | Day of the month it is due | 1 | As the Declaration or budget resolution says. Automatic payments are charged on this day. |
 | Post the monthly charge automatically on the 1st | No | Yes once the books are right; otherwise a board member posts each month with a button. If an automatic month is missed, the board is emailed and a health check fails. |

@@ -83,7 +83,12 @@ def _remember(request, question, answer) -> int | None:
 def _ask(request):
     question = (request.POST.get("question") or "").strip()
     try:
-        answer = assistant.ask(question, actor=request.user, request=request)
+        answer = assistant.ask(
+            question,
+            actor=request.user,
+            request=request,
+            documents=request.POST.get("documents") == "1",
+        )
     except assistant.AssistantError as exc:
         return {"question": question, "refusal": str(exc)}
     answer.serious = assistant.serious(question)

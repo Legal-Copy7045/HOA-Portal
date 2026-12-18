@@ -266,7 +266,10 @@ def test_ci_is_economical():
     assert len(where(own_branch=False, local_runner="")["test_shards"]) == 4
     assert len(where(own_branch=True, local_runner="")["test_shards"]) == 1
     builds = [
-        n for n, j in jobs.items() for s in j.get("steps", []) if "docker build" in s.get("run", "")
+        n
+        for n, j in jobs.items()
+        for s in j.get("steps", [])
+        if "docker build" in s.get("run", "") or "build_image.sh" in s.get("run", "")
     ]
     assert builds == ["image-scan"]  # built once, in image-scan
     assert ci["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

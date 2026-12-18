@@ -20,9 +20,11 @@ def poll_open_checkouts(timestamp: int) -> int:
     from payments.autopay import poll_setups
     from payments.saved_bank import poll as poll_saved_bank
     from payments.sync import poll_open_checkouts as run
-    from payments.sync import poll_processing
+    from payments.sync import poll_processing, poll_recent_refunds
 
-    count = run() + poll_processing() + poll_saved_bank()
+    # Refunds and disputes made at Stripe show within the quarter hour (owner
+    # 2026-12-17); an approved refund request is recorded by itself then.
+    count = run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
     if _autopay_on():
         count += poll_setups()
     return count
@@ -34,9 +36,10 @@ def daily_sync(timestamp: int) -> int:
     """Refunds, disputes and returns on recorded payments; Stripe balance and
     payouts; then the reconciliation. (Bank payments still processing are
     asked about every 15 minutes, ``poll_open_checkouts``.)"""
-    from payments import sync
+    from payments import refund_requests, sync
 
     count = sync.poll_recorded()
+    refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
     sync.sync_balance()
     sync.reconcile()
     return count

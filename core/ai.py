@@ -184,6 +184,7 @@ def _generate_json(
     feature: str,
     system: str = "",
     max_output_tokens: int = 0,
+    thinking: str = "",
 ):
     """The one hardened path for every reader (EXP-005, 0.48.0 review): the
     answer is at most :data:`RESPONSE_LIMIT` bytes and must parse as JSON.
@@ -210,8 +211,16 @@ def _generate_json(
     body = {"contents": [{"parts": parts}], "generationConfig": config}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
-    data = json.dumps(body).encode()
     size, pages = ai_usage.request_size(body)
+
+    def data(name: str, with_thinking: bool = True) -> bytes:
+        # Each model gets the thinking setting in the form it accepts (D-ASSISTANT-THINKING):
+        # the busy fallback is a 2.5 model, which takes a budget, not a level.
+        made = thinking_config(name, thinking) if with_thinking else None
+        if not made:
+            return json.dumps(body).encode()
+        return json.dumps({**body, "generationConfig": {**config, "thinkingConfig": made}}).encode()
+
     held = ai_usage.reserve(
         feature, model, ai_usage.estimate_micros(model, size, max_output_tokens, pages)
     )
@@ -287,9 +296,18 @@ def _post_once(model: str, data: bytes, key: str, timeout: int):
     return json.loads(raw)
 
 
-def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
+def _post_with_retries(model: str, data, key: str, timeout: int):
     """POST the request; returns (payload, the model that answered). Raises
-    the last HTTPError when every try was busy."""
+    the last HTTPError when every try was busy. ``data`` is the body, or a
+    function of the model name giving it (``data(name, with_thinking=False)``
+    is the same body without a thinking setting: a model that refuses the
+    setting with a 400 is asked once more without it)."""
+    if not callable(data):
+        body = data
+
+        def data(_name, with_thinking=True):
+            return body
+
     models = [model] * (1 + len(RETRY_WAITS))
     if model.endswith("-latest") and valid_model(BUSY_FALLBACK_MODEL):
         models.append(BUSY_FALLBACK_MODEL)
@@ -303,7 +321,18 @@ def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
             _sleep(wait)
         try:
             left = max(1, min(timeout, int(deadline - _clock())))
-            return _post_once(name, data, key, left), name
+            sent = data(name)
+            try:
+                return _post_once(name, sent, key, left), name
+            except urllib.error.HTTPError as exc:
+                plain = data(name, with_thinking=False)
+                if exc.code != 400 or plain == sent:
+                    raise
+                # This model doesn't take that thinking setting: ask it once without.
+                log.warning("gemini refused the thinking setting", extra={"model": name})
+                exc.close()
+                left = max(1, min(timeout, int(deadline - _clock())))
+                return _post_once(name, plain, key, left), name
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_STATUSES:
                 raise
@@ -772,6 +801,32 @@ ASSISTANT_INTENTS = (
 
 ASSISTANT_MAX_OUTPUT = 4096
 
+# How hard the model thinks (D-ASSISTANT-THINKING, the ``assistant.thinking`` setting; owner
+# 2026-12-18: Acorn was slow, "make the thinking concept something tunable in the portal
+# settings"). Gemini 3 and later take a level; 2.5 models take a token budget (Flash-Lite's
+# lowest when on is 512, Pro can't switch it off). "google" sends nothing: the model's own
+# default. Thinking counts against the output allowance, so more thinking gets more room.
+THINKING_BUDGETS = {"least": 0, "low": 1024, "medium": 3072, "high": 8192}
+THINKING_OUTPUT = {"medium": 8192, "high": 12288}
+
+
+def thinking_config(model: str, level: str) -> dict | None:
+    """The ``thinkingConfig`` for ``model`` at ``level``, or None to send none."""
+    name = (model or "").lower()
+    if level not in THINKING_BUDGETS or re.search(r"gemini-(1\.|2\.0)", name):
+        return None  # Google's default, or a model without thinking
+    if "gemini-2.5" in name:
+        budget = THINKING_BUDGETS[level]
+        if "pro" in name:
+            budget = max(budget, 128)
+        return {"thinkingBudget": budget}
+    if level == "least":
+        # Gemini 4 and 3.8 Flash have no "minimal" level: "low" is their least.
+        least = "low" if re.search(r"gemini-(4|3\.8-flash)", name) else "minimal"
+        return {"thinkingLevel": least}
+    return {"thinkingLevel": level}
+
+
 ASSISTANT_SCHEMA = {
     "type": "OBJECT",
     "properties": {
@@ -786,7 +841,9 @@ ASSISTANT_SCHEMA = {
 }
 
 
-def answer_question(question: str, passages: list[dict], pages: list[str]) -> dict:
+def answer_question(
+    question: str, passages: list[dict], pages: list[str], *, thinking: str = "least"
+) -> dict:
     """Ask Gemini to answer ``question`` from ``passages`` (dicts with id,
     label, text). Returns the raw answer (a dict) for the caller to check.
     Raises AIError. Nothing is logged."""
@@ -805,7 +862,8 @@ def answer_question(question: str, passages: list[dict], pages: list[str]) -> di
         # Room for the model's thinking as well as the short answer: thinking
         # counts against this allowance, and at 600 a thinking model ran out
         # before it wrote anything (0.130.0, owner 2026-12-18).
-        max_output_tokens=ASSISTANT_MAX_OUTPUT,
+        max_output_tokens=THINKING_OUTPUT.get(thinking, ASSISTANT_MAX_OUTPUT),
+        thinking=thinking,
     )
     if not isinstance(result, dict):
         raise AIError("The assistant returned something unexpected.")

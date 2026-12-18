@@ -69,7 +69,7 @@ def on():
 def _fake(intent="none", related="none"):
     sent = {}
 
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         sent["question"], sent["passages"] = q, passages
         pid = next(p["id"] for p in passages if "8.1" in p["label"])
         return {
@@ -102,7 +102,7 @@ def test_my_balance_leads_and_the_documents_fold_away(client, on, owner, lot):
     )
     fake, sent = _fake(intent="balance")
     client.force_login(owner)
-    html = _post(client, "What is my current balance?", fake)
+    html = _post(client, "How does my account look this month?", fake)
     mine_at = html.index('data-testid="assistant-mine"')
     more_at = html.index('data-testid="assistant-more"')
     assert mine_at < more_at < html.index('data-testid="assistant-quote"')
@@ -167,7 +167,7 @@ def test_the_phone_panel_follows_the_keyboard():
 
 
 def _personal(intent):
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         return {
             "found": False,
             "summary": "",

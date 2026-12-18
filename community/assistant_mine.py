@@ -65,6 +65,67 @@ FOLLOW_LABELS = {
     "statement_delivery": "See how your statements reach you",
     "my_home": "See your home's details",
 }
+# Clear questions about the person's own records, answered straight from the portal with no
+# AI call (D-ASSISTANT-QUICK, owner 2026-12-18: "is there an improvement we can make to make
+# him quicker?"). Each pattern must match the WHOLE question, so "can my balance be paid in
+# installments?" still goes to the documents.
+_OPT = r"(?:current |latest |last |newest |account |saved )?"
+QUICK = (
+    (
+        "balance",
+        r"(?:what(?:'s| is) my " + _OPT + r"balance|my " + _OPT + r"balance"
+        r"|how much (?:do|does) (?:i|we) (?:currently )?owe(?: the (?:hoa|association))?"
+        r"|what (?:do|does) (?:i|we) (?:currently )?owe|do (?:i|we) owe (?:anything|money))",
+    ),
+    (
+        "payment_method",
+        r"(?:what(?:'s| is) my " + _OPT + r"(?:payment method|card on file|autopay)"
+        r"|my " + _OPT + r"payment method|how am i paying|am i (?:on|set up for|signed up for) "
+        r"autopay|is my autopay (?:on|set up))",
+    ),
+    (
+        "statement",
+        r"(?:(?:show|send|give|get) me my " + _OPT + r"statement"
+        r"|(?:where(?:'s| is)|what(?:'s| is)) my " + _OPT + r"statement|my " + _OPT + r"statement)",
+    ),
+    (
+        "statement_delivery",
+        r"(?:(?:do|how do) i get my statements(?: by (?:email|mail|post))?"
+        r"|are my statements (?:emailed|mailed|sent by (?:email|mail|post))"
+        r"|how (?:are|do) my statements (?:get )?(?:sent|reach me|arrive))",
+    ),
+    (
+        "my_home",
+        r"(?:what(?:'s| is) my (?:lot(?: number)?|address|property address)"
+        r"|which lot (?:am i|is mine|do i own)|my lot(?: number)?)",
+    ),
+    (
+        "my_arc",
+        r"(?:(?:what(?:'s| is) the status of|where(?:'s| is)|how(?:'s| is)) my "
+        r"(?:arc|architectural)(?: review)? (?:request|application)"
+        r"|my (?:arc|architectural)(?: review)? (?:request|application)s?)",
+    ),
+    (
+        "next_meeting",
+        r"(?:when(?:'s| is) the next (?:board |hoa |annual |community )?meeting"
+        r"|next (?:board )?meeting)",
+    ),
+)
+_QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
+
+
+def quick_intent(question: str) -> str | None:
+    """The intent of a short, clear question about the person's own records, or None."""
+    q = (question or "").lower().replace("\u2019", "'")
+    q = " ".join(q.split()).strip(" ?!.")
+    q = re.sub(r"^(?:(?:please|hi|hey|hello|acorn)[, ]+)+", "", q)
+    q = re.sub(r"[, ]+please$", "", q).strip(" ,?!.")
+    for intent, pattern in _QUICK:
+        if pattern.fullmatch(q):
+            return intent
+    return None
+
+
 ASSESSMENTS = re.compile(r"\b(assessments?|dues|hoa fees?|monthly fees?)\b", re.I)
 OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
 

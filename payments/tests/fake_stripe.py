@@ -159,10 +159,20 @@ class FakeStripe:
         if method == "GET" and parts[:2] == ["v1", "charges"]:
             ch = self.charges.get(parts[2])
             return (200, ch) if ch else (404, {"error": {"code": "resource_missing"}})
-        if method == "GET" and path == "/v1/refunds":
-            return 200, {"data": self.refunds.get(params.get("charge"), []), "has_more": False}
-        if method == "GET" and path == "/v1/disputes":
-            return 200, {"data": self.disputes.get(params.get("charge"), []), "has_more": False}
+        if method == "GET" and path in ("/v1/refunds", "/v1/disputes"):
+            book = self.refunds if path == "/v1/refunds" else self.disputes
+            if params.get("charge"):
+                return 200, {"data": book.get(params.get("charge"), []), "has_more": False}
+            # Recent ones on the whole account (created[gte]): each with its
+            # charge, like Stripe; one made without a time counts as now.
+            since = int((params.get("created") or {}).get("gte") or 0)
+            data = [
+                {"charge": ch, **item}
+                for ch, items in book.items()
+                for item in items
+                if int(item.get("created") or time.time()) >= since
+            ]
+            return 200, {"data": data, "has_more": False}
         if method == "GET" and path == "/v1/balance_transactions":
             if "payout" in params:
                 return 200, {"data": self.payout_items.get(params["payout"], []), "has_more": False}

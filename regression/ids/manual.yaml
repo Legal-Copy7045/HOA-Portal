@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1113
+# highest issued: MAN-1116
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -599,3 +599,6 @@ MAN-1110: "one agenda: run a board meeting with the Next button on a phone and a
 MAN-1111: "owner without a login: board records email, statements and voting notice by email"
 MAN-1112: "startup costs: a board member's startup cost from claim to repayment"
 MAN-1113: "acorn's welcome and answers that fit the question"
+MAN-1114: "refund request: Stripe Dashboard steps on a real test-mode payment"
+MAN-1115: "everyday name for the monthly charge"
+MAN-1116: "acorn answers quickly"
