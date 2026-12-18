@@ -249,11 +249,11 @@ def _new_owner(user, day: datetime.date) -> bool:
     if person is None:
         return False
     since = day - datetime.timedelta(days=WELCOME_DAYS - 1)
+    mine = Ownership.objects.for_user(user).filter(person=person)
+    # Release 0.132.0 review BUG-004: only a first home, not a second lot or a re-recorded deed.
     return (
-        Ownership.objects.for_user(user)
-        .active(day)
-        .filter(person=person, start_date__gte=since)
-        .exists()
+        mine.active(day).filter(start_date__gte=since).exists()
+        and not mine.filter(start_date__lt=since).exists()
     )
 
 
@@ -439,12 +439,13 @@ _ABOUT_ME = (
         r"\b(why|how come)\b (do|does|are|is) (you|acorn) (have|got|wearing|in)"
         r"( (a|an|the|those|that|these|this|your|his|on))* (" + _THINGS + r")\b"
     ),
-    # "What's with your hat?", "why the antlers, Acorn?"
+    # "What's with your hat?" (the thing must be his: release 0.132.0 review BUG-002)
     re.compile(
-        r"\b(why|how come|what'?s with|what is with|what'?s that|what is that|why the)\b"
-        r".*\b(your|acorn'?s|the) (" + _THINGS + r")\b"
-        r"(?=.*\b(you|your|acorn)\b|)"
+        r"\b(why|how come|what'?s with|what is with|what'?s that|what is that)\b"
+        r".*\b(your|acorn'?s) (" + _THINGS + r")\b"
     ),
+    # "why the antlers, Acorn?"
+    re.compile(r"^why the (" + _THINGS + r")\b.*\b(you|acorn)\b"),
     re.compile(r"\bwhat are you wearing\b|\bwhat is acorn wearing\b"),
 )
 
@@ -452,8 +453,8 @@ _ABOUT_ME = (
 def asks_about_me(question: str) -> bool:
     """The question asks about Acorn's own look ("why do you have turkey feathers?")."""
     q = " ".join((question or "").lower().replace("\u2019", "'").rstrip("?!. ").split())
-    if _ABOUT_ME[2].search(q) and not re.search(r"\b(your|acorn'?s?)\b", q):
-        return False  # "why the hat rule?" is about the community, not him
+    if re.search(r"[?!.]\s+\w", q):
+        return False  # a second question goes to the documents (release 0.132.0 BUG-002)
     return any(p.search(q) for p in _ABOUT_ME)
 
 

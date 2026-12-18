@@ -158,3 +158,41 @@ def test_with_only_an_unconfirmed_method_adding_is_refused_and_removing_is_not(c
     _signed_in(client, board, method="mfa", type="webauthn", id=planted.pk)
     assert client.get(reverse("mfa_activate_totp")).status_code == 403
     assert client.get(reverse("mfa_remove_webauthn", args=[planted.pk])).status_code != 403
+
+
+def test_an_app_counts_when_the_only_passkey_is_unconfirmed(client):
+    """Release 0.132.0 review SEC-003: a trusted app beside an unconfirmed
+    passkey still passes the check (no endless passkey prompt)."""
+    board = make_member(board=True, lots=[LotFactory()])  # a confirmed app
+    planted = Authenticator.objects.create(
+        user=board, type=Authenticator.Type.WEBAUTHN, data={"name": "Other"}
+    )
+    _held_past_wait(board, planted)
+    _signed_in(client, board, method="mfa", type="totp", id=_app(board).pk)
+    from accounts.mfa_views import _fresh_for_elevated
+
+    request = client.get(reverse("mfa_index")).wsgi_request
+    assert _fresh_for_elevated(request, adding=True) is None
+
+
+def test_new_recovery_codes_need_a_fresh_check_for_a_board_member(client):
+    """Release 0.132.0 review SEC-001: recovery codes are a way to sign in."""
+    board = make_member(board=True, lots=[LotFactory()])
+    _signed_in(client, board)  # password re-auth only
+    response = client.get(reverse("mfa_generate_recovery_codes"))
+    assert response.status_code == 302
+    assert reverse("mfa_reauthenticate") in response["Location"]
+    _signed_in(client, board, method="mfa", type="totp", id=_app(board).pk)
+    assert client.get(reverse("mfa_generate_recovery_codes")).status_code == 200
+
+
+def test_new_recovery_codes_are_told_by_email(django_capture_on_commit_callbacks):
+    from allauth.mfa import signals
+
+    owner = make_member(lots=[LotFactory()], email="morgan.test@example.com")
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        signals.authenticator_reset.send(
+            sender=Authenticator, request=None, user=owner, authenticator=_app(owner)
+        )
+    assert mail.outbox and all("recovery codes was made for" in m.body for m in mail.outbox)

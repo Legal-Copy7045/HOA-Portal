@@ -67,6 +67,8 @@ def _remember(request, question, answer) -> int | None:
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
     from community.rules import rule
 
+    if answer.outcome == "about_me":
+        return None  # release 0.132.0 review BUG-005: nothing for the board in it
     if int(rule("assistant.keep_days") or 0) <= 0:
         request.session.pop(HISTORY_KEY, None)
         return None

@@ -192,6 +192,14 @@ def tell_removed(sender, request, user, authenticator, **kwargs) -> None:
     _tell(user, authenticator, "removed from")
 
 
+def tell_reset(sender, request, user, **kwargs) -> None:
+    """Release 0.132.0 review SEC-001: new recovery codes are told to every
+    email on file, like a passkey or app added."""
+    if user is None or not getattr(user, "pk", None):
+        return
+    _tell(user, None, "made for")
+
+
 def _tell(user, authenticator, words: str) -> None:
     from django.conf import settings
     from django.urls import reverse
@@ -200,7 +208,10 @@ def _tell(user, authenticator, words: str) -> None:
     from community.services import recovery_contacts
     from core.site_name import short_name
 
-    kind = "An authenticator app" if authenticator.type == "totp" else "A passkey"
+    if authenticator is None:
+        kind = "A new set of recovery codes"
+    else:
+        kind = "An authenticator app" if authenticator.type == "totp" else "A passkey"
     emails, _number = recovery_contacts(user)
     if not emails:
         return
@@ -210,7 +221,8 @@ def _tell(user, authenticator, words: str) -> None:
         subject=f"[{short_name()}] A sign-in method changed",
         body=(
             f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
-            f"{kind.lower()} was {words} your sign-in.\n\n"
+            f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
+            f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
             "If this was you, there is nothing to do.\n\n"
             "If it wasn't you, contact the board right away, then check your sign-in "
             f"methods here:\n{link}\n"

@@ -232,6 +232,13 @@ urlpatterns = [
         name="account_reset_password_from_key",
     ),
     # D58: recovery codes are shown once, then printed or downloaded from there.
+    # Release 0.132.0 review SEC-001: new recovery codes ask an elevated login for its
+    # passkey or app, as adding one does.
+    path(
+        "accounts/2fa/recovery-codes/generate/",
+        mfa_views.new_recovery_codes,
+        name="mfa_generate_recovery_codes",
+    ),
     path(
         "accounts/2fa/recovery-codes/",
         recovery_codes.view_codes,

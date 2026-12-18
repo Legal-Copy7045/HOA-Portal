@@ -62,4 +62,4 @@
 - feature: "Whole-codebase review 2026-12-18 M-2: Acorn's scrub removes amounts without $, lot numbers however written and labelled account numbers before any AI request"
   since: "0.132.0"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_amounts_lot_and_account_numbers_however_written"]
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_(amounts_lot_and_account_numbers_however_written|more_lot_forms_and_keeps_section_lists)"]

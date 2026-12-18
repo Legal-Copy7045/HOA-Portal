@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27764
+# highest issued: UNIT-27776
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19346,3 +19346,15 @@ UNIT-27761: "community/tests/test_acorn_looks.py::test_the_calendar_form_offers_
 UNIT-27762: "core/tests/test_ai_usage.py::test_the_tries_together_stop_near_one_tries_timeout"
 UNIT-27763: "accounts/tests/test_method_changes_review.py::test_an_unconfirmed_method_cannot_vouch_for_a_new_one"
 UNIT-27764: "accounts/tests/test_method_changes_review.py::test_with_only_an_unconfirmed_method_adding_is_refused_and_removing_is_not"
+UNIT-27765: "accounts/tests/test_method_changes_review.py::test_an_app_counts_when_the_only_passkey_is_unconfirmed"
+UNIT-27766: "accounts/tests/test_method_changes_review.py::test_new_recovery_codes_need_a_fresh_check_for_a_board_member"
+UNIT-27767: "accounts/tests/test_method_changes_review.py::test_new_recovery_codes_are_told_by_email"
+UNIT-27768: "community/tests/test_acorn_looks.py::test_an_owner_buying_a_second_home_is_not_welcomed_again"
+UNIT-27769: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q13]"
+UNIT-27770: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q14]"
+UNIT-27771: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q15]"
+UNIT-27772: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q16]"
+UNIT-27773: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q17]"
+UNIT-27774: "community/tests/test_acorn_looks.py::test_he_knows_when_he_is_asked_about_his_look[q18]"
+UNIT-27775: "community/tests/test_assistant_b.py::test_scrub_removes_more_lot_forms_and_keeps_section_lists"
+UNIT-27776: "community/tests/test_assistant_send.py::test_a_question_about_acorns_look_offers_no_send_link"

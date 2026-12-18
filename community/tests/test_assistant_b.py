@@ -238,6 +238,24 @@ def test_scrub_removes_amounts_lot_and_account_numbers_however_written():
     assert "8.10" in kept and "5.12" in kept and "6 ft fence" in kept
 
 
+def test_scrub_removes_more_lot_forms_and_keeps_section_lists():
+    """Release 0.132.0 review SEC-004 and BUG-003."""
+    for question, leaks in (
+        ("Can lots 12-14 share a fence?", ("12", "14")),
+        ("my fine on lot-12", ("12",)),
+        ("Lot12 fence height", ("12",)),
+        ("unit 7b paint colors", ("7b",)),
+        ("the house numbered 22", ("22",)),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak not in text, (question, text)
+    for kept in ("Sections 8.10 and 8.11", "Section 8.10, 8.11", "§§ 8.10-8.12", "Rule 4.12"):
+        assert assistant.scrub(f"What do {kept} say?", register=([], [], [])) == (
+            f"What do {kept} say?"
+        )
+
+
 def test_the_manager_gets_settings_but_never_approval_rules(on):
     from community.models import Role
 

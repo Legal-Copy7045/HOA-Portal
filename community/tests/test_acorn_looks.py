@@ -203,6 +203,22 @@ def test_a_new_owner_sees_the_welcome_look_and_nobody_else_does():
     assert acorn_looks.today(_req(old), now=now).look != "welcome"
 
 
+def test_an_owner_buying_a_second_home_is_not_welcomed_again():
+    """Release 0.132.0 review BUG-004: only a first home brings the welcome."""
+    from community import services
+    from core.policy import SYSTEM
+
+    owner = make_member(lots=[LotFactory(street_address="17 Hillcrest Way")])
+    services.record_ownership(
+        person=owner.person,
+        lot=LotFactory(street_address="19 Hillcrest Way"),
+        start_date=days_ago(2),
+        actor=SYSTEM,
+    )
+    now = timezone.now().replace(hour=12)
+    assert acorn_looks.today(_req(owner), now=now).look != "welcome"
+
+
 @pytest.mark.parametrize(
     "question,about",
     [
@@ -219,8 +235,14 @@ def test_a_new_owner_sees_the_welcome_look_and_nobody_else_does():
         ("How come you say I can't have a basketball hoop near my house?", False),
         ("why the hat rule?", False),
         ("why do you have a look at my request", False),
+        ("Why does the tie go to the president under your bylaws?", False),
+        ("Why did the board remove the flowers by your entrance sign?", False),
+        ("What's with your hat? Also how do I pay my dues?", False),
+        ("Why are you wearing the antlers?", True),
+        ("Why do you have the hat?", True),
+        ("why the antlers, Acorn?", True),
     ],
-    ids=[f"q{n:02d}" for n in range(13)],
+    ids=[f"q{n:02d}" for n in range(19)],
 )
 def test_he_knows_when_he_is_asked_about_his_look(question, about):
     assert acorn_looks.asks_about_me(question) is about

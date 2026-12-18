@@ -139,6 +139,9 @@ def connect_optional_signals() -> None:
     authenticator_reset.connect(
         _mfa("mfa.recovery_codes_regenerated"), weak=False, dispatch_uid="audit_mfa_reset"
     )
+    from accounts.new_methods import tell_reset
+
+    authenticator_reset.connect(tell_reset, weak=False, dispatch_uid="recovery_codes_told")
 
     def _password(action):
         def handler(sender, request, user, **kwargs):

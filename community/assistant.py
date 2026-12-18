@@ -174,9 +174,11 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
 # "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
 # 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
+# Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
+# review SEC-004).
 LOT = re.compile(
-    r"\b(lots?|plots?|homes?|houses?|units?)\b(?:\s*(?:is|was|=|:|no\.?|number|#))*"
-    r"\s*\d{1,4}(?:\s*(?:,|and|&|or)\s*\d{1,4})*\b",
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\s*\d{1,4}[a-z]?(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b",
     re.I,
 )
 # A number after "number", "no.", "account", "acct" or "ref" ("I live at number 22").
@@ -198,15 +200,20 @@ MONEY_WORDS = re.compile(
     r"\b\d[\d,]*(?:\.\d{1,2})?\s*(?:dollars?|usd|bucks)\b|\busd\s*\d[\d,]*(?:\.\d{1,2})?", re.I
 )
 DECIMAL_AMOUNT = re.compile(r"(?<![\w.§])\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b|(?<![\w.§])\d+\.\d{2}\b")
-# A section number ("§ 8.10", "Section 8.10", "Article 5.12") is never an amount.
-SECTION_BEFORE = re.compile(r"(?:§|sec(?:tion)?\.?|art(?:icle)?\.?|¶)\s*$", re.I)
+# A section number ("§ 8.10", "Sections 8.10 and 8.11", "Article 5.12", "Rule 4.12") is never
+# an amount (release 0.132.0 review BUG-003: plurals, lists and ranges too).
+SECTION_BEFORE = re.compile(
+    r"(?:§§?|sec(?:tion)?s?\.?|art(?:icle)?s?\.?|¶|rules?|paragraphs?|para\.?|exhibits?)\s*"
+    r"(?:\d+(?:\.\d+)*\s*(?:,|and|or|-|\u2013|to|through)\s*)*$",
+    re.I,
+)
 
 
 def _amounts_out(text: str) -> str:
     text = MONEY_WORDS.sub(REMOVED, text)
 
     def one(m):
-        before = text[max(0, m.start() - 10) : m.start()]
+        before = text[max(0, m.start() - 40) : m.start()]
         return m.group(0) if SECTION_BEFORE.search(before) else REMOVED
 
     return DECIMAL_AMOUNT.sub(one, text)

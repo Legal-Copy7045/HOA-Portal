@@ -90,6 +90,13 @@ def test_sending_with_the_conversation_adds_the_questions_and_answers(client, on
     assert "fence" not in str(event.metadata)
 
 
+def test_a_question_about_acorns_look_offers_no_send_link(client, on, owner):
+    """Release 0.132.0 review BUG-005: nothing for the board in it."""
+    client.force_login(owner)
+    html = client.post(reverse("assistant_ask"), {"question": "Why do you look like that?"})
+    assert 'data-testid="assistant-send"' not in html.content.decode()
+
+
 def test_an_empty_message_is_refused(client, on, owner):
     client.force_login(owner)
     _post_question(client)
