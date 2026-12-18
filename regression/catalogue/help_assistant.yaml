@@ -71,3 +71,11 @@
   since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_context\\.py::", "^manual:acorn's welcome and answers that fit the question"]
+- feature: "A quicker Acorn (D-ASSISTANT-THINKING): the board's Help assistant setting for how hard the model thinks, sent as each model's thinking level or budget (the busy fallback included), retried once without it on a 400, more output room for more thinking"
+  since: "0.136.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_speed\\.py::test_(the_board_sets|each_model_gets|the_setting_goes|googles_default|a_model_that_refuses|ask_sends|the_setting_is_read)", "^manual:acorn answers quickly"]
+- feature: "Quick answers (D-ASSISTANT-QUICK): a plain question about the person's own records is answered by the portal with no AI call and no question used, only that person's figures, anything else goes the usual way, and See more from the governing documents asks the documents on demand"
+  since: "0.136.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_speed\\.py::test_(clear_questions|anything_more|a_clear_question|see_more|nothing_more|the_quick_path|without_permission|the_panel_asks)", "^manual:acorn answers quickly"]

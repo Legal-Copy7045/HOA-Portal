@@ -26,7 +26,7 @@ pytestmark = pytest.mark.django_db
 def _post_question(client, question="Can I put in a fence?"):
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(
+        side_effect=lambda q, ps, pages, **_k: fake_answer(
             passages=[next(p["id"] for p in ps if p["label"].endswith("5.1(c)"))]
         ),
     ):

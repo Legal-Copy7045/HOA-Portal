@@ -93,7 +93,7 @@ def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, o
     assert 'data-testid="assistant-intro"' in panel  # his welcome (test_acorn_welcome.py)
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(
+        side_effect=lambda q, ps, pages, **_k: fake_answer(
             passages=[next(p["id"] for p in ps if p["label"].endswith("5.1(c)"))]
         ),
     ):
@@ -185,7 +185,7 @@ def test_documents_silent_and_off_topic_questions_get_their_own_lines(client, on
     client.force_login(owner)
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(found=False, passages=[]),
+        side_effect=lambda q, ps, pages, **_k: fake_answer(found=False, passages=[]),
     ):
         silent = client.post(reverse("assistant_ask"), {"question": "How tall can a fence be?"})
     html = silent.content.decode()
@@ -216,7 +216,7 @@ def test_money_fine_and_legal_questions_get_a_plain_sentence_not_a_joke(client, 
     client.force_login(owner)
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(found=False, passages=[]),
+        side_effect=lambda q, ps, pages, **_k: fake_answer(found=False, passages=[]),
     ):
         reply = client.post(
             reverse("assistant_ask"),

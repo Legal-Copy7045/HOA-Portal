@@ -194,6 +194,32 @@ owe?'"; "What's my current payment method?" must not get the balance card. In `e
   panel follows `visualViewport` (top = `offsetTop`, height = `height`, on resize and scroll), so
   the iPhone keyboard no longer pushes it off the screen.
 
+## A quicker Acorn (D-ASSISTANT-THINKING, D-ASSISTANT-QUICK)
+
+Owner 2026-12-18: Acorn was slow ("is there an improvement we can make to make him quicker?"),
+then "yes do both, but make the thinking concept something tunable in the portal settings". A
+paid Google plan is not documented as faster (higher rate limits; content not used to improve
+Google's products), so speed comes from the two changes below.
+- Thinking: the Help assistant setting `assistant.thinking` (least, the default; low; medium;
+  high; google = send nothing, the model's own default). `core.ai.thinking_config` turns it into
+  each model's form: Gemini 3 and later take `thinkingLevel` (least is "minimal", or "low" on
+  Gemini 4 and 3.8 Flash, which have no minimal); 2.5 models take `thinkingBudget` (0, 1024, 3072,
+  8192; Pro never under 128); 1.x/2.0 get none. The request body is built per model, so the busy
+  fallback `gemini-2.5-flash-lite` gets a budget while the `-latest` alias gets a level; a 400 with
+  a thinking setting is asked once more without it. Medium and high get more output room
+  (`THINKING_OUTPUT`), which the cost reservation counts. Only the question call uses it; the
+  daily synonym call is unchanged.
+- Quick answers: `assistant_mine.quick_intent` recognises a short, plain question about the
+  person's own records (whole-question patterns in `QUICK`: balance, payment method, statement,
+  statement delivery, my lot, my ARC request, next meeting; an opening "hi"/"please" is allowed).
+  `assistant.ask` answers it from `assistant_mine.answer` before any AI check: no AI call, no
+  question used, the nameless question kept with outcome "mine"; it works even while the AI is
+  unavailable. Anything longer ("can my balance be paid in installments?") or a question the
+  portal can't answer for that person goes the usual way, so answers are the same, only quicker.
+  Under a quick answer, "See more from the governing documents" (a form with `documents=1`; the
+  panel asks again through the question box) runs the full AI answer, with the documents unfolded,
+  or "I looked, but the documents don't say any more about that."
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",

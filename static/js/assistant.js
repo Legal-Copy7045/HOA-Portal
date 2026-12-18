@@ -145,7 +145,9 @@
         toLatest(log);
         update();
         function settle() { wait.forEach(function (el) { el.remove(); }); }
-        post(form).then(function (html) {
+        var extra = form.assistantExtra || null;
+        form.assistantExtra = null;
+        post(form, extra).then(function (html) {
           settle();
           var before = log.children.length;
           if (html) {
@@ -170,6 +172,19 @@
     if (log && !log.assistantReady) {
       log.assistantReady = true;
       log.addEventListener("submit", function (e) {
+        // "See more from the governing documents" under a quick answer (D-ASSISTANT-QUICK):
+        // asked again through the question box, this time with the documents.
+        var more = e.target.closest("[data-assistant-more]");
+        if (more && form) {
+          e.preventDefault();
+          var box = form.querySelector("input[name=question]");
+          var q = more.querySelector("input[name=question]");
+          if (!box || !q) return;
+          box.value = q.value;
+          form.assistantExtra = { name: "documents", value: "1" };
+          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+          return;
+        }
         var fb = e.target.closest("[data-assistant-feedback]");
         if (!fb) return;
         e.preventDefault();
