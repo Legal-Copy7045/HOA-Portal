@@ -656,6 +656,18 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=0,
             maximum=90,
         ),
+        # D-COMMUNITY-GUIDE (owner 2026-12-18): the state's extra ready-made topics.
+        RuleSpec(
+            "guide.state_pack",
+            "State topics in the Community guide",
+            TEXT,
+            "pa",
+            "Community guide",
+            "Adds the ready-made topics that only apply in your state (for Pennsylvania: "
+            "homestead exclusion, earned income tax, dog licenses, use and occupancy "
+            "inspections and more). None shows the topics every community shares.",
+            choices=(("pa", "Pennsylvania"), ("none", "None")),
+        ),
         RuleSpec("resale.fee_cents", "Resale certificate fee", CENTS, None, "Resale"),
         RuleSpec(
             "resale.deadline_days", "Days to provide a resale certificate", DAYS, None, "Resale"
@@ -3361,6 +3373,7 @@ OPERATIONAL_GROUPS: frozenset[str] = frozenset(
     {
         "Vendor reviews",
         "Help assistant",
+        "Community guide",
         "Privacy",
         "Account recovery",
         "Server warnings",

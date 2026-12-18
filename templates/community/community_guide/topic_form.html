@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ topic.title }} · Community guide · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><p class="small muted"><a href="{% url 'community_guide_manage' %}?tab=all#s-{{ topic.section }}">Community guide</a> › {{ section.title }}</p><h1>{{ topic.title }}</h1>
+    <p class="subtitle">Fill in what applies; blank boxes are left out of the owner page.</p></div>
+    <div class="actions"><form method="post">{% csrf_token %}{% if item.switched_off %}<button type="submit" name="action" value="on" class="secondary" data-testid="guide-switch-on">Switch back on</button>{% else %}<button type="submit" name="action" value="off" class="secondary" data-testid="guide-switch-off">Not for this community</button>{% endif %}</form></div></div>
+
+  <form method="post" class="card" data-testid="guide-topic-form">{% csrf_token %}
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    {% if topic.hint %}<div class="alert info">{% icon "info" %}<span>{{ topic.hint }}</span></div>{% endif %}
+    {% if topic.asks %}<p class="small muted">Owners ask: {% for a in topic.asks %}“{{ a }}”{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% for f, value in fields %}<div class="field"><label for="v-{{ f.key }}">{{ f.label }}</label>
+      <input id="v-{{ f.key }}" name="v_{{ f.key }}" value="{{ value }}" maxlength="300"></div>{% endfor %}
+    <div class="field"><label for="g-note">Anything else owners should know <span class="muted">(optional)</span></label>
+      <textarea id="g-note" name="note" rows="4" maxlength="2000">{{ form.note }}</textarea>
+      <p class="help">Facts only: where something is, who to call, when. A rule (where cans are kept, parking) belongs in the governing documents. Offices and businesses only, never a neighbor's own phone or email.</p></div>
+    <div class="field"><label for="g-runner">Who runs it <span class="muted">(for example {{ topic.runner }})</span></label>
+      <input id="g-runner" name="runner" value="{{ form.runner }}" maxlength="100" aria-describedby="g-runner-help">
+      <p class="help" id="g-runner-help">Anyone other than the HOA: Acorn adds “check with them for changes”.</p></div>
+    <div class="field"><label for="g-link">Official website <span class="muted">(optional)</span></label>
+      <input id="g-link" name="link" value="{{ form.link }}" maxlength="300" inputmode="url" aria-describedby="g-link-help">
+      <p class="help" id="g-link-help">Shown beside the answer. Acorn never opens it.</p></div>
+    <div class="field"><label for="g-check">Check again every</label>
+      <select id="g-check" name="check_months">{% for m in check_choices %}<option value="{{ m }}"{% if form.check_months == m|stringformat:"s" %} selected{% endif %}>{{ m }} month{{ m|pluralize }}</option>{% endfor %}</select></div>
+    <div class="form-actions"><button type="submit" name="action" value="save" data-testid="guide-topic-save">Save (checked today)</button>{% if item.answered %} <button type="submit" name="action" value="checked" class="secondary">Still right, no changes</button>{% endif %} <a href="{% url 'community_guide_manage' %}?tab=all#{{ item.anchor }}">Cancel</a></div>
+    <p class="small muted">Any board member can save. Every version is kept with who saved it.</p>
+  </form>
+  {% if history %}<section class="card"><h2>History</h2><ul class="list small">{% for h in history %}<li><span class="grow">{{ h.saved_at|short_date }} · {% if h.saved_by %}{% actor_label h.saved_by %}{% else %}System{% endif %}</span><span class="muted">{% if h.switched_off %}switched off{% elif h.checked_on %}checked {{ h.checked_on|date:"M j, Y" }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

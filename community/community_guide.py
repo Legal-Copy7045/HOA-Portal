@@ -1,0 +1,860 @@
+"""The Community guide (D-COMMUNITY-GUIDE, owner 2026-12-18: "There's probably a bunch of
+questions that homeowners would ask, trash, recycling, utilities, etc ... How do we answer
+those types of questions through the AI helper?"; "allow the board to add a question and an
+answer if we're seeing trend in acorn"; "Build it ... I'll edit them on the portal").
+
+Optional feature ``community_guide`` (on by default). The board fills in ready-made topics
+(``community.guide_catalogue``) and adds its own questions and answers; owners read them as
+one page (Help, Community guide); Acorn answers from the filled topics with the topic, the
+month it was last checked and a "check with them" line for anything run outside the HOA.
+
+* Facts only, never a rule: rules stay in the governing documents (``RULE_WORDS`` warns).
+* Public details only: offices, companies, their numbers and websites; links are https://
+  and shown, never opened (Acorn has no web access).
+* Every save is a new ``GuideEntry`` row (append-only); the newest row of a key is current.
+* Any one board member edits (``community_guide.edit``); it's information, not a decision.
+* Questions Acorn couldn't answer (``AssistantQuestion``, no names) are grouped by meaning
+  for the board's Needs the board tab, each with Add an answer.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import re
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+from django.db import transaction
+from django.utils import timezone
+
+from community import guide_catalogue as catalogue
+from core import policy
+
+FEATURE = "community_guide"
+VIEW = "community_guide.view"
+EDIT = "community_guide.edit"
+MAX_VALUE = 300
+MAX_NOTE = 2000
+MAX_QUESTION = 200
+MAX_WORDINGS = 12
+MAX_IMPORT_BYTES = 200_000
+QA_PREFIX = "qa-"
+CHECK_CHOICES = (1, 3, 6, 12, 24)
+
+# Words that make an answer read like a rule (owner: facts only; rules stay in the governing
+# documents). A warning, never a refusal.
+RULE_WORDS = re.compile(
+    r"\b(must not|must|shall|prohibited|not allowed|not permitted|is permitted|are permitted|"
+    r"fine of|will be fined|violation)\b",
+    re.I,
+)
+# A personal-looking detail in a note: an email at a free mail provider (offices use their
+# own domains). Public office numbers are the point of the guide, so numbers are allowed.
+PERSONAL_EMAIL = re.compile(
+    r"[\w.+-]+@(gmail|yahoo|hotmail|outlook|icloud|aol|me|live|msn|comcast|verizon)\.\w+", re.I
+)
+
+
+class GuideError(Exception):
+    """A save the board needs to fix (shown on the form)."""
+
+
+# --- Reading ----------------------------------------------------------------------------------
+
+
+def state_pack() -> str:
+    from community.rules import rule
+
+    return (rule("guide.state_pack") or "").strip().lower()
+
+
+def topics() -> list[catalogue.Topic]:
+    """The ready-made topics for this community: the core ones and its state's pack."""
+    pack = state_pack()
+    return [t for t in catalogue.TOPICS if not t.pack or t.pack == pack]
+
+
+def current() -> dict:
+    """key -> the newest GuideEntry of each key."""
+    from community.models import GuideEntry
+
+    out: dict = {}
+    for row in GuideEntry.objects.order_by("key", "-saved_at", "-id"):
+        out.setdefault(row.key, row)
+    return out
+
+
+def filled(entry) -> bool:
+    if entry is None or entry.switched_off or entry.removed:
+        return False
+    if entry.key.startswith(QA_PREFIX):
+        return bool(entry.note.strip())
+    return any(str(v).strip() for v in (entry.values or {}).values()) or bool(entry.note.strip())
+
+
+def months_between(earlier: datetime.date, later: datetime.date) -> int:
+    return (
+        (later.year - earlier.year) * 12
+        + later.month
+        - earlier.month
+        - (1 if later.day < earlier.day else 0)
+    )
+
+
+def stale(entry, today=None) -> bool:
+    if entry is None or entry.checked_on is None:
+        return False
+    today = today or timezone.localdate()
+    return months_between(entry.checked_on, today) >= max(1, entry.check_months or 12)
+
+
+INSIDE = re.compile(r"\b(hoa|association|board|residents?|neighbors?)\b", re.I)
+
+
+def runs_outside(entry) -> bool:
+    """Run by someone outside the HOA (a township, a utility): Acorn adds "check with them"."""
+    name = (entry.runner or "").strip()
+    return bool(name) and not INSIDE.search(name)
+
+
+@dataclass
+class Item:
+    """One topic or board answer as shown (owner page, board page, Acorn)."""
+
+    key: str
+    section: str
+    title: str
+    rows: list = field(default_factory=list)  # [(label, text)]
+    note: str = ""
+    runner: str = ""
+    link: str = ""
+    checked_on: datetime.date | None = None
+    check_months: int = 12
+    stale: bool = False
+    outside: bool = False
+    is_qa: bool = False
+    question: str = ""
+    wordings: list = field(default_factory=list)
+    topic: object = None
+    entry: object = None
+    answered: bool = False
+    switched_off: bool = False
+
+    @property
+    def anchor(self) -> str:
+        return f"g-{self.key}"
+
+
+def _item(topic, entry, today) -> Item:
+    if topic is not None:
+        values = (entry.values or {}) if entry else {}
+        rows = [(f.label, str(values.get(f.key, "")).strip()) for f in topic.fields]
+        rows = [(label, text) for label, text in rows if text]
+        title, section, key = topic.title, topic.section, topic.key
+    else:
+        rows, title, section, key = [], entry.question, entry.section, entry.key
+    return Item(
+        key=key,
+        section=section,
+        title=title,
+        rows=rows,
+        note=(entry.note.strip() if entry else ""),
+        runner=(entry.runner.strip() if entry else ""),
+        link=(entry.link.strip() if entry else ""),
+        checked_on=entry.checked_on if entry else None,
+        check_months=(entry.check_months if entry else (topic.check_months if topic else 12)),
+        stale=stale(entry, today),
+        outside=runs_outside(entry) if entry else False,
+        is_qa=topic is None,
+        question=entry.question if (entry and topic is None) else "",
+        wordings=[w for w in (entry.wordings or "").splitlines() if w.strip()] if entry else [],
+        topic=topic,
+        entry=entry,
+        answered=filled(entry),
+        switched_off=bool(entry and entry.switched_off),
+    )
+
+
+def items(*, include_blank: bool = False, today=None) -> list[Item]:
+    """Every topic (filled ones only unless ``include_blank``) and every board answer, in
+    catalogue order."""
+    today = today or timezone.localdate()
+    rows = current()
+    out = []
+    for topic in topics():
+        item = _item(topic, rows.get(topic.key), today)
+        if item.answered or include_blank:
+            out.append(item)
+    for key, entry in sorted(rows.items(), key=lambda kv: kv[1].saved_at):
+        if key.startswith(QA_PREFIX) and not entry.removed:
+            item = _item(None, entry, today)
+            if item.answered or include_blank:
+                out.append(item)
+    return out
+
+
+def sections_with(items_: list[Item]) -> list[dict]:
+    """The sections in order, each with its items."""
+    order = [*catalogue.SECTIONS, catalogue.QA_SECTION]
+    by: dict[str, list] = {}
+    for it in items_:
+        by.setdefault(it.section, []).append(it)
+    return [{"section": s, "items": by[s.key]} for s in order if by.get(s.key)]
+
+
+def get_item(key: str, today=None):
+    today = today or timezone.localdate()
+    entry = current().get(key)
+    topic = catalogue.BY_KEY.get(key)
+    if topic is not None:
+        if topic not in topics():
+            return None
+        return _item(topic, entry, today)
+    if key.startswith(QA_PREFIX) and entry is not None and not entry.removed:
+        return _item(None, entry, today)
+    return None
+
+
+def counts(today=None) -> dict:
+    all_items = items(include_blank=True, today=today)
+    ready = [i for i in all_items if not i.is_qa]
+    return {
+        "topics": len(ready),
+        "answered": sum(1 for i in ready if i.answered),
+        "off": sum(1 for i in ready if i.switched_off),
+        "blank": sum(1 for i in ready if not i.answered and not i.switched_off),
+        "qa": sum(1 for i in all_items if i.is_qa and i.answered),
+    }
+
+
+def section_counts(today=None) -> list[dict]:
+    out = []
+    for group in sections_with(items(include_blank=True, today=today)):
+        its = group["items"]
+        out.append(
+            {
+                "section": group["section"],
+                "total": len(its),
+                "answered": sum(1 for i in its if i.answered),
+                "off": sum(1 for i in its if i.switched_off),
+            }
+        )
+    return out
+
+
+def needs_checking(today=None) -> list[Item]:
+    return [i for i in items(today=today) if i.stale]
+
+
+def search(q: str, today=None) -> list[Item]:
+    words = [w for w in re.findall(r"[a-z0-9]+", (q or "").lower()) if len(w) > 1]
+    if not words:
+        return []
+    found = []
+    for it in items(today=today):
+        text = " ".join(
+            [
+                it.title,
+                it.note,
+                it.runner,
+                *(f"{a} {b}" for a, b in it.rows),
+                *it.wordings,
+                " ".join(it.topic.asks) if it.topic else "",
+            ]
+        ).lower()
+        if all(w in text for w in words):
+            found.append(it)
+    return found
+
+
+# --- What Acorn reads ---------------------------------------------------------------------------
+
+
+def passage_text(it: Item, today=None) -> str:
+    today = today or timezone.localdate()
+    lines = [it.title]
+    if it.is_qa and it.wordings:
+        lines.append("Also asked as: " + "; ".join(it.wordings))
+    lines += [f"{label}: {text}" for label, text in it.rows]
+    if it.note:
+        lines.append(it.note)
+    if it.link:
+        lines.append(f"Website: {it.link}")
+    if it.checked_on:
+        lines.append(f"Checked {it.checked_on:%B %Y}.")
+    if it.outside:
+        lines.append(f"Run by {it.runner}, so check with them for changes.")
+    if it.stale and it.checked_on:
+        lines.append(
+            f"This was last checked {months_between(it.checked_on, today)} months ago and may "
+            "be out of date."
+        )
+    return "\n".join(lines)
+
+
+def passages(today=None) -> list[dict]:
+    """The filled topics and board answers as Acorn's library passages (source "community"):
+    everyone who may ask Acorn reads them."""
+    from django.urls import NoReverseMatch, reverse
+
+    from core import features
+
+    if not features.enabled(FEATURE):
+        return []
+    try:
+        base = reverse("community_guide")
+    except NoReverseMatch:
+        return []
+    out = []
+    for it in items(today=today):
+        section = catalogue.SECTION_BY_KEY.get(it.section)
+        name = section.title if section else "Community guide"
+        out.append(
+            {
+                "source": "community",
+                "kind": it.section,
+                "title": "Community guide",
+                "label": f"Community guide: {name}: {it.title}",
+                "url": f"{base}#{it.anchor}",
+                "text": passage_text(it, today),
+            }
+        )
+    return out
+
+
+# --- Saving -------------------------------------------------------------------------------------
+
+
+def _clean(text, limit: int, what: str) -> str:
+    text = (text or "").replace("\r\n", "\n").strip()
+    if len(text) > limit:
+        raise GuideError(f"Please keep {what} under {limit:,} characters.")
+    return text
+
+
+def clean_link(link: str) -> str:
+    """A website shown beside an answer: https:// only (http:// and bare addresses become
+    https://), no sign-in details; Acorn shows it and never opens it."""
+    link = (link or "").strip()
+    if not link:
+        return ""
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", link, re.I):
+        link = "https://" + link
+    parts = urlsplit(link)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise GuideError("The website must start with https://.")
+    host = parts.hostname or ""
+    if parts.username or parts.password or "." not in host or re.search(r"\s", link):
+        raise GuideError("That doesn't look like a website address.")
+    link = "https://" + link.split("://", 1)[1]
+    if len(link) > 300:
+        raise GuideError("Please keep the website under 300 characters.")
+    return link
+
+
+def warnings(text: str) -> list[str]:
+    out = []
+    if RULE_WORDS.search(text or ""):
+        out.append(
+            "This reads like a rule. Rules belong in the governing documents, so Acorn quotes "
+            "them from there; keep the guide to facts."
+        )
+    return out
+
+
+def _check_personal(text: str) -> None:
+    if PERSONAL_EMAIL.search(text or ""):
+        raise GuideError(
+            "That looks like a personal email address. The guide holds offices and businesses "
+            "only, never a neighbor's details."
+        )
+
+
+def _months(value) -> int:
+    try:
+        months = int(value)
+    except (TypeError, ValueError):
+        months = 12
+    return months if months in CHECK_CHOICES else 12
+
+
+def _record(entry, action: str, actor, request, **meta) -> None:
+    from audit.services import record_event
+
+    record_event(
+        action,
+        actor=None if actor is policy.SYSTEM else actor,
+        request=request,
+        target=entry,
+        metadata={"key": entry.key, **meta},
+    )
+
+
+def save_topic(
+    key: str,
+    *,
+    values: dict,
+    note: str = "",
+    runner: str = "",
+    link: str = "",
+    check_months=12,
+    checked: bool = True,
+    actor,
+    request=None,
+):
+    """A new version of a ready-made topic's answers."""
+    from community.models import GuideEntry
+
+    policy.require(actor, EDIT)
+    topic = catalogue.BY_KEY.get(key)
+    if topic is None or topic not in topics():
+        raise GuideError("Unknown topic.")
+    clean = {}
+    for f in topic.fields:
+        text = _clean(values.get(f.key, ""), MAX_VALUE, f.label.lower())
+        _check_personal(text)
+        if text:
+            clean[f.key] = text
+    note = _clean(note, MAX_NOTE, "the note")
+    _check_personal(note)
+    runner = _clean(runner, 100, "who runs it")
+    link = clean_link(link)
+    before = current().get(key)
+    if not clean and not note and before is None:
+        raise GuideError("Fill in at least one box, or switch the topic off.")
+    today = timezone.localdate()
+    with transaction.atomic():
+        entry = GuideEntry.objects.create(
+            key=key,
+            section=topic.section,
+            values=clean,
+            note=note,
+            runner=runner,
+            link=link,
+            check_months=_months(check_months),
+            checked_on=today if checked else (before.checked_on if before else today),
+            switched_off=False,
+            saved_by=None if actor is policy.SYSTEM else actor,
+        )
+        _record(entry, "community_guide.saved", actor, request, kind="topic")
+    return entry
+
+
+def _copy(before, actor, **changes):
+    from community.models import GuideEntry
+
+    data = {
+        "key": before.key,
+        "section": before.section,
+        "question": before.question,
+        "wordings": before.wordings,
+        "values": before.values,
+        "note": before.note,
+        "runner": before.runner,
+        "link": before.link,
+        "check_months": before.check_months,
+        "checked_on": before.checked_on,
+        "switched_off": before.switched_off,
+        "removed": before.removed,
+    }
+    data.update(changes)
+    return GuideEntry.objects.create(**data, saved_by=None if actor is policy.SYSTEM else actor)
+
+
+def mark_checked(key: str, *, actor, request=None):
+    """ "Still right": the same answer, checked today."""
+    policy.require(actor, EDIT)
+    before = current().get(key)
+    if before is None or not filled(before):
+        raise GuideError("There's nothing to mark checked yet.")
+    with transaction.atomic():
+        entry = _copy(before, actor, checked_on=timezone.localdate())
+        _record(entry, "community_guide.checked", actor, request)
+    return entry
+
+
+def switch(key: str, *, off: bool, actor, request=None):
+    """Switch a ready-made topic off (not for this community) or back on."""
+    from community.models import GuideEntry
+
+    policy.require(actor, EDIT)
+    topic = catalogue.BY_KEY.get(key)
+    if topic is None or topic not in topics():
+        raise GuideError("Unknown topic.")
+    before = current().get(key)
+    if before is not None and before.switched_off == off:
+        raise GuideError("Nothing changed.")
+    with transaction.atomic():
+        if before is None:
+            entry = GuideEntry.objects.create(
+                key=key,
+                section=topic.section,
+                check_months=topic.check_months,
+                switched_off=off,
+                saved_by=None if actor is policy.SYSTEM else actor,
+            )
+        else:
+            entry = _copy(before, actor, switched_off=off)
+        _record(entry, "community_guide.switched", actor, request, off=off)
+    return entry
+
+
+def _wordings(text) -> str:
+    seen, out = set(), []
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        line = line.strip()[:MAX_QUESTION]
+        if line and line.lower() not in seen:
+            seen.add(line.lower())
+            out.append(line)
+    if len(out) > MAX_WORDINGS:
+        raise GuideError(f"Please keep it to {MAX_WORDINGS} other wordings.")
+    return "\n".join(out)
+
+
+def _next_qa_key() -> str:
+    from community.models import GuideEntry
+
+    numbers = [
+        int(k[len(QA_PREFIX) :])
+        for k in GuideEntry.objects.filter(key__startswith=QA_PREFIX)
+        .values_list("key", flat=True)
+        .distinct()
+        if k[len(QA_PREFIX) :].isdigit()
+    ]
+    return f"{QA_PREFIX}{max(numbers, default=0) + 1}"
+
+
+def save_answer(
+    key: str | None,
+    *,
+    question: str,
+    answer: str,
+    section: str = "qa",
+    wordings: str = "",
+    runner: str = "",
+    link: str = "",
+    check_months=12,
+    actor,
+    request=None,
+):
+    """Add a board question and answer (``key`` None) or save a new version of one."""
+    from community.models import GuideEntry
+
+    policy.require(actor, EDIT)
+    question = _clean(question, MAX_QUESTION, "the question")
+    answer = _clean(answer, MAX_NOTE, "the answer")
+    if not question:
+        raise GuideError("Write the question.")
+    if not answer:
+        raise GuideError("Write the answer.")
+    _check_personal(question)
+    _check_personal(answer)
+    if section not in catalogue.SECTION_BY_KEY:
+        section = "qa"
+    wordings = _wordings(wordings)
+    runner = _clean(runner, 100, "who runs it")
+    link = clean_link(link)
+    with transaction.atomic():
+        if key is None:
+            # One board answer at a time gets the next number.
+            from core.locks import lock
+
+            lock(GuideEntry, QA_PREFIX)
+            key = _next_qa_key()
+            added = True
+        else:
+            before = current().get(key)
+            if not key.startswith(QA_PREFIX) or before is None or before.removed:
+                raise GuideError("Unknown question.")
+            added = False
+        entry = GuideEntry.objects.create(
+            key=key,
+            section=section,
+            question=question,
+            wordings=wordings,
+            note=answer,
+            runner=runner,
+            link=link,
+            check_months=_months(check_months),
+            checked_on=timezone.localdate(),
+            saved_by=None if actor is policy.SYSTEM else actor,
+        )
+        _record(entry, "community_guide.saved", actor, request, kind="added" if added else "qa")
+    return entry
+
+
+def remove_answer(key: str, *, actor, request=None):
+    policy.require(actor, EDIT)
+    before = current().get(key)
+    if not key.startswith(QA_PREFIX) or before is None or before.removed:
+        raise GuideError("Unknown question.")
+    with transaction.atomic():
+        entry = _copy(before, actor, removed=True)
+        _record(entry, "community_guide.removed", actor, request)
+    return entry
+
+
+def history(key: str, limit: int = 10) -> list:
+    from community.models import GuideEntry
+
+    return list(
+        GuideEntry.objects.filter(key=key)
+        .select_related("saved_by")
+        .order_by("-saved_at", "-id")[:limit]
+    )
+
+
+# --- Importing answers (the board's first fill) ---------------------------------------------
+
+
+def import_answers(raw: bytes, *, actor, request=None) -> dict:
+    """Answers from a file the board uploads (JSON, never stored): ``{"topics": {key:
+    {"values": {...}, "note", "runner", "link", "check_months"}}, "answers": [{"question",
+    "answer", "section", "wordings", "runner", "link"}], "switch_off": [key]}``. Fills only
+    topics that are blank now, so the board's own edits are never overwritten."""
+    policy.require(actor, EDIT)
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise GuideError("That file is too big for a guide (200 KB at most).")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise GuideError("That isn't a guide answers file (JSON).") from None
+    if not isinstance(data, dict):
+        raise GuideError("That isn't a guide answers file.")
+    now = current()
+    done = {"filled": 0, "kept": 0, "added": 0, "off": 0, "skipped": 0}
+    with transaction.atomic():
+        for key, spec in (data.get("topics") or {}).items():
+            topic = catalogue.BY_KEY.get(str(key))
+            if topic is None or topic not in topics() or not isinstance(spec, dict):
+                done["skipped"] += 1
+                continue
+            if filled(now.get(topic.key)):
+                done["kept"] += 1
+                continue
+            values = spec.get("values") or {}
+            if not isinstance(values, dict):
+                done["skipped"] += 1
+                continue
+            labels = {f.label.lower(): f.key for f in topic.fields}
+            values = {labels.get(str(k).lower(), str(k)): str(v) for k, v in values.items()}
+            save_topic(
+                topic.key,
+                values=values,
+                note=str(spec.get("note") or ""),
+                runner=str(spec.get("runner") or ""),
+                link=str(spec.get("link") or ""),
+                check_months=spec.get("check_months") or topic.check_months,
+                actor=actor,
+                request=request,
+            )
+            done["filled"] += 1
+        existing = {e.question.strip().lower() for e in now.values() if e.key.startswith(QA_PREFIX)}
+        for spec in data.get("answers") or []:
+            if not isinstance(spec, dict):
+                done["skipped"] += 1
+                continue
+            question = str(spec.get("question") or "")
+            if question.strip().lower() in existing:
+                done["kept"] += 1
+                continue
+            wordings = spec.get("wordings") or ""
+            if isinstance(wordings, list):
+                wordings = "\n".join(str(w) for w in wordings)
+            save_answer(
+                None,
+                question=question,
+                answer=str(spec.get("answer") or ""),
+                section=str(spec.get("section") or "qa"),
+                wordings=str(wordings),
+                runner=str(spec.get("runner") or ""),
+                link=str(spec.get("link") or ""),
+                check_months=spec.get("check_months") or 12,
+                actor=actor,
+                request=request,
+            )
+            done["added"] += 1
+        now = current()  # a topic filled above is never switched off
+        for key in data.get("switch_off") or []:
+            entry = now.get(str(key))
+            if filled(entry) or (entry is not None and entry.switched_off):
+                done["kept"] += 1
+                continue
+            try:
+                switch(str(key), off=True, actor=actor, request=request)
+                done["off"] += 1
+            except GuideError:
+                done["skipped"] += 1
+    from audit.services import record_event
+
+    record_event(
+        "community_guide.imported",
+        actor=None if actor is policy.SYSTEM else actor,
+        request=request,
+        metadata={k: done[k] for k in ("filled", "added", "off")},
+    )
+    return done
+
+
+# --- Questions Acorn couldn't answer ----------------------------------------------------------
+
+STOP = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "can",
+        "could",
+        "do",
+        "does",
+        "for",
+        "from",
+        "get",
+        "got",
+        "has",
+        "have",
+        "how",
+        "i",
+        "if",
+        "in",
+        "is",
+        "it",
+        "its",
+        "me",
+        "my",
+        "of",
+        "on",
+        "or",
+        "our",
+        "should",
+        "the",
+        "there",
+        "this",
+        "to",
+        "us",
+        "was",
+        "we",
+        "what",
+        "whats",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whos",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+        "any",
+        "about",
+        "tell",
+        "know",
+        "need",
+    ]
+)
+
+
+def words_of(text: str) -> list[str]:
+    out = []
+    for w in re.findall(r"[a-z]+", (text or "").lower()):
+        if len(w) > 2 and w not in STOP:
+            out.append(w[:-1] if w.endswith("s") and len(w) > 4 else w)
+    return out
+
+
+def _stem(w: str) -> str:
+    return w[:-1] if w.endswith("s") and len(w) > 4 else w
+
+
+def topic_for(words: set[str]):
+    """The ready-made topic that best answers these words. Each shared word counts 1/n,
+    n being how many topics use it, so a common word ("nearby", "call") alone never
+    picks a topic; a rare one ("library") or two fairly common ones ("dog park") do."""
+    all_topics = topics()
+    df: dict[str, int] = {}
+    stems = {}
+    for topic in all_topics:
+        tw = {_stem(w) for w in topic.words}
+        stems[topic.key] = tw
+        for w in tw:
+            df[w] = df.get(w, 0) + 1
+    best, score = None, 0.0
+    for topic in all_topics:
+        hits = words & stems[topic.key]
+        s = sum(1 / df[w] for w in hits)
+        if s > score:
+            best, score = topic, s
+    return best if score >= 0.5 else None
+
+
+@dataclass
+class Gap:
+    """A group of questions Acorn couldn't answer, which may mean the same thing."""
+
+    question: str  # the most common wording
+    count: int
+    wordings: list
+    topic: object = None  # a ready-made topic that would answer it (blank today)
+    rule_like: bool = False  # about a rule, not a fact
+
+
+RULE_TOPICS = re.compile(
+    r"\b(allowed|permitted|can i (put|park|build|keep|fly|have|paint|install)|how (tall|high|many)|"
+    r"rules?\b)",
+    re.I,
+)
+
+
+def gaps(today=None, limit: int = 20) -> list[Gap]:
+    """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
+    grouped by meaning: by the blank ready-made topic that would answer them, else by their
+    words. Groups whose topic is answered now are left out; most asked first."""
+    from community.models import AssistantQuestion
+
+    rows = AssistantQuestion.objects.filter(outcome="not_found").values_list("text", flat=True)
+    now = current()
+    answered_qs = {
+        w.strip().lower()
+        for e in now.values()
+        if e.key.startswith(QA_PREFIX) and not e.removed
+        for w in [e.question, *(e.wordings or "").splitlines()]
+        if w.strip()
+    }
+    groups: dict[str, dict] = {}
+    for text in rows:
+        text = (text or "").strip()
+        if not text or text.lower() in answered_qs:
+            continue
+        words = set(words_of(text))
+        if not words:
+            continue
+        # A rule-shaped question ("Can I park my RV...") belongs to the governing documents,
+        # never to a fact topic that happens to share a word.
+        topic = None if RULE_TOPICS.search(text) else topic_for(words)
+        if topic is not None:
+            if filled(now.get(topic.key)) or (now.get(topic.key) and now[topic.key].switched_off):
+                continue
+            gk = f"t:{topic.key}"
+        else:
+            gk = "w:" + " ".join(sorted(words)[:3])
+        g = groups.setdefault(gk, {"topic": topic, "texts": {}})
+        g["texts"][text] = g["texts"].get(text, 0) + 1
+    out = []
+    for g in groups.values():
+        ranked = sorted(g["texts"].items(), key=lambda kv: (-kv[1], kv[0]))
+        first = ranked[0][0]
+        out.append(
+            Gap(
+                question=first,
+                count=sum(n for _, n in ranked),
+                wordings=[t for t, _ in ranked],
+                topic=g["topic"],
+                rule_like=bool(RULE_TOPICS.search(first)),
+            )
+        )
+    out.sort(key=lambda g: (-g.count, g.question))
+    return out[:limit]

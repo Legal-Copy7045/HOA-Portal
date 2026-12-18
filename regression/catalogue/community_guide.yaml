@@ -1,0 +1,25 @@
+# The Community guide (D-COMMUNITY-GUIDE, owner 2026-12-18). `match` runs over "<stage>:<check>".
+- feature: "Community guide topics: 128 ready-made topics in 14 sections (trash, utilities, township, taxes, roads, mail, schools, safety, the HOA, pets, home, moving in and out, nearby), 19 in the Pennsylvania pack shown by guide.state_pack; hints say where to look, never an answer"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(catalogue|state_pack)"]
+- feature: "The board fills in the guide: any one board member saves a topic or its own question and answer, every save a new append-only row with its history and an audit event (key only), still right, switch off, a neighbor's personal email and odd links refused, rule-like wording warned; owners and others refused"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(board_saves|entries_are|only_the_board|a_neighbors|a_rule|still_right|board_adds_a_question|owner_cannot|board_fills)", "^manual:community guide"]
+- feature: "Owners read the Community guide in Help: filled topics only, by section, with search, the month each was checked, who runs it and 'check with them for changes'; off with the feature"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(owner_page|feature_off)", "^manual:community guide"]
+- feature: "Acorn answers from the Community guide: filled topics and board answers are library passages for everyone who may ask, labelled with the section and topic, with the month checked, who runs it, 'check with them for changes' and 'may be out of date' once past the check date; a save rebuilds the library"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(acorn_reads|a_saved_answer|blank_and|a_stale|the_feature_off)", "^manual:community guide"]
+- feature: "Questions Acorn couldn't answer, grouped by the topic that would answer them or by their words, most asked first, on the board's Needs the board tab with Fill in or Add an answer (question and wordings carried over); rule-like questions pointed at the governing documents; answered groups drop off"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(unanswered|a_board_answer_takes|board_adds_an_answer_from)", "^manual:community guide"]
+- feature: "Import a file of answers: pasted JSON, never stored, fills blank topics only, adds board answers once, switches topics off; refuses what isn't a guide file"
+  since: "0.139.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(import|board_imports)"]

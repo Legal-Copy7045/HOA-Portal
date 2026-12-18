@@ -2393,6 +2393,29 @@ FUNCTIONS += (
         ),
     ),
 )
+# D-COMMUNITY-GUIDE (owner 2026-12-18): the Community guide (test_community_guide.py)
+FUNCTIONS += (
+    F(
+        "help.community_guide",
+        "Help",
+        "Community guide: everyone with community pages reads the everyday facts the board "
+        "fills in; board members fill in topics and add their own questions and answers; "
+        "everyone else is refused",
+        ("community_guide.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(

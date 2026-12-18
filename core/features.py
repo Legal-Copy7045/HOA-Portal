@@ -814,6 +814,24 @@ FEATURES.append(
         default=False,
     )
 )
+# The Community guide (D-COMMUNITY-GUIDE, owner 2026-12-18): everyday facts the board fills in.
+FEATURES.append(
+    _f(
+        "community_guide",
+        "Community guide",
+        "One page of everyday answers the board keeps up to date: trash and recycling day, "
+        "utilities, the township, taxes, snow, mail, schools and safety, each with the month "
+        "it was last checked. Acorn answers from it too, and the board adds its own questions "
+        "and answers when people keep asking something.",
+        {
+            "community_guide",
+            "community_guide_manage",
+            "community_guide_edit",
+            "community_guide_answer",
+            "community_guide_import",
+        },
+    )
+)
 # Acorn dressed for the day (D-ACORN-LOOKS, owner 2026-12-18): board members can turn his looks
 # off. No pages of their own: community.acorn_looks reads them.
 FEATURES.append(

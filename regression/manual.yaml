@@ -2396,3 +2396,7 @@
   check: "On an iPhone (and an Android phone) with the help assistant on: the bottom bar shows Dashboard, Pay (or the owner's tabs), Votes, Acorn and Menu, with no floating button over the page; scroll to the bottom of My account and nothing covers a button. Tap Acorn: his panel opens full screen; Close returns to the page with the Acorn tab focused. On a desktop the round Ask Acorn button is still in the corner. Light and dark."
   steps: "POC with the help assistant on; an owner and a board login; an iPhone, an Android phone and a desktop."
   last: "not done yet"
+- key: community guide
+  check: "On the POC, desktop and phone, light and dark: as a board member open Help, Community guide, Edit the guide; Import a file of answers with a fictional answers file; fill in Trash pickup by hand; switch a topic off; mark one Still right. As an owner, Help shows the Community guide tile, the page lists only filled topics by section with Checked month and 'check with them for changes', and search finds 'recycling'. With the help assistant on, ask Acorn 'When is trash day?': the answer quotes the Community guide topic with its month. Ask something the guide doesn't cover twice: as the board, Needs the board lists it with Add an answer; add one and ask again: Acorn answers it (D-COMMUNITY-GUIDE)."
+  steps: "POC demo data; a board login and an owner login; the help assistant on with a key; desktop and phone; dark mode."
+  last: "not done yet"

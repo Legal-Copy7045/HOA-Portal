@@ -94,6 +94,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "common_areas",
             "vendor_reviews",
             "help_assistant",
+            "community_guide",
             "records",
         ),
     ),
@@ -655,6 +656,18 @@ STEPS: list[Step] = [
         requires=("help_assistant",),
     ),
     Step(
+        "community_guide",
+        "Community guide",
+        "Everyday answers owners look for and Acorn reads: trash and recycling, utilities, the "
+        "township, taxes, snow, mail, schools and safety. Fill in the ready-made topics (or "
+        "import a file of answers), switch off what doesn't apply, and add your own questions "
+        "and answers when Acorn keeps getting asked something it can't answer.",
+        groups=("Community guide",),
+        features=("community_guide",),
+        links=(("Community guide", "community_guide_manage", "community_guide.edit"),),
+        requires=("community_guide",),
+    ),
+    Step(
         "records",
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
@@ -820,6 +833,7 @@ SKIP_NOTES: dict[str, str] = {
     "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "help_assistant": "Nobody can ask the help assistant; it stays off.",
+    "community_guide": "The guide shows Pennsylvania's extra topics; fill it in any time.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
     "committees": "Committees stay general; their emails go out under the association's name.",
@@ -950,6 +964,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Violations": ("violations",),
     "Vendor reviews": ("vendor_reviews",),
     "Help assistant": ("help_assistant",),
+    "Community guide": ("community_guide",),
     "Renewals": ("renewals",),
     "Insurance requirements": ("renewals",),
     "Document retention": ("records_retention",),

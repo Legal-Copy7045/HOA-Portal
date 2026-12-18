@@ -382,6 +382,19 @@ def _help_passages() -> list[dict]:
     return out
 
 
+def _community_passages() -> list[dict]:
+    """The Community guide's filled topics and board answers (D-COMMUNITY-GUIDE): everyday
+    facts (trash day, utilities, the township) with the month each was last checked; read by
+    everyone who may ask."""
+    from community import community_guide
+
+    try:
+        return community_guide.passages()
+    except Exception:  # a guide that can't be read is left out, never the whole library
+        log.warning("assistant community guide unreadable")
+        return []
+
+
 def _help_passage(topic, url: str, heading: str, text: str) -> dict:
     return {
         "source": "help",
@@ -717,7 +730,10 @@ SPLIT_VERSION = 4
 
 
 def fingerprint(
-    settings: list[dict] | None = None, register=None, helps: list[dict] | None = None
+    settings: list[dict] | None = None,
+    register=None,
+    helps: list[dict] | None = None,
+    communities: list[dict] | None = None,
 ) -> str:
     """Changes when a guide, a document, a setting or the register changes (the
     register is kept in it so the library is rebuilt when a person is renamed, Aikido
@@ -739,6 +755,9 @@ def fingerprint(
     # The How it works pages read today's rules and the board's words (D-ASSISTANT-COMMON).
     for p in helps if helps is not None else _help_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
+    # The Community guide's filled topics and board answers (D-COMMUNITY-GUIDE).
+    for p in communities if communities is not None else _community_passages():
+        h.update(f"|{p['label']}={p['text']}".encode())
     h.update(repr(register if register is not None else _register_words()).encode())
     return h.hexdigest()
 
@@ -749,8 +768,9 @@ def ensure_library(*, force: bool = False) -> None:
 
     settings = _setting_passages()
     helps = _help_passages()
+    communities = _community_passages()
     register = _register_words()
-    want = fingerprint(settings, register, helps)
+    want = fingerprint(settings, register, helps, communities)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
@@ -761,6 +781,7 @@ def ensure_library(*, force: bool = False) -> None:
             unreadable += 1
         else:
             passages.extend(found)
+    passages.extend(communities)
     passages.extend(settings)
     with transaction.atomic():
         row, _ = AssistantLibrary.objects.select_for_update().get_or_create(pk=1)
@@ -1168,6 +1189,7 @@ def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None)
     where = Q(source="document") | Q(source="guide", kind__in=scope["guides"])
     if scope.get("help"):
         where |= Q(source="help", kind__in=scope["help"])
+    where |= Q(source="community")  # the Community guide: everyday facts, for everyone
     if scope["settings"]:
         setting = Q(source="setting")
         if not scope.get("approvals"):
@@ -1200,7 +1222,7 @@ class Quote:
     text: str
     url: str
     cut: bool = False
-    source: str = "document"  # document, guide or setting
+    source: str = "document"  # document, guide, help, community or setting
 
 
 @dataclass
@@ -1230,6 +1252,8 @@ class Answer:
     def more_label(self) -> str:
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
+        if any(q.source == "community" for q in self.quotes):
+            return "See more from the Community guide"
         return "See more from the Help guide"
 
 

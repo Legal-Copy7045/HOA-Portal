@@ -7,6 +7,7 @@ from community import (
     branding_views,
     clarity_views,
     config_views,
+    guide_views,
     help_views,
     home_picker_views,
     lot_map_views,
@@ -247,6 +248,33 @@ urlpatterns = [
         "help/guides/<slug:slug>/pictures/<slug:name>.png",
         help_views.guide_picture,
         name="guide_picture",
+    ),
+    # The Community guide (D-COMMUNITY-GUIDE): before help/<slug>/.
+    path("help/community/", guide_views.community_guide, name="community_guide"),
+    path(
+        "help/community/manage/",
+        guide_views.community_guide_manage,
+        name="community_guide_manage",
+    ),
+    path(
+        "help/community/manage/topic/<slug:key>/",
+        guide_views.community_guide_edit,
+        name="community_guide_edit",
+    ),
+    path(
+        "help/community/manage/answer/",
+        guide_views.community_guide_answer,
+        name="community_guide_answer",
+    ),
+    path(
+        "help/community/manage/answer/<slug:key>/",
+        guide_views.community_guide_answer,
+        name="community_guide_answer",
+    ),
+    path(
+        "help/community/manage/import/",
+        guide_views.community_guide_import,
+        name="community_guide_import",
     ),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
