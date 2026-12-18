@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from governance import agenda_views as av
+from governance import amendment_paper_views as apv
 from governance import amendment_views as amv
 from governance import committee_views as cv
 from governance import election_views as ev
@@ -238,6 +239,29 @@ urlpatterns = [
     path("votes/amendments/<int:pk>/open/", amv.amendment_open, name="amendment_open"),
     path("votes/amendments/<int:pk>/cast/", amv.amendment_cast, name="amendment_cast"),
     path("votes/amendments/<int:pk>/certify/", amv.amendment_certify, name="amendment_certify"),
+    # Paper amendment ballots (2026-12-18): the teller's pages.
+    path(
+        "votes/amendments/<int:pk>/paper/<int:scan_id>/",
+        apv.paper_scan,
+        name="amendment_paper_scan",
+    ),
+    path(
+        "votes/amendments/<int:pk>/paper/<int:scan_id>/files/<int:file_id>/",
+        apv.paper_file,
+        name="amendment_paper_file",
+    ),
+    path(
+        "votes/amendments/<int:pk>/paper/mailed/", apv.paper_mailed, name="amendment_paper_mailed"
+    ),
+    # The one public page of paper ballots (owner's card 2026-12-18, "Photo
+    # upload by code; voting signs in"): a photo of the signed ballot only.
+    re_path(
+        r"^ballot-photo/(?P<token>\d{1,12}-[A-Za-z0-9_-]{43})/$",
+        apv.photo_start,
+        name="amendment_photo_start",
+    ),
+    path("ballot-photo/", apv.photo, name="amendment_photo"),
+    path("ballot-photo/done/", apv.photo_done, name="amendment_photo_done"),
     path("ballot/<str:token>/", views.ballot_link, name="ballot_link"),
     path("votes/<int:pk>/", views.vote_detail, name="vote_detail"),
     path("votes/<int:pk>/reviewer/", stv.vote_reviewer, name="vote_reviewer"),

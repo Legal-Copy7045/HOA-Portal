@@ -133,10 +133,9 @@ def _run(request, fn, ok: str):
 
 
 def _is_teller(user, ballot) -> bool:
-    from governance import elections
+    from governance import amendment_paper
 
-    me = elections._person(user)
-    return me is not None and ballot.teller_id is not None and me.pk == ballot.teller_id
+    return amendment_paper.is_teller(user, ballot)
 
 
 def _shown(a: Amendment) -> dict:
@@ -212,6 +211,13 @@ def amendment_ballot(request, pk):
         else None,
         "kind_notes": amendments.KIND_NOTES,
     }
+    if state != "draft":
+        from governance import amendment_paper
+
+        if is_teller:
+            context["paper_scans"] = amendment_paper.scans(ballot)
+        elif policy.can(user, "vote.turnout"):
+            context["paper_counts"] = amendment_paper.counts(ballot)
     if manage and state == "draft":
         context.update(
             {

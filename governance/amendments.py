@@ -692,9 +692,23 @@ def ballot_page(ballot: AmendmentBallot, user) -> dict:
             for lot in choices["lots"]:
                 lots.setdefault(lot.pk, lot)
         rows.append(entry)
+    # First received counts (owner 2026-12-18): a home whose paper ballot
+    # waits for the teller cannot also vote online.
+    from governance import amendment_paper
+
+    on_paper = amendment_paper.waiting_lot_ids(ballot) & set(lots)
+    paper_lots = sorted((lots.pop(i) for i in on_paper), key=lambda lot: lot.label)
+    for entry in rows:
+        entry["lot_ids"] = entry.get("lot_ids", set()) - on_paper
+        entry["can_vote"] = bool(entry["can_vote"] and entry["lot_ids"])
     lot_list = sorted(lots.values(), key=lambda lot: lot.label)
     gov.mark_shared_homes(lot_list)
-    return {"rows": rows, "lots": lot_list, "can_vote": bool(lot_list)}
+    return {
+        "rows": rows,
+        "lots": lot_list,
+        "can_vote": bool(lot_list),
+        "paper_waiting": paper_lots,
+    }
 
 
 def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=None) -> int:
@@ -713,8 +727,20 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
             picked[a] = FOR if answer == "for" else AGAINST
     if not picked:
         raise AmendmentError("Choose For or Against on at least one amendment.")
+    from governance import amendment_paper
+
     try:
         with transaction.atomic():
+            # First received counts: checked again under the home's lock, so a
+            # paper ballot arriving now is never counted twice.
+            from core.locks import lock
+
+            lock(amendment_paper.HOME_LOCK, int(lot_id or 0))
+            if int(lot_id or 0) in amendment_paper.waiting_lot_ids(ballot):
+                raise AmendmentError(
+                    "A paper ballot for this home has been received and waits for the teller: "
+                    "the first ballot received counts, so this home can't vote online now."
+                )
             for a, label in picked.items():
                 option = a.vote.options.get(label=label)
                 gov.cast_ballot(
@@ -766,6 +792,15 @@ def certify(ballot: AmendmentBallot, *, actor, on_paper: bool = False, request=N
     deadline = closes_at(ballot)
     if deadline is None or deadline > timezone.now():
         raise AmendmentError("The teller certifies the count after voting closes.")
+    from governance import amendment_paper
+
+    waiting = amendment_paper.counts(ballot)["waiting"]
+    if waiting:
+        raise AmendmentError(
+            f"{waiting} paper ballot{'s' if waiting != 1 else ''} still wait"
+            f"{'' if waiting != 1 else 's'} for the teller's check: check every paper ballot "
+            "received before certifying."
+        )
     done = 0
     try:
         with transaction.atomic():

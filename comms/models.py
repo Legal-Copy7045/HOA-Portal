@@ -2159,6 +2159,10 @@ class InboxActionKind(models.TextChoices):
     # 0.71.0: a paper ARC form matched by its reference, waiting on the request.
     ARC_PAPER = "arc_paper", "Filed on an ARC request as a paper form"
     ARC_PAPER_RETURNED = "arc_paper_returned", "Paper form returned to the Inbox"
+    # 2026-12-18: a signed amendment ballot matched by its reference, waiting
+    # for the ballot's independent teller (the email leaves the Inbox).
+    AMENDMENT_PAPER = "amendment_paper", "Filed on an amendment ballot for the teller"
+    AMENDMENT_PAPER_RETURNED = "amendment_paper_returned", "Not a ballot: back to the Inbox"
     # 0.73.0: filed under an item without a thread (an event, a meeting, a
     # vendor...): the item's "Related emails" list, board side only.
     FILE_UNDER = "file_under", "Filed under an item"

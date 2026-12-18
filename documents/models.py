@@ -381,8 +381,11 @@ class Attachment(AppendOnlyModel):
     # Why the first scan gave no answer (see VersionScan.detail).
     scan_detail = models.CharField(max_length=20, blank=True, default="", db_default="")
     label = models.CharField(max_length=200, blank=True)
+    # Empty only for a file no signed-in person added (2026-12-18): a photo of
+    # a signed amendment ballot sent through its QR page, or an emailed scan
+    # the Inbox reader kept with that ballot (governance.amendment_paper).
     uploaded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     uploaded_at = models.DateTimeField(default=timezone.now)
 

@@ -847,6 +847,18 @@ FIELDS: dict[str, dict[str, str]] = {
         "also_citation": K,
         "special_matter": K,
     },
+    # Paper amendment ballots (2026-12-18): the reference code, how it came,
+    # and the teller's reading (a name as signed, marks, a note).
+    "governance.AmendmentPaperCode": {"code": REF},
+    "governance.AmendmentPaperScan": {"source": K, "attachment_ids": K},
+    "governance.AmendmentPaperCheck": {
+        "outcome": K,
+        "signer_name": NAME,
+        "marks": K,
+        "ballot_ids": K,
+        "not_counted": K,
+        "note": TEXT,
+    },
     "operations.DisbursementRegisterSignature": {
         "month": K,
         "digest": K,

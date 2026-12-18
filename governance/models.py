@@ -1459,6 +1459,13 @@ class FrozenVoteDocument(AppendOnlyModel):
 
 # --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
 from governance.models_agenda import *  # noqa: E402, F403
+from governance.models_amendment_paper import (  # noqa: E402, F401
+    AmendmentPaperCheck,
+    AmendmentPaperCode,
+    AmendmentPaperScan,
+    PaperOutcome,
+    PaperSource,
+)
 
 # Amendment ballots (owner 2026-12-18): governance/models_amendments.py.
 from governance.models_amendments import (  # noqa: E402, F401

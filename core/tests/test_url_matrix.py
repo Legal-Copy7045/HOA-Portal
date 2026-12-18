@@ -77,6 +77,14 @@ PUBLIC = {
     "vendor_onboarding_upload",
     "vendor_onboarding_submit",
     "vendor_onboarding_done",
+    # Paper amendment ballots (owner-approved exception, card 2026-12-18,
+    # "Photo upload by code; voting signs in"): only a valid QR link opens a
+    # session, bound to one home's paper ballot; it takes a photo of the
+    # signed ballot and reaches nothing else (governance/tests/
+    # test_amendment_paper.py iterates every URL).
+    "amendment_photo_start",
+    "amendment_photo",
+    "amendment_photo_done",
 }
 # Links emailed before sign-in became mandatory (D24): sign-in first, then
 # only the neighboring lot's owner is sent on to their review page.
@@ -739,6 +747,10 @@ PROTECTED = {
     "amendment_open": ("POST", "draft_amendment_ballot"),
     "amendment_cast": ("POST", "draft_amendment_ballot"),
     "amendment_certify": ("POST", "draft_amendment_ballot"),
+    # Paper amendment ballots: the ballot's independent teller only.
+    "amendment_paper_scan": ("GET", "draft_amendment_ballot"),
+    "amendment_paper_file": ("GET", "draft_amendment_ballot"),
+    "amendment_paper_mailed": ("POST", "draft_amendment_ballot"),
     "election_who_voted_csv": ("GET", "election"),
     # Surveys (M5): a draft is invisible to owners; board steps are refused.
     "survey_detail": ("GET", "draft_survey"),
@@ -2340,6 +2352,10 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "decision": "cancel"}
     elif name in ("amendment_edit", "amendment_remove"):
         kwargs["aid"] = targets["draft_amendment"]
+    elif name == "amendment_paper_scan":
+        kwargs["scan_id"] = 1
+    elif name == "amendment_paper_file":
+        kwargs.update(scan_id=1, file_id=1)
     elif name == "bulk_confirm":
         kwargs = {"key": "collections.reminder"}
     elif name in ("historic_budget", "budget_prepare_historic"):

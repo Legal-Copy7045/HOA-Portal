@@ -1973,6 +1973,35 @@ _SPECS = [
     _spec(
         "amendment.ballot_certified", "Amendment ballot count certified", "questions", "on_paper"
     ),
+    # Paper amendment ballots (2026-12-18): ids and counts only, never a mark.
+    _spec(
+        "amendment.paper_received",
+        "Signed paper amendment ballot received",
+        "scan_id",
+        "source",
+        "found_in",
+    ),
+    _spec(
+        "amendment.paper_unmatched",
+        "Inbox email with an amendment ballot reference left in the Inbox",
+        "email_id",
+        "reason",
+        "references",
+    ),
+    _spec(
+        "amendment.paper_checked",
+        "Paper amendment ballot checked by the teller",
+        "scan_id",
+        "outcome",
+        "counted",
+        "not_counted",
+    ),
+    _spec(
+        "amendment.paper_check_refused",
+        "Teller's check of a paper amendment ballot refused",
+        "scan_id",
+        "reason",
+    ),
     _spec("attachment.added", "File attached", "owner_type", "scan"),
     _spec("attachment.downloaded", "Attached file downloaded", "owner_type", "scan", "view"),
     _spec("arc.created", "ARC request started", "lot_id"),

@@ -1572,12 +1572,16 @@ def mark_shared_homes(lots) -> None:
         lot.shared_note = shared_home_note(lot) if len(owners.get(lot.pk, ())) > 1 else ""
 
 
-def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int:
+def tell_co_owners(
+    target, *, lot_id: int, actor, by_proxy: bool = False, paper_signer=None, cast_at=None
+) -> int:
     """Email the home's other current owners (an active login with an email,
     never the one who cast) that the home has voted: who cast it and when,
     never the choice. Formal votes and elections only; through the normal
     mail path after the commit (test-system routing applies). Audit counts
-    only."""
+    only. ``paper_signer``: a paper amendment ballot the teller counted
+    (2026-12-18): the owner who signed it is named, never the teller, and
+    ``cast_at`` is when it was received."""
     from comms.notify import send_now
     from governance.models import Election
     from governance.window import when
@@ -1591,12 +1595,16 @@ def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int
             .values_list("person__user__email", "person__user__is_active", "person_id")
         )
         caster = Person.objects.filter(user=actor).first()
+    if paper_signer is not None:
+        rows = [r for r in rows if r[2] != paper_signer.pk]
     emails = {email.strip() for email, active, _p in rows if active and (email or "").strip()}
     if not emails:
         return 0
     who = caster.display_name if caster is not None else "The holder of the home's proxy"
     if by_proxy and caster is not None:
         who += " (holding the home's proxy)"
+    if paper_signer is not None:
+        who = f"{paper_signer.display_name}, on a paper ballot"
     from governance.models_amendments import AmendmentBallot
 
     is_election = isinstance(target, Election)
@@ -1610,7 +1618,7 @@ def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int
         subject=f"[{short_name()}] Your home has voted in {target.title}"[:200],
         body=(
             f"Your home ({lot.label}) has voted in {target.title}.\n\n"
-            f"- Cast by: {who}\n- When: {when(timezone.now())}\n\n"
+            f"- Cast by: {who}\n- When: {when(cast_at or timezone.now())}\n\n"
             "Each home has one ballot, so no other ballot can be cast for it. How the "
             "home voted is not shown here.\n\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"

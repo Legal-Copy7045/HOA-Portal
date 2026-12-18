@@ -2363,3 +2363,7 @@
   check: "An owner reads each amendment (redline, side by side for a rewrite and a move, struck text, reason, impact) and casts For or Against on each on a real phone; the redline marks are clear without color."
   steps: "Open the emailed link on a phone, sign in, read every amendment, leave one blank, cast, come back and vote the last one."
   last: "not done yet"
+- key: amendment paper ballot printed and scanned back
+  check: "The booklet and the coded paper ballot after an amendment ballot's cover letter print clearly on a black-and-white printer ([brackets] and bold readable, boxes big enough to mark); a phone camera opens the ballot's QR code at the photo page; a photo taken there arrives for the teller; the same page, printed, scanned and emailed to the association, is matched by its QR code (D-AMEND-PAPER)."
+  steps: "Open a ballot on the test site with a home without a login; print its Paper mail batch in black and white; sign one ballot; scan the QR with a real phone and send a photo; email a scan of a second copy to the association's address; sign in as the teller and check both."
+  last: "not done yet"

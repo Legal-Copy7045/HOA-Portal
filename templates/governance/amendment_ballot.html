@@ -14,6 +14,18 @@
 
   {% if turnout %}<section class="card" data-testid="ballot-turnout"><h2>Turnout</h2><p>{{ turnout.voted }} of {{ turnout.eligible }} homes have voted. How they voted stays sealed until the teller certifies the count.</p></section>{% endif %}
 
+  {% if paper_counts and paper_counts.received and not is_teller %}<p class="small muted" data-testid="paper-counts">Paper ballots received: {{ paper_counts.received }}, checked by the teller: {{ paper_counts.checked }}. Only the teller reads them.</p>{% endif %}
+  {% if is_teller and state != "draft" %}<section class="card" id="paper" data-testid="paper-ballots"><h2>Paper ballots</h2>
+    <p class="small muted">Signed paper ballots that came back by photo, by email or by post. Check each one in the order received: the first ballot received for a home counts, a later one is kept but not counted. You can't check your own home's ballot. Certify once every paper ballot has been checked.</p>
+    {% if paper_scans %}<ul class="list">{% for s in paper_scans %}<li data-testid="paper-scan"><div class="grow"><strong>{{ s.reference.text }}</strong> · {{ s.lot.label }}<div class="small muted">{{ s.get_source_display }}, received {{ s.received_at|date:"M j, Y g:i A" }}</div></div>{% if s.check_record %}<span class="status">{{ s.check_record.get_outcome_display }}</span>{% else %}<a class="btn" href="{% url 'amendment_paper_scan' ballot.pk s.pk %}">Check it</a>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No paper ballots have come back yet.</p>{% endif %}
+    {% if state == "open" or state == "counting" %}<details><summary>Add a paper ballot that came by post</summary>
+      <form method="post" action="{% url 'amendment_paper_mailed' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+        <p><label for="paper-ref">Reference printed on the ballot</label><input id="paper-ref" name="reference" required placeholder="AMD-12-K7M2QXRT" autocomplete="off"></p>
+        <p><label for="paper-file">Scan or photo of the ballot</label><input id="paper-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></p>
+        <div class="form-actions"><button type="submit" class="secondary">Add the paper ballot</button></div></form></details>{% endif %}
+  </section>{% endif %}
+
   {% if state == "counting" %}<div class="alert info" data-testid="counting">{% icon "clock" %}<span>Voting has closed. The results are shown once the independent teller certifies the count.</span></div>
     {% if certify %}<section class="card" id="certify"><h2>Certify the count</h2>
       {% if is_teller %}<p>You are the independent teller. Check each amendment's count below, then certify. The results are then shown to every owner.</p>{% else %}<p>The teller has no portal login: record their signed certificate of the count.</p>{% endif %}
@@ -46,6 +58,7 @@
   <section class="card" id="amendments"><h2>Amendments ({{ rows|length }})</h2>
     {% if manage and state == "draft" %}<p><a class="btn secondary" href="{% url 'amendment_add' ballot.pk %}">{% icon "plus" %} Add an amendment</a></p>{% endif %}
     {% if not rows %}<p class="muted">No amendments yet.</p>{% endif %}
+    {% for lot in page.paper_waiting %}<div class="alert info" data-testid="paper-waiting">{% icon "mail" %}<span>A paper ballot for {{ lot.label }} has been received and waits for the teller. The first ballot received counts, so {{ lot.label }} can't vote online now.</span></div>{% endfor %}
     {% if page.can_vote %}<form method="post" action="{% url 'amendment_cast' ballot.pk %}" id="ballot" data-confirm="Cast this ballot? It can't be changed afterwards."{% if page.lots|length == 1 and page.lots.0.shared_note %} data-confirm-extra="{{ page.lots.0.shared_note }}"{% endif %}>{% csrf_token %}
       {% if page.lots|length > 1 %}<p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in page.lots %}<option value="{{ lot.pk }}">{{ lot.label }}</option>{% endfor %}</select></p><p class="small muted">One ballot per home: cast this home's, then come back for the next.</p>
       {% else %}<input type="hidden" name="lot" value="{{ page.lots.0.pk }}"><p>Ballot for {{ page.lots.0.label }}.</p>{% endif %}
