@@ -208,6 +208,11 @@ def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who
         "reimbursement.",
         "thread.",
         "esign.sign",
+        # D-INSPECT: a facilities committee member records that committee's
+        # inspection plans only (operations.inspections.may_record checks the
+        # committee); the permission alone opens no plan.
+        "inspection.record",
+        "inspection.view",
     )
     if who == "arc_reviewer":
         # Staff see the pre-launch message hold banner (D173, 0.83.0).

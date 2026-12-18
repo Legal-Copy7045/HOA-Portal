@@ -9,7 +9,7 @@
       {% if inspection.round_due %}<span>{% icon "clock" %}Due {{ inspection.round_due|date:"M j, Y" }}</span>{% endif %}
       {% if inspection.storm_on %}<span>Rain on {{ inspection.storm_on|date:"M j" }}{% if rain %} ({{ rain }} in){% endif %}</span>{% endif %}
       {% if plan.citation %}<span>{% icon "book" %}{{ plan.citation }}</span>{% endif %}
-      {% if record %}<span>By {{ record.filed_by.get_full_name|default:"a member" }}</span>{% elif not inspection.started_by_id %}<span>{% icon "info" %}Opened by the rain watch</span>{% endif %}
+      {% if record %}<span>By {{ record.filed_by|person_name:"a member" }}</span>{% elif not inspection.started_by_id %}<span>{% icon "info" %}Opened by the rain watch</span>{% endif %}
     </div></div></div>
 
   {% if editable %}
@@ -81,7 +81,7 @@
       </section>{% endif %}
 
       {% if record or notes %}<section class="card" data-testid="notes"><h2>Notes added later</h2>
-        {% if notes %}<ul class="list">{% for n in notes %}<li><div class="grow">{{ n.text|linebreaksbr }}<div class="small muted">{{ n.by.get_full_name|default:"A member" }} · {{ n.at|date:"M j, Y g:i A" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="small muted">None. The filed record never changes; a correction is a note.</p>{% endif %}
+        {% if notes %}<ul class="list">{% for n in notes %}<li><div class="grow">{{ n.text|linebreaksbr }}<div class="small muted">{{ n.by|person_name:"A member" }} · {{ n.at|date:"M j, Y g:i A" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="small muted">None. The filed record never changes; a correction is a note.</p>{% endif %}
         {% if may_record and record %}<form method="post" action="{% url 'inspection_note' inspection.pk %}">{% csrf_token %}<label for="note-text">Add a note</label><textarea id="note-text" name="text" rows="2" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="secondary small">Add the note</button></div></form>{% endif %}
       </section>{% endif %}
     </div>

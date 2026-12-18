@@ -37,7 +37,7 @@
       {% if findings %}<section class="card" data-testid="plan-findings"><h2>Open findings</h2><ul class="list">{% for f in findings %}<li><a class="grow" href="{% url 'inspection_detail' f.inspection_id %}#finding-{{ f.pk }}">{{ f.item_text }}</a>{% if f.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}{% status f.state f.get_state_display %}</li>{% endfor %}</ul></section>{% endif %}
 
       <section class="card" data-testid="plan-history"><h2>Every inspection</h2>
-        {% if history %}<ul class="list">{% for i in history %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.get_reason_display }}{% if i.round_due %} · due {{ i.round_due|date:"M j, Y" }}{% endif %}</a><span class="small muted">{% if i.state == "filed" %}Filed {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}{% else %}Started {{ i.started_at|date:"M j" }} {% if i.started_by %}by {{ i.started_by.get_full_name|default:"a member" }}{% else %}by the rain watch{% endif %}{% endif %}</span></li>{% endfor %}</ul>
+        {% if history %}<ul class="list">{% for i in history %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.get_reason_display }}{% if i.round_due %} · due {{ i.round_due|date:"M j, Y" }}{% endif %}</a><span class="small muted">{% if i.state == "filed" %}Filed {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}{% else %}Started {{ i.started_at|date:"M j" }} {% if i.started_by %}by {{ i.started_by|person_name:"a member" }}{% else %}by the rain watch{% endif %}{% endif %}</span></li>{% endfor %}</ul>
         {% else %}{% include "partials/empty.html" with icon="clipboard" title="No inspections yet" %}{% endif %}
       </section>
     </div>

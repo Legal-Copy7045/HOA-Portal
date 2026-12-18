@@ -319,6 +319,9 @@ ROUTED_PERMISSIONS = {
     "reimbursement.submit": "expense_claim",
 }
 NOTHING_WAITS = {
+    "inspection.record": "a facilities committee member's inspection: problems found wait "
+    "for the board on Inspections & upkeep and My items, urgent ones by email (D-INSPECT)",
+    "inspection.status": "reads the common areas' upkeep status on Our community (D-INSPECT)",
     "assistant.ask": "asking the help assistant answers at once; nothing waits for anyone "
     "(D-ASSISTANT)",
     "committee.mine": "reads one's own committees",

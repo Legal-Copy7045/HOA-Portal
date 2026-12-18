@@ -736,7 +736,7 @@ SECTION_HUBS = {
             (
                 "Inspections & upkeep",
                 "inspections",
-                "clipboard",
+                "check-circle",
                 "inspection.menu",
                 "Inspection and upkeep plans, records with photos, and the fixes.",
                 True,
@@ -916,7 +916,7 @@ SECTIONS = [
             ("Property & vendors overview", "property_hub", "toolbox", SECTION_HUB),
             ("Work orders", "work_orders", "wrench", "finance.view"),
             # D-INSPECT (owner 2026-12-18): inspection and upkeep plans.
-            ("Inspections & upkeep", "inspections", "clipboard", "inspection.menu"),
+            ("Inspections & upkeep", "inspections", "check-circle", "inspection.menu"),
             ("Vendors", "vendors", "truck", "finance.view"),
             ("Contracts", "contracts", "briefcase", "finance.view"),
         ],
