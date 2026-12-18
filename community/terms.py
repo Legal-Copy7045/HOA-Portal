@@ -16,6 +16,17 @@ Text that names the charge is written with placeholders, filled by
 
 Templates use ``{% term "Terms" %}`` or ``{{ text|with_term }}`` (core
 templatetags ``portal``).
+
+Two names (D-EVERYDAY-TERM, Steve 2026-12-18): ``charge.term`` is the
+official title from the covenants ("Common Facility Assessment"), and the
+optional ``charge.everyday_term`` is what owners call it ("Dues").
+``charge_term()`` is the name people read: the everyday name when one is set,
+else the official title. ``official_term()`` is the official title, for the
+places where legal accuracy matters: the description stored on a new ledger
+entry (the books), delinquency notices, payment plan agreements and resale
+certificates. Posted entries are shown with the current everyday name from
+their kind and month (``ledger.allocation.charge_title``), so no history is
+rewritten.
 """
 
 from __future__ import annotations
@@ -25,6 +36,7 @@ from dataclasses import dataclass
 
 DEFAULT = "Assessment"
 RULE_KEY = "charge.term"
+EVERYDAY_KEY = "charge.everyday_term"
 
 # One or two plain words, optionally "Singular / Plural".
 VALID = re.compile(r"[A-Za-z][A-Za-z' -]{0,29}(\s*/\s*[A-Za-z][A-Za-z' -]{0,29})?")
@@ -57,9 +69,14 @@ def _cap(word: str) -> str:
 
 
 def _lower(word: str) -> str:
-    # Keep acronyms ("HOA fee") as typed; lower only a leading capital.
-    first = word.split(" ", 1)[0]
-    if len(first) > 1 and first.isupper():
+    # Keep acronyms ("HOA fee") as typed; lower each capitalised word, so a
+    # title such as "Common Facility Assessment" reads "common facility
+    # assessment" mid-sentence (D-EVERYDAY-TERM).
+    return " ".join(_lower_one(w) for w in word.split(" "))
+
+
+def _lower_one(word: str) -> str:
+    if len(word) > 1 and word.isupper():
         return word
     return word[:1].lower() + word[1:]
 
@@ -90,11 +107,33 @@ def parse(raw: str | None) -> Term:
     return Term(singular, plural)
 
 
-def charge_term() -> Term:
-    """The board's word for the monthly charge (default "Assessment")."""
+def official_term() -> Term:
+    """The covenants' title for the monthly charge (default "Assessment"):
+    the books and legal papers."""
     from community.rules import rule
 
     return parse(rule(RULE_KEY))
+
+
+def charge_term() -> Term:
+    """The name people read: the board's everyday name when it set one,
+    else the official title."""
+    from community.rules import rule
+
+    everyday = (rule(EVERYDAY_KEY) or "").strip()
+    if everyday and VALID.fullmatch(everyday):
+        return parse(everyday)
+    return official_term()
+
+
+def has_everyday_name() -> bool:
+    """True when the everyday name differs from the official title."""
+    return charge_term() != official_term()
+
+
+def official_text(text: str) -> str:
+    """``term_text`` with the official title (legal papers)."""
+    return term_text(text, official_term())
 
 
 def term_text(text: str, term: Term | None = None) -> str:

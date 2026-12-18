@@ -208,6 +208,13 @@ GUIDES: dict[str, Guide] = {
         fallback="Assessment",
         fallback_citation=f"{ACT} § 5302(a)(2) (the Act's word)",
     ),
+    # D-EVERYDAY-TERM: a plain-words choice; blank uses the official title.
+    "charge.everyday_term": Guide(
+        BOARD,
+        "Not covered by the Act: the name owners read day to day. Legal papers keep the "
+        "covenants' title.",
+        "Dues (the official title stays Common Facility Assessment).",
+    ),
     "dues.monthly_cents": Guide(
         BOARD,
         f"Set by the board's adopted budget ({ACT} § 5302(a)), divided among lots by the "

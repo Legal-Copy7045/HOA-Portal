@@ -63,6 +63,10 @@ DEFAULT_TITLES = {
 # Rule groups never proposed from the documents: security floors and server
 # thresholds are the portal's own, not the covenants'.
 NOT_FROM_DOCUMENTS = frozenset({"Account recovery", "Server warnings", "Go-live grace period"})
+# Single rules never proposed from the documents: the everyday name for the
+# charge is the board's plain-words choice, never the covenants' title
+# (D-EVERYDAY-TERM).
+KEYS_NOT_FROM_DOCUMENTS = frozenset({"charge.everyday_term"})
 HIGH_CONFIDENCE = 80
 MIN_QUOTE = 12  # shorter quotes ("15 days") match anywhere: not a check
 MAX_QUOTE = 300
@@ -496,7 +500,7 @@ def catalogue() -> list[dict]:
             "allowed": _allowed(spec),
         }
         for spec in REGISTRY.values()
-        if spec.group not in NOT_FROM_DOCUMENTS
+        if spec.group not in NOT_FROM_DOCUMENTS and spec.key not in KEYS_NOT_FROM_DOCUMENTS
     ]
 
 

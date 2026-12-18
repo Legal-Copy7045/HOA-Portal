@@ -15,7 +15,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import CommunityProfile, Lot
 from community.rules import rule, rule_with_citation
-from community.terms import charge_term, term_text
+from community.terms import charge_term, official_term, term_text
 from core import conflicts
 from core.locks import lock
 from core.money import format_cents
@@ -615,7 +615,8 @@ def post_first_month(lot, *, actor, request=None, today: datetime.date | None = 
         month=month,
         amount=amount,
         posted_on=posted_on,
-        description=charge_term().monthly_title(posted_on),
+        # The books keep the official title (D-EVERYDAY-TERM).
+        description=official_term().monthly_title(posted_on),
         actor=actor,
     )
     if done:
@@ -694,8 +695,10 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     day = min(rule("dues.due_day") or 1, 28)
     posted_on = datetime.date(year, month, day)
     period = _period(year, month)
-    # One name for the monthly charge (WT-003, D42): "Assessment - December 2026".
-    description = term.monthly_title(posted_on)
+    # One name for the monthly charge (WT-003, D42): "Assessment - December 2026",
+    # with the official title in the books (D-EVERYDAY-TERM); owners read the
+    # everyday name through allocation.charge_title.
+    description = official_term().monthly_title(posted_on)
     created = 0
     with system_access("post assessments"):
         lots = list(Lot.objects.all())
@@ -2035,9 +2038,12 @@ def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
     notes = owner_moved_notes(statement.entries)
     words = owner_entry_text(statement.entries)
     plain = owner_words.plain(statement.entries)
+    names = owner_words.everyday_names()
     for e in statement.entries:
         running += e.amount_cents
-        text, why = plain.get(e.pk, (words.get(e.pk, e.description), ""))
+        # D-EVERYDAY-TERM: the monthly charge in the board's everyday name.
+        shown = words.get(e.pk) or owner_words.everyday(e, names)
+        text, why = plain.get(e.pk, (shown, ""))
         rows.append(
             StatementRow(
                 e.posted_on,

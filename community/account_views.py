@@ -711,6 +711,7 @@ def _later_lines(statement, end) -> list[str]:
     of Nov 3 was applied to your old account on Dec 3." No account numbers."""
     from core.dates import short_date
     from core.money import format_cents
+    from ledger import owner_words
     from ledger.services import owner_entry_text
 
     if end is None:
@@ -730,7 +731,7 @@ def _later_lines(statement, end) -> list[str]:
                 f" account on {short_date(e.created_at)}."
             )
         else:
-            text = words.get(e.pk, e.description)
+            text = words.get(e.pk) or owner_words.everyday(e)  # D-EVERYDAY-TERM
             out.append(
                 f"A {amount} {what} ({text}) was recorded on your old account on"
                 f" {short_date(e.posted_on)}, after the sale."

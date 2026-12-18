@@ -261,6 +261,7 @@ def test_the_late_fees_step_shows_only_late_fees(client, board):
 def test_the_monthly_charge_step_is_the_charge_only():
     assert [s.key for s in setup.visible_rules("charge")] == [
         "charge.term",
+        "charge.everyday_term",  # D-EVERYDAY-TERM (owner 2026-12-18)
         "dues.monthly_cents",
         "dues.due_day",
         "dues.auto_post",

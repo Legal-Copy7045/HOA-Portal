@@ -135,3 +135,38 @@ def plain(entries) -> dict[int, tuple[str, str]]:
         elif e.kind == EntryKind.LATE_FEE:
             out[e.pk] = (_late_fee_words(e), e.description)
     return out
+
+
+def everyday_names():
+    """(official title, everyday name) of the monthly charge, read once per
+    page (D-EVERYDAY-TERM)."""
+    from community.terms import charge_term, official_term
+
+    return official_term(), charge_term()
+
+
+def everyday(entry, names=None) -> str:
+    """A posted line in the board's everyday name for the monthly charge
+    (D-EVERYDAY-TERM): "Dues - January 2027" for a charge posted as
+    "Common Facility Assessment - January 2027", keeping anything after the
+    month ("(Prorated: 10 of 31 days)"); "Written off: Dues - ..."
+    likewise. Presentation only: the stored description is the record and is
+    never changed (append-only)."""
+    from ledger.allocation import DASH, charge_title
+
+    text = entry.description or ""
+    official, daily = names or everyday_names()
+    if entry.kind == EntryKind.ASSESSMENT and not getattr(entry, "reverses_id", None):
+        title = charge_title(entry)
+        if title != text:
+            month = title.rsplit(f" {DASH} ", 1)[-1]
+            at = text.find(f" {DASH} {month}")
+            # Only a posted monthly title ("<name> - <Month YYYY>..."), never a
+            # board-typed line that happens to name the month.
+            if at > 0 and month != title and len(text[:at].split()) <= 4:
+                return title + text[at + len(f" {DASH} {month}") :]
+    if official != daily:
+        old = f"{official.variants()['Term']} {DASH} "
+        if old in text:
+            return text.replace(old, f"{daily.variants()['Term']} {DASH} ")
+    return text
