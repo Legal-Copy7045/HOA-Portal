@@ -19411,3 +19411,5 @@ UNIT-27849: "governance/tests/test_meetings_0131.py::test_the_owner_packet_never
 UNIT-27850: "governance/tests/test_meetings_0131.py::test_recorded_votes_and_sent_motions_cannot_pose_as_an_owner_vote"
 UNIT-27851: "governance/tests/test_meetings_0131.py::test_a_tabled_item_withdrawn_later_leaves_the_ended_meetings_agenda"
 UNIT-27852: "governance/tests/test_meetings_0131.py::test_a_meeting_with_an_open_vote_cannot_be_canceled"
+UNIT-25900: "comms/tests/test_mail_icons.py::test_email_and_paper_mail_share_one_envelope_with_their_own_badge"
+UNIT-25901: "comms/tests/test_mail_icons.py::test_the_icons_draw_in_the_text_colour"
