@@ -4140,7 +4140,7 @@ def owner_notice_recipients() -> tuple[list[str], list[Person]]:
         )
     emails, paper = [], []
     for person in owners:
-        address = person.user.email if person.user_id else person.email
+        address = email_on_file(person)  # BUG-004: a switched-off login gets paper
         if person.pk in consent and address:
             emails.append(address)
             emails.extend(e for e in notice_emails(person) if e not in emails)
@@ -4175,7 +4175,7 @@ def owner_notice_plan() -> list[dict]:
             lots.setdefault(person_id, set()).add(lot_id)
     out = []
     for person in sorted(owners, key=lambda p: p.pk):
-        address = person.user.email if person.user_id else person.email
+        address = email_on_file(person)  # BUG-004: a switched-off login gets paper
         if person.pk in consent and address:
             emails = [address] + [e for e in notice_emails(person) if e != address]
             channel, reason = "email", "consent"
@@ -4261,7 +4261,7 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        email = person.user.email if person.user_id else person.email
+        email = email_on_file(person)  # BUG-004: a switched-off login gets paper
         if not everyone and person.pk in consent and email:
             continue
         address, _source = postal_address(

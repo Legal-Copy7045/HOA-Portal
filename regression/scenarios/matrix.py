@@ -503,6 +503,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "paper_fee.yaml",
             "fees_and_fines.yaml",
             "email_no_login.yaml",
+            "email_followups.yaml",
         ),
         (
             "sole_owner",

@@ -215,7 +215,15 @@ def _emailed_already(target) -> bool:
     """Whether this opening's voting notice email was already sent (its
     audit event is the record), so it is never sent twice."""
     from audit.models import AuditEvent
+    from comms.models import AfterCommitSend
 
+    if AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.VOTE_NOTICE,
+        target_type=target._meta.label_lower,
+        target_id=target.pk,
+    ).exists():
+        return True
+    # Openings before D-SENDREC kept only the audit event.
     return AuditEvent.objects.filter(
         action=EMAILED, target_type=target._meta.label_lower, target_id=str(target.pk)
     ).exists()
@@ -229,12 +237,14 @@ def email_notices(
 ) -> int:
     """At opening (owner 2026-12-17, "Email only, no paper"): the voting
     notice by email to owners without a login who chose email, at their
-    email on file; their home gets no letter. Sent after the transaction
-    commits, never silently: a home none of whose addresses took the email
-    goes into a Paper mail batch of its own (BUG-002), so no home is left
-    without the notice. Audit counts only. Returns the number of
-    addresses."""
-    from django.db import transaction
+    email on file; their home gets no letter. Kept as a send record in the
+    caller's transaction and sent once it commits (D-SENDREC: tried again
+    until done, ``comms.after_commit``), never silently: a home none of whose
+    addresses took the email goes into a Paper mail batch of its own
+    (BUG-002), so no home is left without the notice. Audit counts only.
+    Returns the number of addresses."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
 
     if targets is None or reached is None:
         _all, reached, found = _homes()
@@ -242,7 +252,6 @@ def email_notices(
     targets = {lot: list(found) for lot, found in targets.items() if found}
     if not targets:
         return 0
-    subject, body = _email_text(target)
     recipients = len({a for found in targets.values() for a in found})
     record_event(
         EMAILED,
@@ -254,32 +263,40 @@ def email_notices(
             "recipients": recipients,
         },
     )
-    target_ref = (type(target), target.pk)
+    after_commit.record(AfterCommitSend.VOTE_NOTICE, target=target, lot_ids=list(targets))
+    return recipients
 
-    def send():
+
+def deliver_notice(send) -> None:
+    """Send one opening's voting notice (``comms.after_commit``, D-SENDREC):
+    to the homes the record names, at their owners' addresses as they are
+    now (``_homes``: owners without a login who chose email, no bounced
+    address); a home none of whose addresses took it, or every home when
+    the mail service itself fails, gets a letter (``_paper_after_failed_email``).
+    A home a ballot email reaches by now needs neither. Raises when the
+    letters cannot be made, so the send is tried again."""
+    model = Election if send.target_type == Election._meta.label_lower else Vote
+    with system_access("voting notice: send"):
+        target = model.objects.get(pk=send.target_id)
+    _all, reached, found = _homes()
+    targets = {lot: found[lot] for lot in send.lot_ids if found.get(lot)}
+    # A home whose owners no longer have an address the notice may use (a
+    # bounce, a new choice) and no ballot email gets the letter instead.
+    failed = [lot for lot in send.lot_ids if lot not in targets and lot not in reached]
+    if targets:
+        subject, body = _email_text(target)
         try:
-            failed = _send_each(targets, subject, body)
+            failed += _send_each(targets, subject, body)
         except Exception:  # the mail backend itself failed: every home gets a letter
             logger.warning("voting notice emails could not be sent")
-            failed = list(targets)
-        # A home a co-owner's ballot email reaches never needs a letter.
-        failed = [lot for lot in failed if lot not in reached]
-        if not failed:
-            return
-        try:
-            _paper_after_failed_email(target_ref, failed)
-        except Exception:  # never a 500 after the vote opened; recorded as a failure
-            logger.exception("voting notice letters after a failed email could not be prepared")
-            record_event(
-                "vote.notice_email_failed",
-                actor=None,
-                target=target_ref[0](pk=target_ref[1]),
-                outcome="failure",
-                metadata={"kind": target_ref[0].__name__.lower(), "homes": len(failed)},
-            )
-
-    transaction.on_commit(send)
-    return recipients
+            failed += list(targets)
+    # A home a co-owner's ballot email reaches never needs a letter.
+    failed = sorted({lot for lot in failed if lot not in reached})
+    if not failed:
+        return
+    # A failure raises: the attempt is rolled back, recorded as failed and
+    # tried again; the last failure is audited (comms.after_commit_send_failed).
+    _paper_after_failed_email((model, target.pk), failed)
 
 
 def _email_text(target) -> tuple[str, str]:

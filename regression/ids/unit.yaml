@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27947
+# highest issued: UNIT-28312
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19459,3 +19459,16 @@ UNIT-27944: "ledger/tests/test_startup_costs.py::test_form_suggests_startup_unti
 UNIT-27945: "ledger/tests/test_startup_costs.py::test_a_claim_approved_before_the_books_start_is_owed_from_the_start"
 UNIT-27946: "ledger/tests/test_startup_costs.py::test_a_claim_paid_back_before_the_books_start_stays_out_of_the_books"
 UNIT-27947: "ledger/tests/test_startup_costs.py::test_payables_aging_leaves_out_what_members_are_owed"
+UNIT-28300: "community/tests/test_email_followups.py::test_general_notices_never_email_a_switched_off_login"
+UNIT-28301: "community/tests/test_email_followups.py::test_the_voting_notice_is_a_send_record_done_once_after_the_commit"
+UNIT-28302: "community/tests/test_email_followups.py::test_a_send_whose_worker_died_is_sent_by_the_sweep"
+UNIT-28303: "community/tests/test_email_followups.py::test_a_send_that_keeps_failing_is_tried_three_times_then_audited"
+UNIT-28304: "community/tests/test_email_followups.py::test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send"
+UNIT-28305: "community/tests/test_email_followups.py::test_send_records_and_attempts_are_append_only"
+UNIT-28306: "community/tests/test_email_followups.py::test_an_unknown_send_kind_is_refused"
+UNIT-28307: "community/tests/test_email_followups.py::test_the_mailed_fallback_names_the_account_and_its_month"
+UNIT-28308: "community/tests/test_email_followups.py::test_the_fallback_period_stays_inside_the_account"
+UNIT-28309: "community/tests/test_email_followups.py::test_only_the_system_names_an_account_and_only_this_homes"
+UNIT-28310: "community/tests/test_email_followups.py::test_a_home_sold_since_mails_the_old_account_to_its_own_owners_only"
+UNIT-28311: "community/tests/test_email_followups.py::test_the_one_off_statement_email_has_no_signed_in_links_without_a_login"
+UNIT-28312: "community/tests/test_email_followups.py::test_the_extension_email_reaches_owners_without_a_login_who_chose_email"

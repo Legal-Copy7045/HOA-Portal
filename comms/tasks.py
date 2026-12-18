@@ -291,3 +291,13 @@ def reconcile_sends(timestamp: int) -> int:
 
     counts = sends.reconcile()
     return counts["unconfirmed"] + counts["failed"]
+
+
+@app.periodic(cron="*/15 * * * *")  # every fifteen minutes
+@app.task(queue="maintenance", queueing_lock="after_commit_sends")
+def after_commit_sends(timestamp: int) -> int:
+    """D-SENDREC: try again the voting notices and statement letters whose
+    send after a commit did not happen (comms/after_commit.py)."""
+    from comms import after_commit
+
+    return after_commit.sweep()

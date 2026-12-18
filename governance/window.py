@@ -272,6 +272,53 @@ def _notify_extension(target, *, old, reason) -> None:
             f"vote until the new deadline. Sign in to vote:\n{link}\n\n-- \n{settings.SITE_NAME}"
         ),
     )
+    if isinstance(target, (Vote, Election)):
+        _notify_extension_without_login(target, old=old, new=new, reason=reason)
+
+
+def _notify_extension_without_login(target, *, old, new, reason) -> None:
+    """D-NOLOGIN (owner 2026-12-17, "Email only, no paper"): the owners
+    without a login who chose email got the voting notice by email
+    (``paper_voting.notice_email_targets``), so they hear of the extension
+    the same way, with how to sign up instead of a sign-in link. Homes that
+    got the notice on paper are not written to again. Audit counts only."""
+    from comms.notify import send_now
+    from governance import paper_voting
+
+    login_emails = {e.strip().lower() for e in _voter_emails().values()}
+    addresses = {
+        a
+        for found in paper_voting.notice_email_targets().values()
+        for a in found
+        if a not in login_emails
+    }
+    if not addresses:
+        return
+    from community.models import CommunityProfile
+
+    contact = CommunityProfile.get().letter_contact or "the association's management office"
+    send_now(
+        addresses,
+        subject=f"[{short_name()}] Voting extended: {target.title}"[:200],
+        body=(
+            f"Voting on {target.title} now closes {when(new)} (it was {when(old)}).\n\n"
+            f"Why: {reason}\n\n"
+            "Ballots already cast stay as they are. If your home has not voted yet, you can "
+            "vote until the new deadline on the owners' portal. To vote, sign up with the "
+            f"invitation code mailed with your welcome letter at {settings.PORTAL_BASE_URL}/. "
+            + "If you have no code or it no longer works, or you need help to vote, please "
+            f"contact {contact} before voting closes."
+            "\n\nYou are getting this email because you chose email for notices, "
+            "statements and letters. To get them by mail again, contact the association."
+            f"\n\n-- \n{settings.SITE_NAME}"
+        ),
+    )
+    record_event(
+        "vote.extension_emailed_without_login",
+        actor=None,
+        target=target,
+        metadata={"kind": _kind(target), "recipients": len(addresses)},
+    )
 
 
 # --- Automatic closing and reminders (periodic task) ----------------------------------
