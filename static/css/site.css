@@ -584,7 +584,7 @@ button.is-working::after { content: ""; display: inline-block; width: .9em; heig
 
 /* Shared, every page (D-ASSISTANT, static/js/assistant.js): the help assistant's floating
    "Ask a question" button and its side panel (full screen on a phone), and its answers. */
-.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
+button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
 .assistant-fab.is-off { opacity: .75; }
 .assistant-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 60; }
 .assistant-panel[hidden] { display: none; }
@@ -607,7 +607,7 @@ button.is-working::after { content: ""; display: inline-block; width: .9em; heig
 .assistant-feedback { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin-top: .55rem; }
 .assistant-panel .assistant-page-only { display: none; }
 @media (max-width: 760px) {
-  .assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
+  button.assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
   .assistant-panel { border-left: 0; }
 }
 

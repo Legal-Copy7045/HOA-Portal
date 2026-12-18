@@ -305,6 +305,8 @@ def test_floating_button_on_pages_while_on_and_usable(client, on, owner):
     client.force_login(owner)
     page = client.get(reverse("my_lot")).content.decode()
     assert 'data-testid="assistant-button"' in page and "Ask a question" in page
+    # A styled button, never the browser's grey default (coordinator, 0.130.0).
+    assert 'class="primary assistant-fab' in page
     AIUsage.objects.create(feature="letter", model="m", ok=False)
     page = client.get(reverse("my_lot")).content.decode()
     assert 'data-testid="assistant-button"' not in page
@@ -395,6 +397,7 @@ def test_purge_deletes_old_questions_and_counts(owner):
     assert list(AssistantQuestion.objects.values_list("text", flat=True)) == ["new"]
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_a_persons_count_is_one_row_a_day_with_no_time(on, owner):
     """Release review SEC-001: no row per question, and no time of day, so a
     kept question can't be lined up with the login that asked it."""
