@@ -28,6 +28,14 @@ def assistant_button(context):
         from community import assistant
 
         out["used_up_words"] = assistant.used_up_words(user)
+    if state in ("ready", "used_up"):
+        # The conversation so far follows them from page to page (D-ASSISTANT-CARRY): the
+        # portal's own rendered fragments from their own session.
+        from django.utils.safestring import mark_safe
+
+        from community.assistant_views import carried
+
+        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308 (portal-rendered)
     if state == "ready":
         # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
         # address name is used, never what's on it.

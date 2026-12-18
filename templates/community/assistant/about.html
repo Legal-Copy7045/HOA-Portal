@@ -28,7 +28,7 @@
     <p data-testid="about-acorn-tips">On a few pages, like home change requests, fees and fines, and votes, I suggest questions you can tap. I only know which page you opened me on, never what's on it or what you've typed there. A tap asks the question just as if you'd typed it.</p>
 
     <h2>What's kept</h2>
-    <p data-testid="about-acorn-kept">{% if keep_days %}Your questions are kept for {{ keep_days }} day{{ keep_days|pluralize }} without your name, so the board can see what people ask and improve the Help guides, and then deleted. Whether you tapped "Did that help?" is kept with them. The conversation you have with me stays with your sign-in, only so you can send it to the board if you choose; it goes when your sign-in ends.{% else %}Your questions and our conversation aren't kept.{% endif %}</p>
+    <p data-testid="about-acorn-kept">{% if keep_days %}Your questions are kept for {{ keep_days }} day{{ keep_days|pluralize }} without your name, so the board can see what people ask and improve the Help guides, and then deleted. Whether you tapped "Did that help?" is kept with them. The conversation you have with me stays with your sign-in, so it follows you from page to page and you can send it to the board if you choose; it goes when you sign out or your sign-in ends.{% else %}Your questions and our conversation aren't kept.{% endif %}</p>
 
     <h2>How many questions</h2>
     <p data-testid="about-acorn-limits">Up to {{ limits.day }} question{{ limits.day|pluralize }} a day and {{ limits.month }} a month each, so the community's AI bill stays small. Questions the portal answers by itself don't count. I take a rest when the AI service is busy or the month's allowance is used up; the board can always help in the meantime.</p>
