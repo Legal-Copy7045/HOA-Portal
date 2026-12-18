@@ -26,3 +26,7 @@ No wrong conflict resolution in the merges and no ID clashes (PR 212's UNIT-2745
 - Check fee evaded on any non-current account (fixed): `_closed_account` makes a check a closing check only on an account closed by a sale on or before today; a future buyer's account, or any other account not open today, still pays. Test `test_a_check_on_a_future_buyers_account_still_carries_the_fee`.
 - Inline documents could exceed the reservation (fixed): a PDF's real page count is read (`ai_usage._pages`, 300 tokens a page; an unreadable PDF counts pages by size) and every call now sends `maxOutputTokens` (readers without their own: 65,536), so the reservation covers the whole call and a call that doesn't fit is refused before it is sent. Test `test_a_long_pdf_reserves_every_page_and_every_reader_sends_its_output_cap`.
 - Unregistered lower-case names sent to Gemini (partly fixed, the rest answered): synonym learning now sends only words two or more kept questions use (and never capitalised words). The question itself is scrubbed of everything the portal knows (register names, streets, lot numbers, emails, phones, amounts); a name of someone the portal doesn't know, typed by the asker, can't be recognised reliably. The owner chose this design (no "don't include personal details" line, free key acceptable as long as the portal sends nothing identifiable it holds); answered on the PR.
+
+## 0.130.1
+
+0.130.0 was not tagged (main's private-terms check matched a made-up test value). 0.130.1 changes only that test value; this review covers it, logged again on 0.130.1.
