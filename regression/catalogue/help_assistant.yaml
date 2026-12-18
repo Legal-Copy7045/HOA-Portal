@@ -64,10 +64,10 @@
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_(amounts_lot_and_account_numbers_however_written|more_lot_forms_and_keeps_section_lists)"]
 - feature: "Acorn's personal welcome (D-ACORN-WELCOME): greets the person by first name (built into the page, never sent to the AI; none for a login with no name), a hello, invitation and careful line picked at random, plain on days of remembrance, how long questions are kept from assistant.keep_days, nothing under the question box"
-  since: "0.135.0"
+  since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_welcome\\.py::", "^manual:acorn's welcome and answers that fit the question"]
-- feature: "Answers that fit the question (D-ASSISTANT-CONTEXT): the person's own records lead with Acorn's first-person line and the documents fold behind See more; a general question leads with the documents, what the budget sets and a folded follow-on; payment method, statement delivery and my home answers; a plain line when the portal can't show a personal answer; quotes word for word; the phone panel follows the keyboard; Acorn's voice"
-  since: "0.135.0"
+- feature: "Answers that fit the question (D-ASSISTANT-CONTEXT): the person's own records lead with Acorn's first-person line and the documents fold behind See more; a general question leads with the documents, what the budget sets and a folded follow-on; payment method, statement delivery and my home answers; a plain line when the portal can't show a personal answer; quotes word for word; the phone panel follows the keyboard; Acorn's voice; a saved bank another payer of the home saved is never called yours; the budget card shows the next dues change in any month"
+  since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_context\\.py::", "^manual:acorn's welcome and answers that fit the question"]

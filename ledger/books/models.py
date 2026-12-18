@@ -473,6 +473,10 @@ class InvoiceAccrual(AppendOnlyModel):
     amount_cents = models.BigIntegerField()
     expense_account = models.CharField(max_length=160)
     fund = models.CharField(max_length=10, choices=Fund.choices)
+    # The liability the cost is owed under until paid: empty is 2100 Accounts
+    # payable (every row before D-ADVANCES); a reimbursement claim is owed to
+    # the board or committee member who paid it (2150, ``funds``).
+    payable_account = models.CharField(max_length=160, blank=True, default="")
     # A prepaid invoice: the first month it covers and how many months.
     covers_from = models.DateField(null=True, blank=True)
     covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
