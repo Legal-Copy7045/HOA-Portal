@@ -37,7 +37,7 @@
       {% if findings %}<section class="card" data-testid="plan-findings"><h2>Open findings</h2><ul class="list">{% for f in findings %}<li><a class="grow" href="{% url 'inspection_detail' f.inspection_id %}#finding-{{ f.pk }}">{{ f.item_text }}</a>{% if f.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}{% status f.state f.get_state_display %}</li>{% endfor %}</ul></section>{% endif %}
 
       <section class="card" data-testid="plan-history"><h2>Every inspection</h2>
-        {% if history %}<ul class="list">{% for i in history %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.get_reason_display }}{% if i.round_due %} · due {{ i.round_due|date:"M j, Y" }}{% endif %}</a><span class="small muted">{% if i.state == "filed" %}Filed {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}{% else %}Started {{ i.started_at|date:"M j" }} by {{ i.started_by.get_full_name|default:"a member" }}{% endif %}</span></li>{% endfor %}</ul>
+        {% if history %}<ul class="list">{% for i in history %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.get_reason_display }}{% if i.round_due %} · due {{ i.round_due|date:"M j, Y" }}{% endif %}</a><span class="small muted">{% if i.state == "filed" %}Filed {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}{% else %}Started {{ i.started_at|date:"M j" }} {% if i.started_by %}by {{ i.started_by.get_full_name|default:"a member" }}{% else %}by the rain watch{% endif %}{% endif %}</span></li>{% endfor %}</ul>
         {% else %}{% include "partials/empty.html" with icon="clipboard" title="No inspections yet" %}{% endif %}
       </section>
     </div>
@@ -46,6 +46,7 @@
       <section class="card"><h3>Places</h3>{% if places %}<ul class="list small">{% for p in places %}<li>{% icon "pin" %}{{ p.name }}</li>{% endfor %}</ul>{% else %}<p class="small muted">None chosen.</p>{% endif %}</section>
       <section class="card"><h3>Checklist</h3><ol class="small">{% for item in plan.checklist %}<li>{{ item.text }}{% if item.hint %}<div class="muted">{{ item.hint }}</div>{% endif %}</li>{% endfor %}</ol>
         {% if plan.committee %}<p class="small muted">The {{ plan.committee.name }} also records this plan's inspections.</p>{% endif %}</section>
+      {% if plan.contract %}<section class="card"><h3>Contract</h3><p class="small">{% if can_manage %}<a href="{% url 'contract_detail' plan.contract_id %}">{{ plan.contract.title }}</a>{% else %}{{ plan.contract.title }}{% endif %}</p></section>{% endif %}
       {% if spent %}<section class="card" data-testid="plan-costs"><h3>Spent in {{ year }}</h3><p><strong>{{ spent.total|cents }}</strong></p><p class="small muted">Operating {{ spent.operating|cents }} · reserve {{ spent.reserve|cents }}{% if plan.category %} · coded to {{ plan.category }}{% endif %}</p>
         {% if spent.invoices %}<ul class="list small">{% for inv in spent.invoices|slice:":8" %}<li><a class="grow" href="{% url 'invoice_detail' inv.pk %}">{{ inv.vendor }}</a><span class="num">{{ inv.amount_cents|cents }}</span></li>{% endfor %}</ul>{% endif %}</section>{% endif %}
     </aside>

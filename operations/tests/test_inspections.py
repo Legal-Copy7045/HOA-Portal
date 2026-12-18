@@ -18,7 +18,7 @@ import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection
+from django.db import connection, transaction
 from django.urls import reverse
 
 from audit.models import AuditEvent
@@ -248,11 +248,11 @@ def test_the_filed_record_and_its_notes_are_append_only(w):
     svc.file_inspection(inspection, actor=board)
     record = InspectionRecord.objects.get(inspection=inspection)
     record.summary = "changed"
-    with pytest.raises(Exception):  # noqa: B017 - the model or the trigger refuses
+    with pytest.raises(Exception), transaction.atomic():  # noqa: B017 - model or trigger
         record.save()
     inspection.refresh_from_db()
     note = svc.add_note(inspection, actor=board, text="The township engineer visited too.")
-    with pytest.raises(Exception), connection.cursor() as cursor:  # noqa: B017 - DB trigger
+    with pytest.raises(Exception), transaction.atomic(), connection.cursor() as cursor:  # noqa: B017
         cursor.execute("UPDATE operations_inspectionnote SET text = 'x' WHERE id = %s", [note.pk])
     assert InspectionNote.objects.get(pk=note.pk).text.startswith("The township")
 

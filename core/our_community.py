@@ -46,6 +46,7 @@ def build(user, request=None, *, today: datetime.date | None = None) -> dict:
         "neighbors": _neighbors(user, on),
         "places": _places(user, on),
         "projects": _projects(user, on),
+        "upkeep": _upkeep(user, on),
         "news": _news(user, on),
     }
 
@@ -241,6 +242,21 @@ def _projects(user, on) -> dict | None:
 
     rows, total = capital_projects.owner_titles(SHORT_LIMIT)
     return {"rows": rows, "total": total, "all_url": reverse("community_projects")}
+
+
+def _upkeep(user, on) -> dict | None:
+    """D-INSPECT (owner 2026-12-18, "Short status"): when each common area
+    was last inspected, the result, problems being fixed, the next round.
+    The full records are the board's, asked for through a records request."""
+    if not policy.can(user, "inspection.status") or not on("inspections"):
+        return None
+    from operations import inspections
+
+    rows = inspections.owner_status()
+    if not rows:
+        return None
+    ask = reverse("records_requests") if on("records_requests") else ""
+    return {"rows": rows, "ask_url": ask}
 
 
 def _news(user, on) -> dict | None:

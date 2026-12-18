@@ -2027,6 +2027,12 @@ _SPECS = [
         "work_order_id",
     ),
     _spec("inspection.finding_closed", "Inspection finding closed without work", "finding_id"),
+    _spec(
+        "inspection.finding_violation",
+        "Violation started from an inspection finding (Declaration § 3.3)",
+        "finding_id",
+        "violation_id",
+    ),
     _spec("inspection.finding_follow_up", "Inspection finding follow-up set", "finding_id"),
     _spec("inspection.finding_fixed", "Inspection finding fixed", "finding_id", "work_order_id"),
     _spec(

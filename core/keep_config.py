@@ -234,6 +234,7 @@ _RESET = {
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
         WorkOrderSend DeclarationsReading DisbursementRegisterSignature
         InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
+        RainReading
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

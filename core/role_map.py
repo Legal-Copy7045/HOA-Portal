@@ -135,6 +135,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "followup.view": "See follow-up dates on requests and cases",
             "workorder.manage": "Create and manage work orders",
             "inspection.menu": "Open Inspections & upkeep from the menu",
+            "inspection.status": "See when the common areas were last inspected",
             "inspection.view": "See inspections and their findings",
             "inspection.record": "Record an inspection with photos",
             "inspection.plan_manage": "Set up inspection and upkeep plans",

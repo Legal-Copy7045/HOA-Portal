@@ -40,6 +40,16 @@
       {% if f.work_order %}<a class="small" href="{% url 'work_order_detail' f.work_order_id %}">WO-{{ f.work_order_id }}</a>{% endif %}{% status f.state f.get_state_display %}
     </li>{% endfor %}</ul>{% if open_count > findings|length %}<p class="small muted">Showing {{ findings|length }} of {{ open_count }}.</p>{% endif %}</section>{% endif %}
 
+  <div class="grid grid-2">
+  <section class="card" data-testid="rain-watch"><h2>Rain watch</h2>
+    {% if rain.station %}<p class="small">Station {{ rain.station }}{% if rain.read_at %}, read {{ rain.read_at|date:"M j g:i A" }}{% endif %}. A day over a plan's amount opens an after-storm inspection and tells the board.</p>
+      {% if rain.readings %}<ul class="list small">{% for day, amount in rain.readings %}<li><span class="grow">{{ day|date:"D M j" }}</span><span class="num">{{ amount }}</span></li>{% endfor %}</ul>{% else %}<p class="small muted">No readings yet.</p>{% endif %}
+    {% else %}<p class="small muted">Off. Choose the nearest weather station in Settings, Community setup, Common areas, and storms open their inspections by themselves. Until then, log a storm from the plan.</p>{% endif %}
+  </section>
+  {% if by_place %}<section class="card" data-testid="costs-by-place"><h2>Spent by place in {{ year }}</h2>
+    <ul class="list">{% for row in by_place %}<li><span class="grow">{{ row.place.name }}<br><span class="small muted">Operating {{ row.operating|cents }} · reserve {{ row.reserve|cents }}</span></span><span class="num">{{ row.total|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
+  </div>
+
   {% if recent %}<section class="card" data-testid="recent"><h2>Recently filed</h2>
     <ul class="list">{% for i in recent %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.plan.title }}</a><span class="small muted">{{ i.get_reason_display }} · {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

@@ -101,6 +101,13 @@ class PlanForm(forms.Form):
         queryset=Person.objects.none(), required=False, label="Reminders go to"
     )
     category = forms.ModelChoiceField(queryset=None, required=False, label="Costs coded to")
+    contract = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        label="Done under a contract",
+        help_text="For upkeep a vendor does under contract (mowing, sweeping): its invoices count "
+        "in this plan's costs.",
+    )
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -115,6 +122,9 @@ class PlanForm(forms.Form):
         self.fields["category"].queryset = ExpenseCategory.objects.filter(active=True).order_by(
             "code"
         )
+        from operations.models import Contract
+
+        self.fields["contract"].queryset = Contract.objects.filter(state="active").order_by("title")
 
     def values(self) -> dict:
         data = dict(self.cleaned_data)
@@ -189,8 +199,26 @@ def inspections(request):
             "can_manage": policy.can(request.user, "inspection.plan_manage"),
             "templates": svc.TEMPLATES,
             "today": today,
+            "by_place": svc.costs_by_place(year) if spent is not None else [],
+            "rain": _rain_watch(today),
         },
     )
+
+
+def _rain_watch(today) -> dict:
+    """The rain watch's station and its last two days (D-INSPECT)."""
+    from operations import rain_watch
+    from operations.inspection_models import RainReading
+
+    code = rain_watch.station()
+    if not code:
+        return {"station": ""}
+    readings = list(RainReading.objects.filter(station=code).order_by("-day")[:7])
+    return {
+        "station": code,
+        "readings": [(r.day, f"{svc.inches(r.hundredths)} in") for r in readings],
+        "read_at": readings[0].read_at if readings else None,
+    }
 
 
 @login_required
@@ -239,6 +267,7 @@ def inspection_plan_edit(request, pk):
         "committee": plan.committee,
         "assignee": plan.assignee,
         "category": plan.category,
+        "contract": plan.contract,
     }
     form = PlanForm(request.POST or None, user=request.user, initial=initial)
     if request.method == "POST" and form.is_valid():
@@ -459,6 +488,8 @@ def inspection_detail(request, pk):
             "can_work_order": policy.can(request.user, "workorder.manage"),
             "can_close": policy.can(request.user, "inspection.finding_close"),
             "can_follow_up": policy.can(request.user, "inspection.plan_manage"),
+            "can_violation": policy.can(request.user, "violation.manage"),
+            "lots": _lots(request.user) if policy.can(request.user, "violation.manage") else [],
             "spent": spent,
             "rain": svc.inches(inspection.rain_hundredths),
             "results": Result,
@@ -557,6 +588,19 @@ def inspection_finding_action(request, pk, finding_id, action):
                 finding, actor=request.user, note=request.POST.get("note", ""), request=request
             )
             messages.success(request, "Finding closed.")
+        elif action == "violation":
+            from community.models import Lot
+
+            lot = Lot.objects.for_user(request.user).filter(pk=request.POST.get("lot") or 0).first()
+            if lot is None:
+                raise svc.InspectionError("Choose the home.")
+            violation = svc.finding_to_violation(
+                finding, lot=lot, actor=request.user, request=request
+            )
+            messages.success(
+                request, "Violation started. Send the notice from the violation's page next."
+            )
+            return redirect("violation_detail", violation.pk)
         elif action == "follow_up":
             raw = request.POST.get("follow_up_on", "")
             on = _dt.date.fromisoformat(raw) if raw else None
@@ -609,6 +653,12 @@ def inspection_records(request):
             "can_costs": policy.can(request.user, "finance.view"),
         },
     )
+
+
+def _lots(user):
+    from community.models import Lot
+
+    return Lot.objects.for_user(user).order_by("number")
 
 
 def _date(raw, default):

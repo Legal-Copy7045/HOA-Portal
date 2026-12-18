@@ -41,7 +41,7 @@ urlpatterns = [
     ),
     path("board/inspections/<int:pk>/note/", iv.inspection_note, name="inspection_note"),
     re_path(
-        r"^board/inspections/(?P<pk>[0-9]+)/findings/(?P<finding_id>[0-9]+)/(?P<action>work_order|close|follow_up)/$",
+        r"^board/inspections/(?P<pk>[0-9]+)/findings/(?P<finding_id>[0-9]+)/(?P<action>work_order|close|follow_up|violation)/$",
         iv.inspection_finding_action,
         name="inspection_finding_action",
     ),

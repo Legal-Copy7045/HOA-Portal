@@ -77,6 +77,11 @@ class InspectionPlan(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    # A maintenance plan done under a vendor contract (mowing, sweeping):
+    # its invoices count in the plan's costs.
+    contract = models.ForeignKey(
+        "operations.Contract", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     active = models.BooleanField(default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
@@ -137,8 +142,9 @@ class Inspection(models.Model):
     state = models.CharField(
         max_length=10, choices=InspectionState.choices, default=InspectionState.DRAFT
     )
+    # Null: opened by the rain watch (operations/rain_watch.py).
     started_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     started_at = models.DateTimeField(default=timezone.now)
     filed_at = models.DateTimeField(null=True, blank=True)
@@ -241,6 +247,12 @@ class Finding(models.Model):
     work_order = models.ForeignKey(
         "operations.WorkOrder", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Declaration § 3.3 (owner 2026-12-18): when an owner's alteration or
+    # obstruction caused it, the board charges the cost through the
+    # violation process (notice, the owner's response, then the charge).
+    violation = models.ForeignKey(
+        "compliance.Violation", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     follow_up_on = models.DateField(null=True, blank=True)
     resolution = models.TextField(blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -262,3 +274,23 @@ class Finding(models.Model):
     @property
     def is_open(self) -> bool:
         return self.state in (FindingState.OPEN, FindingState.WORK_ORDER)
+
+
+class RainReading(models.Model):
+    """A day's rain at the rain watch's station (hundredths of an inch), as
+    last read; a day read again replaces its total (the weather service
+    adds late reports). Weather data, nothing about anyone."""
+
+    station = models.CharField(max_length=5)
+    day = models.DateField()
+    hundredths = models.PositiveIntegerField(default=0)
+    read_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-day", "station"]
+        constraints = [
+            models.UniqueConstraint(fields=["station", "day"], name="rain_reading_station_day")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.station} {self.day.isoformat()}"

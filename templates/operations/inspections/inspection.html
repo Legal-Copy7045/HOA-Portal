@@ -7,9 +7,9 @@
     <div class="meta" data-testid="inspection-meta">
       {% if inspection.state == "filed" %}<span class="status tone-success">Filed {{ inspection.filed_at|date:"M j, Y" }}</span>{% elif inspection.state == "draft" %}<span class="status tone-warning">Not filed yet</span>{% else %}<span class="status tone-neutral">Discarded</span>{% endif %}
       {% if inspection.round_due %}<span>{% icon "clock" %}Due {{ inspection.round_due|date:"M j, Y" }}</span>{% endif %}
-      {% if inspection.storm_on %}<span>Rain on {{ inspection.storm_on|date:"M j" }}{% if rain %} ({{ rain }}){% endif %}</span>{% endif %}
+      {% if inspection.storm_on %}<span>Rain on {{ inspection.storm_on|date:"M j" }}{% if rain %} ({{ rain }} in){% endif %}</span>{% endif %}
       {% if plan.citation %}<span>{% icon "book" %}{{ plan.citation }}</span>{% endif %}
-      {% if record %}<span>By {{ record.filed_by.get_full_name|default:"a member" }}</span>{% endif %}
+      {% if record %}<span>By {{ record.filed_by.get_full_name|default:"a member" }}</span>{% elif not inspection.started_by_id %}<span>{% icon "info" %}Opened by the rain watch</span>{% endif %}
     </div></div></div>
 
   {% if editable %}
@@ -34,7 +34,7 @@
     </section>{% endfor %}
 
     <section class="card" data-testid="visit"><h2>The visit</h2>
-      <div class="field"><label for="weather">Weather and ground <span class="muted">(optional)</span></label><input id="weather" name="weather" maxlength="200" value="{{ inspection.weather }}"></div>
+      <div class="field"><label for="weather">Weather and ground <span class="muted">(optional)</span></label><input id="weather" name="weather" maxlength="120" value="{{ inspection.weather }}"></div>
       {% if plan.kind == "inspection" %}<fieldset class="seg"><legend class="sr-only">Overall result</legend>{% for value, label in ratings %}<label class="seg-opt"><input type="radio" class="sr-only" name="rating" value="{{ value }}"{% if inspection.rating == value %} checked{% endif %}>{{ label }}</label>{% endfor %}</fieldset>{% endif %}
       <div class="field"><label for="summary">Summary <span class="muted">(optional)</span></label><textarea id="summary" name="summary" rows="3" maxlength="2000">{{ inspection.summary }}</textarea></div>
       {% if general_photos %}<ul class="review-photos" aria-label="Other photos">{% for ph in general_photos %}<li><a class="photo-link" href="{{ ph.url }}" target="_blank" rel="noopener" aria-label="Open the full-size photo"><img src="{{ ph.thumb_url }}" alt="Photo from the visit" loading="lazy"></a><button type="submit" class="link small" formaction="{% url 'inspection_photo_remove' inspection.pk ph.photo.pk %}" formnovalidate>Remove</button></li>{% endfor %}</ul>{% endif %}
@@ -67,12 +67,14 @@
           {% if f.urgent %}<p><span class="status tone-danger">Urgent</span></p>{% endif %}
           {% if f.note %}<p>{{ f.note }}</p>{% endif %}
           {% if f.work_order %}<p class="small">{% icon "wrench" %} <a href="{% url 'work_order_detail' f.work_order_id %}">Work order WO-{{ f.work_order_id }}</a>: {{ f.work_order.get_state_display }}</p>{% endif %}
+          {% if f.violation_id and can_violation %}<p class="small">{% icon "flag" %} <a href="{% url 'violation_detail' f.violation_id %}">Violation for the owner's share (§ 3.3)</a></p>{% endif %}
           {% if f.resolution %}<p class="small">{% if f.state == "fixed" %}Fixed{% else %}Closed{% endif %} {{ f.resolved_at|date:"M j, Y" }}: {{ f.resolution }}</p>{% endif %}
           {% if f.follow_up_on %}<p class="small muted">Follow up {{ f.follow_up_on|date:"M j, Y" }}</p>{% endif %}
           {% if f.is_open %}<div class="form-actions">
             {% if can_work_order and f.state == "open" %}<form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'work_order' %}">{% csrf_token %}<button type="submit" class="small" data-testid="make-wo">{% icon "wrench" %} Make a work order</button></form>{% endif %}
           </div>
           {% if can_close %}<details><summary class="small">Close without a work order</summary><form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'close' %}">{% csrf_token %}<label for="close-{{ f.pk }}">Why it needs no work</label><textarea id="close-{{ f.pk }}" name="note" rows="2" maxlength="2000" required></textarea><div class="form-actions"><button type="submit" class="secondary small">Close the finding</button></div></form></details>{% endif %}
+          {% if can_violation and not f.violation_id %}<details data-testid="finding-violation"><summary class="small">An owner caused it (Declaration § 3.3)</summary><form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'violation' %}" data-confirm="Start a violation for this home? The notice, the owner's response and any charge follow the violation's own steps.">{% csrf_token %}<label for="lot-{{ f.pk }}">The home whose alteration or obstruction caused it</label><select id="lot-{{ f.pk }}" name="lot" required><option value="">Choose the home</option>{% for lot in lots %}<option value="{{ lot.pk }}">{{ lot }}</option>{% endfor %}</select><p class="small muted">The owner pays what it costs to put right, through the violation process: notice, their response, then the charge.</p><div class="form-actions"><button type="submit" class="secondary small">Start the violation</button></div></form></details>{% endif %}
           {% if can_follow_up %}<details><summary class="small">Follow-up date</summary><form method="post" action="{% url 'inspection_finding_action' inspection.pk f.pk 'follow_up' %}" class="inline-form">{% csrf_token %}<div><label for="fu-{{ f.pk }}">Look again on</label><input type="date" id="fu-{{ f.pk }}" name="follow_up_on" value="{{ f.follow_up_on|date:'Y-m-d' }}"></div><button type="submit" class="secondary small">Save</button></form></details>{% endif %}
           {% endif %}
         </article>{% endfor %}

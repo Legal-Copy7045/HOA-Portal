@@ -31,7 +31,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # skipped (D-LETTER-SKIP), only when it would ask for the letter.
 # 0.134.0 board +1: My items reads delivery requests waiting for a board member
 # (D-NOLOGIN, community.delivery_requests.board_items), once per request.
-BUDGET = {"board": 209, "manager": 95}
+# D-INSPECT board and manager +1: My items reads the inspection plans this
+# person records (operations.inspections.my_items), once per request.
+BUDGET = {"board": 210, "manager": 96}
 
 
 @pytest.fixture(autouse=True)

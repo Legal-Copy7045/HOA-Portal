@@ -109,6 +109,8 @@ def may_record(user, plan: InspectionPlan) -> bool:
 
 
 def _require_record(user, plan: InspectionPlan) -> None:
+    if user is SYSTEM:  # a person records an inspection (the rain watch only opens one)
+        raise PermissionDenied("a person records inspections")
     policy.require(user, "inspection.record")
     if not may_record(user, plan):
         raise PermissionDenied("not this plan")
@@ -162,7 +164,7 @@ def schedule_words(plan: InspectionPlan) -> str:
 def rain_words(plan: InspectionPlan) -> str:
     if not plan.rain_hundredths:
         return ""
-    return f"after rain over {inches(plan.rain_hundredths)}″"
+    return f"after more than {inches(plan.rain_hundredths)} in of rain in a day"
 
 
 def inches(hundredths: int | None) -> str:
@@ -355,6 +357,7 @@ def save_plan(
         "committee": committee,
         "assignee": fields.get("assignee"),
         "category": fields.get("category"),
+        "contract": fields.get("contract"),
     }
     places = fields.get("places")
     with transaction.atomic():
@@ -992,10 +995,20 @@ def findings_of_work_order(wo) -> list[Finding]:
 SPENT_STATES = ("approved", "paid")
 
 
+def _spent(rows) -> dict:
+    out = {"operating": 0, "reserve": 0, "total": 0, "invoices": []}
+    for inv in rows.select_related("vendor", "work_order").order_by("-invoice_date", "-pk"):
+        fund = "reserve" if inv.fund == "reserve" else "operating"
+        out[fund] += inv.amount_cents
+        out["total"] += inv.amount_cents
+        out["invoices"].append(inv)
+    return out
+
+
 def costs(*, plans=None, year: int | None = None, work_orders=None) -> dict:
     """Approved invoices on the work orders made from these plans' findings
-    or done on their places, by fund: {"operating", "reserve", "total",
-    "invoices"} in cents."""
+    or done on their places, and under a maintenance plan's contract, by
+    fund: {"operating", "reserve", "total", "invoices"} in cents."""
     from operations.models import Invoice, WorkOrder
 
     if work_orders is None:
@@ -1009,18 +1022,114 @@ def costs(*, plans=None, year: int | None = None, work_orders=None) -> dict:
         wo_ids |= set(
             WorkOrder.objects.filter(common_area_id__in=place_ids).values_list("pk", flat=True)
         )
+        contract_ids = {plan.contract_id for plan in plans if plan.contract_id}
+        which = Q(work_order_id__in=wo_ids) | Q(contract_id__in=contract_ids)
     else:
-        wo_ids = {w.pk for w in work_orders}
-    rows = Invoice.objects.filter(work_order_id__in=wo_ids, state__in=SPENT_STATES)
+        which = Q(work_order_id__in={w.pk for w in work_orders})
+    rows = Invoice.objects.filter(which, state__in=SPENT_STATES)
     if year is not None:
         rows = rows.filter(invoice_date__year=year)
-    out = {"operating": 0, "reserve": 0, "total": 0, "invoices": []}
-    for inv in rows.select_related("vendor", "work_order").order_by("-invoice_date"):
-        fund = "reserve" if inv.fund == "reserve" else "operating"
-        out[fund] += inv.amount_cents
-        out["total"] += inv.amount_cents
-        out["invoices"].append(inv)
+    return _spent(rows)
+
+
+def costs_by_place(year: int) -> list[dict]:
+    """Each common area's spending in the year (approved invoices on its work
+    orders and on the contracts of plans that look after it), by fund."""
+    from community.models import CommonArea
+    from operations.models import Invoice
+
+    out = []
+    plans = list(InspectionPlan.objects.filter(contract__isnull=False).prefetch_related("places"))
+    for place in CommonArea.objects.order_by("name"):
+        contract_ids = {p.contract_id for p in plans if place in p.places.all()}
+        rows = Invoice.objects.filter(
+            Q(work_order__common_area=place) | Q(contract_id__in=contract_ids),
+            state__in=SPENT_STATES,
+            invoice_date__year=year,
+        )
+        spent = _spent(rows)
+        if spent["total"]:
+            out.append({"place": place, **spent})
     return out
+
+
+# --- Declaration § 3.3: an owner's cost through the violation process -------------------------
+
+
+def finding_to_violation(finding: Finding, *, lot, actor, request=None):
+    """Start the violation process for the home whose alteration or
+    obstruction caused this finding (owner 2026-12-18: notice, the owner's
+    response, then the charge, all in the violation's own steps)."""
+    from compliance import services as compliance
+    from compliance.models import ViolationCategory
+
+    policy.require(actor, "violation.manage")
+    with transaction.atomic():
+        finding = (
+            Finding.objects.select_for_update()
+            .select_related("inspection__plan")
+            .get(pk=finding.pk)
+        )
+        if finding.violation_id:
+            raise InspectionError("A violation was already started for this finding.")
+        plan = finding.inspection.plan
+        done = finding.inspection.done_on
+        description = (
+            f"{finding.item_text}: {finding.note}\n\nFound by the {plan.title.lower()} on "
+            f"{done:%B} {done.day}, {done.year}."
+            + (f" {plan.citation}." if plan.citation else "")
+            + " Under Declaration § 3.3 the owner pays the cost of putting right any "
+            "alteration or obstruction of the stormwater facilities."
+        ).strip()
+        violation = compliance.report(
+            lot=lot,
+            category=ViolationCategory.STORMWATER,
+            description=description[:4000],
+            observed_on=done,
+            actor=actor,
+            request=request,
+        )
+        finding.violation = violation
+        finding.save()
+        record_event(
+            "inspection.finding_violation",
+            actor=actor,
+            request=request,
+            target=finding.inspection,
+            metadata={"finding_id": finding.pk, "violation_id": violation.pk},
+        )
+    return violation
+
+
+# --- What owners see (owner 2026-12-18: "Short status") -----------------------------------------
+
+
+def owner_status() -> list[dict]:
+    """One line per active plan with places: last inspected, its result,
+    how many problems are being fixed, the next due date. No notes, photos,
+    findings' words or costs (the full records go through a records
+    request)."""
+    today = timezone.localdate()
+    rows = []
+    for plan in InspectionPlan.objects.filter(active=True).prefetch_related("places"):
+        places = [p.name for p in plan.places.all()]
+        if not places:
+            continue
+        last = last_filed(plan)
+        rows.append(
+            {
+                "title": plan.title,
+                "places": ", ".join(places),
+                "last": last.done_on if last else None,
+                "rating": last.get_rating_display() if last and last.rating else "",
+                "fixing": Finding.objects.filter(
+                    inspection__plan=plan,
+                    state__in=[FindingState.OPEN, FindingState.WORK_ORDER],
+                ).count(),
+                "next": next_round(plan, today),
+            }
+        )
+    return rows
 
 
 # --- Lists and reminders ---------------------------------------------------------------------
@@ -1045,6 +1154,8 @@ def my_items(user, today=None) -> list:
         return []
     today = today or timezone.localdate()
     plans = [p for p in plans_for(user).filter(active=True) if may_record(user, p)]
+    if not plans:
+        return []  # no plan, no finding: one query on every page's menu
     if not is_staff(user):
         plans = [p for p in plans if p.committee_id]
     # A facilities volunteer has no Property & vendors menu: their bubble is

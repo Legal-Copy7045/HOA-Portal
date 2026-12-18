@@ -207,6 +207,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # The menu entry and hub tile; a facilities volunteer (COMMITTEE_MEMBER)
     # reaches their plans from My committees and My items instead.
     "inspection.menu": frozenset({BOARD, MANAGER, AUDITOR}),
+    # Owner 2026-12-18 ("Short status"): the upkeep card on Our community.
+    "inspection.status": COMMUNITY,
     "inspection.view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
     "inspection.record": frozenset({BOARD, MANAGER, COMMITTEE_MEMBER}),
     "inspection.plan_manage": frozenset({BOARD, MANAGER}),

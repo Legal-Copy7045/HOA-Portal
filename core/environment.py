@@ -179,6 +179,7 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "Compliance reminders to the board",
         "operations.tasks.compliance_reminders",
     ),
+    Job("rain_watch", "Rain watch (after-storm inspections)", "operations.tasks.rain_watch"),
     Job(
         "inspection_reminders",
         "Inspection reminders",

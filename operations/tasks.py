@@ -29,6 +29,21 @@ def inspection_reminders(timestamp: int) -> int:
     return send_reminders()
 
 
+@schedule.local("10 7,19 * * *")  # community time
+@app.task(queue="email", queueing_lock="rain_watch")
+def rain_watch(timestamp: int) -> int:
+    """D-INSPECT: the day's rain at the weather station; after-storm inspections."""
+    from core import environment
+    from operations import rain_watch as watch
+
+    if environment.paused("rain_watch"):  # the test box (D132)
+        return 0
+    try:
+        return watch.check()
+    except watch.RainWatchError:
+        return 0  # the next read (in twelve hours) covers the same two days
+
+
 # --- Vendor onboarding (D79) -------------------------------------------------------------
 
 
