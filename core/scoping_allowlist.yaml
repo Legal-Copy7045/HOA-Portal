@@ -54,7 +54,7 @@
   "send_reconfirm_code": {uses: 1, reason: "phone sign-in check"}
   "send_signin_code": {uses: 1, reason: "phone sign-in"}
   "start_enrolment": {uses: 1, reason: "phone sign-in setup"}
-  "working_user_ids": {uses: 2, reason: "board warnings: whose phone codes work now (ids only)"}
+  "working_user_ids": {uses: 3, reason: "board warnings: whose phone codes work now (ids only)"}
 "accounts/phone_stage.py":
   "PhoneCodeStage.handle": {uses: 1, reason: "phone sign-in step"}
 "accounts/phone_views.py":
@@ -251,6 +251,7 @@
   "_affected_value": {uses: 1, reason: "affected homes for intake form"}
   "_removed_files": {uses: 1, reason: "arc removed files"}
 "audit/views.py":
+  "_meeting_of": {uses: 1, reason: "Activity log: loads the agenda item or decision an event's record belongs to, only to find its meeting and whether it is private (L-3); nothing from it is shown"}
   "_withhold": {uses: 1, reason: "Activity log loads each event's record only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
 "comms/background_kinds.py":
   "owner_communication": {uses: 1, reason: "owner communication run"}
@@ -1116,6 +1117,9 @@
   "_decision_for": {uses: 1, reason: "the board's meeting vote on a previous meeting's minutes item (adopted, by source id): approval source, no actor"}
   "_voted_version": {uses: 1, reason: "minutes item: the version attached when the board's vote opened (approval source, no actor; the version is checked again by approve_minutes)"}
   "add_standard_items": {uses: 2, reason: "a new board meeting: is the previous minutes item already open on another meeting (one open item per source, D124), and moving it off a canceled meeting (0.133 review BUG-001); created under create_meeting's meeting.manage"}
+  "refresh_later_items": {uses: 4, reason: "BUG-006: after a board meeting is created or canceled, finds and moves each upcoming meeting's previous-minutes item (one open item per source, D124); runs under create_meeting or set_meeting_status, meeting.manage"}
+  "refresh_later_items.drop_typed_line": {uses: 1, reason: "a typed 'approve the previous minutes' line on the meeting the standard item moves to (release review BUG-002); under meeting.manage"}
+  "refresh_later_items.make_room": {uses: 1, reason: "shifts a meeting's items down one place to put the minutes item at 2; under meeting.manage"}
 "governance/minutes_withheld.py":
   "withhold_from_recused": {uses: 1, reason: "Lists the members recused from this meeting's items when its board-only minutes are filed, to withhold them (0.118 review BUG-003); no actor, called by the filing services"}
 "governance/packet_notice.py":
