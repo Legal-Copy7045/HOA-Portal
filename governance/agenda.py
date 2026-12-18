@@ -1054,6 +1054,13 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
         mark = source.fingerprint(obj)[:64]
         _items().filter(pk=item.pk).update(source_fingerprint=mark)
         item.source_fingerprint = mark
+    if path == DecisionPath.CONSENT and item.kind == MINUTES_KIND:
+        # Only the board's vote at a meeting approves the previous minutes
+        # (0.133 review BUG-002): a consent would be adopted and never apply.
+        raise AgendaError(
+            "The previous minutes are approved by the board's vote at a meeting: put this "
+            "item on a meeting, or approve them from that meeting's Minutes step."
+        )
     if path == DecisionPath.CONSENT:
         if not item.needs_decision:
             # An owner's topic or a reminder becomes a decision once the
@@ -1759,6 +1766,12 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     live_open = live_meeting.open_decision(meeting)
     if live_open is not None and live_open.item_id == item.pk:
         raise AgendaError("A vote on this item is open at the live meeting: the chair closes it.")
+    if item.kind == MINUTES_KIND:
+        from governance import minutes_item
+
+        reason = minutes_item.recorded_votes_refusal(item)
+        if reason:
+            raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
     eligible, excluded = voters(item)
     choices = {}
@@ -2198,7 +2211,14 @@ def numbered(meeting, *, board: bool, items=None) -> list[dict]:
         n += 1
         label = frozen.get(item.pk) if frozen else None
         rows.append(
-            {"n": label or str(n), "title": item.title, "item": item, "private": item.private}
+            {
+                "n": label or str(n),
+                "title": item.title,
+                "item": item,
+                # Private when the meeting ended counts too (an E label):
+                # the minutes and packets read this, never the item's flag now.
+                "private": item.private if whole_executive else _private(item),
+            }
         )
     if board:
         for e, item in enumerate(private, 1):

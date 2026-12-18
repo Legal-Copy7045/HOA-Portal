@@ -900,10 +900,19 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
                 f"No quorum: {q['needed']} of the {q['of']} members who may vote must be "
                 f"present ({q['present']} now)."
             )
+        motion = (item.motion_text or agenda.draft_motion(item)).strip()
+        # Only "Put to an owner vote" may open with its words: a motion typed
+        # with them would read as sent to owners when none was (Aikido, 0.133).
+        from governance import live_chair
+
+        if not text_prefix and motion.lower().startswith(live_chair.OWNER_VOTE_PREFIX.lower()):
+            raise LiveMeetingError(
+                'Reword the motion: to send the question to owners, use "Put to an owner vote".'
+            )
         decision = BoardDecision.objects.create(
             item=item,
             path=DecisionPath.MEETING,
-            text=(text_prefix + (item.motion_text or agenda.draft_motion(item)).strip())[:5000],
+            text=(text_prefix + motion)[:5000],
             rule="meeting",
             rule_citation="Majority of the directors present at a meeting with a quorum",
             meeting=meeting,

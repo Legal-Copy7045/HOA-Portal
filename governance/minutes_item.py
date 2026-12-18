@@ -19,6 +19,8 @@ members' own approvals would. It is not a resolution of the association
 
 from __future__ import annotations
 
+import re
+
 from django.urls import reverse
 from django.utils import timezone
 
@@ -152,6 +154,33 @@ def _voted_version(previous, decision) -> int:
     return version.pk
 
 
+def _live_minutes_of(item) -> bool:
+    from governance.models import LiveMinutes
+
+    return bool(item.source_id) and LiveMinutes.objects.filter(meeting_id=item.source_id).exists()
+
+
+def recorded_votes_refusal(item) -> str:
+    """Minutes written at a live meeting are published only with each
+    member's approval on their own device (rule live.minutes_publish), or by
+    the board's live vote at a later meeting: one member typing in everyone's
+    votes never publishes them (0.133 review EXP-001)."""
+    if _live_minutes_of(item):
+        return (
+            "These minutes were written at a live meeting: the board approves them by "
+            "voting at the live meeting, or each member approves them on the Minutes step."
+        )
+    return ""
+
+
+def _cast_live(decision) -> bool:
+    """A live vote: at least one member voted on their own device (votes
+    typed in afterwards are all ``how="recorded"``)."""
+    from governance.models import BoardVote
+
+    return BoardVote.objects.filter(decision=decision).exclude(how="recorded").exists()
+
+
 def _adopted(previous, resolution, actor, request) -> str:
     """The board approved the previous minutes at this meeting."""
     from governance import live_minutes, services
@@ -164,6 +193,11 @@ def _adopted(previous, resolution, actor, request) -> str:
     if decision is None:
         raise ValueError("Only the board's vote at a meeting approves these minutes.")
     if LiveMinutes.objects.filter(meeting=previous).exists():
+        if not _cast_live(decision):
+            raise ValueError(
+                "These minutes were written at a live meeting: only the board's live vote "
+                "approves them."
+            )
         live_minutes.approve_at_meeting(previous, decision=decision, actor=actor, request=request)
     else:
         services.approve_minutes(
@@ -200,13 +234,27 @@ register(
 # --- The standard items of a new meeting --------------------------------------------------------
 
 
+# Only a line that IS a standard item is left out; any other typed line
+# ("Approve minutes retention policy") stays an item (Aikido, 0.133).
+_CALL_TO_ORDER_LINE = re.compile(r"(meeting )?call(ed)? to order")
+_MINUTES_LINE = re.compile(
+    r"(approv(e|al of) (the )?((previous|prior|last) )?((meeting|month)'?s? )?minutes"
+    r"|(previous|prior|last) ((meeting|month)'?s? )?minutes)"
+    r"( of (the )?((previous|prior|last) meeting|meeting of .*|[a-z]+ \d.*))?"
+)
+
+
+def _plain(line: str) -> str:
+    text = re.sub(r"[^a-z0-9' ]+", " ", line.lower().replace("\u2019", "'"))
+    return re.sub(r"^(\d+|[a-z]) ", "", " ".join(text.split()))  # a list number or letter
+
+
 def _is_call_to_order(line: str) -> bool:
-    return "call to order" in line.lower()
+    return bool(_CALL_TO_ORDER_LINE.fullmatch(_plain(line)))
 
 
 def _is_minutes_line(line: str) -> bool:
-    words = line.lower()
-    return "minutes" in words and ("approv" in words or "previous" in words or "last" in words)
+    return bool(_MINUTES_LINE.fullmatch(_plain(line)))
 
 
 def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
@@ -218,7 +266,7 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
     stands for these steps) inside its transaction; audited per item."""
     from audit.services import record_event
     from governance import agenda
-    from governance.models import AgendaItem, AgendaState, MeetingKind
+    from governance.models import AgendaItem, AgendaState, MeetingKind, MeetingStatus
 
     if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         return typed
@@ -231,15 +279,35 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
         from governance.models import MeetingKind as Kinds
 
         previous = agenda.previous_board_meeting(meeting, kinds=(Kinds.BOARD,))
+        open_item = (
+            AgendaItem.objects.unscoped("minutes item: one open per meeting")
+            .filter(source_key=SOURCE_KEY, source_id=previous.pk)
+            .exclude(state__in=("recorded", "noted", "withdrawn"))
+            .select_related("meeting")
+            .first()
+            if previous is not None
+            else None
+        )
         if (
+            open_item is not None
+            and open_item.meeting is not None
+            and open_item.meeting.status == MeetingStatus.CANCELLED
+            and open_item.state in (AgendaState.SENT, AgendaState.PROPOSED)
+            and not approved(previous)
+        ):
+            # Left on a canceled meeting (0.133 review BUG-001): this meeting
+            # approves them instead, as its item 2.
+            AgendaItem.objects.unscoped("minutes item: off a canceled meeting").filter(
+                pk=open_item.pk
+            ).update(meeting=meeting, position=2)
+            rows.append({"moved": open_item})
+            minutes_added = True
+        elif (
             previous is not None
             and not approved(previous)
             # Already on another meeting's agenda (one open item per source,
             # D124): that meeting approves them.
-            and not AgendaItem.objects.unscoped("minutes item: one open per meeting")
-            .filter(source_key=SOURCE_KEY, source_id=previous.pk)
-            .exclude(state__in=("recorded", "noted", "withdrawn"))
-            .exists()
+            and open_item is None
         ):
             rows.append(
                 {
@@ -257,6 +325,21 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
         rows.append({"title": line, "kind": agenda.PROCEDURAL_KIND})
     user = agenda._user(actor)
     for position, row in enumerate(rows, start=1):
+        if "moved" in row:
+            record_event(
+                "agenda.item_added",
+                actor=user,
+                request=request,
+                target=row["moved"],
+                metadata={
+                    "item_id": row["moved"].pk,
+                    "private": False,
+                    "source": True,
+                    "at_meeting": False,
+                    "standard": True,
+                },
+            )
+            continue
         source = row.get("source")
         needs = bool(row.get("needs_decision"))
         item = AgendaItem.objects.create(

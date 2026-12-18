@@ -318,7 +318,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
     rows = [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     for row in rows:
         item = row["item"]
-        if item.private and not whole_executive:
+        if row["private"] and not whole_executive:
             continue
         open_lines += ["", *_item_block(row["n"], item, works.get(item.pk), meeting, live_row)]
     if not whole_executive:
@@ -334,7 +334,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
             ]
         for row in rows:
             item = row["item"]
-            if not item.private:
+            if not row["private"]:
                 continue
             private_lines += [
                 "",

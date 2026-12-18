@@ -915,3 +915,181 @@ def test_standard_items_carry_the_web_requests_audit_trail(w):
     )
     event = AuditEvent.objects.filter(action="agenda.item_added").latest("pk")
     assert event.channel == "web"
+
+
+# --- 0.133 release review and Aikido (PR 223) -----------------------------------------------------
+
+
+def _second_started(w):
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    second = _meeting(b, ago=5, title="December board meeting")
+    item = next(i for i in agenda.meeting_items(second) if i.kind == agenda.MINUTES_KIND)
+    return first, second, item
+
+
+def test_recorded_votes_never_publish_minutes_written_at_a_live_meeting(w):
+    # EXP-001: one member typing in everyone's votes is not the live vote.
+    first, _second, item = _second_started(w)
+    eligible, _excluded = agenda.voters(item)
+    with pytest.raises(agenda.AgendaError, match="written at a live meeting"):
+        agenda.record_meeting_votes(
+            item, votes={p.pk: "approve" for p in eligible}, actor=w["board"][0]
+        )
+    assert not MinutesApproval.objects.filter(meeting=first).exists()
+    assert LiveMinutes.objects.get(meeting=first).published_at is None
+
+
+def test_a_tabled_private_item_made_public_before_assembly_stays_in_the_private_minutes(w):
+    # EXP-002: the E label it ended with decides, not the flag now.
+    b = w["board"][0]
+    m = _meeting(b)
+    secret = _item(m, b, title="Payment plan", private=True)
+    governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b,
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=secret.pk)
+    live_chair.save_item(m, secret.pk, notes="Fictional executive note.", actor=b)
+    _post(clients[0], m, "table")
+    live_chair.end_and_review(m, actor=b)
+    AgendaItem.objects.unscoped("t").filter(pk=secret.pk).update(private=False, private_topic="")
+    text, private = live_minutes.assemble_texts(m)
+    assert "Payment plan" not in text and "Fictional executive note." not in text
+    assert "E1. Payment plan" in private
+
+
+def test_the_workspace_lists_no_agenda_rows_without_the_agenda_permission(w, monkeypatch):
+    # EXP-003: meeting tools without agenda.view never list private items.
+    from core import policy
+    from governance import views
+
+    b = w["board"][0]
+    m = _meeting(b, agenda_text="1. Treasurer's report")
+    _item(m, b, title="Payment plan", private=True)
+    real = policy.can
+    monkeypatch.setattr(
+        views.policy,
+        "can",
+        lambda user, perm, *a, **k: False if perm == "agenda.view" else real(user, perm, *a, **k),
+    )
+    page = _client(b).get(reverse("meeting_detail", args=[m.pk]))
+    assert page.status_code in (200, 404)
+    assert "Payment plan" not in page.content.decode()
+
+
+def test_a_typed_motion_cannot_pose_as_an_owner_vote(w):
+    # Aikido: only "Put to an owner vote" opens a vote with its words.
+    b = w["board"][0]
+    m = _meeting(b)
+    item = _item(m, b, title="Trash can storage rule")
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(
+        motion_text=live_chair.OWNER_VOTE_PREFIX + "Adopt the trash can rule."
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=item.pk)
+    with pytest.raises(live_meeting.LiveMeetingError, match="Put to an owner vote"):
+        live_meeting.open_vote(m, actor=b)
+    assert live_meeting.open_decision(m) is None
+
+
+def test_only_standard_lines_are_left_out_of_the_typed_agenda(w):
+    # Aikido: "Approve minutes retention policy" is business, not item 2.
+    b = w["board"][0]
+    _held_with_minutes(w)
+    m = governance.create_meeting(
+        title="December board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=5),
+        agenda=(
+            "1. Call to order\n2. Approval of the previous meeting's minutes\n"
+            "3. Approve minutes retention policy\n4. Discuss call to order procedures"
+        ),
+        actor=b,
+    )
+    titles = [i.title for i in agenda.meeting_items(m)]
+    assert titles[0] == "Call to order" and titles[1].startswith("Approve the minutes of the")
+    assert titles[2:] == ["Approve minutes retention policy", "Discuss call to order procedures"]
+
+
+def test_a_rebuilt_packet_keeps_a_tabled_private_item_sealed(w):
+    # Aikido: privacy and recusal of an ended meeting come from its E labels.
+    from governance import packet_sections
+
+    b = w["board"]
+    m = _meeting(b[0])
+    own = _item(m, b[0], title="Fence at a board member's home", private=True)
+    AgendaItem.objects.unscoped("t").filter(pk=own.pk).update(subject_lot=w["lots"][1])
+    governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b[0],
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=own.pk)
+    _post(clients[0], m, "table")
+    live_chair.end_and_review(m, actor=b[0])
+    AgendaItem.objects.unscoped("t").filter(pk=own.pk).update(private=False, private_topic="")
+    ctx = packet_sections.Context(
+        meeting=m, actor=b[0], audience=packet_sections.BOARD, as_of=timezone.localdate()
+    )
+    public, private = packet_sections.sections(m, ctx)
+    assert [s.number for s in private] == ["E1"] and private[0].private
+    assert own.pk not in [s.item.pk for s in public]
+    recused = packet_sections.recused_members(m)
+    assert own.pk in recused[b[1]]
+    owners = packet_sections.Context(
+        meeting=m, actor=b[0], audience=packet_sections.OWNER, as_of=timezone.localdate()
+    )
+    assert own.pk not in [s.item.pk for s in packet_sections.sections(m, owners)[0]]
+
+
+def test_minutes_left_on_a_canceled_meeting_move_to_the_next_one(w):
+    # BUG-001: a canceled meeting never keeps item 2 from later agendas.
+    from governance.models import MeetingStatus
+
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    january = _meeting(b, ago=-60 * 24 * 10, title="January board meeting")
+    item = next(i for i in agenda.meeting_items(january) if i.kind == agenda.MINUTES_KIND)
+    governance.set_meeting_status(january, MeetingStatus.CANCELLED, actor=b)
+    february = _meeting(b, ago=-60 * 24 * 40, title="February board meeting")
+    rows = _labels(february)
+    assert rows[1] == ("2", minutes_item.title(first))
+    item.refresh_from_db()
+    assert item.meeting_id == february.pk
+    assert [i.pk for i in agenda.meeting_items(february)][1] == item.pk
+
+
+def test_the_previous_minutes_are_never_sent_by_written_consent(w):
+    # BUG-002: a consent would be adopted and never approve them.
+    from governance.models import DecisionPath
+
+    _first, _second, item = _second_started(w)
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(
+        state=AgendaState.PROPOSED, meeting=None
+    )
+    item.refresh_from_db()
+    with pytest.raises(agenda.AgendaError, match="vote at a meeting"):
+        agenda.send(item, path=DecisionPath.CONSENT, actor=w["board"][0])
+
+
+def test_the_owner_packet_never_points_to_draft_minutes(w):
+    # BUG-003: owner packets carry approved minutes only.
+    from governance import packet_sections
+
+    _first, second, item = _second_started(w)
+    for audience, draft in ((packet_sections.OWNER, False), (packet_sections.BOARD, True)):
+        ctx = packet_sections.Context(
+            meeting=second, actor=w["board"][0], audience=audience, as_of=timezone.localdate()
+        )
+        section = packet_sections.build(item, "2", ctx)
+        words = " ".join(str(p[1]) for p in section.paragraphs)
+        assert ("The draft is in this packet" in words) is draft

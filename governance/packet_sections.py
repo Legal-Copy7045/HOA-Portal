@@ -667,9 +667,22 @@ def _previous_minutes(item, ctx):
     if previous is None:
         return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]
     out = [_row("Meeting", minutes_item._full_day(previous.starts_at))]
-    out.append(
-        ("normal", "The draft is in this packet under \u201cMinutes of the previous meeting\u201d.")
-    )
+    if ctx.owner:
+        # Owner packets carry approved minutes only (0.133 review BUG-003).
+        out.append(
+            (
+                "normal",
+                "The board approves these minutes at this meeting; owners get them once "
+                "they are approved.",
+            )
+        )
+    else:
+        out.append(
+            (
+                "normal",
+                "The draft is in this packet under \u201cMinutes of the previous meeting\u201d.",
+            )
+        )
     if minutes_item.approved(previous):
         out.append(("small", "Already approved."))
     elif not ctx.owner:
@@ -710,7 +723,9 @@ def recused_members(meeting) -> dict:
     without those items' details (coordinator's decision, 0.90.0)."""
     from governance import agenda
 
-    items = agenda.meeting_items(meeting)
+    # The items the meeting's agenda lists, tabled ones it ended with too
+    # (Aikido, 0.133), so a recused member keeps their copy without them.
+    items = [r["item"] for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     out: dict = {}
     for person in agenda.serving_people():
         if person.user_id is None:
@@ -804,7 +819,10 @@ def sections(meeting, ctx: Context) -> tuple[list[Section], list[Section]]:
         if item is None:
             continue
         section = build(item, row["n"], ctx)
-        (private if item.private else public).append(section)
+        # Private now or when the meeting ended (its E label): a tabled item
+        # made public later stays sealed in this meeting's packets (Aikido, 0.133).
+        section.private = row["private"]
+        (private if row["private"] else public).append(section)
     return public, private
 
 
