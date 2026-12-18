@@ -288,11 +288,11 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     if failed:
         logger.warning("ledger.statement_email_failed", extra={"failed": failed})
     if no_login_failed:
-        _mail_after_failed_email(account)
+        _mail_after_failed_email(account, year=year, month=month)
     return sent
 
 
-def _mail_after_failed_email(account: Account) -> None:
+def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
     """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
     to fall back on, so when their statement email fails the home's
     statement goes by mail at once (the board's Send statement, Mail, by
@@ -301,11 +301,18 @@ def _mail_after_failed_email(account: Account) -> None:
     from core.policy import SYSTEM
     from ledger import statement_send
 
+    # Aikido PR 224 round 2: the month whose email failed, never a later
+    # one (a queued or retried run after the month has turned).
+    today = timezone.localdate()
+    if (year, month) == (today.year, today.month):
+        period = statement_send.CURRENT
+    else:
+        period = f"{year:04d}-{month:02d}"
     try:
         statement_send.send(
             account.lot,
             channel=statement_send.MAIL,
-            period=statement_send.CURRENT,
+            period=period,
             again=True,
             actor=SYSTEM,
         )

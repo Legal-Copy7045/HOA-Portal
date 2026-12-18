@@ -624,3 +624,37 @@ def test_a_request_is_refused_once_a_login_is_linked(w):
             Person.objects.filter(pk=w["casey"].pk).update(user=user)
         with pytest.raises(dr.DeliveryError, match="They have a login"):
             dr.approve(req, actor=w["other"], request=w["other_req"])
+
+
+def test_a_failed_statement_email_for_a_past_month_mails_that_month():
+    """Aikido PR 224 round 2: never today's statement for a past month's run."""
+    from community.models import Account
+    from ledger import statement_email
+
+    lot = LotFactory()
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    with system_access("t"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    past = TODAY.replace(day=1) - datetime.timedelta(days=1)
+    with mock.patch("ledger.statement_send.send") as mailed:
+        statement_email._mail_after_failed_email(account, year=past.year, month=past.month)
+    assert mailed.call_args.kwargs["period"] == f"{past.year:04d}-{past.month:02d}"
+
+
+def test_an_email_choice_reset_skips_someone_who_just_signed_up_and_is_audited():
+    """Aikido PR 224 round 2: the login is read now, and the reset is audited."""
+    from django.db import transaction
+
+    from accounts.models import User
+
+    casey = _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with transaction.atomic():
+        assert services._reset_email_choice_on_new_address(casey)
+    assert AuditEvent.objects.filter(action="profile.delivery_reset").count() == 1
+    morgan = _owner(LotFactory(), "Morgan Fictional", "morgan.f@example.com", consent=True)
+    user = User.objects.create_user(email="morgan.login@example.com", password=None)
+    with system_access("t"):
+        Person.objects.filter(pk=morgan.pk).update(user=user)
+    with transaction.atomic():
+        assert not services._reset_email_choice_on_new_address(morgan)  # stale copy, no user
+    assert _profile(morgan).electronic_notice_consent

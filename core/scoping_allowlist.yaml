@@ -752,6 +752,7 @@
   "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
+  "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
   "_tell_change_requester": {uses: 1, reason: "account change: who asked"}

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27932
+# highest issued: UNIT-27934
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19444,3 +19444,5 @@ UNIT-27929: "community/tests/test_delivery_no_login.py::test_when_the_mail_servi
 UNIT-27930: "community/tests/test_delivery_no_login.py::test_a_no_login_co_owner_gets_the_notice_when_a_co_owner_has_a_login"
 UNIT-27931: "community/tests/test_delivery_no_login.py::test_a_failed_statement_email_without_a_login_mails_the_statement"
 UNIT-27932: "community/tests/test_delivery_no_login.py::test_a_request_is_refused_once_a_login_is_linked"
+UNIT-27933: "community/tests/test_delivery_no_login.py::test_a_failed_statement_email_for_a_past_month_mails_that_month"
+UNIT-27934: "community/tests/test_delivery_no_login.py::test_an_email_choice_reset_skips_someone_who_just_signed_up_and_is_audited"

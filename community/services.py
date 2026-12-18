@@ -2449,12 +2449,32 @@ def _reset_email_choice_on_new_address(person: Person) -> bool:
     caller's transaction. Returns whether a choice was reset."""
     from community.models import ContactProfile
 
-    profile = ContactProfile.objects.select_for_update().filter(person=person).first()
+    # Aikido PR 224 round 2: read the login now (under the person's row lock),
+    # never from a copy loaded earlier: someone who just signed up chooses
+    # for themselves.
+    with system_access("email choice: login now and the choice"):
+        user_id = (
+            Person.objects.select_for_update()
+            .filter(pk=person.pk)
+            .values_list("user_id", flat=True)
+            .first()
+        )
+        if user_id is not None:
+            return False
+        profile = ContactProfile.objects.select_for_update().filter(person=person).first()
     if profile is None or delivery_choice(profile) != EMAIL:
         return False
     profile.electronic_notice_consent = False
     profile.consent_changed_at = None
     profile.save(update_fields=["electronic_notice_consent", "consent_changed_at", "updated_at"])
+    # Aikido PR 224 round 2 (low): the reset is in the audit trail too.
+    _audit(
+        "profile.delivery_reset",
+        actor=None,
+        request=None,
+        target=profile,
+        metadata={"person_id": person.pk, "had": EMAIL},
+    )
     return True
 
 

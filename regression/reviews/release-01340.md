@@ -26,6 +26,12 @@ Release 0.134.0 (owner 2026-12-17): email for owners without a login (folded PR 
 - A voting email failure before the fallback could suppress paper: the after-commit send is guarded end to end (any send failure means letters; a letters failure is audited as a failure), and the main batch is made first.
 - A no-login co-owner who chose email missed the notice when another owner had a login: they get it now (no letter for that home, which the ballot link reaches). Test `test_a_no_login_co_owner_gets_the_notice_when_a_co_owner_has_a_login`.
 
+## Aikido (PR 224), round 2: 2 medium and 1 low, fixed
+
+- The no-login statement fallback mailed today's statement for a queued past month's run: it now mails the failed month (`_mail_after_failed_email(account, year, month)`). Test `test_a_failed_statement_email_for_a_past_month_mails_that_month`.
+- An unmerge could reset the email choice of someone who signed up while it waited (stale keeper): `_reset_email_choice_on_new_address` reads the login under the person's row lock. Test `test_an_email_choice_reset_skips_someone_who_just_signed_up_and_is_audited`.
+- (low) The reset is audited (`profile.delivery_reset`, had email).
+
 ## Queued for the catch-up release
 
 - BUG-004 (low, pre-existing): general owner notices (`owner_notice_recipients`, `owner_notice_plan`, `paper_mail_groups`) still use a switched-off login's email; move them to `email_on_file`.

@@ -531,7 +531,12 @@ def test_the_board_sets_the_email_of_someone_not_signed_up(client, board):
     assert _email(pat) == "pat.i@example.com"
     with system_access("t"):
         event = AuditEvent.objects.get(action="person.email_set_by_board")
-    assert event.metadata == {"person_id": pat.pk, "replaced": False, "invitations_cancelled": 0}
+    assert event.metadata == {
+        "person_id": pat.pk,
+        "replaced": False,
+        "invitations_cancelled": 0,
+        "email_choice_reset": False,
+    }
     assert event.actor_id == board.pk
     _no_personal_data(event)
 
@@ -684,7 +689,12 @@ def test_a_new_email_cancels_the_invitation_sent_to_the_old_one(client, board):
         event = AuditEvent.objects.get(action="person.email_set_by_board")
         revoked = AuditEvent.objects.get(action="invite.revoked")
     assert invitation.revoked_at is not None and invitation.token_hash == ""  # nosec B105 - a cleared hash
-    assert event.metadata == {"person_id": pat.pk, "replaced": True, "invitations_cancelled": 1}
+    assert event.metadata == {
+        "person_id": pat.pk,
+        "replaced": True,
+        "invitations_cancelled": 1,
+        "email_choice_reset": False,
+    }
     assert revoked.metadata == {"person_id": pat.pk, "reason": "email_changed"}
     _no_personal_data(event)
     # A new invitation goes to the new address.
@@ -701,6 +711,7 @@ def test_the_same_email_again_changes_nothing(rf, board):
     assert services.set_email_by_board(pat, "PAT@example.com", actor=board, request=request) == {
         "changed": False,
         "invitations_cancelled": 0,
+        "email_choice_reset": False,
     }
     with system_access("t"):
         invitation.refresh_from_db()
