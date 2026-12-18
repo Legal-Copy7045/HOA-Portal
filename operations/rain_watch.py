@@ -192,13 +192,15 @@ def _tell(inspection_id: int) -> None:
     from comms.notify import mail_board
     from community.services import board_emails
     from operations.inspection_models import Inspection
-    from operations.inspections import inches
+    from operations.inspections import inches, reminder_email
 
-    inspection = Inspection.objects.select_related("plan__assignee").get(pk=inspection_id)
+    inspection = Inspection.objects.select_related("plan__assignee__user", "plan__committee").get(
+        pk=inspection_id
+    )
     plan = inspection.plan
     to = set(board_emails())
-    if plan.assignee_id and plan.assignee.email:
-        to.add(plan.assignee.email)
+    if reminder_email(plan):  # only someone who may record it (Aikido PR 236)
+        to.add(reminder_email(plan))
     due = inspection.round_due
     url = settings.PORTAL_BASE_URL + reverse("inspection_detail", args=[inspection.pk])
     mail_board(

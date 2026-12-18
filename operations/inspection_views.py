@@ -118,7 +118,15 @@ class PlanForm(forms.Form):
         self.fields["committee"].queryset = Committee.objects.filter(
             active=True, kind=CommitteeKind.FACILITIES
         ).order_by("name")
-        self.fields["assignee"].queryset = Person.objects.for_user(user).filter(user__isnull=False)
+        # Only people who may record inspections: the reminder names the plan
+        # and links to board-only pages (Aikido PR 236; save_plan checks too).
+        people = Person.objects.for_user(user).filter(user__isnull=False, user__is_active=True)
+        ok = [
+            p.pk
+            for p in people.select_related("user")
+            if svc.may_get_reminders(p) or svc.on_a_facilities_committee(p.user)
+        ]
+        self.fields["assignee"].queryset = Person.objects.for_user(user).filter(pk__in=ok)
         self.fields["category"].queryset = ExpenseCategory.objects.filter(active=True).order_by(
             "code"
         )

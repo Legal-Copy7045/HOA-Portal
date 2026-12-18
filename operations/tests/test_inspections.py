@@ -421,6 +421,34 @@ def test_reminders_go_once_when_the_round_enters_its_window(w):
     assert any("Stormwater" in s for s in subjects)
 
 
+def test_reminders_never_go_to_someone_who_may_not_see_the_plan(client, w):
+    """Aikido PR 236: an owner can't be named for a plan's reminders, and an
+    assignee who loses the right stops getting them."""
+    template = dict(svc.TEMPLATES["sweeping"])
+    with pytest.raises(svc.InspectionError):
+        svc.save_plan(actor=w["board"], assignee=w["owner"].person, **template)
+    with pytest.raises(svc.InspectionError):  # a member of another committee's plan
+        svc.save_plan(actor=w["board"], assignee=w["volunteer"].person, **template)
+    ok = svc.save_plan(
+        actor=w["board"],
+        assignee=w["volunteer"].person,
+        committee=w["facilities"],
+        **template,
+    )
+    assert svc.reminder_email(ok) == w["volunteer"].person.email
+    client.force_login(w["board"])
+    import re
+
+    page = client.get(reverse("inspection_plan_new")).content.decode()
+    select = re.search(r'<select name="assignee".*?</select>', page, re.S).group(0)
+    assert f'value="{w["owner"].person.pk}"' not in select
+    assert f'value="{w["manager"].person.pk}"' in select
+    plan = w["plan"]
+    plan.assignee = w["owner"].person  # set some other way, e.g. before a role ended
+    plan.save()
+    assert svc.reminder_email(plan) == ""
+
+
 def test_a_failed_reminder_is_tried_again_the_same_day(w):
     """Aikido PR 236: the day's claim is kept only once a mail went."""
     from unittest import mock

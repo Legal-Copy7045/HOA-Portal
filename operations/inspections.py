@@ -108,6 +108,30 @@ def may_record(user, plan: InspectionPlan) -> bool:
     return plan.committee_id is not None and plan.committee_id in _facilities_committee_ids(user)
 
 
+def may_get_reminders(person, committee=None) -> bool:
+    """Reminders name the plan, its due dates and a board-only link, so they
+    go only to someone who may record it: a board member or the manager, or
+    a member of the plan's facilities committee (Aikido PR 236)."""
+    user = getattr(person, "user", None) if person is not None else None
+    if user is None or not user.is_active or not policy.can(user, "inspection.record"):
+        return False
+    if is_staff(user):
+        return True
+    return committee is not None and committee.pk in _facilities_committee_ids(user)
+
+
+def on_a_facilities_committee(user) -> bool:
+    return bool(_facilities_committee_ids(user))
+
+
+def reminder_email(plan: InspectionPlan) -> str:
+    """The plan's assignee's address, if they may still get its reminders."""
+    person = plan.assignee if plan.assignee_id else None
+    if person is None or not person.email or not may_get_reminders(person, plan.committee):
+        return ""
+    return person.email
+
+
 def _require_record(user, plan: InspectionPlan) -> None:
     if user is SYSTEM:  # a person records an inspection (the rain watch only opens one)
         raise PermissionDenied("a person records inspections")
@@ -342,6 +366,12 @@ def save_plan(
 
         if committee.kind != CommitteeKind.FACILITIES or not committee.active:
             raise InspectionError("Only an active facilities committee can record inspections.")
+    assignee = fields.get("assignee")
+    if assignee is not None and not may_get_reminders(assignee, committee):
+        raise InspectionError(
+            "Reminders go only to a board member, the manager or a member of the plan's "
+            "facilities committee."
+        )
     values = {
         "title": title,
         "kind": kind,
@@ -355,7 +385,7 @@ def save_plan(
         "rain_days": rain_days,
         "checklist": checklist,
         "committee": committee,
-        "assignee": fields.get("assignee"),
+        "assignee": assignee,
         "category": fields.get("category"),
         "contract": fields.get("contract"),
     }
@@ -1227,8 +1257,8 @@ def send_reminders(on=None) -> int:
         if not cache.add(key, 1, timeout=2 * 86400):
             continue
         to = set()
-        if due.plan.assignee_id and due.plan.assignee.email:
-            to.add(due.plan.assignee.email)
+        if reminder_email(due.plan):
+            to.add(reminder_email(due.plan))
         if not to or due.when < on:
             to |= set(board_emails())
         what = "After-storm inspection" if due.reason == Reason.STORM else due.plan.title
