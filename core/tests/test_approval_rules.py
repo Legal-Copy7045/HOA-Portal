@@ -191,6 +191,8 @@ def test_the_registry_covers_every_inventory_action():
         "community.delivery_request",
         # D-REFUND-REQUEST (owner 2026-12-17): refund an online payment.
         "payments.refund_request",
+        # D-PRELAUNCH (owner 2026-12-18): an announcement past the message hold.
+        "owner_comms.prelaunch",
     }
 
 
@@ -433,6 +435,9 @@ OLD = {
     + [(ONE, None, None, True, True)] * 2,
     # New (D-REFUND-REQUEST): a different board member, as the other money rows.
     "payments.refund_request": [(OTHER, None, None, True, False)] * 3,
+    # D-PRELAUNCH (owner 2026-12-18): two board members, no fallbacks; the
+    # fresh check is always asked (not a setting).
+    "owner_comms.prelaunch": [(TWO, None, None, None, None)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

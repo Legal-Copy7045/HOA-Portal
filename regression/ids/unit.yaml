@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-28340
+# highest issued: UNIT-29617
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19539,3 +19539,21 @@ UNIT-28337: "community/tests/test_assistant_speed.py::test_nothing_more_in_the_d
 UNIT-28338: "community/tests/test_assistant_speed.py::test_the_quick_path_shows_only_my_own_figures"
 UNIT-28339: "community/tests/test_assistant_speed.py::test_without_permission_the_question_goes_the_usual_way"
 UNIT-28340: "community/tests/test_assistant_speed.py::test_the_panel_asks_again_through_the_question_box_with_the_documents"
+UNIT-29600: "comms/tests/test_prelaunch_send.py::test_a_pre_launch_send_only_while_the_hold_is_on"
+UNIT-29601: "comms/tests/test_prelaunch_send.py::test_the_form_offers_it_only_while_the_hold_is_on"
+UNIT-29602: "comms/tests/test_prelaunch_send.py::test_ticking_it_drafts_a_pre_launch_send_and_sends_nothing"
+UNIT-29603: "comms/tests/test_prelaunch_send.py::test_two_board_members_other_than_the_writer_each_with_a_fresh_check"
+UNIT-29604: "comms/tests/test_prelaunch_send.py::test_an_approval_without_a_fresh_check_is_refused"
+UNIT-29605: "comms/tests/test_prelaunch_send.py::test_the_manager_never_approves"
+UNIT-29606: "comms/tests/test_prelaunch_send.py::test_setup_mode_never_lets_one_person_send_it"
+UNIT-29607: "comms/tests/test_prelaunch_send.py::test_an_alone_decision_never_completes_it"
+UNIT-29608: "comms/tests/test_prelaunch_send.py::test_the_approval_rule_is_fixed_at_two"
+UNIT-29609: "comms/tests/test_prelaunch_send.py::test_the_approve_page_asks_for_a_fresh_check_first"
+UNIT-29610: "comms/tests/test_prelaunch_send.py::test_it_emails_every_owner_with_an_address_on_file"
+UNIT-29611: "comms/tests/test_prelaunch_send.py::test_its_email_has_no_sign_in_link"
+UNIT-29612: "comms/tests/test_prelaunch_send.py::test_everything_else_stays_held"
+UNIT-29613: "comms/tests/test_prelaunch_send.py::test_a_waiting_or_forged_tag_passes_nothing"
+UNIT-29614: "comms/tests/test_prelaunch_send.py::test_a_released_send_reaches_only_its_own_recipients"
+UNIT-29615: "comms/tests/test_prelaunch_send.py::test_its_paper_mailing_may_go_through_the_service"
+UNIT-29616: "comms/tests/test_prelaunch_send.py::test_the_board_is_told_when_one_goes_out"
+UNIT-29617: "comms/tests/test_prelaunch_send.py::test_a_usual_announcement_is_unchanged"

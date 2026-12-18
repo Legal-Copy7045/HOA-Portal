@@ -82,6 +82,12 @@ def owner_communication(request, pk):
             "deadline_words": (owner_comms.source_of(comm).deadline_words if deadline else ""),
             "can_print": policy.can(request.user, "mail.print"),
             "max_reminders": owner_comms.MAX_REMINDERS,
+            "prelaunch": owner_comms.is_prelaunch(comm),
+            "preview": (
+                owner_comms.prelaunch_preview()
+                if owner_comms.is_prelaunch(comm) and st.state == owner_comms.WAITING
+                else None
+            ),
         },
     )
 
@@ -114,6 +120,13 @@ def owner_communication_letter(request, pk):
 def owner_communication_approve(request, pk):
     policy.require(request.user, owner_comms.APPROVE)
     comm = _comm(request, pk)
+    if owner_comms.is_prelaunch(comm):
+        # D-PRELAUNCH: every approval asks for a fresh check first (then the
+        # POST is finished after it, core.fresh_resume).
+        from core import fresh_mfa
+
+        if not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request)
     try:
         st = owner_comms.approve(
             comm, actor=request.user, note=request.POST.get("note", ""), request=request

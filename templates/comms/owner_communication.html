@@ -20,6 +20,7 @@
     </section>
     <aside>
       <section class="card" id="approval" data-testid="notice-approval"><h3>Board approval</h3>
+        {% if prelaunch %}<div class="alert warning" data-testid="prelaunch-send">{% icon "lock" %}<span><strong>Pre-launch send.</strong> This one announcement goes past the pre-launch message hold once two board members other than its writer approve it, each with a fresh passkey or app check.{% if preview %} It will be emailed to {{ preview.email }} owner{{ preview.email|pluralize }} with an email address on file and mailed on paper to {{ preview.paper }} owner{{ preview.paper|pluralize }} without one.{% endif %} Everything else stays held.</span></div>{% endif %}
         {% if status.state == "waiting" %}<p class="small">Email and paper go out together once {% if status.need > 1 %}two board members approve{% else %}a board member approves{% endif %} (never the person who drafted it).{% if status.approvers %} {{ status.approvers|length }} of {{ status.need }} approval{{ status.need|pluralize }} so far.{% endif %}</p>
           {% if deadline %}<p class="small" data-testid="notice-deadline">{% icon "alert" %} Paper letters must be mailed by {{ deadline|short_date }}{% if deadline_words %}: {{ deadline_words }}{% endif %}.</p>{% endif %}{% endif %}
         {% if decisions %}<ul class="list small">{% for d in decisions %}<li>{{ d.get_kind_display }} {{ d.decided_at|short_date }}{% if d.alone %} ({% alone_words comm %}){% endif %}{% if d.note %} · {{ d.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}

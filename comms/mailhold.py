@@ -342,12 +342,17 @@ def hold_emails(messages) -> list:
         if _inbox_test(message):  # the association's own inbox, one address
             out.append(message)
             continue
-        to = [a for a in message.to if address_allowed(a)]
-        cc = [a for a in message.cc if address_allowed(a)]
-        bcc = [a for a in message.bcc if address_allowed(a)]
+        passes = _prelaunch_passes(message)
+
+        def ok(address, passes=passes):
+            return address_allowed(address) or (address or "").strip().lower() in passes
+
+        to = [a for a in message.to if ok(a)]
+        cc = [a for a in message.cc if ok(a)]
+        bcc = [a for a in message.bcc if ok(a)]
         kept = len(to) + len(cc) + len(bcc)
         everyone = message.recipients()
-        removed = [a for a in everyone if not address_allowed(a)]
+        removed = [a for a in everyone if not ok(a)]
         if removed:
             held.append((message, removed))
         if not kept:
@@ -356,7 +361,7 @@ def hold_emails(messages) -> list:
             message = copy.copy(message)
             message.to, message.cc, message.bcc = to, cc, bcc
             intended = getattr(message, "portal_intended", None) or everyone
-            message.portal_intended = [a for a in intended if address_allowed(a)] or (to + cc + bcc)
+            message.portal_intended = [a for a in intended if ok(a)] or (to + cc + bcc)
         out.append(message)
     from core.email import is_signin_mail
 
@@ -368,6 +373,38 @@ def hold_emails(messages) -> list:
         _keep("keep_email", message, removed, rows, signin=signin)
         _record_held(message, removed)
     return out
+
+
+def _prelaunch_passes(message) -> set[str]:
+    """A released pre-launch send's email (D-PRELAUNCH, two board approvals):
+    the addresses it may reach past the hold, read from the communication's
+    own delivery rows, never from the message. Empty for anything else."""
+    about = getattr(message, "portal_about", "") or ""
+    if not about:
+        return set()
+    from comms import owner_comms
+
+    try:
+        return owner_comms.prelaunch_addresses(about)
+    except Exception as exc:  # unreadable: hold it
+        logger.warning("mailhold.prelaunch_unreadable", extra={"exc_type": type(exc).__name__})
+        return set()
+
+
+def _prelaunch_paper(mailing_id=None) -> bool:
+    """A released pre-launch send's paper mailing (D-PRELAUNCH)."""
+    if mailing_id is None:
+        found = _paper.get()
+        mailing_id = found["mailing_id"] if found else None
+    if not mailing_id:
+        return False
+    from comms import owner_comms
+
+    try:
+        return owner_comms.prelaunch_mailing(mailing_id)
+    except Exception as exc:  # unreadable: refuse
+        logger.warning("mailhold.prelaunch_unreadable", extra={"exc_type": type(exc).__name__})
+        return False
 
 
 def _record_held(message, removed: list[str]) -> None:
@@ -460,7 +497,7 @@ def refuse_paper(*, live: bool, service: str, error=None) -> None:
     """Live paper mail is refused while the hold is on (test mode mails
     nothing and still works). Counted. ``error()`` makes the exception
     raised (default MailHoldError with the plain words)."""
-    if live and active():
+    if live and active() and not _prelaunch_paper():
         rows = note_held(PAPER, kind="paper", area=service)
         # The mailing being sent (print_mail.send's paper_context), to send it
         # again through the service if the board chooses to (D178).
@@ -489,8 +526,10 @@ def paper_context(mailing_id: int, *, category_id=None, receipt=True, double_sid
         _paper.reset(token)
 
 
-def paper_refused(live: bool = True) -> bool:
-    return bool(live) and active()
+def paper_refused(live: bool = True, mailing_id=None) -> bool:
+    """``mailing_id``: the mailing about to be sent (a released pre-launch
+    send's mailing passes, D-PRELAUNCH)."""
+    return bool(live) and active() and not (mailing_id and _prelaunch_paper(mailing_id))
 
 
 # --- The banner, System status, the Setup guide --------------------------------------------

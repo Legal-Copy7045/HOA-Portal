@@ -155,6 +155,9 @@ class DeliveryReason(models.TextChoices):
     STATEMENT_PAPER = "statement", "Gets statements on paper"
     FORMER_OWNER = "former", "Former owner who still owes"
     ONE_OWNER = "one_owner", "Emailed to one owner of the home"
+    # A pre-launch send (D-PRELAUNCH, owner 2026-12-18): emailed to the
+    # address on file, consent or not.
+    ON_FILE = "on_file", "Pre-launch: emailed to the address on file"
 
 
 class CommunicationDelivery(_BoardSideOnly):
