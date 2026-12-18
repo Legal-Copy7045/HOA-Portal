@@ -197,7 +197,7 @@ def test_my_balance_starts_with_acorns_own_line(client, on, owner):
                 "schedule": "monthly",
                 "saved": "",
             },
-            ["Autopay is on, paying monthly from your Visa card ending 4242."],
+            ["Autopay is on, paying monthly from the Visa card ending 4242 on file."],
             ["No payment method is saved"],
         ),
         (
@@ -206,9 +206,35 @@ def test_my_balance_starts_with_acorns_own_line(client, on, owner):
                 "autopay_method": "",
                 "schedule": "",
                 "saved": "bank account ending 6789",
+                "saved_whose": "mine",
             },
             ["Autopay is off.", "Saved for one-time payments: your bank account ending 6789."],
             [],
+        ),
+        (
+            {
+                "autopay": "off",
+                "autopay_method": "",
+                "schedule": "",
+                "saved": "bank account ending 6789",
+                "saved_whose": "other",
+            },
+            [
+                "A bank account ending 6789 is saved by another payer of this home; "
+                "only they can pay from it."
+            ],
+            ["your bank account"],
+        ),
+        (
+            {
+                "autopay": "off",
+                "autopay_method": "",
+                "schedule": "",
+                "saved": "bank account ending 6789",
+                "saved_whose": "mine_unusable",
+            },
+            ["Your saved bank account ending 6789 can't be used for this home just now."],
+            ["Saved for one-time payments"],
         ),
         (
             {"autopay": "off", "autopay_method": "", "schedule": "", "saved": ""},
@@ -230,6 +256,49 @@ def test_my_payment_method_answers_the_question_not_the_balance(
     for words in absent:
         assert words not in text
     assert "Change how you pay" in text
+
+
+@pytest.mark.parametrize(
+    ("mine", "usable", "whose"),
+    [(True, True, "mine"), (True, False, "mine_unusable"), (False, False, "other")],
+    ids=["mine", "mine-unusable", "another-payer"],
+)
+def test_the_saved_bank_says_whose_it_is(lot, owner, mine, usable, whose):
+    """A co-payer's saved bank is never called "your" (release 0.136 review BUG-001)."""
+    from payments import services as payments
+
+    event = mock.Mock(last4="6789")
+    saved = {"saved": event, "mine": mine, "usable": usable}
+    with (
+        mock.patch.object(payments, "online_payments_enabled", return_value=True),
+        mock.patch("payments.autopay.autopay_enabled", return_value=False),
+        mock.patch("payments.saved_bank.for_payer", return_value=saved),
+    ):
+        info = payments.payment_method_summary(owner, lot)
+    assert info["saved"] == "bank account ending 6789"
+    assert info["saved_whose"] == whose
+
+
+def test_the_budget_card_shows_the_next_change_whatever_month(client, on, owner):
+    """A change scheduled for a month other than January is shown (release review BUG-002)."""
+    import datetime
+
+    from community import assistant_mine
+
+    month = datetime.date(2027, 3, 1)
+    amounts = {month: 950}
+    with (
+        mock.patch(
+            "ledger.services.monthly_assessment_cents",
+            side_effect=lambda d: amounts.get(d.replace(day=1), 800),
+        ),
+        mock.patch("ledger.dues.next_change", return_value={"month": month, "amount_cents": 950}),
+        mock.patch.object(features, "enabled", return_value=True),
+    ):
+        card = assistant_mine.budget_sets(owner)
+    words = [line.text for line in card.lines]
+    assert words[0] == "This month's assessment is $8.00 per home."
+    assert words[1].endswith(": $9.50 per home.") and "March" in words[1]
 
 
 def test_the_payment_method_names_only_the_kind_and_last_four():
