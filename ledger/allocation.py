@@ -512,17 +512,19 @@ MONTHS = [datetime.date(2000, m, 1).strftime("%B") for m in range(1, 13)]
 DASH = "\N{EN DASH}"
 
 
-def charge_title(entry) -> str:
-    """What owners call a charge: "Assessment - March 2026" (the board's word,
-    D42), or its description."""
+def charge_title(entry, *, official: bool = False) -> str:
+    """What owners call a charge: "Assessment - March 2026" (the board's
+    everyday name, D42, D-EVERYDAY-TERM), or its description. ``official``
+    names it with the covenants' title, for text stored in the books."""
     period = entry.period or ""
     month = ""
     if len(period) == 7 and period[4] == "-" and period[5:].isdigit():
         month = f"{MONTHS[int(period[5:]) - 1]} {period[:4]}"
     if entry.kind == "assessment" and month:
-        from community.terms import charge_term
+        from community.terms import charge_term, official_term
 
-        return f"{charge_term().variants()['Term']} {DASH} {month}"
+        term = official_term() if official else charge_term()
+        return f"{term.variants()['Term']} {DASH} {month}"
     if entry.kind == "late_fee" and month:
         return f"Late fee {DASH} {month}"
     if entry.kind == "resale_fee":

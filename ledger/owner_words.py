@@ -135,3 +135,58 @@ def plain(entries) -> dict[int, tuple[str, str]]:
         elif e.kind == EntryKind.LATE_FEE:
             out[e.pk] = (_late_fee_words(e), e.description)
     return out
+
+
+def everyday_names():
+    """(every official title the charge has had, newest first; everyday
+    name) of the monthly charge, read once per page (D-EVERYDAY-TERM). Past
+    titles come from the setting's history, so a line stored under an
+    earlier official title still reads in the everyday name."""
+    from community.models import GoverningRule
+    from community.terms import RULE_KEY, charge_term, official_term, parse
+
+    titles = [official_term()]
+    daily = charge_term()
+    if daily == titles[0]:
+        return tuple(titles), daily  # no everyday name: nothing to rename, no read
+    with system_access("owner words: past charge titles"):
+        past = GoverningRule.history.filter(key=RULE_KEY).order_by("-history_date")
+        for raw in past.values_list("value", flat=True):
+            term = parse(raw)
+            if term not in titles:
+                titles.append(term)
+    return tuple(titles), daily
+
+
+def everyday(entry, names=None) -> str:
+    """A posted line in the board's everyday name for the monthly charge
+    (D-EVERYDAY-TERM): "Dues - January 2027" for a charge posted as
+    "Common Facility Assessment - January 2027", keeping anything after the
+    month ("(Prorated: 10 of 31 days)"); "Written off: Dues - ..."
+    likewise. Presentation only: the stored description is the record and is
+    never changed (append-only)."""
+    from ledger.allocation import DASH, MONTHS
+
+    text = entry.description or ""
+    officials, daily = names or everyday_names()
+    period = entry.period or ""
+    if (
+        entry.kind == EntryKind.ASSESSMENT
+        and not getattr(entry, "reverses_id", None)
+        and len(period) == 7
+        and period[4] == "-"
+        and period[5:].isdigit()
+        and 1 <= int(period[5:]) <= 12
+    ):
+        month = f"{MONTHS[int(period[5:]) - 1]} {period[:4]}"
+        at = text.find(f" {DASH} {month}")
+        # Only a posted monthly title ("<name> - <Month YYYY>..."), never a
+        # board-typed line that happens to name the month.
+        if at > 0 and len(text[:at].split()) <= 4:
+            title = f"{daily.variants()['Term']} {DASH} {month}"
+            return title + text[at + len(f" {DASH} {month}") :]
+    for official in officials:
+        old = f"{official.variants()['Term']} {DASH} "
+        if official != daily and old in text:
+            return text.replace(old, f"{daily.variants()['Term']} {DASH} ")
+    return text

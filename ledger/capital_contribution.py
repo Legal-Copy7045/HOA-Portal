@@ -139,9 +139,10 @@ def terms() -> Terms | None:
         dues, _dues_cite = rule_with_citation("dues.monthly_cents")
         if not months or not dues:
             return None
-        from community.terms import charge_term
+        from community.terms import official_term
 
-        term = charge_term().variants()["term"]
+        # The resale record: the covenants' official title (D-EVERYDAY-TERM).
+        term = official_term().variants()["term"]
         amount = months * dues
         basis = f"{months} month{'s' if months != 1 else ''} of the {format_cents(dues)} {term}"
         citation = months_cite

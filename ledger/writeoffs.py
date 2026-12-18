@@ -606,7 +606,9 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
                 posted_on=today,
                 kind=EntryKind.WRITE_OFF,
                 amount_cents=-cents,
-                description=f"Written off: {allocation.charge_title(line.charge)}"[:200],
+                description=(
+                    f"Written off: {allocation.charge_title(line.charge, official=True)}"[:200]
+                ),
                 reference=f"Write-off {wo.pk}"[:40],
                 posted_by=actor,
             )
@@ -788,7 +790,7 @@ def recover(
                 posted_on=on,
                 kind=EntryKind.WRITE_OFF_RECOVERY,
                 amount_cents=part,
-                description=f"Recovered: {allocation.charge_title(p.charge)}"[:200],
+                description=f"Recovered: {allocation.charge_title(p.charge, official=True)}"[:200],
                 reference=f"Write-off {wo.pk}"[:40],
                 posted_by=actor,
             )
