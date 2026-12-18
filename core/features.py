@@ -799,7 +799,7 @@ FEATURES.append(
     _f(
         "help_assistant",
         "Help assistant (AI)",
-        "An Ask a question button on every page: people ask in plain words and get a short "
+        "An Ask Acorn button on every page: people ask in plain words and get a short "
         "answer with the exact words quoted from the Help guides and the governing documents, "
         "or are sent to Ask the board. Uses AI within the monthly AI limit; turning it on "
         "needs a second board member.",

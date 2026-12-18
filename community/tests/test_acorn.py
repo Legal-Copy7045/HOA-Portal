@@ -1,0 +1,143 @@
+"""Acorn, the help assistant's mascot (D-ACORN, owner 2026-12-18).
+
+The name is visual only: "Ask Acorn" on the button, the Help tile and the page, "Hi, I'm
+Acorn" in the panel, the drawing beside every answer. The drawing's colours are defined
+once per page, and it moves only at three moments (hello, thinking, a happy bounce),
+never at rest and never with reduced motion turned on. All data is fictional."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from unittest import mock
+
+import pytest
+from django.conf import settings
+from django.urls import reverse
+
+from community import assistant, docread
+from community.tests.factories import LotFactory, make_member
+from community.tests.test_assistant import DECLARATION, _txt, fake_answer
+from core import features
+from core.policy import SYSTEM
+
+pytestmark = pytest.mark.django_db
+
+CSS = Path(settings.BASE_DIR, "static/css/site.css").read_text()
+JS = Path(settings.BASE_DIR, "static/js/assistant.js").read_text()
+
+
+@pytest.fixture
+def owner():
+    return make_member(lots=[LotFactory(street_address="7 Hillcrest Way")])
+
+
+@pytest.fixture
+def on():
+    board = make_member(board=True, lots=[LotFactory(street_address="5 Hillcrest Way")])
+    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        features.set_feature(assistant.FEATURE, True, actor=SYSTEM)
+        docread.upload("declaration", _txt(DECLARATION, "d.txt"), actor=board)
+        yield board
+
+
+def _acorn_css() -> str:
+    start = CSS.index("/* Acorn, the assistant's mascot")
+    return CSS[start : CSS.index("@media (prefers-reduced-motion: reduce) { .acorn-m", start) + 200]
+
+
+def test_the_button_and_panel_say_ask_acorn_with_one_set_of_colours(client, on, owner):
+    client.force_login(owner)
+    page = client.get(reverse("my_lot")).content.decode()
+    assert "Ask Acorn" in page and "Hi, I'm Acorn" in page
+    assert "Ask a question</span>" not in page
+    # Button and panel header each carry the drawing; its colours are drawn once.
+    assert page.count("data-acorn>") >= 2
+    assert page.count('id="acorn-nut"') == 1
+    defs_at = page.index('class="acorn-defs"')
+    assert defs_at < page.index('id="assistant-panel"'), "colours sit outside the hidden panel"
+    # The drawing is decorative: the words beside it name the assistant.
+    for svg in re.findall(r"<svg class=\"acorn-m\"[^>]*>", page):
+        assert 'aria-hidden="true"' in svg and 'focusable="false"' in svg
+
+
+def test_the_page_has_its_own_colours_and_the_new_name(client, on, owner):
+    client.force_login(owner)
+    page = client.get(reverse("assistant")).content.decode()
+    assert "<h1>Ask Acorn</h1>" in page
+    assert page.count('id="acorn-nut"') == 1  # the floating button is not on its own page
+    assert "data-acorn>" in page  # beside the introduction
+
+
+def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, on, owner):
+    client.force_login(owner)
+    panel = client.get(reverse("assistant") + "?panel=1").content.decode()
+    assert "data-assistant-thinking" in panel
+    assert "Acorn is looking that up in the documents" in panel
+    # The conversation scrolls between the header and the box; Latest brings back the newest.
+    assert 'class="assistant-scroll"' in panel and "data-assistant-latest hidden" in panel
+    assert "data-assistant-failed" in panel and "Acorn can't answer just now." in panel
+    assert "assistant-intro-more" in panel  # shrinks once the chat starts
+    with mock.patch(
+        "core.ai.answer_question",
+        side_effect=lambda q, ps, pages: fake_answer(
+            passages=[next(p["id"] for p in ps if p["label"].endswith("5.1(c)"))]
+        ),
+    ):
+        said = client.post(reverse("assistant_ask"), {"question": "Can I put in a fence?"})
+    html = said.content.decode()
+    assert said.status_code == 200
+    assert "data-acorn-answer" in html and 'data-testid="assistant-answer"' in html
+
+
+def test_help_tile_uses_the_line_acorn_icon(client, on, owner):
+    client.force_login(owner)
+    page = client.get(reverse("help")).content.decode()
+    tile = page[page.index('data-testid="help-tile-assistant"') :][:600]
+    assert "Ask Acorn" in tile and "#acorn" in tile
+    sprite = Path(settings.BASE_DIR, "static/img/icons.svg").read_text()
+    assert '<symbol id="acorn"' in sprite
+
+
+def test_acorn_moves_only_at_its_three_moments_and_never_with_reduced_motion():
+    css = _acorn_css()
+    # Every looping animation belongs to the thinking moment; hello and happy play once.
+    for rule in re.findall(r"([^{}]+)\{[^{}]*animation:[^;{}]*infinite", css):
+        assert ".is-thinking" in rule, rule
+    for moment in (".is-hello", ".is-happy"):
+        assert moment in css
+        assert re.search(re.escape(moment) + r" [^{]+\{ animation: [^;]* 1; \}", css), moment
+    still = "{ .acorn-m, .acorn-m * { animation: none !important; } }"
+    assert "@media (prefers-reduced-motion: reduce) " + still in css
+    # The script sets the moments: hello on open, thinking while waiting, happy on arrival.
+    assert '"is-hello"' in JS and '"is-happy"' in JS and '"is-thinking"' in JS
+    assert "setInterval" not in JS
+
+
+def test_messages_name_acorn_not_the_assistant(client, on, owner):
+    client.force_login(owner)
+    from core import ai
+
+    with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
+        said = client.post(reverse("assistant_ask"), {"question": "Can I put in a fence?"})
+    html = said.content.decode()
+    assert "Acorn can&#x27;t answer just now." in html or "Acorn can't answer just now." in html
+    assert "The assistant can" not in html
+    templates = Path(settings.BASE_DIR, "templates/community/assistant")
+    for f in templates.glob("*.html"):
+        assert "The assistant " not in f.read_text(), f.name
+
+
+def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
+    panel = CSS[CSS.index(".assistant-panel { position: fixed;") :].split("\n", 1)[0]
+    assert "height: min(70vh, 720px)" in panel and "bottom: 24px" in panel and "top: 0" not in panel
+    # The loaded inside fills the panel; the conversation scrolls, the form stays below it.
+    inner = ".assistant-panel > [data-assistant-inner] { flex: 1; min-height: 0; display: flex;"
+    assert inner in CSS
+    assert ".assistant-body { flex: 1; min-height: 0; overflow: auto;" in CSS
+    assert ".assistant-latest[hidden] { display: none; }" in CSS
+    assert ".assistant-body.is-started .assistant-intro-more { display: none; }" in CSS
+    for hook in ("data-assistant-latest", "is-started", "visualViewport", "showFrom"):
+        assert hook in JS, hook
+    # Full screen on a phone.
+    assert ".assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh;" in CSS

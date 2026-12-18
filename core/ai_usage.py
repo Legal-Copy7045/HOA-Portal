@@ -126,8 +126,8 @@ def available(now=None) -> bool:
 
 
 # Owner 2026-12-17: "If the API is unavailable, the 'Ask a question'
-# shouldn't show." After a failed call the help assistant is hidden this long,
-# then offered again (the next question tries the service once more).
+# shouldn't show." (Now the Ask Acorn button, D-ACORN.) After a failed call the help
+# assistant is hidden this long, then offered again (the next question tries the service once more).
 RETRY_MINUTES = 15
 BLIP_MINUTES = 2
 BLIPS = frozenset({"http_503", "http_429", "http_5xx", "timeout", "unreachable", "lost"})

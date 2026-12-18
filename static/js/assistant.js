@@ -1,7 +1,7 @@
-// The help assistant (D-ASSISTANT, owner 2026-12-17): the floating "Ask a question"
+// The help assistant (D-ASSISTANT, owner 2026-12-17): the floating "Ask Acorn"
 // button opens the side panel (full screen on a phone), loads its inside from the
 // server and sends questions without leaving the page. Without this script the
-// button is not shown and Help, Ask a question works as a plain page. No inline
+// button is not shown and Help, Ask Acorn works as a plain page. No inline
 // scripts or handlers (CSP); answers are parsed as inert HTML and moved into place.
 (function () {
   "use strict";
@@ -26,6 +26,71 @@
     nodes(html).forEach(function (n) { target.appendChild(document.adoptNode(n)); });
   }
 
+  // Acorn moves only at three moments (D-ACORN, owner 2026-12-18): hello when the panel
+  // opens, thinking while an answer is looked up, one happy bounce when it arrives.
+  // The CSS keeps it still for anyone with reduced motion turned on.
+  function play(el, cls) {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.getBoundingClientRect();
+    el.classList.add(cls);
+    window.setTimeout(function () { el.classList.remove(cls); }, 1200);
+  }
+
+  // The question shows at once, with Acorn thinking under it, until the answer replaces both.
+  function waiting(log, text) {
+    var tpl = inner.querySelector("template[data-assistant-thinking]");
+    if (!tpl || !log) return [];
+    var frag = document.importNode(tpl.content, true);
+    var asked = frag.querySelector("[data-assistant-asked]");
+    if (asked) asked.textContent = text;
+    var els = Array.prototype.slice.call(frag.children);
+    log.appendChild(frag);
+    return els;
+  }
+
+  function failed(log) {
+    var tpl = inner.querySelector("template[data-assistant-failed]");
+    if (tpl && log) log.appendChild(document.importNode(tpl.content, true));
+  }
+
+  // The conversation scrolls on its own (owner 2026-12-18). Away from the newest message,
+  // the Latest button brings it back.
+  function gap(log) { return log.scrollHeight - log.scrollTop - log.clientHeight; }
+
+  function toLatest(log) { log.scrollTop = log.scrollHeight; }
+
+  function showFrom(log, el) {
+    if (!el) { toLatest(log); return; }
+    log.scrollTop = Math.max(0, el.offsetTop - log.offsetTop - 8);
+  }
+
+  function latestButton(log) {
+    var latest = inner.querySelector("[data-assistant-latest]");
+    if (!latest) return function () {};
+    function update() { latest.hidden = gap(log) < 120; }
+    log.addEventListener("scroll", update, { passive: true });
+    latest.addEventListener("click", function () { toLatest(log); update(); });
+    return update;
+  }
+
+  // On a phone the panel fills the screen; it follows the visible area so the question
+  // box stays above the on-screen keyboard.
+  function fitKeyboard() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    function fit() {
+      if (panel.hidden || !window.matchMedia("(max-width: 760px)").matches) {
+        panel.style.height = "";
+        return;
+      }
+      panel.style.height = vv.height + "px";
+    }
+    vv.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    fit();
+  }
+
   function post(form, extra) {
     var data = new FormData(form);
     if (extra) data.append(extra.name, extra.value);
@@ -40,6 +105,7 @@
   function wire() {
     var form = inner.querySelector("[data-assistant-form]");
     var log = inner.querySelector("[data-assistant-log]");
+    var update = log ? latestButton(log) : function () {};
     if (form && log && !form.assistantReady) {
       form.assistantReady = true;
       form.addEventListener("submit", function (e) {
@@ -49,13 +115,30 @@
         if (!input || !input.value.trim() || send.disabled) return;
         send.disabled = true;
         send.classList.add("is-working");
+        var head = panel.querySelector("[data-acorn-head]");
+        if (head) head.classList.add("is-thinking");
+        // The welcome card shrinks to one line once the conversation starts.
+        log.classList.add("is-started");
+        var wait = waiting(log, input.value.trim());
+        toLatest(log);
+        update();
+        function settle() { wait.forEach(function (el) { el.remove(); }); }
         post(form).then(function (html) {
+          settle();
+          var before = log.children.length;
           if (html) {
             put(log, html, true);
             input.value = "";
+            var said = log.querySelectorAll("[data-acorn-answer]");
+            play(said[said.length - 1], "is-happy");
+          } else {
+            failed(log);
           }
-          log.scrollTop = log.scrollHeight;
-        }).catch(function () {}).then(function () {
+          // Show the new question at the top, its answer under it.
+          showFrom(log, log.children[before]);
+          update();
+        }).catch(function () { settle(); failed(log); toLatest(log); update(); }).then(function () {
+          if (head) head.classList.remove("is-thinking");
           send.disabled = false;
           send.classList.remove("is-working");
           input.focus();
@@ -79,6 +162,8 @@
   function open() {
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
+    play(panel.querySelector("[data-acorn-head]"), "is-hello");
+    if (window.visualViewport) window.visualViewport.dispatchEvent(new Event("resize"));
     if (loaded) {
       var input = inner.querySelector("input[name=question]");
       if (input) input.focus();
@@ -103,6 +188,7 @@
     button.focus();
   }
 
+  fitKeyboard();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {

@@ -43,7 +43,7 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 
 `assistant.per_day` (10), `assistant.per_month` (60) per person (`AssistantUse`: one
 counter per login per day, no time of day and no row per question); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
-board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask a question"
+board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
 shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
 failing, no failed call in the last 15 minutes. Every Gemini request first reserves its
 largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 300 tokens per page of an inline file (a PDF's real page count), plus the
@@ -85,3 +85,24 @@ can't be used or the assistant is switched off; words that matched nothing are d
 lists them; a board member stops one or uses it again (`assistant_synonym`, audited
 `assistant.synonym_set`); a stopped word is never learned again. No vector search (owner
 2026-12-17): pgvector only if the weekly 40-question check shows misses.
+
+## Acorn, the mascot (D-ACORN)
+
+Owner 2026-12-18: the assistant is "Acorn" ("Ask Acorn" button, Help tile and page; panel
+header "Hi, I'm Acorn", "AI help assistant" under it). Acorn is a full-colour inline SVG
+(`templates/community/assistant/acorn.html`: an acorn in round glasses holding an open book,
+an oak leaf on his cap) on a cream circle so it reads on the green button and in dark mode;
+its colours are drawn once per page (`acorn_defs.html`, outside the hidden panel). The
+persona is visual only: answers, rules and the prompt are unchanged, and Acorn never speaks
+for the board. Motion (`static/js/assistant.js`, CSS `.is-hello`, `.is-thinking`,
+`.is-happy`): a hop, blink and leaf flutter when the panel opens; while an answer is looked
+up, the question at once and an "Acorn is looking that up in the documents…" row whose acorn bobs its cap, glances and turns a
+page; one happy bounce when the answer arrives. Nothing loops at rest, and
+`prefers-reduced-motion` stops every animation. The Help tile uses the line `acorn` icon.
+Panel (owner 2026-12-18, "the conversation disappears off the bottom"): on a computer a floating
+corner panel at most 70% of the window tall; on a phone full screen, following
+`visualViewport` so the box stays above the keyboard. The header is fixed, the conversation
+(`.assistant-scroll` > `[data-assistant-log]`) scrolls on its own and the question box is
+pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
+to the newest message. The welcome card shrinks to one line once the chat starts. Messages
+name Acorn ("Acorn can't answer just now.").

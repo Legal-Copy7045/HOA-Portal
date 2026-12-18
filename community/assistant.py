@@ -163,8 +163,8 @@ def state(user, request=None) -> str:
 def used_up_words(user) -> str:
     used, lim = uses(user), limits()
     if used["month"] >= lim["month"]:
-        return f"You've asked {lim['month']} questions this month: back next month."
-    return f"You've asked {lim['day']} questions today: back tomorrow."
+        return f"You've asked {lim['month']} questions this month: Acorn is back next month."
+    return f"You've asked {lim['day']} questions today: Acorn is back tomorrow."
 
 
 # --- Personal details out -------------------------------------------------------------------
@@ -998,14 +998,14 @@ def ask(question: str, *, actor, request=None) -> Answer:
 
     policy.require(actor, PERMISSION)
     if not features.enabled(FEATURE, request):
-        raise AssistantError("The help assistant is switched off.")
+        raise AssistantError("Acorn is switched off.")
     raw = " ".join((question or "").split())
     if len(raw) < 3:
         raise AssistantError("Type a question first.")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
     if not ai_usage.usable():
-        raise AssistantError("The help assistant isn't available just now. Ask the board instead.")
+        raise AssistantError("Acorn isn't available just now. Ask the board instead.")
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
