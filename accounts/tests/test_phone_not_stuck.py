@@ -250,3 +250,25 @@ def test_a_number_refused_since_its_last_code_does_not_count(board, fake, featur
         PhoneCodeEvent.objects.create(user=user, kind=PhoneCodeEventKind.REFUSED)
     assert user.pk in _stuck_ids()
     assert not phone_signin.works_for(user)
+
+
+def test_the_latest_refusal_outlives_the_two_day_clean_up(board, fake, feature_on):
+    """Aikido (catch-up): the clean-up of old phone code events keeps each person's latest
+    refusal (address hash blanked), so a refused number does not look working again."""
+    user = _owner_by_phone()
+    other = make_member(lots=[LotFactory()], mfa=False)
+    old = timezone.now() - datetime.timedelta(days=3)
+    with system_access("test"):
+        PhoneCodeEvent.objects.create(
+            user=user, kind=PhoneCodeEventKind.REFUSED, ip_hash="h1", at=old
+        )
+        PhoneCodeEvent.objects.create(user=user, kind=PhoneCodeEventKind.SENT, at=old)
+        # make the number's verification older than the refusal
+        PhoneSignIn.objects.filter(user=user).update(
+            last_verified_at=old - datetime.timedelta(hours=1)
+        )
+    phone_signin._note(PhoneCodeEventKind.SENT, other, "h2")
+    with system_access("test"):
+        kept = list(PhoneCodeEvent.objects.filter(user=user))
+    assert [(e.kind, e.ip_hash) for e in kept] == [(PhoneCodeEventKind.REFUSED, "")]
+    assert user.pk in _stuck_ids()

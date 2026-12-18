@@ -356,8 +356,22 @@ def _over(kind: str, user, ip_hash: str, now) -> bool:
 
 
 def _note(kind: str, user, ip_hash: str) -> None:
+    from django.db.models import Max
+
     now = timezone.now()
-    _events().filter(at__lt=now - KEEP_EVENTS).delete()
+    old = _events().filter(at__lt=now - KEEP_EVENTS)
+    # Catch-up Aikido low: each person's latest line-check refusal outlives the two days
+    # (with its address hash blanked), so the board's warnings keep counting that number
+    # as not working until a later code to it is approved (working_user_ids).
+    latest = (
+        _events()
+        .filter(kind=PhoneCodeEventKind.REFUSED)
+        .values("user_id")
+        .annotate(last=Max("pk"))
+        .values("last")
+    )
+    old.exclude(pk__in=latest).delete()
+    old.filter(kind=PhoneCodeEventKind.REFUSED).exclude(ip_hash="").update(ip_hash="")
     PhoneCodeEvent.objects.create(user=user, kind=kind, ip_hash=ip_hash, at=now)
 
 

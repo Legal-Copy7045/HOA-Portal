@@ -147,3 +147,17 @@ def test_nothing_moves_onto_a_meeting_whose_time_has_passed(w):
     # recorded meeting's minutes: both come up, none is stranded.
     assert item.pk in [i.pk for i in items]
     assert {i.source_id for i in items} == {first.pk, recorded.pk}
+
+
+def test_a_minutes_item_taken_off_its_meeting_still_reaches_the_next_one(w):
+    """Aikido (catch-up): an open minutes item with no meeting moves to the meeting that
+    approves those minutes, instead of blocking it from ever getting them."""
+    b = w["board"][0]
+    first, _ = _held_with_minutes(w)
+    later = _create(b, 30, "February board meeting")
+    [item] = _minutes_items(later)
+    agenda.remove_from_meeting(item, actor=w["board"][1])
+    assert _minutes_items(later) == []
+    between = _create(b, 10, "Special board meeting")
+    [moved] = _minutes_items(between)
+    assert moved.pk == item.pk and moved.source_id == first.pk

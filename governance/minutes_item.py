@@ -270,6 +270,7 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
 
     if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         return typed
+    lock_minutes_items()
     intro, lines = agenda.text_agenda(typed)
     executive = meeting.kind == MeetingKind.EXECUTIVE
     rows: list[dict] = [{"title": CALL_TO_ORDER, "kind": agenda.PROCEDURAL_KIND}]
@@ -378,6 +379,17 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
 REFRESH_LOCK = 7_310_022  # pg advisory lock key: one minutes-item refresh at a time
 
 
+def lock_minutes_items() -> None:
+    """Release review BUG-004 and Aikido (catch-up): every step that reads and then
+    moves or adds previous-minutes items (a new meeting's standard items, the refresh
+    after a meeting is made or canceled) runs one at a time, until its transaction ends;
+    each reads after the lock, so it sees what the one before it committed."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [REFRESH_LOCK])
+
+
 def refresh_later_items(*, actor, request=None) -> list:
     """Put each upcoming board meeting's previous-minutes item on the right minutes
     (0.133.0 branch review BUG-006, owner's catch-up): the item names the meeting that
@@ -391,7 +403,6 @@ def refresh_later_items(*, actor, request=None) -> list:
     meeting that has started or been held stays where it is. Returns the items moved
     or added. Called in the transaction that created or canceled a meeting (its
     ``meeting.manage`` check stands for these steps); audited per item."""
-    from django.db import connection
     from django.db.models import F
     from django.utils import timezone
 
@@ -408,8 +419,7 @@ def refresh_later_items(*, actor, request=None) -> list:
 
     # Release review BUG-004: one refresh at a time, so two meetings made at the same
     # moment never both add an open item for the same minutes.
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [REFRESH_LOCK])
+    lock_minutes_items()
     # Release review BUG-003: a scheduled meeting whose time has passed (held without
     # the live page, or recorded afterwards) is not upcoming: nothing moves onto it.
     upcoming = list(
@@ -496,7 +506,11 @@ def refresh_later_items(*, actor, request=None) -> list:
             continue  # withdrawn or noted here by the board: never put back
         if current is not None:
             if current.state not in movable or (
-                current.meeting_id not in upcoming_ids and current.meeting_id not in canceled_ids
+                # Aikido (catch-up): an item taken off its meeting (no meeting) still moves
+                # here, or no later meeting could ever take these minutes.
+                current.meeting_id is not None
+                and current.meeting_id not in upcoming_ids
+                and current.meeting_id not in canceled_ids
             ):
                 continue  # on a meeting that has started or been held, or in a vote
             make_room(meeting)
