@@ -10,6 +10,6 @@
   match: ["^unit:payments/tests/test_my_account_layout\\.py::test_"]
 # A receipt on each online payment line (owner 2026-12-18, D-RECEIPT-LINE).
 - feature: "My account's statement: each online payment line has a small receipt icon linking to the same PDF the receipt email offers (no supplier named; check payments and charges have none); only the people of the account it was paid on see or open it (never another owner, a tenant, the manager or a buyer for the seller's payment); the board still opens any receipt; the separate Online payments list is gone"
-  since: "0.138"
+  since: "0.139"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_receipt_on_line\\.py::test_"]

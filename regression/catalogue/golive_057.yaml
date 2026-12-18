@@ -12,7 +12,7 @@
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_switching_help\\.py::test_"]
 - feature: "Collections → go-live grace period covering every charge (golive.grace_all_charges, yes/no needing the board resolution as citation, on the setup wizard's Collections step; owner 2026-12-18, 'no late payment penalties for the first 60 days'): while it runs every balance is held, including charges posted during it: no late fee (dues and special assessment installments, and a month that falls late inside it never gets its late fee afterwards), no interest, no courtesy or policy reminder and no new notice letter; afterwards the normal rules return; every owner sees 'No late fees until <date>' on My account, statements and the statement email, and owner help explains it; owners and the manager cannot set it"
-  since: "0.138"
+  since: "0.139"
   docs: docs/claude/finance.md
   match:
     - "^unit:ledger/tests/test_go_live_grace\\.py::test_(covering_every_charge|it_is_on_the_collections_step_too|every_charge_is_held|no_late_fee_for_months|special_assessment_installments_inside|no_interest_on_new_charges|new_charges_get_no_reminder|every_owner_sees|after_the_last_day)"
