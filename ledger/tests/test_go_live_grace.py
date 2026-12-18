@@ -446,3 +446,13 @@ def test_after_the_last_day_the_normal_rules_return(all_today):
     assert go_live.owner_line(w["held"].pk) == ""
     t = collection_policy.timeline(w["held"])
     assert t.next_key == collection_policy.FIRST
+
+
+def test_a_charge_posted_today_is_not_counted_as_held_past_due(w):
+    """0.139.0 review BUG-003: with every charge held, the collections figure
+    counts only charges already past due, not today's dues."""
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    _charge(w["held"], 4500, D(2026, 11, 1), "November dues")
+    assert go_live.held_cents(w["held"].pk, D(2026, 11, 1)) == 0
+    assert go_live.held_cents(w["held"].pk, D(2026, 11, 2)) == 4500

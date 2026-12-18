@@ -322,3 +322,25 @@ def test_a_usual_announcement_is_unchanged(production, w):
     assert not owner_comms.is_prelaunch(comm)
     st = owner_comms.approve(comm, actor=w["board2"])
     assert st.state == owner_comms.SENT
+
+
+# --- 0.139.0 release review ------------------------------------------------------------------
+
+
+def test_the_owners_moved_to_email_get_no_letter_as_well(production, w):
+    """BUG-001: only the owners the plan leaves on paper are in its mailing."""
+    comm = _sent(w)
+    release = owner_comms.release_of(comm)
+    [mailing] = _q(Mailing, pk=release.mailing_id)
+    people = {pid for g in mailing.groups for pid in g["people"]}
+    assert people == {w["paper"].pk}
+    assert release.paper_letters == 1
+
+
+def test_it_is_refused_once_the_hold_is_off(production, w):
+    """BUG-002: with mail open it would skip the owners' notice choices."""
+    comm = _draft(w)
+    mailhold.switch_off(actor=w["board"], request=_fresh(w["board"]))
+    with pytest.raises(owner_comms.CommunicationError, match="hold is off"):
+        _approve(comm, w["board2"])
+    assert not _q(CommunicationDecision)

@@ -119,7 +119,9 @@ def past_due_not_held(lot_id: int, today: datetime.date | None = None, *, accoun
 
 
 def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
-    """What is still open today of the charges the grace period holds."""
+    """What is still open today of the charges the grace period holds and
+    that are already past due (a charge posted today is not late yet: 0.139.0
+    review BUG-003, when the period covers every charge)."""
     from ledger import allocation
     from ledger.accounts import ALL
 
@@ -131,7 +133,9 @@ def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None)
     return sum(
         cents
         for pk, cents in state.open.items()
-        if cents > 0 and state.entries[pk].posted_on < start
+        if cents > 0
+        and state.entries[pk].posted_on < start
+        and state.entries[pk].posted_on < today
     )
 
 

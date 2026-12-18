@@ -2033,7 +2033,7 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .account-card .pay-by-check > p:first-child { font-size: .87rem; }
 .account-card .pay-by-check strong { font-weight: 600; }
 .account-card .receipt-link, .account-card .remit-setting, .account-card [data-testid="account-people-link"] a { display: inline-flex; align-items: center; min-height: 44px; }
-.account-card .receipt-link { gap: .3rem; white-space: nowrap; margin-left: .35rem; }
+.account-card .receipt-link { white-space: nowrap; }
 .account-card .statement .receipt-link { justify-content: center; min-width: 44px; min-height: 44px; margin: -.7rem 0 -.7rem .15rem; vertical-align: middle; border-radius: 8px; }
 .account-card .statement .receipt-link .icon { width: 1.15rem; height: 1.15rem; }
 @media (hover: hover) { .account-card .statement .receipt-link:hover { background: var(--line-2); } }

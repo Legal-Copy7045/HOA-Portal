@@ -587,6 +587,14 @@ def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | Non
         return conflicts.NOTE
     if is_prelaunch(comm):
         # D-PRELAUNCH: two board members other than the drafter, always.
+        from comms import mailhold
+
+        if not mailhold.active():
+            # 0.139.0 review BUG-002: with mail open it would skip owners' notice choices.
+            return (
+                "The pre-launch message hold is off, so this pre-launch send can't go out; "
+                "send it as a usual announcement."
+            )
         if comm.drafted_by_id == actor.pk:
             return "You drafted this pre-launch send; two other board members approve it."
         if actor.pk in st.approvers:
@@ -815,6 +823,34 @@ def _covered(plan) -> list[dict]:
     return out
 
 
+def _paper_only_for_plan(groups: list[dict], plan: list[dict]) -> list[dict]:
+    """A pre-launch send's letters go only to the people its plan leaves on
+    paper (no email address on file); the owners it moved to email get no
+    letter as well (0.139.0 review BUG-001)."""
+    from community.services import _names
+
+    on_paper = {
+        (lot_id, row["person_id"])
+        for row in plan
+        if row["channel"] == "paper"
+        for lot_id in row["lot_ids"]
+    }
+    out = []
+    for g in groups:
+        keep = [
+            (pid, name)
+            for pid, name in zip(g["people"], g["names"], strict=True)
+            if (g["lot"].pk, pid) in on_paper
+        ]
+        if not keep:
+            continue
+        names = [name for _pid, name in keep]
+        out.append(
+            {**g, "people": [pid for pid, _n in keep], "names": names, "owner_names": _names(names)}
+        )
+    return out
+
+
 def _release(
     comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
 ) -> CommunicationRelease:
@@ -843,6 +879,8 @@ def _release(
         groups = papermail.who_gets_paper()
         if covered:
             groups = [g for g in groups if g["lot"].pk not in covered]
+        if is_prelaunch(comm):
+            groups = _paper_only_for_plan(groups, plan)
         if groups:
             subject, body = letter_text(comm)
             try:
