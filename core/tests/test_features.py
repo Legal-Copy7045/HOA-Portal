@@ -25,6 +25,7 @@ OFF_BY_DEFAULT = {
     "petty_cash",  # finance extras (0.55): off until the board keeps a petty cash box
     "reservations",
     "vendor_reviews",
+    "volunteering",  # D-VOLUNTEER (2026-12-18): off until the board turns it on
     "push",
     "sms",
     "bank_feeds",

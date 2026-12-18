@@ -124,6 +124,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "vendor_review.view": "Read neighbors' reviews of businesses they hired",
             "vendor_review.report": "Report a review to the board",
             "vendor_review.write": "Write a review of a business you hired",
+            "volunteer.view": "See volunteer activities and their turns",
+            "volunteer.take_part": "Volunteer: take a turn, back out, swap, mark it done",
         },
     ),
     (
@@ -190,6 +192,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "vendor_review.moderate": "Approve, decline or hide a vendor review",
             "vendor_review.merge": "Merge duplicate vendors in the community directory",
             "vendor_review.manage": "Edit community vendors, link and set trades",
+            "volunteer.run": "Run your committee's volunteer activities (set up, assign, cover)",
+            "volunteer.view_all": "See who volunteers, the gaps and the work done log",
+            "volunteer.terms_adopt": "Adopt a new version of the volunteer terms",
         },
     ),
     (

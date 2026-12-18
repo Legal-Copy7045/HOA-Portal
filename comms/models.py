@@ -54,6 +54,15 @@ class Announcement(models.Model):
     event = models.ForeignKey(
         "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # D-VOLUNTEER (owner 2026-12-18): an announcement may link to a volunteer
+    # activity; its page and email carry a "Pick a turn" link.
+    volunteer_activity = models.ForeignKey(
+        "operations.VolunteerActivity",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # 0.83.0 (owner 2026-12-07): an announcement also mailed to the paper
     # homes is an owner communication: each home gets it by its chosen
     # method (the full text by email or by letter), and its page offers the

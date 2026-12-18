@@ -772,6 +772,19 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_review.moderate": frozenset({BOARD}),
     "vendor_review.merge": frozenset({BOARD}),
     "vendor_review.manage": frozenset({BOARD}),
+    # --- Volunteering (D-VOLUNTEER, owner 2026-12-18, optional feature "volunteering") ---
+    # Anyone with community pages sees the activities; volunteering needs a
+    # login and is for owners, household members and tenants (view-only
+    # contacts only read). An activity is run by its committee's active
+    # members and the board (operations.volunteering.runs narrows
+    # volunteer.run to the activity's own committee). The manager and the
+    # auditor see the board side and change nothing. A new version of the
+    # volunteer terms is the board's.
+    "volunteer.view": COMMUNITY,
+    "volunteer.take_part": frozenset({OWNER, AUTHORIZED, TENANT}),
+    "volunteer.run": frozenset({BOARD, COMMITTEE_MEMBER}),
+    "volunteer.view_all": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
+    "volunteer.terms_adopt": frozenset({BOARD}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

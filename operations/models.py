@@ -707,3 +707,7 @@ class DisbursementRegisterSignature(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Register {self.month} signature #{self.pk}"
+
+
+# --- Volunteering (D-VOLUNTEER, owner 2026-12-18): models in their own module ----------
+from operations.volunteering_models import *  # noqa: E402, F403

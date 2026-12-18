@@ -114,6 +114,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("community.BrandLogo", "community_settings"),
     ("community.LotMapSettings", "community_settings"),
     ("community.LoginBackground", "community_settings"),
+    # D-VOLUNTEER: the adopted volunteer terms (version 1 is the migration's seed).
+    ("operations.VolunteerTerms", "community_settings"),
     ("comms.PushSubscription", "notification_choices"),
     # The books' structure (owner 2026-12-02: "the reseed appears to have
     # wiped out the GL structure"): accounts, funds, bank and cash accounts
@@ -233,6 +235,8 @@ _RESET = {
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
         WorkOrderSend DeclarationsReading DisbursementRegisterSignature
+        VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
+        VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

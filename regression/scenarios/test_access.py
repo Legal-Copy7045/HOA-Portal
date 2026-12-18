@@ -208,6 +208,10 @@ def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who
         "reimbursement.",
         "thread.",
         "esign.sign",
+        # D-VOLUNTEER: a committee runs its own volunteer activities and sees their
+        # board side (operations.volunteering.runs narrows it to its own committee).
+        "volunteer.run",
+        "volunteer.view_all",
     )
     if who == "arc_reviewer":
         # Staff see the pre-launch message hold banner (D173, 0.83.0).

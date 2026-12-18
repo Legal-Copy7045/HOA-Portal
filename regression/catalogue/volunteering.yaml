@@ -1,0 +1,26 @@
+# Volunteering (D-VOLUNTEER, owner 2026-12-18; optional feature "volunteering").
+# `match` runs over "<stage>:<check>".
+- feature: "Volunteer activities: the committee named on an activity (its active members) and the board write the title, subtitle and what the job is, open it (turns made from the season and turn length, fixed after opening) and close it; another committee, owners, the manager and the auditor run nothing; a draft is hidden from owners"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(opening_makes|only_the_committee|a_draft_is_hidden|the_committee_writes)", "^scenarios:.*volunteering.*test_(the_committee_and_the_board_assign|a_visitor_cannot_reach)"]
+- feature: "Volunteer terms: version 1 (release, assumption of risk, indemnity, the General clause on what the association does not check) seeded; a volunteer ticks, confirms 18 or older and types their name before the first turn and again after a new version; the board adopts a new version; the typed name never goes in the audit log"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(terms_version_one|terms_come_first|taking_through_the_page)", "^scenarios:.*volunteering.*test_(each_persona_takes|a_visitor_is_sent)"]
+- feature: "Taking turns: owners, household members and tenants with a login take an open turn (one person per turn, a fair-share limit); back out until 48 hours before (the backup list is told); a trade or an offer to anyone ends 24 hours before; nothing changes until accepted; accepting swaps both turns at once; another person's swap is 404"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(fair_share|back_out_until|backing_out_tells|a_trade_swaps|a_declined_trade|an_offer_goes|swap_requests_close|a_swap_is_seen)"]
+- feature: "Work done: the holder marks a turn done with at least one photo (location removed), what was covered and how tall it was; the committee covers a turn nobody took; assigning needs accepted terms; the record is append-only"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(marking_done|the_committee_covers|the_committee_assigns)"]
+- feature: "Who sees what: neighbors see a first name and initial only once they accepted the terms (Taken before); the board side (full names, gaps, backup list, work done log, change log) for the committee, the board, the manager and the auditor; the volunteer notice on every page; the feature switched off hides every page"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(names_show_only|the_board_side_is|pages_load_for|the_feature_switched_off)", "^unit:core/tests/test_url_matrix\\.py::.*\\[volunteer"]
+- feature: "Reminders: a week and a day before a turn, the last day if not done; the committee when a turn is still open close to its start and when one isn't marked done; the board after the safety-net days with nothing done; each sent once"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_(reminders_go_once|not_done_tells)"]
+- feature: "An announcement links to an open volunteer activity: Announce sign-up fills the form, the page shows Pick a turn, the email says volunteering needs a login and to ask the board for one"
+  since: "0.136"
+  match: ["^unit:operations/tests/test_volunteering\\.py::test_an_announcement_links"]
+- feature: "A person runs a volunteer activity end to end on the POC, desktop and phone (MAN-1150)"
+  since: "0.136"
+  match: ["^manual:volunteering: "]
