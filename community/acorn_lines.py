@@ -168,6 +168,72 @@ def source(intent: str) -> str:
 
 
 # A day of remembrance (community.acorn_looks, quiet): plain words, no jokes.
+# Page-aware welcome (D-ACORN-PAGE-TIPS, owner 2026-12-18: "Can Acorn be context aware...";
+# "Build it, but if there's going to be short-cut questions, they need to be visible on the
+# screen"; "I'd prefer for the initial message to be context aware, and have 'something else?
+# ask in the box below'"). On a few pages where owners get stuck, his first message speaks to the
+# page with two or three questions to tap, then a line pointing to the box; the panel is taller
+# there so the whole welcome shows without scrolling. A tap
+# asks the question exactly as if it were typed (same answer, same daily count). Acorn only knows
+# which page he was opened on (its address name, read on the server): nothing on the page and
+# nothing typed is used, and nothing extra goes to the AI.
+PAGE_TIPS = {
+    "arc": (
+        (
+            "Starting a home change request? People often ask:",
+            "Planning a project? Here's what neighbors usually ask me:",
+            "Home change requests are my jam. Try one of these:",
+        ),
+        ("What needs approval?", "What are the fence rules?", "How long does a decision take?"),
+    ),
+    "fees": (
+        (
+            "Looking at fees and fines? People often ask:",
+            "Fees can be puzzling. Here's what people usually ask me:",
+            "Need a hand with fees? Try one of these:",
+        ),
+        ("When is a late fee charged?", "How can I avoid a late fee?", "Can I appeal a fine?"),
+    ),
+    "voting": (
+        (
+            "Got a vote to cast? People often ask:",
+            "Every vote counts! Here's what people usually ask me:",
+            "Voting questions? Try one of these:",
+        ),
+        ("How do I vote?", "Can I change my vote?", "Can I vote on paper?"),
+    ),
+}
+# The line under the questions (owner 2026-12-18: "something else? ask in the box below" or
+# similar words).
+ELSE = (
+    "Something else? Ask me in the box below.",
+    "Got a different question? Type it in the box below.",
+    "Not quite it? Ask me anything in the box below.",
+    "Wondering about something else? The box below is all yours.",
+)
+# Which pages (by their address name) get which questions.
+PAGE_TOPICS = {
+    "arc_list": "arc",
+    "arc_detail": "arc",
+    "arc_edit": "arc",
+    "fees_and_fines": "fees",
+    "voting": "voting",
+    "votes": "voting",
+    "vote_detail": "voting",
+}
+
+
+def page_tips(url_name: str | None, quiet: bool = False) -> dict | None:
+    """The line and questions for the page Acorn was opened on, or None. On a quiet day of
+    remembrance the plain first line is used."""
+    topic = PAGE_TOPICS.get(url_name or "")
+    if topic is None:
+        return None
+    leads, questions = PAGE_TIPS[topic]
+    pick = (lambda options: options[0]) if quiet else secrets.choice
+    return {"topic": topic, "lead": pick(leads), "questions": questions, "other": pick(ELSE)}
+
+
 QUIET_HELLO = ("Hello, {name}.", "Hello.")
 QUIET_ASK = ASK[0]
 QUIET_CAREFUL = CAREFUL[0]

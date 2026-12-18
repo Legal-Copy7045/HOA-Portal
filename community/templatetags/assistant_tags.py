@@ -28,6 +28,14 @@ def assistant_button(context):
         from community import assistant
 
         out["used_up_words"] = assistant.used_up_words(user)
+    if state == "ready":
+        # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
+        # address name is used, never what's on it.
+        from community import acorn_lines, acorn_looks
+
+        match = getattr(request, "resolver_match", None)
+        quiet = acorn_looks.today(request).occasion.quiet
+        out["tips"] = acorn_lines.page_tips(match.url_name if match else None, quiet)
     return out
 
 

@@ -266,6 +266,21 @@ on a phone (max-width 760px) `assistant.js` adds an "Acorn" tab with his face be
 by the script because the panel needs it anyway; it shares open/close, `aria-expanded` and
 returns focus to the tab. Wider screens keep the floating button.
 
+## A welcome for the page (D-ACORN-PAGE-TIPS)
+
+Owner 2026-12-18: "Can Acorn be context aware, so that if a person is on an ARC form page ...
+Acorn knows this and can offer guidance"; after the mockups: "Build it, but if there's going to be
+short-cut questions, they need to be visible on the screen" and "I'd prefer for the initial
+message to be context aware, and have 'something else? ask in the box below'".
+`acorn_lines.PAGE_TOPICS` maps a page's address name (ARC list/detail/edit, Fees and fines,
+Voting and votes) to `PAGE_TIPS`: his welcome there is the hello, a rotating line about the page,
+two or three fixed questions to tap, a rotating `ELSE` line pointing to the box, then the careful
+note (plain first lines on a quiet day). Only when he can answer (`ready`). On those pages the
+panel is `has-tips`, taller on a desktop, so the whole welcome shows without scrolling. A tap puts
+the question in the box and submits it: answered and counted exactly like a typed one; none may
+hit a quick own-records answer (a test). Only the address name is used: nothing on the page,
+nothing extra to the AI. About Acorn explains it ("Questions to tap").
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",

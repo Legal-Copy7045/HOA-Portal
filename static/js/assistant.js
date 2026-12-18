@@ -199,6 +199,18 @@
         });
       });
     }
+    // Page-aware welcome (D-ACORN-PAGE-TIPS): a tap asks the question exactly as if it were typed.
+    var tipBox = inner.querySelector("[data-acorn-tips]");
+    if (tipBox && form && !tipBox.assistantReady) {
+      tipBox.assistantReady = true;
+      tipBox.addEventListener("click", function (e) {
+        var tip = e.target.closest("[data-acorn-tip]");
+        var box = form.querySelector("input[name=question]");
+        if (!tip || !box) return;
+        box.value = tip.textContent.trim();
+        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+      });
+    }
     if (log && !log.assistantReady) {
       log.assistantReady = true;
       log.addEventListener("click", function (e) {

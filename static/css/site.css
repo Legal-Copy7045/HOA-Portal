@@ -598,6 +598,12 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
 .assistant-latest { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); border-radius: 999px; box-shadow: var(--shadow-lg); }
 .assistant-latest[hidden] { display: none; }
 .assistant-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; background: var(--bg); }
+/* Page-aware welcome (D-ACORN-PAGE-TIPS, owner 2026-12-18: the questions "need to be visible on
+   the screen"): they are in his first message, and on those pages the panel is taller so the
+   whole welcome shows without scrolling. */
+.assistant-panel.has-tips { height: min(calc(100vh - 48px), 780px); }
+.acorn-tips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
+.acorn-tips button { width: auto; border-radius: 999px; min-height: 40px; padding: .3rem .8rem; font-size: .92rem; white-space: normal; text-align: left; }
 .assistant-foot { flex: none; border-top: 1px solid var(--line); padding: .75rem 1rem; background: var(--surface); }
 .assistant-ask { display: flex; gap: .5rem; }
 .assistant-ask input { flex: 1; max-width: none; }
