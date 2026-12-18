@@ -573,8 +573,15 @@ def test_a_new_section_never_reuses_a_number(w):
             actor=w["board"],
         )
     added = amendments.save_amendment(ballot, _change(kind="add", section="3.9"), actor=w["board"])
-    with pytest.raises(amendments.AmendmentError, match="already gives"):
+    with pytest.raises(amendments.AmendmentError, match="already names"):
         amendments.save_amendment(ballot, _change(kind="add", section="3.9"), actor=w["board"])
+    # A typed section the library can't read, changed by one amendment, is
+    # never added by another; and the other way round.
+    amendments.save_amendment(ballot, _change(section="4.4"), actor=w["board"])
+    with pytest.raises(amendments.AmendmentError, match="already names"):
+        amendments.save_amendment(ballot, _change(kind="add", section="4.4"), actor=w["board"])
+    with pytest.raises(amendments.AmendmentError, match="adds or moves"):
+        amendments.save_amendment(ballot, _change(section="3.9"), actor=w["board"])
     # Saving the same amendment again is fine.
     amendments.save_amendment(
         ballot, _change(kind="add", section="3.9"), amendment=added, actor=w["board"]

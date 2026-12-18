@@ -357,30 +357,43 @@ def _validated(data: dict) -> dict:
 def _numbers_checked(ballot, d: dict, *, skip_id=None) -> None:
     """A new section takes a number the document does not use yet (Aikido
     PR 232): never one of its sections in the library, never one another
-    amendment on this ballot adds or moves into. The same for the number a
-    moved section takes in the other document."""
-    targets = []
-    if d["kind"] == AmendKind.ADD:
-        targets.append((d["document"], d["section"]))
-    if d["kind"] == AmendKind.MOVE:
-        targets.append((d["moves_to_document"], d["moves_to_section"]))
-    for document, number in targets:
+    amendment on this ballot names (adds, changes, strikes or moves into).
+    The same for the number a moved section takes in the other document; and
+    a change to a section never names a number another amendment adds or
+    moves into."""
+    others = list(ballot.amendments.exclude(pk=skip_id))
+
+    def gives(a) -> set:
+        out = set()
+        if a.kind == AmendKind.ADD:
+            out.add((a.document, a.section))
+        if a.kind == AmendKind.MOVE:
+            out.add((a.moves_to_document, a.moves_to_section))
+        return out
+
+    def names(a) -> set:
+        return {(a.document, a.section)} | gives(a)
+
+    mine = Amendment(**{k: d[k] for k in FIELDS})
+    for document, number in gives(mine):
         label = AmendDocument(document).label
         if number in {s["section"] for s in library_sections(document)}:
             raise AmendmentError(
                 f"{label} § {number} already exists: a new section takes the next free number."
             )
-        for other in ballot.amendments.exclude(pk=skip_id):
-            taken = (
-                other.kind == AmendKind.ADD
-                and (other.document, other.section) == (document, number)
-            ) or (
-                other.kind == AmendKind.MOVE
-                and (other.moves_to_document, other.moves_to_section) == (document, number)
-            )
-            if taken:
+        for other in others:
+            if (document, number) in names(other):
                 raise AmendmentError(
-                    f"Amendment {other.position} already gives {label} § {number}."
+                    f"Amendment {other.position} already names {label} § {number}."
+                )
+    if mine.kind != AmendKind.ADD:
+        here = (mine.document, mine.section)
+        for other in others:
+            if here in gives(other):
+                label = AmendDocument(mine.document).label
+                raise AmendmentError(
+                    f"Amendment {other.position} adds or moves a section into {label} "
+                    f"§ {mine.section}."
                 )
 
 
