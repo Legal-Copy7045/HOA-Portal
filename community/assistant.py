@@ -913,7 +913,7 @@ class Quote:
 
 @dataclass
 class Answer:
-    outcome: str  # answered, not_found, failed
+    outcome: str  # answered, not_found, failed, about_me (Acorn's own look)
     summary: str = ""
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
@@ -1049,6 +1049,11 @@ def ask(question: str, *, actor, request=None) -> Answer:
         raise AssistantError("Type a question first.")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
+    from community import acorn_looks
+
+    if acorn_looks.asks_about_me(raw):
+        # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
+        return Answer("about_me", summary=acorn_looks.about_me(request))
     if not ai_usage.usable():
         raise AssistantError(acorn_lines.line("busy"))
     ensure_library()

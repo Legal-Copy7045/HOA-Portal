@@ -108,10 +108,18 @@ class EventForm(forms.Form):
     )
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
     audience = forms.ChoiceField(choices=Audience.choices[:2])
+    acorn_look = forms.ChoiceField(
+        label="Acorn's look on the day",
+        required=False,
+        help_text="Optional. Acorn, the help assistant, dresses for the event on its day.",
+    )
 
     def __init__(self, *args, **kwargs):
+        from community.acorn_looks import EVENT_LOOKS
+
         kwargs.setdefault("auto_id", "event_%s")
         super().__init__(*args, **kwargs)
+        self.fields["acorn_look"].choices = [("", "None"), *EVENT_LOOKS.items()]
 
     def clean_join_url(self):
         from comms.calendar_links import clean_join_url

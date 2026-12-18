@@ -22,9 +22,34 @@ def assistant_button(context):
     return {"assistant_state": state, "request": request}
 
 
-@register.simple_tag
-def acorn_line(kind):
-    """{% acorn_line "busy" %}: one of Acorn's lines (community.acorn_lines, D-ACORN)."""
-    from community import acorn_lines
+@register.simple_tag(takes_context=True)
+def acorn_line(context, kind):
+    """{% acorn_line "busy" %}: one of Acorn's lines (community.acorn_lines, D-ACORN); on a
+    fun day his "busy" line is the day's own (community.acorn_looks, D-ACORN-LOOKS)."""
+    from community import acorn_lines, acorn_looks
 
+    if kind == "busy":
+        seasonal = acorn_looks.busy_line(context.get("request"))
+        if seasonal:
+            return seasonal
     return acorn_lines.line(kind)
+
+
+@register.simple_tag(takes_context=True)
+def acorn_look_art(context):
+    """{% acorn_look_art as art %}: today's look (D-ACORN-LOOKS): ``art.key`` and ``art.body``,
+    the inside of the drawing, empty for his everyday look (drawn in acorn.html)."""
+    from django.utils.safestring import mark_safe
+
+    from community import acorn_art, acorn_looks
+
+    look = acorn_looks.today(context.get("request")).look
+    return {"key": look, "body": mark_safe(acorn_art.ART.get(look, ""))}  # noqa: S308 - fixed drawings
+
+
+@register.simple_tag(takes_context=True)
+def acorn_greeting(context):
+    """{% acorn_greeting as hello %}: ``hello.greeting`` and ``hello.subtitle`` for the panel."""
+    from community import acorn_looks
+
+    return acorn_looks.today(context.get("request"))

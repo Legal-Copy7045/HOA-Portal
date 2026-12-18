@@ -134,3 +134,30 @@ isn't responding"): `community/acorn_lines.py`, picked on the server each time
 are silent), off topic (no passage and no personal question, so no AI call), and the day's or
 month's limit (after the plain count). Friendly, each with its next step; never about money
 owed, fines or legal matters, which stay plain. A new failure state uses the busy set.
+
+## Acorn dressed for the day (D-ACORN-LOOKS)
+
+Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",
+"multiple per event ... pick one randomly per session", "Make community event ones", "If someone
+asks acorn why he looks like he does ... he should answer"). `community/acorn_looks.py` picks one
+look per page by the community's date and time (`site_time`): from 10 PM to 6 AM the night cap
+(feature `acorn_night_cap`); otherwise, with `acorn_seasonal` on, the first that applies: the
+signed-in person's own ownership started in the last 7 days (welcome; only they see it), a
+members' calendar event the board gave a look (`comms.Event.acorn_look`: cook-out, yard sale,
+clean-up, National Night Out; the New event form's "Acorn's look on the day"), a scheduled
+annual owners' meeting that day, a holiday (MLK Day, Groundhog Day, Presidents' Day, Valentine's,
+St Patrick's, Easter weekend, Earth Day, Arbor Day, Mother's Day, Memorial Day weekend, Father's
+Day, Juneteenth, July 1-5, back to school Aug 25-Sep 7, Labor Day, Halloween week, Veterans Day,
+Thanksgiving week, Christmas Dec 15-26, New Year Dec 31-Jan 2), then the season (winter Dec 1-Mar
+13, spring Mar 20-May 31, summer Jun 21-Sep 1, fall Sep 22-Nov 30), else everyday. Several looks
+for one occasion: one at random per visit, kept in the session for the day (`acorn_look`). The
+drawings are fixed SVG in `community/acorn_art.py` with their colours in `acorn_defs.html`; they
+keep the animated parts, so reduced motion still stops everything. Only the panel's greeting
+(`{% acorn_greeting %}`) and his busy line change for the day; answers never do; the days of
+remembrance (MLK, Presidents', Memorial, Veterans, Juneteenth) keep "Hi, I'm Acorn" and his usual
+lines, even under the night cap. "Why do you look like that?" and the like
+(`acorn_looks.asks_about_me`) are answered from today's look in his own words before any AI call,
+without using a question (`Answer.outcome` "about_me", not recorded). The board turns the looks or
+the night cap off on the Features step (both on by default). Mockups: project files
+`acorn/seasonal/`.
+
