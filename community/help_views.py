@@ -128,6 +128,16 @@ def help_text_save(request, slug):
 
 
 @login_required
+@require_POST
+def acorn_welcome_hide(request):
+    """Hide this on Acorn's welcome card (D-ACORN-NEWCOMER): this login's own mark only."""
+    from community import newcomer
+
+    newcomer.hide(request.user)
+    return redirect(reverse("home"))
+
+
+@login_required
 def welcome(request):
     """Welcome: for someone with a checklist it is Getting started (redirect);
     shown once after the guided first sign-in for anyone without one."""

@@ -68,11 +68,13 @@ def _remember(request, question, answer) -> int | None:
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
     from community.rules import rule
 
-    if answer.outcome == "about_me":
-        return None  # release 0.132.0 review BUG-005: nothing for the board in it
+    # The board's "keep no questions" is honoured first (0.132.0 Aikido low): an
+    # about-me question never skips clearing a conversation kept before the change.
     if int(rule("assistant.keep_days") or 0) <= 0:
         request.session.pop(HISTORY_KEY, None)
         return None
+    if answer.outcome == "about_me":
+        return None  # release 0.132.0 review BUG-005: nothing for the board in it
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     n = max([h.get("n", 0) for h in history] + [0]) + 1
     history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
@@ -106,6 +108,28 @@ def assistant_page(request):
     if request.GET.get("panel") == "1":
         return render(request, "community/assistant/panel_body.html", _context(request))
     return render(request, "community/assistant/page.html", _context(request))
+
+
+@login_required
+def about_acorn(request):
+    """About Acorn (owner 2026-12-18: "Create an About Acorn page in the help"): who he is,
+    what he reads, what goes to the AI, what is kept and for how long, his limits and his
+    looks. The small print that used to sit in his welcome."""
+    policy.require(request.user, assistant.PERMISSION)
+    from community import acorn_looks
+    from core import features
+
+    if not features.enabled(assistant.FEATURE, request):
+        raise Http404
+    return render(
+        request,
+        "community/assistant/about.html",
+        _context(
+            request,
+            limits=assistant.limits(),
+            look_words=acorn_looks.about_me(request),
+        ),
+    )
 
 
 @login_required
@@ -186,14 +210,24 @@ def assistant_send(request, pk: int):
     from django.urls import reverse
 
     policy.require(request.user, assistant.PERMISSION)
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        # 0.132.0 Aikido low: the board switched to keeping no questions after this
+        # conversation was kept; it is dropped, never shown or sent.
+        request.session.pop(HISTORY_KEY, None)
+        raise Http404
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     upto = [h for h in history if h.get("n", 0) <= n]
     if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):
         raise Http404
     lots = assistant.send_lots(request.user)
     message = upto[-1]["q"]
-    include = False
+    # Included unless they untick it (owner 2026-12-18: "acorn convo should be included by
+    # default"); they still see what it adds before sending.
+    include = True
     error = ""
+    inline = request.headers.get("X-Assistant") == "1"
     if request.method == "POST":
         message = (request.POST.get("message") or "").strip()
         include = request.POST.get("include") == "1"
@@ -213,6 +247,13 @@ def assistant_send(request, pk: int):
             except assistant.AssistantError as exc:
                 error = str(exc)
             else:
+                if inline:
+                    # Inside Acorn's panel: a line saying it went, with a link to the request.
+                    response = render(
+                        request, "community/assistant/sent_inline.html", {"made": made}
+                    )
+                    patch_cache_control(response, private=True, no_store=True)
+                    return response
                 messages.success(request, "Sent to the board. You'll see their answer here.")
                 return redirect(reverse("request_detail", args=[made.pk]))
     elif request.method != "GET":
@@ -220,7 +261,7 @@ def assistant_send(request, pk: int):
     shown, left_out = assistant.fit_conversation(message, upto)
     response = render(
         request,
-        "community/assistant/send.html",
+        "community/assistant/send_inline.html" if inline else "community/assistant/send.html",
         {
             "n": n,
             "message": message,

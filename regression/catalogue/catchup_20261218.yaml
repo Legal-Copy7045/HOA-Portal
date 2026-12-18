@@ -1,0 +1,29 @@
+# The 2026-12-18 catch-up batch (owner: "Get all the backlog built"). `match` runs over "<stage>:<check>".
+- feature: "Ask Acorn button clear of every page's buttons (D-FAB-CLEAR): lifted above sticky Save/Back bars, room at the end of each page, above the phone tab bar"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_fab_clear\\.py::", "^manual:Ask Acorn button never covers"]
+- feature: "Production refuses the .env.example key values (whole-codebase review L-1)"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_production_settings\\.py::test_production_refuses_", "^unit:core/tests/test_production_settings\\.py::test_random_keys_are_accepted"]
+- feature: "Vendor form rate limit counts parallel hits (whole-codebase review L-2)"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_vendor_rate_limit_race\\.py::"]
+- feature: "Activity log withholds executive-session events from the auditor (whole-codebase review L-3)"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:audit/tests/test_activity_log\\.py::test_the_auditor_sees_no_executive_session_events"]
+- feature: "Previous-minutes item follows inserted and canceled meetings (BUG-006); cancel and live steps lock the meeting row"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_catchup_meetings\\.py::"]
+- feature: "Acorn: sign-in ended line, failures named under the fallback model, keep-no-questions honoured on send and about-me, names not on the register kept from the AI"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_ai_usage\\.py::test_a_(failure_after_the_fallback|busy_fallback)", "^unit:community/tests/test_assistant_send\\.py::test_(switching_to_keep|a_question_about_acorns_look_still)", "^unit:community/tests/test_assistant\\.py::test_(a_name_not_on_the_register|words_the_library_uses|days_and_months_stay)", "^unit:community/tests/test_acorn_signed_out\\.py::"]
+- feature: "Phone-code numbers count as working on the board's warnings only once verified and not refused since"
+  since: "0.138.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_not_stuck\\.py::test_(a_number_(never_verified|refused_since)|the_latest_refusal_outlives)"]

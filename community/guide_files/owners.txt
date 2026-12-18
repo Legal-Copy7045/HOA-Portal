@@ -19,12 +19,12 @@ On a phone, tap the menu button at the top left to open the menu. The bar along 
 ### Getting help
 [[Help]] is at the top of the menu. It has [[Getting started]] (a few steps, one screen at a time), plain-language [[How it works]] pages built from your community's rules, and this guide. If you can't find an answer, [[Ask the board]].
 
-If your community has switched it on, the Ask Acorn button in the corner of every page (Acorn is the little acorn in glasses) answers questions from this guide and the community's documents, and shows the passage each answer comes from. It can also show your balance, your statement, how you pay, how your statements reach you and where your architectural requests stand, and takes you to the page to act; it never does anything for you. A short, plain question like "What's my balance?" is answered at once, straight from your account, with "See more from the governing documents" if you want the documents too. AI answers can be wrong, so check the linked source.
+If your community has switched it on, the Ask Acorn button in the corner of every page (Acorn is the little acorn in glasses) answers questions from this guide, the How it works pages and the community's documents, and shows the passage each answer comes from. It can also show your balance, your statement, how you pay, how your statements reach you, where your architectural requests stand and who is on the board, and takes you to the page to act; it never does anything for you. A short, plain question like "What's my balance?" is answered at once, straight from your account, with "See more from the governing documents" if you want the documents too. AI answers can be wrong, so check the linked source.
 
 ![Help: getting started, this guide, and how it works](owners-help)
 
 ### About Acorn
-Why does Acorn look like that? Acorn is the help assistant's mascot: a small acorn, because acorns grow on oak trees and this is Oak Creek. He wears round glasses and holds an open book because he answers by reading this guide and the community's documents, and the oak leaf on his cap is for the community's name. He waves hello when you open him, thinks while he looks up an answer and bounces once when it arrives. Now and then he dresses up for the season or a holiday, for example turkey feathers around Thanksgiving, a Santa hat in December or a pumpkin at Halloween. It's just for fun and changes nothing about his answers. Acorn is a computer program, not a person, and he never speaks for the board.
+Why does Acorn look like that? Acorn is the help assistant's mascot: a small acorn, because acorns grow on oak trees and this is Oak Creek. He wears round glasses and holds an open book because he answers by reading this guide and the community's documents, and the oak leaf on his cap is for the community's name. He waves hello when you open him, thinks while he looks up an answer and bounces once when it arrives. Now and then he dresses up for the season or a holiday, for example turkey feathers around Thanksgiving, a Santa hat in December or a pumpkin at Halloween. It's just for fun and changes nothing about his answers. Acorn is a computer program, not a person, and he never speaks for the board. On home change requests, fees and fines, and votes his welcome suggests a few questions you can tap; he only knows which page you opened him on. Help, [[About Acorn]] says what he reads, what is kept and for how long, and how many questions you can ask.
 
 ## Your account and paying
 
@@ -53,6 +53,9 @@ Below [[Open charges]], the [[Statement]] section has [[Download statement (PDF)
 
 ![Choosing a statement for a year or for dates you choose](owners-statement)
 
+### Late payments and payment plans
+Help's **How paying works** page gives this community's figures, read from today's rules: what the monthly assessment is, the day it is due, how long the grace period is, the late fee, and what the board does if an account stays behind. If you can't pay in full, ask the board early for a payment plan: open **My requests**, choose a billing question and say what you can pay. If the board prepares a plan, you agree to it on My account, and its installments show under Upcoming charges.
+
 ## Your home and household
 
 ### See who is on your account
@@ -64,6 +67,9 @@ Below [[Open charges]], the [[Statement]] section has [[Download statement (PDF)
 3. To add or remove an owner on the deed (for example after a deed is recorded), open [[Ask to change the owners on the deed]]. Selling? Use [[Request a transfer to a new owner]] instead.
 
 ![My home with the form to ask to add someone](owners-my-home)
+
+### Selling your home
+Tell the board before closing: on **My home**, choose **Request a transfer to a new owner** and give the expected closing date and the buyers' names if you know them. Tick **Also ask for the resale certificate** for the certificate your buyers must get; its fee and how long it takes are shown on My account. You (and an agent's email, if you add one for updates) are emailed when the certificate is ready. A board member records the sale with you: the buyers get their own account and an invitation, and you get a final statement. Until then you stay the owner.
 
 ## Asking the board
 
@@ -123,6 +129,12 @@ While a board meeting is live, **Join live meeting** is at the top of your Dashb
 ### Our community
 [[Our community]] shows what is going on: coming events, open votes, the board and committees, and the Neighbor directory. The directory and lot map list every owner's name and address unless they choose "Hide my details in the Directory" on My profile.
 
+### Who is on the board, and reaching them
+**Our community** lists the board under Board and committees: each board member, with their office (president, treasurer, secretary), and their contact details where they chose to share them in the directory. To reach the board about anything, use **Ask the board** (or My requests): every board member sees it, and the reply comes by email and on the request's page. Board elections are announced by notice and open on **Votes and surveys**; to stand for the board, ask the board how nominations work this year.
+
+### Vendor reviews
+If your community has switched them on, **Vendor reviews** under Community lists contractors neighbors have hired for their own homes, with their ratings and reviews. Search by trade, such as plumber or lawn care, and write a review of a business you hired. Reviews are residents' own opinions, not a recommendation from the association.
+
 ## Your profile
 
 ### How the association reaches you
@@ -132,5 +144,8 @@ Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choos
 
 ### Sign-in and appearance
 [[Manage sign-in]] adds a passkey or an authenticator app and shows your recovery codes. Under [[Appearance]], choose light or dark and a color scheme, then [[Save appearance]].
+
+### Can't sign in
+On the sign-in page, choose **Can't sign in?**. It asks what is wrong and leads you to the right step: a forgotten password (an emailed reset link, then your passkey, authenticator app or a recovery code, then a new password), a new or lost phone (a recovery code or your other device, otherwise account recovery, which waits at least two days and tells every email on file), an expired setup link, or no access to your email (the board helps). A password alone never signs you in.
 
 ![Choosing how the portal looks](owners-appearance)

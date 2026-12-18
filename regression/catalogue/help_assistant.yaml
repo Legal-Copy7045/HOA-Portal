@@ -51,7 +51,7 @@
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(an_answer_cut_off|a_refused_request_keeps|a_blocked_answer|system_status_says|a_busy_model|a_latest_alias|still_busy|a_refused_key|a_content_failure|an_odd_answer_shape|a_letter_draft|an_empty_letter_draft)"]
-- feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (unticked, shown first) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
+- feature: "Send a question to the board from Acorn: the person edits it, may include the conversation (ticked by default, shown first; inside Acorn's panel with a page for no-script browsers) and sends it as their own Ask the board request; only their own session's conversation; audited without text"
   since: "0.131.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_send\\.py::"]
@@ -63,7 +63,7 @@
   since: "0.132.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_(amounts_lot_and_account_numbers_however_written|more_lot_forms_and_keeps_section_lists)"]
-- feature: "Acorn's personal welcome (D-ACORN-WELCOME): greets the person by first name (built into the page, never sent to the AI; none for a login with no name), a hello, invitation and careful line picked at random, plain on days of remembrance, how long questions are kept from assistant.keep_days, nothing under the question box"
+- feature: "Acorn's personal welcome (D-ACORN-WELCOME): greets the person by first name (built into the page, never sent to the AI; none for a login with no name), a hello, invitation and careful line picked at random, plain on days of remembrance, a More about me link to About Acorn, nothing under the question box"
   since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_welcome\\.py::", "^manual:acorn's welcome and answers that fit the question"]
@@ -79,3 +79,35 @@
   since: "0.137.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_speed\\.py::test_(clear_questions|anything_more|a_clear_question|see_more|nothing_more|the_quick_path|without_permission|the_panel_asks)", "^manual:acorn answers quickly"]
+- feature: "Instant panel and About Acorn (D-ASSISTANT-INSTANT, D-ACORN-ABOUT): the panel's inside (welcome, question box, thinking lines) comes with every page so Acorn opens without a server trip; his welcome links to About Acorn instead of saying how long questions are kept; About Acorn in Help says what he reads, what goes to the AI, that he can be wrong and never acts, what is kept for assistant.keep_days, his limits and today's look, and is not there while he is off"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_about\\.py::", "^unit:community/tests/test_acorn_welcome\\.py::test_keep_days_follows_the_rule", "^manual:acorn opens at once and about acorn"]
+- feature: "When is my next payment (owner 2026-12-18): a quick, portal-only answer with what is owed and by when, the next charge and when autopay takes the next payment (credit, paused, off said plainly); the next_payment intent for the AI; the short question-box hint 'Ask a question…'"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_next_payment\\.py::", "^manual:acorn answers quickly"]
+- feature: "Send to the board inside Acorn's panel: the form opens under the answer with the conversation ticked, normal-size Send and Cancel, a Sent! line with a link to the request; the page stays for no-script browsers"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_send\\.py::test_(the_panel_gets_the_send_form|sending_from_the_panel|the_panel_script_opens)", "^manual:acorn opens at once and about acorn"]
+- feature: "Acorn as a tab in the phone's bottom bar (owner 2026-12-18): beside Dashboard, Pay, Votes and Menu, never over the page; opens and closes the panel, focus returns to the tab; the floating button stays on wider screens"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_tabbar\\.py::", "^manual:acorn in the phone's bottom bar"]
+- feature: "Page-aware Acorn (owner 2026-12-18): on home change requests, fees and fines, and votes his welcome speaks to the page with 2-3 questions to tap and a 'something else? ask below' line, the panel tall enough to show it all; a tap asks it like typing; only the page's address name is used"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_page_tips\\.py::", "^manual:acorn's questions to tap on the page"]
+- feature: "Acorn speaks American English (owner 2026-12-18): the AI is told to use US spelling, British spellings left in its summary are put right, his fixed lines, pages and the Help guides are checked; quotes stay word for word"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_american\\.py::"]
+- feature: "Acorn's welcome for someone new to the portal (owner 2026-12-18): Dashboard card for 30 days after the login is made (go-live, new household members, new owners alike), chips to pages they may open, Ask me anything, Hide this; he holds a WELCOME banner instead of his book in their first week"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_newcomer\\.py::", "^unit:community/tests/test_acorn_looks\\.py::test_someone_new", "^manual:acorn welcomes someone new"]
+- feature: "Owners' common questions (D-ASSISTANT-COMMON): the question set lists the everyday questions and their wordings; each finds a passage that answers it (Declaration, Help guide or a How it works page), plain questions about one's own records (balance, payment method, statement, ARC status, lot, who is on the board) are answered at once, and a question the documents are quiet on gets the rulebook-is-quiet line, never off topic; the How it works pages are in Acorn's library for those who may open them (at most two per answer); Declaration sections 8.10 and up are their own passages"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_common_questions\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_owners_never_get_board_guides_or_settings_sent", "^manual:help assistant"]

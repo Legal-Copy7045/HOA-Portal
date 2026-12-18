@@ -608,12 +608,24 @@ def payment_method_summary(user, lot) -> dict | None:
     saved = saved_bank.for_payer(user, lot)
     if auto is None and saved is None:
         return None
-    out = {"autopay": "", "autopay_method": "", "schedule": "", "saved": "", "saved_whose": ""}
+    out = {
+        "autopay": "",
+        "autopay_method": "",
+        "schedule": "",
+        "saved": "",
+        "saved_whose": "",
+        "next_on": None,
+        "next_cents": 0,
+    }
     if auto is not None:
         account = autopay._current_account(lot.pk)
         st = autopay.state(account.pk) if account is not None else None
         out["autopay"] = auto["status"]
         out["schedule"] = auto["schedule_text"] if auto["status"] != autopay.OFF else ""
+        if auto.get("next"):
+            # The next automatic charge (date, amount, surcharge), as My account shows it.
+            when, base, surcharge = auto["next"]
+            out["next_on"], out["next_cents"] = when, base + surcharge
         if st is not None and st.method is not None and auto["status"] != autopay.OFF:
             m = st.method
             out["autopay_method"] = _kind_and_last4(m.method_type, m.brand, m.funding, m.last4)

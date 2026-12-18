@@ -357,6 +357,42 @@ def _one_guide(guide, slug: str) -> list[dict]:
     return out
 
 
+def _help_passages() -> list[dict]:
+    """The Help "How it works" pages (D-ASSISTANT-COMMON, owner 2026-12-18: "ensure that Acorn
+    is able to answer" owners' standard questions): one passage per section, read from today's
+    rules with their citations, plus the board's own words on each page. Who may read each page
+    is decided when searching (``allowed``), as on Help."""
+    from community import help as helpdocs
+
+    out: list[dict] = []
+    for topic in helpdocs.TOPICS:
+        try:
+            url = reverse("help_topic", args=[topic.slug])
+            parts = helpdocs.sections(topic)
+            extra = helpdocs.current_text(topic.slug)
+        except Exception:  # a page that can't be drawn is left out, never the whole library
+            log.warning("assistant help page unreadable", extra={"topic": topic.slug})
+            continue
+        for section in parts:
+            text = "\n".join([*section.paras, *(f"- {i}" for i in section.items)]).strip()
+            if text:
+                out.append(_help_passage(topic, url, section.heading, text))
+        if extra is not None and (extra.body or "").strip():
+            out.append(_help_passage(topic, url, "From the board", extra.body.strip()))
+    return out
+
+
+def _help_passage(topic, url: str, heading: str, text: str) -> dict:
+    return {
+        "source": "help",
+        "kind": topic.slug,
+        "title": topic.title,
+        "label": f"{topic.title}: {heading}",
+        "url": url,
+        "text": f"{heading}\n{text}",
+    }
+
+
 def _setting_passages() -> list[dict]:
     """Release B: the portal's current settings as passages, for the board
     and the manager only: each governing or operational rule's value, and
@@ -432,11 +468,34 @@ def documents() -> list[tuple[str, object]]:
 
 
 # "Section 5.1", "Sec. 5.1", "§ 5.1", or "5.1" opening a line (followed by a
-# heading or alone on its line, as recorded documents often print it).
+# heading or alone on its line, as recorded documents often print it). A bare number with two
+# digits after the point ("8.10", which could also be an amount) counts only where it carries
+# on its own Article's numbering (``_numbered``).
 SECTION = re.compile(
     r"(?im)^[ \t]*(?:(?:section|sec\.)[ \t]+|§[ \t]*)(\d{1,2}(?:\.\d{1,3}){0,2})\b"
-    r"|^[ \t]*(\d{1,2}\.(?!\d\d\b)\d{1,3})(?:[ \t]*$|[ \t]+(?=[A-Z]))"
+    r"|^[ \t]*(\d{1,2}\.\d{1,3})(?:[ \t]*$|[ \t]+(?=[A-Z]))"
 )
+
+
+def _numbered(matches) -> list:
+    """The SECTION matches that are sections: a bare "8.10" only right after 8.9 (or 8.10 after
+    8.10's twin, a duplicated number), so 8.10 to 8.14 and 3.10 are their own sections
+    (D-ASSISTANT-COMMON: they were filed under 8.9 and 3.9) while "12.50" in running text
+    never is."""
+    out, last = [], None
+    for m in matches:
+        if m.group(2) and re.fullmatch(r"\d{1,2}\.\d\d", m.group(2)):
+            major, minor = (int(x) for x in m.group(2).split("."))
+            if last is None or last[0] != major or minor - last[1] not in (0, 1):
+                continue
+        number = m.group(1) or m.group(2)
+        parts = number.split(".")
+        if len(parts) >= 2 and parts[1].isdigit():
+            last = (int(parts[0]), int(parts[1]))
+        out.append(m)
+    return out
+
+
 # "(g)" opening a line, with its words after it or on the next line.
 ITEM = re.compile(
     r"(?m)^[ \t]*\((?!(?:ii|iii|iv|vi|vii|viii|ix|xi|xii)\))([a-z]{1,2})\)(?:[ \t]+|[ \t]*$)"
@@ -465,7 +524,7 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
     out, marks, pos = [], [], 0
     for m in ARTICLE.finditer(text):
         out.append(text[pos : m.start()])
-        before = list(SECTION.finditer(text, 0, m.start()))
+        before = _numbered(SECTION.finditer(text, 0, m.start()))
         number_only = before and not text[before[-1].end() : m.start()].strip(" \t\n.")
         if not number_only:
             marks.append((sum(len(x) for x in out), f"Article {m.group(1)}"))
@@ -484,7 +543,8 @@ def split_sections(text: str) -> list[tuple[str, str]]:
     text = PAGE_NUMBER.sub("", text.replace("\r", ""))
     text, articles = _without_articles(text)
     marks = sorted(
-        [(m.start(), m.group(1) or m.group(2)) for m in SECTION.finditer(text)] + articles
+        [(m.start(), m.group(1) or m.group(2)) for m in _numbered(SECTION.finditer(text))]
+        + articles
     )
     pieces = []
     starts = [(0, ""), *marks]
@@ -652,10 +712,13 @@ def _amendments_of(passage, sent: list) -> list:
 
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
-SPLIT_VERSION = 3  # 3: passages kept word for word (D-ASSISTANT-CONTEXT)
+# 3: passages kept word for word (D-ASSISTANT-CONTEXT); 4: sections 8.10 and up (D-ASSISTANT-COMMON)
+SPLIT_VERSION = 4
 
 
-def fingerprint(settings: list[dict] | None = None, register=None) -> str:
+def fingerprint(
+    settings: list[dict] | None = None, register=None, helps: list[dict] | None = None
+) -> str:
     """Changes when a guide, a document, a setting or the register changes (the
     register is kept in it so the library is rebuilt when a person is renamed, Aikido
     2026-12-17, PR 211; passages are scrubbed with it on the way to the AI)."""
@@ -673,6 +736,9 @@ def fingerprint(settings: list[dict] | None = None, register=None) -> str:
         )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
+    # The How it works pages read today's rules and the board's words (D-ASSISTANT-COMMON).
+    for p in helps if helps is not None else _help_passages():
+        h.update(f"|{p['label']}={p['text']}".encode())
     h.update(repr(register if register is not None else _register_words()).encode())
     return h.hexdigest()
 
@@ -682,12 +748,13 @@ def ensure_library(*, force: bool = False) -> None:
     from community.models import AssistantLibrary, AssistantPassage
 
     settings = _setting_passages()
+    helps = _help_passages()
     register = _register_words()
-    want = fingerprint(settings, register)
+    want = fingerprint(settings, register, helps)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
-    passages, unreadable = _guide_passages(), 0
+    passages, unreadable = _guide_passages() + helps, 0
     for kind, document in documents():
         found = _document_passages(kind, document)
         if found is None:
@@ -733,8 +800,8 @@ SYNONYMS = {
     "goat": "livestock animal",
     "goats": "livestock animal",
     "horse": "livestock animal",
-    "dog": "pet animal",
-    "dogs": "pet animal",
+    "dog": "pet animal nuisance",
+    "dogs": "pet animal nuisance",
     "cat": "pet animal",
     "cats": "pet animal",
     "boat": "vessel watercraft vehicle",
@@ -754,39 +821,134 @@ SYNONYMS = {
     "dues": "assessment assessments",
     "fees": "assessment assessments charge",
     "hoa": "association",
-    "airbnb": "rental lease leasing",
-    "rent": "lease leasing tenant",
-    "renting": "lease leasing tenant",
-    "solar": "panel panels energy",
     "satellite": "antenna dish",
     "trash": "garbage refuse",
     "garbage": "refuse trash",
     "noise": "nuisance",
     "loud": "nuisance noise",
-    "business": "commercial trade",
+    "business": "commercial trade residential purpose",
     "sign": "signs signage",
     "flag": "flags display",
     "paint": "color exterior",
     "color": "exterior paint",
-    "tree": "trees landscaping",
     "basketball": "recreational equipment",
     "playset": "play equipment recreational",
     "subdivide": "subdivided subdivision",
     "split": "subdivided subdivision",
     "vote": "votes voting",
     "board": "directors executive",
+    # D-ASSISTANT-COMMON (owner 2026-12-18): owners' everyday words for the common questions
+    # (community/tests/acorn_questions.yaml), each pointed at the words the documents, the
+    # Help guide and the How it works pages use.
+    "pets": "pet animal nuisance",
+    "autopay": "auto pay automatic payments",
+    "same": "equal allocated pro rata",
+    "last": "duration continue perpetually terminated",
+    "forever": "duration perpetually",
+    "update": "change edit",
+    "phone": "phones contact details",
+    "barking": "nuisance annoyance noise",
+    "barks": "nuisance annoyance noise",
+    "smoke": "nuisance annoyance",
+    "complain": "report problem nuisance violation",
+    "complaint": "report problem nuisance violation",
+    "neighbor": "nuisance neighborhood",
+    "neighbour": "nuisance neighborhood",
+    "fee": "assessment assessments charge",
+    "late": "late fee grace interest charges",
+    "grace": "late grace period",
+    "afford": "payment plan late",
+    "installments": "payment plan",
+    "money": "budget assessments expenses",
+    "spent": "budget expenses",
+    "budget": "budget expenses reserve",
+    "fine": "fines violation violations remedies",
+    "fined": "fines violation violations remedies",
+    "break": "violate violation violations remedies",
+    "breaking": "violate violation violations remedies",
+    "buy": "settlement grantees conveyance transfer",
+    "buying": "settlement grantees conveyance transfer",
+    "bought": "settlement grantees conveyance transfer",
+    "buyer": "buyers selling transfer resale certificate",
+    "buyers": "selling transfer resale certificate",
+    "sell": "selling transfer resale certificate",
+    "selling": "transfer resale certificate",
+    "closing": "transfer resale certificate settlement",
+    "contribution": "reserve settlement grantees",
+    "daycare": "business commercial residential",
+    "airbnb": "rental lease leasing tenant residential",
+    "rent": "lease leasing tenant residential",
+    "renting": "lease leasing tenant residential",
+    "tenant": "tenants lease residential household",
+    "spouse": "household member owners",
+    "wife": "household member owners",
+    "husband": "household member owners",
+    "login": "sign invitation household member",
+    "password": "sign forgot reset passkey authenticator",  # nosec B105 - search words
+    "locked": "sign recovery",
+    "notifications": "notices email text alerts reach",
+    "alerts": "text notices reach",
+    "tub": "spa pool structure improvement",
+    "jacuzzi": "spa pool structure improvement",
+    "solar": "panel panels energy exterior structure improvement approval",
+    "tree": "trees landscaping planting outside change approval",
+    "trees": "landscaping planting outside change approval",
+    "lights": "lighting exterior outside change",
+    "streetlight": "street lighting common facilities",
+    "streetlights": "street lighting common facilities",
+    "roads": "streets roadways common facilities",
+    "plow": "streets roadways snow common facilities",
+    "plows": "streets roadways snow common facilities",
+    "snow": "streets roadways common facilities",
+    "mailbox": "cluster mailboxes common facilities",
+    "mailboxes": "cluster common facilities",
+    "clubhouse": "common facilities",
+    "amenities": "common facilities",
+    "swale": "drainage stormwater surface waters easement",
+    "flooding": "drainage stormwater surface waters",
+    "floods": "drainage stormwater surface waters",
+    "pond": "stormwater management facilities basin",
+    "basin": "stormwater management facilities",
+    "president": "board officers directors",
+    "treasurer": "board officers directors",
+    "secretary": "board officers directors",
+    "contact": "ask board request reach",
+    "email": "ask board request reach",
+    "election": "elections vote voting board directors",
+    "elections": "vote voting board directors",
+    "minutes": "meeting minutes documents",
 }
+
+
+# Words that ask where a document is, not what it says.
+ABOUT_A_DOCUMENT = frozenset(
+    "read find see copy view get show look open download where".split()  # noqa: SIM905
+)
+# The How it works pages are long and say a little about many things: at most this many of
+# them among the passages sent, so a document's own section is never crowded out.
+MAX_HELP_PASSAGES = 2
 
 
 def terms(question: str) -> list[str]:
     """The words to search for: no stop words and no document names, then
     the documents' own words for everyday ones (SYNONYMS)."""
     text = question.lower()
+    named = any(pattern.search(text) for pattern in NAMED.values())
+    # "covenants" names the Declaration but is also what a question is about.
+    kept = ["covenants"] if re.search(r"\bcovenants?\b", text) else []
     for pattern in NAMED.values():
         text = pattern.sub(" ", text)
-    words = [w for w in WORD.findall(text) if w not in STOP and len(w) > 1 and w != "removed"]
+    words = kept + [
+        w for w in WORD.findall(text) if w not in STOP and len(w) > 1 and w != "removed"
+    ]
+    if named and set(words) - {"covenants"} <= ABOUT_A_DOCUMENT:
+        # A question about a document itself ("Where can I read the bylaws?") finds where the
+        # documents are (D-ASSISTANT-COMMON), never an empty search.
+        words += ["governing", "documents"]
     known = learned()
-    extra = [x for w in words for x in (SYNONYMS.get(w) or known.get(w, "")).split()]
+    # A stop word with its own synonyms ("the same for every lot") still brings them.
+    plain = [w for w in WORD.findall(text) if w in STOP and w in SYNONYMS]
+    extra = [x for w in words + plain for x in (SYNONYMS.get(w) or known.get(w, "")).split()]
     return list(dict.fromkeys(words + extra))[:30]
 
 
@@ -814,6 +976,71 @@ def _library_words() -> set[str]:
     for label, text in AssistantPassage.objects.values_list("label", "text").iterator():
         words.update(WORD.findall(f"{label} {text}".lower()))
     return words
+
+
+_LIBRARY_CACHE: dict = {}
+# Capitalised words kept although the library doesn't use them: the portal's own
+# names and the person's "I".
+KEEP_CAPITALISED = frozenset(
+    {"i", "acorn", "hoa", "arc"}
+    # Release review BUG-005: calendar words are never names.
+    | {
+        "january", "february", "march", "april", "may", "june", "july", "august",
+        "september", "october", "november", "december", "monday", "tuesday", "wednesday",
+        "thursday", "friday", "saturday", "sunday", "christmas", "thanksgiving", "easter",
+        "halloween", "pennsylvania",
+    }
+)  # fmt: skip
+
+
+def _library_words_cached() -> set[str]:
+    """``_library_words`` for the library as it stands, read once per rebuild."""
+    from django.db.models import Count, Max
+
+    from community.models import AssistantPassage
+
+    key = tuple(AssistantPassage.objects.aggregate(n=Count("pk"), top=Max("pk")).values())
+    if _LIBRARY_CACHE.get("key") != key:
+        _LIBRARY_CACHE.clear()
+        _LIBRARY_CACHE.update(key=key, words=_library_words())
+    return _LIBRARY_CACHE["words"]
+
+
+_TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z][A-Za-z'\u2019-]*)(.*)$", re.S)
+
+
+def scrub_unknown_names(text: str) -> str:
+    """The question as it goes to the AI and into What people asked: a word
+    written with a capital inside a sentence that the library never uses is
+    taken for a name the register doesn't hold (a tenant, a guest, a
+    contractor) and removed (whole-codebase review 2026-12-18; the rule
+    ``learn_synonyms`` already uses). Searching the library still uses the
+    whole question, so no search word is lost; the first word of a sentence
+    and the portal's own names stay."""
+    library = _library_words_cached()
+    if not library or not text:
+        return text
+    out = []
+    start = True
+    for tok in re.split(r"(\s+)", text):
+        if not tok or tok.isspace():
+            out.append(tok)
+            continue
+        m = _TOKEN.match(tok)
+        if m and not start:
+            word = re.sub(r"['\u2019]s$", "", m.group(2))
+            low = word.lower()
+            if (
+                word[:1].isupper()
+                and not word.isupper()
+                and low not in library
+                and low not in STOP
+                and low not in KEEP_CAPITALISED
+            ):
+                tok = m.group(1) + REMOVED + m.group(3)
+        start = bool(re.search(r"[.!?:;]['\")\u201d]*$", tok))
+        out.append(tok)
+    return "".join(out)
 
 
 def learn_synonyms(now=None) -> int:
@@ -910,7 +1137,13 @@ def allowed(user, request=None) -> dict:
     ]
     settings = board_view and (policy.can(user, "guide.board") or policy.can(user, "guide.manager"))
     approvals = settings and policy.can(user, "approval_rules.view")
-    return {"guides": slugs, "settings": settings, "approvals": approvals}
+    # The How it works pages this person may open on Help (D-ASSISTANT-COMMON).
+    from community import help as helpdocs
+
+    pages = []
+    if helpdocs.enabled(request):
+        pages = [t.slug for t in helpdocs.topics_for(user, request)]
+    return {"guides": slugs, "settings": settings, "approvals": approvals, "help": pages}
 
 
 def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
@@ -929,17 +1162,29 @@ def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None)
     )
     scope = scope or {"guides": [GUIDE_SLUG], "settings": False}
     where = Q(source="document") | Q(source="guide", kind__in=scope["guides"])
+    if scope.get("help"):
+        where |= Q(source="help", kind__in=scope["help"])
     if scope["settings"]:
         setting = Q(source="setting")
         if not scope.get("approvals"):
             setting &= ~Q(kind="approval")  # the Approval rules page's readers only
         where |= setting
-    return list(
+    ranked = (
         AssistantPassage.objects.filter(where)
         .annotate(rank=SearchRank(vector, query))
         .filter(rank__gt=0.01)
-        .order_by("-rank", "position")[:limit]
+        .order_by("-rank", "position")[: limit * 3]
     )
+    out, helps = [], 0
+    for p in ranked:
+        if p.source == "help":
+            if helps >= MAX_HELP_PASSAGES:
+                continue
+            helps += 1
+        out.append(p)
+        if len(out) >= limit:
+            break
+    return out
 
 
 # --- Answers --------------------------------------------------------------------------------
@@ -994,6 +1239,23 @@ SERIOUS = re.compile(
 )
 
 
+# A question about living here that the library happens not to cover ("Can I have chickens?"
+# when the documents say nothing about animals) is "the rulebook is quiet", with Send to the
+# board, never "that's beyond my branch" (D-ASSISTANT-COMMON, owner 2026-12-18).
+ON_TOPIC = re.compile(
+    r"\b(can (?:i|we)|may (?:i|we)|am i allowed|are (?:we|owners|residents) allowed|allowed|"
+    r"permitted|rules?|hoa|association|board|neighbou?rs?|home|house|yard|lot|property|"
+    r"driveway|garage|pets?|dogs?|cats?|chickens?|animals?|trees?|lawn|grass|trash|"
+    r"garbage|recycling|parking|street|road|pond|community|owners?|dues|fees?|"
+    r"assessments?)\b",
+    re.I,
+)
+
+
+def on_topic(question: str) -> bool:
+    return bool(ON_TOPIC.search(question or ""))
+
+
 def serious(question: str) -> bool:
     return bool(SERIOUS.search(question or ""))
 
@@ -1008,6 +1270,85 @@ def _audience(user) -> str:
 def _sentences(text: str, n: int = 2) -> str:
     parts = re.split(r"(?<=[.!?])\s+", " ".join((text or "").split()))
     return " ".join(parts[:n]).strip()[:400]
+
+
+# Acorn speaks American English (owner 2026-12-18: "Acorn is using British English, he needs to be
+# American - neighbors not neighbours"). The AI is told so; this puts right the common British
+# spellings that still slip into its summary. Never applied to quotes, which stay word for word.
+US_SPELLING = {
+    "neighbour": "neighbor",
+    "colour": "color",
+    "favour": "favor",
+    "honour": "honor",
+    "behaviour": "behavior",
+    "labour": "labor",
+    "harbour": "harbor",
+    "rumour": "rumor",
+    "centre": "center",
+    "metre": "meter",
+    "licence": "license",
+    "cheque": "check",
+    "organis": "organiz",
+    "recognis": "recogniz",
+    "realis": "realiz",
+    "apologis": "apologiz",
+    "authoris": "authoriz",
+    "prioritis": "prioritiz",
+    "summaris": "summariz",
+    "minimis": "minimiz",
+    "finalis": "finaliz",
+    "fulfil": "fulfill",
+    "enrol": "enroll",
+    "travelled": "traveled",
+    "cancelled": "canceled",
+    "cancelling": "canceling",
+    "judgement": "judgment",
+    "programme": "program",
+    "defence": "defense",
+    "offence": "offense",
+    "grey": "gray",
+}
+_ISE = (
+    "organis",
+    "recognis",
+    "realis",
+    "apologis",
+    "authoris",
+    "prioritis",
+    "summaris",
+    "minimis",
+    "finalis",
+)
+_SUFFIX = {
+    **dict.fromkeys(_ISE, r"(?:e|ed|es|ing|ation|ations)"),
+    "fulfil": r"(?:s|ment)?",
+    "enrol": r"(?:s|ment|ments)?",
+}
+_UK = re.compile(
+    r"\b(?:"
+    + "|".join(
+        rf"(?P<w{i}>{word}){_SUFFIX.get(word, r'(?:s|ed|ing|hood|hoods|ly|ful|ish)?')}\b"
+        for i, word in enumerate(US_SPELLING)
+    )
+    + ")",
+    re.I,
+)
+
+
+def american(text: str) -> str:
+    """``text`` with common British spellings in their American form, keeping capitals."""
+
+    def one(match: re.Match) -> str:
+        name = next(k for k, v in match.groupdict().items() if v)
+        found = match.group(name)
+        us = US_SPELLING[found.lower()]
+        if found.isupper():
+            us = us.upper()
+        elif found[0].isupper():
+            us = us[0].upper() + us[1:]
+        return us + match.group(0)[len(found) :]
+
+    return _UK.sub(one, text or "")
 
 
 def _stem(word: str) -> str:
@@ -1159,7 +1500,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     clean = scrub(raw)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
-    answer = Answer("not_found", off_topic=not passages and not assistant_mine.personal(clean))
+    answer = Answer(
+        "not_found",
+        off_topic=not passages and not assistant_mine.personal(clean) and not on_topic(clean),
+    )
     cited: list = []
     if passages or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
@@ -1175,7 +1519,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             for i, p in enumerate(passages)
         ]
         try:
-            result = ai.answer_question(clean, sent, pages_for(actor, request), thinking=thinking())
+            result = ai.answer_question(
+                scrub_unknown_names(clean), sent, pages_for(actor, request), thinking=thinking()
+            )
         except ai.AIError:
             answer = Answer("failed")
             # No answer: the question doesn't count against the person.
@@ -1188,6 +1534,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
+            # Checked against the passages as written, shown in American spelling (Aikido PR 240).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
@@ -1197,7 +1544,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             ):
                 answer = Answer(
                     "answered",
-                    summary=summary,
+                    summary=american(summary),
                     quotes=[_quote(p) for p in cited],
                     note=_silent_note(raw, cited),
                     next_step=_next_step(str(result.get("next_step") or ""), actor, request),
@@ -1227,7 +1574,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
     answer.documents_asked = documents
-    answer.question_id = _record_question(clean, audience, answer.outcome, cited)
+    answer.question_id = _record_question(
+        scrub_unknown_names(clean), audience, answer.outcome, cited
+    )
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
     # No audit event per question (claims review SEC-002): with the asker and

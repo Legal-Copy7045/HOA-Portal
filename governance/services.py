@@ -178,6 +178,10 @@ def create_meeting(
         from governance import minutes_item
 
         intro = minutes_item.add_standard_items(meeting, agenda, actor=actor, request=request)
+        if kind == MeetingKind.BOARD:
+            # BUG-006: a meeting created between two scheduled ones takes the
+            # earlier minutes; the later one now approves this meeting's.
+            minutes_item.refresh_later_items(actor=actor, request=request)
         if intro != agenda:
             Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
             meeting.agenda = intro
@@ -518,25 +522,29 @@ def complete_notice_deadline(meeting: Meeting, item_id: int, *, actor, request=N
 
 def set_meeting_status(meeting, status, *, actor, request=None):
     require(actor, "meeting.manage")
-    if meeting.status != MeetingStatus.SCHEDULED or status not in (
-        MeetingStatus.HELD,
-        MeetingStatus.CANCELLED,
-    ):
+    if status not in (MeetingStatus.HELD, MeetingStatus.CANCELLED):
         raise GovernanceError("Only a scheduled meeting can be marked held or canceled.")
-    if status == MeetingStatus.CANCELLED:
-        from governance import statute_rules
-
-        try:
-            statute_rules.check_cancel(meeting, actor=actor)
-        except statute_rules.StatuteError as exc:
-            raise GovernanceError(str(exc)) from exc
-        from governance import live_meeting
-
-        if live_meeting.open_decision(meeting) is not None:
-            # A vote open at its live meeting is closed first, so no item is
-            # left voting on a canceled meeting (Aikido, 0.133).
-            raise GovernanceError("A vote is open at this meeting's live page: close it first.")
     with transaction.atomic():
+        # Aikido hardening (0.133): the meeting row is locked and read again, so a
+        # cancel and a live vote opening at the same moment are taken one at a time
+        # (live_meeting._running locks the same row first) and a meeting already
+        # held or canceled by someone else is refused.
+        current = Meeting.objects.select_for_update().get(pk=meeting.pk)
+        if current.status != MeetingStatus.SCHEDULED:
+            raise GovernanceError("Only a scheduled meeting can be marked held or canceled.")
+        if status == MeetingStatus.CANCELLED:
+            from governance import statute_rules
+
+            try:
+                statute_rules.check_cancel(current, actor=actor)
+            except statute_rules.StatuteError as exc:
+                raise GovernanceError(str(exc)) from exc
+            from governance import live_meeting
+
+            if live_meeting.open_decision(current) is not None:
+                # A vote open at its live meeting is closed first, so no item is
+                # left voting on a canceled meeting (Aikido, 0.133).
+                raise GovernanceError("A vote is open at this meeting's live page: close it first.")
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(
             "meeting.status_changed",
@@ -545,6 +553,12 @@ def set_meeting_status(meeting, status, *, actor, request=None):
             target=meeting,
             metadata={"status": status},
         )
+        if status == MeetingStatus.CANCELLED and current.kind == MeetingKind.BOARD:
+            # BUG-006: a canceled meeting's minutes item goes to the next upcoming
+            # meeting, and the one after it approves the right minutes again.
+            from governance import minutes_item
+
+            minutes_item.refresh_later_items(actor=actor, request=request)
         if status == MeetingStatus.CANCELLED and meeting.calendar_event_id:
             from comms import services as comms_services
             from comms.models import Event

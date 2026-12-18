@@ -10,7 +10,9 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 ## What it answers from
 
 - The library (`AssistantPassage`), rebuilt when its fingerprint changes: every Help
-  guide (one passage per task), the adopted governing documents (owners' visibility,
+  guide (one passage per task), the Help "How it works" pages (source `help`, one passage per
+  section and the board's own words, read from today's rules; searched only for people who may
+  open the page, at most `MAX_HELP_PASSAGES` (2) per answer; D-ASSISTANT-COMMON), the adopted governing documents (owners' visibility,
   not archived, no "Draft"/"Proposed" in the title; one passage per section and lettered
   item), and the portal's settings and approval rules (board view only).
 - Who reads what (`assistant.allowed`): the guides the person may open (only the owners'
@@ -27,7 +29,10 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 
 Only the question with personal details removed (`assistant.scrub`: emails, phone
 numbers, community street addresses, names on the register, lot numbers, long numbers)
-and the passages. Nothing from the person's records.
+and the passages. Nothing from the person's records. Names not on the register are
+caught by `assistant.scrub_unknown_names` (catch-up 2026-12-18): a capitalised word inside a
+sentence that the library never uses (days, months and holidays kept). Its limit: a name
+that starts a sentence or is typed in lower case still goes.
 
 ## My-home answers (stage 2)
 
@@ -68,9 +73,13 @@ usage shows the last failure (when, feature, why) and opens itself if one came i
 ## Sending a question to the board (D-ASSISTANT-SEND)
 
 Under each answer, "Not what you needed? Send this question to the board"
-(`assistant_send`, the n-th exchange of this session) opens a page with the question
-(editable), the home (if more than one), and "Include this conversation with Acorn",
-unticked, with the conversation it would add shown. Send makes the person's own general
+(`assistant_send`, the n-th exchange of this session) opens the form (`send_form.html`) with the
+question (editable), the home (if more than one), and "Include our conversation", ticked
+(owner 2026-12-18: "acorn convo should be included by default and the button is huge - do we
+need a page or could it be done from the Acorn window?"), with "See what the conversation adds"
+folded. In the panel the form opens under the answer (`X-Assistant: 1` gives `send_inline.html`;
+Send gives the "Sent!" line `sent_inline.html` with a link to the request; Cancel puts the link
+back), with normal-size Send and Cancel; the page stays for no-script browsers and old links. Send makes the person's own general
 request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
 conversation (the last 6 questions and the answers as shown, which can include the
@@ -150,8 +159,8 @@ computer generated", "do a full review to make sure he doesn't sound too much li
 The first message (`intro.html`, `{% acorn_welcome %}`) is a hello with the person's first name
 (`core.people.display_name` -> `first_name`, escaped; a login with no name gets the twin without
 one), an invitation and a careful line (`acorn_lines.HELLO`, `ASK`, `CAREFUL`, each picked at
-random), then "Questions are deleted after N days" from `assistant.keep_days` ("Questions aren't
-kept" at 0). The name is built into the page on the server and never goes to the AI. Days of
+random), then "More about me", a link to About Acorn (owner 2026-12-18: "drop the 'Questions are
+deleted after 30 days' not important"; how long questions are kept is on About Acorn). The name is built into the page on the server and never goes to the AI. Days of
 remembrance get the plain set (`QUIET_*`). Every careful line keeps the same message: I can be
 wrong; not facts, board decisions or legal advice; check the linked source or ask the board.
 Nothing is under the question box. The welcome stays in the conversation (no shrinking). Every
@@ -220,6 +229,95 @@ Google's products), so speed comes from the two changes below.
   panel asks again through the question box) runs the full AI answer, with the documents unfolded,
   or "I looked, but the documents don't say any more about that."
 
+## About Acorn and an instant panel (D-ACORN-ABOUT, D-ASSISTANT-INSTANT)
+
+Owner 2026-12-18: "Ask Acorn take a second to load on cell, which makes you think it's not
+working - can we fix that, or pre-load something?"; "drop the 'Questions are deleted after 30
+days' not important"; "Create an About Acorn page in the help with that kind of information".
+- Instant panel: the floating button's template (`button.html`, `{% assistant_button %}`) now
+  includes `panel_body.html` inside the hidden panel, so the welcome, the question box (with its
+  CSRF token) and the thinking lines arrive with the page; `assistant.js` uses them (`loaded`
+  when the panel already has children) and only fetches `?panel=1` when a page lacks them. On a
+  phone network the old first open waited a whole round trip. Cost: about 2 KB more per page
+  (gzip), and the welcome's first-name lookup on every page while Acorn is on.
+- About Acorn: `about_acorn` at `/help/assistant/about/` (login, `assistant.ask`, 404 while the
+  feature is off), linked from the welcome ("More about me") and a Help tile beside Ask Acorn.
+  First person: who he is, what he reads (Help guides and adopted documents, never the internet,
+  quotes word for word), own-account answers filled by the portal (name and figures never sent
+  to the AI service, which is never named), he can be wrong, he never acts, what's kept
+  (`assistant.keep_days`, "Did that help?", the session conversation; nothing at 0), the
+  limits (`assistant.per_day`, `per_month`; portal-only answers don't count) and today's look
+  (`acorn_looks.about_me`).
+
+## When is my next payment (next_payment)
+
+Owner 2026-12-18: "I just asked 'when is my next payment' and it couldn't answer." Intent
+`next_payment` (AI list and `assistant_mine.QUICK`: "when is my next payment", "when's my bill
+due", "when do I have to pay", "when does autopay take the money" ...): `_next_payment` repeats
+the balance lines (owed now, due by or overdue since, the next charge) under "Your next payment"
+and adds when autopay takes the next payment (`payments.services.payment_method_summary`
+`next_on`/`next_cents`, from `autopay.for_payer`'s `next`), or that credit covers it, or that
+autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
+fits"; the long one was cut off on phones).
+
+## Acorn in the phone's bottom bar (D-ACORN-TAB)
+
+Owner 2026-12-18: "The button still blocks other buttons underneath - do you have suggestions on
+other ways to show him without him blocking the page? What's best practice for help agents like
+this on cellular devices?" Mockups A-D (`/mnt/project-files/acorn/placement/`); recommended B:
+on a phone (max-width 760px) `assistant.js` adds an "Acorn" tab with his face before Menu in the
+`.tabbar` and `html.acorn-in-tabbar` hides the floating button, so he never covers the page
+(WCAG 2.2 2.4.11 Focus Not Obscured: fixed content must not hide what has focus). The tab is made
+by the script because the panel needs it anyway; it shares open/close, `aria-expanded` and
+returns focus to the tab. Wider screens keep the floating button.
+
+## A welcome for the page (D-ACORN-PAGE-TIPS)
+
+Owner 2026-12-18: "Can Acorn be context aware, so that if a person is on an ARC form page ...
+Acorn knows this and can offer guidance"; after the mockups: "Build it, but if there's going to be
+short-cut questions, they need to be visible on the screen" and "I'd prefer for the initial
+message to be context aware, and have 'something else? ask in the box below'".
+`acorn_lines.PAGE_TOPICS` maps a page's address name (ARC list/detail/edit, Fees and fines,
+Voting and votes) to `PAGE_TIPS`: his welcome there is the hello, a rotating line about the page,
+two or three fixed questions to tap, a rotating `ELSE` line pointing to the box, then the careful
+note (plain first lines on a quiet day). Only when he can answer (`ready`). On those pages the
+panel is `has-tips`, taller on a desktop, so the whole welcome shows without scrolling. A tap puts
+the question in the box and submits it: answered and counted exactly like a typed one; none may
+hit a quick own-records answer (a test). Only the address name is used: nothing on the page,
+nothing extra to the AI. About Acorn explains it ("Questions to tap").
+
+### His subtitle and "no personal details are sent"
+
+Owner 2026-12-18: "rephrase the 'Your AI Helper' subtitle ... rotating subtitles, that don't lean
+on it being AI"; "As long as it fits on one line"; "I'm fine keeping AI in the about Acorn. Make
+sure the about Acorn page states that no personal details are sent." The header (and the Ask
+Acorn page) shows one of `acorn_lines.SUBTITLES` at random; a day's own subtitle wins. Every
+subtitle, the days' included, is at most 25 characters and fits one line at 320 px (browser
+check; `.assistant-subtitle` also never wraps). About Acorn says he is an AI helper and, under
+"No personal details are sent", what `assistant.scrub` takes out.
+
+### American English
+
+Owner 2026-12-18: "Acorn is using British English, he needs to be American - neighbors not
+neighbours". `ASSISTANT_SYSTEM` asks for US spelling; `assistant.american` puts right common
+British spellings left in the AI's summary (never in quotes, which stay word for word); a guard
+test checks his fixed lines, his templates and the Help guides.
+
+## Welcome for someone new to the portal (D-ACORN-NEWCOMER)
+
+Owner 2026-12-18: "For new residents, can he have a welcome banner?"; on the mockup (`/mnt/project-files/acorn/new-resident/`)
+"it's actually awesome ... keep this", "can his icon hold a welcome banner instead of the book",
+and "make it a little more agnostic to moving in - it might just be a new member added to the
+household, or at go-live, everyone will be new". `community.newcomer`: new = the login was made
+(invitation accepted) in the last `NEW_DAYS` (30) days. While Acorn is on and the person hasn't
+hidden it, the Dashboard shows his card under the hello: "Welcome aboard, {first name}!", a line
+pointing to the to-do list, chips to pages they may open (owners' guide, what needs approval for
+those who may send ARC requests, the board, the documents), "Ask me anything" (opens his panel)
+and "Hide this" (POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
+`acorn_welcome`, append-only). His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
+the login, not a home purchase) holds a WELCOME banner instead of his book; the card always
+draws that look.
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",
@@ -248,3 +346,25 @@ without using a question (`Answer.outcome` "about_me", not recorded). The board 
 the night cap off on the Features step (both on by default). Mockups: project files
 `acorn/seasonal/`.
 
+
+## Owners' common questions (D-ASSISTANT-COMMON)
+
+Owner 2026-12-18: "a list of what would be expected standard questions a homeowner would ask of
+Acorn, along with keyword/context variations, and ensure that Acorn is able to answer them". The
+list is `regression/assistant/questions.yaml`; `community/tests/test_acorn_common_questions.py`
+checks every entry without the AI on a fictional Declaration with the usual numbering
+(`acorn_declaration.txt`): `expect` (one source or a list, any one right) must be among the
+passages sent; `quick` questions are answered at once; `found: false` questions are never off
+topic. A new everyday question goes in the list with its expected source, then a synonym, a
+guide section or a quick wording until it passes. Search: `SYNONYMS` holds owners' words
+(stop words with their own synonyms, like "same", count); a question that only names a document
+("Where are the bylaws?") also searches "governing documents"; "covenants" stays a search word.
+`assistant.on_topic` (can I, allowed, home, yard, pets, dues...) keeps a question the library
+can't answer on "the rulebook is quiet" with Send to the board instead of the off-topic line.
+Quick answers also cover "Am I paid up?", "Is my account current?", "Which card is on file?",
+"Download my statement", "Has my fence been approved?", "What lot am I?" and "Who is on the
+board?" / "Who is the treasurer?" (intent `board`, quick only, never an AI intent:
+`community.services.board_members_public` as Board and committees shows it to everyone; the
+names never go to the AI). Sections: a bare "8.10" counts as a section only where it carries on
+its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
+passages instead of being filed under 8.9 and 3.9.

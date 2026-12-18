@@ -4,7 +4,7 @@ each one slightly randomly different ... or a lot of personality").
 
 His first message greets the person by first name (none for a login with no name), with a
 hello, an invitation and a careful line each picked at random; days of remembrance stay plain.
-How long questions are kept follows the assistant.keep_days rule. The name is only built into
+How long questions are kept (assistant.keep_days) is on About Acorn. The name is only built into
 the page and never reaches the AI. Nothing is left under the question box. Fictional data."""
 
 from __future__ import annotations
@@ -72,7 +72,8 @@ def test_the_welcome_greets_by_first_name_and_carries_the_careful_words(client, 
         assert "Morgan" in intro and "Lakeview" not in intro
         assert any(ask in intro for ask in acorn_lines.ASK)
         assert any(careful in intro for careful in acorn_lines.CAREFUL)
-        assert "Questions are deleted after 30 days." in intro
+        # The small print moved to About Acorn (owner 2026-12-18: "not important").
+        assert "Questions are" not in intro and "More about me" in intro
 
 
 def test_every_careful_line_says_the_same_thing():
@@ -101,21 +102,26 @@ def test_nothing_is_left_under_the_question_box(client, on, owner):
 
 
 def test_keep_days_follows_the_rule(client, on, owner):
+    # On About Acorn now, not in his welcome (owner 2026-12-18).
     client.force_login(owner)
     from community.rules import rule
 
-    with mock.patch(
-        "community.rules.rule",
-        side_effect=lambda key, *a, **k: 1 if key == "assistant.keep_days" else rule(key, *a, **k),
-    ):
-        one = _intro(client.get(reverse("assistant") + "?panel=1").content.decode())
-    assert "Questions are deleted after 1 day." in one
-    with mock.patch(
-        "community.rules.rule",
-        side_effect=lambda key, *a, **k: 0 if key == "assistant.keep_days" else rule(key, *a, **k),
-    ):
-        none = _intro(client.get(reverse("assistant") + "?panel=1").content.decode())
-    assert "Questions aren't kept." in none
+    def about(days):
+        with mock.patch(
+            "community.rules.rule",
+            side_effect=lambda key, *a, **k: (
+                days if key == "assistant.keep_days" else rule(key, *a, **k)
+            ),
+        ):
+            page = client.get(reverse("about_acorn")).content.decode()
+        start = page.index('data-testid="about-acorn-kept"')
+        return html.unescape(page[start : page.index("</p>", start)])
+
+    assert "kept for 1 day without your name" in about(1)
+    assert "kept for 30 days without your name" in about(30)
+    assert "Your questions and our conversation aren't kept." in about(0)
+    panel = client.get(reverse("assistant") + "?panel=1").content.decode()
+    assert "Questions are deleted" not in panel and reverse("about_acorn") in panel
 
 
 def test_a_login_with_no_name_gets_a_greeting_without_one(client, on):

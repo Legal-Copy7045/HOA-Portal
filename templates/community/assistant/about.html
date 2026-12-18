@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}About Acorn · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "community/assistant/acorn_defs.html" %}
+  {# Owner 2026-12-18: "Create an About Acorn page in the help": the small print that used to sit in his welcome (how long questions are kept), with who he is and what he can and can't do. #}
+  <div class="page-head"><div><h1>About Acorn</h1>
+    <p class="subtitle">The community's AI helper</p></div><div class="actions"><a class="btn" href="{% url 'assistant' %}" data-testid="about-acorn-ask">Ask Acorn</a></div></div>
+  <section class="card stack" data-testid="about-acorn">
+    <div class="acorn-row"><span class="acorn-port acorn-port-answer">{% include "community/assistant/acorn.html" %}</span><div class="assistant-a"><p><strong>Hi, I'm Acorn.</strong> I'm a small acorn in reading glasses, because acorns grow on oak trees and this is Oak Creek. The book is because I answer by reading, and the leaf on my cap is for the community's name.</p></div></div>
+
+    <h2>What I read</h2>
+    <p>I answer from the portal's Help guides and the community's adopted governing documents, nothing else: never the internet. When I quote a document I copy it word for word and link to the page it came from, so you can read the rest yourself.</p>
+
+    <h2>No personal details are sent</h2>
+    <p data-testid="about-acorn-private">I'm an AI helper: an AI service helps me understand your question and write the answer. No personal details are sent to it. Your name is never sent, and before a question goes the portal takes out the names on the community's register, email addresses, phone numbers, street addresses, lot numbers, amounts and long numbers like account numbers. Anything about your own account is filled in by the portal itself, after the AI has done its part.</p>
+
+    <h2>Your own account</h2>
+    <p>Ask about your balance, your statement, how you pay, how your statements reach you, your home or your architectural requests and the portal fills in the answer from your own current account, with a link to the page. A plain question like "What's my balance?" is answered at once.</p>
+
+    <h2>I can get things wrong</h2>
+    <p>Please don't treat my answers as fact, a board decision or legal advice. Check the linked source, and if it matters, <a href="{% url 'ask_board' %}">ask the board</a>. Under each answer, "Send this question to the board" turns your question into your own Ask the board request.</p>
+
+    <h2>I never do things for you</h2>
+    <p>I can take you to the page where you do something, like paying or sending an architectural request, but I never do it myself.</p>
+
+    <h2>Questions to tap</h2>
+    <p data-testid="about-acorn-tips">On a few pages, like home change requests, fees and fines, and votes, I suggest questions you can tap. I only know which page you opened me on, never what's on it or what you've typed there. A tap asks the question just as if you'd typed it.</p>
+
+    <h2>What's kept</h2>
+    <p data-testid="about-acorn-kept">{% if keep_days %}Your questions are kept for {{ keep_days }} day{{ keep_days|pluralize }} without your name, so the board can see what people ask and improve the Help guides, and then deleted. Whether you tapped "Did that help?" is kept with them. The conversation you have with me stays with your sign-in, only so you can send it to the board if you choose; it goes when your sign-in ends.{% else %}Your questions and our conversation aren't kept.{% endif %}</p>
+
+    <h2>How many questions</h2>
+    <p data-testid="about-acorn-limits">Up to {{ limits.day }} question{{ limits.day|pluralize }} a day and {{ limits.month }} a month each, so the community's AI bill stays small. Questions the portal answers by itself don't count. I take a rest when the AI service is busy or the month's allowance is used up; the board can always help in the meantime.</p>
+
+    <h2>Why I dress up</h2>
+    <p>Now and then I dress for the season, a holiday or a community event, and late at night I wear a night cap. It's just for fun and changes nothing about my answers. Today: <span data-testid="about-acorn-look">{{ look_words }}</span></p>
+  </section>
+{% endblock %}
