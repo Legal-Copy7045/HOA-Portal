@@ -1495,6 +1495,7 @@
   "current_budget": {uses: 1, reason: "money: current budget"}
   "latest_closed_statements": {uses: 1, reason: "money: closed statements"}
 "ledger/notice_email.py":
+  "account_recipients": {uses: 1, reason: "system, no actor: the owners on one refunded account's deed who chose email for notices (refund email after the poller records it)"}
   "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}
   "recipients": {uses: 1, reason: "collection notice email recipients"}
   "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
@@ -1508,6 +1509,7 @@
   "status": {uses: 1, reason: "opening statements status"}
 "ledger/owner_words.py":
   "_late_fee_words": {uses: 1, reason: "owner words: the dues a late fee is for"}
+  "everyday_names": {uses: 1, reason: "presentation only: the official charge titles recorded in the rule history, to show posted lines in the everyday name on pages the viewer already reached"}
 "ledger/payables.py":
   "aging": {uses: 1, reason: "payables aging"}
   "vendor_statement": {uses: 1, reason: "vendor statement"}
@@ -1832,6 +1834,7 @@
 "payments/refund_requests.py":
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
+  "_check_refunds_reserved": {uses: 1, reason: "after payments.manage on the payment: sums check refunds waiting on that account so a refund request and a check refund never share the credit"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
   "_refuse_own": {uses: 1, reason: "own-matter check (D65) needs the payment's home and account even where the member cannot list them; returns no data"}

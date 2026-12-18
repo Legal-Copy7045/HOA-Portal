@@ -382,3 +382,114 @@ def test_an_older_refund_waits_for_the_daily_check(r):
     sync.poll_recorded()
     with system_access("t"):
         assert PaymentAlert.objects.filter(kind=AlertKind.REFUND).count() == 1
+
+
+# --- Release 0.137.0 review and Aikido fixes ------------------------------------------------
+
+
+def test_a_pending_refund_is_recorded_only_once_it_succeeds(r):
+    """Aikido 0.137 (high): a pending refund may still fail, so it is not
+    booked or told to the owners until Stripe says it succeeded."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    charge = r["payment"].charge_id
+    r["fake"].refunds[charge] = [{"id": "re_test_pend1", "amount": 5_000, "status": "pending"}]
+    mail.outbox.clear()
+    sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "approved"
+    assert ledger.balance(r["lot"].pk) == -5_000
+    assert not [m for m in mail.outbox if "Your refund" in m.subject]
+    with system_access("t"):
+        assert not PaymentAlert.objects.filter(kind=AlertKind.REFUND).exists()
+    r["fake"].refunds[charge] = [{"id": "re_test_pend1", "amount": 5_000, "status": "succeeded"}]
+    assert sync.poll_recent_refunds() == 1  # read again: it was never marked seen
+    assert refund_requests.status(req) == "recorded"
+    assert ledger.balance(r["lot"].pk) == 0
+
+
+def test_after_a_refund_of_another_amount_nothing_more_is_recorded_by_itself(r):
+    """Release 0.137.0 review BUG-005 and Aikido: once a different amount is
+    seen, a later refund of the approved amount is left to the board too."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    _refund_at_stripe(r, 1_000, rid="re_test_part1")
+    sync.poll_recent_refunds()
+    _refund_at_stripe(r, 5_000, rid="re_test_full1")
+    sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "approved"
+    assert ledger.balance(r["lot"].pk) == -5_000  # nothing recorded by itself
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(kind=AlertKind.REFUND, resolved_at=None).count() == 2
+
+
+def test_a_check_refund_and_a_refund_request_never_share_the_same_credit(r):
+    """Release 0.137.0 review BUG-001: Disbursements and refund requests count
+    each other's reservations on the account."""
+    from ledger import disbursements as disb
+
+    with system_access("t"):
+        account = r["payment"].entry.account
+    disb.propose_refund(
+        account=account,
+        amount_cents=3_000,
+        forwarding_address="9 Elsewhere Road\nSomewhere, PA 17000",
+        actor=r["manager"],
+    )
+    assert refund_requests.limits(r["payment"])["credit_cents"] == 2_000
+    with pytest.raises(RefundRequestError, match="more than the account's credit"):
+        _ask(r, cents=2_001)
+    _ask(r, cents=2_000)
+    with system_access("t"):
+        assert disb.refund_defaults(account)["available_cents"] == 0
+        assert disb.reserved_cents(account.pk) == 5_000
+
+
+def test_approval_rechecks_the_online_window(r, time_machine):
+    """Release 0.137.0 review BUG-006."""
+    req = _ask(r)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=refund_requests.MAX_DAYS + 1))
+    with pytest.raises(RefundRequestError, match="by check"):
+        refund_requests.approve(req, actor=r["board2"])
+    assert refund_requests.status(req) == "waiting"
+
+
+def test_a_failure_while_recording_still_leaves_the_board_an_item(r, monkeypatch):
+    """Release 0.137.0 review BUG-003: the refund is already marked seen, so an
+    unexpected error must not lose the board's "Refund to record" item."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+
+    def broken(*a, **k):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(refund_requests, "_record", broken)
+    _refund_at_stripe(r, 5_000)
+    sync.poll_recent_refunds()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+    assert alert.resolved_at is None and "could not be recorded" in alert.detail
+
+
+def test_after_a_sale_the_refund_email_goes_to_the_sellers_not_the_buyers(
+    r, django_capture_on_commit_callbacks
+):
+    """Release 0.137.0 review BUG-002 / EXP-001 (ownership transfer): the seller's
+    payment refunded from the seller's account is never told to the buyer."""
+    from community import services as community
+    from community.models import ContactProfile
+    from community.tests.factories import PersonFactory
+
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    buyer = PersonFactory(display_name="Casey Buyer", email="casey.buyer@example.test")
+    with system_access("t"):
+        ContactProfile.objects.create(person=buyer, electronic_notice_consent=True)
+    community.transfer_lot(r["lot"], new_owners=[buyer], actor=SYSTEM)
+    _refund_at_stripe(r, 5_000)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "recorded"
+    (sent,) = [m for m in mail.outbox if "Your refund" in m.subject]
+    assert r["owner"].email in sent.to
+    assert "casey.buyer@example.test" not in sent.to

@@ -628,3 +628,11 @@ def payment_method_summary(user, lot) -> dict | None:
         else:
             out["saved_whose"] = "other"
     return out
+
+
+def open_refund_requests_cents(account_id: int) -> int:
+    """Account amounts of online refund requests still open on this account
+    (D-REFUND-REQUEST): Disbursements counts them as reserved credit."""
+    from payments.refund_requests import _open_on_account
+
+    return _open_on_account(account_id)

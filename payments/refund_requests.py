@@ -47,6 +47,7 @@ carry ids and amounts only.
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -72,6 +73,8 @@ from payments.models import (
 PROPOSE = "payments.manage"
 APPROVE = "payments.refund_approve"
 RULE = "payments.refund_request"  # its approval rule (D181, core.approval_rules)
+logger = logging.getLogger(__name__)
+
 MAX_DAYS = 170  # Stripe takes bank refunds within 180 days of the payment
 REMIND_DAYS = 3
 REASON_MIN, REASON_MAX = 3, 300
@@ -146,6 +149,27 @@ def _open_on_account(account_id, *, exclude=None) -> int:
     return total
 
 
+def _check_refunds_reserved(account_id) -> int:
+    """Check refunds (Disbursements) proposed or approved on this account and
+    not yet issued: the same credit cannot go back twice (release 0.137.0
+    review BUG-001)."""
+    from ledger import disbursements
+
+    if account_id is None:
+        return 0
+    with system_access("refund request: check refunds reserved"):
+        return disbursements.reserved_cents(account_id, include_online=False)
+
+
+def _lock_account_credit(lot_id) -> None:
+    """The lot's allocation lock, the one Disbursements takes when it checks a
+    refund against the credit: no entry posts, and no other refund request or
+    check refund reserves the credit, while this one checks it (Aikido 0.137)."""
+    from ledger import allocation
+
+    allocation._lock(allocation._LOCK_NAMESPACE, lot_id)
+
+
 def limits(payment) -> dict:
     """What a refund of this payment may be now: the payment's part still
     not refunded, the account's credit less open requests, and why none
@@ -155,7 +179,12 @@ def limits(payment) -> dict:
     with system_access("refund request: limits"):
         base_refunded = sum(b for _ev, _s, b in refund_portions(payment))
     left = max(0, payment.base_cents - base_refunded)
-    credit = max(0, _account_credit(payment) - _open_on_account(payment.entry.account_id))
+    credit = max(
+        0,
+        _account_credit(payment)
+        - _open_on_account(payment.entry.account_id)
+        - _check_refunds_reserved(payment.entry.account_id),
+    )
     why = ""
     age = timezone.now() - payment.recorded_at
     if age > datetime.timedelta(days=MAX_DAYS):
@@ -319,6 +348,7 @@ def propose(payment, *, account_cents: int, reason: str, actor, request=None) ->
     with transaction.atomic():
         # Append-only: an advisory lock on the payment, never a row lock.
         lock(StripePayment, payment.pk)
+        _lock_account_credit(payment.lot_id)
         room = limits(payment)
         if room["why"]:
             raise RefundRequestError(room["why"])
@@ -381,6 +411,19 @@ def _approve(req, actor, request, *, note, alone=""):
         lock(RefundRequest, req.pk)
         if status(req) != WAITING:
             raise RefundRequestError("This request is already decided.")
+        _lock_account_credit(req.lot_id)
+        # Still refundable online (release 0.137.0 review BUG-006): not past
+        # the online window, not reversed meanwhile.
+        if timezone.now() - req.payment.recorded_at > datetime.timedelta(days=MAX_DAYS):
+            raise RefundRequestError(
+                f"This payment is now more than {MAX_DAYS} days old, too late to refund it "
+                "online. Refuse this request and refund the credit by check (Finance, "
+                "Disbursements)."
+            )
+        if _reversed(req.payment):
+            raise RefundRequestError(
+                "This payment was reversed on the account. Refuse this request."
+            )
         room = limits_for(req)
         if req.account_cents > room["credit_cents"]:
             raise RefundRequestError(
@@ -404,7 +447,12 @@ def _approve(req, actor, request, *, note, alone=""):
 def limits_for(req) -> dict:
     """``limits`` for an open request: its own amount left out of the open
     requests on the account."""
-    credit = max(0, _account_credit(req.payment) - _open_on_account(req.account_id, exclude=req))
+    credit = max(
+        0,
+        _account_credit(req.payment)
+        - _open_on_account(req.account_id, exclude=req)
+        - _check_refunds_reserved(req.account_id),
+    )
     return {"credit_cents": credit}
 
 
@@ -487,7 +535,8 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
             }
         return {}
     req = approved[0]
-    if amount != req.stripe_cents:
+    earlier_mismatch = any(s.kind == RefundStepKind.MISMATCH for s in steps(req))
+    if amount != req.stripe_cents or earlier_mismatch:
         with transaction.atomic():
             lock(RefundRequest, req.pk)
             RefundStep.objects.create(
@@ -497,18 +546,28 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
                 amount_cents=amount,
             )
             _audit("payments.refund_request_mismatch", req, amount_cents=amount)
+        # Once a refund of another amount is seen, nothing more on this request
+        # is recorded by itself (release 0.137.0 review BUG-005, Aikido): the
+        # board records each refund by hand and closes the request.
         return {
             "note": f" The approved refund request was for {format_cents(req.stripe_cents)}: "
-            "record this one by hand, then cancel the request or refund the rest.",
+            "record this one by hand, then cancel the request.",
         }
     try:
         entry = _record(req, payment, refund_id, amount)
     except Exception as exc:  # the board records it by hand, as before
+        # Whatever failed, the refund is already marked seen, so the board's
+        # "Refund to record" item must still be made (release 0.137.0 review
+        # BUG-003); only the reason shown differs.
         from ledger.services import LedgerError
 
-        if not isinstance(exc, (LedgerError, RefundRequestError)):
-            raise
-        return {"note": f" It matched an approved request but was not recorded: {exc}"}
+        if isinstance(exc, (LedgerError, RefundRequestError)):
+            return {"note": f" It matched an approved request but was not recorded: {exc}"}
+        logger.warning(
+            "payments.refund_request_record_failed",
+            extra={"refund_request": req.pk, "error": type(exc).__name__},
+        )
+        return {"note": " It matched an approved request but could not be recorded by itself."}
     words = (
         f"Recorded automatically: approved refund request #{req.pk}, "
         f"{format_cents(entry.amount_cents if entry else 0)} on the account."
@@ -529,6 +588,12 @@ def _record(req, payment, refund_id: str, amount: int):
         with system_access("refund request: record"):
             event = StripeEvent.objects.get(kind=EventKind.REFUND_SEEN, stripe_id=refund_id)
             base = next(b for ev, _s, b in refund_portions(payment) if ev.pk == event.pk)
+        if base != req.account_cents:
+            # The approved account amount, never a recomputed one (Aikido 0.137).
+            raise RefundRequestError(
+                f"its account part ({format_cents(base)}) is not the approved "
+                f"{format_cents(req.account_cents)}"
+            )
         entry = None
         if base:
             entry = ledger.record_online_refund(
@@ -556,13 +621,20 @@ def tell_owners(req, payment, *, refund_cents: int) -> int:
     refund shows on their next statement, which those who chose paper get
     by mail). Never names the payment supplier, a card or bank number."""
     from comms.notify import send_now
+    from community.models import Account
     from core.site_name import short_name
-    from ledger.notice_email import recipients
+    from ledger.notice_email import account_recipients, recipients
 
     with system_access("refund request: who to tell"):
         payer = payment.checkout.user
         lot = payment.lot
-        to = set(recipients(lot.pk))
+        account = Account.objects.filter(pk=req.account_id).first() if req.account_id else None
+        # The owners of the account refunded, never a later owner's (release
+        # 0.137.0 review BUG-002/EXP-001): after a sale, the seller's account.
+        if account is not None and not account.is_active:
+            to = set(account_recipients(account.pk))
+        else:
+            to = set(recipients(lot.pk))
     if payer is not None and payer.email:
         to.add(payer.email.strip().lower())
     if not to:
