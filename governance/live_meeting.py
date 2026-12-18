@@ -510,69 +510,183 @@ def require_fresh_unless_live(meeting, request, *, rule: str = "", error=None) -
     return FRESH
 
 
-def _checkin_ends(live, now, basis: str):
-    """A check-in lasts CHECKIN_HOURS; one let through on the session's own
-    sign-in (D-LIVE-SESSION) ends with the meeting's live window too (0.106.0
-    review EXP-002: never hours past it)."""
-    ends = now + datetime.timedelta(hours=CHECKIN_HOURS)
-    if basis == LIVE_SESSION:
-        ends = min(ends, live.started_at + datetime.timedelta(hours=LIVE_WINDOW_HOURS))
-    return ends
+VOTE_CUSHION = datetime.timedelta(hours=1)
 
 
-def check_in(meeting, *, actor, request) -> MeetingCheckIn:
-    """ "I'm here": a serving board member, on their own device, signed in
-    with a passkey or app (while the meeting is live the session's sign-in
-    counts, D-LIVE-SESSION; else a fresh check). Covers their votes in this
-    meeting, on this browser session only, for 6 hours or until the meeting
-    ends."""
-    require(actor, "meeting.check_in", request=request)
-    me = _serving_person(actor)
-    if request is None:
-        raise LiveMeetingError("Check in from your own device.")
-    basis = require_fresh_unless_live(meeting, request)
+def votes_until(meeting):
+    """Open page = can vote (owner 2026-12-17): a board member's voting on
+    the live page lasts to the meeting's planned end plus one hour's
+    cushion for an overrun."""
+    return meeting.ends_at_or_default + VOTE_CUSHION
+
+
+def sign_in_covers(meeting, request, now=None) -> bool:
+    """Whether this browser session's own sign-in lasts the whole meeting
+    (owner 2026-12-17: "check their sign-in is recent enough for the
+    duration of the planned meeting and if not, have them authenticate
+    before the meeting starts"): a passkey or authenticator app used in
+    this session (never a password, an emailed or phone code, a recovery
+    code or a method still in its wait; not demo-switched) no more than
+    ``LIVE_SESSION_HOURS`` hours before the planned end plus the cushion,
+    which has not passed yet."""
+    from core import demo_mode
+
+    if request is None or meeting is None:
+        return False
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated or demo_mode.switched(request):
+        return False
+    now = timezone.now() if now is None else now
+    until = votes_until(meeting)
+    if now >= until:
+        return False
     found = fresh_mfa.last_factor(request)
-    method = (fresh_mfa.fresh_type(request) or (found[1] if found else ""))[:16]
+    if found is None:
+        return False
+    at = found[0]
+    if at > now.timestamp() + 60:  # never a time in the future
+        return False
+    live = live_of(meeting)
+    started = getattr(live, "started_at", None)
+    if started is not None and now - started >= datetime.timedelta(hours=LIVE_WINDOW_HOURS):
+        return False  # past the live window: a fresh check (D-LIVE-SESSION)
+    return until.timestamp() - at <= LIVE_SESSION_HOURS * 3600
+
+
+def _new_device_checkin(
+    meeting, me, live, *, actor, request, basis: str, method: str, automatic: bool = False
+):
+    """The check-in row and this session's token (inside a transaction)."""
     token = secrets.token_urlsafe(32)
     now = timezone.now()
-    with transaction.atomic():
-        live = _running(meeting)
-        checkin = MeetingCheckIn.objects.create(
-            meeting=meeting,
-            person=me,
-            how=CheckInHow.DEVICE,
-            token_hash=_token_hash(token),
-            fresh_method=method,
-            basis=basis[:16],
-            checked_in_at=now,
-            expires_at=_checkin_ends(live, now, basis),
-            recorded_by=actor,
-        )
-        _touch(live)
-        from governance import attendance_log
+    ends = votes_until(meeting)
+    if basis == FRESH:
+        # A fresh check on the page (the meeting ran past its cushion, or
+        # the sign-in was older): the same cushion from now.
+        ends = max(ends, now + VOTE_CUSHION)
+    else:
+        # Let through on the session's own sign-in: never past the meeting's
+        # live window (0.106.0 review EXP-002, D-LIVE-SESSION).
+        ends = min(ends, live.started_at + datetime.timedelta(hours=LIVE_WINDOW_HOURS))
+    checkin = MeetingCheckIn.objects.create(
+        meeting=meeting,
+        person=me,
+        how=CheckInHow.DEVICE,
+        token_hash=_token_hash(token),
+        fresh_method=method[:16],
+        basis=basis[:16],
+        checked_in_at=now,
+        expires_at=ends,
+        recorded_by=actor,
+    )
+    _touch(live)
+    from governance import attendance_log
 
-        attendance_log.log_join(
-            meeting,
-            me.pk,
-            attendance_log.AttendanceHow.HERE,
-            where=getattr(request, "POST", {}).get("where", ""),
-            actor=actor,
-            request=request,
-        )
-        _audit(
-            "meeting.checked_in",
-            actor,
-            request,
-            meeting,
-            checkin_id=checkin.pk,
-            how=CheckInHow.DEVICE,
-            fresh_method=method,
-            basis=basis,
-        )
+    # Able to vote here means present (the attendance log, owner 2026-12-16);
+    # the page itself logs the same join when it is first seen.
+    attendance_log.log_join(
+        meeting, me.pk, attendance_log.AttendanceHow.PAGE, actor=actor, request=request
+    )
+    _audit(
+        "meeting.checked_in",
+        actor,
+        request,
+        meeting,
+        checkin_id=checkin.pk,
+        how=CheckInHow.DEVICE,
+        fresh_method=method[:16],
+        basis=basis,
+        automatic=automatic,
+    )
     store = request.session.get(SESSION_KEY)
     store = dict(store) if isinstance(store, dict) else {}
     store[str(meeting.pk)] = token
     request.session[SESSION_KEY] = store
+    return checkin
+
+
+# The session's own sign-in covers the meeting (owner 2026-12-17): stored with
+# D-LIVE-SESSION's basis word, as before.
+SIGN_IN = LIVE_SESSION
+
+
+def ensure_checkin(meeting, actor, request) -> MeetingCheckIn | None:
+    """Open page = can vote (owner 2026-12-17, supersedes "I'm here"): a
+    serving board member with the live page open is able to vote, with no
+    extra step, while their session's sign-in lasts to the planned end
+    plus the cushion (``sign_in_covers``). Called on each view of the live
+    page and before a vote, so a session that lost its token (the chair's
+    intermittent loss on the PR walk, 0.123) is covered again at once.
+    None when the member must confirm it's them first (the page asks, before
+    the meeting starts or when they open it)."""
+    if request is None or actor is None or not getattr(actor, "is_authenticated", False):
+        return None
+    if not can(actor, "agenda.decide"):
+        return None
+    me = agenda._person(actor)
+    if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
+        return None
+    found = _my_device_checkin(meeting, me, request)
+    if found is not None:
+        return found
+    if not sign_in_covers(meeting, request):
+        return None
+    last = fresh_mfa.last_factor(request)
+    method = last[1] if last else ""
+    with transaction.atomic():
+        live = live_of(meeting)
+        if not is_running(live):
+            return None
+        locks.lock(LiveMeeting, live.pk)
+        checkin = _new_device_checkin(
+            meeting,
+            me,
+            live,
+            actor=actor,
+            request=request,
+            basis=SIGN_IN,
+            method=method,
+            automatic=True,
+        )
+    return checkin
+
+
+def confirm_for_meeting(meeting, *, actor, request) -> str:
+    """ "Confirm it's you for this meeting" (owner 2026-12-17): a serving
+    board member whose sign-in won't last the meeting uses their passkey or
+    authenticator app now, on the live page, before the meeting starts (or
+    when they open it), never mid-agenda. The fresh check renews the
+    session's sign-in (the prompt and the return are the usual fresh-check
+    path); while the meeting runs they are then able to vote on this
+    device. Returns "fresh" or "covered"."""
+    require(actor, "meeting.check_in", request=request)
+    me = _serving_person(actor)
+    if request is None:
+        raise LiveMeetingError("Confirm it's you on your own device.")
+    if not sign_in_covers(meeting, request):
+        fresh_mfa.require(request, error=LiveMeetingError)
+    _audit("meeting.sign_in_confirmed", actor, request, meeting)
+    if is_running(live_of(meeting)) and _my_device_checkin(meeting, me, request) is None:
+        found = fresh_mfa.last_factor(request)
+        method = (fresh_mfa.fresh_type(request) or (found[1] if found else ""))[:16]
+        basis = FRESH if fresh_mfa.is_fresh(request) else SIGN_IN
+        with transaction.atomic():
+            live = _running(meeting)
+            locks.lock(LiveMeeting, live.pk)
+            _new_device_checkin(
+                meeting, me, live, actor=actor, request=request, basis=basis, method=method
+            )
+    return "covered"
+
+
+def check_in(meeting, *, actor, request) -> MeetingCheckIn:
+    """The old "I'm here" (kept for a page open before this release):
+    confirms it's them (``confirm_for_meeting``) and returns the check-in
+    that covers this session's votes."""
+    confirm_for_meeting(meeting, actor=actor, request=request)
+    checkin = _my_device_checkin(meeting, _serving_person(actor), request)
+    if checkin is None:
+        raise LiveMeetingError("The meeting has not started yet: you can vote once it starts.")
     return checkin
 
 
@@ -645,13 +759,47 @@ def set_current_item(meeting, item_id, *, actor, request=None) -> AgendaItem:
         if open_decision(meeting) is not None:
             raise LiveMeetingError("Close the open vote first.")
         item = _item_on_meeting(meeting, item_id)
-        if item.private and not live.executive:
-            raise LiveMeetingError("A private item is taken in executive session: start it first.")
+        if item.private and not live.executive and not _executive_meeting(meeting):
+            # F (owner 2026-12-17): tapping a private item in the open
+            # session offers "Start the executive session and take this item".
+            _touch(live, offered_item=item)
+            _audit("meeting.live_item_offered", actor, request, meeting, item_id=item.pk)
+            return item
         if not item.private and live.executive and not _executive_meeting(meeting):
             raise LiveMeetingError("Return to the open session for a public item.")
-        _touch(live, current_item=item)
+        _touch(live, current_item=item, offered_item=None)
         _audit("meeting.live_item", actor, request, meeting, item_id=item.pk)
     return item
+
+
+def take_item(meeting, item_id, *, actor, request=None) -> AgendaItem:
+    """The big Next button and the offer (A, F; owner 2026-12-17): the chair
+    takes this item, starting the executive session first for a private
+    item (or ending it for a public one), in one step."""
+    from governance import live_chair
+
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("Close the open vote first.")
+        item = _item_on_meeting(meeting, item_id)
+        if not _executive_meeting(meeting) and bool(item.private) != live.executive:
+            executive = bool(item.private)
+            live_chair.log_phase(meeting, executive, actor)
+            _audit("meeting.live_phase", actor, request, meeting, executive=executive)
+            _touch(live, executive=executive)
+        _touch(live, current_item=item, offered_item=None)
+        _audit("meeting.live_item", actor, request, meeting, item_id=item.pk)
+    return item
+
+
+def cancel_offer(meeting, *, actor, request=None) -> None:
+    """ "Not yet": the chair leaves the private item for later."""
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        _touch(live, offered_item=None)
 
 
 def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
@@ -666,7 +814,7 @@ def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
             raise LiveMeetingError("Close the open vote first.")
         if bool(executive) == live.executive:
             return
-        _touch(live, executive=bool(executive), current_item=None)
+        _touch(live, executive=bool(executive), current_item=None, offered_item=None)
         # 0.90.0: the minutes give the executive session's times (only).
         from governance import live_chair
 
@@ -780,11 +928,13 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
             raise LiveMeetingError("You're recused: this is your own matter.")
         if me.pk not in decision.eligible:
             raise LiveMeetingError("Only the board members asked can vote.")
-        checkin = _my_device_checkin(meeting, me, request)
+        checkin = _my_device_checkin(meeting, me, request) or ensure_checkin(
+            meeting, actor, request
+        )
         if checkin is None:
             raise CheckInNeeded(
-                "Check in on this device first (I'm here): your check-in covers your votes in "
-                "this meeting on this device only."
+                "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
+                "page): your sign-in is too old to cover the meeting."
             )
         ballot = LiveBallot.objects.create(
             decision=decision,
@@ -976,7 +1126,15 @@ def end(meeting, *, actor, request=None) -> None:
         _require_chair(live, actor, request)
         if open_decision(meeting) is not None:
             raise LiveMeetingError("Close or withdraw the open vote first.")
-        _touch(live, ended_at=timezone.now(), ended_by=actor, current_item=None)
+        # One agenda (R1): the minutes keep these numbers, tabled items too.
+        _touch(
+            live,
+            ended_at=timezone.now(),
+            ended_by=actor,
+            current_item=None,
+            offered_item=None,
+            agenda_numbers=agenda.number_snapshot(meeting),
+        )
         _audit(
             "meeting.live_ended",
             actor,
@@ -1236,7 +1394,29 @@ def _result_row(result, *, names: bool) -> dict:
         "not_voting": result.not_voting,
         "resolution": result.resolution.number if result.resolution_id else "",
         "rows": live_tally(decision).rows if names else [],
+        "owner_vote": None,
     }
+    # D (owner 2026-12-17): the board sent the question to owners; it was
+    # not adopted. "Sent to an owner vote, open until ..." with its link.
+    from governance import live_chair
+
+    if live_chair.is_owner_vote_question(decision):
+        row["motion"] = live_chair.motion_words(decision)
+        work = live_chair.work_for(decision.meeting, decision.item) if decision.meeting_id else None
+        vote = work.owner_vote if work is not None and work.owner_vote_id else None
+        if result.outcome == DecisionOutcome.ADOPTED:
+            row["outcome"] = "Sent to an owner vote"
+        else:
+            row["outcome"] = "Not sent to an owner vote"
+        row["owner_vote"] = (
+            {
+                "line": live_chair.owner_vote_line(vote),
+                "open": vote.status == "open",
+                "pk": vote.pk,
+            }
+            if vote is not None
+            else None
+        )
     return row
 
 
@@ -1253,17 +1433,9 @@ def _recused_row(result) -> dict:
 
 
 def _numbered(meeting, *, board: bool) -> list[dict]:
-    """The agenda as one numbered list (typed lines, then items). Owners'
-    numbering leaves private items out (they get one line at the end)."""
-    _intro, lines = agenda.text_agenda(meeting.agenda)
-    rows = [{"n": n, "title": line, "item": None} for n, line in enumerate(lines, 1)]
-    n = len(rows)
-    for item in agenda.meeting_items(meeting):
-        if item.private and not board:
-            continue
-        n += 1
-        rows.append({"n": n, "title": item.title, "item": item})
-    return rows
+    """The one agenda (R1): ``agenda.numbered``; owners' numbering leaves
+    private items out (they get one line at the end)."""
+    return agenda.numbered(meeting, board=board)
 
 
 def public_view(meeting) -> dict:
@@ -1366,7 +1538,22 @@ def board_view(meeting, user, request) -> dict:
         "absent_people": [],
         "results": [],
         "chair_name": "",
+        "needs_confirm": False,
+        "votes_until": votes_until(meeting),
     }
+    # Open page = can vote (owner 2026-12-17): a serving member is covered
+    # while their sign-in lasts the meeting; else the page asks them to
+    # confirm it's them now, before the meeting starts or as they open it.
+    may_vote_here = (
+        out["serving"]
+        and out["can_decide"]
+        and meeting.status == MeetingStatus.SCHEDULED
+        and (live is None or is_running(live))
+    )
+    if may_vote_here and is_running(live):
+        ensure_checkin(meeting, user, request)
+    if may_vote_here and _my_device_checkin(meeting, me, request) is None:
+        out["needs_confirm"] = not sign_in_covers(meeting, request)
     if live is None:
         return out
     from core.people import display_name

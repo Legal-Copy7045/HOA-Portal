@@ -1,0 +1,5 @@
+{# F (owner 2026-12-17): the chair tapped a private item in the open session. #}<section class="card stack live-offer" data-testid="live-offer"><h2>{{ offered.n }}. {{ offered.title }}</h2>
+  <p><span class="badge tone-warning">Private</span> This item is taken in the executive session. Owners leave the room and the call first.</p>
+  <form method="post" action="{% url 'meeting_live_action' m.pk 'take' %}">{% csrf_token %}<input type="hidden" name="item" value="{{ offered.item.pk }}"><button type="submit" class="live-next-button" data-testid="live-offer-take">Start the executive session and take this item</button></form>
+  <form method="post" action="{% url 'meeting_live_action' m.pk 'offer_cancel' %}">{% csrf_token %}<button type="submit" class="secondary" data-testid="live-offer-cancel">Not yet</button></form>
+</section>

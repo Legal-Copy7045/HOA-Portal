@@ -71,7 +71,7 @@ def test_a_computer_is_logged_as_a_computer_and_nothing_else_of_the_browser(w):
 def test_board_im_here_and_phone_and_walk_in_are_logged(w):
     b = w["board"]
     m, c = _running(w, present=1)
-    assert _events(m, b[0].person)[0].how == "here"
+    assert _events(m, b[0].person)[0].how == "page"  # D-ONE-AGENDA: able to vote = on the live page
     _post(c[0], m, "phone_present", person=b[1].person.pk)
     e = _events(m, b[1].person)[0]
     assert (e.how, e.where, e.device) == ("phone", "phone", "")

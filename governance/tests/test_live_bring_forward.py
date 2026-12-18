@@ -136,7 +136,7 @@ def test_an_item_from_a_later_meeting_is_brought_forward_voted_and_minuted(w):
         in (text)
     )
     content = agenda.publication_content(m)
-    assert [r["brought_forward"] for r in content["items"]] == [True]
+    assert [r["brought_forward"] for r in content["items"]] == [False, True]  # Call to order
     # Audit: ids only.
     for action in ("agenda.item_brought_forward", "meeting.item_brought_forward"):
         event = AuditEvent.objects.get(action=action)

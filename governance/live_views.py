@@ -39,6 +39,11 @@ CODE_RE = re.compile(r"\d+\.[0-9a-f]+")
 ACTIONS = (
     "start",
     "check_in",
+    # 0.131 meetings (owner 2026-12-17): confirm it's you before the
+    # meeting, the big Next button and the private item's offer.
+    "confirm",
+    "take",
+    "offer_cancel",
     "take_chair",
     "item",
     "phase",
@@ -129,8 +134,11 @@ def meeting_live_action(request, pk, action):
         raise Http404
     user, post = request.user, request.POST
     done = {
-        "start": "The meeting has started. Check in (I'm here) to vote.",
-        "check_in": "You're checked in on this device for this meeting.",
+        "start": "The meeting has started.",
+        "check_in": "You can vote on this device for this meeting.",
+        "confirm": "Thanks: your sign-in now covers this meeting on this device.",
+        "take": "",
+        "offer_cancel": "",
         "take_chair": "You are the chair.",
         "item": "",
         "phase": "",
@@ -158,8 +166,16 @@ def meeting_live_action(request, pk, action):
     try:
         if action == "start":
             live.start(meeting, actor=user, request=request)
+            # The chair is able to vote at once (open page = can vote).
+            live.ensure_checkin(meeting, user, request)
         elif action == "check_in":
             live.check_in(meeting, actor=user, request=request)
+        elif action == "confirm":
+            live.confirm_for_meeting(meeting, actor=user, request=request)
+        elif action == "take":
+            live.take_item(meeting, post.get("item"), actor=user, request=request)
+        elif action == "offer_cancel":
+            live.cancel_offer(meeting, actor=user, request=request)
         elif action == "take_chair":
             live.take_chair(meeting, actor=user, request=request)
         elif action == "item":

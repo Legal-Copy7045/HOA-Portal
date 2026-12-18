@@ -476,6 +476,8 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
         "open_step": open_step,
         "notice_rule": notice,
         "typed_agenda": typed,
+        # One agenda (R1): the items as every screen numbers them.
+        "agenda_rows": [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None],
         "decide_items": [i for i in ctx.get("items", []) if i.needs_decision],
         # Only who may decide is offered "Record the board's votes" (M2).
         "can_decide": policy.can(request.user, "agenda.decide"),

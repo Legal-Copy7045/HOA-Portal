@@ -1,7 +1,8 @@
 // A live board meeting, end to end (D201; the chair's live meeting D195, QR check-in D196):
-// the president chairs from the live page; the treasurer (desktop) checks in on their own
-// device, the secretary scans the QR code on the screen share with a phone (counted present,
-// lands on the live page), then checks in there to vote; the director is recused on the
+// the president chairs from the live page; the treasurer (desktop) opens it on their own
+// device, which is enough to vote (0.131, owner 2026-12-17: no "I'm here" step); the
+// secretary scans the QR code on the screen share with a phone (counted present, lands on the
+// live page, able to vote there); the director is recused on the
 // private item about their own home; two owners scan the code on their phones and sign in,
 // which checks them in (owner 2026-12-16: no extra tap); the chair adds a walk-in and marks them "Not present"; the meeting ends, the
 // minutes are reviewed, approved by the board on their own devices and published; an owner
@@ -28,19 +29,18 @@ module.exports = {
       await chair.see('Not started');
       await chair.submit({}, { button: 'Start meeting', expectPath: live });
       await chair.see(`Chair: ${chair.name}`);
-      await chair.submit({}, { button: "I'm here", expectPath: live });
-      if (!/You're checked in/.test(await bar(chair))) fail('the chair is not shown as checked in');
+      if (!/You can vote here/.test(await bar(chair))) fail('the chair who started the meeting cannot vote');
     });
 
-    await t.step('treasurer, director', 'check in on their own devices', async () => {
+    await t.step('treasurer, director', 'open the live page on their own devices, able to vote', async () => {
       treasurer = await t.as('treasurer');
       director = await t.as('director');
       for (const p of [treasurer, director]) {
         await p.go(live);
         await p.see('The chair chooses the next item');
         await p.notSee('End meeting and review minutes');
-        await p.submit({}, { button: "I'm here", expectPath: live });
-        if (!/You're checked in/.test(await bar(p))) fail(`${p.name} is not shown as checked in`);
+        await p.notSee("I'm here");
+        if (!/You can vote here/.test(await bar(p))) fail(`${p.name} cannot vote with the page open`);
       }
     });
 
@@ -57,17 +57,16 @@ module.exports = {
     });
 
     // Owner 2026-12-12: a board member who checks in by QR code is present (Who's here and the
-    // quorum) and lands on the live page; voting there still takes "I'm here" on the device.
+    // quorum) and lands on the live page, able to vote there (0.131: no "I'm here").
     await t.step('secretary', 'scans the code on a phone, signs in, lands on the live page and is counted present', async () => {
       secretary = await onPhoneFromQr(t, 'secretary', here, freshCode, live);
       await secretary.see("You're checked in");
-      await secretary.see('You\'re counted as present');
       await chair.go(live);
       const row = chair.page.locator('[data-testid=live-attendance-list] li').filter({ hasText: secretary.name }).first();
       if ((await row.getAttribute('data-present')) !== 'yes') fail('the secretary checked in by QR code is not shown as present');
       if (!/Here/.test(await row.innerText())) fail('the secretary\'s row does not say "Here"');
-      await secretary.submit({}, { button: "I'm here", expectPath: live });
-      if (!/You're checked in/.test(await bar(secretary))) fail('the secretary is not shown as checked in on the phone');
+      await secretary.go(live);
+      if (!/You can vote here/.test(await bar(secretary))) fail('the secretary cannot vote on the phone');
     });
 
     await t.step('owner', 'scans the code on a phone, signs in and lands on the meeting, checked in', async () => {
@@ -146,7 +145,7 @@ module.exports = {
     });
 
     await t.step('president', "starts the executive session and asks for a vote on the director's own home", async () => {
-      await chair.submit({}, { button: 'Start the executive session', expectPath: live });
+      await chair.submit({}, { button: /^Start the executive session$/, expectPath: live });
       await chair.see('Board only');
       await chair.click(chair.page.getByRole('button', { name: `Discuss ${f.own}` }));
       await chair.submit({}, { button: 'Ask the board to approve', expectPath: live });
@@ -174,7 +173,7 @@ module.exports = {
       }
       await chair.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.submit({}, { button: 'Close the vote', expectPath: live });
-      await chair.submit({}, { button: 'End the executive session', expectPath: live });
+      await chair.submit({}, { button: /^End the executive session$/, expectPath: live });
     });
 
     await t.step('president', 'ends the meeting and reviews the assembled minutes', async () => {

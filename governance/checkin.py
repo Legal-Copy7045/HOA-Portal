@@ -543,7 +543,7 @@ def attendance(meeting) -> list[dict]:
                 # the earliest time stays.
                 if c.how == CheckInHow.DEVICE:
                     rows[c.person_id]["how"] = c.how
-                    rows[c.person_id]["how_words"] = "I'm here"
+                    rows[c.person_id]["how_words"] = "On the live page"
                 continue
             rows[c.person_id] = {
                 "id": None,
@@ -552,7 +552,7 @@ def attendance(meeting) -> list[dict]:
                 "at": c.checked_in_at,
                 "how": c.how,
                 "walk_in": False,
-                "how_words": "By phone" if c.how == CheckInHow.PHONE else "I'm here",
+                "how_words": "By phone" if c.how == CheckInHow.PHONE else "On the live page",
             }
     # Owner 2026-12-16: everyone else the attendance log shows as having
     # joined (the meeting page open while live, the portal's join link).

@@ -611,6 +611,13 @@ button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; 
   .assistant-panel { border-left: 0; }
 }
 
+/* The live meeting's one agenda and next step (0.131, owner 2026-12-17): the big Next button,
+   the executive session's items grouped at the end (E1, E2), the votes-wait note. */
+button.live-next-button { width: 100%; min-height: 56px; font-size: 1.05rem; white-space: normal; }
+.live-exec-group { border: 1px solid var(--warning-line); border-radius: var(--radius); padding: .6rem; }
+.live-exec-group .eyebrow { color: var(--warning); }
+.live-votes-wait button[disabled] { opacity: .55; cursor: not-allowed; }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.

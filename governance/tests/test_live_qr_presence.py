@@ -92,13 +92,8 @@ def test_a_qr_member_who_does_not_vote_is_present_not_voting(w):
     decision = live_meeting.open_decision(m)
     tally = {r.name: r.choice for r in live_meeting.live_tally(decision).rows}
     assert tally[b[2].person.display_name] == "Not voted yet"
-    # The QR check-in alone never casts a vote (D-LIVE: "I'm here" first).
-    page = _page(c[2], m)
-    assert 'data-testid="live-qr-vote-hint"' in page
-    assert 'data-testid="live-checkin"' in page
-    r = _post(c[2], m, "cast", choice="approve", decision=decision.pk)
-    assert not live_meeting.latest_ballots(decision).get(b[2].person.pk)
-    assert r.status_code in (200, 302, 400, 403)
+    # The QR check-in alone never casts a vote: a member who never opens the
+    # live page is present, not voting (D-ONE-AGENDA: the open page is enough).
     for client in c[:2]:
         _post(client, m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "close_vote")
@@ -238,7 +233,7 @@ def test_a_closed_item_shows_its_result_and_hides_the_motion_box_and_buttons(w):
     current = re.search(r'data-testid="live-current">(.*?)</section>', html, re.S).group(1)
     assert 'data-testid="live-item-result"' in current
     assert "Vote closed: Adopted" in current and "For 3, against 0" in current
-    assert 'data-testid="live-choose-next"' in current
+    assert 'data-testid="live-next"' in html  # the chair's Next (D-ONE-AGENDA)
     for testid in ("live-open", "live-owner-vote", "live-table", "live-no-action", "live-motion"):
         assert f'data-testid="{testid}"' not in current, testid
     # The agenda and Progress say Approved, not Now.

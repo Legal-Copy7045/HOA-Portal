@@ -82,12 +82,29 @@ def _short(value) -> str:
     return f"{d:%b} {d.day}, {d.year}"
 
 
-def owner_vote_line(vote) -> str:
-    """ "Owner vote open until Jan 9, 2027" or the result once it closed."""
+OWNER_VOTE_PREFIX = "Send this question to an owner vote: "
+
+
+def is_owner_vote_question(decision) -> bool:
+    """The board's vote was on sending the question to owners (D, owner
+    2026-12-17: never shown as the matter "Adopted")."""
+    return (decision.text or "").startswith(OWNER_VOTE_PREFIX)
+
+
+def motion_words(decision) -> str:
+    """The motion as moved, without the owner-vote prefix."""
+    text = decision.text or ""
+    return text[len(OWNER_VOTE_PREFIX) :] if is_owner_vote_question(decision) else text
+
+
+def owner_vote_line(vote, *, long: bool = False) -> str:
+    """ "Owner vote open until Jan 9, 2027" or the result once it closed
+    (``long``: "January 9, 2027", for the minutes)."""
     if vote is None:
         return ""
     if vote.status == VoteStatus.OPEN:
-        return f"Owner vote open until {_short(vote.closes_at)}"
+        when = _day(vote.closes_at) if long else _short(vote.closes_at)
+        return f"Owner vote open until {when}"
     if vote.status == VoteStatus.CLOSED:
         return "Owner vote: " + owner_vote_result(vote)
     return "Owner vote prepared"
@@ -127,6 +144,8 @@ def item_state(item, work, live_row) -> tuple[str, str]:
     if work is not None and work.outcome == LiveOutcome.TABLED:
         return "Tabled", "neutral"
     if work is not None and work.outcome == LiveOutcome.NO_ACTION:
+        if item.kind == agenda.PROCEDURAL_KIND:
+            return "Done", "success"
         return "No action", "neutral"
     if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
         return "Approved", "success"
@@ -442,7 +461,7 @@ def ask_owner_vote(meeting, *, actor, request=None):
         meeting,
         actor=actor,
         request=request,
-        text_prefix="Send this question to an owner vote: ",
+        text_prefix=OWNER_VOTE_PREFIX,
     )
     with transaction.atomic():
         work = _work_locked(meeting, decision.item, actor)
@@ -896,14 +915,44 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["own_current"] = bool(
         current is not None and not out.get("is_chair") and agenda.is_own_item(user, current)
     )
+    # One agenda (R1): the current item's number on every screen, and the
+    # private items grouped at the end (E1, E2) for the board.
+    out["public_items"] = [
+        r for r in out["items"] if not r.get("private") or meeting.kind == "executive"
+    ]
+    out["private_items"] = [
+        r for r in out["items"] if r.get("private") and meeting.kind != "executive"
+    ]
+    out["executive_line_owner"] = agenda.EXECUTIVE_LINE
+    out["current_n"] = next(
+        (r["n"] for r in out["items"] if current is not None and r["item"] == current), ""
+    )
+    out["next_step"] = (
+        next_step(meeting, live_row, out["items"], decision=out.get("decision"))
+        if out.get("is_chair")
+        else None
+    )
+    offered = live_row.offered_item if live_row is not None and out.get("is_chair") else None
+    out["offered"] = (
+        next((r for r in out["items"] if r["item"] == offered), None)
+        if offered is not None and not live_row.executive
+        else None
+    )
+    # C (owner 2026-12-17): the meeting may start early for discussion, but
+    # votes wait for the time in the notice; the button says when.
+    out["votes_open_at"] = meeting.starts_at if timezone.now() < meeting.starts_at else None
     if current is not None:
         out["current_work"] = work_for(meeting, current)
         out["current_documents"] = (
             [] if out["own_current"] else agenda.item_documents(current, user)
         )
         out["may_owner_vote"] = bool(
-            out.get("is_chair") and current.needs_decision and not current.private
+            out.get("is_chair")
+            and current.needs_decision
+            and not current.private
+            and current.kind not in (agenda.PROCEDURAL_KIND, agenda.MINUTES_KIND)
         )
+        out["procedural"] = current.kind == agenda.PROCEDURAL_KIND
         out["record_choices"] = outcome_choices(current)
         # Owner 2026-12-12: once the item's vote is closed here, the chair
         # sees the result read-only, not the motion box and item buttons.
@@ -928,14 +977,45 @@ def outcome_choices(item) -> list:
     return list(source.outcomes(obj)) if obj is not None else []
 
 
+HANDLED = ("Approved", "Not approved", "Discussed", "No action", "Tabled", "Done")
+
+
+def handled(row) -> bool:
+    """The item's outcome is in (an owner vote sent counts)."""
+    return row["state"] in HANDLED or row["state"].startswith("Owner vote")
+
+
+def next_step(meeting, live_row, rows, *, decision=None) -> dict | None:
+    """The chair's big Next button (A, owner 2026-12-17): once the current
+    item has its outcome (or none is chosen), the next item not handled
+    yet, in agenda order from the current one. A private item from the open
+    session reads "Start the executive session and take E1" (F); a public
+    one from the executive session "End the executive session and take 5".
+    When every item is handled: "All items handled: End meeting and review
+    minutes". None while a vote is open or the current item is still open."""
+    if live_row is None or live_row.ended_at is not None or decision is not None:
+        return None
+    items = [r for r in rows if r["item"] is not None]
+    current = live_row.current_item_id
+    here = next((k for k, r in enumerate(items) if r["item"].pk == current), None)
+    if here is not None and not handled(items[here]):
+        return None
+    after = items[here + 1 :] + items[: here + 1] if here is not None else items
+    nxt = next((r for r in after if not handled(r) and r["item"].pk != current), None)
+    if nxt is None:
+        return {"kind": "end"}
+    whole = meeting.kind == "executive"
+    kind = "item"
+    if not whole and nxt["item"].private and not live_row.executive:
+        kind = "exec_start"
+    elif not whole and not nxt["item"].private and live_row.executive:
+        kind = "exec_end"
+    return {"kind": kind, "row": nxt}
+
+
 def _progress(rows) -> dict:
     items = [r for r in rows if r["item"] is not None]
-    done = sum(
-        1
-        for r in items
-        if r["state"] in ("Approved", "Not approved", "Discussed", "No action", "Tabled")
-        or r["state"].startswith("Owner vote")
-    )
+    done = sum(1 for r in items if handled(r))
     now = sum(1 for r in items if r["state"] in ("Now", "Voting"))
     approved = sum(1 for r in items if r["state"] == "Approved")
     return {

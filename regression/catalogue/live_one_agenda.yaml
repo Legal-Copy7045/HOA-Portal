@@ -1,0 +1,6 @@
+# One agenda, the Next button and an open live page is enough to vote (D-ONE-AGENDA, owner 2026-12-17).
+# `match` runs over "<stage>:<check>".
+- feature: "Meetings: one agenda numbering everywhere (public 1..N, private E1.. at the end, board only; frozen at the end for the minutes), standard items on new board meetings (Call to order, approve the previous minutes as item 2, typed lines as items), the chair's Next button and executive-session offer, votes open at the noticed time, the open live page is enough to vote (Confirm it's you before the start when the sign-in won't cover the meeting), owner-vote sends worded as sent"
+  since: "0.131.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_meetings_0131\\.py::", "^walkthrough:flow: (Live board meeting|Owner vote opened from a meeting)", "^manual:one agenda"]

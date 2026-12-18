@@ -225,7 +225,11 @@ def test_the_owners_minutes_line_names_the_previous_board_meeting_never_an_execu
     _post(c[0], m, "end_review")
     text = LiveMinutes.objects.get(meeting=m).text
     board.refresh_from_db()
-    assert f"Minutes of the previous meeting ({live_minutes._day(board.starts_at)})" in text
+    # D-ONE-AGENDA: the previous board meeting's minutes are item 2 now.
+    from governance import minutes_item
+
+    assert minutes_item.title(board) in text
+    assert minutes_item.title(executive) != minutes_item.title(board)
 
 
 def test_publishing_removes_only_the_titles_draft_mark():

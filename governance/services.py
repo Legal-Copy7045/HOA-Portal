@@ -172,6 +172,15 @@ def create_meeting(
             committee=committee,
             created_by=actor,
         )
+        # One agenda (R1, R2, owner 2026-12-17): a board meeting's typed
+        # lines and its standard items (call to order, the previous
+        # minutes) are agenda items; only prose stays as its introduction.
+        from governance import minutes_item
+
+        intro = minutes_item.add_standard_items(meeting, agenda, actor=actor)
+        if intro != agenda:
+            Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
+            meeting.agenda = intro
         record_event(
             "meeting.created", actor=actor, request=request, target=meeting, metadata={"kind": kind}
         )

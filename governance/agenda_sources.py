@@ -642,5 +642,6 @@ register(
 
 
 # 0.91.0 (D204): violations, invoices, disbursements, approval-rule notices
-# and resale certificates (governance/record_sources.py).
-from governance import record_sources  # noqa: E402,F401
+# and resale certificates (governance/record_sources.py). R2 (owner
+# 2026-12-17): the previous minutes as item 2 of a board meeting.
+from governance import minutes_item, record_sources  # noqa: E402,F401
