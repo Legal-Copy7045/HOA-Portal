@@ -14,6 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
 from community import assistant
@@ -57,10 +58,18 @@ def _answer_text(answer) -> str:
     return "\n".join(lines)[:1500]
 
 
-def _remember(request, question, answer) -> int:
+def _remember(request, question, answer) -> int | None:
+    """Keep this exchange for "Send this question to the board". Nothing is
+    kept when the board keeps no questions (assistant.keep_days 0): no send
+    link then, only Ask the board (Aikido PR 217)."""
     if answer.question_id:
         asked = [i for i in request.session.get(SESSION_KEY, []) if isinstance(i, int)]
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        request.session.pop(HISTORY_KEY, None)
+        return None
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     n = max([h.get("n", 0) for h in history] + [0]) + 1
     history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
@@ -74,6 +83,7 @@ def _ask(request):
         answer = assistant.ask(question, actor=request.user, request=request)
     except assistant.AssistantError as exc:
         return {"question": question, "refusal": str(exc)}
+    answer.serious = assistant.serious(question)
     n = _remember(request, question, answer)
     return {"question": question, "answer": answer, "exchange_n": n}
 
@@ -199,15 +209,21 @@ def assistant_send(request, pk: int):
                 return redirect(reverse("request_detail", args=[made.pk]))
     elif request.method != "GET":
         return HttpResponseNotAllowed(["GET", "POST"])
-    return render(
+    shown, left_out = assistant.fit_conversation(message, upto)
+    response = render(
         request,
         "community/assistant/send.html",
         {
             "n": n,
             "message": message,
             "include": include,
-            "conversation": upto,
+            "conversation": shown,
+            "left_out": left_out,
             "lots": lots,
             "error": error,
         },
     )
+    # The page shows the person's questions and answers: never kept by the
+    # browser for Back after sign-out on a shared device (Aikido PR 217).
+    patch_cache_control(response, private=True, no_store=True)
+    return response

@@ -28,6 +28,8 @@ def acorn_line(context, kind):
     fun day his "busy" line is the day's own (community.acorn_looks, D-ACORN-LOOKS)."""
     from community import acorn_lines, acorn_looks
 
+    if kind == "unavailable":
+        return acorn_lines.unavailable()
     if kind == "busy":
         seasonal = acorn_looks.busy_line(context.get("request"))
         if seasonal:

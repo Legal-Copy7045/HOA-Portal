@@ -407,11 +407,15 @@ ITEM = re.compile(
 )
 
 
-# "ARTICLE VI" opening a line, its title on the same line or the next
-# all-capitals line; and a page number alone on its line.
+# "ARTICLE VI" opening a line, its title on the same line or, only when the
+# heading line has no title of its own, the next all-capitals line (never a
+# "SECTION 6.1 ..." heading: 0.131.0 review BUG-002); and a page number alone
+# on its line.
 ARTICLE = re.compile(
-    r"(?m)^[ \t]*ARTICLE[ \t]+([IVXLC]+|\d{1,2})\b[^\n]*(?:\n[ \t]*)*"
-    r"(?:\n?[ \t]*[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
+    r"(?m)^[ \t]*ARTICLE[ \t]+([IVXLC]+|\d{1,2})\b"
+    r"(?:[ \t.:\-]*$(?:\n[ \t]*)*"
+    r"(?:\n?[ \t]*(?!(?:SECTION|SEC\.)[ \t])[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
+    r"|[^\n]*)"
 )
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
 
@@ -921,6 +925,21 @@ class Answer:
     question_id: int | None = None
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
     off_topic: bool = False  # nothing in the library or the person's records came close
+    serious: bool = False  # about money owed, fines or legal matters: no playful line
+
+
+# Questions about money owed, fines or legal matters get a plain sentence when
+# Acorn can't answer, never a playful line (owner 2026-12-18; 0.131.0 review BUG-002).
+SERIOUS = re.compile(
+    r"\b(owe[ds]?|owing|debt|balance|late|fees?|fines?|fined|penalt\w*|liens?|interest|"
+    r"collections?|attorney|lawyer|legal|law|lawsuit|sue[ds]?|court|foreclos\w*|"
+    r"delinquen\w*|violations?|hearing|appeal)\b",
+    re.I,
+)
+
+
+def serious(question: str) -> bool:
+    return bool(SERIOUS.search(question or ""))
 
 
 def _audience(user) -> str:
@@ -1055,7 +1074,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
         # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
         return Answer("about_me", summary=acorn_looks.about_me(request))
     if not ai_usage.usable():
-        raise AssistantError(acorn_lines.line("busy"))
+        raise AssistantError(acorn_lines.unavailable())
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
@@ -1191,7 +1210,13 @@ def purge(now=None) -> int:
         stopped=False,
         learned_on__lt=timezone.localdate(now) - datetime.timedelta(days=keep),
     ).delete()
-    return gone + used + tried
+    # The send-to-board conversation lives in the person's session
+    # (D-ASSISTANT-SEND): expired sessions are deleted with it, so that text
+    # never outlives the sign-in by more than a day (0.131.0 review EXP-001).
+    from django.contrib.sessions.models import Session
+
+    ended, _ = Session.objects.filter(expire_date__lt=now).delete()
+    return gone + used + tried + ended
 
 
 def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
@@ -1240,11 +1265,32 @@ def send_lots(user) -> list:
     return list(operations.request_lots(user))
 
 
-def conversation_text(exchanges: list[dict]) -> str:
+SEND_LIMIT = 10_000  # an Ask the board request's description (operations.submit_request)
+
+
+def conversation_text(exchanges: list[dict], left_out: int = 0) -> str:
     lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    if left_out:
+        plural = "s" if left_out != 1 else ""
+        lines.append(f"({left_out} earlier question{plural} left out to fit.)")
     for h in exchanges:
         lines += [f"Q: {h.get('q', '')}", f"A: {h.get('a', '')}", ""]
     return "\n".join(lines).rstrip()
+
+
+MAX_SEND = 2000  # the send page's message box (0.131.0 review EXP-003)
+
+
+def fit_conversation(message: str, exchanges: list[dict]) -> tuple[list[dict], int]:
+    """The newest exchanges that fit with the message in one request, and how
+    many older ones are left out: whole exchanges go, never cut mid-way, and
+    the request says so (Aikido PR 217)."""
+    kept = list(exchanges)
+    left = 0
+    while kept and len(message) + len(conversation_text(kept, left)) > SEND_LIMIT:
+        kept.pop(0)
+        left += 1
+    return kept, left
 
 
 def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=None):
@@ -1258,7 +1304,10 @@ def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=No
     message = (message or "").strip()
     if not message:
         raise AssistantError("Write what you'd like to ask the board.")
-    description = message + (conversation_text(exchanges) if exchanges else "")
+    if len(message) > MAX_SEND:
+        raise AssistantError(f"Keep the message under {MAX_SEND:,} characters.")
+    kept, left_out = fit_conversation(message, exchanges)
+    description = message + (conversation_text(kept, left_out) if exchanges else "")
     subject = " ".join(message.split())
     subject = SEND_SUBJECT + ": " + (subject[:70] + ("…" if len(subject) > 70 else ""))
     try:
@@ -1266,7 +1315,7 @@ def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=No
             lot=lot,
             request_type=RequestType.GENERAL,
             subject=subject,
-            description=description[:10_000],
+            description=description,
             actor=actor,
             request=request,
         )

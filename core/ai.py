@@ -262,6 +262,17 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def _clock() -> float:
+    import time
+
+    return time.monotonic()
+
+
+# Aikido PR 219: the tries together never hold the page much past one try's
+# own timeout (each try gets only the time left; no try starts with under 2 s).
+RETRY_SLACK = 10
+
+
 def _post_once(model: str, data: bytes, key: str, timeout: int):
     req = http_request(
         ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
@@ -283,15 +294,22 @@ def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
     if model.endswith("-latest") and valid_model(BUSY_FALLBACK_MODEL):
         models.append(BUSY_FALLBACK_MODEL)
     last = None
+    deadline = _clock() + timeout + RETRY_SLACK
     for i, name in enumerate(models):
         if i:
-            _sleep(RETRY_WAITS[min(i - 1, len(RETRY_WAITS) - 1)] if name == model else 0)
+            wait = RETRY_WAITS[min(i - 1, len(RETRY_WAITS) - 1)] if name == model else 0
+            if deadline - _clock() - wait < 2:
+                break
+            _sleep(wait)
         try:
-            return _post_once(name, data, key, timeout), name
+            left = max(1, min(timeout, int(deadline - _clock())))
+            return _post_once(name, data, key, left), name
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_STATUSES:
                 raise
             log.warning("gemini busy, trying again", extra={"status": exc.code, "try": i + 1})
+            if last is not None:
+                last.close()  # each kept HTTPError holds its response open
             last = exc
     raise last
 
@@ -313,7 +331,7 @@ def _unreadable(payload) -> str:
         candidate = (payload.get("candidates") or [{}])[0]
         finish = str(candidate.get("finishReason") or "")
         blocked = (payload.get("promptFeedback") or {}).get("blockReason")
-    except (AttributeError, IndexError, TypeError):
+    except (AttributeError, IndexError, KeyError, TypeError):
         return "bad_reply"
     if finish == "MAX_TOKENS":
         return "too_long"
@@ -492,15 +510,9 @@ def write_letter(brief: str, facts_json: str) -> str:
     }
     data = json.dumps(body).encode()
     held = ai_usage.reserve("letter", model, ai_usage.estimate_micros(model, len(data), 4096))
-    req = http_request(
-        ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
-        data=data,
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310  # nosec B310
-            payload = json.loads(resp.read(2 * 1024 * 1024))
+        # Busy replies are tried again like every other request (Aikido PR 217).
+        payload, model = _post_with_retries(model, data, key, 90)
     except urllib.error.HTTPError as exc:
         log.warning("gemini letter request failed", extra={"status": exc.code})
         ai_usage.record(
@@ -517,20 +529,18 @@ def write_letter(brief: str, facts_json: str) -> str:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The writing service could not be reached.") from exc
-    ai_usage.record(
-        "letter",
-        model,
-        payload.get("usageMetadata") if isinstance(payload, dict) else None,
-        held=held,
-    )
+    usage = payload.get("usageMetadata") if isinstance(payload, dict) else None
     try:
         parts = payload["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        # Settled once, as a failure with its reason (Aikido PR 217).
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned something unexpected.") from exc
-    text = text.strip()
     if not text:
+        ai_usage.record("letter", model, usage, ok=False, held=held, reason=_unreadable(payload))
         raise AIError("The writing service returned an empty draft.")
+    ai_usage.record("letter", model, usage, held=held)
     return text[:LETTER_MAX_CHARS]
 
 

@@ -56,9 +56,10 @@ labels and settings are scrubbed before they are sent too.
 
 ## Busy replies and failure reasons (D-AI-RETRY)
 
-Every Gemini request (`core.ai._post_with_retries`) is tried again on 429, 500 or 503
-after 1.5 s and 3.5 s (under 10 s in all); when the model is a `-latest` alias the last try
-goes to the pinned `BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). A failed call keeps a
+Every Gemini JSON request (`core.ai._generate_json` via `_post_with_retries`; letter
+drafting is not retried) is tried twice more on 429, 500 or 503, after waits of 1.5 s and
+3.5 s; when the model is a `-latest` alias, one more try goes to the pinned
+`BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). Each try has the caller's own timeout. A failed call keeps a
 short `AIUsage.reason` code (`ai_usage.REASONS`: `too_long`, `blocked`, `bad_reply`,
 `timeout`, `unreachable`, `lost`, `http_400`..`http_5xx`), never text; System status' AI
 usage shows the last failure (when, feature, why) and opens itself if one came in the last
@@ -72,8 +73,10 @@ Under each answer, "Not what you needed? Send this question to the board"
 unticked, with the conversation it would add shown. Send makes the person's own general
 request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
-conversation (the last 6 questions and the answers as shown) lives only in the person's
-session; another session gets 404. People with no home to raise requests for get the plain
+conversation (the last 6 questions and the answers as shown, which can include the
+person's own "my home" lines) lives only in the person's session row, so it is tied to the
+sign-in until the session ends; the daily `assistant_purge` deletes ended sessions (0.131.0
+review EXP-001); another session gets 404. The message is limited to 2,000 characters. People with no home to raise requests for get the plain
 Ask the board link instead.
 
 ## Gemini's provider test
@@ -127,7 +130,11 @@ corner panel at most 70% of the window tall; on a phone full screen, following
 (`.assistant-scroll` > `[data-assistant-log]`) scrolls on its own and the question box is
 pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
 to the newest message. The welcome card shrinks to one line once the chat starts. Messages
-name Acorn ("Acorn can't answer just now.").
+name Acorn ("Acorn is switched off."). When the AI can't be used, a busy line ("try again in
+a minute") shows only for a short failure; with the month's AI allowance used or no key, a
+plain "away" line (`acorn_lines.unavailable`). A question about money owed, fines or legal
+matters (`assistant.SERIOUS`) that Acorn can't answer gets a plain sentence, never a line.
+Content failures (`blocked`, `too_long`, `bad_reply`) never hide the button (0.131.0 review).
 Lines (owner 2026-12-18: "some fun responses when it can't answer", "also for when google
 isn't responding"): `community/acorn_lines.py`, picked on the server each time
 (`{% acorn_line %}`): busy (Gemini failing or hidden after a failure), not found (the documents
@@ -143,7 +150,8 @@ asks acorn why he looks like he does ... he should answer"). `community/acorn_lo
 look per page by the community's date and time (`site_time`): from 10 PM to 6 AM the night cap
 (feature `acorn_night_cap`); otherwise, with `acorn_seasonal` on, the first that applies: the
 signed-in person's own ownership started in the last 7 days (welcome; only they see it), a
-members' calendar event the board gave a look (`comms.Event.acorn_look`: cook-out, yard sale,
+members' calendar event the board gave a look, seen only by people who may view the calendar
+(`comms.Event.acorn_look`, refused on board and committee events: cook-out, yard sale,
 clean-up, National Night Out; the New event form's "Acorn's look on the day"), a scheduled
 annual owners' meeting that day, a holiday (MLK Day, Groundhog Day, Presidents' Day, Valentine's,
 St Patrick's, Easter weekend, Earth Day, Arbor Day, Mother's Day, Memorial Day weekend, Father's
@@ -155,7 +163,8 @@ drawings are fixed SVG in `templates/community/assistant/acorn_looks.html` with 
 keep the animated parts, so reduced motion still stops everything. Only the panel's greeting
 (`{% acorn_greeting %}`) and his busy line change for the day; answers never do; the days of
 remembrance (MLK, Presidents', Memorial, Veterans, Juneteenth) keep "Hi, I'm Acorn" and his usual
-lines, even under the night cap. "Why do you look like that?" and the like
+lines, even under the night cap. The day's words (greeting, the line under it, busy line) live
+in `community/acorn_lines.py` `DAYS` with his other lines. "Why do you look like that?" and the like
 (`acorn_looks.asks_about_me`) are answered from today's look in his own words before any AI call,
 without using a question (`Answer.outcome` "about_me", not recorded). The board turns the looks or
 the night cap off on the Features step (both on by default). Mockups: project files

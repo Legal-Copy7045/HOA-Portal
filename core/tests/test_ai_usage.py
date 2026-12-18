@@ -288,7 +288,8 @@ def test_an_answer_cut_off_by_its_length_limit_is_a_failure_with_its_reason():
     }
     sent, row = _answer(thinking_only)
     assert (row.ok, row.reason, row.output_tokens) == (False, "too_long", 4096)
-    assert ai_usage.recently_failed()  # the button hides, as for any failure
+    # One question's own failure never hides the button from everyone (0.131.0 review).
+    assert not ai_usage.recently_failed()
     # The assistant leaves room for thinking (600 ran out in 0.130.0).
     assert sent[0]["generationConfig"]["maxOutputTokens"] == ai.ASSISTANT_MAX_OUTPUT >= 4096
 
@@ -302,6 +303,17 @@ def test_a_refused_request_keeps_its_status_as_the_reason():
 def test_a_blocked_answer_says_so():
     _sent, row = _answer({"candidates": [{"finishReason": "SAFETY"}]})
     assert row.reason == "blocked"
+    assert not ai_usage.recently_failed()  # an asker can't hide Acorn for everyone
+
+
+def test_a_content_failure_does_not_hide_an_earlier_service_failure():
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="http_401")
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="blocked")
+    assert ai_usage.recently_failed()
+
+
+def test_an_odd_answer_shape_is_a_bad_reply_not_a_crash():
+    assert ai._unreadable({"candidates": {"x": 1}}) == "bad_reply"
 
 
 def test_system_status_says_when_and_why_the_last_call_failed(client):
@@ -385,8 +397,66 @@ def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():
     assert not ai_usage.recently_failed(later)
 
 
+def test_the_tries_together_stop_near_one_tries_timeout():
+    """Aikido PR 219: a model that stays busy slowly can't hold the page for minutes."""
+    now = [0.0]
+    timeouts = []
+
+    def slow_busy(req, timeout):
+        timeouts.append(timeout)
+        now[0] += timeout  # each try uses all its time, then says busy
+        raise _busy()
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai, "current_model", return_value="gemini-flash-lite-latest"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=slow_busy),
+        mock.patch.object(ai, "_sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
+        mock.patch.object(ai, "_clock", side_effect=lambda: now[0]),
+        pytest.raises(ai.AIError),
+    ):
+        ai.answer_question("How tall can a fence be?", [], [])
+    limit = timeouts[0]
+    assert now[0] <= limit + ai.RETRY_SLACK and len(timeouts) < 4
+
+
 def test_a_refused_key_is_not_retried():
     error = ai.urllib.error.HTTPError("https://example.invalid", 403, "no", {}, None)
     result, urls, _waits = _ask_with([error])
     assert result is None and len(urls) == 1
     assert AIUsage.objects.get().reason == "http_403"
+
+
+def test_a_letter_draft_is_tried_again_when_the_ai_is_busy():
+    """Aikido PR 217: letter drafting goes through the same busy retries."""
+    calls = []
+
+    def fake_open(req, timeout=None):
+        calls.append(req)
+        if len(calls) == 1:
+            raise ai.urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None)
+        return _Reply({"candidates": [{"content": {"parts": [{"text": "Dear neighbors"}]}}]})
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        mock.patch.object(ai, "_sleep"),
+    ):
+        text = ai.write_letter("A short letter.", "{}")
+    assert len(calls) == 2 and "Dear neighbors" in text
+
+
+def test_an_empty_letter_draft_is_recorded_as_a_failure_with_its_reason():
+    """Aikido PR 217: an empty or odd draft is a failed call, not a success."""
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(
+            ai.urllib.request,
+            "urlopen",
+            return_value=_Reply({"candidates": [{"finishReason": "SAFETY"}]}),
+        ),
+        pytest.raises(ai.AIError),
+    ):
+        ai.write_letter("A short letter.", "{}")
+    row = AIUsage.objects.get()
+    assert (row.ok, row.reason) == (False, "blocked")

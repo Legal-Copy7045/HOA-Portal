@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from dateutil.easter import easter
 
+from community import acorn_lines
 from core import request_cache
 
 NIGHT_FEATURE = "acorn_night_cap"
@@ -44,186 +45,51 @@ class Occasion:
     key: str
     label: str
     looks: tuple[str, ...]
-    greeting: str = ""  # panel header; empty: "Hi, I'm Acorn"
-    subtitle: str = ""  # under it; empty: "AI help assistant"
-    busy: str = ""  # his line when the AI is busy; empty: his usual lines
     quiet: bool = False  # a day of remembrance: plain greeting and lines
+
+    # The words for the day live with Acorn's other lines (community.acorn_lines.DAYS).
+    @property
+    def greeting(self) -> str:  # panel header; empty: "Hi, I'm Acorn"
+        return acorn_lines.day(self.key)[0]
+
+    @property
+    def subtitle(self) -> str:  # under it; empty: "AI help assistant"
+        return acorn_lines.day(self.key)[1]
+
+    @property
+    def busy(self) -> str:  # his line when the AI is busy; empty: his usual lines
+        return acorn_lines.day(self.key)[2]
 
 
 EVERYDAY = Occasion("everyday", "Everyday", ("everyday",))
-NIGHT = Occasion(
-    "night",
-    "Night",
-    ("night", "night2"),
-    "Burning the midnight oil? I'm Acorn",
-    busy="It's late and my candle's low. Try again in a minute, or ask the board in the morning.",
-)
+NIGHT = Occasion("night", "Night", ("night", "night2"))
 _O = [
-    Occasion(
-        "new_year",
-        "New Year",
-        ("party",),
-        "Happy New Year! I'm Acorn",
-        busy="Still recovering from the countdown. Try me again in a minute?",
-    ),
-    Occasion(
-        "winter",
-        "Winter",
-        ("earmuffs", "beanie", "snowfall"),
-        "Stay warm! I'm Acorn",
-        busy="My pages are frozen. Give me a minute to thaw out.",
-    ),
+    Occasion("new_year", "New Year", ("party",)),
+    Occasion("winter", "Winter", ("earmuffs", "beanie", "snowfall")),
     Occasion("mlk", "Martin Luther King Jr. Day", ("flagpin",), quiet=True),
-    Occasion(
-        "groundhog",
-        "Groundhog Day",
-        ("groundhog",),
-        "Happy Groundhog Day! I'm Acorn",
-        busy="I saw my shadow and ducked back in. Six more seconds, then try again.",
-    ),
+    Occasion("groundhog", "Groundhog Day", ("groundhog",)),
     Occasion("presidents", "Presidents' Day", ("flagpin",), quiet=True),
-    Occasion(
-        "valentines",
-        "Valentine's Day",
-        ("valentine",),
-        "Happy Valentine's Day! I'm Acorn",
-        busy="I'm a little lovestruck just now. Try me again in a minute.",
-    ),
-    Occasion(
-        "st_patricks",
-        "St Patrick's Day",
-        ("shamrock",),
-        "Happy St Patrick's Day! I'm Acorn",
-        busy="I went looking for a four-leaf clover. Back in a minute!",
-    ),
-    Occasion(
-        "spring",
-        "Spring",
-        ("flower", "butterfly"),
-        "Happy spring! I'm Acorn",
-        busy="Spring cleaning my shelves. Try me again in a minute.",
-    ),
-    Occasion(
-        "easter",
-        "Easter",
-        ("bunny",),
-        "Happy Easter! I'm Acorn",
-        busy="Off on an egg hunt. Back in a minute!",
-    ),
-    Occasion(
-        "earth_day",
-        "Earth Day",
-        ("earth",),
-        "Happy Earth Day! I'm Acorn",
-        busy="Recycling my thoughts. Try me again in a minute.",
-    ),
-    Occasion(
-        "arbor_day",
-        "Arbor Day",
-        ("arbor",),
-        "Happy Arbor Day! I'm Acorn",
-        "From little acorns...",
-        busy="Busy planting. Back in a minute!",
-    ),
-    Occasion(
-        "mothers_day",
-        "Mother's Day",
-        ("mothers",),
-        "Happy Mother's Day! I'm Acorn",
-        busy="Out picking flowers. Try me again in a minute.",
-    ),
-    Occasion(
-        "memorial_day",
-        "Memorial Day",
-        ("poppy",),
-        subtitle="Remembering those who served.",
-        quiet=True,
-    ),
-    Occasion(
-        "summer",
-        "Summer",
-        ("straw",),
-        "Happy summer! I'm Acorn",
-        busy="Too sunny to read. Give me a minute in the shade.",
-    ),
-    Occasion(
-        "fathers_day",
-        "Father's Day",
-        ("fathers",),
-        "Happy Father's Day! I'm Acorn",
-        busy="Still tying my tie. Try me again in a minute.",
-    ),
-    Occasion(
-        "juneteenth",
-        "Juneteenth",
-        ("juneteenth",),
-        subtitle="Marking Juneteenth today.",
-        quiet=True,
-    ),
-    Occasion(
-        "july_4",
-        "Fourth of July",
-        ("flag", "usahat"),
-        "Happy Fourth of July! I'm Acorn",
-        busy="Watching the fireworks. Back in a minute!",
-    ),
-    Occasion(
-        "back_to_school",
-        "Back to school",
-        ("school",),
-        "Back to school! I'm Acorn",
-        busy="Sharpening my pencil. Try me again in a minute.",
-    ),
-    Occasion(
-        "labor_day",
-        "Labor Day",
-        ("labor",),
-        "Happy Labor Day! I'm Acorn",
-        busy="Taking the day off like everyone else. Try me again shortly.",
-    ),
-    Occasion(
-        "fall",
-        "Fall",
-        ("fall", "crown"),
-        "Happy fall! I'm Acorn",
-        busy="Raking leaves. Try me again in a minute.",
-    ),
-    Occasion(
-        "halloween",
-        "Halloween",
-        ("witch", "pumpkin", "ghost"),
-        "Happy Halloween! I'm Acorn",
-        busy="Boo! My books are haunted. Try again in a minute.",
-    ),
-    Occasion(
-        "veterans_day",
-        "Veterans Day",
-        ("poppy",),
-        subtitle="Remembering those who served.",
-        quiet=True,
-    ),
-    Occasion(
-        "thanksgiving",
-        "Thanksgiving",
-        ("turkey",),
-        "Happy Thanksgiving! I'm Acorn",
-        busy="Too much pie. Give me a minute to recover.",
-    ),
-    Occasion(
-        "christmas",
-        "Christmas",
-        ("santa", "elf", "reindeer", "holly"),
-        "Merry Christmas! I'm Acorn",
-        busy="Helping the elves wrap. Back in a minute!",
-    ),
-    Occasion(
-        "annual_meeting",
-        "Annual meeting day",
-        ("meeting",),
-        "Meeting day! I'm Acorn",
-        busy="Taking minutes. Try me again shortly.",
-    ),
-    Occasion("welcome", "Welcome week", ("welcome",), "Welcome home! I'm Acorn"),
+    Occasion("valentines", "Valentine's Day", ("valentine",)),
+    Occasion("st_patricks", "St Patrick's Day", ("shamrock",)),
+    Occasion("spring", "Spring", ("flower", "butterfly")),
+    Occasion("easter", "Easter", ("bunny",)),
+    Occasion("earth_day", "Earth Day", ("earth",)),
+    Occasion("arbor_day", "Arbor Day", ("arbor",)),
+    Occasion("mothers_day", "Mother's Day", ("mothers",)),
+    Occasion("memorial_day", "Memorial Day", ("poppy",), quiet=True),
+    Occasion("summer", "Summer", ("straw",)),
+    Occasion("fathers_day", "Father's Day", ("fathers",)),
+    Occasion("juneteenth", "Juneteenth", ("juneteenth",), quiet=True),
+    Occasion("july_4", "Fourth of July", ("flag", "usahat")),
+    Occasion("back_to_school", "Back to school", ("school",)),
+    Occasion("labor_day", "Labor Day", ("labor",)),
+    Occasion("fall", "Fall", ("fall", "crown")),
+    Occasion("halloween", "Halloween", ("witch", "pumpkin", "ghost")),
+    Occasion("veterans_day", "Veterans Day", ("poppy",), quiet=True),
+    Occasion("thanksgiving", "Thanksgiving", ("turkey",)),
+    Occasion("christmas", "Christmas", ("santa", "elf", "reindeer", "holly")),
+    Occasion("annual_meeting", "Annual meeting day", ("meeting",)),
+    Occasion("welcome", "Welcome week", ("welcome",)),
 ]
 # Community events: the look the board picks for a calendar event (comms.Event.acorn_look).
 EVENT_LOOKS = {
@@ -238,13 +104,7 @@ _EVENT_ART = {
     "cleanup": "cleanup",
     "night_out": "nightout",
 }
-COMMUNITY_EVENT = Occasion(
-    "community_event",
-    "Community event",
-    tuple(_EVENT_ART.values()),
-    "Hi, neighbor! I'm Acorn",
-    busy="Out at the community event. Back in a minute!",
-)
+COMMUNITY_EVENT = Occasion("community_event", "Community event", tuple(_EVENT_ART.values()))
 OCCASIONS = {o.key: o for o in [EVERYDAY, NIGHT, COMMUNITY_EVENT, *_O]}
 
 

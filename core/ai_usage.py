@@ -131,6 +131,11 @@ def available(now=None) -> bool:
 RETRY_MINUTES = 15
 BLIP_MINUTES = 2
 BLIPS = frozenset({"http_503", "http_429", "http_5xx", "timeout", "unreachable", "lost"})
+# Failures caused by one request's own content (its question or document): they
+# say nothing about the service, so they never hide the assistant from everyone
+# (0.131.0 review BUG-001 / EXP-002: an owner could otherwise trip the safety
+# filter to hide Ask Acorn for the whole community).
+CONTENT_FAILURES = frozenset({"blocked", "too_long", "bad_reply"})
 
 
 def recently_failed(now=None) -> bool:
@@ -142,6 +147,7 @@ def recently_failed(now=None) -> bool:
     now = now or timezone.now()
     newest = (
         AIUsage.objects.filter(at__gte=now - datetime.timedelta(minutes=RETRY_MINUTES))
+        .exclude(ok=False, reason__in=CONTENT_FAILURES)
         .order_by("-at", "-id")
         .first()
     )
@@ -183,6 +189,18 @@ def usable(now=None) -> bool:
         )
     except Exception as exc:  # never breaks a page
         log.warning("ai availability unknown", extra={"exc_type": type(exc).__name__})
+        return False
+
+
+def only_briefly_down(now=None) -> bool:
+    """Whether the AI can't be used only for a short while (a failed call or
+    a failing provider test), not for the month or for want of a key, so
+    "try again in a minute" is true (0.131.0 review BUG-001)."""
+    from core import ai
+
+    try:
+        return bool(ai.api_key()) and available(now)
+    except Exception:  # never breaks a page
         return False
 
 

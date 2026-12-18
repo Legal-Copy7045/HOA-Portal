@@ -157,7 +157,14 @@ def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
 
 
 def test_acorn_has_a_few_friendly_lines_for_each_case_each_with_a_next_step():
-    assert set(acorn_lines.SETS) == {"busy", "not_found", "limit_day", "limit_month", "off_topic"}
+    assert set(acorn_lines.SETS) == {
+        "away",
+        "busy",
+        "not_found",
+        "limit_day",
+        "limit_month",
+        "off_topic",
+    }
     for kind, lines in acorn_lines.SETS.items():
         assert len(lines) >= 2 and len(set(lines)) == len(lines), kind
         for line in lines:
@@ -202,3 +209,45 @@ def test_used_up_questions_get_a_friendly_line_with_the_count(on, owner):
     with mock.patch.object(assistant, "uses", return_value={"today": 1, "month": 999}):
         words = assistant.used_up_words(owner)
     assert any(line in words for line in acorn_lines.LIMIT_MONTH)
+
+
+def test_money_fine_and_legal_questions_get_a_plain_sentence_not_a_joke(client, on, owner):
+    """0.131.0 review BUG-002: no playful line on a fine, lien or money owed."""
+    client.force_login(owner)
+    with mock.patch(
+        "core.ai.answer_question",
+        side_effect=lambda q, ps, pages: fake_answer(found=False, passages=[]),
+    ):
+        reply = client.post(
+            reverse("assistant_ask"),
+            {"question": "Can the association put a lien on a fence fine?"},
+        )
+    html = reply.content.decode()
+    assert "The board can give you a proper answer." in html
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
+
+
+def test_try_again_shows_only_when_the_ai_is_briefly_down():
+    """0.131.0 review BUG-001: the month's AI allowance used up or no key is not
+    "try again in a minute"."""
+    from core import ai_usage
+
+    with mock.patch.object(ai_usage, "only_briefly_down", return_value=False):
+        assert acorn_lines.unavailable() in acorn_lines.AWAY
+    with mock.patch.object(ai_usage, "only_briefly_down", return_value=True):
+        assert acorn_lines.unavailable() in acorn_lines.BUSY
+
+
+def test_acorn_can_answer_why_he_looks_like_he_does(on, owner):
+    """Owner 2026-12-18: "If someone asks acorn why he looks like he does or has
+    turkey feathers for example, he should answer": the owners' guide has an
+    About Acorn section, so these questions find it instead of an off-topic line."""
+    assistant.ensure_library(force=True)
+    for question in (
+        "Why does Acorn look like that?",
+        "Why does Acorn have turkey feathers?",
+        "Why does Acorn wear glasses?",
+    ):
+        found = assistant.find(assistant.scrub(question), scope=assistant.allowed(owner, None))
+        assert any("About Acorn" in p.label or "turkey feathers" in p.text for p in found), question
