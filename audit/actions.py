@@ -1561,6 +1561,7 @@ _SPECS = [
         "need",
         "complete",
         "alone",
+        "prelaunch",
     ),
     _spec("owner_comm.withdrawn", "Approval of an owner notice withdrawn", "communication_id"),
     _spec("owner_comm.cancelled", "Owner notice canceled before sending", "communication_id"),
@@ -1574,6 +1575,7 @@ _SPECS = [
         "paper_people",
         "paper_letters",
         "mailing_id",
+        "prelaunch",
     ),
     _spec(
         "owner_comm.paper_copy",

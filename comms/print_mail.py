@@ -668,7 +668,8 @@ def check_send(
         raise PrintMailError(f"{provider_name(which)} cannot be used: {cfg.problem}.")
     from comms import mailhold
 
-    if mailhold.paper_refused(which == DOCUPOST or cfg.live):  # D173, checked again at send
+    # D173, checked again at send; a released pre-launch send passes (D-PRELAUNCH).
+    if mailhold.paper_refused(which == DOCUPOST or cfg.live, mailing_id=mailing.pk):
         raise PrintMailError(mailhold.PAPER_REFUSED)
     if which == DOCUPOST:
         from core import environment

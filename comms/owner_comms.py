@@ -194,7 +194,8 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     body = comm.body
     src = source_of(comm)
     link = ""
-    if src is not None and src.email_link is not None:
+    # A pre-launch send: owners can't sign in yet, so no portal link.
+    if src is not None and src.email_link is not None and not is_prelaunch(comm):
         try:
             link = src.email_link(comm) or ""
         except Exception:  # the source record is unreadable: the text alone
@@ -399,12 +400,111 @@ def paper_state(mailing_id: int | None) -> str:
 
 
 RULE = "owner_comms.approve"  # its approval rule (D181, core.approval_rules)
+# A pre-launch send (D-PRELAUNCH): its own row, fixed at two board members.
+PRELAUNCH_RULE = "owner_comms.prelaunch"
+PRELAUNCH_APPROVALS = 2
+
+
+# --- Pre-launch sends (D-PRELAUNCH) --------------------------------------------------------
+# Owner 2026-12-18: "can we build a prelaunch mode that would allow the board
+# to operate, send pre-launch comms by email, but hold everything else?";
+# "it has to be a nuclear button though - 2 approvals before anything goes
+# out ... so no one sends something by mistake". While the pre-launch message
+# hold is on (D173), a board-approved announcement may be drafted as a
+# pre-launch send. It goes out only after two different board members, neither
+# of them its drafter, approve it, each with a fresh passkey or authenticator
+# check; no setup-mode, sole-board-member or approval-rule shortcut applies.
+# Released, only that communication passes the hold: its emails to the owners'
+# addresses on file (owner's card 2026-12-18: "Everyone with an email on
+# file"; paper only for owners with none) and its paper mailing through the
+# print-and-mail service. Everything else stays held.
+
+
+def is_prelaunch(comm: OwnerCommunication) -> bool:
+    return bool((comm.options or {}).get("prelaunch"))
+
+
+def prelaunch_plan() -> list[dict]:
+    """``owner_notice_plan`` with every owner who has an email address on
+    file moved to email (reason ``on_file``); paper only for the rest."""
+    from community.models import Person
+    from community.services import notice_emails, owner_notice_plan
+
+    plan = owner_notice_plan()
+    waiting = [row["person_id"] for row in plan if row["channel"] == "paper"]
+    with system_access("pre-launch send recipients"):
+        people = {p.pk: p for p in Person.objects.filter(pk__in=waiting).select_related("user")}
+    out = []
+    for row in plan:
+        person = people.get(row["person_id"])
+        if row["channel"] == "paper" and person is not None:
+            first = (person.user.email if person.user_id else "") or person.email or ""
+            emails = list(dict.fromkeys(e for e in [first, *notice_emails(person)] if e))
+            if emails:
+                row = {**row, "emails": emails, "channel": "email", "reason": "on_file"}
+        out.append(row)
+    return out
+
+
+def _released_prelaunch(comm_id: int) -> OwnerCommunication | None:
+    with system_access("pre-launch send"):
+        comm = OwnerCommunication.objects.filter(pk=comm_id).first()
+    if comm is None or not is_prelaunch(comm) or release_of(comm) is None:
+        return None
+    return comm
+
+
+def prelaunch_addresses(about: str) -> set[str]:
+    """The addresses a released pre-launch send's emails may reach past the
+    hold (lower case): its email recipients' addresses, nothing else.
+    ``about`` is the email's tag (``core.email.mail_about``)."""
+    prefix = f"{ABOUT}:"
+    if not about.startswith(prefix) or not about[len(prefix) :].isdigit():
+        return set()
+    from core import request_cache
+
+    def read():
+        comm = _released_prelaunch(int(about[len(prefix) :]))
+        if comm is None:
+            return set()
+        people = set(email_people(comm))
+        return {
+            e.strip().lower()
+            for row in prelaunch_plan()
+            if row["person_id"] in people
+            for e in row["emails"]
+        }
+
+    return request_cache.remember(f"owner_comms.prelaunch:{about}", read)
+
+
+def prelaunch_mailing(mailing_id) -> bool:
+    """The paper mailing of a released pre-launch send (it may go through
+    the print-and-mail service while the hold is on)."""
+    if not mailing_id:
+        return False
+    with system_access("pre-launch send"):
+        release = CommunicationRelease.objects.filter(mailing_id=mailing_id).first()
+    return release is not None and _released_prelaunch(release.communication_id) is not None
+
+
+def prelaunch_preview() -> dict:
+    """What a pre-launch send would do now, by count (shown before approving)."""
+    plan = prelaunch_plan()
+    email = sum(1 for row in plan if row["channel"] == "email")
+    paper = sum(1 for row in plan if row["channel"] == "paper")
+    return {"email": email, "paper": paper}
 
 
 def status(comm: OwnerCommunication) -> Status:
     from core import approval_rules
 
-    need = approval_rules.approvals_needed(RULE)
+    prelaunch = is_prelaunch(comm)
+    need = (
+        max(PRELAUNCH_APPROVALS, approval_rules.approvals_needed(PRELAUNCH_RULE))
+        if prelaunch
+        else approval_rules.approvals_needed(RULE)
+    )
     with system_access("owner communication"):
         decisions = list(
             CommunicationDecision.objects.filter(communication=comm).order_by("decided_at", "id")
@@ -425,7 +525,8 @@ def status(comm: OwnerCommunication) -> Status:
             approvers, completed = set(), None
         else:
             approvers.add(d.decided_by_id)
-            if completed is None and (d.alone or len(approvers) >= need):
+            # A pre-launch send never completes alone (D-PRELAUNCH).
+            if completed is None and ((d.alone and not prelaunch) or len(approvers) >= need):
                 completed = d
     if release is not None:
         state = SENT
@@ -484,6 +585,15 @@ def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | Non
         return f"This notice is {st.words}."
     if conflicts.own_matter(actor, comm):
         return conflicts.NOTE
+    if is_prelaunch(comm):
+        # D-PRELAUNCH: two board members other than the drafter, always.
+        if comm.drafted_by_id == actor.pk:
+            return "You drafted this pre-launch send; two other board members approve it."
+        if actor.pk in st.approvers:
+            return (
+                "You have approved this pre-launch send; a different board member approves it too."
+            )
+        return None
     alone = approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
     if comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE) and not alone:
         who = "two other board members approve" if st.need > 1 else "another board member approves"
@@ -514,28 +624,39 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         request=request,
         error=CommunicationError,
     )
-    # Its approval rule's fresh check (D181; off unless the board sets it).
-    approval_rules.require_fresh(RULE, request, error=CommunicationError)
+    prelaunch = is_prelaunch(comm)
+    if prelaunch:
+        # D-PRELAUNCH: every approval with a fresh passkey or authenticator
+        # check, whatever the approval rules say.
+        from core import fresh_mfa
+
+        fresh_mfa.require(request, error=CommunicationError)
+    else:
+        # Its approval rule's fresh check (D181; off unless the board sets it).
+        approval_rules.require_fresh(RULE, request, error=CommunicationError)
     with transaction.atomic():
         locks.lock(OwnerCommunication, comm.pk)
         problem = approval_refusal(comm, actor, request)
         if problem:
             raise CommunicationError(problem)
         st = status(comm)
-        alone = _alone_needed(st, actor) and approval_rules.fallback(
-            RULE, actor, request, started_at=comm.drafted_at
-        )
-        # The row set to one board member: its drafter approves alone, with a
-        # fresh check, recorded by name and emailed (B4).
-        by_rule = approval_rules.starter_alone(
-            RULE,
-            actor,
-            request,
-            is_starter=comm.drafted_by_id == actor.pk and not alone,
-            started_at=comm.drafted_at,
-            error=CommunicationError,
-            words="You drafted this notice; another board member approves it.",
-        )
+        if prelaunch:
+            alone = by_rule = ""
+        else:
+            alone = _alone_needed(st, actor) and approval_rules.fallback(
+                RULE, actor, request, started_at=comm.drafted_at
+            )
+            # The row set to one board member: its drafter approves alone, with
+            # a fresh check, recorded by name and emailed (B4).
+            by_rule = approval_rules.starter_alone(
+                RULE,
+                actor,
+                request,
+                is_starter=comm.drafted_by_id == actor.pk and not alone,
+                started_at=comm.drafted_at,
+                error=CommunicationError,
+                words="You drafted this notice; another board member approves it.",
+            )
         CommunicationDecision.objects.create(
             communication=comm,
             kind=CommunicationDecisionKind.APPROVE,
@@ -557,6 +678,7 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
                 "need": after.need,
                 "complete": complete,
                 "alone": bool(alone),
+                "prelaunch": prelaunch,
             },
         )
         if alone:
@@ -708,7 +830,8 @@ def _release(
 
     if release_of(comm) is not None:
         raise CommunicationError("This notice was already sent.")
-    plan = owner_notice_plan() if plan is None else plan
+    if plan is None:
+        plan = prelaunch_plan() if is_prelaunch(comm) else owner_notice_plan()
     # Owner 2026-12-07: a home another owner gets by email needs no letter
     # when the board's rule says one owner by email is enough.
     one_owner, citation = one_owner_rule()
@@ -805,8 +928,13 @@ def _release(
             "paper_people": paper_people,
             "paper_letters": release.paper_letters,
             "mailing_id": mailing.pk if mailing is not None else 0,
+            "prelaunch": is_prelaunch(comm),
         },
     )
+    if is_prelaunch(comm):
+        from community.tasks import notify_board
+
+        transaction.on_commit(lambda: notify_board.defer(kind="prelaunch_sent"))
     return release
 
 
@@ -874,7 +1002,8 @@ def deliver_emails(comm: OwnerCommunication, *, progress=None, skip: int = 0) ->
 
     subject, body = email_text(comm)
     people = email_people(comm)
-    addresses = {row["person_id"]: row["emails"] for row in owner_notice_plan()}
+    plan = prelaunch_plan() if is_prelaunch(comm) else owner_notice_plan()
+    addresses = {row["person_id"]: row["emails"] for row in plan}
     total = len(people)
     if progress:
         progress(0, total, f"Emailing {total} owner(s)…")
