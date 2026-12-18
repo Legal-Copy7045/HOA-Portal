@@ -77,7 +77,7 @@ lines:2026-03:operating:income:other:1,2026-03,operating,income,other,Miscellane
 **Version.** Signed income and expense lines are part of format version 2 **from portal
 0.51.0**; the manifest's `version` stays `2`. Older portals refuse a signed line with a
 plain message ("amounts are written as positive decimals..."), so an exporter should
-check the portal's version (shown on System status) before sending signed lines to it.
+check the portal's version (shown on System administration) before sending signed lines to it.
 
 ### `reconciling.csv` (version 2)
 

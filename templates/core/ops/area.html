@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ area.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-SYSADMIN (owner 2026-12-18): one area of System administration, its own needs first, then where things stand, its tasks and its history. #}
+  {% if can_status %}<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'sysadmin_home' %}">System administration</a> / </nav>{% endif %}
+  <div class="page-head"><div><h1>{{ area.title }}</h1><p class="subtitle">{{ area.blurb }}{% if not can_run and area.kinds %} Sysadmins start tasks; the board sees what ran.{% endif %}</p></div>
+    {% if area.slug == "backups" and can_run %}<div class="actions">{% if agent_warning %}<button type="button" class="secondary" disabled data-testid="backup-now-off" aria-describedby="backup-off-why">Back up now</button>{% else %}<a class="btn" href="{% url 'backup_now' %}" data-testid="backup-now-link">Back up now</a>{% endif %}<a class="btn secondary" href="{% url 'backup_schedule' %}">Backup schedule</a></div>
+    {% elif area.slug == "errors" %}<div class="actions"><a class="btn secondary" href="{% url 'error_reports' %}">{% icon "terminal" %} Error reports</a></div>
+    {% elif area.slug == "access" %}<div class="actions"><a class="btn secondary" href="{% url 'suspended_logins' %}">{% icon "lock" %} Suspended logins</a><a class="btn secondary" href="{% url 'invitations' %}">{% icon "send" %} Invitations</a></div>{% endif %}</div>
+  {% if not can_status %}<nav class="filters" aria-label="Other areas" data-testid="other-areas">{% for a in other_areas %}<a href="{{ a.href }}">{{ a.title }}</a>{% endfor %}</nav>{% endif %}
+  {% if agent_warning and area.kinds %}{% include "core/partials/agent_down.html" %}{% endif %}
+  {% if area.slug == "backups" %}{% include "core/ops/_tasks_do_first.html" with do_first=task_do_first %}{% endif %}
+  {% if area.slug == "health" and can_status %}{% include "core/ops/_status_do_first.html" %}{% endif %}
+  {% if area.slug == "access" and can_status and thin %}<div class="alert warning">{% icon "alert" %}<span>Actions fewer than two people with MFA can perform: {% for a, n in thin.items %}{{ a|humanize_action }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}</span></div>{% endif %}
+  {% if current_here %}<section class="card" id="current-task"><h2>Running now</h2><p><strong>{{ current_here.label }}</strong> · {% status current_here.task.state current_here.task.get_state_display %} · asked {{ current_here.task.requested_at|timesince }} ago.</p><p class="small muted">Refresh the page to see the result. Another task can start once this one has finished.</p></section>{% endif %}
+  {% if waiting and area.kinds %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}
+
+  {% if area.slug == "health" and can_status %}
+    {% include "core/ops/_status_health.html" %}
+    {% include "core/ops/_status_providers.html" %}
+    {% include "core/ops/_status_record_chain.html" %}
+  {% elif area.slug == "backups" %}
+    {% include "core/ops/_tasks_backups.html" %}
+    {% if can_status %}{% include "core/ops/_status_dr.html" %}{% endif %}
+  {% elif area.slug == "updates" %}
+    {% include "core/ops/_tasks_update.html" with update=task_update %}
+    {% if can_status %}<div class="grid grid-3">{% include "core/ops/_status_tile_version.html" %}{% include "core/ops/_status_tile_restart.html" %}{% include "core/ops/_status_tile_migrations.html" %}</div>{% endif %}
+  {% elif area.slug == "host" and can_status %}
+    <div class="grid grid-2">{% include "core/ops/_status_tile_host.html" %}</div>
+  {% elif area.slug == "files" and can_status %}
+    <div class="grid grid-3">{% include "core/ops/_status_tile_malware.html" %}{% include "core/ops/_status_tile_resources.html" %}</div>
+    {% include "core/ops/_status_growth.html" %}
+    {% include "core/ops/_status_scan_queue.html" %}
+    <p class="link-row"><a href="{% url 'file_store' %}">Where files are kept</a></p>
+  {% elif area.slug == "usage" and can_status %}
+    {% include "core/ops/_status_email.html" %}
+    {% include "core/ops/_status_ai.html" %}
+    <div class="grid grid-3">{% include "core/ops/_status_tile_email_redirect.html" %}{% include "core/ops/_status_tile_mail_hold.html" %}</div>
+  {% elif area.slug == "errors" and can_status %}
+    {% include "core/ops/_status_errors.html" %}
+    {% include "core/ops/_status_jobs.html" %}
+    <div class="grid grid-3">{% include "core/ops/_status_tile_jobs.html" %}</div>
+    {% include "core/ops/_status_timeline.html" %}
+  {% elif area.slug == "testing" %}
+    {% if can_status %}{% include "core/ops/_status_environment.html" %}{% endif %}
+    {% include "core/ops/_tasks_test_box.html" %}
+    {% include "core/ops/_tasks_testers.html" %}
+    {% include "core/ops/_tasks_paused.html" %}
+  {% elif area.slug == "access" and can_status %}
+    {% include "core/ops/_status_security.html" %}
+    {% include "core/ops/_status_keys.html" %}
+  {% endif %}
+
+  {% if charts %}<div class="grid grid-2" data-testid="ops-trends">{% for c in charts %}{% include "core/ops/_chart.html" with c=c link=None %}{% endfor %}</div>{% endif %}
+
+  {% if area.kinds %}<section class="card" id="task-list" data-testid="area-tasks"><h2>Tasks</h2>
+    {% if agent_warning and can_run %}<p class="small muted" id="tasks-off-why" data-testid="tasks-off-why">Running tasks is off until the server's update agent answers again (see the notice at the top).</p>{% endif %}
+    {% include "core/ops/_task_rows.html" with rows=area_tasks %}
+  </section>{% endif %}
+
+  {% if area.slug == "history" %}{% include "core/ops/_history.html" %}
+  {% elif area.kinds %}<div class="card-head"><h2>History</h2><a href="{% url 'sysadmin_area' 'history' %}?area={{ area.slug }}">All of this area's tasks</a></div>
+    {% include "core/ops/_tasks_history.html" with history=area_history %}{% endif %}
+{% endblock %}

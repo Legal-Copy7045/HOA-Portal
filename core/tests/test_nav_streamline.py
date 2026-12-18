@@ -249,11 +249,8 @@ MENUS = {
         "": ["Dashboard", "Help"],
         # 0.78.0: "Server" (was Admin), Site settings last.
         "Server": [
-            "System status",
-            "Server tasks",
+            "System administration",  # D-SYSADMIN (owner 2026-12-18)
             "Keys and connections",
-            "Incidents",
-            "Error reports",  # 0.82.0 (owner 2026-12-07)
             "Approval rules",  # D181 (owner 2026-12-08)
             "Site settings",  # Branding and Microsoft Clarity (0.77.0)
         ],
@@ -371,11 +368,8 @@ def test_sysadmin_settings_opens_site_settings_with_branding_and_clarity(client)
     sysadmin = make_member(roles=[Role.SYSADMIN])
     sections = menu(client, sysadmin)
     assert sections["Server"] == [
-        "System status",
-        "Server tasks",
+        "System administration",
         "Keys and connections",
-        "Incidents",
-        "Error reports",
         "Approval rules",  # D181 (owner 2026-12-08)
         "Site settings",
     ]

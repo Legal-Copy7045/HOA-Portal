@@ -48,6 +48,6 @@
       <div class="small muted">Task {{ r.task }} · last {{ r.last|date:"M j, g:i A" }}</div>
     </div></li>{% endfor %}</ul>
     {% else %}<p class="muted">No background job failed in the last {{ window_days }} days.</p>{% endif %}
-    <p class="small muted">Times in {{ site_tz }} (the export uses UTC). System status shows the same problems as health checks; the incident timeline shows when they started and stopped.</p>
+    <p class="small muted">Times in {{ site_tz }} (the export uses UTC). System administration shows the same problems as health checks; the incident timeline shows when they started and stopped.</p>
   </section>
 {% endblock %}

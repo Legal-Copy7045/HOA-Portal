@@ -18,6 +18,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import credential_checks, health, provider_checks
 from core.models import Heartbeat, OpsEvent, ProviderCheck
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -223,7 +224,7 @@ def test_pages_are_the_sysadmins(client):
     client.force_login(sysadmin)
     page = client.get(reverse("provider_checks") + "?provider=storage").content.decode()
     assert "Wrote, read back." in page
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert 'id="providers"' in status and "Test providers now" in status
 
 
@@ -315,7 +316,7 @@ def test_history_summary_words():
 def test_system_status_draws_one_line_of_marks(client):
     _history(24, failed_at=(23,))
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     strip = page.split('data-testid="history-storage"')[1].split("</div>")[0]
     assert 'role="group" aria-label="Last 24 tests: 23 passed, 1 failed"' in strip
     assert strip.count('class="hs hs-ok') == 23 and strip.count('class="hs hs-fail') == 1

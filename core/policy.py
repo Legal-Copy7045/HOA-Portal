@@ -73,6 +73,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # 0.109.0 (D-SENDS): every email and letter sent, with the service's reference.
     "comms.view_deliveries": frozenset({BOARD, MANAGER, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
+    # Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): inside System administration.
+    "system.helper_insights": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.
     "email.usage_limits": frozenset({BOARD, SYSADMIN}),

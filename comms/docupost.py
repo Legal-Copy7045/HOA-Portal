@@ -110,8 +110,7 @@ PIECE_ERROR_WORDS = {
 }
 
 FAILURE_WORDS = {
-    "not_configured": "no DocuPost API token is set: a sysadmin enters it on System status, "
-    "Keys and connections",
+    "not_configured": "no DocuPost API token is set: a sysadmin enters it on Keys and connections",
     "bad_key": "the saved token does not look like a DocuPost API token: enter it again on Keys "
     "and connections",
     "auth": "DocuPost refused the API token (wrong or regenerated): copy the token from "

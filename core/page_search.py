@@ -19,6 +19,9 @@ from core.search import LIMIT, Result, contains, register
 # with the permission their page checks.
 EXTRA = (
     ("Server tasks", "server_tasks", "system.view_tasks"),
+    # D-SYSADMIN: no longer menu entries; they open from System administration.
+    ("Incidents", "incidents", "system.run_task"),
+    ("Error reports", "error_reports", "system.view_status"),
     ("Keys and connections", "keys_connections", "system.manage_keys"),
     ("Restore from a backup", "backup_restore", "system.run_task"),
     ("Restart the portal", "system_restart", "system.run_task"),
@@ -35,7 +38,8 @@ KEYWORDS = {
     "upkeep maintenance server vm",
     "keys_connections": "keys api key smtp smtp2go ses amazon aws email relay stripe teller usps "
     "gemini credentials secrets passwords",
-    "system_status": "health checks status monitoring email server",
+    "sysadmin_home": "system status health checks status monitoring email server admin "
+    "administration dashboard graphs trends memory disk",
     "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",
     "system_restart": "restart reboot",

@@ -60,7 +60,7 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
    - `harden-host.sh`: automatic updates, auditd, AIDE, Falco, the outbound
      firewall for the containers (below);
    - `start-portal.sh`: builds and starts the portal and the update agent
-     (which also runs Admin -> Server tasks); `health-timer.sh`;
+     (which also runs Admin -> System administration); `health-timer.sh`;
    - checks that every container is healthy, the database is migrated,
      cloudflared is on the `edge` network only, the outbound firewall is on
      and the tunnel is connected
@@ -70,8 +70,8 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
    Open the link, choose a password, add a passkey or an authenticator app
    and save the recovery codes. Everything else (email, payments, rules) is
    set up in the browser: Settings -> Setup guide, with every third-party
-   key on System status -> Keys and connections. The wizard ends with "Save
-   your recovery kit" (Admin -> Server tasks -> Recovery kit): it holds the
+   key on Keys and connections. The wizard ends with "Save
+   your recovery kit" (Admin -> System administration -> Recovery kit): it holds the
    backup key and `CREDENTIALS_KEK`, encrypted with your passphrase, for the
    HOA password manager.
 
@@ -97,12 +97,12 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
    pat@example.org` (`--help` lists every option).
 
 3. **Optional: off-site backups** to a locked Cloudflare R2 bucket that a
-   compromised portal cannot delete: enter the bucket's keys on System status
+   compromised portal cannot delete: enter the bucket's keys on System administration
    -> Keys and connections -> Off-site backups (bucket with object lock); they
-   are tested before they are saved, and Admin -> Server tasks -> Check the
+   are tested before they are saved, and Admin -> System administration -> Check the
    off-site lock proves the lock (docs/runbook.md, "Off-site backups that
    cannot be deleted"). Then run the first disaster recovery
-   test (Admin -> Server tasks -> Disaster recovery test). If the portal is
+   test (Admin -> System administration -> Disaster recovery test). If the portal is
    down, `sudo bash /opt/hoa-portal/infra/poc/setup-offsite-backups.sh` does
    the same on the server.
 
@@ -141,7 +141,7 @@ bounce mailbox is needed). In the SMTP2Go dashboard, once:
 2. **Sending → API Keys → Add API Key**: permissions *Emails* (send),
    *Activity* (search) and *Statistics* (the harmless key check) only.
    Copy the key once into the HOA password manager.
-3. A sysadmin enters the key on System status -> Keys and connections ->
+3. A sysadmin enters the key on Keys and connections ->
    Email through SMTP2Go (region, sender address and name, the key; checked
    with SMTP2Go before it is saved, then a test email). Fallback when the
    portal is down, on the VM:
@@ -215,7 +215,7 @@ then `sudo hoa-update`.
 sudo bash /opt/hoa-portal/infra/poc/update-portal.sh
 ```
 
-The "Install update" button on System status installs only when the VM's
+The "Install update" button on System administration installs only when the VM's
 checkout is on `main` (decision D25: main receives only CI-tested merges).
 Since 0.91.2 (D206) a checkout on any other branch (a preview, or a
 pre-release branch left behind and deleted on GitHub) is checked as `main`,
@@ -247,10 +247,10 @@ never reach Postgres or the file store. Never fix a lost tunnel with
 `docker network connect <project>_default <cloudflared>`; run
 `sudo bash infra/poc/update-portal.sh` (or `start-portal.sh`), which
 disconnects cloudflared from any other network every time it runs. The
-"Tunnel network" health check on System status fails while cloudflared is on
+"Tunnel network" health check on System administration fails while cloudflared is on
 another network (the agent reports it each minute).
 
-To restart web and worker, use System status -> Restart the portal (a server
+To restart web and worker, use System administration -> Restart the portal (a server
 task: sysadmins, a fresh sign-in check and a confirmation, at most once every
 10 minutes), or `sudo bash infra/poc/restart-portal.sh` on the VM. Both use
 both compose files.

@@ -15,6 +15,7 @@ from django.utils import timezone
 from community.tests.factories import make_member
 from core import ai, ai_usage, provider_checks
 from core.models import AIUsage, AIUsageNotice, ProviderCheck
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -317,14 +318,13 @@ def test_an_odd_answer_shape_is_a_bad_reply_not_a_crash():
 
 
 def test_system_status_says_when_and_why_the_last_call_failed(client):
-    from django.urls import reverse
 
     AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="too_long")
     from community.models import Role
 
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="ai-last-failure"' in page
     assert "Help assistant: the answer ran past its length limit" in page
     assert "1 failed in the last 24 hours" in page

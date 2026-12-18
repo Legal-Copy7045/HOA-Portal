@@ -28,6 +28,7 @@ from community.models import ContactProfile, Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import email as core_email
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -547,7 +548,7 @@ def test_no_banner_once_mail_is_open_or_off_production(client, production, peopl
 
 def test_system_status_shows_the_hold(client, production, people):
     client.force_login(people["sysadmin"])
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="status-mail-hold"' in page
 
 

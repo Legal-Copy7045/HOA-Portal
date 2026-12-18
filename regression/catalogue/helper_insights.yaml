@@ -1,0 +1,10 @@
+# Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): which helper people use, what they ask,
+# how well it answers and what it costs, as counts only, inside System administration.
+- feature: "Helper insights counts each question one dimension at a time (topic, helper, outcome, audience, phone or computer, page asked from, hour), never text or who asked; ratings and sends to the board counted by topic; kept even when the board keeps no questions; deleted after two years; a failed count never costs the answer"
+  since: "0.140"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_helper_insights\\.py::test_(a_question_is_counted|the_same_question_twice|counts_are_kept|a_helpful_tap|sending_to_the_board|topics_come_from|the_page_asked_from|counts_older_than|a_count_that_fails)"]
+- feature: "Helper insights page: sysadmins only (board and owners refused), Worth a look, figures, topics, helpers, hours, devices, pages, models and monthly cost for 30 days, 90 days or 12 months; groups under 3 people never shown exactly; never names who asked; a System administration card; the board's What people asked filters by topic"
+  since: "0.140"
+  docs: docs/manual/operations.md
+  match: ["^unit:community/tests/test_helper_insights\\.py::test_(only_a_sysadmin|the_page_shows|the_board_link|periods_and|fewer_than_three|people_per_helper|the_page_never_names|system_administration_has|a_board_member_without)", "^unit:core/tests/test_url_matrix\\.py::.*\\[helper_insights\\]"]

@@ -15,7 +15,6 @@ from unittest import mock
 import pytest
 from django.core import mail
 from django.core.management import call_command
-from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
@@ -23,6 +22,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import record_chain
 from core.models import ChainEpoch, ChainVerification
+from core.tests.ops_pages import ops_page
 from core.tests.test_record_chain import AUDIT, _events, _owner_sql
 
 pytestmark = pytest.mark.django_db
@@ -56,7 +56,7 @@ def _old_mismatch():
 
 def _card(client, user) -> str:
     client.force_login(user)
-    return client.get(reverse("system_status")).content.decode()
+    return ops_page(client, "system_status").content.decode()
 
 
 def test_the_restart_clears_the_old_mismatch_at_once(
@@ -128,7 +128,7 @@ def test_without_a_check_the_card_says_the_new_run_started(client, people):
 def test_system_status_stays_closed_to_owners(client, people):
     _old_mismatch()
     client.force_login(people["owner"])
-    assert client.get(reverse("system_status")).status_code in (403, 404)
+    assert ops_page(client, "system_status").status_code in (403, 404)
 
 
 def test_a_new_run_never_checked_fails_the_health_check_after_the_stale_window(client, people):

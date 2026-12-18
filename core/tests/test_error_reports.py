@@ -99,8 +99,11 @@ def test_sysadmin_sees_the_page_and_the_menu_entry(client, sysadmin):
     assert reverse("error_reports_export") in html
     from core import navigation
 
+    # D-SYSADMIN (owner 2026-12-18): an area of System administration, found
+    # by page search, no menu entry of its own.
     labels = [label for _t, items in navigation.SECTIONS for label, name, *_ in items]
-    assert "Error reports" in labels
+    assert "System administration" in labels and "Error reports" not in labels
+    assert "error_reports" in navigation.SUBPAGES["sysadmin_home"]
 
 
 def test_export_is_a_get_free_post(client, sysadmin):

@@ -17,6 +17,7 @@ from community.tests.factories import LotFactory, days_ago, make_member
 from core import navigation
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 from core.tests.test_nav_streamline import role_users
 from operations.demo_files import attach_sample_invoice
 
@@ -391,7 +392,7 @@ def test_board_reads_server_tasks_on_sysadmin_activity(client, board):
     html = client.get(reverse("sysadmin_activity")).content.decode()
     assert 'id="server-tasks"' in html
     assert "Run the health checks" in html.split('id="server-tasks"')[1].split("</section>")[0]
-    response = client.get(reverse("server_tasks"))
+    response = ops_page(client, "server_tasks")
     # 0.78.0: the Sysadmin activity log is an Association overview page.
     current = [i["label"] for _s, i in _entries(response) if i["current"]]
     assert current == ["Association overview"]

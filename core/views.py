@@ -296,12 +296,15 @@ def next_update_window(now=None):
 
 
 def _update_back(request, default="system_status"):
-    """Where an update action returns: Server tasks when the form came from
-    there (``next=server_tasks``), otherwise ``default``. Only that one known
-    page is ever honored, never a URL taken from the form."""
+    """Where an update action returns: the Updates area when the form came
+    from there (``next=updates``, D-SYSADMIN; ``server_tasks`` from before
+    still works), otherwise ``default``. Only these known pages are ever
+    honored, never a URL taken from the form."""
     from django.shortcuts import redirect
 
     next_ = request.POST.get("next") or request.GET.get("next")
+    if next_ == "updates":
+        return redirect("sysadmin_area", slug="updates")
     return redirect("server_tasks" if next_ == "server_tasks" else default)
 
 
@@ -466,9 +469,10 @@ def system_update_review(request):
 
     policy.require(request.user, "system.view_status")
     status = UpdateStatus.objects.filter(pk=1).first() or UpdateStatus()
+    # D-SYSADMIN: opened from the Updates area (``server_tasks`` from before).
     back = (
-        "server_tasks"
-        if (request.POST.get("next") or request.GET.get("next")) == "server_tasks"
+        "updates"
+        if (request.POST.get("next") or request.GET.get("next")) in ("updates", "server_tasks")
         else ""
     )
     if not status.behind:
@@ -485,7 +489,7 @@ def system_update_review(request):
         action = request.POST.get("action")
         if action not in ("install_update", "schedule_update"):
             return redirect(
-                f"{reverse('system_update_review')}?next=server_tasks"
+                f"{reverse('system_update_review')}?next=updates"
                 if back
                 else "system_update_review"
             )
@@ -693,6 +697,16 @@ def system_status(request):
     ):
         # Install now / Install tonight open the release notes first (D141).
         return _update_action(request, request.POST["action"])
+    # D-SYSADMIN (owner 2026-12-18): the page's parts live on System
+    # administration and its area pages; this address and its buttons stay.
+    from django.shortcuts import redirect
+
+    return redirect("sysadmin_home")
+
+
+def status_context(request) -> dict:
+    """Everything System status showed (D9: operations data only), for the
+    System administration dashboard and its area pages."""
     executor = MigrationExecutor(connection)
     pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
     with connection.cursor() as cursor:
@@ -708,56 +722,50 @@ def system_status(request):
         )
         failed_jobs = [(name.rsplit(".", 1)[-1], n) for name, n in cursor.fetchall()]
     health = run_checks()
-    return render(
-        request,
-        "core/system_status.html",
-        {
-            "do_first": _do_first(health, request.user),
-            "providers_failing": sum(
-                1 for r in health if r.key.startswith("provider_") and not r.ok
-            ),
-            "version": settings.APP_RELEASE,
-            "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
-            f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
-            "build": settings.APP_VERSION,
-            "pending_migrations": len(pending),
-            "jobs": jobs,
-            "failed_jobs": failed_jobs,
-            "thin": policy.thinly_covered_actions(),
-            "security": _security_card(),
-            "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
-            "mail_hold": _mail_hold_status(),
-            "health": health,
-            "clearable": health_clearable,
-            "update": _update_status(),
-            # D198: a preview running or on offer (never on the production stage).
-            "release_preview": release_preview.summary(request.user),
-            # D-AUTOINSTALL: test systems only (None on the production stage).
-            "auto_install": auto_install.summary(request.user),
-            "can_run_task": policy.can(request.user, "system.run_task"),
-            "can_view_tasks": policy.can(request.user, "system.view_tasks"),
-            "last_restart": _last_restart(),
-            "scanner": settings.DOCUMENT_SCANNER,
-            **_scanner_context(),
-            "resources": health_resources(),
-            "require_clean_scan": settings.DOCUMENT_REQUIRE_CLEAN_SCAN,
-            "scan_stuck_minutes": SCAN_STUCK_MINUTES,
-            "scan_alert_minutes": SCAN_ALERT_MINUTES,
-            **_server_errors_context(),
-            **_monitoring_context(),
-            "key_changes": _key_changes(),
-            "providers": _providers(),
-            "incidents": _open_incidents(request.user),
-            "record_chain": _record_chain_card(),
-            **_browser_ops_context(request),
-            "environment": environment.summary(),
-            "test_copy": _test_copy_state(),
-            # The email usage counter's limits (0.87.0): a sysadmin sets them here.
-            "can_set_email_limits": policy.can(request.user, "email.usage_limits"),
-            "email_limit_rules": _email_limit_rules(),
-            "ai_usage": _ai_usage_card(),
-        },
-    )
+    return {
+        "do_first": _do_first(health, request.user),
+        "providers_failing": sum(1 for r in health if r.key.startswith("provider_") and not r.ok),
+        "version": settings.APP_RELEASE,
+        "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
+        f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
+        "build": settings.APP_VERSION,
+        "pending_migrations": len(pending),
+        "jobs": jobs,
+        "failed_jobs": failed_jobs,
+        "thin": policy.thinly_covered_actions(),
+        "security": _security_card(),
+        "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
+        "mail_hold": _mail_hold_status(),
+        "health": health,
+        "clearable": health_clearable,
+        "update": _update_status(),
+        # D198: a preview running or on offer (never on the production stage).
+        "release_preview": release_preview.summary(request.user),
+        # D-AUTOINSTALL: test systems only (None on the production stage).
+        "auto_install": auto_install.summary(request.user),
+        "can_run_task": policy.can(request.user, "system.run_task"),
+        "can_view_tasks": policy.can(request.user, "system.view_tasks"),
+        "last_restart": _last_restart(),
+        "scanner": settings.DOCUMENT_SCANNER,
+        **_scanner_context(),
+        "resources": health_resources(),
+        "require_clean_scan": settings.DOCUMENT_REQUIRE_CLEAN_SCAN,
+        "scan_stuck_minutes": SCAN_STUCK_MINUTES,
+        "scan_alert_minutes": SCAN_ALERT_MINUTES,
+        **_server_errors_context(),
+        **_monitoring_context(),
+        "key_changes": _key_changes(),
+        "providers": _providers(),
+        "incidents": _open_incidents(request.user),
+        "record_chain": _record_chain_card(),
+        **_browser_ops_context(request),
+        "environment": environment.summary(),
+        "test_copy": _test_copy_state(),
+        # The email usage counter's limits (0.87.0): a sysadmin sets them here.
+        "can_set_email_limits": policy.can(request.user, "email.usage_limits"),
+        "email_limit_rules": _email_limit_rules(),
+        "ai_usage": _ai_usage_card(),
+    }
 
 
 def _ai_usage_card() -> dict | None:
@@ -868,7 +876,9 @@ def _do_first(health, user=None) -> list[dict]:
         page = _CHECK_PAGE.get(r.key)
         if page and user is not None and policy.can(user, page[2]):
             href = reverse(page[0]) + page[1]
-        out.append({"label": r.label, "detail": r.detail, "anchor": anchor, "href": href})
+        out.append(
+            {"key": r.key, "label": r.label, "detail": r.detail, "anchor": anchor, "href": href}
+        )
     return out
 
 

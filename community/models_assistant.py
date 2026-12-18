@@ -13,6 +13,11 @@
   time of day), for the per-person daily and monthly limits; deleted after
   40 days. One counter, not a row per question, so nothing lines a
   question up with the login that asked it (release review SEC-001).
+* ``AssistantTally``: Helper insights (D-HELPER-INSIGHTS): a count per
+  day for one dimension at a time (the topic, the helper, the outcome, the
+  hour, phone or computer, the page asked from). Never text, never who;
+  each dimension is counted on its own so no row joins an hour to a topic
+  or a helper to a page. Kept two years.
 """
 
 from __future__ import annotations
@@ -80,6 +85,10 @@ class AssistantQuestion(models.Model):
     outcome = models.CharField(max_length=10, choices=Outcome.choices)
     sources = models.CharField(max_length=500, blank=True)  # passage labels
     helpful = models.BooleanField(null=True, blank=True)
+    # Helper insights (D-HELPER-INSIGHTS): the question's topic and the helper
+    # that answered, so a later "Helpful" tap lands on the right counts.
+    topic = models.CharField(max_length=24, blank=True)
+    helper = models.CharField(max_length=24, blank=True)
 
     class Meta:
         ordering = ["-asked_at", "-id"]
@@ -123,3 +132,28 @@ class AssistantSynonym(models.Model):
 
     def __str__(self) -> str:
         return f"synonym {self.word}"
+
+
+class AssistantTally(models.Model):
+    """Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): how many
+    questions on ``day`` had ``value`` for ``dimension`` (``topic``,
+    ``helper``, ``outcome``, ``audience``, ``device``, ``page``, ``hour``,
+    and the per-topic and per-helper ratings, gaps and sends). Counts only:
+    no text, no login, and one dimension per row."""
+
+    day = models.DateField()
+    dimension = models.CharField(max_length=16)
+    value = models.CharField(max_length=40)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["day", "dimension", "value"]
+        indexes = [models.Index(fields=["dimension", "day"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["day", "dimension", "value"], name="assistant_tally_one_per_value"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.day} {self.dimension}={self.value}: {self.count}"

@@ -28,6 +28,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import growth, host_tasks
 from core.models import GrowthSnapshot, HostTask, OpsEvent, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 POC = Path("infra/poc")
 SCRIPT = POC / "free-disk.sh"
@@ -551,7 +552,7 @@ def test_sysadmins_ask_for_it_and_it_is_audited(client):
     for word in ("sudo", "docker", "infra/poc", ".sh"):  # D117: no command on a page
         assert word not in spec.description.lower() and word not in spec.confirm.lower()
     client.force_login(admin)
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "Free disk space" in page
     response = client.post(reverse("server_tasks"), {"kind": "free_disk"})
     assert response.status_code == 302
@@ -641,7 +642,11 @@ def test_without_updates_the_fit_is_unchanged():
     est = growth.estimate()
     assert est["updates_left_out"] == 0 and est["disk_per_day"] == 900 * MB
     ok, detail = growth.growth_check()
-    assert not ok and "left out" not in detail and "Run Free disk space on Server tasks" in detail
+    assert (
+        not ok
+        and "left out" not in detail
+        and "Run Free disk space on System administration" in detail
+    )
 
 
 @pytest.mark.django_db
@@ -695,7 +700,7 @@ def test_the_card_says_when_updates_are_left_out(client):
     at = timezone.make_aware(datetime.datetime.combine(days[4], datetime.time(1, 0)))
     OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="growth-updates-note"' in page
     assert "1 day when an update or a clean-up freed space is left out of this estimate" in page
     assert "take back what earlier updates added" in page

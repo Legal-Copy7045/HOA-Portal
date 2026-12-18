@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}System administration · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-SYSADMIN (owner 2026-12-18): one dashboard in place of System administration, Incidents and Error reports; what needs you first, each area on its own page. #}
+  <div class="page-head"><div><h1>System administration</h1><p class="subtitle">The server at a glance: what needs you comes first, and each area has its own page. Sysadmins do not see owner data (decision D9).</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'keys_connections' %}">{% icon "key" %} Keys and connections</a><a class="btn secondary" href="{% url 'suspended_logins' %}">{% icon "lock" %} Suspended logins</a><a class="btn secondary" href="{% url 'invitations' %}">{% icon "send" %} Invitations</a></div></div>
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
+  <section class="card do-first{% if needs_action %} tone-danger{% endif %}" id="needs-action" data-testid="needs-action">
+    {% if needs_action %}<h2>Needs action{% with n=failing|length|add:task_first|length %}{% if n %} <span class="badge-count">{{ n }}</span>{% endif %}{% endwith %}</h2>
+      {% include "core/ops/_status_alerts.html" %}
+      {% if failing or task_first %}<ul class="list health-list">
+        {% for d in task_first %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ d.label }}</div>{% if d.detail %}<div class="small muted">{% linked d.detail %}</div>{% endif %}</div>{% if can_run %}<a class="btn small" href="{{ d.url }}">{{ d.link }}</a>{% endif %}</li>{% endfor %}
+        {% for d in failing %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><a class="title" href="{{ d.href }}">{{ d.label }}</a><div class="small muted">{% linked d.detail %}</div></div><a class="btn secondary small" href="{{ d.href }}">Open</a></li>{% endfor %}
+      </ul>{% endif %}
+      {% if key_changes.open %}<h3>Key changes waiting</h3><ul class="hint key-changes" data-testid="key-changes-open">{% for k in key_changes.open %}<li><a href="{% url 'keys_change' k.cs.change.pk %}">{{ k.label }}: {{ k.cs.change.get_kind_display|lower }}</a> · <span class="status tone-warning">{{ k.cs.words }}</span></li>{% endfor %}</ul>{% endif %}
+      {% if waiting %}<h3>Waiting for a decision</h3>{% include "core/partials/task_rows.html" with rows=waiting link=True %}{% endif %}
+    {% else %}<p class="status-allgood">{% icon "check" %} <strong>Nothing needs you: every health check passes and no task is waiting.</strong></p>{% endif %}
+  </section>
+  {% if current %}<section class="card" id="current-task" data-testid="current-task"><h2>Running now</h2>
+    <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked {{ current.task.requested_at|timesince }} ago{% if current.task.started_at %}, started {{ current.task.started_at|timesince }} ago{% endif %}.</p>
+    <p class="small muted">Refresh the page to see the result. Another task can start once this one has finished.</p></section>{% endif %}
+  <div class="grid grid-3" data-testid="ops-tiles">{% for t in tiles %}<a class="stat tone-{{ t.tone }}" href="{{ t.href }}" data-testid="tile-{{ t.key }}"><div class="label">{{ t.label }}</div><div class="value small-value">{{ t.value }}</div><div class="hint">{{ t.hint }}</div></a>{% endfor %}</div>
+  {% if charts %}<h2 id="trends">Trends</h2>
+  <div class="grid grid-3" data-testid="ops-trends">{% for c in charts %}{% include "core/ops/_chart.html" with c=c link=None %}{% endfor %}</div>{% endif %}
+  <h2 id="areas">Areas</h2>
+  <div class="grid grid-3" data-testid="ops-areas">{% for a in areas %}<a class="stat{% if a.tone != 'neutral' %} tone-{{ a.tone }}{% endif %}" href="{{ a.href }}" data-testid="area-{{ a.area.slug }}"><div class="label">{{ a.area.title }}</div><div class="value small-value">{{ a.word }}</div><div class="hint">{{ a.area.blurb }}</div></a>{% endfor %}</div>
+  <div class="card-head"><h2>Recent tasks</h2><a href="{% url 'sysadmin_area' 'history' %}">Task history</a></div>
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="recent-tasks">
+    <thead><tr><th>Task</th><th>Asked by</th><th>When</th><th>State</th></tr></thead>
+    <tbody>{% for row in recent %}<tr><td class="cell-title">{{ row.label }}</td><td data-label="Asked by">{% if row.task.requested_by %}{{ row.task.requested_by|audit_name }}{% elif row.task.kind == "dr_test" %}The quarterly schedule{% else %}The portal's schedule{% endif %}</td><td class="nowrap" data-label="When">{{ row.task.requested_at|date:"M j, g:i A" }}</td><td data-label="State">{% status row.task.state row.task.get_state_display %}</td></tr>
+    {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="clock" title="No server tasks yet" %}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

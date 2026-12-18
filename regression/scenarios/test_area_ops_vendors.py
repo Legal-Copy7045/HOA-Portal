@@ -44,6 +44,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
+from core.tests.ops_pages import ops_page
 from regression.scenarios import matrix, variants
 from regression.scenarios import personas as P
 
@@ -1198,7 +1199,7 @@ def test_sysadmin_restores_a_listed_backup_and_the_board_is_told(world, as_, eff
     assert _told(effects) == {*BOARD, "sysadmin"}
     for key in (*BOARD, "sysadmin"):
         assert all("restore" in m.subject.lower() for m in effects.emailed(key))
-    history = as_("treasurer").get(reverse("server_tasks")).content.decode()
+    history = ops_page(as_("treasurer"), "server_tasks").content.decode()
     assert "Restore from a backup" in history  # the board sees it in the history
 
 
@@ -1262,7 +1263,7 @@ def test_sysadmin_frees_disk_space_and_reads_how_much_went(world, as_, effects, 
     from core.models import HostTask
 
     _agent_answers()
-    page = as_(who).get(reverse("server_tasks")).content.decode()
+    page = ops_page(as_(who), "server_tasks").content.decode()
     assert "Free disk space" in page and "free-disk" not in page
     effects.mark()
     response = as_(who).post(reverse("server_tasks"), {"kind": "free_disk"})
@@ -1280,7 +1281,7 @@ def test_sysadmin_frees_disk_space_and_reads_how_much_went(world, as_, effects, 
         HostTask.objects.filter(pk=task.pk).update(
             state="succeeded", finished_at=timezone.now(), summary=summary
         )
-    page = as_(who).get(reverse("server_tasks")).content.decode()
+    page = ops_page(as_(who), "server_tasks").content.decode()
     assert "Freed 1.2GiB" in page and "/var/lib" not in page
 
 

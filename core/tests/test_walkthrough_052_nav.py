@@ -113,9 +113,10 @@ def test_home_and_account_pages_have_distinct_headings_and_link_each_other(clien
 def test_incidents_link_back_to_system_status_and_have_a_tile_there(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
     incidents = _page(client, sysadmin, "incidents")
-    assert f'href="{reverse("system_status")}" data-testid="back-to-status"' in incidents
-    status = _page(client, sysadmin, "system_status")
-    assert f'href="{reverse("incidents")}" data-testid="incidents-tile"' in status
+    # D-SYSADMIN: back to System administration, whose Incidents area card opens it.
+    assert f'href="{reverse("sysadmin_home")}" data-testid="back-to-status"' in incidents
+    status = _page(client, sysadmin, "sysadmin_home")
+    assert f'href="{reverse("incidents")}" data-testid="area-incidents"' in status
     board = make_member(board=True)  # the board reads incidents, not System status
     assert 'data-testid="back-to-status"' not in _page(client, board, "incidents")
 

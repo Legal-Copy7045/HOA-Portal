@@ -45,6 +45,16 @@ def provider_checks(timestamp: int, force: bool = False) -> int:
     return len(checks.run_all(force=force))
 
 
+@app.periodic(cron="3 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="server_sample")
+def server_sample(timestamp: int) -> bool:
+    """D-SYSADMIN: this hour's memory reading for the System administration
+    graph (sizes only), from the VM agent's last report."""
+    from core import ops_trends
+
+    return ops_trends.record_sample()
+
+
 @app.periodic(cron="*/30 * * * *")
 @app.task(queue="maintenance", queueing_lock="gemini_check")
 def gemini_check(timestamp: int) -> int:

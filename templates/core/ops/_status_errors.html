@@ -1,0 +1,9 @@
+{% load portal %}
+  <details class="card collapsible status-fold" id="server-errors"{% if server_errors %} open{% endif %}><summary><h2>Recent server errors</h2><span class="small muted">{% if server_errors %}{{ server_errors_kinds }} type{{ server_errors_kinds|pluralize }} in 24 hours{% else %}None in 24 hours{% endif %}</span></summary>
+    {% if server_errors %}<ul class="list health-list error-list">{% for e in server_errors %}<li><div class="todo-icon tone-danger" title="Times in the last 24 hours">{{ e.total }}×</div><div class="grow"><div class="title">{{ e.plain }}</div>
+      <div class="small muted">Technical: {{ e.exc_type }}{% if e.where %} in <code>{{ e.where }}</code>{% endif %}</div>
+      <div class="small muted">{{ e.method }} {% if e.route %}<code>{{ e.route }}</code>{% else %}no route{% endif %} · HTTP {{ e.status }} · release {{ e.release|default:"unknown" }}</div>
+      <div class="small muted">First {{ e.first|date:"M j, g:i A" }} · last {{ e.last|date:"M j, g:i A" }}</div></div></li>{% endfor %}</ul>
+      {% if server_errors_kinds > server_errors|length %}<p class="small muted">{{ server_errors_kinds }} types in all; the {{ server_errors|length }} most recent are shown.</p>{% endif %}
+    {% else %}<p class="muted">No server errors in the last 24 hours.</p>{% endif %}
+    <p class="small muted">Each entry is one type of error in the last 24 hours, newest first, times in {{ site_tz }}: what failed and what to do, then the technical details for the portal's maintainer (the error type, where in the code it happened, the route name, the status and the release that was running). No addresses, messages or names are recorded. The same error's <code>exc_type</code> and <code>exc_frames</code> are in the web container's log (see the runbook, Server errors).</p></details>

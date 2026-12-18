@@ -35,6 +35,7 @@ from community.tests.factories import make_member
 from core import credential_checks, credentials, my_items
 from core.credential_checks import TestResult as Result
 from core.models import CredentialChange, CredentialDecision
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -201,7 +202,7 @@ def test_open_changes_show_on_system_status_and_in_the_boards_my_items(
 ):
     change = _smtp2go(admin)
     _login(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert reverse("keys_change", args=[change.pk]) in page
     assert "Waiting for board approval" in page
     items = [i for i in my_items.items_for(board) if i.area == "Keys and connections"]
@@ -529,7 +530,7 @@ def test_finished_key_changes_are_one_line_on_system_status(client, admin, board
     credentials.decide(board2, done, "reject")
     waiting = _smtp2go(admin)
     _login(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert reverse("keys_change", args=[waiting.pk]) in page
     assert reverse("keys_change", args=[done.pk]) not in page
     assert 'data-testid="key-changes-latest"' in page

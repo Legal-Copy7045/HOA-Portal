@@ -4,17 +4,21 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Health
 
-**Where:** Board Mode → Server → **System status** (sysadmins).
+**Where:** Board Mode → Server → **System administration** (sysadmins).
 
 - Health checks run every 10 minutes; a failure or recovery emails the sysadmins and goes on the **Incident timeline** (D74). The meaning and fix of each check: [sysadmin-setup.md §9.1](sysadmin-setup.md#91-what-each-check-means-and-how-to-fix-it).
 - **Provider tests** (D107): each configured provider (mail, delivery reports, bounce mailbox, Stripe, bank feed, file store, malware scanner, Gemini, USPS, off-site bucket) is tested hourly; **Test providers now**; history on the Provider tests page (kept 90 days). An optional daily canary email goes to `PROVIDER_CANARY_EMAIL` if set on the server.
 - **Server errors** are recorded as signatures (type, page, our code line, hour; never the URL, message or user), described in plain words (D45).
 - **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
-- **Site color scheme** (System status; sysadmin only, D182): the scheme everyone here sees until they pick their own on My profile → Appearance. A live portal defaults to Oak Green, the development site and the test box to Creek Blue, so they are easy to tell apart; the test box keeps its red banner. There is no colored bar at the top any more; the browser tab is still tinted.
+- **Site color scheme** (System administration; sysadmin only, D182): the scheme everyone here sees until they pick their own on My profile → Appearance. A live portal defaults to Oak Green, the development site and the test box to Creek Blue, so they are easy to tell apart; the test box keeps its red banner. There is no colored bar at the top any more; the browser tab is still tinted.
 - **Send a test alert** proves the server's alert path reaches every sysadmin.
-- **Free disk space** (Server tasks, 0.88.0): removes what earlier updates left on the server (older copies of the portal's program, the build cache beyond 2 GB) and shows how much it freed; every update does the same by itself. Days when an update or a clean-up freed space are left out of the disk estimate; growth on update days still counts. Why and what it never touches: [sysadmin-setup.md §9.5](sysadmin-setup.md#95-disk-space-and-updates-free-disk-space).
+- **Free disk space** (System administration, 0.88.0): removes what earlier updates left on the server (older copies of the portal's program, the build cache beyond 2 GB) and shows how much it freed; every update does the same by itself. Days when an update or a clean-up freed space are left out of the disk estimate; growth on update days still counts. Why and what it never touches: [sysadmin-setup.md §9.5](sysadmin-setup.md#95-disk-space-and-updates-free-disk-space).
 
-**Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
+**Weekly habit:** System administration all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
+
+## Helper insights
+
+**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Worth a look** at the top lists topics the helper often couldn't answer, that got "Not helpful" taps, or that people sent on to the board: add a line to the Help guide or the documents and the answers improve. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
 
 ## Error reports (0.82.0)
 
@@ -27,15 +31,15 @@ When something goes wrong and you want the portal's maintainer to look at it, op
 - **Failed server tasks**: backups, restores and other server tasks that failed, with the server's short summary.
 - **Failed background jobs**: from the job list, by task.
 
-The file holds no names, addresses, email addresses, phone numbers, IP addresses, messages, keys or anything a person typed: only what failed and where. Every download is recorded in the audit log (its format and how many types of problem). Entries older than 7 days are removed every night; System status keeps its own 30-day count of server errors.
+The file holds no names, addresses, email addresses, phone numbers, IP addresses, messages, keys or anything a person typed: only what failed and where. Every download is recorded in the audit log (its format and how many types of problem). Entries older than 7 days are removed every night; System administration keeps its own 30-day count of server errors.
 
 ## Incidents (D108)
 
-**Where:** **Incidents** (linked from System status, the Sysadmin activity log and My items). Board members and sysadmins manage; the auditor reads.
+**Where:** **Incidents** (linked from System administration, the Sysadmin activity log and My items). Board members and sysadmins manage; the auditor reads.
 
 1. **Declare** it: a short title, type, severity (1 critical to 4 low) and what was noticed. Operations words only: no names, addresses, account numbers or keys. The board and sysadmins are emailed.
 2. Add timeline entries: lead and board contact, containment steps with times, severity changes, notices sent.
-3. **Contain** with the portal's own tools: rotate a key on Keys and connections (revoke it at the provider first); rotate a server secret on Server tasks; switch a feature off; restore from a backup; Re-apply host security.
+3. **Contain** with the portal's own tools: rotate a key on Keys and connections (revoke it at the provider first); rotate a server secret on System administration; switch a feature off; restore from a backup; Re-apply host security.
 4. **Close** with the cause, the review, follow-ups and the breach assessment (whether personal information was involved; the board contact consults counsel under 73 P.S. § 2301 et seq.).
 
 The full procedure, roles, severities and the Pennsylvania breach notification duties are in [docs/incident-response.md](../incident-response.md). Practice once a year on a test portal with fictional data.
@@ -44,29 +48,29 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 | What | Where | How often |
 |---|---|---|
-| Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backups → Backup schedule | Daily at 02:30 community time by default |
+| Nightly backup (database and files, encrypted, copied off-site) | System administration → Backups → Backup schedule | Daily at 02:30 community time by default |
 | Clean-up of old backups | automatic after each backup | Keeps 7 daily, 4 weekly, 12 monthly by default (never fewer than 7 / 4 / 3) |
-| A backup now | Server tasks → Backups → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
-| Restore drill (local) | Server tasks → Restore drill | Monthly is a good habit; production needs one every 90 days |
-| Restore drill from the off-site copy | Server tasks | Quarterly |
-| Off-site lock check | Server tasks → Check the off-site lock | After setting up the bucket, then yearly |
-| Disaster recovery test | Server tasks → Backups → Disaster recovery test… | Automatic, quarterly |
-| Recovery kit | Server tasks → Make a recovery kit | After set-up and every rotation |
+| A backup now | System administration → Backups → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
+| Restore drill (local) | System administration → Restore drill | Monthly is a good habit; production needs one every 90 days |
+| Restore drill from the off-site copy | System administration | Quarterly |
+| Off-site lock check | System administration → Check the off-site lock | After setting up the bucket, then yearly |
+| Disaster recovery test | System administration → Backups → Disaster recovery test… | Automatic, quarterly |
+| Recovery kit | System administration → Make a recovery kit | After set-up and every rotation |
 | Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
 
-**Restoring the live portal** (Server tasks → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
+**Restoring the live portal** (System administration → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
 
-**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** on Server tasks (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** on System administration (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
 
 ## Making this the production site, and held mail
 
-**Where:** Server tasks → **Make this the production site** (sysadmin; the page shows what changes and what to fix first). A fresh passkey or authenticator check, then type PRODUCTION. It checks first for demo data and test keys, switches the site from the test system to production, and **keeps the pre-launch message hold on**: nothing reaches owners until a board member opens mail to the community. The board is emailed before and after, and if the portal does not come back healthy the earlier settings are put back. There is no way back from the portal.
+**Where:** System administration → **Make this the production site** (sysadmin; the page shows what changes and what to fix first). A fresh passkey or authenticator check, then type PRODUCTION. It checks first for demo data and test keys, switches the site from the test system to production, and **keeps the pre-launch message hold on**: nothing reaches owners until a board member opens mail to the community. The board is emailed before and after, and if the portal does not come back healthy the earlier settings are put back. There is no way back from the portal.
 
 **Held mail.** While the hold is on, only the board and the sysadmins get email, texts and push. When a board member opens mail to the community (Settings → **Pre-launch message hold**), the page lists what the hold kept back (grouped, with recipient, age and subject); the board member checks what to send after a fresh check and the rest is discarded. Sign-in codes and links are never kept, because they expire. If more mail arrived after the review, the opening is refused until it is reviewed again. Held messages are discarded automatically after 60 days, and the page shows the age of the oldest one.
 
 ## Updates
 
-System status → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
+System administration → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
 
 ## Demo mode and demo data (test portals only)
 

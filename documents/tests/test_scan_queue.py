@@ -30,7 +30,7 @@ from documents.tests.helpers import pdf
 
 pytestmark = pytest.mark.django_db
 
-URL = reverse("system_status")
+URL = reverse("sysadmin_area", args=["files"])  # D-SYSADMIN: Uploaded files
 PRIVATE_TITLE = "Smith family hardship letter"  # never shown to the sysadmin
 PRIVATE_FILENAME = "smith-hardship.pdf"
 

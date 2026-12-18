@@ -517,6 +517,12 @@ PROTECTED = {
     # and sends and deliveries (board, manager, auditor); owners are refused.
     "activity_log": ("GET", None),
     "sends": ("GET", None),
+    # D-SYSADMIN (owner 2026-12-18): System administration and its area
+    # pages; System status and Server tasks now send their viewers there.
+    "sysadmin_home": ("GET", None),
+    "sysadmin_area": ("GET", None),
+    # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, sysadmins only.
+    "helper_insights": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2277,6 +2283,8 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "action": "draft"}
     elif name == "keys_service":
         kwargs["service"] = "stripe"
+    elif name == "sysadmin_area":
+        kwargs["slug"] = "health"
     elif name == "server_secret":
         kwargs["kind"] = "rotate_kek"
     elif (
@@ -2409,6 +2417,8 @@ def test_owner_sees_own_lot_detail(client, world):
             [
                 "board_home",
                 "people",
+                "sysadmin_home",
+                "helper_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2433,9 +2443,9 @@ def test_owner_sees_own_lot_detail(client, world):
         (
             "sysadmin",
             [
-                "system_status",
+                "sysadmin_home",
+                "helper_insights",
                 "system_update_review",
-                "server_tasks",
                 "invitations",
                 "keys_connections",
                 "system_repair",
@@ -2463,6 +2473,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "lot_list",
                 "board_home",
                 "people",
+                "sysadmin_home",
+                "helper_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2497,6 +2509,21 @@ def test_role_page_access(client, world, who, allowed, denied):
         assert client.get(reverse(name)).status_code == 200, name
     for name in denied:
         assert client.get(reverse(name)).status_code == 403, name
+    if who == "sysadmin":
+        # D-SYSADMIN: the old pages send a sysadmin to the dashboard, and every
+        # area page opens.
+        from core import sysadmin
+
+        for name in ("system_status", "server_tasks"):
+            assert client.get(reverse(name))["Location"] == reverse("sysadmin_home"), name
+        for area in sysadmin.AREAS:
+            assert client.get(sysadmin.url(area.slug)).status_code == 200, area.slug
+    else:
+        from core import sysadmin
+
+        for area in sysadmin.AREAS:
+            if not area.url_name:
+                assert client.get(sysadmin.url(area.slug)).status_code == 403, area.slug
 
 
 EXECUTIVE_PAGES = sorted(
@@ -2534,7 +2561,6 @@ def test_board_pages_load(client, world):
         "sysadmin_activity",
         "activity_log",
         "sends",
-        "server_tasks",
         "backup_schedule",
         "board_permissions",
         "suspended_logins",
@@ -2544,6 +2570,18 @@ def test_board_pages_load(client, world):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):
         assert client.get(reverse(name, args=[world["targets"][key]])).status_code == 200
+    # D-SYSADMIN: the board reads Server tasks' parts on the area pages that
+    # hold no health figures (D9: those stay the sysadmin's), and Server tasks
+    # opens Task history; the dashboard and the health areas refuse.
+    from core import sysadmin
+
+    assert client.get(reverse("server_tasks"))["Location"] == sysadmin.url("history")
+    assert client.get(reverse("sysadmin_home")).status_code == 403
+    for area in sysadmin.AREAS:
+        if area.url_name:
+            continue
+        expected = 200 if area.permission == "system.view_tasks" else 403
+        assert client.get(sysadmin.url(area.slug)).status_code == expected, area.slug
 
 
 def test_transfer_through_the_page_revokes_the_seller_at_once(client, world):

@@ -23,6 +23,7 @@ from community.tests.factories import make_member
 from core import approval_rules, browser_ops, host_tasks, release_preview
 from core.host_tasks import HostTaskRefused
 from core.models import HostTask, HostTaskDecision, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -139,7 +140,7 @@ def test_the_production_stage_hides_and_refuses_it(client, poc, admin):
     with pytest.raises(HostTaskRefused, match="never the production site"):
         _ask(admin)
     for page in ("system_status", "server_tasks"):
-        html = client.get(reverse(page)).content.decode()
+        html = ops_page(client, page).content.decode()
         assert 'data-testid="use-preview"' not in html and 'data-testid="preview-box"' not in html
     assert release_preview.summary(admin) is None
     assert not HostTask.objects.exists()
@@ -419,7 +420,7 @@ def test_the_result_is_audited_with_the_tag_and_commit(poc, admin):
 def test_system_status_and_server_tasks_offer_it(client, poc, admin):
     _fresh_client(client, admin)
     for page in ("system_status", "server_tasks"):
-        html = client.get(reverse(page)).content.decode()
+        html = ops_page(client, page).content.decode()
         assert 'data-testid="use-preview"' in html, page
         assert reverse("system_preview") in html
         assert "A preview may change before release. Take a backup first." in html
@@ -428,14 +429,14 @@ def test_system_status_and_server_tasks_offer_it(client, poc, admin):
 def test_while_a_preview_runs_status_names_it_and_offers_the_release(client, poc, admin):
     _offer(running_tag="preview/0.90.0-2", running_commit=COMMIT[:7])
     _fresh_client(client, admin)
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert "Preview of 0.90.0 (0123456)" in html
     assert 'data-testid="preview-back-to-release"' in html
     assert reverse("system_update_review") in html
     assert 'data-testid="use-preview"' not in html  # the same preview already runs
-    tasks = client.get(reverse("server_tasks")).content.decode()
+    tasks = ops_page(client, "server_tasks").content.decode()
     assert "Preview of 0.90.0 (0123456)" in tasks
-    assert f"{reverse('system_update_review')}?next=server_tasks" in tasks
+    assert f"{reverse('system_update_review')}?next=updates" in tasks
 
 
 def test_back_to_the_release_is_the_normal_install(client, poc, admin):
@@ -455,7 +456,7 @@ def test_the_board_sees_the_running_preview_but_no_buttons(client, poc):
     _offer(running_tag="preview/0.90.0-2", running_commit=COMMIT[:7])
     board = make_member(board=True)
     client.force_login(board)
-    response = client.get(reverse("system_status"))
+    response = ops_page(client, "system_status")
     if response.status_code == 200:
         html = response.content.decode()
         assert 'data-testid="use-preview"' not in html
@@ -472,5 +473,5 @@ def test_a_waiting_preview_reaches_the_other_sysadmins_my_items(poc, admin, admi
     assert task.state == State.APPROVAL
     url = reverse("host_task_detail", args=[task.pk])
     mine = [i for i in items_for(admin2) if i.url == url]
-    assert len(mine) == 1 and mine[0].area == "Server tasks"
+    assert len(mine) == 1 and mine[0].area == "System administration"
     assert not [i for i in items_for(admin) if i.url == url]  # the one who asked

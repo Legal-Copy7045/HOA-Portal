@@ -8,13 +8,14 @@ from django.urls import reverse
 from community.models import Role
 from community.tests.factories import make_member
 from core import incidents
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
 
 def _page(client, user):
     client.force_login(user)
-    return client.get(reverse("system_status")).content.decode()
+    return ops_page(client, "system_status").content.decode()
 
 
 def test_no_open_incident_is_inside_the_timeline_card(client):

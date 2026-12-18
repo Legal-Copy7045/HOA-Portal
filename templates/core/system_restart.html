@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Restart the portal · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Restart the portal</div>
+  <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / Restart the portal</div>
   <div class="page-head"><div><h1>Restart the portal</h1>
     <p class="subtitle">Stops and starts the portal's web server and background worker. The portal only asks; the server's own agent does it from its fixed list of tasks.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="A restart asked for now waits until it is back." %}{% endif %}
@@ -20,7 +20,7 @@
     {% if wait_minutes %}<p class="small muted">Another restart can be asked for in {{ wait_minutes }} minute{{ wait_minutes|pluralize }}.</p>{% endif %}
     <form method="post">{% csrf_token %}<input type="hidden" name="confirm" value="{{ confirm_value }}">
       <div class="inline-form"><button type="submit" class="danger"{% if current or wait_minutes %} disabled title="{% if current %}A server task is waiting or running{% else %}Restarted a few minutes ago{% endif %}"{% endif %}>Restart the portal now</button>
-      <a class="btn secondary" href="{% url 'system_status' %}">Cancel</a></div>
+      <a class="btn secondary" href="{% url 'sysadmin_home' %}">Cancel</a></div>
     </form>
   </section>
 {% endblock %}

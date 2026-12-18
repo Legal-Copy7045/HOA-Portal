@@ -25,6 +25,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import credentials, environment, fresh_mfa
 from core import testcopy_credentials as transfer
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -215,7 +216,7 @@ def test_with_neither_nothing_is_sent(test_box):
 def test_system_status_says_set_and_the_last_four_only(client, test_box, sysadmin):
     testphone.save(actor=sysadmin, request=None, raw=PORTAL_TYPED)
     client.force_login(sysadmin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Test phone" in page and "set (ends 0177)" in page and PORTAL not in page
 
 

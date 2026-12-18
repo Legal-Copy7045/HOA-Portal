@@ -28,7 +28,9 @@ REAUTH = "/accounts/2fa/reauthenticate/"
 
 # D168's routine pages: open without a fresh check (sysadmin).
 ROUTINE = [
-    "/ops/tasks/",
+    "/ops/",  # D-SYSADMIN: the dashboard and its area pages
+    "/ops/area/backups/",
+    "/ops/area/secrets/",
     "/ops/tasks/back-up-now/",
     "/ops/tasks/dr-test/",
     "/ops/tasks/schedule/",

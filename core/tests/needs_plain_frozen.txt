@@ -3,21 +3,21 @@
 # (core/tests/test_needs.py). They are, by kind:
 # - refusals and flash messages: shown through partials/messages.html, whose
 #   |place_links links the place they name for a viewer who may open it;
-# - System status and Server tasks check lines: linked the same way (|place_links);
+# - System administration check lines: linked the same way (|place_links);
 # - emails and printed letters (a link there is not this page's to give), audit labels,
 #   and help text describing a page or a feature (the page is where they stand).
 # A new sentence telling someone where to set something is a Need with the field's anchor.
 audit/actions.py | Service key or setting saved on Keys and connections
 comms/bounces.py | ). A sysadmin tests the mailbox on System status, Keys and connections
 comms/bounces.py | Bounce tracking is switched on but no bounce mailbox is set up: a sysa
-comms/bounces.py | Not set up: a sysadmin enters the bounce mailbox's login on System sta
+comms/bounces.py | Not set up: a sysadmin enters the bounce mailbox's login on Keys and c
 comms/click2mail.py | Click2Mail refused the user name or password (wrong, or for the other 
-comms/click2mail.py | no Click2Mail login is set: a sysadmin enters it on System status, Key
+comms/click2mail.py | no Click2Mail login is set: a sysadmin enters it on Keys and connectio
 comms/click2mail.py | the saved Click2Mail user name does not look like one: enter it again 
-comms/delivery.py | ). A sysadmin can test the key on System status, Keys and connections
+comms/delivery.py | ). A sysadmin can test the key on Keys and connections
 comms/delivery.py | Email goes through the SMTP server on Keys and connections. To use SMT
 comms/docupost.py | DocuPost refused the API token (wrong or regenerated): copy the token 
-comms/docupost.py | no DocuPost API token is set: a sysadmin enters it on System status, K
+comms/docupost.py | no DocuPost API token is set: a sysadmin enters it on Keys and connect
 comms/docupost.py | the saved token does not look like a DocuPost API token: enter it agai
 comms/inbox_reader.py | ), so genuine replies may also show Not checked: a sysadmin should ent
 comms/inbox_reader.py | . Mail to these addresses is not arriving (the mailbox's catch-all or 
@@ -27,7 +27,7 @@ comms/inbox_reader.py | test the connection again on Keys and connections (Assoc
 comms/inbox_tags.py | ” is archived: unarchive it in Community settings.
 comms/papermail_views.py | Chosen on Print and mail service.
 comms/postgrid.py | PostGrid refused the API key (wrong or revoked): make a new key in Pos
-comms/postgrid.py | no PostGrid API key is set: a sysadmin enters it on System status, Key
+comms/postgrid.py | no PostGrid API key is set: a sysadmin enters it on Keys and connectio
 comms/postgrid.py | the saved key does not look like a PostGrid API key (test_sk_... or li
 comms/print_mail.py | : add the town, state and ZIP for the homes in Community settings, or 
 comms/print_mail_providers.py | , is not set up yet: letters cannot be sent through it until its sign-
@@ -69,7 +69,6 @@ community/setup_views.py | Otherwise it is filed in Governing documents, which e
 community/us_law.py | No specific law sets how many board members approve each step; these a
 core/agent_seal.py | The background worker cannot read the server agent's key from the serv
 core/agent_seal.py | The background worker was asked to hand a saved key to the server's ag
-core/agent_seal.py | The server's agent has not published its key yet, so nothing typed her
 core/ai.py | ): check it on Keys and connections (AI).
 core/ai.py | ” isn't available (it may have been retired). Choose a current model o
 core/approval_rules.py | . It is recorded and audited. The rule can be tightened on Approval ru
@@ -78,10 +77,10 @@ core/credential_checks.py | Object lock is off: turn it on below where the provi
 core/credential_checks.py | The provider does not report object lock through this API (Cloudflare 
 core/credential_checks.py | test email(s) sent to the reply address and the topic addresses: the A
 core/credentials.py | The web server's key-encryption keys are missing, so no key can be sav
-core/error_words.py | Check File store on System status.
-core/error_words.py | Check Outgoing email on System status.
-core/error_words.py | Check Outgoing email on System status. No action if it stops by itself
-core/error_words.py | Check Server memory on System status.
+core/error_words.py | Check File store on System administration.
+core/error_words.py | Check Outgoing email on System administration.
+core/error_words.py | Check Outgoing email on System administration. No action if it stops b
+core/error_words.py | Check Server memory on System administration.
 core/features.py | Homeowners, their account contacts and anyone else without a board sea
 core/features.py | Marks addresses that do not accept mail and asks for a paper copy when
 core/features.py | New vendors fill in an emailed form (W-9, insurance, licenses, conflic
@@ -91,7 +90,7 @@ core/features.py | Reads USPS scans of barcoded paper mail a few times a day and
 core/features.py | Reads the association's email inbox every 2 minutes: replies to portal
 core/file_store.py | Save the R2 bucket and its keys on Keys and connections first (File st
 core/fresh_mfa.py | Any step whose approval rule asks for a fresh check (propose a looser 
-core/growth.py | . Run Free disk space on Server tasks, or move uploads to R2, before t
+core/growth.py | . Run Free disk space on System administration, or move uploads to R2,
 core/guarded_tasks.py | Every stored file is copied to the R2 bucket saved on Keys and connect
 core/guarded_tasks.py | The Ubuntu Pro token saved on Keys and connections is handed to the se
 core/guarded_tasks.py | The server installs the newest preview of the next release that the co
@@ -118,7 +117,7 @@ governance/services.py | Set the quorum and pass rules (with citations) in Commu
 governance/voting_views.py | Picks the share needed to pass, set per type in Community settings (Vo
 ledger/bankfeeds/connections.py | . Its key is entered next on Keys and connections and takes effect onl
 ledger/bankfeeds/feed.py | is not set up on Keys and connections
-ledger/bankfeeds/imports.py | Reading a PDF statement needs the Gemini key: a sysadmin adds it on Sy
+ledger/bankfeeds/imports.py | Reading a PDF statement needs the Gemini key: a sysadmin adds it on Ke
 ledger/bankfeeds/simplefin.py | SimpleFIN refused the access (revoked or expired): enter a new Setup T
 ledger/bankfeeds/stripe_fa.py | Stripe refused the key (wrong or revoked): enter a new key on Keys and
 ledger/dues.py | That amount has started already: set a new amount on Community setting

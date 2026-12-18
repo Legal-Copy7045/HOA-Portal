@@ -1,0 +1,3 @@
+{% load portal %}
+  <section class="card" id="test-box-link" data-testid="test-box-link"><h2>Test box</h2>
+    <p class="small">{% if environment.test %}This is the test box (a masked copy of production).{% else %}A masked copy of this portal for trying releases first: a sysadmin asks, another board member approves.{% endif %} <a href="{% url 'test_copy' %}">Open Test box</a></p></section>

@@ -331,11 +331,11 @@ def unsent_for(req, user) -> dict:
                 "tone": "warning",
                 "text": (
                     "it should have gone by now. The portal's background sending is running, "
-                    "so it may be waiting on the email service: see System status."
+                    "so it may be waiting on the email service: see System administration."
                     if running
                     else "it should have gone by now, and the portal's background sending "
-                    "has stopped (System status shows it). Ask your system administrator to "
-                    "restart it; meanwhile use Send by email or the Letter."
+                    "has stopped (System administration shows it). Ask your system "
+                    "administrator to restart it; meanwhile use Send by email or the Letter."
                 ),
             }
     return out

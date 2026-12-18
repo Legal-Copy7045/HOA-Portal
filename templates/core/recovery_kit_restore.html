@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Restore from a recovery kit · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Restore from a recovery kit · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restore from a recovery kit</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Restore from a recovery kit</div>
   <div class="page-head"><div><h1>Restore from a recovery kit</h1>
     <p class="subtitle">On a new server, before restoring a backup: the server opens the kit with its passphrase and puts the backup key and the key-encryption key in place. The portal never opens the kit; the passphrase is sealed for the server's own key and never stored.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -17,7 +17,7 @@
       <div class="inline-form"><button type="submit" class="danger">Restore the keys</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>
     {% endif %}
-    <p class="small muted">Next: Server tasks, Restore from a backup (the kit puts its off-site read-only key in place, so the off-site backups are listed). A kit made without one: first enter and test the bucket keys on Keys and connections, Off-site backups.</p>
+    <p class="small muted">Next: System administration, Restore from a backup (the kit puts its off-site read-only key in place, so the off-site backups are listed). A kit made without one: first enter and test the bucket keys on Keys and connections, Off-site backups.</p>
   </section>
   <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history link=True empty="Not done here yet." %}</section>
 {% endblock %}
