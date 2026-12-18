@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal assistant_tags %}
 {% block title %}Ask Acorn · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "community/assistant/acorn_defs.html" %}
   <div class="page-head"><div><h1>Ask Acorn</h1>
-    <p class="subtitle">Your AI helper</p></div>{% if user|can:"assistant.review" %}<div class="actions"><a class="btn secondary" href="{% url 'assistant_asked' %}" data-testid="assistant-asked-link">What people asked</a></div>{% endif %}</div>
+    {% acorn_greeting as hello %}<p class="subtitle" data-testid="acorn-subtitle">{{ hello.subtitle }}</p></div>{% if user|can:"assistant.review" %}<div class="actions"><a class="btn secondary" href="{% url 'assistant_asked' %}" data-testid="assistant-asked-link">What people asked</a></div>{% endif %}</div>
   <section class="card" data-testid="assistant-page">
     <div class="stack">
       {% include "community/assistant/intro.html" %}{% if question %}{% include "community/assistant/exchange.html" %}{% endif %}

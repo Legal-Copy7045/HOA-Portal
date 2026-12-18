@@ -945,6 +945,15 @@ _SPECS = [
         "standard",
     ),
     _spec("agenda.item_changed", "Board agenda item changed", "item_id", "private"),
+    # 0.133.0 review BUG-006: a previous-minutes item moved to the meeting it belongs to.
+    _spec(
+        "agenda.item_moved",
+        "Board agenda item moved to another meeting",
+        "item_id",
+        "from_meeting_id",
+        "to_meeting_id",
+        "standard",
+    ),
     _spec("agenda.item_withdrawn", "Board agenda item withdrawn", "item_id"),
     _spec(
         "agenda.sent",
@@ -2661,6 +2670,14 @@ _SPECS = [
         "payment_id",
         "lot_id",
         "emailed",
+    ),
+    _spec(
+        "payments.refund_owners_not_told",
+        "A recorded refund's email to the owners failed (the refund stands)",
+        "refund_request_id",
+        "payment_id",
+        "lot_id",
+        "error",
     ),
     _spec(
         "payments.difference_closed_automatically",

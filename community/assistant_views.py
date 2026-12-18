@@ -68,11 +68,13 @@ def _remember(request, question, answer) -> int | None:
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
     from community.rules import rule
 
-    if answer.outcome == "about_me":
-        return None  # release 0.132.0 review BUG-005: nothing for the board in it
+    # The board's "keep no questions" is honoured first (0.132.0 Aikido low): an
+    # about-me question never skips clearing a conversation kept before the change.
     if int(rule("assistant.keep_days") or 0) <= 0:
         request.session.pop(HISTORY_KEY, None)
         return None
+    if answer.outcome == "about_me":
+        return None  # release 0.132.0 review BUG-005: nothing for the board in it
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     n = max([h.get("n", 0) for h in history] + [0]) + 1
     history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
@@ -109,11 +111,102 @@ def assistant_page(request):
 
 
 @login_required
+def about_acorn(request):
+    """About Acorn (owner 2026-12-18: "Create an About Acorn page in the help"): who he is,
+    what he reads, what goes to the AI, what is kept and for how long, his limits and his
+    looks. The small print that used to sit in his welcome."""
+    policy.require(request.user, assistant.PERMISSION)
+    from community import acorn_looks
+    from core import features
+
+    if not features.enabled(assistant.FEATURE, request):
+        raise Http404
+    return render(
+        request,
+        "community/assistant/about.html",
+        _context(
+            request,
+            limits=assistant.limits(),
+            look_words=acorn_looks.about_me(request),
+        ),
+    )
+
+
+@login_required
 @require_POST
 def assistant_ask(request):
-    """The panel's question: the question and its answer as an HTML fragment."""
+    """The panel's question: the question and its answer as an HTML fragment. The fragment is
+    also kept in the person's own session so the conversation follows them from page to page
+    (D-ASSISTANT-CARRY, owner 2026-12-18)."""
     policy.require(request.user, assistant.PERMISSION)
-    return render(request, "community/assistant/exchange.html", _context(request, **_ask(request)))
+    response = render(
+        request, "community/assistant/exchange.html", _context(request, **_ask(request))
+    )
+    _carry(request, response.content.decode())
+    return response
+
+
+# The conversation follows the person from page to page (owner 2026-12-18: "Navigating to a new
+# page, Acorn loses the conversation ... can his conversation remain current and open through
+# the session?"): each exchange as the portal drew it, in the person's own session only (like
+# HISTORY_KEY), the last CARRY_KEEP, gone when they sign out or the session ends (the daily
+# purge). Nothing is carried when the board keeps no questions (assistant.keep_days 0).
+CARRY_KEY = "assistant_convo"
+CARRY_SCOPE_KEY = "assistant_convo_scope"
+CARRY_KEEP = 6
+CARRY_MAX = 60_000  # characters in all
+
+
+def _scope(request) -> str:
+    """What the person may see right now (their roles: homes, accounts, offices, committees,
+    a preview). A carried answer about their account is only replayed while this is unchanged
+    (Aikido, PR 263): after a sale, a removed household member or a role change the carried
+    conversation is dropped, never shown from before the change."""
+    import hashlib
+
+    return hashlib.sha256(repr(policy.roles_for(request.user)).encode()).hexdigest()
+
+
+def _forget(session) -> None:
+    session.pop(CARRY_KEY, None)
+    session.pop(CARRY_SCOPE_KEY, None)
+
+
+def _carry(request, fragment: str) -> None:
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        _forget(request.session)
+        return
+    scope = _scope(request)
+    if request.session.get(CARRY_SCOPE_KEY) != scope:
+        _forget(request.session)
+    kept = [f for f in request.session.get(CARRY_KEY, []) if isinstance(f, str)]
+    kept = [*kept, fragment][-CARRY_KEEP:]
+    while len(kept) > 1 and sum(map(len, kept)) > CARRY_MAX:
+        kept.pop(0)
+    request.session[CARRY_KEY] = kept
+    request.session[CARRY_SCOPE_KEY] = scope
+
+
+def carried(request) -> list[str]:
+    """This session's conversation so far (fragments this portal rendered), for the panel."""
+    session = getattr(request, "session", None)
+    if session is None:
+        return []
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        # Keeping nothing means nothing stays stored either (Aikido, PR 263): a conversation
+        # carried before the board set 0 is dropped now, so it can't come back if they raise it.
+        _forget(session)
+        return []
+    if CARRY_KEY not in session:
+        return []
+    if session.get(CARRY_SCOPE_KEY) != _scope(request):
+        _forget(session)
+        return []
+    return [f for f in session.get(CARRY_KEY, []) if isinstance(f, str)]
 
 
 @login_required
@@ -186,14 +279,24 @@ def assistant_send(request, pk: int):
     from django.urls import reverse
 
     policy.require(request.user, assistant.PERMISSION)
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        # 0.132.0 Aikido low: the board switched to keeping no questions after this
+        # conversation was kept; it is dropped, never shown or sent.
+        request.session.pop(HISTORY_KEY, None)
+        raise Http404
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     upto = [h for h in history if h.get("n", 0) <= n]
     if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):
         raise Http404
     lots = assistant.send_lots(request.user)
     message = upto[-1]["q"]
-    include = False
+    # Included unless they untick it (owner 2026-12-18: "acorn convo should be included by
+    # default"); they still see what it adds before sending.
+    include = True
     error = ""
+    inline = request.headers.get("X-Assistant") == "1"
     if request.method == "POST":
         message = (request.POST.get("message") or "").strip()
         include = request.POST.get("include") == "1"
@@ -213,6 +316,13 @@ def assistant_send(request, pk: int):
             except assistant.AssistantError as exc:
                 error = str(exc)
             else:
+                if inline:
+                    # Inside Acorn's panel: a line saying it went, with a link to the request.
+                    response = render(
+                        request, "community/assistant/sent_inline.html", {"made": made}
+                    )
+                    patch_cache_control(response, private=True, no_store=True)
+                    return response
                 messages.success(request, "Sent to the board. You'll see their answer here.")
                 return redirect(reverse("request_detail", args=[made.pk]))
     elif request.method != "GET":
@@ -220,7 +330,7 @@ def assistant_send(request, pk: int):
     shown, left_out = assistant.fit_conversation(message, upto)
     response = render(
         request,
-        "community/assistant/send.html",
+        "community/assistant/send_inline.html" if inline else "community/assistant/send.html",
         {
             "n": n,
             "message": message,

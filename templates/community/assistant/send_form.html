@@ -1,0 +1,13 @@
+{% load portal %}{# Send to the board (owner 2026-12-18): the same form on the page and inside Acorn's panel ("acorn convo should be included by default and the button is huge - do we need a page or could it be done from the Acorn window?"). #}<form method="post" action="{% url 'assistant_send' n %}" class="stack assistant-send-form" data-assistant-send-form data-testid="assistant-send-form">{% csrf_token %}
+  {% if error %}<p class="error" role="alert" data-testid="assistant-send-error">{{ error }}</p>{% endif %}
+  {% if lots|length > 1 %}<label for="send-lot-{{ n }}">Which home is this about?</label>
+  <select id="send-lot-{{ n }}" name="lot" required>{% for lot in lots %}<option value="{{ lot.pk }}">{{ lot }}</option>{% endfor %}</select>{% endif %}
+  <label for="send-message-{{ n }}">Your question to the board</label>
+  <textarea id="send-message-{{ n }}" name="message" rows="{% if inline %}2{% else %}4{% endif %}" maxlength="2000" required data-testid="assistant-send-message">{{ message }}</textarea>
+  <label class="check"><input type="checkbox" name="include" value="1"{% if include %} checked{% endif %} data-testid="assistant-send-include"> Include our conversation</label>
+  <details class="small" data-testid="assistant-send-conversation"><summary>See what the conversation adds</summary>
+    <div class="stack">{% if left_out %}<p class="muted" data-testid="assistant-send-left-out">{{ left_out }} earlier question{{ left_out|pluralize }} left out to fit.</p>{% endif %}{% for h in conversation %}<div><p><strong>Q:</strong> {{ h.q }}</p><p class="muted assistant-sent-answer"><strong>A:</strong> {{ h.a }}</p></div>{% endfor %}</div>
+  </details>
+  <p class="small muted">It goes to the board as your own request, with your name and home, like Ask the board.</p>
+  <div class="assistant-send-actions"><button type="submit" data-testid="assistant-send-submit">Send to the board</button>{% if inline %}<button type="button" class="secondary" data-assistant-send-cancel data-testid="assistant-send-cancel">Cancel</button>{% else %}<a class="btn secondary" href="{% url 'assistant' %}">Back to Acorn</a>{% endif %}</div>
+</form>

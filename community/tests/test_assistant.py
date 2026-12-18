@@ -201,6 +201,47 @@ def test_scrub_removes_emails_phones_addresses_names_and_lot_numbers(owner):
     assert "fence?" in text
 
 
+def test_a_name_not_on_the_register_never_reaches_the_ai(on, owner):
+    """Whole-codebase review 2026-12-18: a capitalised word the library never uses,
+    inside a sentence, is taken for a name (a tenant, a contractor) and removed from
+    what the AI sees and what the board reads; the search still finds the fence."""
+    result, sent = _ask("Can my tenant Quillon Varga put in a fence? Thanks, Acorn.", owner)
+    assert "Quillon" not in sent["question"] and "Varga" not in sent["question"]
+    assert "fence" in sent["question"] and "Acorn" in sent["question"]
+    assert sent["question"].startswith("Can my tenant")
+    assert result.outcome == "answered"
+    kept = AssistantQuestion.objects.get().text
+    assert "Quillon" not in kept and "Varga" not in kept
+
+
+def test_a_quick_question_keeps_no_unknown_name_for_the_board(on, owner):
+    """0.138.0 Aikido: a quick answer (no AI) records the question with the same name scrub,
+    so "Did the committee approve my Quillon fence?" never keeps the name for the board."""
+    from community import assistant_mine
+
+    assistant.ensure_library()
+    question = "Did the committee approve my Quillon fence?"
+    assert assistant_mine.quick_intent(question) == "my_arc"
+    with mock.patch.object(assistant_mine, "answer", return_value=object()):
+        result = assistant.ask(question, actor=owner)
+    assert result.outcome == "mine"
+    kept = AssistantQuestion.objects.get().text
+    assert "Quillon" not in kept and "fence" in kept
+
+
+def test_words_the_library_uses_stay_even_with_a_capital(on):
+    assistant.ensure_library()
+    text = assistant.scrub_unknown_names("Does the Declaration allow a Fence? Ask ARC.")
+    assert text == "Does the Declaration allow a Fence? Ask ARC."
+
+
+def test_days_and_months_stay_in_a_question(on):
+    # Release review BUG-005: calendar words are not names.
+    assistant.ensure_library()
+    text = "Is trash picked up on Saturday in June? And on Christmas in Pennsylvania?"
+    assert assistant.scrub_unknown_names(text) == text
+
+
 # --- Answers ---------------------------------------------------------------------------------
 
 
@@ -365,7 +406,7 @@ def test_page_asks_and_shows_the_quote_without_scripts(client, on, owner):
     assert page.status_code == 200
     assert 'data-testid="assistant-quote"' in html and "Declaration § 5.1(c)" in html
     assert "legal advice" in html and "check the linked source" in html  # Acorn's welcome
-    assert "Questions are deleted after 30 days." in html
+    assert "More about me" in html
 
 
 def test_panel_fragment_and_feedback_only_for_ones_own_question(client, on, owner):

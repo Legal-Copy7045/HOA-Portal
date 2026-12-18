@@ -1,6 +1,7 @@
 """Production settings must refuse unsafe configuration (CLAUDE.md security rules)."""
 
 import importlib
+import re
 import sys
 
 import pytest
@@ -182,3 +183,69 @@ def test_private_storage_never_signs_urls(monkeypatch):
     options = _load(monkeypatch).STORAGES["default"]["OPTIONS"]
     assert options["querystring_auth"] is False
     assert "querystring_expire" not in options
+
+
+def _example_values():
+    """The four server keys as .env.example writes them (public, so never usable)."""
+    from pathlib import Path
+
+    wanted = (
+        "AUDIT_HASH_KEY",
+        "CREDENTIALS_KEK",
+        "CREDENTIALS_WEB_KEK",
+        "VENDOR_DOCUMENT_KEY",
+        "CREDENTIALS_PUBLIC_KEY",
+        "CREDENTIALS_KEK_ID",
+    )
+    text = (Path(__file__).resolve().parents[2] / ".env.example").read_text()
+    found = {}
+    for line in text.splitlines():
+        name, _, value = line.partition("=")
+        if name in wanted:
+            found[name] = value
+    return found
+
+
+@pytest.mark.parametrize("name", ["AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK"])
+def test_production_refuses_the_example_key_values(monkeypatch, name):
+    # Whole-codebase review 2026-12-18 L-1.
+    example = _example_values()[name]
+    assert example.startswith("dev-insecure")
+    with pytest.raises(ImproperlyConfigured, match=name):
+        _load(monkeypatch, **{name: example})
+
+
+def test_production_refuses_an_example_style_vendor_document_key(monkeypatch):
+    # .env.example leaves VENDOR_DOCUMENT_KEY empty (the feature is off until a key is made);
+    # a value copied in the same "dev-insecure" style is refused like the others.
+    assert _example_values()["VENDOR_DOCUMENT_KEY"] == ""
+    with pytest.raises(ImproperlyConfigured, match="VENDOR_DOCUMENT_KEY"):
+        _load(monkeypatch, VENDOR_DOCUMENT_KEY="dev-insecure-local-vendor-document-key-0000")
+
+
+@pytest.mark.parametrize("name", ["CREDENTIALS_PUBLIC_KEY", "CREDENTIALS_KEK_ID"])
+def test_production_refuses_the_example_public_key(monkeypatch, name):
+    # Release review EXP-002: the example public key's private half is public too.
+    with pytest.raises(ImproperlyConfigured, match=name):
+        _load(monkeypatch, **{name: _example_values()[name]})
+
+
+def test_random_keys_are_accepted(monkeypatch):
+    module = _load(
+        monkeypatch, CREDENTIALS_KEK="r" * 44, CREDENTIALS_WEB_KEK="w" * 44, VENDOR_DOCUMENT_KEY=""
+    )
+    assert module.CREDENTIALS_KEK == "r" * 44
+
+
+def test_the_example_values_are_read_from_the_shipped_env_example_not_held_in_code():
+    from pathlib import Path
+
+    # 0.138.0 Aikido: the refused example values come from .env.example, which the image keeps
+    # (.dockerignore), so neither they nor their hashes sit in the settings code.
+    root = Path(__file__).resolve().parents[2]
+    code = (root / "core" / "settings" / "production.py").read_text()
+    for value in _example_values().values():
+        if value:
+            assert value not in code
+    assert not re.search(r"[0-9a-f]{64}", code)
+    assert "!.env.example" in (root / ".dockerignore").read_text().split()

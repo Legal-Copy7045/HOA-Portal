@@ -610,8 +610,24 @@ def _record(req, payment, refund_id: str, amount: int):
             entry=entry,
         )
         _audit("payments.refund_request_recorded", req, amount_cents=amount)
-        tell_owners(req, payment, refund_cents=amount)
+        # 0.137.0 review: told once the refund is recorded for good, never from inside a
+        # transaction that a later step could still roll back.
+        transaction.on_commit(lambda: _tell_owners_safely(req, payment, refund_cents=amount))
     return entry
+
+
+def _tell_owners_safely(req, payment, *, refund_cents: int) -> None:
+    """After the refund is recorded for good (0.138.0 Aikido): a failure while telling the
+    owners never reads as a failed recording. It is logged and audited (no personal data),
+    and the board's Recent activity shows the refund was recorded but the owners not told."""
+    try:
+        tell_owners(req, payment, refund_cents=refund_cents)
+    except Exception as exc:
+        logger.warning("refund request %s: owners not told (%s)", req.pk, type(exc).__name__)
+        try:
+            _audit("payments.refund_owners_not_told", req, error=type(exc).__name__)
+        except Exception:
+            logger.exception("refund request %s: audit of the failed notice failed", req.pk)
 
 
 def tell_owners(req, payment, *, refund_cents: int) -> int:

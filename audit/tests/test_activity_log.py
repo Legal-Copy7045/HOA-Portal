@@ -192,3 +192,159 @@ def test_a_recused_board_member_sees_only_that_something_happened(client):
     page = client.get(url).content.decode()
     assert RECUSED_WORDS not in page
     assert audit_name(voter) in page or "ARC decision vote recorded" in page
+
+
+def test_the_auditor_sees_no_executive_session_events(client):
+    """Whole-codebase review 2026-12-18 L-3: an executive session's events (the
+    meeting and its records) show the auditor only that something happened; the
+    board sees them in full."""
+    from audit.views import RECUSED_WORDS
+    from governance.models import Meeting, MeetingKind, MeetingStatus, Resolution
+
+    board = make_member(board=True)
+    auditor = make_member(roles=[Role.AUDITOR])
+    exec_ = Meeting.objects.create(
+        title="Executive session: fictional counsel letter", kind=MeetingKind.EXECUTIVE,
+        status=MeetingStatus.SCHEDULED, starts_at=timezone.now() - datetime.timedelta(hours=2),
+        created_by=board,
+    )  # fmt: skip
+    open_ = Meeting.objects.create(
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.HELD,
+        starts_at=timezone.now() - datetime.timedelta(hours=3), created_by=board,
+    )  # fmt: skip
+    res = Resolution.objects.create(
+        number="X-9", kind="resolution", title="Fictional settlement", text="x",
+        adopted_on=timezone.localdate(), meeting=exec_, recorded_by=board,
+    )  # fmt: skip
+    from governance import agenda
+
+    agenda.add_item(
+        title="Fictional counsel letter", kind="other", meeting=exec_, needs_decision=True,
+        motion_text="Moved: accept the letter.", private=True, private_topic="collections",
+        actor=board,
+    )  # fmt: skip
+    Meeting.objects.filter(pk=exec_.pk).update(status=MeetingStatus.HELD)
+    record_event("meeting.status_changed", actor=board, target=exec_, metadata={"status": "held"})
+    record_event(
+        "resolution.recorded",
+        actor=board,
+        target=res,
+        metadata={"number": "X-9", "kind": "resolution", "supersedes": None},
+    )
+    record_event("meeting.status_changed", actor=board, target=open_, metadata={"status": "held"})
+    from audit.views import _meeting_field
+
+    assert _meeting_field(Resolution) == "meeting_id"
+    client.force_login(auditor)
+    page = client.get(reverse("activity_log")).content.decode()
+    rows = [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+    resolution = [r for r in rows if "resolution.recorded" in r]
+    meetings = [r for r in rows if "meeting.status_changed" in r]
+    assert len(resolution) == 1 and RECUSED_WORDS in resolution[0]
+    items = [r for r in rows if "agenda.item_added" in r]
+    assert items and all(RECUSED_WORDS in r for r in items)
+    # Two meetings held: only the executive session's is withheld.
+    assert sorted(RECUSED_WORDS in r for r in meetings) == [False, True]
+    assert "X-9" not in page
+    client.force_login(board)
+    page = client.get(reverse("activity_log")).content.decode()
+    rows = [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+    ours = [r for r in rows if "resolution.recorded" in r or "meeting.status_changed" in r]
+    assert len(ours) == 3 and not any(RECUSED_WORDS in r for r in ours)
+    assert not any(RECUSED_WORDS in r for r in rows if "agenda.item_added" in r)
+
+
+def test_a_topic_request_follows_its_agenda_item():
+    """0.138.0 Aikido: a topic request reaches its agenda item through a one-to-one link,
+    so a private home matter's request is withheld like the item."""
+    from audit.views import _parent_field
+    from governance.models_agenda import AgendaItem, TopicRequest
+
+    attr, parent = _parent_field(TopicRequest)
+    assert attr == "agenda_item_id" and parent is AgendaItem
+
+
+def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
+    """0.138.0 Aikido: live-meeting events target the meeting; one naming a private agenda
+    item or an executive phase shows the auditor only that something happened, while the
+    meeting's other events and the board's view stay whole."""
+    from audit.views import RECUSED_WORDS
+    from governance import agenda
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    board = make_member(board=True)
+    auditor = make_member(roles=[Role.AUDITOR])
+    meeting = Meeting.objects.create(
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.SCHEDULED,
+        starts_at=timezone.now() - datetime.timedelta(hours=3), created_by=board,
+    )  # fmt: skip
+    item = agenda.add_item(
+        title="Fictional collections matter", kind="other", meeting=meeting,
+        needs_decision=True, motion_text="Moved: refer it.", private=True,
+        private_topic="collections", actor=board,
+    )  # fmt: skip
+    record_event("meeting.live_started", actor=board, target=meeting, metadata={"executive": False})
+    record_event("meeting.live_item", actor=board, target=meeting, metadata={"item_id": item.pk})
+    record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": True})
+    record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": False})
+    from governance.models_agenda import BoardDecision
+    from governance.models_live import ActionItem
+
+    decision = BoardDecision.objects.create(
+        item=item, path="meeting", text="Moved: refer it.", rule="meeting", meeting=meeting,
+        sent_by=board,
+    )  # fmt: skip
+    action = ActionItem.objects.create(
+        meeting=meeting, item=item, text="Send the letter", assignee=board,
+        due_on=timezone.localdate(), created_by=board,
+    )  # fmt: skip
+    from governance.models_agenda import BoardVote
+    from governance.models_live import PhoneVoteAnswer
+
+    person = board.person
+    vote = BoardVote.objects.create(
+        decision=decision, person=person, choice="yes", how="phone", recorded_by=board,
+    )  # fmt: skip
+    answer = PhoneVoteAnswer.objects.create(
+        vote=vote, meeting=meeting, person=person, confirmed=False, note="Not me",
+        answered_by=board,
+    )  # fmt: skip
+    record_event(
+        "meeting.phone_vote_disputed", actor=board, target=meeting,
+        metadata={"decision_id": decision.pk, "answer_id": answer.pk},
+    )  # fmt: skip
+    record_event(
+        "meeting.phone_dispute_resolved", actor=board, target=meeting,
+        metadata={"answer_id": answer.pk, "outcome": "minutes"},
+    )  # fmt: skip
+    record_event(
+        "meeting.vote_cast", actor=board, target=meeting,
+        metadata={"decision_id": decision.pk, "choice": "yes"},
+    )  # fmt: skip
+    record_event(
+        "meeting.action_item_done", actor=board, target=meeting,
+        metadata={"action_id": action.pk},
+    )  # fmt: skip
+
+    def rows(user):
+        client.force_login(user)
+        page = client.get(reverse("activity_log")).content.decode()
+        return [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+
+    seen = rows(auditor)
+    started = [r for r in seen if "meeting.live_started" in r]
+    assert started and not any(RECUSED_WORDS in r for r in started)
+    for name in (
+        "meeting.live_item",
+        "meeting.live_phase",
+        "meeting.vote_cast",
+        "meeting.action_item_done",
+        "meeting.phone_vote_disputed",
+        "meeting.phone_dispute_resolved",
+    ):
+        mine = [r for r in seen if name in r]
+        assert mine and all(RECUSED_WORDS in r for r in mine)
+    live = [r for r in rows(board) if "meeting." in r]
+    assert live and not any(RECUSED_WORDS in r for r in live)
+    for name in ("live_started", "live_item", "live_phase", "vote_cast", "action_item_done"):
+        assert any(f"meeting.{name}" in r for r in live)

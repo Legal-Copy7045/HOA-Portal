@@ -21,7 +21,30 @@ def assistant_button(context):
         on_page = match is not None and match.url_name == "assistant"
         if features.enabled(assistant.FEATURE, request) and not on_page:
             state = assistant.state(user, request)
-    return {"assistant_state": state, "request": request}
+    # The panel's inside comes with the page (owner 2026-12-18: "Ask Acorn takes a second to
+    # load on cell"), so opening him needs no trip to the server.
+    out = {"assistant_state": state, "request": request, "csrf_token": context.get("csrf_token")}
+    if state == "used_up":
+        from community import assistant
+
+        out["used_up_words"] = assistant.used_up_words(user)
+    if state in ("ready", "used_up"):
+        # The conversation so far follows them from page to page (D-ASSISTANT-CARRY): the
+        # portal's own rendered fragments from their own session.
+        from django.utils.safestring import mark_safe
+
+        from community.assistant_views import carried
+
+        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
+    if state == "ready":
+        # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
+        # address name is used, never what's on it.
+        from community import acorn_lines, acorn_looks
+
+        match = getattr(request, "resolver_match", None)
+        quiet = acorn_looks.today(request).occasion.quiet
+        out["tips"] = acorn_lines.page_tips(match.url_name if match else None, quiet)
+    return out
 
 
 @register.simple_tag(takes_context=True)
@@ -93,3 +116,23 @@ def acorn_thinking_lines():
     from community import acorn_lines
 
     return list(acorn_lines.THINKING)
+
+
+@register.simple_tag(takes_context=True)
+def acorn_newcomer(context):
+    """{% acorn_newcomer as n %}: Acorn's welcome card for someone new to the portal
+    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template) and
+    ``n.places`` (words, link) they may open."""
+    from community import newcomer
+    from core.people import NO_NAME, display_name
+    from core.templatetags.portal import first_name
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not newcomer.shows_welcome(user, request):
+        return None
+    places = newcomer.places(user)
+    if not places:  # nothing of the community's they can open (a sysadmin with no home)
+        return None
+    full = display_name(user)
+    return {"name": "" if full == NO_NAME else first_name(full), "places": places}

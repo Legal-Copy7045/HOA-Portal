@@ -913,3 +913,53 @@ def test_pages_render_at_phone_width_markup(client, w):
         html = _body(client, w["owner_a"], url)
         assert 'name="viewport"' in html
         assert "style=" not in html.split("<main", 1)[-1], url  # CSP: no inline styles
+
+
+def test_the_form_is_grouped_in_sections_with_compact_choices(client, w):
+    """Owner 2026-12-17: full-width section headings, short pairs side by side, the rating and
+    "hire again" as one row of choices each, the guidelines beside the review text and the
+    photo beside its description; no field sits alone beside a heading."""
+    html = _body(client, w["owner_b"], reverse("vendor_review_write") + "?new=1&name=Acme")
+    form = html.split('data-testid="review-form"', 1)[1].split("</form>", 1)[0]
+    assert 'class="form-grid cols-3 review-form"' in html  # the shared three-column grid
+    assert form.count('class="form-section"') == 2  # The business, Your review
+    assert '<div class="field-pair">' in form
+    pair = form.split('<div class="field-pair">', 1)[1]
+    assert pair.index('name="work_month"') < pair.index('name="work_year"') < pair.index("</div>\n")
+    for name in ("rating", "hire_again"):
+        fieldset = form.split(f'id="id_{name}"', 1)[1].split("</fieldset>", 1)[0]
+        assert '<div class="choice-row">' in fieldset and 'class="choice"' in fieldset
+    # The guidelines come right after the review text; the description right after the photo.
+    assert (
+        form.index('name="text"')
+        < form.index("Review guidelines")
+        < form.index('name="show_identity"')
+    )
+    assert form.index('name="photo"') < form.index('name="photo_caption"')
+    from pathlib import Path
+
+    from django.conf import settings
+
+    css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
+    assert ".form-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr))" in css
+
+
+def test_the_form_keeps_choices_and_shows_errors_in_the_new_layout(client, w):
+    client.force_login(w["owner_b"])
+    data = {"new": "1", "name": "Acme", "trade": w["plumbing"].pk, "rating": 4, "text": ""}
+    response = client.post(reverse("vendor_review_write"), data)
+    assert response.status_code == 200
+    page = response.content.decode()
+    rating = page.split('id="id_rating"', 1)[1].split("</fieldset>", 1)[0]
+    assert 'value="4"' in rating and "checked" in rating.split('value="4"', 1)[1].split(">", 1)[0]
+    hire = page.split('id="id_hire_again"', 1)[1].split("</fieldset>", 1)[0]
+    assert "has-error" in page.split('id="id_hire_again"', 1)[0].rsplit("<fieldset", 1)[1]
+    assert "This field is required" in hire
+
+
+def test_moderation_reasons_sit_beside_their_buttons(client, w):
+    _approved(w)  # a review in the queue is not needed: the trades use the same rows
+    html = _body(client, w["board2"], reverse("vendor_review_moderation"))
+    main = html.split("<main", 1)[1]
+    assert 'class="form-grid"' not in main
+    assert main.count('class="decide-row"') >= 2  # each trade and "Add a trade"

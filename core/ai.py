@@ -227,12 +227,14 @@ def _generate_json(
     try:
         payload, model = _post_with_retries(model, data, key, timeout)
     except urllib.error.HTTPError as exc:
+        model = tried_model(exc, model)
         log.warning("gemini request failed", extra={"status": exc.code})
         ai_usage.record(
             feature, model, None, ok=False, held=held, reason=ai_usage.http_reason(exc.code)
         )
         raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        model = tried_model(exc, model)
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record(
             feature, model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
@@ -241,6 +243,7 @@ def _generate_json(
     except Exception as exc:
         # Any other failure (a reset connection, a cut-off reply) still
         # settles the reservation (release review BUG-003).
+        model = tried_model(exc, model)
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record(feature, model, None, ok=False, held=held, maybe_billed=True, reason="lost")
         raise AIError("The reading service could not be reached.") from exc
@@ -334,13 +337,25 @@ def _post_with_retries(model: str, data, key: str, timeout: int):
                 left = max(1, min(timeout, int(deadline - _clock())))
                 return _post_once(name, plain, key, left), name
         except urllib.error.HTTPError as exc:
+            exc.ai_model = name  # the failure is recorded under the model tried last
             if exc.code not in RETRY_STATUSES:
                 raise
             log.warning("gemini busy, trying again", extra={"status": exc.code, "try": i + 1})
             if last is not None:
                 last.close()  # each kept HTTPError holds its response open
             last = exc
+        except Exception as exc:
+            # 0.131.0 review EXP-004: a timeout or cut-off reply from the fallback
+            # model is recorded under that model, not the one asked for first.
+            exc.ai_model = name
+            raise
     raise last
+
+
+def tried_model(exc, asked: str) -> str:
+    """The model a failed call was last sent to (``_post_with_retries``)."""
+    name = getattr(exc, "ai_model", "")
+    return name if isinstance(name, str) and name else asked
 
 
 def _lost(exc) -> str:
@@ -543,18 +558,21 @@ def write_letter(brief: str, facts_json: str) -> str:
         # Busy replies are tried again like every other request (Aikido PR 217).
         payload, model = _post_with_retries(model, data, key, 90)
     except urllib.error.HTTPError as exc:
+        model = tried_model(exc, model)
         log.warning("gemini letter request failed", extra={"status": exc.code})
         ai_usage.record(
             "letter", model, None, ok=False, held=held, reason=ai_usage.http_reason(exc.code)
         )
         raise AIError(_refusal("writing", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        model = tried_model(exc, model)
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record(
             "letter", model, None, ok=False, held=held, maybe_billed=True, reason=_lost(exc)
         )
         raise AIError("The writing service could not be reached.") from exc
     except Exception as exc:
+        model = tried_model(exc, model)
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         ai_usage.record("letter", model, None, ok=False, held=held, maybe_billed=True)
         raise AIError("The writing service could not be reached.") from exc
@@ -761,7 +779,9 @@ ASSISTANT_SYSTEM = (
     "it the way a friendly neighbor would say it, to the resident as you: lead with the "
     "answer itself (for example 'Yes, you can, as long as...' or 'Fences can be up to 6 "
     "feet...'), never open with 'The association' or 'According to the documents', and "
-    "never mention being an AI or a language model. About money, fines, deadlines or legal "
+    "never mention being an AI or a language model. Write in American English with US "
+    "spelling (neighbor, color, organize, center, license), never British spelling. About "
+    "money, fines, deadlines or legal "
     "matters, stay plain and exact. List in "
     "passages the ids of the one to three passages the summary rests on, and choose "
     "next_step: the one portal page where the person would act next, or none. Also set "
@@ -773,7 +793,8 @@ ASSISTANT_SYSTEM = (
     "rate, from their reviews), arc_queue (requests waiting for review, asked by "
     "a board member), waiting (what is waiting for them to do), payment_method (how they pay: "
     "their saved card or bank, autopay), statement_delivery (whether statements and notices "
-    "come by email or mail), my_home (their lot number or address), other_mine (about their "
+    "come by email or mail), my_home (their lot number or address), next_payment (when their "
+    "next payment is due, how much, or when autopay next takes it), other_mine (about their "
     "own records but none of these), or none. When intent is none "
     "but the question is about a subject the person may next want their own records for, "
     "set related to that one (assessments or dues: balance; architectural rules: my_arc; "
@@ -794,6 +815,7 @@ ASSISTANT_INTENTS = (
     "payment_method",
     "statement_delivery",
     "my_home",
+    "next_payment",
     "arc_queue",
     "waiting",
     "other_mine",

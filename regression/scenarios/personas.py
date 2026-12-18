@@ -415,7 +415,10 @@ def _build() -> World:
     own("phone_only", "phone_only")
     with system_access("persona world: phone sign-in"):
         PhoneSignIn.objects.create(
-            user=personas["phone_only"].user, number=PHONE_NUMBER, usable_from=timezone.now()
+            user=personas["phone_only"].user,
+            number=PHONE_NUMBER,
+            usable_from=timezone.now(),
+            last_verified_at=timezone.now(),
         )
     personas["phone_only"].phone = True
     person("paper_owner")

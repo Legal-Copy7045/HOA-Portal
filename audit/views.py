@@ -237,6 +237,65 @@ def area_label(area: str) -> str:
 RECUSED_WORDS = "A matter you are recused from or may not read"
 
 
+def _meeting_field(model) -> str:
+    """The attribute holding a model's meeting id ("meeting_id"), if it belongs to one
+    (a foreign key or a one-to-one link)."""
+    from governance.models import Meeting
+
+    for f in model._meta.concrete_fields:
+        if f.is_relation and (f.many_to_one or f.one_to_one) and f.related_model is Meeting:
+            return f.attname
+    return ""
+
+
+def _parent_field(model) -> tuple[str, object]:
+    """For a board-agenda record with no meeting of its own (a decision, a vote), the
+    attribute and model of the agenda item or decision it belongs to."""
+    from governance.models_agenda import AgendaItem, BoardDecision
+
+    for parent in (AgendaItem, BoardDecision):
+        for f in model._meta.concrete_fields:
+            if f.is_relation and (f.many_to_one or f.one_to_one) and f.related_model is parent:
+                return f.attname, parent
+    return "", None
+
+
+def _meeting_of(objs: dict, model, depth: int = 0) -> dict:
+    """pk -> (meeting id or None, private): the meeting each record belongs to, through
+    its agenda item or decision where it has no meeting link, and whether it is a
+    private agenda item (or belongs to one)."""
+    from core.scoping import system_access
+
+    field = _meeting_field(model)
+    out = {}
+    if field:
+        for pk, o in objs.items():
+            out[pk] = (getattr(o, field), bool(getattr(o, "private", False)))
+        return out
+    attr, parent = _parent_field(model)
+    if not attr or depth > 2:
+        return dict.fromkeys(objs, (None, False))
+    ids = {getattr(o, attr) for o in objs.values()} - {None}
+    with system_access("activity log: which meeting a record belongs to"):
+        parents = parent._default_manager.in_bulk(list(ids))
+    up = _meeting_of(parents, parent, depth + 1)
+    for pk, o in objs.items():
+        out[pk] = up.get(getattr(o, attr), (None, False))
+    return out
+
+
+def _visible_meetings(user, ids: set, seen: dict) -> set:
+    """Of these meeting ids, the ones this viewer may read (Meeting.for_user), asked once each."""
+    from governance.models import Meeting
+
+    ask = [i for i in ids if i not in seen]
+    if ask:
+        ok = set(Meeting.objects.for_user(user).filter(pk__in=ask).values_list("pk", flat=True))
+        for i in ask:
+            seen[i] = i in ok
+    return {i for i in ids if seen.get(i)}
+
+
 def _withhold(user, events) -> None:
     """On the events about to be shown (0.109.0 review BUG-003/SEC-001/
     EXP-001/EXP-002/EXP-006): an event whose record this viewer may not read
@@ -250,7 +309,9 @@ def _withhold(user, events) -> None:
     from arc.services import is_recused
     from core import conflicts
     from core.scoping import ScopedModel, system_access
+    from governance.models import Meeting
 
+    meetings_seen: dict[int, bool] = {}
     wanted: dict[str, set[str]] = {}
     for e in events:
         if e.target_type and e.target_id:
@@ -267,10 +328,26 @@ def _withhold(user, events) -> None:
         with system_access("activity log: who may read each record"):
             found = model._default_manager.in_bulk(pks)
         readable = set(found)
-        if issubclass(model, ScopedModel):
+        if issubclass(model, ScopedModel) or model is Meeting:
             readable = set(
                 model.objects.for_user(user).filter(pk__in=pks).values_list("pk", flat=True)
             )
+        # Whole-codebase review 2026-12-18 L-3 (and its release review): a record of a
+        # meeting (agenda item, decision, vote, minutes, live meeting) follows that
+        # meeting's visibility, and a private agenda item is read only with executive
+        # access, so the auditor and anyone else without it see no executive-session
+        # events.
+        if model is not Meeting:
+            belongs = _meeting_of(found, model)
+            meeting_ids = {m for m, _ in belongs.values()} - {None}
+            visible = _visible_meetings(user, meeting_ids, meetings_seen)
+            executive = policy.can(user, "meeting.view_executive")
+            readable = {
+                pk
+                for pk in readable
+                if belongs.get(pk, (None, False))[0] in visible | {None}
+                and (executive or not belongs.get(pk, (None, False))[1])
+            }
         for pk, obj in found.items():
             if pk not in readable:
                 hidden.add((label, str(pk)))
@@ -284,8 +361,64 @@ def _withhold(user, events) -> None:
                 recused = False
             if recused:
                 hidden.add((label, str(pk)))
+    # 0.138.0 Aikido: a live-meeting event targets the meeting, but its metadata can name a
+    # private agenda item (item_id), a decision, an action item or a phone vote answer of one
+    # (decision_id, action_id, answer_id), or an executive phase; without executive access
+    # those events are withheld too, even on an ordinary board meeting (only those events:
+    # the meeting's others stay).
+    meeting_label = Meeting._meta.label_lower
+    by_meta: set[int] = set()
+    if not policy.can(user, "meeting.view_executive"):
+        from governance.models_agenda import AgendaItem, BoardDecision
+        from governance.models_live import ActionItem, PhoneVoteAnswer
+
+        def _live(e):
+            if (e.target_type or "").lower() != meeting_label:
+                return None
+            return e.metadata if isinstance(e.metadata, dict) else {}
+
+        keys = {"item_id": set(), "decision_id": set(), "action_id": set(), "answer_id": set()}
+        for e in events:
+            meta = _live(e)
+            for key, ids in keys.items():
+                if meta is not None and str(meta.get(key, "")).isdigit():
+                    ids.add(int(meta[key]))
+        private = {key: set() for key in keys}
+        if any(keys.values()):
+            with system_access("activity log: private agenda items"):
+                private["item_id"] = set(
+                    AgendaItem._default_manager.filter(
+                        pk__in=keys["item_id"], private=True
+                    ).values_list("pk", flat=True)
+                )
+                private["decision_id"] = set(
+                    BoardDecision._default_manager.filter(
+                        pk__in=keys["decision_id"], item__private=True
+                    ).values_list("pk", flat=True)
+                )
+                private["answer_id"] = set(
+                    PhoneVoteAnswer._default_manager.filter(
+                        pk__in=keys["answer_id"], vote__decision__item__private=True
+                    ).values_list("pk", flat=True)
+                )
+                private["action_id"] = set(
+                    ActionItem._default_manager.filter(pk__in=keys["action_id"])
+                    .filter(Q(private=True) | Q(item__private=True))
+                    .values_list("pk", flat=True)
+                )
+        for e in events:
+            meta = _live(e)
+            if meta is None:
+                continue
+            named = any(
+                str(meta.get(key, "")).isdigit() and int(meta[key]) in private[key] for key in keys
+            )
+            # Both directions of a phase change (into and out of the executive session).
+            phase = getattr(e, "action", "") == "meeting.live_phase"
+            if meta.get("executive") is True or named or phase:
+                by_meta.add(id(e))
     for e in events:
-        if (e.target_type, e.target_id) in hidden:
+        if (e.target_type, e.target_id) in hidden or id(e) in by_meta:
             e.withheld = True
             e.metadata = {}
             e.target_type = e.target_id = ""

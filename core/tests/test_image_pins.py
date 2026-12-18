@@ -73,6 +73,16 @@ def test_the_app_image_base_is_pinned_by_digest():
         assert image.startswith("python:3.13-slim-bookworm@sha256:")
 
 
+def test_the_dockerfile_frontend_is_pinned_by_digest():
+    """0.137.0 review SEC-001: the ``# syntax=`` frontend image runs the build, so it is
+    tag@sha256 like the base."""
+    first = (ROOT / "Dockerfile").read_text().splitlines()[0]
+    match = re.match(r"^#\s*syntax=(\S+)$", first)
+    assert match, "the Dockerfile starts with its # syntax= line"
+    assert PINNED.match(match.group(1)), f"Dockerfile: {match.group(1)} needs tag@sha256:digest"
+    assert match.group(1).startswith("docker/dockerfile:1")
+
+
 def test_dependabot_proposes_every_pinned_image():
     config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text())
     ecosystems = {u["package-ecosystem"]: u for u in config["updates"]}

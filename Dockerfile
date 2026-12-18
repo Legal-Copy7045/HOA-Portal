@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # One image runs web, worker and the migrate step (CLAUDE.md: Docker, one image).
 # Pinned by digest (the multi-platform index; 0.52.0 full check SEC-002); Dependabot
 # bumps the tag and digest together.
