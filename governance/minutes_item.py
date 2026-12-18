@@ -292,20 +292,16 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
             open_item is not None
             and open_item.meeting is not None
             and open_item.meeting.status == MeetingStatus.CANCELLED
-            and open_item.state in (AgendaState.SENT, AgendaState.PROPOSED, AgendaState.VOTING)
+            # Never one in Voting: a meeting with an open vote can't be
+            # canceled (Aikido, 0.133), so no vote is left behind to move.
+            and open_item.state in (AgendaState.SENT, AgendaState.PROPOSED)
             and not approved(previous)
         ):
-            # Left on a canceled meeting (0.133 review BUG-001), even with its
-            # vote open when it was canceled (Aikido): this meeting approves
-            # them instead, as its item 2.
+            # Left on a canceled meeting (0.133 review BUG-001): this meeting
+            # approves them instead, as its item 2.
             AgendaItem.objects.unscoped("minutes item: off a canceled meeting").filter(
                 pk=open_item.pk
-            ).update(
-                meeting=meeting,
-                position=2,
-                state=AgendaState.SENT,
-                state_changed_at=timezone.now(),
-            )
+            ).update(meeting=meeting, position=2)
             rows.append({"moved": open_item})
             minutes_added = True
         elif (

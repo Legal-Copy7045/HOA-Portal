@@ -530,6 +530,12 @@ def set_meeting_status(meeting, status, *, actor, request=None):
             statute_rules.check_cancel(meeting, actor=actor)
         except statute_rules.StatuteError as exc:
             raise GovernanceError(str(exc)) from exc
+        from governance import live_meeting
+
+        if live_meeting.open_decision(meeting) is not None:
+            # A vote open at its live meeting is closed first, so no item is
+            # left voting on a canceled meeting (Aikido, 0.133).
+            raise GovernanceError("A vote is open at this meeting's live page: close it first.")
     with transaction.atomic():
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(

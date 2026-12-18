@@ -19410,4 +19410,4 @@ UNIT-27848: "governance/tests/test_meetings_0131.py::test_the_previous_minutes_a
 UNIT-27849: "governance/tests/test_meetings_0131.py::test_the_owner_packet_never_points_to_draft_minutes"
 UNIT-27850: "governance/tests/test_meetings_0131.py::test_recorded_votes_and_sent_motions_cannot_pose_as_an_owner_vote"
 UNIT-27851: "governance/tests/test_meetings_0131.py::test_a_tabled_item_withdrawn_later_leaves_the_ended_meetings_agenda"
-UNIT-27852: "governance/tests/test_meetings_0131.py::test_minutes_voting_on_a_canceled_meeting_move_to_the_next_one"
+UNIT-27852: "governance/tests/test_meetings_0131.py::test_a_meeting_with_an_open_vote_cannot_be_canceled"

@@ -1136,16 +1136,17 @@ def test_a_tabled_item_withdrawn_later_leaves_the_ended_meetings_agenda(w):
     assert "Fence rule" not in [t for _n, t in _labels(m, board=False)]
 
 
-def test_minutes_voting_on_a_canceled_meeting_move_to_the_next_one(w):
-    # Aikido round 2: canceled with the vote open, item 2 still moves on.
+def test_a_meeting_with_an_open_vote_cannot_be_canceled(w):
+    # Aikido round 2: a meeting with an open vote can't be canceled, so item 2
+    # is never left voting there.
     from governance.models import MeetingStatus
 
-    b = w["board"][0]
-    _held_with_minutes(w)
-    january = _meeting(b, ago=-60 * 24 * 10, title="January board meeting")
-    item = next(i for i in agenda.meeting_items(january) if i.kind == agenda.MINUTES_KIND)
-    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(state=AgendaState.VOTING)
-    governance.set_meeting_status(january, MeetingStatus.CANCELLED, actor=b)
-    february = _meeting(b, ago=-60 * 24 * 40, title="February board meeting")
-    item.refresh_from_db()
-    assert item.meeting_id == february.pk and item.state == AgendaState.SENT
+    _first, second, item = _second_started(w)
+    clients = _start(w, second)
+    _post(clients[0], second, "take", item=item.pk)
+    _post(clients[0], second, "open_vote")
+    assert live_meeting.open_decision(second) is not None
+    with pytest.raises(governance.GovernanceError, match="close it first"):
+        governance.set_meeting_status(second, MeetingStatus.CANCELLED, actor=w["board"][0])
+    second.refresh_from_db()
+    assert second.status == MeetingStatus.SCHEDULED
