@@ -96,6 +96,13 @@ its colours are drawn once per page (`acorn_defs.html`, outside the hidden panel
 persona is visual only: answers, rules and the prompt are unchanged, and Acorn never speaks
 for the board. Motion (`static/js/assistant.js`, CSS `.is-hello`, `.is-thinking`,
 `.is-happy`): a hop, blink and leaf flutter when the panel opens; while an answer is looked
-up, a "Looking that up in the documents…" row whose acorn bobs its cap, glances and turns a
+up, the question at once and an "Acorn is looking that up in the documents…" row whose acorn bobs its cap, glances and turns a
 page; one happy bounce when the answer arrives. Nothing loops at rest, and
 `prefers-reduced-motion` stops every animation. The Help tile uses the line `acorn` icon.
+Panel (owner 2026-12-18, "the conversation disappears off the bottom"): on a computer a floating
+corner panel at most 70% of the window tall; on a phone full screen, following
+`visualViewport` so the box stays above the keyboard. The header is fixed, the conversation
+(`.assistant-scroll` > `[data-assistant-log]`) scrolls on its own and the question box is
+pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
+to the newest message. The welcome card shrinks to one line once the chat starts. Messages
+name Acorn ("Acorn can't answer just now.").

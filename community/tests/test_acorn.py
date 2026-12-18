@@ -72,7 +72,12 @@ def test_the_page_has_its_own_colours_and_the_new_name(client, on, owner):
 def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, on, owner):
     client.force_login(owner)
     panel = client.get(reverse("assistant") + "?panel=1").content.decode()
-    assert "data-assistant-thinking" in panel and "Looking that up in the documents" in panel
+    assert "data-assistant-thinking" in panel
+    assert "Acorn is looking that up in the documents" in panel
+    # The conversation scrolls between the header and the box; Latest brings back the newest.
+    assert 'class="assistant-scroll"' in panel and "data-assistant-latest hidden" in panel
+    assert "data-assistant-failed" in panel and "Acorn can't answer just now." in panel
+    assert "assistant-intro-more" in panel  # shrinks once the chat starts
     with mock.patch(
         "core.ai.answer_question",
         side_effect=lambda q, ps, pages: fake_answer(
@@ -107,3 +112,32 @@ def test_acorn_moves_only_at_its_three_moments_and_never_with_reduced_motion():
     # The script sets the moments: hello on open, thinking while waiting, happy on arrival.
     assert '"is-hello"' in JS and '"is-happy"' in JS and '"is-thinking"' in JS
     assert "setInterval" not in JS
+
+
+def test_messages_name_acorn_not_the_assistant(client, on, owner):
+    client.force_login(owner)
+    from core import ai
+
+    with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
+        said = client.post(reverse("assistant_ask"), {"question": "Can I put in a fence?"})
+    html = said.content.decode()
+    assert "Acorn can&#x27;t answer just now." in html or "Acorn can't answer just now." in html
+    assert "The assistant can" not in html
+    templates = Path(settings.BASE_DIR, "templates/community/assistant")
+    for f in templates.glob("*.html"):
+        assert "The assistant " not in f.read_text(), f.name
+
+
+def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
+    panel = CSS[CSS.index(".assistant-panel { position: fixed;") :].split("\n", 1)[0]
+    assert "height: min(70vh, 720px)" in panel and "bottom: 24px" in panel and "top: 0" not in panel
+    # The loaded inside fills the panel; the conversation scrolls, the form stays below it.
+    inner = ".assistant-panel > [data-assistant-inner] { flex: 1; min-height: 0; display: flex;"
+    assert inner in CSS
+    assert ".assistant-body { flex: 1; min-height: 0; overflow: auto;" in CSS
+    assert ".assistant-latest[hidden] { display: none; }" in CSS
+    assert ".assistant-body.is-started .assistant-intro-more { display: none; }" in CSS
+    for hook in ("data-assistant-latest", "is-started", "visualViewport", "showFrom"):
+        assert hook in JS, hook
+    # Full screen on a phone.
+    assert ".assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh;" in CSS

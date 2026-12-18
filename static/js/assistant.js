@@ -37,12 +37,58 @@
     window.setTimeout(function () { el.classList.remove(cls); }, 1200);
   }
 
-  function thinking(log) {
+  // The question shows at once, with Acorn thinking under it, until the answer replaces both.
+  function waiting(log, text) {
     var tpl = inner.querySelector("template[data-assistant-thinking]");
-    if (!tpl || !log) return null;
-    var row = document.importNode(tpl.content, true).firstElementChild;
-    if (row) { log.appendChild(row); log.scrollTop = log.scrollHeight; }
-    return row;
+    if (!tpl || !log) return [];
+    var frag = document.importNode(tpl.content, true);
+    var asked = frag.querySelector("[data-assistant-asked]");
+    if (asked) asked.textContent = text;
+    var els = Array.prototype.slice.call(frag.children);
+    log.appendChild(frag);
+    return els;
+  }
+
+  function failed(log) {
+    var tpl = inner.querySelector("template[data-assistant-failed]");
+    if (tpl && log) log.appendChild(document.importNode(tpl.content, true));
+  }
+
+  // The conversation scrolls on its own (owner 2026-12-18). Away from the newest message,
+  // the Latest button brings it back.
+  function gap(log) { return log.scrollHeight - log.scrollTop - log.clientHeight; }
+
+  function toLatest(log) { log.scrollTop = log.scrollHeight; }
+
+  function showFrom(log, el) {
+    if (!el) { toLatest(log); return; }
+    log.scrollTop = Math.max(0, el.offsetTop - log.offsetTop - 8);
+  }
+
+  function latestButton(log) {
+    var latest = inner.querySelector("[data-assistant-latest]");
+    if (!latest) return function () {};
+    function update() { latest.hidden = gap(log) < 120; }
+    log.addEventListener("scroll", update, { passive: true });
+    latest.addEventListener("click", function () { toLatest(log); update(); });
+    return update;
+  }
+
+  // On a phone the panel fills the screen; it follows the visible area so the question
+  // box stays above the on-screen keyboard.
+  function fitKeyboard() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    function fit() {
+      if (panel.hidden || !window.matchMedia("(max-width: 760px)").matches) {
+        panel.style.height = "";
+        return;
+      }
+      panel.style.height = vv.height + "px";
+    }
+    vv.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    fit();
   }
 
   function post(form, extra) {
@@ -59,6 +105,7 @@
   function wire() {
     var form = inner.querySelector("[data-assistant-form]");
     var log = inner.querySelector("[data-assistant-log]");
+    var update = log ? latestButton(log) : function () {};
     if (form && log && !form.assistantReady) {
       form.assistantReady = true;
       form.addEventListener("submit", function (e) {
@@ -70,17 +117,27 @@
         send.classList.add("is-working");
         var head = panel.querySelector("[data-acorn-head]");
         if (head) head.classList.add("is-thinking");
-        var wait = thinking(log);
+        // The welcome card shrinks to one line once the conversation starts.
+        log.classList.add("is-started");
+        var wait = waiting(log, input.value.trim());
+        toLatest(log);
+        update();
+        function settle() { wait.forEach(function (el) { el.remove(); }); }
         post(form).then(function (html) {
-          if (wait) wait.remove();
+          settle();
+          var before = log.children.length;
           if (html) {
             put(log, html, true);
             input.value = "";
             var said = log.querySelectorAll("[data-acorn-answer]");
             play(said[said.length - 1], "is-happy");
+          } else {
+            failed(log);
           }
-          log.scrollTop = log.scrollHeight;
-        }).catch(function () { if (wait) wait.remove(); }).then(function () {
+          // Show the new question at the top, its answer under it.
+          showFrom(log, log.children[before]);
+          update();
+        }).catch(function () { settle(); failed(log); toLatest(log); update(); }).then(function () {
           if (head) head.classList.remove("is-thinking");
           send.disabled = false;
           send.classList.remove("is-working");
@@ -106,6 +163,7 @@
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
     play(panel.querySelector("[data-acorn-head]"), "is-hello");
+    if (window.visualViewport) window.visualViewport.dispatchEvent(new Event("resize"));
     if (loaded) {
       var input = inner.querySelector("input[name=question]");
       if (input) input.focus();
@@ -130,6 +188,7 @@
     button.focus();
   }
 
+  fitKeyboard();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {
