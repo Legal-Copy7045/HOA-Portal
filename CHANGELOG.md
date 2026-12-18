@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.129.0 — 2026-12-17
+
+Fees and fines in one place, each fee booked to its own account, and an optional convenience fee for paying by check (owner, 2026-12-17).
+
+- New (owner 2026-12-17: "a central fees and fines capability"): Fees and fines (Budget and money, Finance overview) lists every charge an owner can be asked to pay besides the assessment: late fee, interest, returned check fee, mailing cost of collection notices, collection costs, resale certificate fee, credit card surcharge, check payment fee, paper statement fee, capital contribution, charge-backs and fines. Each row is read from the setting where it lives, with its amount, when it applies, who pays, its citation and whether it is charged now (and why not). Finance roles also see its income account, fund and budget line; board members who change rules get a link to the setting. Owners see the same schedule without the booking details. The portal never charges a fine (68 Pa.C.S. § 5302(a)(11)). A new resale certificate's item 3 (other fees payable by unit owners, § 5407(a)(3)) starts from the fees charged today (D-FEES).
+- New (owner 2026-12-17): an optional check payment fee the board may set with its resolution (Online payments). While checks are accepted it is charged once for each check payment a person records, owners are told wherever they are told how to pay by check and on My account, and it is taken back if the bank returns the check.
+- Change (owner 2026-12-17: "apply the most appropriate accounting practice"): the returned check fee has its own income account (4120 Returned check fees), the check payment fee 4130 Check payment fees and the paper statement fee 4920 Paper statement fees (they were other owner charges in 4910); months already closed keep the old account. Each fee may have its own budget income line, read before Other income; before the books start, Other income now also counts interest and collection costs. Interest on fees and on interest needs its citation to be switched on.
+- Security review (regression/reviews/release-01290.md): 2 medium and 3 low fixed before release: a fee's own budget line never takes the charge-backs of closed months, fees and payments moved to another account by a sale keep their own account and a returned check still takes its fee back, reversing a check payment takes its fee back, a payment and its check fee are saved together, and taking back a fee from a month closed before its account moved books to the old account.
+- Aikido (6 medium, fixed): the schedule and certificate item 3 show a fee as charged only when it really is (its citation recorded, a card cost above zero, the paper fee's first day reached); Help and My items name the check fee wherever they explain paying by check; a budget prepared from a historic one keeps each fee's own line; moving a check payment to another account moves its fee.
+
 ## 0.128.0 — 2026-12-17
 
 The paper statement fee, collection letters by email to every owner, and phone-code homeowners no longer flagged as unable to sign in.

@@ -354,7 +354,7 @@ def _paying(request=None) -> list[Section]:
             "on a secure payment page; the portal never sees your card or bank numbers."
         )
     from payments.autopay import autopay_enabled, review_cents
-    from payments.services import checks_accepted
+    from payments.services import check_fee_words, checks_accepted
 
     if autopay_enabled(request):
         ways.paras.append(
@@ -374,9 +374,12 @@ def _paying(request=None) -> list[Section]:
     if checks_accepted(request):
         # "Paying by check?" only beside online payment (0.67.0, WP-HOME-001).
         ways.paras.append(
-            ("Paying by check? " if online_payments_enabled(request) else "Pay by check: ")
-            + "How to pay on My account and your statement say who to make it out to and "
-            "where to send it."
+            (
+                ("Paying by check? " if online_payments_enabled(request) else "Pay by check: ")
+                + "How to pay on My account and your statement say who to make it out to and "
+                "where to send it. "
+                + check_fee_words()  # D-FEES (Aikido PR 210): the fee where checks are explained
+            ).strip()
         )
     out.append(ways)
 
@@ -652,7 +655,7 @@ def _switching(request=None) -> list[Section]:
     first, then stop the old one. Labels are the ones My account shows
     (templates/payments/_make_payment.html, payments/hub.py)."""
     from payments.autopay import autopay_enabled
-    from payments.services import checks_accepted, online_payments_enabled
+    from payments.services import check_fee_words, checks_accepted, online_payments_enabled
 
     out = []
     online = online_payments_enabled(request)
@@ -726,9 +729,11 @@ def _switching(request=None) -> list[Section]:
     if checks_accepted(request):
         checks = Section("Paying by check")
         checks.paras.append(
-            "Checks are still accepted, though paying online is quicker: My account and your "
-            "statement say who to make it out to and where to send it. Write your account "
-            "number on the check."
+            (
+                "Checks are still accepted, though paying online is quicker: My account and your "
+                "statement say who to make it out to and where to send it. Write your account "
+                "number on the check. " + check_fee_words()
+            ).strip()
         )
         out.append(checks)
 

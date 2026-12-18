@@ -501,6 +501,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "paper_statements_055.yaml",
             "delivery_choice_086.yaml",
             "paper_fee.yaml",
+            "fees_and_fines.yaml",
         ),
         (
             "sole_owner",
@@ -2684,6 +2685,12 @@ _DUE_DAY = "a date printed on the statement, not a branch in what it does"
 _APPROVAL = "how the notice is approved: walked under comms.approval"
 _ONE_OWNER_ELSEWHERE = "who gets a letter: walked under notice.one_owner_rule"
 NOT_VARIANTS: dict[str, dict[str, str]] = {
+    # D-FEES: the check fee only adds one sentence to the check lines; its
+    # wording is checked in ledger/tests/test_fees_and_fines.py.
+    "payments.how_to_pay_variants": {
+        "rule:payments.check_fee_cents": "adds one fee sentence to the pay-by-check lines; "
+        "the same path either way (test_fees_and_fines check fee tests)",
+    },
     # Books and finance controls (B084)
     "finance.investments": {
         "rule:govcal.investment_maturities_days": "how early the maturity reminder shows on "

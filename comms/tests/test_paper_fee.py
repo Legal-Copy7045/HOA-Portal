@@ -535,3 +535,88 @@ def test_the_mailing_page_expects_the_fee_the_batch_was_printed_with(w):
     assert expected["amount"] == "$2.00" and expected["letters"] == 1
     _rule(paper_fee.FEE_RULE, "0", RESOLUTION)
     assert paper_fee.expected_for(printed)["amount"] == "$2.00"
+
+
+# --- Its own income account (D-FEES, 0.129.0) ----------------------------------------------
+
+
+def test_the_fee_is_booked_to_its_own_income_account_and_budget_source(w):
+    from comms.services import paper_fee_entry_ids
+    from ledger import fee_schedule
+    from ledger.accounting import journal_lines
+    from ledger.books import statements
+    from ledger.models import IncomeSource
+
+    own = "4920 Paper statement fees"
+    _fee()
+    mailing = paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+    entry = _fees(w["lots"][2])[0]
+    assert paper_fee_entry_ids() == {entry.pk}
+    lines = journal_lines(TODAY - datetime.timedelta(days=1), TODAY)
+    assert [(x.credit, x.debit) for x in lines if x.account == own] == [(200, 0)]
+    # The other charges (the gate fobs) stay where they were.
+    assert sum(x.credit for x in lines if x.account == "4910 Other owner charges") == 5 * 2500
+    # A reversal follows the fee to its account.
+    ledger.reverse_entry(entry, reason="Waived (test)", actor=w["board"])
+    lines = journal_lines(TODAY - datetime.timedelta(days=1), TODAY)
+    assert sorted((x.credit, x.debit) for x in lines if x.account == own) == [(0, 200), (200, 0)]
+    assert statements.income_accounts()[IncomeSource.PAPER_FEES] == [own]
+    assert own in statements.income_accounts()[IncomeSource.OTHER]
+    row = next(f for f in fee_schedule.schedule() if f.key == "paper_fee")
+    assert row.charged and row.amount == "$2.00" and row.account == own
+    assert row.authority == RESOLUTION
+
+
+def test_a_paper_fee_line_takes_the_fee_out_of_other_income_before_the_books(w):
+    from ledger.models import IncomeSource
+
+    _fee()
+    mailing = paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+
+    def total(source, present):
+        with system_access("t"):
+            return sum(
+                LedgerEntry.objects.filter(
+                    ledger.income_entries(source, present), lot__in=w["lots"]
+                ).values_list("amount_cents", flat=True)
+            )
+
+    assert total(IncomeSource.OTHER, {IncomeSource.OTHER}) == 5 * 2500 + 200
+    present = {IncomeSource.OTHER, IncomeSource.PAPER_FEES}
+    assert total(IncomeSource.OTHER, present) == 5 * 2500
+    assert total(IncomeSource.PAPER_FEES, present) == 200
+
+
+def test_the_schedule_says_why_no_fee_is_charged(w):
+    from ledger import fee_schedule
+
+    def row():
+        return next(f for f in fee_schedule.schedule() if f.key == "paper_fee")
+
+    assert not row().charged and "no paper statement fee" in row().why_not
+    _fee()
+    _rule("statements.paper_every_home", "true")
+    assert not row().charged and "Every home gets a paper statement" in row().why_not
+
+
+def test_the_account_move_does_nothing_while_no_month_is_closed(w):
+    import importlib
+
+    from django.apps import apps
+
+    from ledger.books.models import GLMappingChange
+
+    migration = importlib.import_module("ledger.migrations.0082_paper_fee_account")
+    migration.keep_closed_months(apps, None)
+    assert not GLMappingChange.objects.filter(key="paper_fee").exists()
+
+
+def test_a_fee_starting_later_is_not_charged_on_the_schedule_yet(w):
+    from ledger import fee_schedule
+
+    _fee(starts=TODAY + datetime.timedelta(days=30))
+    row = next(f for f in fee_schedule.schedule() if f.key == "paper_fee")
+    assert not row.charged and row.why_not.startswith("It starts on")
+    assert "Paper statement fee" not in fee_schedule.certificate_text()

@@ -1,0 +1,27 @@
+# Fees and fines (D-FEES, owner 2026-12-17): every owner charge in one schedule,
+# and each fee booked by the most appropriate practice. Person-only check:
+# "fees and fines: " in manual.yaml.
+- feature: "Fees and fines schedule: every owner charge read from its own setting (amount, when it applies, who pays, citation, charged or why not; fines never charged); finance roles also see income account and fund, budget line and whether it earns interest; board members who change rules get the setting's link; owners read it without the booking details; the payment supplier is never named"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_schedule", "^unit:ledger/tests/test_fees_and_fines.py::test_owners_read", "^unit:ledger/tests/test_fees_and_fines.py::test_board_sees", "^unit:ledger/tests/test_fees_and_fines.py::test_manager_sees", "^unit:ledger/tests/test_fees_and_fines.py::test_budget_and_money", "^manual:fees and fines: one schedule"]
+- feature: "Resale certificate item 3 (other fees payable by unit owners, 68 Pa.C.S. § 5407(a)(3)) starts from the fees charged today"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_certificate_item_3", "^unit:ledger/tests/test_fees_and_fines.py::test_resale_prefill"]
+- feature: "Returned check fee booked to its own income account (4120), its reversal too; months closed before the change keep the old account (ledger migration 0080)"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_returned_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_closed_months_keep", "^unit:ledger/tests/test_fees_and_fines.py::test_migration_does_nothing"]
+- feature: "Each fee may have its own budget income line, read before Other income; before the books, Other income counts every fee without its own line (interest and collection costs included); interest on fees needs its citation"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_each_fee_can_have", "^unit:ledger/tests/test_fees_and_fines.py::test_before_the_books", "^unit:ledger/tests/test_fees_and_fines.py::test_interest_on_fees"]
+- feature: "Check convenience fee (owner 2026-12-17): optional board-set fee with its resolution, charged once per check payment a person records while checks are accepted, booked to 4130 Check payment fees with its own budget line, told to owners on My account and every how-to-pay-by-check line, taken back when the bank returns the check"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_no_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_a_returned_check_takes", "^unit:ledger/tests/test_fees_and_fines.py::test_owners_are_told_the_check_fee"]
+- feature: "Paper statement fee (D-PAPERFEE) booked to its own income account 4920 Paper statement fees, found through PaperMailFee.entry, with its own budget income source and a row on Fees and fines; months closed before the move keep 4910 (ledger migration 0082)"
+  since: "0.129.0"
+  match: ["^unit:comms/tests/test_paper_fee.py::test_the_fee_is_booked_to_its_own", "^unit:comms/tests/test_paper_fee.py::test_a_paper_fee_line", "^unit:comms/tests/test_paper_fee.py::test_the_schedule_says_why", "^unit:comms/tests/test_paper_fee.py::test_the_account_move", "^unit:ledger/tests/test_fees_and_fines.py::test_closed_months_keep_paper_fees"]
+- feature: "Fee accounts hold through moves and reversals (0.129.0 review): a moved fee or payment keeps its own account and a returned or reversed check payment takes its fee back; a payment and its check fee are saved together; a fee line never reads the charge-backs of closed months; a fee from a closed month reversed later books to its old account"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_a_moved_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_reversing_a_check_payment", "^unit:ledger/tests/test_fees_and_fines.py::test_a_check_fee_that_cannot_post", "^unit:ledger/tests/test_fees_and_fines.py::test_a_fee_line_never_reads", "^unit:ledger/tests/test_fees_and_fines.py::test_reversing_a_fee_from_a_closed_month"]
+- feature: "The schedule charges only what the posting paths charge (Aikido PR 210): uncited fees, a zero card cost and a paper fee before its first day show as not charged and stay off certificate item 3; Help and My items name the check fee; a historic budget keeps each fee its own income source; moving a check payment to another account moves its fee"
+  since: "0.129.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_moving_a_check_payment", "^unit:ledger/tests/test_fees_and_fines.py::test_the_schedule_charges_only", "^unit:ledger/tests/test_fees_and_fines.py::test_check_instructions_in_help", "^unit:ledger/tests/test_fees_and_fines.py::test_a_historic_budget_keeps", "^unit:comms/tests/test_paper_fee.py::test_a_fee_starting_later"]

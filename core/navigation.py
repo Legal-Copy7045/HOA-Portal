@@ -410,6 +410,9 @@ SUBPAGES = {
     ],
     # The chart of accounts and the general ledger (0.54.0) open from Accounting.
     "accounting": ["chart_of_accounts", "general_ledger"],
+    # Fees and fines (D-FEES, owner 2026-12-17): the schedule opens from Budget
+    # and money (owners) and from the Finance overview (the board).
+    "owner_budget": ["fees_and_fines"],
     # Finance components without their own menu entry open from the Finance
     # overview (D89), which is current on them.
     "finance_overview": [

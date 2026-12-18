@@ -1089,6 +1089,21 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("no", "No"),
             ),
         ),
+        # Owner 2026-12-17 (D-FEES): an optional convenience fee for paying by
+        # check, set by board resolution, added to the account when a check
+        # is recorded; told to owners wherever they are told how to pay by check.
+        RuleSpec(
+            "payments.check_fee_cents",
+            "Convenience fee for each payment by check",
+            CENTS,
+            None,
+            "Online payments",
+            "Optional, and only while checks are accepted (above). Added to the owner's "
+            "account when a check payment is recorded, and shown wherever owners are told how "
+            "to pay by check. Blank: no fee. Needs the board resolution that sets it.",
+            citation_required=True,
+            optional=True,
+        ),
         # Disbursements (D52): money paid back to owners.
         RuleSpec(
             "disbursement.surplus_by_share_paid",
@@ -1839,7 +1854,12 @@ REGISTRY.update(
                 BOOL,
                 "false",
                 INTEREST_GROUP,
-                "Off (the default): interest only on the past-due {term} itself.",
+                "Off (the default): interest only on the past-due {term} itself. On only where "
+                "the Declaration charges interest on fees and on interest itself (many, such as "
+                "one charging interest on sums assessed as a regular or special assessment, do "
+                "not): interest on interest compounds. Needs that section as its citation.",
+                # D-FEES (owner 2026-12-17): interest only where allowed.
+                citation_required_for=("true",),
             ),
             RuleSpec(
                 "interest.posting_day",
