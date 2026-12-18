@@ -1,37 +1,37 @@
 # The help assistant (D-ASSISTANT, D-AI-USAGE, owner 2026-12-17). `match` runs over "<stage>:<check>".
 - feature: "Help assistant library: every Help guide and the adopted governing documents only (no drafts, no board-only documents), split by section and lettered item, rebuilt only when a source changes; the board's settings and approval rules for the board view"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_(sections_and|library_)", "^unit:community/tests/test_assistant_b\\.py::test_guides_are_searched"]
 - feature: "Answers grounded in the portal's text: personal details removed before anything is sent, no tools or internet, quotes copied by the portal, a summary the passages don't support dropped, every document searched whichever one the question names, amendments shown with the section they change (newest wins)"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_(scrub|answer_quotes|a_question_naming|a_summary|an_answer_citing|a_question_nothing|what_is_sent|the_ai_call)", "^unit:community/tests/test_assistant_b\\.py::test_(an_amendment|owners_never_get)", "^manual:help assistant"]
 - feature: "Who may ask: residents, the board and the manager; owners get no board guides, settings or board links; the board view adds them; What people asked is the board's, without names"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_(who_may_ask|no_button|page_asks|panel_fragment|floating_button)", "^unit:community/tests/test_assistant_b\\.py::test_(board_view_gets|what_people_asked)", "^scenarios:.*help_assistant"]
 - feature: "My-home answers filled by the portal, never sent to the AI: balance, statement download, own ARC requests from the person's own time, open requests, next meeting; board view: ARC requests in progress (recused ones left out) and items waiting; vendor ratings from published reviews only"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_mine\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_vendor_answers"]
 - feature: "Limits: per-person day and month limits, the portal-wide monthly AI limit (board told at 80% and 100%), the button hidden while the AI can't be used; a second board member to switch it on; questions deleted after the days set"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_(the_daily_limit|the_button_is_hidden|switching_it_on|purge)", "^unit:core/tests/test_ai_usage\\.py::"]
 - feature: "Gemini provider test by day: every 30 minutes from 7 a.m. to 10 p.m., none overnight, skipped when a real AI request worked in the last 30 minutes (recorded as the test); Test providers now tests every provider"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_provider_checks\\.py::test_gemini"]
 - feature: "Synonyms: everyday words also search the documents' words; words learned once a day from unanswered or not-helpful questions (single words to the AI, only library words kept, one request at most), listed on What people asked where the board can stop one"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_(everyday_words|words_are_learned|no_learning|the_board_can_stop)"]
 - feature: "Security review fixes: short forms of names and addresses removed, the manager never gets approval rules, questions kept to the day, a failed AI call not counted, amendments found alone bring the newer one, a failed Gemini test hides the button for 15 minutes"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_b\\.py::test_(scrub_removes|the_manager_gets|questions_are_kept|a_failed_ai_call|a_summary_resting|an_old_amendment|the_amended_section|a_late_failed|agreeing_after)"]
 - feature: "Aikido fixes: each AI request reserves its likely cost under one lock before it is sent (no overshooting the monthly limit), passages rebuilt when the register changes, names that are everyday words removed when written as names, labels and settings scrubbed, switching off ends a waiting turn-on, no Gemini test once the allowance is used up, What people asked shows only the kept days"
-  since: "0.129.0"
+  since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_(a_call_that_would|a_failed_call_gives|every_gemini_request|no_gemini_test)", "^unit:community/tests/test_assistant_b\\.py::test_(a_new_name|a_name_that|labels_and|what_people_asked_shows_only|switching_it_off)"]

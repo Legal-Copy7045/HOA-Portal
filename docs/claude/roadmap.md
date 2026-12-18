@@ -106,7 +106,8 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 - 0.127.0 (owner 2026-12-17): board page speed-up (D-SPEED-NAV): shared budget reading for waiting invoices, journal read once per income statement, ARC reviewers read once, dashboard visit note keeps the request memo; My items 2.7 s -> 0.7 s.
 - 0.128.0 (owner 2026-12-17): paper statement fee for owners who ask for a monthly paper statement (D-PAPERFEE; comms 0053, community 0054), collection letters emailed to every owner email on file, phone-code homeowners counted as signed in on the board's warnings (`accounts.phone_signin.working_user_ids`).
 - 0.129.0 (owner 2026-12-17): Fees and fines schedule (D-FEES, ledger 0080-0082): every owner charge in one place, resale item 3 from it, returned check fee 4120, optional check payment fee 4130 (`CheckFee`), paper statement fee 4920, a budget income source per fee.
-- From the 0.129.0 review, BUG-005 decided (owner 2026-12-18): closing checks are exempt from the check payment fee (branch for the next release).
+- 0.130.0 (owner 2026-12-17/18): the AI help assistant (D-ASSISTANT, D-ASSISTANT-SYNONYMS: guides and adopted documents, my-home answers filled by the portal, never acts), AI usage and the monthly AI limit (D-AI-USAGE; core 0048, community 0055-0056), closing checks exempt from the check fee.
+- From the 0.129.0 review, BUG-005 decided (owner 2026-12-18): closing checks are exempt from the check payment fee (fixed in 0.130.0).
 - Still queued after 0.126.0: SEC-002 (scope the 25 remaining lot and person models; large: its own release), the walkthrough stage's inventory and screenshots going missing before the report, the walkthrough's layout failures (ARC neighbors and decision cards, resale setup, payment plan, accounting Show buttons, reimbursement Submit), the walk job's Postgres service through the mirror (a job service cannot fall back), and the image build's base image through the mirror; the 0.125.1 review's SEC-001 info (reword CLM-001 to name the public branding pictures, home and the health check).
 - 0.125.0 (owner 2026-12-16): the tax worksheet states the federal form the association files (rule `tax.federal_form`, Form 1120-H from FY2026) with the 60%, 90% and new 85% residential-lots tests; a warning only when one fails; the Form 1120 comparison folded away (D-TAX-FORM).
 - Queued from 0.120.2: make the `statements_mail` and `base_calendar` flow scenes repeatable on the same data, so the walk's one retry can help them too.
@@ -135,7 +136,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
-| next | Help assistant (D-ASSISTANT): answers from the Help guides and adopted documents, my-home answers filled by the portal, vendor ratings, What people asked; AI usage and the monthly AI limit (D-AI-USAGE); Gemini tested by day only. | claude/project-thread-p11avt |
+| 0.130.0 | Help assistant (D-ASSISTANT): answers from the Help guides and adopted documents, my-home answers filled by the portal, vendor ratings, What people asked; AI usage and the monthly AI limit (D-AI-USAGE); Gemini tested by day only; closing checks exempt from the check fee. | PR 211, PR 212 |
 | 0.108.0 | Passkey removal ends its sign-in (EXP-003), review lows, the owner's 2026-12-14 batch (D-ARC-RETURN, D-ARC-COMPLETE, D-DIRECTORY-HIDE, D-RELEASE-0108). | this release |
 | 0.107.0 | Documents for this home (D-HOME-DOCS), corrected resale certificates (D-RESALE-CORRECT), certificate history (D-RESALE-HISTORY). | PR 164 |
 | 0.106.0 | Portal polish from the owner's testing: letter-portrait mailed PDFs, My account order, one Pay now, insurance upload-first, live meeting without re-checks (D-LIVE-SESSION). | PR 163 |
