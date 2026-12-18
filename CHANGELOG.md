@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.131.0 — 2026-12-18
+
+Acorn: the help assistant gets a name and a face, a panel that scrolls with the question box pinned, and friendly lines when it can't answer (owner, 2026-12-18).
+
+- New (owner 2026-12-18: "I like the one with the glasses, but add the leaf to the hat"): the help assistant is Acorn, a small acorn in round glasses holding a book, with an oak leaf on his cap. "Ask Acorn" on the floating button, the Help tile and its page; "Hi, I'm Acorn" in the panel; Acorn beside every answer. He waves hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives; he never moves at rest and stays still with reduced motion. The answers, rules and "not legal advice or a board decision" note are unchanged (D-ACORN).
+- Change (owner 2026-12-18): the conversation scrolls between the panel's header and the pinned question box; a new answer shows from its question, Latest returns to the newest after scrolling up, and the welcome card shrinks once the chat starts. A corner panel at most 70% tall on a computer; full screen on a phone, above the keyboard.
+- New (owner 2026-12-18: "give it some fun responses when it can't answer"): friendly rotating lines when Acorn is busy, finds nothing, is asked something off topic or reaches the day's or month's limit, each ending with the next step; never about money owed, fines or legal matters.
+- Fix: the help assistant's scrub test uses made-up values only, so the private-terms check on `main` passes again (0.130.0's tag was made by hand).
+- Security review: regression/reviews/release-01310.md.
+
 ## 0.130.0 — 2026-12-18
 
 An AI help assistant that answers from the portal's own guides and governing documents and from the person's own records, never acting for them; AI usage counted with a monthly limit; closing checks exempt from the check fee (owner, 2026-12-17 and 2026-12-18).
