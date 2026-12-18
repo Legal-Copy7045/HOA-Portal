@@ -51,7 +51,7 @@ whole output allowance, which every call now sends: readers without their own ca
 reservation is the call's `AIUsage` row, corrected to the reported tokens (a refused call keeps
 no cost; a call lost after it was sent, or failing any other way, keeps the estimate). The Gemini test (a model lookup, no tokens) is skipped once the allowance is used up.
 Switching the assistant off cancels any turn-on still waiting for a second board member.
-Passages are rebuilt when the register changes (it is part of the library fingerprint), and
+Documents are cut at each Section, lettered item and Article heading (an Article's opening words before its first numbered section are "Article N"; page numbers dropped; `SPLIT_VERSION` in the fingerprint rebuilds every library when the cutting changes). Passages are rebuilt when the register changes (it is part of the library fingerprint), and
 labels and settings are scrubbed before they are sent too.
 
 ## Busy replies and failure reasons (D-AI-RETRY)

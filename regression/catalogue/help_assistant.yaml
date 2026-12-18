@@ -2,7 +2,7 @@
 - feature: "Help assistant library: every Help guide and the adopted governing documents only (no drafts, no board-only documents), split by section and lettered item, rebuilt only when a source changes; the board's settings and approval rules for the board view"
   since: "0.130.0"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_assistant\\.py::test_(sections_and|library_)", "^unit:community/tests/test_assistant_b\\.py::test_guides_are_searched"]
+  match: ["^unit:community/tests/test_assistant\\.py::test_(sections_and|an_article_heading|library_)", "^unit:community/tests/test_assistant_b\\.py::test_guides_are_searched"]
 - feature: "Answers grounded in the portal's text: personal details removed before anything is sent, no tools or internet, quotes copied by the portal, a summary the passages don't support dropped, every document searched whichever one the question names, amendments shown with the section they change (newest wins)"
   since: "0.130.0"
   docs: docs/claude/assistant.md

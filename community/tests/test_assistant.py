@@ -132,6 +132,27 @@ def test_sections_and_lettered_items_become_passages():
     assert "(a)" not in pieces  # a lone label is never a passage
 
 
+def test_an_article_heading_ends_the_section_before_it():
+    """The last item of Article V never runs on into "ARTICLE VI ..."; a
+    section number printed before its Article's heading (as the recorded
+    Declaration's text comes out) keeps its section; opening words before an
+    Article's first numbered section are that Article's own piece; page
+    numbers alone on a line are dropped."""
+    pieces = dict(assistant.split_sections(DECLARATION))
+    assert "ARTICLE" not in pieces["5.1(c)"] and "ARCHITECTURAL" not in pieces["5.1(c)"]
+    recorded = (
+        "2.6\n\nRelocation of Lots. The Declarant may relocate boundaries before a sale.\n\n3\n\n"
+        "ARTICLE III EASEMENTS\n\nEasements. The Declarant hereby creates these easements:\n\n"
+        "3.1 Utility Easements. Every Lot carries an easement for the utility lines.\n\n"
+        "6.1\n\nARTICLE VI\n\nARCHITECTURAL CONTROL\n\nDeclarant's Right to Control. "
+        "Plans are approved in writing first.\n"
+    )
+    pieces = dict(assistant.split_sections(recorded))
+    assert pieces["2.6"].endswith("before a sale.")
+    assert pieces["Article III"] == "Easements. The Declarant hereby creates these easements:"
+    assert "Declarant's Right to Control" in pieces["6.1"] and "ARTICLE" not in pieces["6.1"]
+
+
 def test_library_holds_the_owners_guide_and_adopted_documents_only(on):
     docread.upload("bylaws", _txt(DRAFT_BYLAWS, "bylaws.txt"), title="Proposed Bylaws", actor=on)
     docread.upload(
