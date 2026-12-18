@@ -418,6 +418,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "description": TEXT,
         "audience": K,
         "category": K,
+        "acorn_look": K,  # a fixed choice of Acorn's look (D-ACORN-LOOKS)
     },
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
     "comms.FaqEntry": {"question": K, "answer": K, "category": K},
@@ -1259,7 +1260,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
-    "core.AIUsage": {"feature": K, "model": K},
+    "core.AIUsage": {"feature": K, "model": K, "reason": K},
     # D-ASSISTANT: the library is rebuilt from the (masked) documents: the
     # fingerprint is cleared so the first question rebuilds it.
     "community.AssistantLibrary": {"fingerprint": CLEAR},

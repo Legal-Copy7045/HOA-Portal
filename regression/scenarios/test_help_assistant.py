@@ -1,6 +1,6 @@
 """Persona walks for D-ASSISTANT (owner 2026-12-17): the help assistant.
 
-Each persona opens Ask a question and asks through the real page with Gemini faked:
+Each persona opens Ask Acorn and asks through the real page with Gemini faked:
 residents, the board and the manager get an answer quoted from the fictional
 Declaration; the auditor, the sysadmin and the former owner are refused with 403 and a
 visitor is sent to sign in. "What people asked" opens for board members only (no

@@ -162,6 +162,9 @@ class Event(models.Model):
     hosted_by = models.ForeignKey(
         "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # D-ACORN-LOOKS (owner 2026-12-18, "Make community event ones"): the look Acorn wears on
+    # the day of a community event the board picked one for (community.acorn_looks.EVENT_LOOKS).
+    acorn_look = models.CharField(max_length=12, blank=True, default="")
 
     objects = AudienceQuerySet.as_manager()
 

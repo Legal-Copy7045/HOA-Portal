@@ -1,5 +1,5 @@
-{% load portal %}<div class="assistant-q" data-testid="assistant-question">{{ question }}</div>
-<div class="assistant-a" data-testid="assistant-answer" aria-live="polite">
+{% load portal assistant_tags %}<div class="assistant-q" data-testid="assistant-question">{{ question }}</div>
+<div class="acorn-row"><span class="acorn-port acorn-port-answer" data-acorn-answer>{% include "community/assistant/acorn.html" %}</span><div class="assistant-a" data-testid="assistant-answer" aria-live="polite">
   {% if answer.mine %}<div class="assistant-mine" data-testid="assistant-mine"><p><strong>{{ answer.mine.heading }}</strong></p><ul>{% for line in answer.mine.lines %}<li>{% if line.url %}<a href="{{ line.url }}">{{ line.text }}</a>{% else %}{{ line.text }}{% endif %}</li>{% endfor %}</ul>{% if answer.mine.link %}<p><a class="btn secondary small" href="{{ answer.mine.link.1 }}" data-testid="assistant-mine-link">{{ answer.mine.link.0 }}</a></p>{% endif %}<p class="small muted">From your records in the portal, not from the AI.</p></div>{% endif %}
   {% if refusal %}<p>{{ refusal }}</p>
   {% elif answer.outcome == "mine" %}
@@ -7,8 +7,11 @@
     {% if answer.note %}<p class="small" data-testid="assistant-note-silent">{{ answer.note }}</p>{% endif %}
     {% for q in answer.quotes %}<blockquote class="assistant-quote" data-testid="assistant-quote"><p>{{ q.text }}{% if q.cut %}…{% endif %}</p><footer><a href="{{ q.url }}">{% icon "book" %} {{ q.label }}</a></footer></blockquote>{% endfor %}
     {% if answer.next_step %}<p><a class="btn secondary small" href="{{ answer.next_step.1 }}" data-testid="assistant-next">{{ answer.next_step.0 }}</a></p>{% endif %}
-  {% elif answer.outcome == "failed" %}<p>The assistant can't answer just now.</p>
-  {% else %}<p>I couldn't find that in the Help guide or the community's documents, so the board would need to answer it.</p>{% endif %}
-  <p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>
+  {% elif answer.outcome == "about_me" %}<p data-testid="assistant-about-acorn">{{ answer.summary }}</p>
+  {% elif answer.outcome == "failed" %}<p data-testid="assistant-busy">{% acorn_line "busy" %}</p>
+  {% elif answer.serious %}<p data-testid="assistant-not-found">The Help guide and the community's documents don't answer that. The board can give you a proper answer.</p>
+  {% elif answer.off_topic %}<p data-testid="assistant-off-topic">{% acorn_line "off_topic" %}</p>{% else %}<p data-testid="assistant-not-found">{% acorn_line "not_found" %}</p>{% endif %}
+  {% if exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
+  {% else %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}
   {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Was this helpful? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
-</div>
+</div></div>

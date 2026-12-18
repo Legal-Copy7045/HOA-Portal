@@ -167,6 +167,70 @@ def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> No
         raise
 
 
+def tell_added(sender, request, user, authenticator, **kwargs) -> None:
+    """Whole-codebase review 2026-12-18 M-1: every passkey or app added beside
+    one the login already had is told to every email on file, whatever the
+    session's own second factor (a phone-code session is told by its hold,
+    :func:`notify`). The first one, set up when the login is made, is not."""
+    if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
+        return
+    if request is not None and phone_session(request, user):
+        return  # held and told by ``hold``
+    if len(strong_rows(user)) < 2:
+        from core import request_cache
+
+        request_cache.forget_all()
+        if len(strong_rows(user)) < 2:
+            return
+    _tell(user, authenticator, "added to")
+
+
+def tell_removed(sender, request, user, authenticator, **kwargs) -> None:
+    """Every passkey or app removed is told to every email on file."""
+    if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
+        return
+    _tell(user, authenticator, "removed from")
+
+
+def tell_reset(sender, request, user, **kwargs) -> None:
+    """Release 0.132.0 review SEC-001: new recovery codes are told to every
+    email on file, like a passkey or app added."""
+    if user is None or not getattr(user, "pk", None):
+        return
+    _tell(user, None, "made for")
+
+
+def _tell(user, authenticator, words: str) -> None:
+    from django.conf import settings
+    from django.urls import reverse
+
+    from comms.notify import send_now
+    from community.services import recovery_contacts
+    from core.site_name import short_name
+
+    if authenticator is None:
+        kind = "A new set of recovery codes"
+    else:
+        kind = "An authenticator app" if authenticator.type == "totp" else "A passkey"
+    emails, _number = recovery_contacts(user)
+    if not emails:
+        return
+    link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
+    send_now(
+        emails,
+        subject=f"[{short_name()}] A sign-in method changed",
+        body=(
+            f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
+            f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
+            f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
+            "If this was you, there is nothing to do.\n\n"
+            "If it wasn't you, contact the board right away, then check your sign-in "
+            f"methods here:\n{link}\n"
+        ),
+        urgent=True,
+    )
+
+
 def hold(user, authenticator, *, request=None):
     from accounts.models import AuthenticatorHold
     from core import request_cache

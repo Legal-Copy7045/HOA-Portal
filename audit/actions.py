@@ -1306,6 +1306,12 @@ _SPECS = [
         "delayed_id",
     ),
     _spec(
+        "assistant.sent_to_board",
+        "A question to the help assistant sent to the board by the person who asked",
+        "request_id",
+        "conversation",
+    ),
+    _spec(
         "assistant.synonym_set",
         "A learned help assistant word stopped or used again",
         "synonym_id",
@@ -1380,7 +1386,14 @@ _SPECS = [
         "committee_id",
         "event_id",
     ),
-    _spec("event.created", "Calendar event created", "audience", "category", "committee_id"),
+    _spec(
+        "event.created",
+        "Calendar event created",
+        "audience",
+        "category",
+        "committee_id",
+        "acorn_look",
+    ),
     _spec("event.cancelled", "Calendar event canceled", "committee_id"),
     # The social committee (owner 2026-12-04, 0.72.0): ids, counts and field
     # names only; never a name, an item brought or a sender name.

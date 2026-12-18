@@ -740,6 +740,8 @@ FRESH_MFA_ACTIONS = {
 FRESH_MFA_SELF = (
     "Adding, confirming or removing the sign-in phone, or an email, on a login that uses "
     "phone sign-in codes",
+    "Adding or removing a passkey or authenticator app, or making new recovery codes, on a "
+    "board, staff or sysadmin login that already has one",
 )
 FRESH_MFA_MODULES = ("core/keys_views.py", "core/server_task_views.py")
 

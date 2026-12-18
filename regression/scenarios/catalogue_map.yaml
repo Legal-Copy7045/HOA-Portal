@@ -13,6 +13,7 @@
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
   ui_checks_0110.yaml: layout_or_wording  # 0.110.0 email vs paper mail icons and words, walk layout rules, one-off spacing guard and walk gate: the same for every role; the walk runs each rule per role (D-MAIL-ICONS, D-WALK-GATE)
+  privacy_terms_exact.yaml: tooling  # 0.131.0 private-terms check on main denies only exact real values (PR 216): CI tooling, no role involved
   walk_nightly_0113.yaml: tooling  # 0.113.0 a release walks only what it changes, the whole walk nightly, the morning list (D-WALK-NIGHTLY)
   walk_lows_01202.yaml: tooling  # 0.120.2 low walk findings listed not stopping, a failed flow retried once alone, the weekly whole-suite list script (D-WALK-LOWS)
   catch_up_01260.yaml: tooling  # 0.126.0 catch-up bundle of review and scan lows (headers, refused restatement, ARC help escape, recovery notice wording, closed-month notes, heartbeat pin, walk scope): each tested with its own area, nothing a role does differently

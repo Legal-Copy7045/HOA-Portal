@@ -23,3 +23,6 @@
 - feature: "The claims register names the D164 exception, the elevation guard and test-system mail"
   since: "0.57.0"
   match: ["^unit:regression/tests/test_standard_contract.py::test_claims_cover_the_d164"]
+- feature: "Whole-codebase review 2026-12-18 M-1: a board, staff or sysadmin login with a working passkey or app re-confirms with it (never only the password) before adding or removing one; a method from a phone-code session no second board member confirmed never counts for that check, and with only such methods adding is refused; every passkey or app added beside another, or removed, is emailed to every address on file"
+  since: "0.132.0"
+  match: ["^unit:accounts/tests/test_method_changes_review\\.py::"]

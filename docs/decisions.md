@@ -3722,6 +3722,24 @@ Owner: "Allow the board to decide if paper documents get a paper fee ... for doc
 **Why.** Search finds nothing when an owner's word differs from the documents' word; learning from real misses fixes that without a vector database. Keeping only library words means a wrong suggestion can at worst widen the search, never add text; answers still quote passages and pass the support check. Single words and no register names keep anything identifying away from the AI; one request a day stays well inside the free limits and the monthly AI limit.
 **Limits (0.130.0 release review).** Nothing is learned while the assistant is switched off; a word written with a capital anywhere in the question (possibly a name the register does not hold) is never sent; a word fewer than two kept questions use is never sent (Aikido PR 213: a lower-case name typed once); words tried that matched nothing are deleted after `assistant.keep_days` like the questions. Residual: a rare lower-case word (a medical term, say) can still go to the AI alone, never with its question or who asked.
 
+## D-ACORN. The help assistant is "Acorn", a small acorn in glasses (owner, 2026-12-18)
+
+**Decision.** Owner: "I like acorn", then after two rounds of mockups "I like the one with the glasses, but add the leaf to the hat", and "Can he go earlier?". The assistant is called Acorn: "Ask Acorn" on the floating button, the Help tile and its page; "Hi, I'm Acorn" over "AI help assistant" in the panel; Acorn beside every answer. He is a full-colour drawing (an acorn in round glasses holding an open book, an oak leaf on his cap) on a cream circle, inline so his parts can move: hello when the panel opens, thinking while an answer is looked up, one happy bounce when it arrives.
+**Why.** A name and a face make the assistant friendlier for owners. The owner found the first line-style icons "quite plain". Glasses and a book fit an assistant that quotes the documents.
+**Limits.** The persona is visual only: the answers, the rules, the prompt and the "not legal advice or a board decision" note are unchanged, and Acorn never speaks for the board. Nothing moves at rest, and reduced motion stops every animation. The drawing is decorative (`aria-hidden`), and its colours are defined once per page. The Help tile keeps a line `acorn` icon to match the other tiles.
+
+## D-AI-RETRY. A busy AI service is tried again, and every failure says why (owner, 2026-12-18)
+
+**Decision.** The owner saw "The assistant can't answer just now" and asked "is there any logging?"; Google showed a 503 at that minute. Requests that get 429, 500 or 503 are tried twice more (1.5 s, then 3.5 s); a `-latest` model alias falls back to a pinned model on the last try. Each failed call records a short reason code, shown on System status with when and which feature. A busy-service failure hides "Ask Acorn" for 2 minutes instead of 15.
+**Why.** Google's busy replies are brief and common at peak hours; giving up at once made the assistant look broken. The reason code is fixed text, so no question or answer reaches the records.
+**Limits.** The retries stay under 10 seconds; a refused key (400/401/403/404) is never retried. A request that never gets an answer costs nothing against the monthly AI limit.
+
+## D-ASSISTANT-SEND. A question Acorn didn't answer goes to the board as the person's own request (owner, 2026-12-18)
+
+**Decision.** Owner: "if a conversation doesn't get the answer the person's looking for, we need to be able to send the question/interaction to the board, and optionally (for the user) include the convo history." Each answer offers "Send this question to the board": the person edits the question, may tick "Include this conversation with Acorn" (unticked by default, its contents shown), and presses Send. It becomes their own Ask the board request.
+**Why.** Reusing owner requests keeps the board's one queue, its deadlines, scoping and replies. The person sends it themselves and sees what goes, so Acorn still never acts for anyone.
+**Limits.** Only the asking session's own conversation (kept in the session, last 6 exchanges) can be sent; the audit event holds the request id and a yes/no, no text. People with no home to raise a request for see the plain Ask the board link.
+
 ## D-AI-USAGE. Every AI request is counted and the month has a limit (owner, 2026-12-17)
 - Every AI feature records tokens and an estimated cost (counts only, no text) shown on System status; `ai.monthly_limit_cents` ($5 default) covers them all; the board is emailed at 80% and 100%; at 100% the help assistant hides and the other AI features fall back to the manual way. Per person: 10 questions a day, 60 a month.
 - Gemini's provider test runs by day only (every 30 minutes, 7 a.m.-10 p.m.), skipped when a real request just worked (recorded as the test), so a quiet day costs at most 30 requests.

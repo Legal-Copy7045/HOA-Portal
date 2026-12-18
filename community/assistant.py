@@ -46,7 +46,7 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import assistant_mine
+from community import acorn_lines, assistant_mine
 from core import policy
 
 log = logging.getLogger(__name__)
@@ -163,15 +163,28 @@ def state(user, request=None) -> str:
 def used_up_words(user) -> str:
     used, lim = uses(user), limits()
     if used["month"] >= lim["month"]:
-        return f"You've asked {lim['month']} questions this month: back next month."
-    return f"You've asked {lim['day']} questions today: back tomorrow."
+        line = acorn_lines.line("limit_month")
+        return f"You've asked {lim['month']} questions this month. {line}"
+    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day')}"
 
 
 # --- Personal details out -------------------------------------------------------------------
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
-LOT = re.compile(r"\b(lot|plot|home|house|unit)\s*(no\.?|number|#)?\s*\d{1,4}\b", re.I)
+# "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
+# 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
+# Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
+# review SEC-004).
+LOT = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\s*\d{1,4}[a-z]?(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b",
+    re.I,
+)
+# A number after "number", "no.", "account", "acct" or "ref" ("I live at number 22").
+LABELLED_NUMBER = re.compile(
+    r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
+)
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
 
 
@@ -182,6 +195,28 @@ STREET_WORDS = (
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
+# Amounts written without "$": "250 dollars", "USD 400", "1,250.00" (review M-2).
+MONEY_WORDS = re.compile(
+    r"\b\d[\d,]*(?:\.\d{1,2})?\s*(?:dollars?|usd|bucks)\b|\busd\s*\d[\d,]*(?:\.\d{1,2})?", re.I
+)
+DECIMAL_AMOUNT = re.compile(r"(?<![\w.§])\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b|(?<![\w.§])\d+\.\d{2}\b")
+# A section number ("§ 8.10", "Sections 8.10 and 8.11", "Article 5.12", "Rule 4.12") is never
+# an amount (release 0.132.0 review BUG-003: plurals, lists and ranges too).
+SECTION_BEFORE = re.compile(
+    r"(?:§§?|sec(?:tion)?s?\.?|art(?:icle)?s?\.?|¶|rules?|paragraphs?|para\.?|exhibits?)\s*"
+    r"(?:\d+(?:\.\d+)*\s*(?:,|and|or|-|\u2013|to|through)\s*)*$",
+    re.I,
+)
+
+
+def _amounts_out(text: str) -> str:
+    text = MONEY_WORDS.sub(REMOVED, text)
+
+    def one(m):
+        before = text[max(0, m.start() - 40) : m.start()]
+        return m.group(0) if SECTION_BEFORE.search(before) else REMOVED
+
+    return DECIMAL_AMOUNT.sub(one, text)
 
 
 def _register_words() -> tuple[list[str], list[str], list[str]]:
@@ -244,6 +279,7 @@ def scrub(text: str, register=None) -> str:
     text = PHONE.sub(REMOVED, text)
     text = SHORT_PHONE.sub(REMOVED, text)
     text = MONEY.sub(REMOVED, text)
+    text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
     common = _common_names(names)
     for street in streets:
@@ -265,6 +301,7 @@ def scrub(text: str, register=None) -> str:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 
@@ -406,13 +443,49 @@ ITEM = re.compile(
 )
 
 
+# "ARTICLE VI" opening a line, its title on the same line or, only when the
+# heading line has no title of its own, the next all-capitals line (never a
+# "SECTION 6.1 ..." heading: 0.131.0 review BUG-002); and a page number alone
+# on its line.
+ARTICLE = re.compile(
+    r"(?m)^[ \t]*ARTICLE[ \t]+([IVXLC]+|\d{1,2})\b"
+    r"(?:[ \t.:\-]*$(?:\n[ \t]*)*"
+    r"(?:\n?[ \t]*(?!(?:SECTION|SEC\.)[ \t])[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
+    r"|[^\n]*)"
+)
+PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
+
+
+def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
+    """The text with every Article heading taken out, and where each Article
+    starts. A heading printed just after its first section's number ("6.1",
+    then "ARTICLE VI") leaves that section running on; otherwise the Article
+    starts a piece of its own, so the last section of one Article never runs
+    on into the next Article's heading or opening words."""
+    out, marks, pos = [], [], 0
+    for m in ARTICLE.finditer(text):
+        out.append(text[pos : m.start()])
+        before = list(SECTION.finditer(text, 0, m.start()))
+        number_only = before and not text[before[-1].end() : m.start()].strip(" \t\n.")
+        if not number_only:
+            marks.append((sum(len(x) for x in out), f"Article {m.group(1)}"))
+        out.append("\n")
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out), marks
+
+
 def split_sections(text: str) -> list[tuple[str, str]]:
     """(section, text) pieces of a governing document: each Section N.N
     (or § N.N), each lettered item of a section on its own ("5.1(g)"),
     anything still long cut at paragraph ends. Text before the first
-    section is section ""."""
-    text = text.replace("\r", "")
-    marks = [(m.start(), m.group(1) or m.group(2)) for m in SECTION.finditer(text)]
+    section is section ""; text between an Article's heading and its first
+    numbered section is "Article N"."""
+    text = PAGE_NUMBER.sub("", text.replace("\r", ""))
+    text, articles = _without_articles(text)
+    marks = sorted(
+        [(m.start(), m.group(1) or m.group(2)) for m in SECTION.finditer(text)] + articles
+    )
     pieces = []
     starts = [(0, ""), *marks]
     for i, (start, number) in enumerate(starts):
@@ -420,7 +493,7 @@ def split_sections(text: str) -> list[tuple[str, str]]:
         body = text[start:end].strip()
         if not body:
             continue
-        items = list(ITEM.finditer(body)) if number else []
+        items = list(ITEM.finditer(body)) if number and not number.startswith("Article") else []
         if not items:
             pieces.extend((number, chunk) for chunk in _cut(body))
             continue
@@ -478,7 +551,13 @@ def _document_passages(kind: str, document, register=None) -> list[dict] | None:
                 "kind": kind,
                 "document": document,
                 "title": document.title,
-                "label": f"{name} § {number}" if number else f"{name} (opening)",
+                "label": (
+                    f"{name} {number}"
+                    if number.startswith("Article")
+                    else f"{name} § {number}"
+                    if number
+                    else f"{name} (opening)"
+                ),
                 "url": url,
                 "text": (f"(Amends § {amends}, dated {dated.isoformat()}.) " if amends else "")
                 + scrub_passage(text, register),
@@ -569,13 +648,18 @@ def _amendments_of(passage, sent: list) -> list:
     return sorted(found, key=lambda p: p.dated or datetime.date.min, reverse=True)
 
 
+# Bump when split_sections cuts documents differently, so every library is
+# rebuilt once (2: Article headings end a piece, 2026-12-18).
+SPLIT_VERSION = 2
+
+
 def fingerprint(settings: list[dict] | None = None, register=None) -> str:
     """Changes when a guide, a document, a setting or the register changes:
     passages are scrubbed with the register's names and streets, so a new or
     renamed person rebuilds them (Aikido 2026-12-17, PR 211)."""
     from community import docread, guides
 
-    h = hashlib.sha256()
+    h = hashlib.sha256(f"split:{SPLIT_VERSION}".encode())
     for slug in guides.SLUGS:
         guide = guides.get(slug)
         h.update(f"|{slug}:".encode() + (guide.body if guide else "").encode())
@@ -869,13 +953,29 @@ class Quote:
 
 @dataclass
 class Answer:
-    outcome: str  # answered, not_found, failed
+    outcome: str  # answered, not_found, failed, about_me (Acorn's own look)
     summary: str = ""
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
     next_step: tuple[str, str] | None = None  # (label, url)
     question_id: int | None = None
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
+    off_topic: bool = False  # nothing in the library or the person's records came close
+    serious: bool = False  # about money owed, fines or legal matters: no playful line
+
+
+# Questions about money owed, fines or legal matters get a plain sentence when
+# Acorn can't answer, never a playful line (owner 2026-12-18; 0.131.0 review BUG-002).
+SERIOUS = re.compile(
+    r"\b(owe[ds]?|owing|debt|balance|late|fees?|fines?|fined|penalt\w*|liens?|interest|"
+    r"collections?|attorney|lawyer|legal|law|lawsuit|sue[ds]?|court|foreclos\w*|"
+    r"delinquen\w*|violations?|hearing|appeal)\b",
+    re.I,
+)
+
+
+def serious(question: str) -> bool:
+    return bool(SERIOUS.search(question or ""))
 
 
 def _audience(user) -> str:
@@ -998,19 +1098,24 @@ def ask(question: str, *, actor, request=None) -> Answer:
 
     policy.require(actor, PERMISSION)
     if not features.enabled(FEATURE, request):
-        raise AssistantError("The help assistant is switched off.")
+        raise AssistantError("Acorn is switched off.")
     raw = " ".join((question or "").split())
     if len(raw) < 3:
         raise AssistantError("Type a question first.")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
+    from community import acorn_looks
+
+    if acorn_looks.asks_about_me(raw):
+        # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
+        return Answer("about_me", summary=acorn_looks.about_me(request))
     if not ai_usage.usable():
-        raise AssistantError("The help assistant isn't available just now. Ask the board instead.")
+        raise AssistantError(acorn_lines.unavailable())
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
-    answer = Answer("not_found")
+    answer = Answer("not_found", off_topic=not passages and not assistant_mine.personal(clean))
     cited: list = []
     if passages or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
@@ -1141,7 +1246,13 @@ def purge(now=None) -> int:
         stopped=False,
         learned_on__lt=timezone.localdate(now) - datetime.timedelta(days=keep),
     ).delete()
-    return gone + used + tried
+    # The send-to-board conversation lives in the person's session
+    # (D-ASSISTANT-SEND): expired sessions are deleted with it, so that text
+    # never outlives the sign-in by more than a day (0.131.0 review EXP-001).
+    from django.contrib.sessions.models import Session
+
+    ended, _ = Session.objects.filter(expire_date__lt=now).delete()
+    return gone + used + tried + ended
 
 
 def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
@@ -1163,3 +1274,93 @@ def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
             request=request,
             metadata={"synonym_id": row.pk, "stopped": stopped},
         )
+
+
+# --- Sending a question to the board (owner 2026-12-18) -----------------------------------
+# "if a conversation doesn't get the answer the person's looking for, we need
+# to be able to send the question/interaction to the board, and optionally
+# (for the user) include the convo history." The person sends it, as their
+# own "Ask the board" request; nothing goes to the AI.
+
+SEND_SUBJECT = "Question from Ask Acorn"
+
+
+def can_send_to_board(user) -> bool:
+    from operations import services as operations
+
+    return bool(
+        user.is_authenticated
+        and policy.can(user, "request.submit")
+        and operations.request_lots(user)
+    )
+
+
+def send_lots(user) -> list:
+    from operations import services as operations
+
+    return list(operations.request_lots(user))
+
+
+SEND_LIMIT = 10_000  # an Ask the board request's description (operations.submit_request)
+
+
+def conversation_text(exchanges: list[dict], left_out: int = 0) -> str:
+    lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    if left_out:
+        plural = "s" if left_out != 1 else ""
+        lines.append(f"({left_out} earlier question{plural} left out to fit.)")
+    for h in exchanges:
+        lines += [f"Q: {h.get('q', '')}", f"A: {h.get('a', '')}", ""]
+    return "\n".join(lines).rstrip()
+
+
+MAX_SEND = 2000  # the send page's message box (0.131.0 review EXP-003)
+
+
+def fit_conversation(message: str, exchanges: list[dict]) -> tuple[list[dict], int]:
+    """The newest exchanges that fit with the message in one request, and how
+    many older ones are left out: whole exchanges go, never cut mid-way, and
+    the request says so (Aikido PR 217)."""
+    kept = list(exchanges)
+    left = 0
+    while kept and len(message) + len(conversation_text(kept, left)) > SEND_LIMIT:
+        kept.pop(0)
+        left += 1
+    return kept, left
+
+
+def send_to_board(message: str, exchanges: list[dict], *, lot, actor, request=None):
+    """Open the person's own general request with their words and, when they
+    chose it, the conversation. Returns the request."""
+    from audit.services import record_event
+    from operations import services as operations
+    from operations.models import RequestType
+
+    policy.require(actor, PERMISSION)
+    message = (message or "").strip()
+    if not message:
+        raise AssistantError("Write what you'd like to ask the board.")
+    if len(message) > MAX_SEND:
+        raise AssistantError(f"Keep the message under {MAX_SEND:,} characters.")
+    kept, left_out = fit_conversation(message, exchanges)
+    description = message + (conversation_text(kept, left_out) if exchanges else "")
+    subject = " ".join(message.split())
+    subject = SEND_SUBJECT + ": " + (subject[:70] + ("…" if len(subject) > 70 else ""))
+    try:
+        made = operations.submit_request(
+            lot=lot,
+            request_type=RequestType.GENERAL,
+            subject=subject,
+            description=description,
+            actor=actor,
+            request=request,
+        )
+    except operations.OperationsError as exc:
+        raise AssistantError(str(exc)) from exc
+    record_event(
+        "assistant.sent_to_board",
+        actor=actor,
+        request=request,
+        metadata={"request_id": made.pk, "conversation": bool(exchanges)},
+    )
+    return made
