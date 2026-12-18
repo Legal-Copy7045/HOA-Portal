@@ -435,17 +435,24 @@ def test_a_price_for_each_flash_lite_in_the_chain():
 
 def test_a_failure_after_the_fallback_is_recorded_under_the_fallback_model():
     """0.131.0 review EXP-004: the row names the model that failed last."""
-    result, urls, _waits = _ask_with([_busy(), _busy(), _busy(), TimeoutError("timed out")])
-    assert result is None and ai.BUSY_FALLBACK_MODEL in urls[-1]
+    last = ai.BUSY_FALLBACK_MODELS[-1]
+    result, urls, _waits = _ask_with([_busy()] * 4 + [TimeoutError("timed out")])
+    assert result is None and last in urls[-1]
     row = AIUsage.objects.get()
-    assert (row.model, row.ok, row.reason) == (ai.BUSY_FALLBACK_MODEL, False, "timeout")
+    assert (row.model, row.ok, row.reason) == (last, False, "timeout")
+    # A timeout on the first fallback stops there, recorded under that model.
+    AIUsage.objects.all().delete()
+    first = ai.BUSY_FALLBACK_MODELS[0]
+    result, urls, _waits = _ask_with([_busy()] * 3 + [TimeoutError("timed out")])
+    assert result is None and first in urls[-1] and len(urls) == 4
+    assert AIUsage.objects.get().model == first
 
 
 def test_a_busy_fallback_is_recorded_under_the_fallback_model():
-    result, urls, _waits = _ask_with([_busy()] * 4)
-    assert result is None and len(urls) == 4
+    result, urls, _waits = _ask_with([_busy()] * 5)
+    assert result is None and len(urls) == 5
     row = AIUsage.objects.get()
-    assert (row.model, row.reason) == (ai.BUSY_FALLBACK_MODEL, "http_503")
+    assert (row.model, row.reason) == (ai.BUSY_FALLBACK_MODELS[-1], "http_503")
 
 
 def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():
