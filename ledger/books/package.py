@@ -482,6 +482,13 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
     )
     rows, docs, skipped = [], [], []
     total_bytes = 0
+    # A member's expense claim is owed to them under 2150, not a vendor's
+    # bill (Aikido PR 225, D-ADVANCES): the Kind column says which.
+    claims = set(
+        Invoice.objects.filter(pk__in=invoice_ids, reimbursement__isnull=False).values_list(
+            "pk", flat=True
+        )
+    )
     for inv in Invoice.objects.filter(pk__in=invoice_ids).select_related("vendor", "category"):
         approvals = "; ".join(
             f"{a.get_decision_display()} by {who(a.approver_id)} {_d(a.created_at)}"
@@ -501,6 +508,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
                 "; ".join(
                     f"{p.paid_on} {p.get_method_display()} {_c(p.amount_cents)}" for p in payments
                 ),
+                "Owed to a board or committee member" if inv.pk in claims else "Vendor bill",
             ]
         )
         # The files as they were when it was paid (or at the year's end).
@@ -540,6 +548,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
                 "Entered by",
                 "Approvals",
                 "Payments",
+                "Kind",
             ],
             rows,
         )
@@ -555,14 +564,18 @@ def _approval_trail(start, end, who) -> bytes:
     from operations.models import InvoicePayment
 
     rows = []
-    for p in InvoicePayment.objects.filter(paid_on__range=(start, end)).select_related("invoice"):
+    paid = InvoicePayment.objects.filter(paid_on__range=(start, end)).select_related("invoice")
+    claims = set(
+        paid.filter(invoice__reimbursement__isnull=False).values_list("invoice_id", flat=True)
+    )
+    for p in paid:
         approvals = "; ".join(
             f"{who(a.approver_id)} {_d(a.created_at)}"
             for a in p.invoice.approvals.filter(decision="approve").order_by("id")
         )
         rows.append(
             [
-                "Vendor payment",
+                "Member repayment" if p.invoice_id in claims else "Vendor payment",
                 f"P{p.pk}",
                 p.paid_on.isoformat(),
                 _c(-p.amount_cents),

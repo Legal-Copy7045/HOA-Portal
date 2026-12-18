@@ -841,8 +841,15 @@ def learn_synonyms(now=None) -> int:
     private = {w.lower() for w in [*people, *streets]}
     # A word only one kept question uses is likelier a name or a detail of
     # one household than an everyday word: never sent (Aikido PR 213).
+    # Only questions still inside ``assistant.keep_days`` count: a row past
+    # its keeping time that the daily purge hasn't removed yet never helps a
+    # word qualify (Aikido PR 213, queued for the catch-up).
+    from community.rules import rule
+
+    keep = int(rule("assistant.keep_days") or 0)
+    kept = AssistantQuestion.objects.filter(asked_at__gte=now - datetime.timedelta(days=keep))
     common: dict[str, int] = {}
-    for text in AssistantQuestion.objects.values_list("text", flat=True):
+    for text in kept.values_list("text", flat=True):
         for w in set(WORD.findall(text.lower())):
             common[w] = common.get(w, 0) + 1
     new: list[str] = []

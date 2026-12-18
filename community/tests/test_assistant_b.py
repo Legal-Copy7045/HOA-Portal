@@ -432,6 +432,30 @@ def test_a_word_written_with_a_capital_is_never_sent_for_synonyms(on):
     assert "quillby" not in sent and "nephew" not in sent  # one question only
 
 
+def test_a_question_past_its_keeping_time_never_qualifies_a_word(on):
+    """Aikido PR 213: a row the purge hasn't removed yet doesn't count."""
+    from community.rules import rule
+
+    assistant.ensure_library()
+    keep = int(rule("assistant.keep_days") or 0)
+    assert keep > 0
+    old = AssistantQuestion.objects.create(
+        audience="resident", text="can quillby put up a pergola", outcome="not_found"
+    )
+    AssistantQuestion.objects.filter(pk=old.pk).update(
+        asked_at=timezone.now() - datetime.timedelta(days=keep + 1)
+    )
+    _unanswered("can quillby use the pergola")
+    _unanswered("pergola height")
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.suggest_synonyms", return_value=[]) as ai,
+    ):
+        assistant.learn_synonyms()
+    sent = ai.call_args.args[0]
+    assert "pergola" in sent and "quillby" not in sent
+
+
 def test_words_that_matched_nothing_go_with_the_questions(on):
     """Release review EXP-002: tried words are kept no longer than questions."""
     from community.models import AssistantSynonym
