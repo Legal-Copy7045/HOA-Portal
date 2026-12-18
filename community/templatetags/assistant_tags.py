@@ -113,7 +113,16 @@ def acorn_welcome(context):
     # First use (D-HELPERS, owner 2026-12-18: "on first use, ask if the person wants to pick a
     # different friend"): asked until they answer, either way.
     ask_pick = helpers.should_ask(user) if user is not None else False
-    return {"hello": hello, "ask": ask, "careful": careful, "ask_pick": ask_pick, "helper": hv}
+    # Duncan and Lilly: the one visiting says where the other one is (D-HELPERS).
+    away = helpers.away_line(hv, quiet)
+    return {
+        "hello": hello,
+        "away": away,
+        "ask": ask,
+        "careful": careful,
+        "ask_pick": ask_pick,
+        "helper": hv,
+    }
 
 
 @register.simple_tag

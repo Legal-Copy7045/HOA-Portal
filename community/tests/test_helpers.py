@@ -74,7 +74,7 @@ def test_ten_helpers_and_lilly_and_duncan_are_one_choice():
         k for k, _ in rules.REGISTRY[helpers.SETTING].choices
     ]
     pair = helpers.HELPERS[helpers.PAIR]
-    assert pair.name == "Lilly and Duncan" and pair.dogs == ("lilly", "duncan")
+    assert pair.name == "Duncan and Lilly" and pair.dogs == ("duncan", "lilly")
 
 
 def test_the_board_sets_the_default_in_the_help_assistant_settings():
@@ -187,7 +187,7 @@ def test_the_keep_button_answers_inside_the_panel_without_leaving_the_page():
     assert "[data-helper-ask]" in JS
 
 
-# --- Lilly and Duncan ---------------------------------------------------------------------------
+# --- Duncan and Lilly ---------------------------------------------------------------------------
 
 
 class _Req:
@@ -210,15 +210,18 @@ def test_one_dog_turns_up_per_visit_and_says_where_the_other_is():
     assert helpers.away_line(first, quiet=True) == f"{first.other} says hello too."
 
 
-def test_the_panel_subtitle_says_where_the_other_dog_is(client, on):
+def test_the_hello_says_where_the_other_dog_is_and_the_subtitle_stays_short(client, on):
     me = _owner()
     helpers.set_personal(me, helpers.PAIR)
     page = _page(client, me)
     dog = "Lilly" if 'data-helper="lilly"' in page else "Duncan"
     other = "Duncan" if dog == "Lilly" else "Lilly"
     assert f"Ask {dog}" in page
+    away = re.search(r'data-testid="helper-away">([^<]*)<', page).group(1)
+    assert other in away
+    # The header line fits one line at 320px (owner: subtitles <= 25 characters).
     subtitle = re.search(r'data-testid="acorn-subtitle">([^<]*)<', page).group(1)
-    assert other in subtitle
+    assert subtitle == f"{other}'s day off" and len(subtitle) <= 25
 
 
 def test_lilly_keeps_her_snaggle_tooth_and_duncan_has_no_collar():

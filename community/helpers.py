@@ -9,7 +9,7 @@ name, the drawing and a few playful lines: the answers, the limits and what the 
 see are exactly the same whoever is chosen. A display choice, never a permission, and not
 audited (like Appearance, D182).
 
-"Lilly and Duncan" is one choice: on each visit one of the two bulldogs turns up at random (kept
+"Duncan and Lilly" is one choice: on each visit one of the two bulldogs turns up at random (kept
 in the session for the day) and says where the other one is; on a day of remembrance the line
 is plain ("Duncan says hello too").
 
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 SETTING = "assistant.helper"
 DEFAULT = "acorn"
 SESSION_KEY = "helper_visit"
-PAIR = "lilly_duncan"
+PAIR = "duncan_lilly"
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class Helper:
     subtitles: tuple[str, ...] = ()  # under the panel greeting (Acorn's own: acorn_lines)
     busy: tuple[str, ...] = ()  # their own "busy" lines, added to the shared ones
     art: str = ""  # key in helper_art.json ("" for Acorn: acorn.html draws him)
-    dogs: tuple[str, ...] = field(default=())  # Lilly and Duncan: the two who take turns
+    dogs: tuple[str, ...] = field(default=())  # Duncan and Lilly: the two who take turns
 
 
 HELPERS: dict[str, Helper] = {
@@ -108,13 +108,13 @@ HELPERS: dict[str, Helper] = {
         ),
         Helper(
             PAIR,
-            "Lilly and Duncan",
+            "Duncan and Lilly",
             "two English bulldogs who take turns",
-            "We're Lilly and Duncan, two English bulldogs. One of us turns up each visit while "
+            "We're Duncan and Lilly, two English bulldogs. One of us turns up each visit while "
             "the other one is busy with something important, like a nap.",
             ("Loyal and a little cheeky",),
             ("I'm having a quick nap. Nudge me again in a minute?",),
-            dogs=("lilly", "duncan"),
+            dogs=("duncan", "lilly"),
         ),
         Helper(
             "mittens",
@@ -223,7 +223,7 @@ class Visit:
 
     @property
     def about_title(self) -> str:
-        """About page title: "About Acorn", "About Lilly and Duncan"."""
+        """About page title: "About Acorn", "About Duncan and Lilly"."""
         return (
             "About the help assistant"
             if self.helper.key == "plain"
@@ -269,7 +269,7 @@ def _pick_dog(request, dogs: tuple[str, ...]) -> str:
 
 
 def away_line(v: Visit, quiet: bool) -> str:
-    """Lilly and Duncan: where the other one is today (plain on a day of remembrance)."""
+    """Duncan and Lilly: where the other one is today (plain on a day of remembrance)."""
     if not v.other:
         return ""
     lines = _art()

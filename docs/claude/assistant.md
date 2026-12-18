@@ -388,7 +388,7 @@ passages instead of being filed under 8.9 and 3.9.
 Owner 2026-12-18 ("These are great, build them all. Default community setting and each login can
 choose their own helper in their profile page - on first use, ask if the person wants to pick a
 different friend"). Ten helpers (`community/helpers.py` `HELPERS`): Acorn, Marina (otter), Oakley
-(owl), Benny (beaver), Rusty (fox), Hazel (squirrel), Lilly and Duncan (two English bulldogs, one
+(owl), Benny (beaver), Rusty (fox), Hazel (squirrel), Duncan and Lilly (two English bulldogs, one
 choice), Mittens (tabby cat), Porch (little house) and Help (no character; its button reads "Ask a
 question"). The board picks the community's default with the `assistant.helper` setting (Help
 assistant group, Community setup; default Acorn). Each login may pick their own on My profile ->
@@ -403,7 +403,7 @@ Only the name, the drawing and a few playful lines change; answers, limits, what
 and what is kept are the same whoever is picked. Greetings for the day swap "I'm Acorn" for the
 helper's name; lines that only fit Acorn (`acorn_lines.ACORN_ONLY`: acorns, oaks, his cap and
 glasses) are never used by the others, who add their own busy lines and subtitles. The board sees
-"Question from the help assistant" whoever was picked. Lilly and Duncan: one dog turns up at
+"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up at
 random per visit (session `helper_visit`, kept for the day), the button and panel use that dog's
 name, and the panel's subtitle says where the other is (`helper_art.json` `away`; on a day of
 remembrance plainly "<other> says hello too.").

@@ -268,13 +268,11 @@ class Today:
 
     @property
     def subtitle(self) -> str:
-        # Lilly and Duncan: where the other one is today (D-HELPERS).
-        if self.helper is not None and self.helper.other:
-            from community import helpers
-
-            return helpers.away_line(self.helper, self.occasion.quiet)
         if self.occasion.subtitle:
             return self.occasion.subtitle
+        # Duncan and Lilly: short here; where the other one is goes in the hello (D-HELPERS).
+        if self.helper is not None and self.helper.other:
+            return f"{self.helper.other}'s day off"
         if self.helper is not None and not self.helper.is_acorn and self.helper.helper.subtitles:
             return secrets.choice(self.helper.helper.subtitles)
         return secrets.choice(acorn_lines.SUBTITLES)

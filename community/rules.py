@@ -662,7 +662,7 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("benny", "Benny (a beaver in a hard hat)"),
                 ("rusty", "Rusty (a fox)"),
                 ("hazel", "Hazel (a squirrel)"),
-                ("lilly_duncan", "Lilly and Duncan (two bulldogs who take turns)"),
+                ("duncan_lilly", "Duncan and Lilly (two bulldogs who take turns)"),
                 ("mittens", "Mittens (a tabby cat)"),
                 ("porch", "Porch (a little house)"),
                 ("plain", "Help (no character)"),

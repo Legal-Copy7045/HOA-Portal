@@ -115,7 +115,7 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_carry\\.py::", "^manual:acorn keeps the conversation"]
-- feature: "Helpers (D-HELPERS, owner 2026-12-18): ten helpers (Acorn, Marina, Oakley, Benny, Rusty, Hazel, Lilly and Duncan, Mittens, Porch, Help); the board's default in Community setup, each login's own pick on My profile, a first-use 'pick a different friend?' question; Lilly and Duncan take turns per visit and say where the other is; every helper wears Acorn's looks for the day with their own motion; answers never change"
+- feature: "Helpers (D-HELPERS, owner 2026-12-18): ten helpers (Acorn, Marina, Oakley, Benny, Rusty, Hazel, Duncan and Lilly, Mittens, Porch, Help); the board's default in Community setup, each login's own pick on My profile, a first-use 'pick a different friend?' question; Duncan and Lilly take turns per visit and say where the other is; every helper wears Acorn's looks for the day with their own motion; answers never change"
   since: "0.140.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_helpers\\.py::", "^manual:helpers: pick a different friend"]
