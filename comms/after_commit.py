@@ -120,6 +120,23 @@ def pending(now=None):
     )
 
 
+def still_trying(now=None):
+    """Sends not done yet that may still be: tries left, within
+    ``KEEP_TRYING``. A send done, or given up on, is not here."""
+    from django.db.models import Count, Q
+
+    now = now or timezone.now()
+    return (
+        AfterCommitSend.objects.filter(created_at__gte=now - KEEP_TRYING)
+        .annotate(
+            done=Count("attempts", filter=Q(attempts__done=True)),
+            tries=Count("attempts"),
+        )
+        .filter(done=0, tries__lt=MAX_TRIES)
+        .order_by("created_at", "pk")
+    )
+
+
 def sweep(now=None) -> int:
     """Try every pending send again; how many were done."""
     return sum(1 for send_id in pending(now).values_list("pk", flat=True) if run(send_id))

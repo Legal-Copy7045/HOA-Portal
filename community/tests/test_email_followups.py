@@ -418,6 +418,59 @@ def test_a_home_whose_opening_notice_went_on_paper_is_not_emailed_the_extension(
     assert not AuditEvent.objects.filter(action="vote.extension_emailed_without_login").exists()
 
 
+def test_a_home_whose_letters_were_given_up_on_is_emailed_the_extension(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Aikido PR 233 round 2: neither its email nor its letters went out, so
+    the extension email is its only way to hear of the new deadline."""
+    lot = _notice_owner()
+    vote, board = _vote()
+    later = timezone.now() + datetime.timedelta(minutes=11)
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        mock.patch.object(
+            paper_voting, "_paper_after_failed_email", side_effect=RuntimeError("no letters")
+        ),
+    ):
+        with django_capture_on_commit_callbacks(execute=True):
+            now = timezone.now()
+            vote = gov.open_vote(vote, opens_at=now, closes_at=now + 8 * DAY, actor=board)
+        assert paper_voting.lots_sent_letters(vote) == {lot.pk}  # still trying
+        after_commit.sweep(later)
+        after_commit.sweep(later)
+    assert paper_voting.lots_sent_letters(vote) == set()  # given up on
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
+def test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Aikido PR 233 round 2: a discarded batch never reached the home."""
+    from comms.models import Mailing, MailingEvent, MailingEventKind, MailingKind
+
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.email_notices(vote)
+    assert paper_voting.lots_sent_letters(vote) == {lot.pk}
+    with system_access("test: discard the batch"):
+        for mailing in Mailing.objects.filter(kind=MailingKind.VOTING):
+            MailingEvent.objects.create(
+                mailing=mailing, kind=MailingEventKind.DISCARDED, recorded_by=board
+            )
+    assert paper_voting.lots_sent_letters(vote) == set()
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
 def test_a_masked_test_copy_never_carries_productions_sends():
     """Aikido PR 233: production's pending sends are never swept on the test box."""
     from core import maskcopy_fields

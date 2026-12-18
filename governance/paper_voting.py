@@ -312,24 +312,39 @@ def deliver_letters(send) -> None:
 
 
 def lots_sent_letters(target) -> set[int]:
-    """Homes this opening's notice went to (or is going to) on paper: the
-    opening's Paper mail batches and letters still to be made."""
-    from comms.models import AfterCommitSend, Mailing, MailingKind
+    """Homes this opening's notice went to (or is still going to) on paper:
+    the opening's Paper mail batches not discarded, and letters still being
+    tried. Letters given up on (every try failed) and discarded batches don't
+    count, so those homes still get a later extension email (Aikido PR 233).
+    Letters made are counted by their batch."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend, Mailing, MailingEvent, MailingEventKind, MailingKind
 
     with system_access("voting notice: homes sent letters"):
+        mailings = Mailing.objects.filter(kind=MailingKind.VOTING).filter(
+            **{f"shared_values__{_key(target)}": target.pk}
+        )
+        discarded = set(
+            MailingEvent.objects.filter(
+                mailing__in=mailings, kind=MailingEventKind.DISCARDED
+            ).values_list("mailing_id", flat=True)
+        )
         lots = {
             int(g["lot"])
-            for mailing in Mailing.objects.filter(kind=MailingKind.VOTING).filter(
-                **{f"shared_values__{_key(target)}": target.pk}
-            )
+            for mailing in mailings
+            if mailing.pk not in discarded
             for g in (mailing.groups or [])
             if str(g.get("lot", "")).isdigit()
         }
-    for lot_ids in AfterCommitSend.objects.filter(
-        kind=AfterCommitSend.VOTE_LETTERS,
-        target_type=target._meta.label_lower,
-        target_id=target.pk,
-    ).values_list("lot_ids", flat=True):
+    for lot_ids in (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=target._meta.label_lower,
+            target_id=target.pk,
+        )
+        .values_list("lot_ids", flat=True)
+    ):
         lots |= {int(x) for x in lot_ids}
     return lots
 
