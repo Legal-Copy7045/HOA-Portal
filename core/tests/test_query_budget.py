@@ -210,9 +210,10 @@ BUDGETS = {
     (
         "board",
         "board_agenda",
-    ): 229,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2; D-NOLOGIN +1
+    ): 229,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
+    # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.
     # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone. Root
     # cause (0.89.0): Keys and connections' 15-second copy ran out part way
     # through this test, so whichever page came next read it again; see
