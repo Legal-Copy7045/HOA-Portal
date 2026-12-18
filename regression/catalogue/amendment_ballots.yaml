@@ -24,7 +24,7 @@
 - feature: "Results: the board sees turnout only; after voting closes the teller certifies every question (the board records a paper certificate only for a teller with no login); then each question shows For, Against, did not vote, the For votes its document needs (exact integers) and passed or not; a move needs both documents' majorities"
   since: "0.135.0"
   docs: docs/claude/governance.md
-  match: ["^unit:governance/tests/test_amendments\\.py::test_(results_wait_for_the_teller|a_move_needs_both)"]
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(results_wait_for_the_teller|a_move_needs_both|a_question_is_never_certified)"]
 - feature: "Pages: a draft ballot and every board step are the board's alone (404 to owners, 403 to create); owner A never reaches them"
   since: "0.135.0"
   docs: docs/claude/governance.md

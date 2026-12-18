@@ -493,3 +493,13 @@ def test_homes_no_email_reaches_get_the_cover_letter(w):
     from governance import paper_voting
 
     assert paper_voting.prepare(ballot, actor=w["board"]) == 0
+
+
+def test_a_question_is_never_certified_on_its_own(w, client):
+    ballot = _open(w, _ballot(w))
+    (a,) = amendments.amendments(ballot)
+    with _after_close(w):
+        client.force_login(w["owners"][3])  # the teller
+        r = client.post(reverse("vote_certify", args=[a.vote.pk]), {"absentee_ballots": "9"})
+    assert r.status_code == 404
+    assert _events("vote.absentee_certified") == 0
