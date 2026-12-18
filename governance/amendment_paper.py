@@ -518,7 +518,8 @@ def from_inbox(email) -> AmendmentPaperScan | None:
                 lot_id=ref.lot_id,
                 source=PaperSource.EMAIL,
                 email=email,
-                received_at=email.received_at,
+                # The Inbox import time, never the sender's Date header (Aikido).
+                received_at=email.imported_at,
                 attachment_ids=[a.pk for a in files[:MAX_FILES]],
             )
             _copy_email_files(scan, files[:MAX_FILES])

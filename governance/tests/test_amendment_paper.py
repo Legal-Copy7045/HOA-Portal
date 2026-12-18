@@ -521,7 +521,7 @@ def test_an_emailed_scan_is_matched_by_its_reference_and_leaves_the_inbox(pw, in
     deliver(raw_email(to=ARC_ADDR, subject=f"My ballot {pw['ref'].text}", files=files))
     (scan,) = _scans()
     assert scan.source == PaperSource.EMAIL and scan.lot_id == pw["paper_lot"].pk
-    assert scan.received_at == scan.email.received_at  # when it arrived, not when it was read
+    assert scan.received_at == scan.email.imported_at  # never the sender's Date header
     assert len(paper.files(scan)) == 1
     assert _email_state(scan.email_id) == InboxState.FILED
     # The teller sends one that is not a ballot back to the Inbox.
