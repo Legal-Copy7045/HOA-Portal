@@ -199,7 +199,7 @@ BUDGETS = {
     (
         "board",
         "paper_mail",
-    ): 209,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); 0.137.0 +1 refund requests
+    ): 209,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
     (
         "board",
         "print_mail_choice",
