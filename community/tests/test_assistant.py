@@ -214,6 +214,21 @@ def test_a_name_not_on_the_register_never_reaches_the_ai(on, owner):
     assert "Quillon" not in kept and "Varga" not in kept
 
 
+def test_a_quick_question_keeps_no_unknown_name_for_the_board(on, owner):
+    """0.138.0 Aikido: a quick answer (no AI) records the question with the same name scrub,
+    so "Did the committee approve my Quillon fence?" never keeps the name for the board."""
+    from community import assistant_mine
+
+    assistant.ensure_library()
+    question = "Did the committee approve my Quillon fence?"
+    assert assistant_mine.quick_intent(question) == "my_arc"
+    with mock.patch.object(assistant_mine, "answer", return_value=object()):
+        result = assistant.ask(question, actor=owner)
+    assert result.outcome == "mine"
+    kept = AssistantQuestion.objects.get().text
+    assert "Quillon" not in kept and "fence" in kept
+
+
 def test_words_the_library_uses_stay_even_with_a_capital(on):
     assistant.ensure_library()
     text = assistant.scrub_unknown_names("Does the Declaration allow a Fence? Ask ARC.")

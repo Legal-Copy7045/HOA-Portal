@@ -255,7 +255,7 @@ def _parent_field(model) -> tuple[str, object]:
 
     for parent in (AgendaItem, BoardDecision):
         for f in model._meta.concrete_fields:
-            if f.is_relation and f.many_to_one and f.related_model is parent:
+            if f.is_relation and (f.many_to_one or f.one_to_one) and f.related_model is parent:
                 return f.attname, parent
     return "", None
 
@@ -361,8 +361,43 @@ def _withhold(user, events) -> None:
                 recused = False
             if recused:
                 hidden.add((label, str(pk)))
+    # 0.138.0 Aikido: a live-meeting event targets the meeting, but its metadata can name a
+    # private agenda item (item_id) or an executive phase; without executive access those
+    # events are withheld too, even on an ordinary board meeting (only those events: the
+    # meeting's other events stay).
+    meeting_label = Meeting._meta.label_lower
+    by_meta: set[int] = set()
+    if not policy.can(user, "meeting.view_executive"):
+        from governance.models_agenda import AgendaItem
+
+        def _live(e):
+            meta = e.metadata if isinstance(e.metadata, dict) else {}
+            if (e.target_type or "").lower() != meeting_label:
+                return None
+            return meta
+
+        item_ids = set()
+        for e in events:
+            meta = _live(e)
+            if meta is not None and str(meta.get("item_id", "")).isdigit():
+                item_ids.add(int(meta["item_id"]))
+        private_items: set[int] = set()
+        if item_ids:
+            with system_access("activity log: private agenda items"):
+                private_items = set(
+                    AgendaItem._default_manager.filter(pk__in=item_ids, private=True).values_list(
+                        "pk", flat=True
+                    )
+                )
+        for e in events:
+            meta = _live(e)
+            if meta is None:
+                continue
+            item = str(meta.get("item_id", ""))
+            if meta.get("executive") is True or (item.isdigit() and int(item) in private_items):
+                by_meta.add(id(e))
     for e in events:
-        if (e.target_type, e.target_id) in hidden:
+        if (e.target_type, e.target_id) in hidden or id(e) in by_meta:
             e.withheld = True
             e.metadata = {}
             e.target_type = e.target_id = ""

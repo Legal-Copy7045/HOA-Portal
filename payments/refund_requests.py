@@ -610,7 +610,9 @@ def _record(req, payment, refund_id: str, amount: int):
             entry=entry,
         )
         _audit("payments.refund_request_recorded", req, amount_cents=amount)
-        tell_owners(req, payment, refund_cents=amount)
+        # 0.137.0 review: told once the refund is recorded for good, never from inside a
+        # transaction that a later step could still roll back.
+        transaction.on_commit(lambda: tell_owners(req, payment, refund_cents=amount))
     return entry
 
 

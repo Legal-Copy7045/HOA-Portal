@@ -507,3 +507,20 @@ def test_a_pending_refund_without_a_request_still_reaches_the_board_at_once(r):
         alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
     assert alert.resolved_at is None and alert.amount_cents == 2_500
     assert ledger.balance(r["lot"].pk) == -5_000  # nothing recorded by itself
+
+
+def test_the_owners_are_told_only_once_the_refund_is_committed(
+    r, django_capture_on_commit_callbacks
+):
+    # 0.137.0 review (queued): the email waits for the recording transaction to commit.
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    _refund_at_stripe(r, 5_000)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=False) as waiting:
+        sync.poll_recent_refunds()
+    assert refund_requests.status(req) == "recorded"
+    assert not [m for m in mail.outbox if "Your refund" in m.subject]
+    for callback in waiting:
+        callback()
+    assert [m for m in mail.outbox if "Your refund" in m.subject]

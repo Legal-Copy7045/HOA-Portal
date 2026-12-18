@@ -252,7 +252,7 @@
   "_removed_files": {uses: 1, reason: "arc removed files"}
 "audit/views.py":
   "_meeting_of": {uses: 1, reason: "Activity log: loads the agenda item or decision an event's record belongs to, only to find its meeting and whether it is private (L-3); nothing from it is shown"}
-  "_withhold": {uses: 1, reason: "Activity log loads each event's record only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
+  "_withhold": {uses: 2, reason: "Activity log loads each event's record (and, for a live-meeting event, whether the agenda item it names is private) only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
 "comms/background_kinds.py":
   "owner_communication": {uses: 1, reason: "owner communication run"}
 "comms/board_digest.py":

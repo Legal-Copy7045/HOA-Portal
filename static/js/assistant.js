@@ -156,8 +156,13 @@
   function openSend(link) {
     var row = link.closest("[data-testid=assistant-send-row]") || link.parentNode;
     fetch(link.href, { credentials: "same-origin", headers: { "X-Assistant": "1", Accept: "text/html" } })
-      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (r) {
+        // 0.138.0 review BUG-02: an ended sign-in says so, never the sign-in page in the panel.
+        if (r.redirected || r.status === 401 || r.status === 403) return SIGNED_OUT;
+        return r.ok ? r.text() : null;
+      })
       .then(function (html) {
+        if (html === SIGNED_OUT) { signedOut(inner.querySelector("[data-assistant-log]")); return; }
         if (html === null) { goTo(link.href); return; }
         var box = document.createElement("div");
         box.setAttribute("data-assistant-send-box", "");
@@ -265,7 +270,11 @@
           var go = sendForm.querySelector("button[type=submit]");
           if (go) { go.disabled = true; go.classList.add("is-working"); }
           post(sendForm).then(function (html) {
-            if (html) { put(sendForm.parentNode, html, false); }
+            // 0.138.0 review BUG-01: an ended sign-in keeps the typed message and says so.
+            if (html === SIGNED_OUT) {
+              if (go) { go.disabled = false; go.classList.remove("is-working"); }
+              signedOut(log);
+            } else if (html) { put(sendForm.parentNode, html, false); }
             else if (go) { go.disabled = false; go.classList.remove("is-working"); }
           }).catch(function () { if (go) { go.disabled = false; go.classList.remove("is-working"); } });
           return;

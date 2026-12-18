@@ -2385,7 +2385,7 @@
   steps: "POC with the help assistant on; a fresh invitation; an iPhone and a desktop."
   last: "not done yet"
 - key: "acorn's questions to tap on the page"
-  check: "On a phone and a desktop with the help assistant on, open Acorn on Home change requests, Fees and fines, and Votes and surveys: his welcome speaks to the page, with 2-3 questions to tap and a "something else? ask in the box below" line, all visible with no scrolling. Tap one: it is asked and answered like a typed question. Open him on My account: no questions. Light and dark."
+  check: "On a phone and a desktop with the help assistant on, open Acorn on Home change requests, Fees and fines, and Votes and surveys: his welcome speaks to the page, with 2-3 questions to tap and a 'something else? ask in the box below' line, all visible with no scrolling. Tap one: it is asked and answered like a typed question. Open him on My account: no questions. Light and dark."
   steps: "POC with the help assistant on; an owner login; an iPhone and a desktop."
   last: "not done yet"
 - key: "acorn in the phone's bottom bar"

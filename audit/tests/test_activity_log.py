@@ -252,3 +252,51 @@ def test_the_auditor_sees_no_executive_session_events(client):
     ours = [r for r in rows if "resolution.recorded" in r or "meeting.status_changed" in r]
     assert len(ours) == 3 and not any(RECUSED_WORDS in r for r in ours)
     assert not any(RECUSED_WORDS in r for r in rows if "agenda.item_added" in r)
+
+
+def test_a_topic_request_follows_its_agenda_item():
+    """0.138.0 Aikido: a topic request reaches its agenda item through a one-to-one link,
+    so a private home matter's request is withheld like the item."""
+    from audit.views import _parent_field
+    from governance.models_agenda import AgendaItem, TopicRequest
+
+    attr, parent = _parent_field(TopicRequest)
+    assert attr == "agenda_item_id" and parent is AgendaItem
+
+
+def test_live_events_of_a_private_item_on_an_open_meeting_are_withheld(client):
+    """0.138.0 Aikido: live-meeting events target the meeting; one naming a private agenda
+    item or an executive phase shows the auditor only that something happened, while the
+    meeting's other events and the board's view stay whole."""
+    from audit.views import RECUSED_WORDS
+    from governance import agenda
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    board = make_member(board=True)
+    auditor = make_member(roles=[Role.AUDITOR])
+    meeting = Meeting.objects.create(
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.HELD,
+        starts_at=timezone.now() - datetime.timedelta(hours=3), created_by=board,
+    )  # fmt: skip
+    item = agenda.add_item(
+        title="Fictional collections matter", kind="other", meeting=meeting,
+        needs_decision=True, motion_text="Moved: refer it.", private=True,
+        private_topic="collections", actor=board,
+    )  # fmt: skip
+    record_event("meeting.live_started", actor=board, target=meeting, metadata={"executive": False})
+    record_event("meeting.live_item", actor=board, target=meeting, metadata={"item_id": item.pk})
+    record_event("meeting.live_phase", actor=board, target=meeting, metadata={"executive": True})
+
+    def rows(user):
+        client.force_login(user)
+        page = client.get(reverse("activity_log")).content.decode()
+        return [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+
+    seen = rows(auditor)
+    started = [r for r in seen if "meeting.live_started" in r]
+    assert started and not any(RECUSED_WORDS in r for r in started)
+    for name in ("meeting.live_item", "meeting.live_phase"):
+        mine = [r for r in seen if name in r]
+        assert mine and all(RECUSED_WORDS in r for r in mine)
+    live = [r for r in rows(board) if "meeting.live_" in r]
+    assert len(live) == 3 and not any(RECUSED_WORDS in r for r in live)

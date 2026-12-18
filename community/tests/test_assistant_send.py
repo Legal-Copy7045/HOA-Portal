@@ -247,6 +247,8 @@ def test_a_question_about_acorns_look_still_clears_a_conversation_when_none_is_k
     with _no_keeping():
         client.post(reverse("assistant_ask"), {"question": "Why do you look like that?"})
     assert HISTORY_KEY not in client.session
+
+
 # Inside Acorn's panel (owner 2026-12-18: "do we need a page or could it be done from the Acorn
 # window?" and "the button is huge").
 

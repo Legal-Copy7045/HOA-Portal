@@ -1036,6 +1036,10 @@ def scrub_unknown_names(text: str) -> str:
                 and low not in library
                 and low not in STOP
                 and low not in KEEP_CAPITALISED
+                # 0.138.0 review BUG-03: a product or brand word the owners' list knows
+                # (Airbnb, Jacuzzi) is what was asked about, not a name. Only the fixed
+                # list: a learned word came from someone's question.
+                and low not in SYNONYMS
             ):
                 tok = m.group(1) + REMOVED + m.group(3)
         start = bool(re.search(r"[.!?:;]['\")\u201d]*$", tok))
@@ -1492,7 +1496,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # usual way, so the answer is the same as before, only quicker.
         mine = assistant_mine.answer(quick, actor, request, raw)
         if mine is not None:
-            _record_question(scrub(raw), _audience(actor), "mine", [])
+            _record_question(scrub_unknown_names(scrub(raw)), _audience(actor), "mine", [])
             return Answer("mine", mine=mine, quick=True)
     if not ai_usage.usable():
         raise AssistantError(acorn_lines.unavailable())
