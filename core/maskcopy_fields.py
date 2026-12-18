@@ -146,6 +146,10 @@ DROPPED: frozenset[str] = frozenset(
         "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
+        # D-SENDREC (Aikido PR 233): production's pending sends must never be
+        # swept again on the test box.
+        "comms.AfterCommitSendAttempt",
+        "comms.AfterCommitSend",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -183,6 +187,8 @@ DROP_ORDER: tuple[str, ...] = (
     "analytics.SearchWord",
     "core.EnvironmentAppearance",
     "comms.HeldPayload",
+    "comms.AfterCommitSendAttempt",
+    "comms.AfterCommitSend",
 )
 
 K = KEEP
@@ -479,8 +485,6 @@ FIELDS: dict[str, dict[str, str]] = {
         "mail_phase": K,
     },
     "comms.MailPieceOutcome": {"kind": K},
-    # D-SENDREC: ids, lot ids and a month only.
-    "comms.AfterCommitSend": {"kind": K, "target_type": K, "lot_ids": K, "period": K},
     "comms.UspsPollState": {"last_failure": K},
     "comms.EmailBounce": {
         "address_hash": HASH,

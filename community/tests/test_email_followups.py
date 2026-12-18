@@ -275,9 +275,12 @@ def test_the_mailed_fallback_really_mails_as_the_system(django_capture_on_commit
     today = timezone.localdate()
     with (
         mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        mock.patch("comms.services.send_if_service_ready") as service,
         django_capture_on_commit_callbacks(execute=True),
     ):
         assert statement_email.send_for_account(account, year=today.year, month=today.month) == 0
+    # The letter waits in Paper mail for the board (the service's records name a person).
+    service.assert_not_called()
     send = AfterCommitSend.objects.get(kind=AfterCommitSend.STATEMENT_MAIL)
     assert list(send.attempts.values_list("done", flat=True)) == [True]
     with system_access("t"):
@@ -413,3 +416,13 @@ def test_a_home_whose_opening_notice_went_on_paper_is_not_emailed_the_extension(
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
     assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
     assert not AuditEvent.objects.filter(action="vote.extension_emailed_without_login").exists()
+
+
+def test_a_masked_test_copy_never_carries_productions_sends():
+    """Aikido PR 233: production's pending sends are never swept on the test box."""
+    from core import maskcopy_fields
+
+    for label in ("comms.AfterCommitSend", "comms.AfterCommitSendAttempt"):
+        assert label in maskcopy_fields.DROPPED
+    order = list(maskcopy_fields.DROP_ORDER)
+    assert order.index("comms.AfterCommitSendAttempt") < order.index("comms.AfterCommitSend")

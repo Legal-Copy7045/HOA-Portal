@@ -872,7 +872,11 @@ def send(
                 sent_by=None if actor is SYSTEM else actor,
             )
     outcome, service = ("", {})
-    if mailing is not None:
+    # The system's own send (the statement mailed after a failed email) leaves
+    # its letter in Paper mail for the board to send (My items asks), as the
+    # former owners' statements do: the print-and-mail service's records name
+    # a person (Aikido PR 233).
+    if mailing is not None and actor is not SYSTEM:
         outcome, service = comms.send_if_service_ready(
             mailing.pk, actor=actor, request=request, receipt=receipt
         )
