@@ -972,6 +972,10 @@ class Answer:
     follow: object = None  # assistant_mine.Mine: the person's own records, folded
     follow_label: str = ""
     cant_see: bool = False  # about their own records, but nothing the portal can show
+    # D-ASSISTANT-QUICK: answered by the portal alone, so the documents are offered on demand;
+    # ``documents_asked`` is that second ask, whose documents show unfolded.
+    quick: bool = False
+    documents_asked: bool = False
 
     @property
     def more_label(self) -> str:
@@ -1108,8 +1112,21 @@ def _record_question(text, audience, outcome, cited) -> int | None:
     return row.pk
 
 
-def ask(question: str, *, actor, request=None) -> Answer:
-    """Answer one question. Raises AssistantError for a refusal."""
+def thinking() -> str:
+    """How hard Acorn thinks before he answers (``assistant.thinking``, D-ASSISTANT-THINKING)."""
+    from community.rules import rule
+
+    value = str(rule("assistant.thinking") or "least")
+    return value if value in THINKING_LEVELS else "least"
+
+
+THINKING_LEVELS = ("least", "low", "medium", "high", "google")
+
+
+def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
+    """Answer one question. Raises AssistantError for a refusal. ``documents``
+    is "See more from the governing documents" under a quick answer: the AI
+    reads the documents even though the portal could answer alone."""
     from core import ai, ai_usage, features
 
     policy.require(actor, PERMISSION)
@@ -1127,6 +1144,15 @@ def ask(question: str, *, actor, request=None) -> Answer:
     if acorn_looks.asks_about_me(raw):
         # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
         return Answer("about_me", summary=acorn_looks.about_me(request))
+    quick = None if documents else assistant_mine.quick_intent(raw)
+    if quick:
+        # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
+        # once, with no AI call and no question used. Anything it can't show here goes the
+        # usual way, so the answer is the same as before, only quicker.
+        mine = assistant_mine.answer(quick, actor, request, raw)
+        if mine is not None:
+            _record_question(scrub(raw), _audience(actor), "mine", [])
+            return Answer("mine", mine=mine, quick=True)
     if not ai_usage.usable():
         raise AssistantError(acorn_lines.unavailable())
     ensure_library()
@@ -1149,7 +1175,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
             for i, p in enumerate(passages)
         ]
         try:
-            result = ai.answer_question(clean, sent, pages_for(actor, request))
+            result = ai.answer_question(clean, sent, pages_for(actor, request), thinking=thinking())
         except ai.AIError:
             answer = Answer("failed")
             # No answer: the question doesn't count against the person.
@@ -1200,6 +1226,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
+    answer.documents_asked = documents
     answer.question_id = _record_question(clean, audience, answer.outcome, cited)
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures

@@ -607,6 +607,25 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=1,
             maximum=500,
         ),
+        # D-ASSISTANT-THINKING (owner 2026-12-18: "make the thinking concept something tunable
+        # in the portal settings"): how much the AI model thinks before it answers.
+        RuleSpec(
+            "assistant.thinking",
+            "How hard the help assistant thinks before answering",
+            TEXT,
+            "least",
+            "Help assistant",
+            "Less thinking answers sooner; more can help with harder questions about the "
+            "documents but takes longer and uses more of the monthly AI allowance. Questions "
+            "about a person's own account are answered by the portal and never wait for this.",
+            choices=(
+                ("least", "As little as possible (quickest)"),
+                ("low", "A little"),
+                ("medium", "Some"),
+                ("high", "A lot (slowest)"),
+                ("google", "Whatever Google's model does by default"),
+            ),
+        ),
         RuleSpec(
             "assistant.keep_days",
             "Days the help assistant keeps questions (without names)",

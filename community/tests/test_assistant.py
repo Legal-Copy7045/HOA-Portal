@@ -110,7 +110,7 @@ def _ask(question, actor, answer=None, **kw):
     """Ask with Gemini faked; the fake points at the fence passage by label."""
     sent = {}
 
-    def fake(q, passages, pages):
+    def fake(q, passages, pages, **_kw):
         sent["question"], sent["passages"], sent["pages"] = q, passages, pages
         if answer is not None:
             return answer
@@ -356,7 +356,7 @@ def test_page_asks_and_shows_the_quote_without_scripts(client, on, owner):
     client.force_login(owner)
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(
+        side_effect=lambda q, ps, pages, **_k: fake_answer(
             passages=[next(p["id"] for p in ps if p["label"].endswith("5.1(c)"))]
         ),
     ):
@@ -374,7 +374,7 @@ def test_panel_fragment_and_feedback_only_for_ones_own_question(client, on, owne
     assert panel.status_code == 200 and b"data-assistant-form" in panel.content
     with mock.patch(
         "core.ai.answer_question",
-        side_effect=lambda q, ps, pages: fake_answer(
+        side_effect=lambda q, ps, pages, **_k: fake_answer(
             passages=[next(p["id"] for p in ps if p["label"].endswith("5.1(c)"))]
         ),
     ):

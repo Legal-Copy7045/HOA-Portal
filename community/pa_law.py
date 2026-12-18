@@ -1591,6 +1591,11 @@ GUIDES["assistant.keep_days"] = Guide(
     "The Act says nothing about it; a privacy choice. Questions are kept without who asked.",
     "30 days: board decision recorded in the minutes.",
 )
+GUIDES["assistant.thinking"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a speed choice for the help assistant.",
+    "As little as possible (quickest): board decision recorded in the minutes.",
+)
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,
     "The Act says nothing about it; a spending limit the board sets for every AI feature.",
