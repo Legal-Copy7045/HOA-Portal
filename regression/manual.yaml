@@ -2374,6 +2374,6 @@
   steps: "POC demo data with the help assistant on and the Gemini key on Keys and connections; an owner login with a balance; a board login for the setting."
   last: "not done yet"
 - key: "autopay shortfall note"
-  check: "As an owner with monthly autopay and a past-due fee or back charge: My account shows 'Autopay won't clear this' under the autopay line with the amount left and Pay $X now; Pay opens One-time payment with that amount filled in; with an installment open and not included, the note offers Include in monthly payment; the Dashboard's You owe card shows the amber warning; paying it clears both. Desktop and a 390 px phone, light and dark (MAN-1117, 0.138.0)."
+  check: "As an owner with monthly autopay and a past-due fee or back charge: My account shows 'Autopay won't clear this' under the autopay line with the amount left and Pay $X now; Pay opens One-time payment with that amount filled in; with an installment open and not included, the note offers Include in monthly payment; the Dashboard's You owe card shows the amber warning; paying it clears both. Desktop and a 390 px phone, light and dark (MAN-1117, D-AUTOPAY-SHORT)."
   steps: "Dev site: owner login with test autopay on and an open fee from the board."
   last: "not done yet"
