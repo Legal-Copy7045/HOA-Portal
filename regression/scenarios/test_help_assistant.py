@@ -87,3 +87,7 @@ def test_a_visitor_is_sent_to_sign_in(world, as_, assistant_on):
     for url in (reverse("assistant"), reverse("assistant_asked")):
         response = client.get(url)
         assert response.status_code == 302 and "login" in response["Location"]
+    # Nothing was asked or counted on the visitor's behalf.
+    from community.models import AssistantQuestion, AssistantUse
+
+    assert not AssistantQuestion.objects.exists() and not AssistantUse.objects.exists()
