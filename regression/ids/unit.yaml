@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27588
+# highest issued: UNIT-27593
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19229,3 +19229,8 @@ UNIT-27585: "community/tests/test_assistant_b.py::test_words_that_matched_nothin
 UNIT-27586: "core/tests/test_ai_usage.py::test_a_file_sent_inline_is_reserved_by_the_page_not_by_its_bytes"
 UNIT-27587: "core/tests/test_ai_usage.py::test_any_failure_after_sending_settles_the_reservation_at_its_estimate"
 UNIT-27588: "ledger/tests/test_fees_and_fines.py::test_a_check_moved_back_from_a_former_owners_account_carries_its_fee_again"
+UNIT-27589: "community/tests/test_acorn.py::test_the_button_and_panel_say_ask_acorn_with_one_set_of_colours"
+UNIT-27590: "community/tests/test_acorn.py::test_the_page_has_its_own_colours_and_the_new_name"
+UNIT-27591: "community/tests/test_acorn.py::test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row"
+UNIT-27592: "community/tests/test_acorn.py::test_help_tile_uses_the_line_acorn_icon"
+UNIT-27593: "community/tests/test_acorn.py::test_acorn_moves_only_at_its_three_moments_and_never_with_reduced_motion"

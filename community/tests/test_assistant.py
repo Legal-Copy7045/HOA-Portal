@@ -304,7 +304,7 @@ def test_the_button_is_hidden_once_the_monthly_ai_limit_is_reached(on, owner):
 def test_floating_button_on_pages_while_on_and_usable(client, on, owner):
     client.force_login(owner)
     page = client.get(reverse("my_lot")).content.decode()
-    assert 'data-testid="assistant-button"' in page and "Ask a question" in page
+    assert 'data-testid="assistant-button"' in page and "Ask Acorn" in page
     # A styled button, never the browser's grey default (coordinator, 0.130.0).
     assert 'class="primary assistant-fab' in page
     AIUsage.objects.create(feature="letter", model="m", ok=False)

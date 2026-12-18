@@ -1,2 +1,3 @@
 {% load portal %}<div class="assistant-body" data-assistant-log>{% include "community/assistant/intro.html" %}</div>
+<template data-assistant-thinking><div class="acorn-row" data-testid="assistant-thinking"><span class="acorn-port acorn-port-answer is-thinking">{% include "community/assistant/acorn.html" %}</span><div class="assistant-a"><p class="assistant-thinking-text">Looking that up in the documents…</p></div></div></template>
 {% include "community/assistant/ask_form.html" with form_action="assistant_ask" %}

@@ -10,6 +10,8 @@
   ".present-qr { color }": {uses: 1, reason: "a QR code scans only dark on white: the code's panel is white with dark text in both modes"}
   ".present-qr-note { color }": {uses: 1, reason: "a QR code scans only dark on white: the code's panel is white with dark text in both modes"}
 "static/css/site.css":
+  ".acorn-port { background }": {uses: 1, reason: "Acorn the mascot (D-ACORN) is a full-colour drawing: his cream circle stays cream in both modes so his browns read on the green button and on dark panels"}
+  ".acorn-port { box-shadow }": {uses: 1, reason: "faint brown ring around Acorn's cream circle, the same in both modes (D-ACORN)"}
   ".auth.has-bg .auth-foot { color }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}
   ".auth.has-bg { background }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}
   ".auth.has-bg::before { background }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}

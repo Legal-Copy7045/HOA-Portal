@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1102
+# highest issued: MAN-1103
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -593,3 +593,4 @@ MAN-1052: "working buttons on a slow phone connection"
 MAN-1100: "email theme in real mail programs"
 MAN-1101: "fees and fines: one schedule for the board and owners"
 MAN-1102: "help assistant"
+MAN-1103: "acorn the help assistant's mascot"

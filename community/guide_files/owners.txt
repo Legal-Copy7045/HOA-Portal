@@ -19,7 +19,7 @@ On a phone, tap the menu button at the top left to open the menu. The bar along 
 ### Getting help
 [[Help]] is at the top of the menu. It has [[Getting started]] (a few steps, one screen at a time), plain-language [[How it works]] pages built from your community's rules, and this guide. If you can't find an answer, [[Ask the board]].
 
-If your community has switched it on, the Ask a question button in the corner of every page answers questions from this guide and the community's documents, and shows the passage each answer comes from. It can also show your balance, your statement and where your architectural requests stand, and takes you to the page to act; it never does anything for you. AI answers can be wrong, so check the linked source.
+If your community has switched it on, the Ask Acorn button in the corner of every page (Acorn is the little acorn in glasses) answers questions from this guide and the community's documents, and shows the passage each answer comes from. It can also show your balance, your statement and where your architectural requests stand, and takes you to the page to act; it never does anything for you. AI answers can be wrong, so check the linked source.
 
 ![Help: getting started, this guide, and how it works](owners-help)
 
