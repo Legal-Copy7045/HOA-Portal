@@ -633,6 +633,39 @@ def test_a_closing_check_on_a_former_owners_account_carries_no_fee(homes):
         assert CheckFee.objects.filter(payment=current).exists()
 
 
+def test_a_check_on_a_future_buyers_account_still_carries_the_fee(homes):
+    """Aikido PR 213: only a former owner's closed account makes a closing
+    check; a sale recorded ahead of its date leaves the buyer's account open
+    later, and a check put there still carries the fee."""
+    from community.models import Account, Person
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    buyer = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    community.transfer_lot(
+        homes["lot"],
+        new_owners=[person],
+        transfer_date=timezone.localdate() + datetime.timedelta(days=10),
+        actor=homes["board"],
+    )
+    with system_access("test"):
+        future = Account.objects.filter(lot=homes["lot"]).order_by("opened_on", "id").last()
+    assert future.opened_on > timezone.localdate()
+    payment = ledger.record_payment(
+        lot=homes["lot"],
+        amount_cents=10000,
+        received_on=timezone.localdate(),
+        method="check",
+        reference="EARLY-1",
+        account_id=future.pk,
+        actor=homes["manager"],
+    )
+    with system_access("test"):
+        assert CheckFee.objects.filter(payment=payment).exists()
+
+
 def test_the_schedule_charges_only_what_the_posting_paths_charge(homes):
     """Uncited fees and a zero card cost charge nothing, and the schedule
     and certificate item 3 say so."""

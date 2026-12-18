@@ -753,6 +753,12 @@ def learn_synonyms(now=None) -> int:
     seen = set(SYNONYMS) | set(AssistantSynonym.objects.values_list("word", flat=True))
     streets, _names, people = _register_words()
     private = {w.lower() for w in [*people, *streets]}
+    # A word only one kept question uses is likelier a name or a detail of
+    # one household than an everyday word: never sent (Aikido PR 213).
+    common: dict[str, int] = {}
+    for text in AssistantQuestion.objects.values_list("text", flat=True):
+        for w in set(WORD.findall(text.lower())):
+            common[w] = common.get(w, 0) + 1
     new: list[str] = []
     for text in asked.values_list("text", flat=True):
         # A word written with a capital anywhere in the question may be a
@@ -762,6 +768,7 @@ def learn_synonyms(now=None) -> int:
         for w in WORD.findall(text.lower()):
             if (
                 w in named
+                or common.get(w, 0) < 2
                 or len(w) < 3
                 or len(w) > 40
                 or not w.isalpha()

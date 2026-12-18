@@ -202,16 +202,19 @@ def _generate_json(
         "responseSchema": schema,
         "temperature": 0,
     }
-    if max_output_tokens:
-        config["maxOutputTokens"] = max_output_tokens
+    # Every call sends its output cap, so the reservation below covers the
+    # whole call (Aikido PR 213); readers without their own get the model's
+    # usual largest answer.
+    max_output_tokens = max_output_tokens or READER_MAX_OUTPUT
+    config["maxOutputTokens"] = max_output_tokens
     body = {"contents": [{"parts": parts}], "generationConfig": config}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     url = ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
     data = json.dumps(body).encode()
-    size, files = ai_usage.request_size(body)
+    size, pages = ai_usage.request_size(body)
     held = ai_usage.reserve(
-        feature, model, ai_usage.estimate_micros(model, size, max_output_tokens, files)
+        feature, model, ai_usage.estimate_micros(model, size, max_output_tokens, pages)
     )
     req = http_request(
         url,
@@ -255,6 +258,7 @@ def _generate_json(
 # --- Governing documents for the setup wizard (D103) -----------------------------------
 
 RESPONSE_LIMIT = 4 * 1024 * 1024  # a JSON answer larger than this is refused
+READER_MAX_OUTPUT = 65_536  # a reader's output cap when it names none
 
 GOVERNING_PROMPT = (
     "You are helping the board of a homeowners association in Pennsylvania fill in its "

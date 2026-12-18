@@ -196,3 +196,50 @@ def test_any_failure_after_sending_settles_the_reservation_at_its_estimate():
         ai.answer_question("How tall can a fence be?", [], [])
     row = AIUsage.objects.get()
     assert row.ok is False and row.cost_micros > 0
+
+
+def test_a_long_pdf_reserves_every_page_and_every_reader_sends_its_output_cap():
+    """Aikido PR 213: a 150-page PDF reserves 150 pages, and a reader with no
+    cap of its own sends one, so the reservation covers the whole call."""
+    import base64
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(150):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    data = base64.b64encode(buf.getvalue()).decode()
+    body = {
+        "contents": [{"parts": [{"inline_data": {"mime_type": "application/pdf", "data": data}}]}]
+    }
+    assert ai_usage.request_size(body)[1] == 150
+    sent = {}
+
+    def fake_open(req, timeout):
+        sent["body"] = ai.json.loads(req.data)
+        raise ai.urllib.error.URLError("offline")
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        pytest.raises(ai.AIError),
+    ):
+        ai._generate_json([{"text": "x"}], {"type": "object"}, timeout=5, feature="governing")
+    assert sent["body"]["generationConfig"]["maxOutputTokens"] == ai.READER_MAX_OUTPUT
+    # Too little room left for the whole call: refused before anything is sent.
+    with (
+        mock.patch.object(ai_usage, "limit_cents", return_value=1),
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen") as never,
+        pytest.raises(ai.AIError),
+    ):
+        ai._generate_json(
+            [{"inline_data": {"mime_type": "application/pdf", "data": data}}],
+            {"type": "object"},
+            timeout=5,
+            feature="governing",
+        )
+    never.assert_not_called()
