@@ -18,6 +18,7 @@ not_persona:
   walk_lows_01202.yaml: tooling  # 0.120.2 low walk findings listed not stopping, a failed flow retried once alone, the weekly whole-suite list script (D-WALK-LOWS)
   everyday_term_0137.yaml: layout_or_wording  # 0.137.0 everyday name for the monthly charge (D-EVERYDAY-TERM): wording owners read; the board sets it through the existing rules (governing rule permissions walked by the settings functions)
   ci_mirror.yaml: tooling  # D-MIRROR: CI pulls Docker Hub images through mirror.gcr.io with a Docker Hub fallback; no role sees it
+  aikido_last.yaml: tooling  # D-AIKIDO-LAST: CI fails while Aikido has the last word on a pull request; no role sees it
   catch_up_01260.yaml: tooling  # 0.126.0 catch-up bundle of review and scan lows (headers, refused restatement, ARC help escape, recovery notice wording, closed-month notes, heartbeat pin, walk scope): each tested with its own area, nothing a role does differently
   security_tools_01240.yaml: tooling  # 0.124.0 zizmor workflow audit, the weekly ZAP and Nuclei scan of the demo site, SECURITY.md, the capital contribution help example (help text, the same for every role)
   working_buttons.yaml: layout_or_wording  # D-WORKING: busy buttons on every sending form, the same script for every role (browser check regression/working_check.js)

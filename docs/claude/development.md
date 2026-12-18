@@ -170,6 +170,20 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   a low-risk or hardening comment gets a reply on the pull request ("queued for the catch-up
   release"), goes on the catch-up list (`docs/claude/roadmap.md`), and starts no new push or CI run. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
   of Aikido fixes that used to restart CI (0.118 fixed 9).
+- **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
+  then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
+  because...") and answer those too, before the merge. `ci-result`'s step "Aikido conversations
+  answered" (`.github/scripts/aikido_threads.py`, GraphQL with the job's token, pull requests only)
+  fails while a conversation Aikido started is not resolved and ends with Aikido (its own closing note,
+  "we ignored this issue" or a check mark, counts as closed); `.github/workflows/aikido-recheck.yml`
+  re-runs only the job `ci-result` of the latest finished CI run whenever a review comment, review or
+  conversation changes on a ready same-repository pull request (about 10 seconds; drafts and forks
+  nothing), so answering turns it green again without re-running the suite.
+- **Catch-up items are GitHub issues** (owner 2026-12-18). Every "queued for the catch-up release"
+  reply (Aikido, a review, a walk) opens an issue labelled `catch-up` that links the comment where it
+  was promised, and the reply names the issue. Each catch-up release closes the ones it fixes (`Closes
+  #N` in its pull request) and lists any it leaves open with the reason; the weekday release check
+  lists the open ones. An item already fixed is closed with the commit or pull request.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.
