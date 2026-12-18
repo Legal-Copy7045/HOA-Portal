@@ -53,8 +53,9 @@ FEATURES = {
 # unknown model never looks cheap. Thinking tokens count as output.
 PRICES = (
     ("2.5-flash-lite", (0.10, 0.40)),
+    ("3.1-flash-lite", (0.25, 1.50)),  # checked 2026-12-18, aistudio.google.com pricing
     ("2.0-flash-lite", (0.075, 0.30)),
-    ("flash-lite", (0.30, 2.50)),  # the "latest" alias and 3.x Flash-Lite
+    ("flash-lite", (0.30, 2.50)),  # the "latest" alias and later 3.x Flash-Lite
     ("flash", (0.50, 3.00)),
 )
 FALLBACK = (2.50, 15.00)

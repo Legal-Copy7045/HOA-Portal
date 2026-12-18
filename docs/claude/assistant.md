@@ -63,8 +63,9 @@ labels and settings are scrubbed before they are sent too.
 
 Every Gemini JSON request (`core.ai._generate_json` via `_post_with_retries`; letter
 drafting is not retried) is tried twice more on 429, 500 or 503, after waits of 1.5 s and
-3.5 s; when the model is a `-latest` alias, one more try goes to the pinned
-`BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). Each try has the caller's own timeout. A failed call keeps a
+3.5 s; when the model is a `-latest` alias, one more try each goes to the pinned
+`BUSY_FALLBACK_MODELS`, in order (`gemini-3.1-flash-lite`, then `gemini-2.5-flash-lite`; owner
+2026-12-18), each only when the one before was busy; the usage row names the model that answered. Each try has the caller's own timeout. A failed call keeps a
 short `AIUsage.reason` code (`ai_usage.REASONS`: `too_long`, `blocked`, `bad_reply`,
 `timeout`, `unreachable`, `lost`, `http_400`..`http_5xx`), never text; System status' AI
 usage shows the last failure (when, feature, why) and opens itself if one came in the last
@@ -214,7 +215,7 @@ Google's products), so speed comes from the two changes below.
   each model's form: Gemini 3 and later take `thinkingLevel` (least is "minimal", or "low" on
   Gemini 4 and 3.8 Flash, which have no minimal); 2.5 models take `thinkingBudget` (0, 1024, 3072,
   8192; Pro never under 128); 1.x/2.0 get none. The request body is built per model, so the busy
-  fallback `gemini-2.5-flash-lite` gets a budget while the `-latest` alias gets a level; a 400 with
+  fallbacks `gemini-3.1-flash-lite` (a level) and `gemini-2.5-flash-lite` (a budget) each get their own form; a 400 with
   a thinking setting is asked once more without it. Medium and high get more output room
   (`THINKING_OUTPUT`), which the cost reservation counts. Only the question call uses it; the
   daily synonym call is unchanged.

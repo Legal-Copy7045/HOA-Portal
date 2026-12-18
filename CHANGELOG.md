@@ -8,13 +8,14 @@ adds an entry here.
 
 ## 0.139.0 — 2026-12-18
 
-Record scoping, receipts on each payment line, a go-live grace period that holds every charge, and a pre-launch send (owner and coordinator, 2026-12-18; D-SEC002, D-PRELAUNCH).
+Record scoping, receipts on each payment line, a go-live grace period that holds every charge, a pre-launch send and an AI busy fallback chain (owner and coordinator, 2026-12-18; D-SEC002, D-PRELAUNCH).
 
 - Security (SEC-002, D-SEC002): the last 28 records that belong to a home or a person (meeting attendance, check-ins, ballots, live and phone votes, election turnout and candidates, written consents, board votes and others) are scoped like every other owner record, so a read that forgets to scope is refused instead of showing another home's data. A guard test fails for any new unscoped home or person record. A system administrator without "see every home" now sees these records' audit details withheld.
 - Security (SEC-002, option A): a passkey or authenticator app added from a session that used no trusted one, while the login still has an unconfirmed method, inherits the "not confirmed" mark; homeowners see no change.
 - New (owner: "just a little receipt icon"): each online payment line on My account has a small receipt icon that downloads its receipt; the separate Online payments list is gone. Only the account's own people see it; after a sale the buyer never sees the seller's receipts.
 - New (owner: no late fees for the first 60 days): board rule `golive.grace_all_charges` lets the go-live grace period also hold charges made during it: no late fee, interest, reminder or notice letter while it runs, and owners see "No late fees until <date>". Needs the board resolution as its citation; off by default.
 - New (owner: a "Board only" portal before opening to homeowners; D-PRELAUNCH, comms 0055): while the pre-launch message hold is on, the board may send one announcement past it. It goes only after two board members other than its writer approve it, each with a fresh passkey or app check (approval rule `owner_comms.prelaunch`, fixed at two); it emails every owner with an address on file, without a sign-in link, and mails the rest. Everything else stays held.
+- New (owner 2026-12-18): when Acorn's AI model stays busy it tries Gemini 3.1 Flash-Lite, then Gemini 2.5 Flash-Lite, each with its own thinking setting; 3.1 Flash-Lite priced at $0.25 / $1.50 per million tokens.
 - Changed (owner): Acorn's Christmas Santa hat is fluffier, with a fur brim and a pom-pom, and stays inside his circle.
 - Fixed (catch-up #255, #256): Acorn's word learning counts only questions still inside the keeping time; member expense claims are named as owed to board or committee members (vendor statement, year-end package Type column, approval trail), not as vendor bills.
 - Tests: the made-up test street is "Fictional Court" (owner, for the private-terms list).
