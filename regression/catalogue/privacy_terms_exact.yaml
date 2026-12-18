@@ -1,0 +1,5 @@
+# Private terms are exact real values only (owner 2026-12-18). `match` runs over "<stage>:<check>".
+- feature: "Privacy guard private terms: a PRIVACY_DENYLIST term that also matches made-up test data (reserved emails, 555 phone numbers, random UUIDs and MAC addresses, example streets, documentation IPs) is a format, so it is left out with a warning naming only its number; exact terms still fail main's check without repeating the text; term numbers stay those of the owner's list; credentials still checked"
+  since: "0.131"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_privacy_guard\\.py::"]

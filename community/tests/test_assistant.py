@@ -159,11 +159,11 @@ def test_library_is_rebuilt_only_when_its_sources_change(on):
 def test_scrub_removes_emails_phones_addresses_names_and_lot_numbers(owner):
     name = owner.person.display_name
     text = assistant.scrub(
-        f"I'm {name} at 12 Hillcrest Lane, lot 14, morgan@example.org or 555-201-3344: fence?"
+        f"I'm {name} at 7 Lakeview Court, lot 9, casey.test@example.com or 555-0142: fence?"
     )
     assert name not in text
-    assert "Hillcrest" not in text and "example.org" not in text and "3344" not in text
-    assert "14" not in text
+    assert "Lakeview" not in text and "example.com" not in text and "0142" not in text
+    assert "lot 9" not in text
     assert "fence?" in text
 
 

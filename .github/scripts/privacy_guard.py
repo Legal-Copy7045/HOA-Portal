@@ -11,7 +11,10 @@ Runs in CI (the privacy and privacy-denylist jobs, through the standard's reusab
    tokens, JWTs such as Home Assistant tokens, private keys);
 3. the same text matches a private term from the PRIVACY_DENYLIST secret: one Python regular expression per line
    (case-insensitive; lines starting with # are ignored), e.g. real names, places, home coordinates, band or
-   device IDs;
+   device IDs. Only the owner's exact real values count (STANDARD 1.4): a term that also matches made-up test data
+   (MADE_UP below: reserved example emails, 555 phone numbers, random UUIDs and MAC addresses, the standard's
+   example streets, documentation IP addresses) is a format, not a real value, so it is left out with a warning
+   that names only its number (this repository's addition, owner 2026-12-18: deny only his own details);
 4. an image (tracked, or added by those commits) carries camera or location metadata: EXIF (which holds GPS
    positions) or XMP in a JPEG, PNG, WebP or GIF; HEIC/HEIF/TIFF photos aren't accepted at all. Strip it first,
    e.g. `exiftool -all= photo.jpg` or re-save the image without metadata.
@@ -28,9 +31,11 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import struct
 import subprocess
 import sys
+import uuid
 
 SELF = ".github/scripts/privacy_guard.py"
 ALLOWED_EMAIL = re.compile(r"(^[^@\s]+@users\.noreply\.github\.com$)|(^noreply@github\.com$)|(^noreply@anthropic\.com$)", re.I)
@@ -147,18 +152,61 @@ def error(msg: str, path: str | None = None, line: int | None = None) -> None:
     print(f"::error{loc}::{msg}")
 
 
+NEVER = re.compile(r"(?!)")
+
+
+def made_up() -> list[str]:
+    """Made-up test data in the shapes tests use. A private term that matches any of these is a whole format (an
+    email, phone, UUID or street shape), not one of the owner's exact real values: it would only ever catch test
+    fixtures. Reserved or fictional values only (example domains, 555-01xx, documentation IP ranges, the standard's
+    example names), plus fresh random UUIDs, MAC addresses and tokens, so no real value can be among them."""
+    rand = [str(uuid.uuid4()) for _ in range(3)]
+    return [
+        # Emails at reserved domains (RFC 2606)
+        "morgan@example.org", "casey.test@example.com", "owner+tag@mail.example.net", "someone@test.invalid",
+        f"{secrets.token_hex(4)}@example.com",
+        # Fictional phone numbers (555) in the usual shapes
+        "555-0142", "555-201-3344", "(555) 555-0199", "+1 555 010 0123", "555.201.3344", "5552013344",
+        # The standard's example streets and places, lot numbers that can't be a real lot
+        "12 Hillcrest Lane", "7 Lakeview Court", "4821 Hillcrest Road", "PO Box 1234", "Lakeview, PA 00000",
+        "lot 0",
+        # Random identifiers (UUIDs, MAC addresses, hex tokens, long digit runs)
+        *rand, *(r.upper() for r in rand), "TESTONLY-11111111-2222-3333-4444-555555555555",
+        ":".join(["02"] + [secrets.token_hex(1) for _ in range(5)]), secrets.token_hex(16),
+        "123456789", "0000000000000000",
+        # Documentation IP addresses (RFC 5737) and made-up coordinates far from any real home
+        "192.0.2.15", "198.51.100.7", "203.0.113.42", "12.345678, -98.765432",
+        # A made-up URL
+        "https://ping.example.org/heartbeat-test-value",
+    ]
+
+
 def denylist() -> list[re.Pattern]:
+    """The private terms, numbered like the list (blank and # lines don't count). A term that isn't a valid regular
+    expression is an error; a term that matches made-up test data is a format, not an exact real value: it is left
+    out with a warning naming its number. Either keeps its place (it never matches), so the numbers stay those of
+    the owner's list and tools/check-private-terms.sh."""
     raw = os.environ.get("PRIVACY_DENYLIST", "")
+    samples = made_up()
     rules = []
-    for n, line in enumerate(raw.splitlines(), 1):
+    n = 0
+    for line in raw.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        n += 1
         try:
-            rules.append(re.compile(line, re.I))
+            rule = re.compile(line, re.I)
         except re.error:
-            error(f"PRIVACY_DENYLIST line {n} isn't a valid regular expression")
-            rules.append(re.compile(r"(?!)"))
+            error(f"PRIVACY_DENYLIST term #{n} isn't a valid regular expression")
+            rules.append(NEVER)
+            continue
+        if any(rule.search(sample) for sample in samples):
+            print(f"::warning::PRIVACY_DENYLIST term #{n} matches made-up test data, so it is a format, not one of "
+                  "your exact real values: not checked. Replace it with the exact value (STANDARD 1.4).")
+            rules.append(NEVER)
+            continue
+        rules.append(rule)
     return rules
 
 
@@ -206,7 +254,7 @@ def added_files(sha: str) -> list[str]:
 def main() -> int:
     rules = denylist()
     problems = 0
-    if not rules:
+    if not os.environ.get("PRIVACY_DENYLIST", "").strip():
         if os.environ.get("PRIVACY_DENYLIST_REQUIRED") == "1":
             error("PRIVACY_DENYLIST isn't available to this job: add it to the 'privacy' environment's secrets")
             problems += 1
