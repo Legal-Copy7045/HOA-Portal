@@ -247,9 +247,35 @@ def working_user_ids(user_ids) -> set[int]:
                 user__is_staff=False,
                 user__is_superuser=False,
             )
-            .only("user_id", "number", "usable_from", "previous_number")
+            .only(
+                "user_id",
+                "number",
+                "usable_from",
+                "previous_number",
+                "last_verified_at",
+                "previous_verified_at",
+            )
         )
-        usable = {row.user_id for row in rows if row.usable_number(now)}
+        # 0.128.0 review low: a number counts as working only once a code to it
+        # was approved (every code passes the line check first) and the line check
+        # has not refused this person since; a number set up some other way, or
+        # refused lately, leaves the board's warning in place.
+        verified = {}
+        for row in rows:
+            number = row.usable_number(now)
+            when = getattr(row, row.verified_field(number)) if number else None
+            if when is not None:
+                verified[row.user_id] = when
+        refused = {}
+        for user_id, at in (
+            PhoneCodeEvent.objects.unscoped("phone sign-in in use: refusals")
+            .filter(user_id__in=verified, kind=PhoneCodeEventKind.REFUSED)
+            .values_list("user_id", "at")
+        ):
+            refused[user_id] = max(at, refused.get(user_id, at))
+        usable = {
+            uid for uid, when in verified.items() if uid not in refused or refused[uid] < when
+        }
         people = dict(Person.objects.filter(user_id__in=usable).values_list("pk", "user_id"))
     if not usable:
         return set()

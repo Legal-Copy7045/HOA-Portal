@@ -201,6 +201,25 @@ def test_scrub_removes_emails_phones_addresses_names_and_lot_numbers(owner):
     assert "fence?" in text
 
 
+def test_a_name_not_on_the_register_never_reaches_the_ai(on, owner):
+    """Whole-codebase review 2026-12-18: a capitalised word the library never uses,
+    inside a sentence, is taken for a name (a tenant, a contractor) and removed from
+    what the AI sees and what the board reads; the search still finds the fence."""
+    result, sent = _ask("Can my tenant Quillon Varga put in a fence? Thanks, Acorn.", owner)
+    assert "Quillon" not in sent["question"] and "Varga" not in sent["question"]
+    assert "fence" in sent["question"] and "Acorn" in sent["question"]
+    assert sent["question"].startswith("Can my tenant")
+    assert result.outcome == "answered"
+    kept = AssistantQuestion.objects.get().text
+    assert "Quillon" not in kept and "Varga" not in kept
+
+
+def test_words_the_library_uses_stay_even_with_a_capital(on):
+    assistant.ensure_library()
+    text = assistant.scrub_unknown_names("Does the Declaration allow a Fence? Ask ARC.")
+    assert text == "Does the Declaration allow a Fence? Ask ARC."
+
+
 # --- Answers ---------------------------------------------------------------------------------
 
 

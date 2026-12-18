@@ -113,15 +113,30 @@ def _bucket(kind: str, key: str) -> str:
     return f"vo-rl:{kind}:{digest[:40]}"
 
 
+RATE_LOCK = 7_310_021  # pg_advisory_xact_lock namespace: one bucket counted at a time
+
+
 def limited(kind: str, key: str) -> bool:
-    """Count one hit; True once the hourly limit for ``kind`` is passed."""
+    """Count one hit; True once the hourly limit for ``kind`` is passed.
+
+    Whole-codebase review 2026-12-18 L-2: the cache is the database cache, whose
+    ``incr`` reads then writes, so parallel requests could each read the same count
+    (and an expired bucket's ``set(1)`` could wipe others' hits). Each bucket is now
+    counted under a transaction-scoped advisory lock, one request at a time."""
+    from django.db import connection, transaction
+
     bucket = _bucket(kind, key or "-")
-    cache.add(bucket, 0, timeout=3600)
-    try:
-        count = cache.incr(bucket)
-    except ValueError:
-        cache.set(bucket, 1, timeout=3600)
-        count = 1
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket]
+            )
+        cache.add(bucket, 0, timeout=3600)
+        try:
+            count = cache.incr(bucket)
+        except ValueError:
+            cache.set(bucket, 1, timeout=3600)
+            count = 1
     return count > LIMITS[kind]
 
 

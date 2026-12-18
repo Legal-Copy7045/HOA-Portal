@@ -814,6 +814,62 @@ def _library_words() -> set[str]:
     return words
 
 
+_LIBRARY_CACHE: dict = {}
+# Capitalised words kept although the library doesn't use them: the portal's own
+# names and the person's "I".
+KEEP_CAPITALISED = frozenset({"i", "acorn", "hoa", "arc"})
+
+
+def _library_words_cached() -> set[str]:
+    """``_library_words`` for the library as it stands, read once per rebuild."""
+    from django.db.models import Count, Max
+
+    from community.models import AssistantPassage
+
+    key = tuple(AssistantPassage.objects.aggregate(n=Count("pk"), top=Max("pk")).values())
+    if _LIBRARY_CACHE.get("key") != key:
+        _LIBRARY_CACHE.clear()
+        _LIBRARY_CACHE.update(key=key, words=_library_words())
+    return _LIBRARY_CACHE["words"]
+
+
+_TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z][A-Za-z'\u2019-]*)(.*)$", re.S)
+
+
+def scrub_unknown_names(text: str) -> str:
+    """The question as it goes to the AI and into What people asked: a word
+    written with a capital inside a sentence that the library never uses is
+    taken for a name the register doesn't hold (a tenant, a guest, a
+    contractor) and removed (whole-codebase review 2026-12-18; the rule
+    ``learn_synonyms`` already uses). Searching the library still uses the
+    whole question, so no search word is lost; the first word of a sentence
+    and the portal's own names stay."""
+    library = _library_words_cached()
+    if not library or not text:
+        return text
+    out = []
+    start = True
+    for tok in re.split(r"(\s+)", text):
+        if not tok or tok.isspace():
+            out.append(tok)
+            continue
+        m = _TOKEN.match(tok)
+        if m and not start:
+            word = re.sub(r"['\u2019]s$", "", m.group(2))
+            low = word.lower()
+            if (
+                word[:1].isupper()
+                and not word.isupper()
+                and low not in library
+                and low not in STOP
+                and low not in KEEP_CAPITALISED
+            ):
+                tok = m.group(1) + REMOVED + m.group(3)
+        start = bool(re.search(r"[.!?:;]['\")\u201d]*$", tok))
+        out.append(tok)
+    return "".join(out)
+
+
 def learn_synonyms(now=None) -> int:
     """Daily: the words of yesterday's and today's unanswered or "not
     helpful" questions that the library doesn't use and that no synonym
@@ -1131,7 +1187,9 @@ def ask(question: str, *, actor, request=None) -> Answer:
             for i, p in enumerate(passages)
         ]
         try:
-            result = ai.answer_question(clean, sent, pages_for(actor, request))
+            result = ai.answer_question(
+                scrub_unknown_names(clean), sent, pages_for(actor, request)
+            )
         except ai.AIError:
             answer = Answer("failed")
             # No answer: the question doesn't count against the person.
@@ -1168,7 +1226,9 @@ def ask(question: str, *, actor, request=None) -> Answer:
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
-    answer.question_id = _record_question(clean, audience, answer.outcome, cited)
+    answer.question_id = _record_question(
+        scrub_unknown_names(clean), audience, answer.outcome, cited
+    )
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
     # No audit event per question (claims review SEC-002): with the asker and

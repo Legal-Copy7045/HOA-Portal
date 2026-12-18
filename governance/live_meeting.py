@@ -360,6 +360,10 @@ def _meeting_locked(meeting) -> Meeting:
 
 
 def _running(meeting) -> LiveMeeting:
+    # The meeting row first (Aikido hardening, 0.133): a cancel takes the same lock
+    # (services.set_meeting_status), so no live step runs on a meeting being canceled.
+    if _meeting_locked(meeting).status == MeetingStatus.CANCELLED:
+        raise LiveMeetingError("The meeting was canceled.")
     live = LiveMeeting.objects.select_for_update().filter(meeting=meeting).first()
     if live is None:
         raise LiveMeetingError("The meeting has not been started.")

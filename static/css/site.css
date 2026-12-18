@@ -584,7 +584,7 @@ button.is-working::after { content: ""; display: inline-block; width: .9em; heig
 
 /* Shared, every page (D-ASSISTANT, static/js/assistant.js): the help assistant's floating
    "Ask Acorn" button and its panel (full screen on a phone), and its answers. */
-button.assistant-fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
+button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--fab-lift, 0px)); z-index: 50; border-radius: 999px; box-shadow: var(--shadow-lg); display: inline-flex; gap: .4rem; align-items: center; }
 .assistant-fab.is-off { opacity: .75; }
 /* Owner 2026-12-18: not the whole height of the page on a computer. A floating panel in the corner,
    at most 70% of the window tall, with the question box pinned to its bottom and the conversation
@@ -653,8 +653,19 @@ button.assistant-fab { padding-left: .4rem; }
 @keyframes acorn-happy { 0% { transform: none; } 25% { transform: translateY(-9px) scale(.97, 1.04); } 50% { transform: scale(1.08, .9); } 70% { transform: translateY(-3px); } 85% { transform: scale(1.02, .98); } 100% { transform: none; } }
 @keyframes acorn-grin { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.3, 1.5); } }
 @media (prefers-reduced-motion: reduce) { .acorn-m, .acorn-m * { animation: none !important; } }
+/* D-FAB-CLEAR (owner 2026-12-18, phone screenshot of a setup step): the floating button never
+   covers a page's buttons. The page ends with room for it, so its last buttons scroll clear, and
+   over a sticky bottom bar (Save and next, Back) static/js/assistant.js lifts it above the bar
+   (--fab-lift). On a phone it sits above the tab bar wherever the tab bar shows (820px), not only
+   below 760px. */
+.shell:has(> .assistant-fab) .content { padding-bottom: 6.5rem; }
+@media (max-width: 820px) {
+  .shell:has(> .assistant-fab) .content { padding-bottom: 5.5rem; }
+  .shell:has(> .tabbar):has(> .assistant-fab) .content { padding-bottom: calc(var(--tabbar-h) + 5.5rem + env(safe-area-inset-bottom)); }
+  .shell:has(> .tabbar) > button.assistant-fab { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 14px + var(--fab-lift, 0px)); }
+  button.assistant-fab { right: 14px; }
+}
 @media (max-width: 760px) {
-  button.assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
   .assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
 }
 

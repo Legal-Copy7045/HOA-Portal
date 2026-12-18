@@ -41,6 +41,13 @@ if not DB_APP_ROLE:  # noqa: F405
     _problems.append("DB_APP_ROLE must name the runtime database role (decision Q8)")
 if len(AUDIT_HASH_KEY) < 32:  # noqa: F405
     _problems.append("AUDIT_HASH_KEY must be a random value of 32+ characters")
+# Whole-codebase review 2026-12-18 L-1: the .env.example values (all "dev-insecure-...")
+# are public, so a server that copied one would have keys anyone can read. The guided
+# make-env.sh writes random values; refuse to start on an example value.
+for _name in ("AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK", "VENDOR_DOCUMENT_KEY"):
+    _value = str(globals().get(_name) or "")
+    if _value.strip().lower().startswith("dev-insecure"):
+        _problems.append(f"{_name} must be a unique random value, not the .env.example value")
 for _cidr in TRUSTED_PROXY_CIDRS:  # noqa: F405
     try:
         _net = ipaddress.ip_network(_cidr.strip(), strict=False)

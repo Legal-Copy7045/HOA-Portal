@@ -182,3 +182,41 @@ def test_private_storage_never_signs_urls(monkeypatch):
     options = _load(monkeypatch).STORAGES["default"]["OPTIONS"]
     assert options["querystring_auth"] is False
     assert "querystring_expire" not in options
+
+
+def _example_values():
+    """The four server keys as .env.example writes them (public, so never usable)."""
+    from pathlib import Path
+
+    wanted = ("AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK", "VENDOR_DOCUMENT_KEY")
+    text = (Path(__file__).resolve().parents[2] / ".env.example").read_text()
+    found = {}
+    for line in text.splitlines():
+        name, _, value = line.partition("=")
+        if name in wanted:
+            found[name] = value
+    return found
+
+
+@pytest.mark.parametrize("name", ["AUDIT_HASH_KEY", "CREDENTIALS_KEK", "CREDENTIALS_WEB_KEK"])
+def test_production_refuses_the_example_key_values(monkeypatch, name):
+    # Whole-codebase review 2026-12-18 L-1.
+    example = _example_values()[name]
+    assert example.startswith("dev-insecure")
+    with pytest.raises(ImproperlyConfigured, match=name):
+        _load(monkeypatch, **{name: example})
+
+
+def test_production_refuses_an_example_style_vendor_document_key(monkeypatch):
+    # .env.example leaves VENDOR_DOCUMENT_KEY empty (the feature is off until a key is made);
+    # a value copied in the same "dev-insecure" style is refused like the others.
+    assert _example_values()["VENDOR_DOCUMENT_KEY"] == ""
+    with pytest.raises(ImproperlyConfigured, match="VENDOR_DOCUMENT_KEY"):
+        _load(monkeypatch, VENDOR_DOCUMENT_KEY="dev-insecure-local-vendor-document-key-0000")
+
+
+def test_random_keys_are_accepted(monkeypatch):
+    module = _load(
+        monkeypatch, CREDENTIALS_KEK="r" * 44, CREDENTIALS_WEB_KEK="w" * 44, VENDOR_DOCUMENT_KEY=""
+    )
+    assert module.CREDENTIALS_KEK == "r" * 44

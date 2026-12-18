@@ -373,3 +373,138 @@ def add_standard_items(meeting, typed: str, *, actor, request=None) -> str:
             },
         )
     return intro
+
+
+def refresh_later_items(*, actor, request=None) -> list:
+    """Put each upcoming board meeting's previous-minutes item on the right minutes
+    (0.133.0 branch review BUG-006, owner's catch-up): the item names the meeting that
+    was previous when its meeting was created, so a board meeting created between two
+    scheduled ones, or a canceled one, left a later meeting approving older minutes.
+
+    For every scheduled board meeting not yet started, in date order: the minutes of
+    the board meeting before it, when not approved yet, are its item 2. An open item
+    for those minutes (sent or proposed, never one in a vote) still on another
+    upcoming meeting moves here; none anywhere: a new one is added. An item on a
+    meeting that has started or been held stays where it is. Returns the items moved
+    or added. Called in the transaction that created or canceled a meeting (its
+    ``meeting.manage`` check stands for these steps); audited per item."""
+    from audit.services import record_event
+    from django.db.models import F
+
+    from governance import agenda
+    from governance.models import (
+        AgendaItem,
+        AgendaState,
+        LiveMeeting,
+        Meeting,
+        MeetingKind,
+        MeetingStatus,
+    )
+
+    upcoming = list(
+        Meeting.objects.filter(kind=MeetingKind.BOARD, status=MeetingStatus.SCHEDULED)
+        .exclude(pk__in=LiveMeeting.objects.values("meeting_id"))
+        .order_by("starts_at", "pk")
+    )
+    upcoming_ids = {m.pk for m in upcoming}
+    movable = (AgendaState.SENT, AgendaState.PROPOSED)
+    user = agenda._user(actor)
+    changed = []
+
+    # Minutes of a canceled meeting never exist: an open item for them on an
+    # upcoming meeting is withdrawn (the meeting before it approves the right ones).
+    canceled_ids = set(
+        Meeting.objects.filter(status=MeetingStatus.CANCELLED).values_list("pk", flat=True)
+    )
+    stale = AgendaItem.objects.unscoped("minutes item: of a canceled meeting").filter(
+        source_key=SOURCE_KEY,
+        source_id__in=canceled_ids,
+        meeting_id__in=upcoming_ids,
+        state__in=movable,
+    )
+    for item in stale:
+        agenda._set_state(item, AgendaState.WITHDRAWN, "That meeting was canceled")
+        record_event(
+            "agenda.item_withdrawn",
+            actor=user,
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk},
+        )
+        changed.append(item)
+
+    def make_room(meeting) -> None:
+        AgendaItem.objects.unscoped("minutes item: room for item 2").filter(
+            meeting=meeting, position__gte=2
+        ).update(position=F("position") + 1)
+
+    for meeting in upcoming:
+        previous = agenda.previous_board_meeting(meeting, kinds=(MeetingKind.BOARD,))
+        if previous is None or approved(previous):
+            continue
+        current = (
+            AgendaItem.objects.unscoped("minutes item: where it is")
+            .filter(source_key=SOURCE_KEY, source_id=previous.pk)
+            .exclude(state__in=("recorded", "noted", "withdrawn"))
+            .order_by("pk")
+            .first()
+        )
+        if current is not None and current.meeting_id == meeting.pk:
+            continue
+        if (
+            AgendaItem.objects.unscoped("minutes item: the board's own choice")
+            .filter(meeting=meeting, source_key=SOURCE_KEY, source_id=previous.pk)
+            .exists()
+        ):
+            continue  # withdrawn or noted here by the board: never put back
+        if current is not None:
+            if current.state not in movable or (
+                current.meeting_id not in upcoming_ids and current.meeting_id not in canceled_ids
+            ):
+                continue  # on a meeting that has started or been held, or in a vote
+            make_room(meeting)
+            AgendaItem.objects.unscoped("minutes item: to its meeting").filter(
+                pk=current.pk
+            ).update(meeting=meeting, position=2)
+            record_event(
+                "agenda.item_moved",
+                actor=user,
+                request=request,
+                target=current,
+                metadata={
+                    "item_id": current.pk,
+                    "from_meeting_id": current.meeting_id,
+                    "to_meeting_id": meeting.pk,
+                    "standard": True,
+                },
+            )
+            changed.append(current)
+            continue
+        make_room(meeting)
+        item = AgendaItem.objects.create(
+            kind=agenda.MINUTES_KIND,
+            title=title(previous)[:200],
+            meeting=meeting,
+            position=2,
+            needs_decision=True,
+            motion_text=motion(previous),
+            source_key=SOURCE_KEY,
+            source_id=previous.pk,
+            created_by=user,
+            state=AgendaState.SENT,
+        )
+        record_event(
+            "agenda.item_added",
+            actor=user,
+            request=request,
+            target=item,
+            metadata={
+                "item_id": item.pk,
+                "private": False,
+                "source": True,
+                "at_meeting": False,
+                "standard": True,
+            },
+        )
+        changed.append(item)
+    return changed

@@ -237,6 +237,28 @@ def area_label(area: str) -> str:
 RECUSED_WORDS = "A matter you are recused from or may not read"
 
 
+def _meeting_field(model) -> str:
+    """The attribute holding a model's meeting id ("meeting_id"), if it belongs to one."""
+    from governance.models import Meeting
+
+    for f in model._meta.concrete_fields:
+        if f.is_relation and f.many_to_one and f.related_model is Meeting:
+            return f.attname
+    return ""
+
+
+def _visible_meetings(user, ids: set, seen: dict) -> set:
+    """Of these meeting ids, the ones this viewer may read (Meeting.for_user), asked once each."""
+    from governance.models import Meeting
+
+    ask = [i for i in ids if i not in seen]
+    if ask:
+        ok = set(Meeting.objects.for_user(user).filter(pk__in=ask).values_list("pk", flat=True))
+        for i in ask:
+            seen[i] = i in ok
+    return {i for i in ids if seen.get(i)}
+
+
 def _withhold(user, events) -> None:
     """On the events about to be shown (0.109.0 review BUG-003/SEC-001/
     EXP-001/EXP-002/EXP-006): an event whose record this viewer may not read
@@ -250,7 +272,9 @@ def _withhold(user, events) -> None:
     from arc.services import is_recused
     from core import conflicts
     from core.scoping import ScopedModel, system_access
+    from governance.models import Meeting
 
+    meetings_seen: dict[int, bool] = {}
     wanted: dict[str, set[str]] = {}
     for e in events:
         if e.target_type and e.target_id:
@@ -267,10 +291,19 @@ def _withhold(user, events) -> None:
         with system_access("activity log: who may read each record"):
             found = model._default_manager.in_bulk(pks)
         readable = set(found)
-        if issubclass(model, ScopedModel):
+        if issubclass(model, ScopedModel) or model is Meeting:
             readable = set(
                 model.objects.for_user(user).filter(pk__in=pks).values_list("pk", flat=True)
             )
+        else:
+            # Whole-codebase review 2026-12-18 L-3: a record of a meeting (agenda item,
+            # minutes, live meeting) follows that meeting's visibility, so the auditor
+            # and anyone else without executive access see no executive-session events.
+            field = _meeting_field(model)
+            if field:
+                meeting_ids = {getattr(o, field) for o in found.values()} - {None}
+                visible = _visible_meetings(user, meeting_ids, meetings_seen)
+                readable = {pk for pk, o in found.items() if getattr(o, field) in visible | {None}}
         for pk, obj in found.items():
             if pk not in readable:
                 hidden.add((label, str(pk)))

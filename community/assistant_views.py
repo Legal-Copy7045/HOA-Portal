@@ -67,11 +67,13 @@ def _remember(request, question, answer) -> int | None:
         request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
     from community.rules import rule
 
-    if answer.outcome == "about_me":
-        return None  # release 0.132.0 review BUG-005: nothing for the board in it
+    # The board's "keep no questions" is honoured first (0.132.0 Aikido low): an
+    # about-me question never skips clearing a conversation kept before the change.
     if int(rule("assistant.keep_days") or 0) <= 0:
         request.session.pop(HISTORY_KEY, None)
         return None
+    if answer.outcome == "about_me":
+        return None  # release 0.132.0 review BUG-005: nothing for the board in it
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     n = max([h.get("n", 0) for h in history] + [0]) + 1
     history.append({"n": n, "q": question[:500], "a": _answer_text(answer)})
@@ -180,6 +182,13 @@ def assistant_send(request, pk: int):
     from django.urls import reverse
 
     policy.require(request.user, assistant.PERMISSION)
+    from community.rules import rule
+
+    if int(rule("assistant.keep_days") or 0) <= 0:
+        # 0.132.0 Aikido low: the board switched to keeping no questions after this
+        # conversation was kept; it is dropped, never shown or sent.
+        request.session.pop(HISTORY_KEY, None)
+        raise Http404
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     upto = [h for h in history if h.get("n", 0) <= n]
     if not upto or upto[-1].get("n") != n or not assistant.can_send_to_board(request.user):

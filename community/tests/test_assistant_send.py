@@ -207,3 +207,42 @@ def test_a_long_conversation_drops_whole_older_exchanges_and_says_so():
     assert len(text) <= assistant.SEND_LIMIT
     assert f"{left} earlier question" in text
     assert kept[-1]["q"] in text
+
+
+def _no_keeping():
+    from community import rules
+
+    real = rules.rule
+
+    def no_keeping(key, *a, **kw):
+        return "0" if key == "assistant.keep_days" else real(key, *a, **kw)
+
+    return mock.patch.object(rules, "rule", side_effect=no_keeping)
+
+
+def test_switching_to_keep_no_questions_drops_a_kept_conversation_on_send(client, on, owner):
+    """0.132.0 Aikido low: the send page checks the board's choice again."""
+    from community.assistant_views import HISTORY_KEY
+
+    client.force_login(owner)
+    _post_question(client)
+    assert HISTORY_KEY in client.session
+    with _no_keeping():
+        assert client.get(reverse("assistant_send", args=[1])).status_code == 404
+        assert client.post(reverse("assistant_send", args=[1]), {"message": "x"}).status_code == 404
+    assert HISTORY_KEY not in client.session
+    assert not OwnerRequest.objects.exists()
+
+
+def test_a_question_about_acorns_look_still_clears_a_conversation_when_none_is_kept(
+    client, on, owner
+):
+    """0.132.0 Aikido low: the about-me answer no longer returns before the clean-up."""
+    from community.assistant_views import HISTORY_KEY
+
+    client.force_login(owner)
+    _post_question(client)
+    assert HISTORY_KEY in client.session
+    with _no_keeping():
+        client.post(reverse("assistant_ask"), {"question": "Why do you look like that?"})
+    assert HISTORY_KEY not in client.session

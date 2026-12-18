@@ -192,3 +192,47 @@ def test_a_recused_board_member_sees_only_that_something_happened(client):
     page = client.get(url).content.decode()
     assert RECUSED_WORDS not in page
     assert audit_name(voter) in page or "ARC decision vote recorded" in page
+
+
+def test_the_auditor_sees_no_executive_session_events(client):
+    """Whole-codebase review 2026-12-18 L-3: an executive session's events (the
+    meeting and its records) show the auditor only that something happened; the
+    board sees them in full."""
+    from audit.views import RECUSED_WORDS
+    from governance.models import Meeting, MeetingKind, MeetingStatus, Resolution
+
+    board = make_member(board=True)
+    auditor = make_member(roles=[Role.AUDITOR])
+    exec_ = Meeting.objects.create(
+        title="Executive session: fictional counsel letter", kind=MeetingKind.EXECUTIVE,
+        status=MeetingStatus.HELD, starts_at=timezone.now() - datetime.timedelta(hours=2),
+        created_by=board,
+    )  # fmt: skip
+    open_ = Meeting.objects.create(
+        title="Open board meeting", kind=MeetingKind.BOARD, status=MeetingStatus.HELD,
+        starts_at=timezone.now() - datetime.timedelta(hours=3), created_by=board,
+    )  # fmt: skip
+    res = Resolution.objects.create(
+        number="X-9", kind="resolution", title="Fictional settlement", text="x",
+        adopted_on=timezone.localdate(), meeting=exec_, recorded_by=board,
+    )  # fmt: skip
+    record_event("meeting.status_changed", actor=board, target=exec_, metadata={"status": "held"})
+    record_event(
+        "resolution.recorded",
+        actor=board,
+        target=res,
+        metadata={"number": "X-9", "kind": "resolution", "supersedes": None},
+    )
+    record_event("meeting.status_changed", actor=board, target=open_, metadata={"status": "held"})
+    from audit.views import _meeting_field
+
+    assert _meeting_field(Resolution) == "meeting_id"
+    client.force_login(auditor)
+    page = client.get(reverse("activity_log")).content.decode()
+    rows = page.split('data-testid="activity-row"')[1:]
+    withheld = [r for r in rows if RECUSED_WORDS in r.split("</tr>")[0]]
+    assert len(withheld) == 2
+    assert "X-9" not in page
+    client.force_login(board)
+    page = client.get(reverse("activity_log")).content.decode()
+    assert RECUSED_WORDS not in page
