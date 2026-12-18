@@ -320,6 +320,7 @@ def test_the_board_sets_a_not_signed_up_owners_email_and_old_links_stop(world, a
         "person_id": target.pk,
         "replaced": True,
         "invitations_cancelled": 1,
+        "email_choice_reset": False,
     }
     assert event[-1].actor_id == world.user(who).pk
     assert effects.audit("invite.revoked")

@@ -567,7 +567,7 @@ def test_h1_an_owner_who_chose_paper_gets_no_email_and_the_letter_goes_by_mail(w
     assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
 
 
-def test_h1_no_consent_inactive_login_or_no_login_means_paper(w):
+def test_h1_no_consent_inactive_login_or_no_email_means_paper(w):
     from accounts.models import User
 
     req, decision = _approve(w, consent=False)
@@ -583,8 +583,14 @@ def test_h1_no_consent_inactive_login_or_no_login_means_paper(w):
     with system_access("t"):
         from community.models import Person
 
-        Person.objects.filter(pk=no_login.person.pk).update(user=None)
+        Person.objects.filter(pk=no_login.person.pk).update(user=None, email="")
         assert an.email_targets([no_login.person.pk]) == {}
+        # D-NOLOGIN (owner 2026-12-17): with no login, the email on record.
+        Person.objects.filter(pk=no_login.person.pk).update(email="no.login@example.com")
+        _consent(no_login)
+        assert an.email_targets([no_login.person.pk]) == {
+            no_login.person.pk: ["no.login@example.com"]
+        }
 
 
 def test_m2_my_items_reads_a_fixed_number_of_queries(w, django_assert_max_num_queries):
