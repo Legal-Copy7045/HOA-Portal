@@ -1187,9 +1187,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
             for i, p in enumerate(passages)
         ]
         try:
-            result = ai.answer_question(
-                scrub_unknown_names(clean), sent, pages_for(actor, request)
-            )
+            result = ai.answer_question(scrub_unknown_names(clean), sent, pages_for(actor, request))
         except ai.AIError:
             answer = Answer("failed")
             # No answer: the question doesn't count against the person.

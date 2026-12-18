@@ -388,9 +388,9 @@ def refresh_later_items(*, actor, request=None) -> list:
     meeting that has started or been held stays where it is. Returns the items moved
     or added. Called in the transaction that created or canceled a meeting (its
     ``meeting.manage`` check stands for these steps); audited per item."""
-    from audit.services import record_event
     from django.db.models import F
 
+    from audit.services import record_event
     from governance import agenda
     from governance.models import (
         AgendaItem,

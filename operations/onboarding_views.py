@@ -128,9 +128,7 @@ def limited(kind: str, key: str) -> bool:
     bucket = _bucket(kind, key or "-")
     with transaction.atomic():
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket]
-            )
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket])
         cache.add(bucket, 0, timeout=3600)
         try:
             count = cache.incr(bucket)

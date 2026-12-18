@@ -544,9 +544,7 @@ def set_meeting_status(meeting, status, *, actor, request=None):
             if live_meeting.open_decision(current) is not None:
                 # A vote open at its live meeting is closed first, so no item is
                 # left voting on a canceled meeting (Aikido, 0.133).
-                raise GovernanceError(
-                    "A vote is open at this meeting's live page: close it first."
-                )
+                raise GovernanceError("A vote is open at this meeting's live page: close it first.")
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(
             "meeting.status_changed",

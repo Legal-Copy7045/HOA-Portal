@@ -57,9 +57,7 @@ def test_a_meeting_put_between_two_takes_the_earlier_minutes(w):
     assert new.source_id == between.pk
     assert new.title == minutes_item.title(between)
     assert agenda.meeting_items(later)[1].pk == new.pk
-    assert AuditEvent.objects.filter(
-        action="agenda.item_moved", metadata__item_id=item.pk
-    ).exists()
+    assert AuditEvent.objects.filter(action="agenda.item_moved", metadata__item_id=item.pk).exists()
 
 
 def test_canceling_the_meeting_put_between_gives_the_item_back(w):
@@ -79,7 +77,7 @@ def test_canceling_the_meeting_put_between_gives_the_item_back(w):
 
 def test_an_item_the_board_withdrew_is_never_put_back(w):
     b = w["board"][0]
-    first, _ = _held_with_minutes(w)
+    _first, _ = _held_with_minutes(w)
     later = _create(b, 30, "February board meeting")
     [item] = _minutes_items(later)
     agenda.withdraw_item(item, actor=w["board"][1])
@@ -88,7 +86,7 @@ def test_an_item_the_board_withdrew_is_never_put_back(w):
 
 
 def test_an_item_on_a_started_meeting_stays_there(w):
-    first, second, item = _second_started(w)
+    _first, second, item = _second_started(w)
     _start(w, second)
     _create(w["board"][0], 10, "January board meeting")
     item.refresh_from_db()
@@ -108,7 +106,7 @@ def test_a_cancel_reads_the_meeting_again_under_its_lock(w):
 
 
 def test_no_live_step_runs_on_a_canceled_meeting(w):
-    _first, second, item = _second_started(w)
+    _first, second, _item = _second_started(w)
     _start(w, second)
     Meeting.objects.filter(pk=second.pk).update(status=MeetingStatus.CANCELLED)
     with pytest.raises(live_meeting.LiveMeetingError, match="canceled"):
