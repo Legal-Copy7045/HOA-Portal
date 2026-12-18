@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{% if amendment %}Amendment {{ amendment.position }}{% else %}Add an amendment{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'voting_manage' %}">Votes and surveys</a> / <a href="{% url 'amendment_ballot' ballot.pk %}">{{ ballot.title|truncatechars:40 }}</a> / {% if amendment %}Amendment {{ amendment.position }}{% else %}Add an amendment{% endif %}</div>
+  <div class="page-head"><div><h1>{% if amendment %}Amendment {{ amendment.position }}: {{ amendment.label }}{% else %}Add an amendment{% endif %}</h1></div></div>
+  <section class="card"><h2>Kinds of change</h2><ul class="small">{% for key, note in kind_notes.items %}<li>{{ note }}</li>{% endfor %}</ul></section>
+  {% if preview %}<section class="card" data-testid="preview"><h2>As owners see it now</h2>{% include "governance/_amendment_text.html" with row=preview %}</section>{% endif %}
+  <section class="card">
+    <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
+      <div class="form-actions"><button type="submit">Save</button> <a class="btn secondary" href="{% url 'amendment_ballot' ballot.pk %}#amendments">Cancel</a></div>
+    </form>
+  </section>
+{% endblock %}

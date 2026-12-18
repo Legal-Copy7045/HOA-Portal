@@ -38,6 +38,7 @@ import calendar
 import datetime
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -332,21 +333,36 @@ def add_recording(
 # --- § 5306(a)(6)(ii) Bylaws amendment votes ---------------------------------------------
 
 
-def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> None:
-    """Before a Bylaws amendment vote opens: it belongs to a scheduled
-    owners' meeting, that meeting's notice went out at least 14 days before
-    it, and absentee (online) ballots close no later than the meeting
-    starts."""
-    if not vote.amends_bylaws:
-        return
-    meeting = vote.meeting
+def on_amendment_ballot(vote: Vote) -> bool:
+    """Whether the vote counts one question of an amendment ballot (owner
+    2026-12-18): a Declaration or Bylaws amendment that follows the same
+    meeting rules as a Bylaws amendment vote (owner's choice: meeting plus
+    mail and online ballots, closing when the meeting starts)."""
+    from governance.models_amendments import Amendment
+
+    if not vote.pk:
+        return False
+    with system_access("amendment ballot of a vote"):
+        return Amendment.objects.filter(vote_id=vote.pk).exists()
+
+
+def check_amendment_meeting(
+    meeting,
+    closes_at: datetime.datetime | None,
+    *,
+    noun: str = "vote to amend the Bylaws",
+    short: str = "Bylaws amendment vote",
+) -> None:
+    """The meeting rules of § 5306(a)(6)(ii): a scheduled owners' meeting,
+    its notice out at least 14 days before it, and absentee ballots closing
+    no later than it starts."""
     if meeting is None or meeting.kind not in OWNER_MEETING_KINDS:
         raise StatuteError(
-            "A vote to amend the Bylaws may be taken only at a scheduled owners' meeting "
+            f"A {noun} may be taken only at a scheduled owners' meeting "
             f"({AMENDMENT_CITATION}). Choose the meeting."
         )
     if meeting.status != MeetingStatus.SCHEDULED:
-        raise StatuteError("The meeting for this Bylaws amendment vote is not scheduled.")
+        raise StatuteError(f"The meeting for this {short} is not scheduled.")
     latest_notice = meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
     if meeting.notice_sent_at is None or meeting.notice_sent_at > latest_notice:
         raise StatuteError(
@@ -358,6 +374,23 @@ def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> Non
             "Absentee ballots must be in by the start of the meeting "
             f"({AMENDMENT_CITATION}). Close online voting by {_local_day(meeting.starts_at)}."
         )
+
+
+def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> None:
+    """Before a Bylaws amendment vote opens: it belongs to a scheduled
+    owners' meeting, that meeting's notice went out at least 14 days before
+    it, and absentee (online) ballots close no later than the meeting
+    starts. A question of an amendment ballot follows the same rules,
+    whichever document it changes."""
+    on_ballot = on_amendment_ballot(vote)
+    if not (vote.amends_bylaws or on_ballot):
+        return
+    if on_ballot:
+        check_amendment_meeting(
+            vote.meeting, closes_at, noun="amendment ballot", short="amendment ballot"
+        )
+    else:
+        check_amendment_meeting(vote.meeting, closes_at)
     if reviewer(vote) is None:
         raise StatuteError(
             "Name the independent reviewer who receives the absentee ballots before voting "
@@ -584,9 +617,11 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
         session = (
             CandidateSession.objects.filter(meeting=meeting).select_related("election").first()
         )
-        amendment = Vote.objects.filter(
-            meeting=meeting, amends_bylaws=True, status=VoteStatus.OPEN
-        ).exists()
+        amendment = (
+            Vote.objects.filter(meeting=meeting, status=VoteStatus.OPEN)
+            .filter(Q(amends_bylaws=True) | Q(amendment__isnull=False))
+            .exists()
+        )
     if session is not None:
         election = session.election
         if elections.is_candidate(actor, election):

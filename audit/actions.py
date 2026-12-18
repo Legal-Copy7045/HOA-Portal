@@ -1946,6 +1946,19 @@ _SPECS = [
     _spec("vote.reminders_sent", "Voting reminders emailed before the deadline", "kind", "count"),
     _spec("vote.turnout_exported", "List of homes that have voted exported (CSV)", "kind", "rows"),
     _spec("vote.ballot_cast", "Ballot cast", "lot_id"),
+    # Amendment ballots (2026-12-18): ids and counts only, never the text or choices.
+    _spec("amendment.ballot_created", "Amendment ballot drafted"),
+    _spec("amendment.ballot_changed", "Amendment ballot's title, purpose or meeting changed"),
+    _spec("amendment.sections_added", "Sections added to an amendment ballot", "count"),
+    _spec("amendment.added", "Amendment added to a ballot", "amendment_id", "kind", "document"),
+    _spec("amendment.changed", "Amendment changed", "amendment_id", "kind", "document"),
+    _spec("amendment.removed", "Amendment taken off a ballot", "amendment_id"),
+    _spec("amendment.teller_named", "Independent teller named for an amendment ballot"),
+    _spec("amendment.ballot_opened", "Amendment ballot opened", "amendments"),
+    _spec("amendment.ballot_cast", "Amendment ballot cast for a home", "lot_id", "questions"),
+    _spec(
+        "amendment.ballot_certified", "Amendment ballot count certified", "questions", "on_paper"
+    ),
     _spec("attachment.added", "File attached", "owner_type", "scan"),
     _spec("attachment.downloaded", "Attached file downloaded", "owner_type", "scan", "view"),
     _spec("arc.created", "ARC request started", "lot_id"),

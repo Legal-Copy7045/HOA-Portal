@@ -1580,7 +1580,7 @@ def items_for(user) -> list[Item]:
         from governance.services import ballot_choices_for
         from governance.window import when
 
-        for vote in Vote.objects.filter(status="open"):
+        for vote in Vote.objects.filter(status="open", amendment__isnull=True):
             if ballot_choices_for(vote, user)["can_vote"]:
                 out.append(
                     Item(
@@ -1596,6 +1596,29 @@ def items_for(user) -> list[Item]:
                         icon="vote",
                         side=HOME,
                         # One row with the others on the dashboard (D-MENUS).
+                        kind=BALLOT,
+                    )
+                )
+    if can(user, "vote.cast"):
+        # Amendment ballots (2026-12-18): one row for all their questions.
+        from governance import amendments
+        from governance.window import when
+
+        for ballot in amendments.visible_ballots(user).filter(status="open"):
+            if amendments.state(ballot) != "open":
+                continue
+            if amendments.ballot_page(ballot, user)["can_vote"]:
+                out.append(
+                    Item(
+                        "Voting",
+                        f"Vote: {ballot.title}",
+                        f"Vote by {when(ballot.closes_at)}",
+                        amendments.page_url(ballot),
+                        "info",
+                        timezone.localdate(ballot.closes_at),
+                        nav="voting",
+                        icon="vote",
+                        side=HOME,
                         kind=BALLOT,
                     )
                 )

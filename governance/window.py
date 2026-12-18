@@ -343,6 +343,9 @@ def send_reminders(now=None) -> int:
             closes_at__gt=now,
             closes_at__lte=soon,
         )
+        # An amendment ballot is reminded once, through its first question
+        # (its link opens the whole ballot).
+        .exclude(amendment__position__gt=1)
     ) + list(
         Election.objects.filter(
             state=ElectionState.VOTING,
@@ -383,13 +386,19 @@ def _remind(target) -> int:
     if not people:
         return 0
     deadline = when(window(target)[1])
+    title = target.title
+    if isinstance(target, Vote):
+        from governance import amendments
+
+        ballot = amendments.of_vote(target)
+        title = ballot.title if ballot is not None else title
     for person_id, email in people.items():
         link = ballot_links.new_link(target, person_id)
         send_now(
             {email},
-            subject=f"[{short_name()}] Vote by {deadline}: {target.title}"[:200],
+            subject=f"[{short_name()}] Vote by {deadline}: {title}"[:200],
             body=(
-                f"Voting on {target.title} closes {deadline}, and your home has not voted "
+                f"Voting on {title} closes {deadline}, and your home has not voted "
                 "yet.\n\nTo vote, use this link, which is for you alone. You will sign in and "
                 "confirm it is you before your ballot is recorded. The link works once, so "
                 f"please do not forward it.\n\n{link}\n\n"

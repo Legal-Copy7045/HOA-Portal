@@ -726,6 +726,19 @@ PROTECTED = {
     "vote_action": ("POST", "draft_vote"),
     # Who has voted (D61): board and manager only.
     "vote_who_voted_csv": ("GET", "draft_vote"),
+    # Amendment ballots (2026-12-18): a draft is invisible to owners (404);
+    # creating one is the board's (403).
+    "amendment_new": ("GET", None),
+    "amendment_ballot": ("GET", "draft_amendment_ballot"),
+    "amendment_ballot_edit": ("POST", "draft_amendment_ballot"),
+    "amendment_sections": ("POST", "draft_amendment_ballot"),
+    "amendment_add": ("GET", "draft_amendment_ballot"),
+    "amendment_edit": ("GET", "draft_amendment_ballot"),
+    "amendment_remove": ("POST", "draft_amendment_ballot"),
+    "amendment_teller": ("POST", "draft_amendment_ballot"),
+    "amendment_open": ("POST", "draft_amendment_ballot"),
+    "amendment_cast": ("POST", "draft_amendment_ballot"),
+    "amendment_certify": ("POST", "draft_amendment_ballot"),
     "election_who_voted_csv": ("GET", "election"),
     # Surveys (M5): a draft is invisible to owners; board steps are refused.
     "survey_detail": ("GET", "draft_survey"),
@@ -1575,6 +1588,28 @@ def build_world():
             annual, lot=lot_b, holder=Person.objects.unscoped("t").get(user=board), actor=owner_b
         )
         election = gov_elections.create_election(title="Board election", seats=1, actor=board)
+        # Amendment ballots (2026-12-18): a draft is the board's alone.
+        from governance import amendments as gov_amendments
+
+        draft_amendment_ballot = gov_amendments.create_ballot(
+            title="Draft: special assessment amendments",
+            purpose="Draft: special assessment",
+            meeting=annual,
+            actor=board,
+        )
+        draft_amendment = gov_amendments.save_amendment(
+            draft_amendment_ballot,
+            {
+                "document": "bylaws",
+                "kind": "change",
+                "section": "3.2",
+                "current_text": "Three directors.",
+                "proposed_text": "Five directors.",
+                "reason": "Draft: special assessment",
+                "impact": "Draft: special assessment",
+            },
+            actor=board,
+        )
         # Read marks (0.60.0): a public resolution everyone may read.
         resolution = gov.record_resolution(
             kind="policy",
@@ -1931,6 +1966,8 @@ def build_world():
         "records_request_b": records_request_b.pk,
         "dues_rate": _dues_rate().pk,
         "draft_vote": draft_vote.pk,
+        "draft_amendment_ballot": draft_amendment_ballot.pk,
+        "draft_amendment": draft_amendment.pk,
         "draft_survey": draft_survey.pk,
         "draft_survey_question": draft_survey_question.pk,
         "arc_b": arc_b.pk,
@@ -2300,6 +2337,8 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "action_id": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
+    elif name in ("amendment_edit", "amendment_remove"):
+        kwargs["aid"] = targets["draft_amendment"]
     elif name == "bulk_confirm":
         kwargs = {"key": "collections.reminder"}
     elif name in ("historic_budget", "budget_prepare_historic"):

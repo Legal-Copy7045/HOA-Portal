@@ -28,12 +28,21 @@ from audit.services import record_event
 from community.models import Ownership
 from core.scoping import system_access
 from governance.models import Election, Vote
+from governance.models_amendments import AmendmentBallot
 
 logger = logging.getLogger(__name__)
 
 
 def _key(target) -> str:
+    if isinstance(target, AmendmentBallot):
+        return "amendment_ballot_id"
     return "election_id" if isinstance(target, Election) else "vote_id"
+
+
+def _kind(target) -> str:
+    if isinstance(target, AmendmentBallot):
+        return "amendment_ballot"
+    return "election" if isinstance(target, Election) else "vote"
 
 
 def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
@@ -114,6 +123,9 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
+    if isinstance(target, AmendmentBallot):
+        return amendment_letter_text(target, by_email=by_email)
+
     is_election = isinstance(target, Election)
     opens_at, closes_at = window.window(target)
     what = "board election" if is_election else "vote of the owners"
@@ -154,7 +166,7 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     return subject[:200], "\n\n".join(line for line in lines if line)
 
 
-def prepare(target: Vote | Election, *, actor) -> int:
+def prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     """At opening: the voting notice by email to owners without a login who
     chose email (``email_notices``), and one Paper mail batch for the homes
     neither a ballot email nor that notice reaches. Once per opening: a
@@ -172,7 +184,7 @@ def prepare(target: Vote | Election, *, actor) -> int:
         return _prepare(target, actor=actor)
 
 
-def _prepare(target: Vote | Election, *, actor) -> int:
+def _prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     from comms import papermail
     from comms.models import MailingKind
 
@@ -200,7 +212,7 @@ def _prepare(target: Vote | Election, *, actor) -> int:
         actor=actor,
         target=target,
         metadata={
-            "kind": "election" if isinstance(target, Election) else "vote",
+            "kind": _kind(target),
             "homes": mailing.homes_count,
         },
     )
@@ -222,7 +234,7 @@ def _emailed_already(target) -> bool:
 
 
 def email_notices(
-    target: Vote | Election,
+    target: Vote | Election | AmendmentBallot,
     *,
     targets: dict[int, list[str]] | None = None,
     reached: set[int] | None = None,
@@ -249,7 +261,7 @@ def email_notices(
         actor=None,
         target=target,
         metadata={
-            "kind": "election" if isinstance(target, Election) else "vote",
+            "kind": _kind(target),
             "homes": len(targets),
             "recipients": recipients,
         },
@@ -275,7 +287,7 @@ def email_notices(
                 actor=None,
                 target=target_ref[0](pk=target_ref[1]),
                 outcome="failure",
-                metadata={"kind": target_ref[0].__name__.lower(), "homes": len(failed)},
+                metadata={"kind": _kind(target_ref[0]()), "homes": len(failed)},
             )
 
     transaction.on_commit(send)
@@ -363,8 +375,54 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
             actor=None,
             target=target,
             metadata={
-                "kind": "election" if isinstance(target, Election) else "vote",
+                "kind": _kind(target),
                 "homes": mailing.homes_count,
             },
         )
     return mailing.homes_count
+
+
+def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
+    """The cover letter of an amendment ballot (owner 2026-12-18: "a letter
+    that accompanies the ballot which states the purpose of the
+    amendments"): the purpose in the board's words, each amendment with its
+    document, section and kind, the meeting, the deadline, and how to vote."""
+    from governance import amendments, window
+
+    rows = amendments.amendments(ballot)
+    meeting = ballot.meeting
+    listing = "\n".join(
+        f"{a.position}. {a.label}"
+        + (f" ({a.heading})" if a.heading else "")
+        + f": {a.get_kind_display()}"
+        for a in rows
+    )
+    lines = [
+        f"The board of the {{association}} proposes amendments to our governing documents: "
+        f"{ballot.title}.",
+        "What the amendments are for:\n" + ballot.purpose,
+        f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} proposed "
+        f"amendment{'s' if len(rows) != 1 else ''}. Each is its own question, and each home "
+        f"votes For or Against each one separately:\n{listing}",
+        f"The amendments are voted at {meeting.title} on {window.when(meeting.starts_at)}"
+        + (f", {meeting.location}" if meeting.location else "")
+        + f". Ballots before the meeting are absentee ballots and must be in by "
+        f"{window.when(ballot.closes_at)}. An independent teller, an owner who is not on the "
+        "board, receives and counts them.",
+        "Each home has one ballot. "
+        + (
+            "You chose email for notices, so this notice comes by email; you have no portal "
+            "login yet."
+            if by_email
+            else "Your home has no portal login with an email address yet, so this letter "
+            "comes by mail."
+        ),
+        "To vote online, sign up for the portal with the invitation code mailed with your "
+        f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys, where each "
+        "amendment shows today's text, the proposed text, the reason and the impact. If you "
+        "have no code or it no longer works, or you need help to vote, please contact "
+        "{contact} before voting closes.",
+        f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
+    ]
+    subject = f"Proposed amendments: {ballot.title}"
+    return subject[:200], "\n\n".join(line for line in lines if line)

@@ -1414,7 +1414,9 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
     from governance import vote_documents
 
     vote_documents.freeze(vote)  # D120: what voters see is fixed now
-    if vote.kind == VoteKind.FORMAL:
+    if vote.kind == VoteKind.FORMAL and not statute_rules.on_amendment_ballot(vote):
+        # A question of an amendment ballot: the ballot sends one email per
+        # owner and one letter per home for all its questions (amendments.py).
         from governance import ballot_links
 
         ballot_links.issue(vote)  # personal, single-use, signed-in links (D24)
@@ -1595,8 +1597,13 @@ def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int
     who = caster.display_name if caster is not None else "The holder of the home's proxy"
     if by_proxy and caster is not None:
         who += " (holding the home's proxy)"
+    from governance.models_amendments import AmendmentBallot
+
     is_election = isinstance(target, Election)
+    is_ballot = isinstance(target, AmendmentBallot)
     page = "election_detail" if is_election else "vote_detail"
+    if is_ballot:
+        page = "amendment_ballot"
     link = settings.PORTAL_BASE_URL + reverse(page, args=[target.pk])
     send_now(
         emails,
@@ -1613,13 +1620,22 @@ def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int
         "vote.co_owners_told",
         actor=actor,
         target=target,
-        metadata={"kind": "election" if is_election else "vote", "count": len(emails)},
+        metadata={
+            "kind": "election" if is_election else ("amendment_ballot" if is_ballot else "vote"),
+            "count": len(emails),
+        },
     )
     return len(emails)
 
 
 def cast_ballot(
-    vote: Vote, *, option_id: int, lot_id: int | None = None, actor, request=None
+    vote: Vote,
+    *,
+    option_id: int,
+    lot_id: int | None = None,
+    actor,
+    request=None,
+    tell: bool = True,
 ) -> Ballot:
     require(actor, "vote.cast")
     from accounts.recovery import refuse_if_locked
@@ -1670,7 +1686,9 @@ def cast_ballot(
         target=vote,
         metadata={"lot_id": lot.pk if lot else None},
     )
-    if lot is not None:  # formal votes only, never informal polls
+    if lot is not None and tell:  # formal votes only, never informal polls
+        # ``tell=False``: an amendment ballot tells the co-owners once for all
+        # its questions (amendments.cast).
         tell_co_owners(vote, lot_id=lot.pk, actor=actor)
     return ballot
 

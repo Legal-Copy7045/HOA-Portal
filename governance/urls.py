@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from governance import agenda_views as av
+from governance import amendment_views as amv
 from governance import committee_views as cv
 from governance import election_views as ev
 from governance import letter_views as lv
@@ -219,6 +220,24 @@ urlpatterns = [
         name="survey_question_action",
     ),
     path("votes/", vv.votes, name="votes"),
+    # Amendment ballots (owner 2026-12-18): one question per proposed amendment.
+    path("votes/amendments/new/", amv.amendment_new, name="amendment_new"),
+    path("votes/amendments/<int:pk>/", amv.amendment_ballot, name="amendment_ballot"),
+    path(
+        "votes/amendments/<int:pk>/edit/", amv.amendment_ballot_edit, name="amendment_ballot_edit"
+    ),
+    path("votes/amendments/<int:pk>/sections/", amv.amendment_sections, name="amendment_sections"),
+    path("votes/amendments/<int:pk>/add/", amv.amendment_add, name="amendment_add"),
+    path("votes/amendments/<int:pk>/<int:aid>/", amv.amendment_edit, name="amendment_edit"),
+    path(
+        "votes/amendments/<int:pk>/<int:aid>/remove/",
+        amv.amendment_remove,
+        name="amendment_remove",
+    ),
+    path("votes/amendments/<int:pk>/teller/", amv.amendment_teller, name="amendment_teller"),
+    path("votes/amendments/<int:pk>/open/", amv.amendment_open, name="amendment_open"),
+    path("votes/amendments/<int:pk>/cast/", amv.amendment_cast, name="amendment_cast"),
+    path("votes/amendments/<int:pk>/certify/", amv.amendment_certify, name="amendment_certify"),
     path("ballot/<str:token>/", views.ballot_link, name="ballot_link"),
     path("votes/<int:pk>/", views.vote_detail, name="vote_detail"),
     path("votes/<int:pk>/reviewer/", stv.vote_reviewer, name="vote_reviewer"),
