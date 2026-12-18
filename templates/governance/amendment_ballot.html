@@ -9,7 +9,7 @@
 
   <section class="card" id="purpose"><h2>What the amendments are for</h2><div class="prose" data-testid="ballot-purpose">{{ ballot.purpose|linebreaks }}</div>
     <p class="small muted">Each amendment is its own question: each home votes For or Against each one separately. A Declaration amendment needs the Declaration's majority and a Bylaws amendment the Bylaws' majority, counted of all homes that can vote, so a home that does not vote counts against. Ballots before the meeting are absentee ballots; an independent teller (an owner, not on the board) receives and certifies the count.</p>
-    <p class="small amend-legend" data-testid="legend">How changes are marked: <del class="rl-del">[removed words]</del> are struck through and in brackets; <ins class="rl-ins">added words</ins> are bold and underlined. <span class="amend-kind">Kind</span> says what kind of change it is.</p>
+    <p class="small amend-legend" data-testid="legend">How changes are marked: <del class="rl-del">[removed words]</del> are struck through and in brackets; <ins class="rl-ins">added words</ins> are bold and underlined. The boxed label says what type of change it is.</p>
   </section>
 
   {% if turnout %}<section class="card" data-testid="ballot-turnout"><h2>Turnout</h2><p>{{ turnout.voted }} of {{ turnout.eligible }} homes have voted. How they voted stays sealed until the teller certifies the count.</p></section>{% endif %}

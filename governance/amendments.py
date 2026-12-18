@@ -308,7 +308,7 @@ def _validated(data: dict) -> dict:
     if d["document"] not in AmendDocument.values:
         raise AmendmentError("Choose the Declaration or the Bylaws.")
     if d["kind"] not in AmendKind.values:
-        raise AmendmentError("Choose the kind of change.")
+        raise AmendmentError("Choose the type of change.")
     if not d["section"]:
         raise AmendmentError("Give the section number.")
     if not d["reason"]:

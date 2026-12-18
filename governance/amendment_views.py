@@ -55,7 +55,7 @@ class BallotForm(forms.Form):
 
 class AmendmentForm(forms.Form):
     document = forms.ChoiceField(choices=AmendDocument.choices, label="Document")
-    kind = forms.ChoiceField(choices=AmendKind.choices, label="Kind of change")
+    kind = forms.ChoiceField(choices=AmendKind.choices, label="Type of change")
     section = forms.CharField(max_length=20, label="Section", help_text="For example 5.1.")
     heading = forms.CharField(max_length=200, required=False, label="Heading (optional)")
     current_text = forms.CharField(

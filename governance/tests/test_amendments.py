@@ -493,4 +493,3 @@ def test_homes_no_email_reaches_get_the_cover_letter(w):
     from governance import paper_voting
 
     assert paper_voting.prepare(ballot, actor=w["board"]) == 0
-
