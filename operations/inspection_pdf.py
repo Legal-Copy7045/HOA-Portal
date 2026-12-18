@@ -65,10 +65,7 @@ def records_pdf(
     # What was done comes only from the filed records (frozen when filed), so
     # a later change to a plan never rewrites them (Aikido PR 236). The plan
     # as it is now gives only its heading and the rounds still to do.
-    cites = sorted(
-        {p.citation for p in plans if p.citation}
-        | {i.record.citation for i in filed if i.record.citation}
-    )
+    cites = sorted({i.record.citation for i in filed if i.record.citation})
     if cites:
         paras.append(("small", pdf.plain("Required by: " + "; ".join(cites))))
     for plan in plans:
@@ -80,7 +77,8 @@ def records_pdf(
         line = svc.schedule_words(plan)
         if svc.rain_words(plan):
             line += f", and {svc.rain_words(plan)} (within {plan.rain_days} days)"
-        paras.append(("small", pdf.plain(f"Schedule now: {line}.")))
+        now = f" ({plan.citation})" if plan.citation else ""
+        paras.append(("small", pdf.plain(f"Schedule now: {line}{now}.")))
         places = sorted({name for i in mine for name in i.record.places})
         if places:
             paras.append(("small", pdf.plain("Places inspected: " + ", ".join(places) + ".")))

@@ -1277,9 +1277,17 @@ def send_reminders(on=None) -> int:
         # The day is marked done only after the send succeeded (a mail went, or
         # all were held for the digest), so a failure, an error or a worker that
         # stops midway leaves it to be tried again on the next run (Aikido PR 236).
-        held = hold_for_board_digest(
-            to, subject=subject, body=body, area="Inspections", due=due.when
-        )
+        # The digest hold is recorded once per reminder (its own mark, kept with
+        # the addresses held), so a retry after a failed direct send never adds
+        # a second digest entry (Aikido PR 236).
+        held_key = f"{key}:held"
+        held = cache.get(held_key)
+        if held is None:
+            held = hold_for_board_digest(
+                to, subject=subject, body=body, area="Inspections", due=due.when
+            )
+            cache.set(held_key, sorted(held), timeout=2 * 86400)
+        held = set(held)
         direct = {e for e in to - held if e}
         went = mail_board(direct, subject=subject, body=body, area="Inspections", due=due.when)
         if went or not direct:

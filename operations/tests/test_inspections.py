@@ -488,6 +488,22 @@ def test_a_reminder_that_errors_is_not_marked_sent(w):
     assert svc.send_reminders(on=start) >= 1
 
 
+def test_a_retried_reminder_never_holds_a_second_digest_entry(w):
+    """Aikido PR 236: the digest hold is recorded once per reminder."""
+    from unittest import mock
+
+    start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
+    board = w["board"].person.email
+    with (
+        mock.patch("comms.notify.hold_for_board_digest", return_value={board}) as hold,
+        mock.patch("comms.notify.mail_board", side_effect=[RuntimeError("down"), 1, 1, 1, 1]),
+    ):
+        with pytest.raises(RuntimeError):
+            svc.send_reminders(on=start)
+        svc.send_reminders(on=start)
+    assert hold.call_count == 1
+
+
 def test_the_package_summary_comes_from_the_filed_records(client, w):
     """Aikido PR 236 follow-up: renaming a plan, moving its places or
     changing its citation never rewrites the summary of what was filed."""
@@ -510,7 +526,9 @@ def test_the_package_summary_comes_from_the_filed_records(client, w):
 
     reader = PdfReader(io.BytesIO(response.content))
     text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
-    assert old_cite in text and "Filed as: " + old_title in text
+    assert "Filed as: " + old_title in text
+    required = text.split("Required by: ", 1)[1][:120]
+    assert required.startswith(old_cite) and "A different rule" not in required
     assert "Places inspected: Stormwater basin (demo)" in text
     assert "Other area (demo)" not in text
 
