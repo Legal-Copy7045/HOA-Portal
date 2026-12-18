@@ -128,6 +128,11 @@ def connect_optional_signals() -> None:
     from accounts.new_methods import on_authenticator_added
 
     authenticator_added.connect(on_authenticator_added, weak=False, dispatch_uid="new_method_hold")
+    # Review 2026-12-18 M-1: every added or removed passkey or app is told.
+    from accounts.new_methods import tell_added, tell_removed
+
+    authenticator_added.connect(tell_added, weak=False, dispatch_uid="new_method_told")
+    authenticator_removed.connect(tell_removed, weak=False, dispatch_uid="removed_method_told")
     authenticator_removed.connect(
         _mfa("mfa.authenticator_removed"), weak=False, dispatch_uid="audit_mfa_removed"
     )

@@ -218,6 +218,26 @@ def test_scrub_removes_short_forms_of_names_addresses_and_numbers():
     assert "fence" in assistant.scrub("Can I put up a fence?")
 
 
+def test_scrub_removes_amounts_lot_and_account_numbers_however_written():
+    """Whole-codebase review 2026-12-18 M-2: amounts without "$", lot numbers
+    after "is" or in a list, and labelled numbers went to the AI."""
+    for question, leaks in (
+        ("my lot is 12, do I owe 250 dollars?", ("12", "250")),
+        ("I owe 1,250.00 for the fence", ("1,250",)),
+        ("acct 4821 balance 312.50", ("4821", "312.50")),
+        ("lots 12 and 13 share a fence", ("12", "13")),
+        ("I owe USD 400 in fees", ("400",)),
+        ("I live at number 22", ("22",)),
+        ("my house no. 7 needs paint", ("7",)),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak not in text, (question, text)
+    # Section numbers and plain measurements stay: the search needs them.
+    kept = assistant.scrub("Does § 8.10 or Section 5.12 allow a 6 ft fence?", register=([], [], []))
+    assert "8.10" in kept and "5.12" in kept and "6 ft fence" in kept
+
+
 def test_the_manager_gets_settings_but_never_approval_rules(on):
     from community.models import Role
 
