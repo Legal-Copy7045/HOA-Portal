@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts import phone_signin, rollout, services
-from accounts.models import Invitation, PhoneSignIn, User
+from accounts.models import Invitation, PhoneCodeEvent, PhoneCodeEventKind, PhoneSignIn, User
 from accounts.tests.test_phone_signin import FakeVerify
 from community.models import Person
 from community.tests.factories import LotFactory, make_member
@@ -64,6 +64,7 @@ def _phone(user, *, usable=True):
             user=user,
             number=NUMBER,
             usable_from=timezone.now() + datetime.timedelta(hours=0 if usable else 24),
+            last_verified_at=timezone.now() - datetime.timedelta(minutes=5),
         )
 
 
@@ -221,3 +222,31 @@ def test_weekly_nudge_does_not_count_phone_users(board, fake, feature_on):
     assert person.pk not in rollout.stale_person_ids(days=14)
     FeatureSetting.objects.filter(key="phone_signin").update(enabled=False)
     assert person.pk in rollout.stale_person_ids(days=14)
+
+
+def test_a_number_never_verified_does_not_count(board, fake, feature_on):
+    """0.128.0 review low: a number nobody ever approved a code to (set up some
+    other way) leaves the board's warning in place."""
+    user = make_member(lots=[LotFactory()], mfa=False)
+    _week_old(user)
+    with system_access("test"):
+        PhoneSignIn.objects.create(user=user, number=NUMBER, usable_from=timezone.now())
+    assert user.pk in _stuck_ids()
+    assert not phone_signin.works_for(user)
+
+
+def test_a_number_refused_since_its_last_code_does_not_count(board, fake, feature_on):
+    """A line check that refused this person after their last approved code
+    puts the warning back; an older refusal does not."""
+    user = _owner_by_phone()
+    with system_access("test"):
+        PhoneCodeEvent.objects.create(
+            user=user,
+            kind=PhoneCodeEventKind.REFUSED,
+            at=timezone.now() - datetime.timedelta(days=1),
+        )
+    assert user.pk not in _stuck_ids()
+    with system_access("test"):
+        PhoneCodeEvent.objects.create(user=user, kind=PhoneCodeEventKind.REFUSED)
+    assert user.pk in _stuck_ids()
+    assert not phone_signin.works_for(user)

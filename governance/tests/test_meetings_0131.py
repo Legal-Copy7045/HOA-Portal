@@ -642,7 +642,8 @@ def test_scheduled_meetings_typed_lines_become_items(w):
     module.forwards(state.apps, None)
     m.refresh_from_db()
     assert m.agenda == ""
-    assert [i.title for i in agenda.meeting_items(m)] == [
+    # The earlier meeting made later puts its minutes on this one (BUG-006, catch-up).
+    assert [i.title for i in agenda.meeting_items(m) if i.kind != agenda.MINUTES_KIND] == [
         "Call to order",
         "Treasurer's report",
         "Open forum",

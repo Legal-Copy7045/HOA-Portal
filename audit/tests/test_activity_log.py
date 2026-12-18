@@ -229,10 +229,15 @@ def test_the_auditor_sees_no_executive_session_events(client):
     assert _meeting_field(Resolution) == "meeting_id"
     client.force_login(auditor)
     page = client.get(reverse("activity_log")).content.decode()
-    rows = page.split('data-testid="activity-row"')[1:]
-    withheld = [r for r in rows if RECUSED_WORDS in r.split("</tr>")[0]]
-    assert len(withheld) == 2
+    rows = [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+    resolution = [r for r in rows if "resolution.recorded" in r]
+    meetings = [r for r in rows if "meeting.status_changed" in r]
+    assert len(resolution) == 1 and RECUSED_WORDS in resolution[0]
+    # Two meetings held: only the executive session's is withheld.
+    assert sorted(RECUSED_WORDS in r for r in meetings) == [False, True]
     assert "X-9" not in page
     client.force_login(board)
     page = client.get(reverse("activity_log")).content.decode()
-    assert RECUSED_WORDS not in page
+    rows = [r.split("</li>")[0] for r in page.split('data-testid="activity-row"')[1:]]
+    ours = [r for r in rows if "resolution.recorded" in r or "meeting.status_changed" in r]
+    assert len(ours) == 3 and not any(RECUSED_WORDS in r for r in ours)

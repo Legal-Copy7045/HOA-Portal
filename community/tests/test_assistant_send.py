@@ -231,7 +231,7 @@ def test_switching_to_keep_no_questions_drops_a_kept_conversation_on_send(client
         assert client.get(reverse("assistant_send", args=[1])).status_code == 404
         assert client.post(reverse("assistant_send", args=[1]), {"message": "x"}).status_code == 404
     assert HISTORY_KEY not in client.session
-    assert not OwnerRequest.objects.exists()
+    assert not OwnerRequest.objects.unscoped("test").exists()
 
 
 def test_a_question_about_acorns_look_still_clears_a_conversation_when_none_is_kept(
