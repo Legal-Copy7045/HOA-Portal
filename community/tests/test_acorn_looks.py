@@ -92,6 +92,19 @@ def test_every_look_is_drawn_inside_the_circle_with_the_moving_parts():
     # That each drawing stays inside the cream circle was checked by drawing it (MAN-1104).
 
 
+def test_the_santa_hat_is_fluffy_and_stays_inside_the_circle():
+    # Owner 2026-12-18: "make Acorn's santa hat look a bit more fluffy", in the shape of his
+    # picture: a cloud-like fur brim, a fluffy pom-pom, and the tip curling over to the right.
+    cap = re.search(r'<g class="acorn-cap">(.*)</g>', ART["santa"], re.S).group(1)
+    found = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', cap)
+    circles = [tuple(map(float, c)) for c in found]
+    assert len(circles) >= 30, "the brim and pom-pom are drawn as soft bumps, not a plain band"
+    pom = [c for c in circles if c[1] < 26]
+    assert pom and min(c[0] for c in pom) > 46, "the pom-pom hangs at the right"
+    # The fur keeps inside the cream circle (radius 40 in drawing units), with room for the bob.
+    assert all(((x - 32) ** 2 + (y - 32) ** 2) ** 0.5 + r <= 34 for x, y, r in circles)
+
+
 def test_night_cap_wins_late_at_night_and_quiet_days_keep_plain_words(settings):
     night = acorn_looks.today(_req(), now=_at(2027, 10, 31, 23))
     assert night.look in ("night", "night2")
