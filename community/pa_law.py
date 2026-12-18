@@ -1603,6 +1603,11 @@ GUIDES["assistant.thinking"] = Guide(
     "The Act says nothing about it; a speed choice for the help assistant.",
     "As little as possible (quickest): board decision recorded in the minutes.",
 )
+GUIDES["assistant.helper"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the help assistant.",
+    "Acorn: board decision recorded in the minutes.",
+)
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,
     "The Act says nothing about it; a spending limit the board sets for every AI feature.",

@@ -810,6 +810,7 @@ FEATURES.append(
             "assistant_asked",
             "assistant_synonym",
             "assistant_send",
+            "helper_save",
         },
         default=False,
     )
@@ -819,18 +820,18 @@ FEATURES.append(
 FEATURES.append(
     _f(
         "acorn_seasonal",
-        "Acorn's holiday and season looks",
-        "Acorn, the help assistant, dresses for holidays, the seasons, community events, the "
-        "annual meeting and a new owner's first week, and greets people for the day. Answers "
-        "never change. Off: his everyday look.",
+        "The helper's holiday and season looks",
+        "The help assistant's helper (Acorn or whoever a person picked) dresses for holidays, "
+        "the seasons, community events, the annual meeting and a new owner's first week, and "
+        "greets people for the day. Answers never change. Off: the everyday look.",
         set(),
     )
 )
 FEATURES.append(
     _f(
         "acorn_night_cap",
-        "Acorn's night cap",
-        "From 10 PM to 6 AM community time Acorn wears a night cap. Off: no night cap.",
+        "The helper's night cap",
+        "From 10 PM to 6 AM community time the helper wears a night cap. Off: no night cap.",
         set(),
     )
 )

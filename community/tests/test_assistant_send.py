@@ -82,7 +82,7 @@ def test_sending_with_the_conversation_adds_the_questions_and_answers(client, on
     )
     made = OwnerRequest.objects.unscoped("test").get()
     assert made.description.startswith("Can my fence be 6 feet?")
-    assert "My conversation with Acorn" in made.description
+    assert "My conversation with the AI help assistant" in made.description
     assert "Q: Can I put in a fence?" in made.description
     assert "Q: How tall may a fence be?" in made.description
     assert "front wall of the house" in made.description

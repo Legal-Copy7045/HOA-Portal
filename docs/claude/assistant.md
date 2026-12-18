@@ -80,7 +80,7 @@ need a page or could it be done from the Acorn window?"), with "See what the con
 folded. In the panel the form opens under the answer (`X-Assistant: 1` gives `send_inline.html`;
 Send gives the "Sent!" line `sent_inline.html` with a link to the request; Cancel puts the link
 back), with normal-size Send and Cancel; the page stays for no-script browsers and old links. Send makes the person's own general
-request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
+request (`operations.submit_request`, subject "Question from the help assistant: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
 conversation (the last 6 questions and the answers as shown, which can include the
 person's own "my home" lines) lives only in the person's session row, so it is tied to the
@@ -382,3 +382,37 @@ board?" / "Who is the treasurer?" (intent `board`, quick only, never an AI inten
 names never go to the AI). Sections: a bare "8.10" counts as a section only where it carries on
 its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
 passages instead of being filed under 8.9 and 3.9.
+
+## Helpers: Acorn or another friend (D-HELPERS)
+
+Owner 2026-12-18 ("These are great, build them all. Default community setting and each login can
+choose their own helper in their profile page - on first use, ask if the person wants to pick a
+different friend"). Ten helpers (`community/helpers.py` `HELPERS`): Acorn, Marina (otter), Oakley
+(owl), Benny (beaver), Rusty (fox), Hazel (squirrel), Lilly and Duncan (two English bulldogs, one
+choice), Mittens (tabby cat), Porch (little house) and Help (no character; its button reads "Ask a
+question"). The board picks the community's default with the `assistant.helper` setting (Help
+assistant group, Community setup; default Acorn). Each login may pick their own on My profile ->
+Your helper (`User.helper`, empty for the community's choice; `helper_save`, POST only, the
+person's own row only, needs the assistant on and `assistant.ask`). The first time someone sees
+the helper's welcome it asks "Would you like a different friend?" with "Pick a different friend"
+(My profile) and "Keep <name>"; either answer, or saving on My profile, sets `User.helper_asked`
+and the question stops. Keep answers by fetch inside the panel; without scripts it posts and
+returns only to a same-site `next`. A display choice, never a permission, not audited (like D182).
+
+Only the name, the drawing and a few playful lines change; answers, limits, what the AI is sent
+and what is kept are the same whoever is picked. Greetings for the day swap "I'm Acorn" for the
+helper's name; lines that only fit Acorn (`acorn_lines.ACORN_ONLY`: acorns, oaks, his cap and
+glasses) are never used by the others, who add their own busy lines and subtitles. The board sees
+"Question from the help assistant" whoever was picked. Lilly and Duncan: one dog turns up at
+random per visit (session `helper_visit`, kept for the day), the button and panel use that dog's
+name, and the panel's subtitle says where the other is (`helper_art.json` `away`; on a day of
+remembrance plainly "<other> says hello too.").
+
+Every helper wears Acorn's look for the day (D-ACORN-LOOKS, same days, choices and quiet days):
+Acorn keeps his own drawings; the others are fixed SVG drawings in `community/helper_art.json`
+(art, colours, and each look's pieces: headwear, a topper, a chest pin or tie, a red nose, a
+banner, the scene around them, placed by each helper's head, chest and nose anchors in
+`helpers.drawing`). Their colours are added to `acorn_defs.html` (`{% helper_defs %}`). They
+hop, blink and bounce like Acorn and have their own thinking motion (`data-motion`: tilt, sway,
+nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project files
+`personas/festive/`.
