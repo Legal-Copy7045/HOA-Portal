@@ -407,7 +407,10 @@ def test_the_workflow_checks_the_months_range_and_pins_postgres():
     compose = (ROOT / "docker-compose.yml").read_text()
     pinned = re.search(r"image: (postgres:\S+@sha256:[0-9a-f]{64})", compose).group(1)
     for wf in ("ci.yml", "simulation.yml"):
-        found = re.findall(r"image: (postgres:\S+)", (ROOT / ".github/workflows" / wf).read_text())
+        # A service's image, or the pin a step starts or picks through the mirror (D-MIRROR).
+        found = re.findall(
+            r"(?:image|PG_IMAGE): (postgres:\S+)", (ROOT / ".github/workflows" / wf).read_text()
+        )
         assert found and all(i == pinned for i in found), (wf, found)
 
 

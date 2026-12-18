@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27947
+# highest issued: UNIT-28206
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19459,3 +19459,10 @@ UNIT-27944: "ledger/tests/test_startup_costs.py::test_form_suggests_startup_unti
 UNIT-27945: "ledger/tests/test_startup_costs.py::test_a_claim_approved_before_the_books_start_is_owed_from_the_start"
 UNIT-27946: "ledger/tests/test_startup_costs.py::test_a_claim_paid_back_before_the_books_start_stays_out_of_the_books"
 UNIT-27947: "ledger/tests/test_startup_costs.py::test_payables_aging_leaves_out_what_members_are_owed"
+UNIT-28200: "core/tests/test_ci_mirror.py::test_a_docker_hub_image_the_mirror_has_is_read_from_the_mirror_by_the_same_digest"
+UNIT-28201: "core/tests/test_ci_mirror.py::test_an_image_the_mirror_lacks_or_cannot_answer_for_stays_on_docker_hub"
+UNIT-28202: "core/tests/test_ci_mirror.py::test_a_tag_and_a_user_image_keep_their_tag_and_owner"
+UNIT-28203: "core/tests/test_ci_mirror.py::test_other_registries_and_odd_references_are_never_asked_about"
+UNIT-28204: "core/tests/test_ci_mirror.py::test_the_build_swaps_only_the_docker_hub_references_in_a_copy"
+UNIT-28205: "core/tests/test_ci_mirror.py::test_the_walk_database_and_the_image_build_go_through_the_mirror"
+UNIT-28206: "core/tests/test_ci_mirror.py::test_a_pull_the_mirror_cannot_serve_falls_back_to_docker_hub"
