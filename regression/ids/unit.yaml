@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27580
+# highest issued: UNIT-27581
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19089,7 +19089,7 @@ UNIT-27445: "ledger/tests/test_fees_and_fines.py::test_reversing_a_check_payment
 UNIT-27446: "ledger/tests/test_fees_and_fines.py::test_a_check_fee_that_cannot_post_leaves_no_payment"
 UNIT-27447: "ledger/tests/test_fees_and_fines.py::test_a_fee_line_never_reads_the_charge_backs_of_closed_months"
 UNIT-27448: "ledger/tests/test_fees_and_fines.py::test_reversing_a_fee_from_a_closed_month_books_to_its_old_account"
-UNIT-27449: "ledger/tests/test_fees_and_fines.py::test_moving_a_check_payment_to_another_account_moves_its_fee"
+UNIT-27449: "ledger/tests/test_fees_and_fines.py::test_moving_a_check_payment_to_a_former_owners_account_takes_its_fee_back"
 UNIT-27450: "ledger/tests/test_fees_and_fines.py::test_the_schedule_charges_only_what_the_posting_paths_charge"
 UNIT-27451: "ledger/tests/test_fees_and_fines.py::test_check_instructions_in_help_and_my_items_name_the_check_fee"
 UNIT-27452: "ledger/tests/test_fees_and_fines.py::test_a_historic_budget_keeps_each_fee_its_own_source"
@@ -19221,3 +19221,4 @@ UNIT-27577: "core/tests/test_ai_usage.py::test_a_call_that_would_pass_the_limit_
 UNIT-27578: "core/tests/test_ai_usage.py::test_a_failed_call_gives_its_reservation_back"
 UNIT-27579: "core/tests/test_ai_usage.py::test_every_gemini_request_reserves_before_it_is_sent"
 UNIT-27580: "core/tests/test_ai_usage.py::test_no_gemini_test_once_the_allowance_is_used_up"
+UNIT-27581: "ledger/tests/test_fees_and_fines.py::test_a_closing_check_on_a_former_owners_account_carries_no_fee"

@@ -904,6 +904,10 @@ def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
     cents, citation = check_fee()
     if not cents:
         return
+    if payment.account_id != accounts.current_account_id(payment.lot_id):
+        # A closing check (a sale's settlement, paying a former owner's
+        # account) carries no convenience fee (owner 2026-12-18).
+        return
     with transaction.atomic():
         fee = post_charge(
             lot=payment.lot,
@@ -1420,15 +1424,25 @@ def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | No
     if fee is None or fee.account_id == target.pk:
         return None
     lock(LedgerEntry, fee.pk)
+    # A check moved onto a former owner's (closed) account is a closing
+    # check: its fee is taken back, not moved (owner 2026-12-18).
+    closing = target.pk != accounts.current_account_id(fee.lot_id)
+    words = (
+        f"Closing check moved to account {target.number}: no check fee"
+        if closing
+        else f"Moved to account {target.number} with its check"
+    )
     LedgerEntry.objects.create(
         lot_id=fee.lot_id,
         posted_on=fee.posted_on,
         kind=EntryKind.REVERSAL,
         amount_cents=-fee.amount_cents,
         reverses=fee,
-        description=f"Moved to account {target.number} with its check: #{fee.pk} ({reason})"[:200],
+        description=f"{words}: #{fee.pk} ({reason})"[:200],
         posted_by=_user(actor),
     )
+    if closing:
+        return None
     copy = LedgerEntry(
         lot_id=fee.lot_id,
         account_id=target.pk,
