@@ -22,6 +22,7 @@ from __future__ import annotations
 from django.urls import reverse
 from django.utils import timezone
 
+from core.scoping import system_access
 from governance.agenda_sources import ApprovalSource, register
 
 SOURCE_KEY = "minutes"
@@ -124,6 +125,26 @@ def _decision_for(previous):
     )
 
 
+def _voted_version(previous, decision) -> int:
+    from documents.models import DocumentVersion
+
+    with system_access("minutes item: the version attached when the board's vote opened"):
+        version = (
+            DocumentVersion.objects.filter(
+                document_id=previous.minutes_document_id,
+                uploaded_at__lte=decision.opens_at,
+            )
+            .order_by("-uploaded_at", "-pk")
+            .first()
+        )
+    if version is None:
+        raise ValueError(
+            "The minutes were attached after the board's vote opened, so this vote doesn't "
+            "approve them: approve them from the previous meeting's Minutes step."
+        )
+    return version.pk
+
+
 def _adopted(previous, resolution, actor, request) -> str:
     """The board approved the previous minutes at this meeting."""
     from governance import live_minutes, services
@@ -141,6 +162,9 @@ def _adopted(previous, resolution, actor, request) -> str:
         services.approve_minutes(
             previous,
             note=live_minutes._at_meeting_words(decision),
+            # The text the board voted on: the version attached when the vote
+            # opened, refused if another came since (0.131 review BUG-001).
+            version_id=_voted_version(previous, decision),
             actor=actor,
             request=request,
         )

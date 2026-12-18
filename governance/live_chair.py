@@ -439,6 +439,9 @@ def ask_owner_vote(meeting, *, actor, request=None):
     item = live_row.current_item if live_row is not None else None
     if item is not None and item.private:
         raise LiveMeetingError("A private item can't go to an owner vote.")
+    if item is not None and item.kind in (agenda.PROCEDURAL_KIND, agenda.MINUTES_KIND):
+        # 0.131 review BUG-005: the page never offers it; the service refuses too.
+        raise LiveMeetingError("This item can't go to an owner vote.")
     named = vote_types.named_types(item.title, item.motion_text or "") if item else []
     if len(named) > 1:
         # 0.105.0 review BUG-002: refused before the board votes, as create_vote would.

@@ -958,7 +958,8 @@ def approve_at_meeting(previous, *, decision, actor, request=None) -> LiveMinute
             return minutes
         if minutes.edited_at > decision.opens_at:
             raise MinutesError(
-                "The minutes were edited after the board's vote opened: vote on them again."
+                "The minutes were edited after the board's vote opened, so this vote doesn't "
+                "approve them: approve the new text from the minutes page."
             )
         if not minutes.mode or not minutes.sha256:
             # Never sent: the board approved them at this meeting.

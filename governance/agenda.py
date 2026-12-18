@@ -2184,8 +2184,15 @@ def numbered(meeting, *, board: bool, items=None) -> list[dict]:
     # A whole executive session numbers its (private) items 1, 2, 3, for
     # the board only; owners never get a private item from here.
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE and board
-    public = [i for i in items if whole_executive or not i.private]
-    private = [] if whole_executive else [i for i in items if i.private]
+
+    def _private(i) -> bool:
+        # Private now, or private when the meeting ended (an E label): a
+        # tabled item made public later never shows owners it was executive
+        # business here (0.131 review EXP-003).
+        return i.private or str(frozen.get(i.pk, "")).startswith(PRIVATE_MARK)
+
+    public = [i for i in items if whole_executive or not _private(i)]
+    private = [] if whole_executive else [i for i in items if _private(i)]
     n = len(rows)
     for item in public:
         n += 1
@@ -2442,12 +2449,17 @@ def publication_content(meeting) -> dict:
     public resolution, one generic line for any private business, and the
     outcomes of private items the board chose to publish (text only, apart
     from the items, no position or topic)."""
+    # The one agenda's numbers (0.131 review BUG-007): the same as the live
+    # screens, the packet and the live minutes.
     items = meeting_items(meeting)
-    public = [i for i in items if not i.private]
+    numbered_rows = [
+        r for r in numbered(meeting, board=False, items=items) if r["item"] is not None
+    ]
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
     when = timezone.localtime(meeting.starts_at)
     rows, resolutions = [], []
-    for position, item in enumerate(public, start=1):
+    for row in numbered_rows:
+        position, item = row["n"], row["item"]
         decision = _decision_summary(item, with_names=True) if item.needs_decision else None
         rows.append(
             {

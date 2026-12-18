@@ -546,6 +546,8 @@ def sign_in_covers(meeting, request, now=None) -> bool:
     at = found[0]
     if at > now.timestamp() + 60:  # never a time in the future
         return False
+    if getattr(meeting, "status", MeetingStatus.SCHEDULED) != MeetingStatus.SCHEDULED:
+        return False  # held or canceled: never on the session's sign-in (0.106.0 EXP-004)
     live = live_of(meeting)
     started = getattr(live, "started_at", None)
     if started is not None and now - started >= datetime.timedelta(hours=LIVE_WINDOW_HOURS):
@@ -563,7 +565,9 @@ def _new_device_checkin(
     if basis == FRESH:
         # A fresh check on the page (the meeting ran past its cushion, or
         # the sign-in was older): the same cushion from now.
-        ends = max(ends, now + VOTE_CUSHION)
+        # Never more than CHECKIN_HOURS from the check itself (0.131 review
+        # EXP-001: a meeting whose planned end is days away).
+        ends = min(max(ends, now + VOTE_CUSHION), now + datetime.timedelta(hours=CHECKIN_HOURS))
     else:
         # Let through on the session's own sign-in: never past the meeting's
         # live window (0.106.0 review EXP-002, D-LIVE-SESSION).
@@ -621,7 +625,9 @@ def ensure_checkin(meeting, actor, request) -> MeetingCheckIn | None:
     the meeting starts or when they open it)."""
     if request is None or actor is None or not getattr(actor, "is_authenticated", False):
         return None
-    if not can(actor, "agenda.decide"):
+    # The board's own permission for voting on a device (0.131 review
+    # EXP-002: a narrowed meeting.check_in is honored).
+    if not can(actor, "meeting.check_in") or not can(actor, "agenda.decide"):
         return None
     me = agenda._person(actor)
     if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
@@ -634,10 +640,15 @@ def ensure_checkin(meeting, actor, request) -> MeetingCheckIn | None:
     last = fresh_mfa.last_factor(request)
     method = last[1] if last else ""
     with transaction.atomic():
-        live = live_of(meeting)
-        if not is_running(live):
+        # The live row's lock only, the same order as a vote (0.131 review
+        # BUG-003), and look again once it is held (BUG-009).
+        try:
+            live = _running(meeting)
+        except LiveMeetingError:
             return None
-        locks.lock(LiveMeeting, live.pk)
+        found = _my_device_checkin(meeting, me, request)
+        if found is not None:
+            return found
         checkin = _new_device_checkin(
             meeting,
             me,
@@ -672,10 +683,15 @@ def confirm_for_meeting(meeting, *, actor, request) -> str:
         basis = FRESH if fresh_mfa.is_fresh(request) else SIGN_IN
         with transaction.atomic():
             live = _running(meeting)
-            locks.lock(LiveMeeting, live.pk)
-            _new_device_checkin(
-                meeting, me, live, actor=actor, request=request, basis=basis, method=method
-            )
+            if _my_device_checkin(meeting, me, request) is None:
+                _new_device_checkin(
+                    meeting, me, live, actor=actor, request=request, basis=basis, method=method
+                )
+        return "covered"
+    if not is_running(live_of(meeting)) and not sign_in_covers(meeting, request):
+        # Confirmed, but too long before the planned end to last it (0.131
+        # review BUG-008): the page keeps asking; say when it will count.
+        return "early"
     return "covered"
 
 

@@ -651,3 +651,186 @@ def test_scheduled_meetings_typed_lines_become_items(w):
     held.refresh_from_db()
     assert held.agenda == "1. Kept as typed"
     assert live_minutes  # the module the minutes come from (imported above)
+
+
+# --- Review fixes (0.131 security review) ---------------------------------------------------------
+
+
+def _held_with_attached_minutes(w, settings):
+    from documents import services as documents
+    from documents.tests.helpers import pdf as pdf_upload
+
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    b = w["board"][0]
+    first = governance.create_meeting(
+        title="November board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() - datetime.timedelta(days=30),
+        actor=b,
+    )
+    governance.set_meeting_status(first, "held", actor=b)
+    doc = documents.create_document(
+        title="November minutes (draft)",
+        category="minutes",
+        visibility="owners",
+        file=pdf_upload("november.pdf"),
+        actor=b,
+    )
+    governance.attach_minutes(first, doc, actor=b)
+    return first, doc
+
+
+def test_attached_minutes_are_approved_as_voted_never_a_later_version(w, settings):
+    # BUG-001 / SEC-001: a version published while the vote is open is not
+    # what the board approved.
+    from documents import services as documents
+    from documents.tests.helpers import pdf as pdf_upload
+
+    b = w["board"][0]
+    first, doc = _held_with_attached_minutes(w, settings)
+    second = _meeting(b, ago=5, title="December board meeting")
+    item = next(i for i in agenda.meeting_items(second) if i.kind == agenda.MINUTES_KIND)
+    clients = _start(w, second)
+    _post(clients[0], second, "take", item=item.pk)
+    _post(clients[0], second, "open_vote")
+    decision = live_meeting.open_decision(second)
+    documents.add_version(doc, file=pdf_upload("november-2.pdf"), actor=w["manager"])
+    for c in clients:
+        _post(c, second, "cast", choice="approve", decision=decision.pk)
+    _post(clients[0], second, "close_vote")
+    item.refresh_from_db()
+    assert item.state == AgendaState.ADOPTED and "Not yet applied" in item.outcome_note
+    assert not MinutesApproval.objects.filter(meeting=first).exists()
+
+
+def test_attached_minutes_unchanged_during_the_vote_are_approved(w, settings):
+    b = w["board"][0]
+    first, doc = _held_with_attached_minutes(w, settings)
+    second = _meeting(b, ago=5, title="December board meeting")
+    item = next(i for i in agenda.meeting_items(second) if i.kind == agenda.MINUTES_KIND)
+    clients = _start(w, second)
+    _vote(second, clients, item)
+    approval = MinutesApproval.objects.get(meeting=first)
+    doc.refresh_from_db()
+    assert approval.version_id == doc.current_version_id
+
+
+def test_a_held_or_canceled_meeting_is_never_covered_by_the_sign_in(w, rf):
+    # SEC-002 / BUG-004 (0.106.0 EXP-004 kept).
+    b = w["board"][0]
+    m = _meeting(b)
+    request = rf.get("/")
+    request.user = b
+    request.session = {
+        fresh_mfa.SESSION_KEY: [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    assert live_meeting.sign_in_covers(m, request)
+    for status in ("held", "canceled"):
+        Meeting.objects.filter(pk=m.pk).update(status=status)
+        m.refresh_from_db()
+        assert not live_meeting.sign_in_covers(m, request)
+
+
+def test_a_fresh_check_in_never_lasts_past_six_hours_from_the_check(w):
+    # EXP-001: a planned end days away does not stretch it.
+    b = w["board"][0]
+    m = _meeting(b)
+    Meeting.objects.filter(pk=m.pk).update(ends_at=timezone.now() + datetime.timedelta(days=3))
+    m.refresh_from_db()
+    clients = [_client(u) for u in w["board"]]
+    _post(clients[0], m, "start")
+    _post(clients[1], m, "confirm")
+    row = MeetingCheckIn.objects.get(meeting=m, person=w["board"][1].person)
+    limit = timezone.now() + datetime.timedelta(hours=live_meeting.CHECKIN_HOURS, minutes=1)
+    assert row.expires_at <= limit
+
+
+def test_a_narrowed_check_in_permission_gives_no_automatic_check_in(w, monkeypatch):
+    # EXP-002: the open page honors meeting.check_in, not only agenda.decide.
+    b = w["board"]
+    m = _meeting(b[0])
+    clients = [_client(u) for u in b]
+    _post(clients[0], m, "start")
+    real = live_meeting.can
+
+    def narrowed(user, action, *a, **k):
+        if action == "meeting.check_in" and user.pk == b[1].pk:
+            return False
+        return real(user, action, *a, **k)
+
+    monkeypatch.setattr(live_meeting, "can", narrowed)
+    _page(clients[1], m)
+    assert not MeetingCheckIn.objects.filter(meeting=m, person=b[1].person).exists()
+
+
+def test_minutes_and_procedural_items_never_go_to_an_owner_vote(w):
+    # BUG-005: refused by the service, not only hidden.
+    b = w["board"][0]
+    m = _meeting(b)
+    clients = _start(w, m)
+    call = agenda.meeting_items(m)[0]
+    _post(clients[0], m, "take", item=call.pk)
+    with pytest.raises(live_meeting.LiveMeetingError):
+        live_chair.ask_owner_vote(m, actor=b)
+
+
+def test_a_tabled_private_item_made_public_later_stays_off_this_meetings_owner_agenda(w):
+    # EXP-003: the E label it ended with keeps it private here.
+    b = w["board"][0]
+    m = _meeting(b)
+    secret = _item(m, b, title="Payment plan", private=True)
+    governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=b,
+    )
+    clients = _start(w, m)
+    _post(clients[0], m, "take", item=secret.pk)
+    _post(clients[0], m, "table")
+    live_chair.end_and_review(m, actor=b)
+    AgendaItem.objects.unscoped("t").filter(pk=secret.pk).update(private=False, private_topic="")
+    titles = [t for _n, t in _labels(m, board=False)]
+    assert "Payment plan" not in titles
+    assert ("E1", "Payment plan") in _labels(m)
+
+
+def test_the_published_minutes_use_the_agenda_numbers(w):
+    # BUG-007: one numbering in the owners' publication too.
+    b = w["board"][0]
+    m = _meeting(b)
+    _item(m, b, title="Snow contract")
+    content = agenda.publication_content(m)
+    assert [(r["position"], r["title"]) for r in content["items"]] == [
+        ("1", "Call to order"),
+        ("2", "Snow contract"),
+    ]
+
+
+def test_confirming_too_early_says_when_to_confirm_again(w):
+    # BUG-008: never "covered" when it isn't.
+    b = w["board"]
+    m = governance.create_meeting(
+        title="Board meeting",
+        kind="board",
+        location="Library room",
+        starts_at=timezone.now() + datetime.timedelta(days=5),
+        actor=b[0],
+    )
+    assert live_meeting.confirm_for_meeting(m, actor=b[1], request=_request(b[1])) == "early"
+
+
+def _request(user):
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/")
+    request.user = user
+    request.session = {
+        fresh_mfa.SESSION_KEY: [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    return request

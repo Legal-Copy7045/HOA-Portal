@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import datetime
 import re
 
 from django.contrib import messages
@@ -23,6 +24,7 @@ from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_POST
 
 from community.models import Person
@@ -171,7 +173,14 @@ def meeting_live_action(request, pk, action):
         elif action == "check_in":
             live.check_in(meeting, actor=user, request=request)
         elif action == "confirm":
-            live.confirm_for_meeting(meeting, actor=user, request=request)
+            if live.confirm_for_meeting(meeting, actor=user, request=request) == "early":
+                from_at = live.votes_until(meeting) - datetime.timedelta(
+                    hours=live.LIVE_SESSION_HOURS
+                )
+                done = (
+                    "Thanks. That is too early to last the whole meeting: confirm it's you "
+                    f"again from {date_format(timezone.localtime(from_at), 'N j, g:i A')}."
+                )
         elif action == "take":
             live.take_item(meeting, post.get("item"), actor=user, request=request)
         elif action == "offer_cancel":
