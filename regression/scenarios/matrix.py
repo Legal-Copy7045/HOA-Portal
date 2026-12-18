@@ -2731,6 +2731,13 @@ MODULES: dict[str, tuple[str, ...]] = {
 _DUE_DAY = "a date printed on the statement, not a branch in what it does"
 _APPROVAL = "how the notice is approved: walked under comms.approval"
 _ONE_OWNER_ELSEWHERE = "who gets a letter: walked under notice.one_owner_rule"
+# D-PRELAUNCH (0.139.0 review BUG-002): owner_comms reads the hold only to
+# refuse approving a pre-launch send once mail is open; a usual notice's path
+# is the same either way (comms/tests/test_prelaunch_send.py).
+_PRELAUNCH_ONLY = (
+    "read only for a pre-launch send (refused once the hold is off); a usual notice "
+    "takes the same path either way (test_prelaunch_send)"
+)
 NOT_VARIANTS: dict[str, dict[str, str]] = {
     # D-FEES: the check fee only adds one sentence to the check lines; its
     # wording is checked in ledger/tests/test_fees_and_fines.py.
@@ -2797,17 +2804,40 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "rule:payments.autopay_review_cents": "the review threshold of the autopay run (worker)",
         "setup_mode": "the review of a large autopay run, not the owner's autopay state",
     },
-    "notice.special_assessment": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
-    "notice.meeting": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
-    "budget.notice": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
-    "announcement.mailed": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "notice.special_assessment": {
+        "setup_mode": _APPROVAL,
+        "security_level": _APPROVAL,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
+    "notice.meeting": {
+        "setup_mode": _APPROVAL,
+        "security_level": _APPROVAL,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
+    "budget.notice": {
+        "setup_mode": _APPROVAL,
+        "security_level": _APPROVAL,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
+    "announcement.mailed": {
+        "setup_mode": _APPROVAL,
+        "security_level": _APPROVAL,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
     "special_assessment.my_account": {
         "rule:dues.due_day": "the day autopay charges, a date, not a branch of what is shown",
         "rule:payments.autopay_review_cents": "the review threshold of the autopay run (worker)",
         "setup_mode": "the review of a large autopay run, not what My account shows",
     },
-    "notice.one_owner_rule": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
-    "comms.approval": {"rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE},
+    "notice.one_owner_rule": {
+        "setup_mode": _APPROVAL,
+        "security_level": _APPROVAL,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
+    "comms.approval": {
+        "rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE,
+        "mail_hold": _PRELAUNCH_ONLY,
+    },
     # B084 area walk
     "mail.hold_area": {"setup_mode": "who may open the hold: walked under mail.prelaunch_hold"},
     "mail.one_owner_area": {
