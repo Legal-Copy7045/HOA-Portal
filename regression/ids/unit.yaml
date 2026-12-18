@@ -19576,3 +19576,8 @@ UNIT-28061: "community/tests/test_acorn_page_tips.py::test_every_question_goes_t
 UNIT-28062: "community/tests/test_acorn_page_tips.py::test_a_tap_asks_it_like_typing_and_the_panel_fits_the_welcome"
 UNIT-28063: "community/tests/test_acorn_page_tips.py::test_about_acorn_explains_the_questions"
 UNIT-28064: "community/tests/test_acorn_page_tips.py::test_his_subtitle_rotates_and_does_not_lean_on_ai"
+UNIT-28065: "community/tests/test_acorn_american.py::test_his_fixed_lines_are_american"
+UNIT-28066: "community/tests/test_acorn_american.py::test_his_pages_and_panel_are_american"
+UNIT-28067: "community/tests/test_acorn_american.py::test_the_help_guides_he_reads_are_american"
+UNIT-28068: "community/tests/test_acorn_american.py::test_the_ai_is_told_to_write_american_english"
+UNIT-28069: "community/tests/test_acorn_american.py::test_british_spellings_in_a_summary_are_put_right"

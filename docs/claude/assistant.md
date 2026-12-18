@@ -291,6 +291,13 @@ subtitle, the days' included, is at most 25 characters and fits one line at 320 
 check; `.assistant-subtitle` also never wraps). About Acorn says he is an AI helper and, under
 "No personal details are sent", what `assistant.scrub` takes out.
 
+### American English
+
+Owner 2026-12-18: "Acorn is using British English, he needs to be American - neighbors not
+neighbours". `ASSISTANT_SYSTEM` asks for US spelling; `assistant.american` puts right common
+British spellings left in the AI's summary (never in quotes, which stay word for word); a guard
+test checks his fixed lines, his templates and the Help guides.
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",

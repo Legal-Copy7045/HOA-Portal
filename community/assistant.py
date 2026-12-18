@@ -1010,6 +1010,85 @@ def _sentences(text: str, n: int = 2) -> str:
     return " ".join(parts[:n]).strip()[:400]
 
 
+# Acorn speaks American English (owner 2026-12-18: "Acorn is using British English, he needs to be
+# American - neighbors not neighbours"). The AI is told so; this puts right the common British
+# spellings that still slip into its summary. Never applied to quotes, which stay word for word.
+US_SPELLING = {
+    "neighbour": "neighbor",
+    "colour": "color",
+    "favour": "favor",
+    "honour": "honor",
+    "behaviour": "behavior",
+    "labour": "labor",
+    "harbour": "harbor",
+    "rumour": "rumor",
+    "centre": "center",
+    "metre": "meter",
+    "licence": "license",
+    "cheque": "check",
+    "organis": "organiz",
+    "recognis": "recogniz",
+    "realis": "realiz",
+    "apologis": "apologiz",
+    "authoris": "authoriz",
+    "prioritis": "prioritiz",
+    "summaris": "summariz",
+    "minimis": "minimiz",
+    "finalis": "finaliz",
+    "fulfil": "fulfill",
+    "enrol": "enroll",
+    "travelled": "traveled",
+    "cancelled": "canceled",
+    "cancelling": "canceling",
+    "judgement": "judgment",
+    "programme": "program",
+    "defence": "defense",
+    "offence": "offense",
+    "grey": "gray",
+}
+_ISE = (
+    "organis",
+    "recognis",
+    "realis",
+    "apologis",
+    "authoris",
+    "prioritis",
+    "summaris",
+    "minimis",
+    "finalis",
+)
+_SUFFIX = {
+    **dict.fromkeys(_ISE, r"(?:e|ed|es|ing|ation|ations)"),
+    "fulfil": r"(?:s|ment)?",
+    "enrol": r"(?:s|ment|ments)?",
+}
+_UK = re.compile(
+    r"\b(?:"
+    + "|".join(
+        rf"(?P<w{i}>{word}){_SUFFIX.get(word, r'(?:s|ed|ing|hood|hoods|ly|ful|ish)?')}\b"
+        for i, word in enumerate(US_SPELLING)
+    )
+    + ")",
+    re.I,
+)
+
+
+def american(text: str) -> str:
+    """``text`` with common British spellings in their American form, keeping capitals."""
+
+    def one(match: re.Match) -> str:
+        name = next(k for k, v in match.groupdict().items() if v)
+        found = match.group(name)
+        us = US_SPELLING[found.lower()]
+        if found.isupper():
+            us = us.upper()
+        elif found[0].isupper():
+            us = us[0].upper() + us[1:]
+        return us + match.group(0)[len(found) :]
+
+    return _UK.sub(one, text or "")
+
+
 def _stem(word: str) -> str:
     return word[:5]
 
@@ -1188,7 +1267,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
-            summary = _sentences(str(result.get("summary") or ""))
+            summary = american(_sentences(str(result.get("summary") or "")))
             if (
                 result.get("found") is True
                 and cited

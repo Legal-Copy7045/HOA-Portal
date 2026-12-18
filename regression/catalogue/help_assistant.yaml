@@ -95,7 +95,11 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_tabbar\\.py::", "^manual:acorn in the phone's bottom bar"]
-- feature: "Page-aware Acorn (owner 2026-12-18): on home change requests, fees and fines, and votes his welcome speaks to the page with 2-3 questions to tap and a "something else? ask below" line, the panel tall enough to show it all; a tap asks it like typing; only the page's address name is used"
+- feature: "Page-aware Acorn (owner 2026-12-18): on home change requests, fees and fines, and votes his welcome speaks to the page with 2-3 questions to tap and a 'something else? ask below' line, the panel tall enough to show it all; a tap asks it like typing; only the page's address name is used"
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_page_tips\\.py::", "^manual:acorn's questions to tap on the page"]
+- feature: "Acorn speaks American English (owner 2026-12-18): the AI is told to use US spelling, British spellings left in its summary are put right, his fixed lines, pages and the Help guides are checked; quotes stay word for word"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_american\\.py::"]
