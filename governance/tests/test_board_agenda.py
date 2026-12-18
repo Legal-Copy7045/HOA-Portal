@@ -697,7 +697,7 @@ def test_on_the_fly_items_and_the_order(board):
     a = agenda.add_item(title="A", meeting=meeting, actor=board[0])
     b = agenda.add_item(title="B", meeting=meeting, actor=board[0])
     agenda.move(b, up=True, actor=board[0])
-    assert [i.title for i in agenda.meeting_items(meeting)] == ["B", "A"]
+    assert [i.title for i in agenda.meeting_items(meeting)] == ["Call to order", "B", "A"]
     assert not a.added_at_meeting
     _started(meeting)
     with pytest.raises(agenda.AgendaError, match="fixed"):
@@ -717,7 +717,11 @@ def test_packets_list_public_items_and_one_line(board):
         actor=board[0],
     )
     owner_lines = agenda.packet_agenda_lines(meeting, board=False)
-    assert owner_lines == ["1. Pool opening date", agenda.EXECUTIVE_LINE]
+    assert owner_lines == [
+        "1. Call to order",
+        "2. Pool opening date",
+        agenda.EXECUTIVE_LINE,
+    ]
     assert any("Zebra" in line for line in agenda.packet_agenda_lines(meeting, board=True))
 
 

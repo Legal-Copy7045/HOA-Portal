@@ -25,9 +25,10 @@ pytestmark = pytest.mark.django_db
 
 
 def test_the_same_executive_line_with_or_without_private_items(board):  # noqa: F811
+    # The later meeting first: neither gets an "approve the minutes" item.
+    secret = _meeting(board[0], days=9)
     plain = _meeting(board[0])
     agenda.add_item(title="Pool opening date", meeting=plain, actor=board[0])
-    secret = _meeting(board[0], days=9)
     agenda.add_item(title="Pool opening date", meeting=secret, actor=board[0])
     agenda.add_item(
         title="A personnel matter",

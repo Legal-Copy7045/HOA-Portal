@@ -15,18 +15,19 @@ module.exports = {
     let chair; let vote;
     const members = [];
 
-    await t.step('president', 'starts the meeting and checks in', async () => {
+    await t.step('president', 'starts the meeting, able to vote at once', async () => {
       chair = await t.as('president');
       await chair.go(live);
       await chair.submit({}, { button: 'Start meeting', expectPath: live });
-      await chair.submit({}, { button: "I'm here", expectPath: live });
+      await chair.see('You can vote here', { within: '[data-testid=live-bar]' });
     });
 
-    await t.step('treasurer, secretary, director', 'check in on their own devices', async () => {
+    // 0.131 (owner 2026-12-17): the live page open is enough to vote; no "I'm here" step.
+    await t.step('treasurer, secretary, director', 'open the live page on their own devices', async () => {
       for (const [key, width] of [['treasurer', 'desktop'], ['secretary', 'phone'], ['director', 'desktop']]) {
         const p = await t.as(key, { width });
         await p.go(live);
-        await p.submit({}, { button: "I'm here", expectPath: live });
+        await p.see('You can vote here', { within: '[data-testid=live-bar]' });
         members.push(p);
       }
     });

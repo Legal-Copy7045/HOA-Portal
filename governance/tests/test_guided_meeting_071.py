@@ -178,7 +178,8 @@ def test_a_meeting_from_start_to_adopted_resolution(w):
     assert m.status == "held"
     draft = agenda.minutes_draft(m)
     assert [a["present"] for a in draft["attendance"]] == [True, True, True]
-    assert draft["public"][0]["decision"]["approvals"] == 2
+    voted = [r for r in draft["public"] if r.get("decision")]
+    assert voted[0]["decision"]["approvals"] == 2
 
 
 def test_the_board_page_follows_the_chair(w):
@@ -208,22 +209,33 @@ def test_check_in_needs_a_fresh_second_factor(w):
     assert not MeetingCheckIn.objects.filter(person=b[1].person).exists()
 
 
+def _age_sign_in(c, hours) -> None:
+    session = c.session
+    at = time.time() - hours * 3600
+    session[fresh_mfa.SESSION_KEY] = [{"method": "mfa", "type": "totp", "at": at}]
+    session.save()
+
+
 def test_check_in_covers_this_browser_session_only(w):
+    # D-ONE-AGENDA: the open page is enough with a recent sign-in, but a
+    # session without one (another browser, or after signing out) cannot
+    # vote until it confirms; one session's check-in never covers another.
     b = w["board"]
     m, c = _start_with(w)
     item = _item(m, b[0])
     _take_up(m, c[0], item)
     _post(c[0], m, "open_vote")
     decision = _decision(m)
-    other_device = _client(b[1])  # same login, another browser session, fresh
+    other_device = _client(b[1], fresh=False)  # same login, another session
     _post(other_device, m, "cast", choice="approve", decision=decision.pk)
     assert not LiveBallot.objects.filter(person=b[1].person).exists()
-    # Signing out ends it: signing in again needs a new check-in.
+    # Signing out ends it: signing in again (no recent passkey) needs a confirm.
     c[1].logout()
     c[1].force_login(b[1])
     _post(c[1], m, "cast", choice="approve", decision=decision.pk)
     assert not LiveBallot.objects.filter(person=b[1].person).exists()
-    _post(other_device, m, "check_in")
+    _age_sign_in(other_device, 0)
+    _post(other_device, m, "confirm")
     _post(other_device, m, "cast", choice="approve", decision=decision.pk)
     assert LiveBallot.objects.filter(person=b[1].person).count() == 1
 
@@ -246,6 +258,7 @@ def test_check_in_lapses_after_six_hours(w):
 def test_check_in_does_not_cover_another_meeting(w):
     b = w["board"]
     m, c = _start_with(w)
+    _age_sign_in(c[1], 11)  # checked in to the first meeting; sign-in now old
     other = _meeting(b[0], title="Another meeting")
     _post(c[0], other, "start")
     _post(c[0], other, "check_in")
@@ -509,7 +522,7 @@ def test_owners_see_now_discussing_by_their_numbering(w):
     public = _item(m, b[0])
     _take_up(m, c[0], public)
     watch = _client(w["owner"]).get(reverse("meeting_live_status", args=[m.pk])).content.decode()
-    assert f"Now discussing: item 1: {PUBLIC_TITLE}" in watch
+    assert f"Now discussing: item 2: {PUBLIC_TITLE}" in watch  # 1 is Call to order
 
 
 def test_the_screen_share_window_of_an_executive_session_shows_its_items(w):

@@ -30,6 +30,9 @@ from operations import services as ops
 from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, Vendor
 
+# Added to every new board meeting (Call to order, the previous minutes; D-ONE-AGENDA).
+STANDARD = ("procedural", "minutes")
+
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 
 RESPONSE = "Fictional reply: the trailer leaves on Friday."
@@ -189,7 +192,11 @@ def test_put_on_the_board_agenda_from_each_page(w):
     item = AgendaItem.objects.unscoped("t").get(source_key="approval_notice")
     assert item.meeting_id is None and item.state == AgendaState.PROPOSED
     # Private where the record names an owner; an invoice is open business.
-    private = dict(AgendaItem.objects.unscoped("t").values_list("source_key", "private_topic"))
+    private = dict(
+        AgendaItem.objects.unscoped("t")
+        .exclude(kind__in=STANDARD)
+        .values_list("source_key", "private_topic")
+    )
     assert private == {
         "violation": "violations",
         "invoice": "",
@@ -325,7 +332,7 @@ def test_each_section_carries_its_details_in_the_board_packet_only(w):
         "What is missing",
     ):
         assert words in board, words
-    assert re.search(r"Executive session \(sealed\): Item \d+[,:] Violation #", board)
+    assert re.search(r"Executive session \(sealed\): Item E?\d+[,:] Violation #", board)
     owner = _pdf(MeetingPacket.objects.get(meeting=w["meeting"], variant="owner"))
     assert "Fictional Lawn Care" in owner and "$100.00" in owner
     for words in (RESPONSE, "Violation #", "9 Willow Bend", "Approvals: 0 of 1", "Loosen"):
@@ -349,7 +356,7 @@ def test_waiting_records_are_suggested_and_added_to_the_meeting(w):
     agenda_suggest.add(
         w["meeting"], [f"src:violation:{v.pk}", f"src:invoice:{inv.pk}"], actor=w["board"][1]
     )
-    items = AgendaItem.objects.unscoped("t").filter(meeting=w["meeting"])
+    items = AgendaItem.objects.unscoped("t").filter(meeting=w["meeting"]).exclude(kind__in=STANDARD)
     assert {i.source_key for i in items} == {"violation", "invoice"}
     keys = {s.key for s in agenda_suggest.suggestions(w["meeting"], w["board"][1])}
     assert f"src:violation:{v.pk}" not in keys  # on the agenda now
@@ -364,7 +371,8 @@ def test_a_malformed_suggestion_key_is_a_bad_request(w, key):
         {"action": "add_suggested", "suggested": [key]},
     )
     assert response.status_code == 400
-    assert not AgendaItem.objects.unscoped("t").filter(meeting=w["meeting"]).exists()
+    added = AgendaItem.objects.unscoped("t").filter(meeting=w["meeting"])
+    assert not added.exclude(kind__in=STANDARD).exists()
 
 
 def test_a_suggestion_gone_by_the_time_it_is_added_is_refused_not_a_crash(w, monkeypatch):

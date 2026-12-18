@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.133.0 — 2026-12-18
+
+Meetings are easier to run: one agenda numbered the same everywhere, a big Next button for the chair, and opening the live page is enough to vote (owner, 2026-12-17, D-ONE-AGENDA).
+
+- New (owner 2026-12-17): one agenda. The live page, screen share, owners' page, workspace, packets and minutes number the items the same way; private items are grouped at the end as E1, E2 (board only; owners and the screen share see one executive session line). Up and Down move an item within its group. Lines typed in a board meeting's Agenda box become items (no motion); scheduled meetings' typed lines are turned into items once (governance 0051).
+- New (owner 2026-12-17): every new board meeting starts with 1. Call to order and, when the previous board meeting's minutes are not approved yet, 2. Approve the minutes of that meeting, voted live; adopting it approves the version attached when the vote opened and publishes it.
+- New (owner 2026-12-17): the chair's big Next button takes the next item, then offers to start the executive session, end it, and end the meeting. Tapping a private item during the open session offers "Start the executive session and take this item".
+- Change (owner 2026-12-17): opening the live page is enough to vote; no "I'm here" tap, and the chair never checks people in. When a member's sign-in won't last to the planned end plus an hour, the page asks Confirm it's you as soon as they open it, before the start, never in the middle of the meeting (supersedes D-LIVE's I'm-here-to-vote rule).
+- Change (owner 2026-12-17): votes open at the time in the notice; started early, the vote button is grey and says when votes open.
+- Fix: an owner vote sent from a meeting reads "Sent to an owner vote" on every screen and in the minutes, never "Adopted (Resolution)"; the minutes keep tabled items under their number.
+- Security (branch review regression/reviews/meetings-one-agenda-20261218.md, 0 high, 3 medium fixed; Aikido early pass, 2 medium and 2 low fixed): minutes changed during the vote are not approved by it; a check-in after a fresh check ends at most 6 hours after the check; tabled private items keep recusal in the old minutes; the previous minutes can't be voted before that meeting is held. BUG-006 (low) queued for the catch-up release.
+- Security (release review regression/reviews/release-01330.md, 0 high, 1 medium and 5 low fixed; Aikido PR 223, 7 medium fixed): minutes written at a live meeting are approved only by the board's live vote, never by one member recording everyone's votes; a tabled private item made public later stays private in that meeting's minutes and rebuilt packets; the workspace lists agenda rows only for who may see the agenda; a typed motion can't pose as an owner vote; only typed lines that are a standard item are left out; minutes left on a canceled meeting move to the next one, and a meeting with a vote open can't be canceled; the previous minutes can't go by written consent; the owner packet no longer points to draft minutes.
+
 ## 0.132.0 — 2026-12-18
 
 Acorn dresses for the day: a night cap late at night, holiday, season and community event looks, and he explains his look when asked; fixes from the whole-codebase security review (owner, 2026-12-18).

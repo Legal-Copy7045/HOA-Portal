@@ -493,7 +493,7 @@ def test_minutes_are_assembled_edited_approved_on_each_device_and_published(
         "Present (board):",
         "Also present: " + w["owner"].person.display_name,
         "Quorum: 3 of 3",
-        "1. Adopt the FY2027 budget",
+        "2. Adopt the FY2027 budget",  # 1 is Call to order (D-ONE-AGENDA)
         "Motion: Moved: Adopt the FY2027 budget.",
         "Approved 3-0 at",
         "Notes: No change to the assessment.",

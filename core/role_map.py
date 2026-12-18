@@ -175,8 +175,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.prepare": "Add agenda items, draft motions and order a meeting's agenda",
             "agenda.send": "Send an agenda item for board approval",
             "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
-            "meeting.check_in": "Check in at a live board meeting (I'm here) to vote on your "
-            "own device",
+            "meeting.check_in": "Vote at a live board meeting from the live page on your own "
+            "device (confirm it's you first when your sign-in won't last the meeting)",
             "meeting.arrive": "Check in at a meeting with its QR code (I'm here)",
             "meeting.walk_in": "Add a walk-in to a meeting's attendance by hand",
             "meeting.action_items": "Turn a meeting note into an action item and mark it done",
@@ -728,10 +728,11 @@ FRESH_MFA_ACTIONS = {
     # The association inbox (0.70.0 part 3): a second board member agreeing
     # to save an emailed address for a person (core.delayed, agree_needs_fresh).
     "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
-    "meeting.check_in": "checking in at a live board meeting (I'm here); while the meeting is "
-    "live a passkey or app sign-in in the last 12 hours counts (D-LIVE-SESSION); it covers the "
-    "member's votes in that meeting on that browser session until the meeting ends or 6 hours "
-    "pass (D-LIVE), nothing else",
+    "meeting.check_in": "voting at a live board meeting from the live page (D-LIVE-OPEN, owner "
+    "2026-12-17): the page open is enough while the session's passkey or app sign-in is at most "
+    "12 hours older than the planned end plus an hour; otherwise one check when the page opens, "
+    "before the meeting starts; it covers the member's votes in that meeting on that browser "
+    "session until the planned end plus an hour (D-LIVE), nothing else",
     # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
     "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }

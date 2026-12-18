@@ -45,7 +45,6 @@ async function context(browser, session) {
     chair.on("response", (r) => { if (r.status() >= 400) { logs.push(r.status() + " " + r.url()); } });
     process.on("exit", () => { if (process.exitCode) { console.error(logs.join("\n")); } });
     const first = await chair.goto(url);
-    await member.goto(url);
     if (!(await chair.$('[data-testid="live-region"]'))) {
       fail(`no live page: ${first && first.status()} ${chair.url()} ${(await chair.content()).slice(0, 600)}`);
     }
@@ -54,8 +53,9 @@ async function context(browser, session) {
     await chair.fill("#floor-title", "Snow removal on the common drive");
     await chair.click("h1");
     await chair.waitForSelector('[data-testid="live-paused"]:not([hidden])', { timeout: 10000 });
-    // Meanwhile another member checks in: a change every page would show.
-    await member.click('[data-testid="live-checkin"]');
+    // Meanwhile another member opens the page and so can vote (D-ONE-AGENDA):
+    // a change every page would show.
+    await member.goto(url);
     await member.waitForSelector('[data-testid="live-checked-in"]');
     await chair.waitForTimeout(11000);
     const kept = await chair.inputValue("#floor-title");

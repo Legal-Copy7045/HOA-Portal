@@ -57,6 +57,19 @@ class LiveMeeting(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     updated_at = models.DateTimeField(default=timezone.now)
+    # One agenda (R1, owner 2026-12-17): {item id: "3" or "E1"} as the
+    # meeting ended, so the minutes keep an item tabled to a later meeting
+    # under the number it had here.
+    agenda_numbers = models.JSONField(default=dict, blank=True)
+    # F (owner 2026-12-17): the private item the chair tapped in the open
+    # session; the page offers to start the executive session and take it.
+    offered_item = models.ForeignKey(
+        "governance.AgendaItem",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     def __str__(self) -> str:
         return f"live meeting #{self.pk}"

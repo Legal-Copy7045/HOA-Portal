@@ -67,7 +67,7 @@ class Context:
 
 @dataclass
 class Section:
-    number: int  # the item's number on the agenda (one list with the typed agenda)
+    number: str  # the item's label on the agenda ("3", or "E1" for a private item)
     item: object
     title: str
     summary: str
@@ -657,6 +657,39 @@ def _topic(item, ctx):
     return "The owner's topic as asked", out
 
 
+@details("minutes")
+def _previous_minutes(item, ctx):
+    """Item 2 of a board meeting (D-ONE-AGENDA): the minutes themselves are
+    the packet's "Minutes of the previous meeting" part."""
+    from governance import minutes_item
+
+    previous = _source_obj(item)
+    if previous is None:
+        return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]
+    out = [_row("Meeting", minutes_item._full_day(previous.starts_at))]
+    if ctx.owner:
+        # Owner packets carry approved minutes only (0.133 review BUG-003).
+        out.append(
+            (
+                "normal",
+                "The board approves these minutes at this meeting; owners get them once "
+                "they are approved.",
+            )
+        )
+    else:
+        out.append(
+            (
+                "normal",
+                "The draft is in this packet under \u201cMinutes of the previous meeting\u201d.",
+            )
+        )
+    if minutes_item.approved(previous):
+        out.append(("small", "Already approved."))
+    elif not ctx.owner:
+        out.append(("small", _portal(item.link_url)))
+    return "The minutes to approve", out
+
+
 def _govcal(item, ctx):
     from governance import govcal
 
@@ -690,7 +723,9 @@ def recused_members(meeting) -> dict:
     without those items' details (coordinator's decision, 0.90.0)."""
     from governance import agenda
 
-    items = agenda.meeting_items(meeting)
+    # The items the meeting's agenda lists, tabled ones it ended with too
+    # (Aikido, 0.133), so a recused member keeps their copy without them.
+    items = [r["item"] for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     out: dict = {}
     for person in agenda.serving_people():
         if person.user_id is None:
@@ -732,7 +767,7 @@ def item_documents(item, ctx) -> list:
     return list(docs.select_related("current_version").order_by("title", "pk"))
 
 
-def build(item, number: int, ctx: Context) -> Section:
+def build(item, number: str, ctx: Context) -> Section:
     out = _head(item, ctx)
     summary = OPEN_IN_PORTAL
     files: list = []
@@ -776,15 +811,18 @@ def sections(meeting, ctx: Context) -> tuple[list[Section], list[Section]]:
     copy without the executive session get no private item at all."""
     from governance import agenda
 
-    _intro, typed = agenda.text_agenda(meeting.agenda)
-    number = len(typed)
     public, private = [], []
-    for item in agenda.meeting_items(meeting):
-        if item.private and ctx.audience != BOARD:
+    # One agenda (R1, owner 2026-12-17): the numbers of every screen, the
+    # private items as E1, E2 (board packet only).
+    for row in agenda.numbered(meeting, board=ctx.audience == BOARD):
+        item = row["item"]
+        if item is None:
             continue
-        number += 1
-        section = build(item, number, ctx)
-        (private if item.private else public).append(section)
+        section = build(item, row["n"], ctx)
+        # Private now or when the meeting ended (its E label): a tabled item
+        # made public later stays sealed in this meeting's packets (Aikido, 0.133).
+        section.private = row["private"]
+        (private if row["private"] else public).append(section)
     return public, private
 
 

@@ -62,6 +62,12 @@ def _form(**kw):
     return data
 
 
+def _chosen(meeting):
+    """The meeting's items without the standard ones every new board meeting
+    gets (Call to order, the previous minutes; D-ONE-AGENDA)."""
+    return AgendaItem.objects.filter(meeting=meeting).exclude(kind__in=("procedural", "minutes"))
+
+
 def test_schedule_a_meeting_with_the_ticked_items(client, board):
     a, b, c = (_item(board[0], t) for t in ("Pool hours", "Gate repair", "Tree removal"))
     client.force_login(board[0])
@@ -72,7 +78,7 @@ def test_schedule_a_meeting_with_the_ticked_items(client, board):
     assert response.status_code == 302
     assert response["Location"] == reverse("meeting_detail", args=[meeting.pk]) + "?step=agenda"
     with system_access("t"):
-        on = set(AgendaItem.objects.filter(meeting=meeting).values_list("pk", flat=True))
+        on = set(_chosen(meeting).values_list("pk", flat=True))
         assert on == {a.pk, b.pk}
         assert AgendaItem.objects.get(pk=c.pk).meeting_id is None
         # The same audit event per item as sending each one from its page.
@@ -167,7 +173,7 @@ def test_add_waiting_items_to_a_scheduled_meeting(client, board):
     url = reverse("meeting_agenda", args=[meeting.pk])
     client.post(url, {"action": "add_items", "items": [a.pk, b.pk]})
     with system_access("t"):
-        assert set(AgendaItem.objects.filter(meeting=meeting).values_list("pk", flat=True)) == {
+        assert set(_chosen(meeting).values_list("pk", flat=True)) == {
             a.pk,
             b.pk,
         }

@@ -82,6 +82,12 @@ from governance.models import (
 from governance.models_agenda import OPEN_STATES, TOPIC_OPEN_STATES, TOPIC_TAGS
 
 KIND_LABELS = dict(BOARD_ITEM_KINDS)
+# One agenda (R1, R2, owner 2026-12-17): the meeting's own steps are items
+# too. Not choices on the Add an item form nor in the open-meeting rule.
+PROCEDURAL_KIND = "procedural"  # Call to order, a report, Open forum: no motion
+MINUTES_KIND = "minutes"  # Approve the previous meeting's minutes (item 2)
+KIND_LABELS[PROCEDURAL_KIND] = "Procedural or report (no motion)"
+KIND_LABELS[MINUTES_KIND] = "Approve the previous minutes"
 TOPIC_LABELS = dict(EXECUTIVE_TOPICS)
 TAG_LABELS = dict(TOPIC_TAGS)
 # What owners see for private items: one line per meeting, nothing more.
@@ -1036,6 +1042,7 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     text = (motion_text or draft_motion(item)).strip()[:5000]
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
+    refuse_owner_vote_words(text)
     # 0.48.0: a source may refuse to be sent (a budget that does not
     # balance), and the figures sent are captured so that exactly those are
     # adopted (BUG-003).
@@ -1048,6 +1055,13 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
         mark = source.fingerprint(obj)[:64]
         _items().filter(pk=item.pk).update(source_fingerprint=mark)
         item.source_fingerprint = mark
+    if path == DecisionPath.CONSENT and item.kind == MINUTES_KIND:
+        # Only the board's vote at a meeting approves the previous minutes
+        # (0.133 review BUG-002): a consent would be adopted and never apply.
+        raise AgendaError(
+            "The previous minutes are approved by the board's vote at a meeting: put this "
+            "item on a meeting, or approve them from that meeting's Minutes step."
+        )
     if path == DecisionPath.CONSENT:
         if not item.needs_decision:
             # An owner's topic or a reminder becomes a decision once the
@@ -1730,6 +1744,20 @@ def close_due(now=None) -> int:
 # --- At a meeting ------------------------------------------------------------------------------
 
 
+# The words only "Put to an owner vote" may open a motion with (live_chair
+# reads them as a question sent to owners): refused wherever else a motion is
+# stored (Aikido, 0.133).
+OWNER_VOTE_WORDS = "Send this question to an owner vote:"
+
+
+def refuse_owner_vote_words(text: str) -> None:
+    if (text or "").strip().lower().startswith(OWNER_VOTE_WORDS.lower()):
+        raise AgendaError(
+            'Reword the motion: to send the question to owners, use "Put to an owner vote" '
+            "at the live meeting."
+        )
+
+
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
@@ -1753,7 +1781,14 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     live_open = live_meeting.open_decision(meeting)
     if live_open is not None and live_open.item_id == item.pk:
         raise AgendaError("A vote on this item is open at the live meeting: the chair closes it.")
+    if item.kind == MINUTES_KIND:
+        from governance import minutes_item
+
+        reason = minutes_item.recorded_votes_refusal(item)
+        if reason:
+            raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
+    refuse_owner_vote_words(text)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:
@@ -1855,6 +1890,11 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
         today = timezone.localdate()
         if item.private:
             executive_number = _executive_number(today.year)
+        elif item.kind == MINUTES_KIND:
+            # R2 (owner 2026-12-17): approving the previous minutes is the
+            # minutes' own approval (governance.minutes_item), not a
+            # resolution of the association.
+            pass
         else:
             from governance.services import record_resolution
 
@@ -1902,7 +1942,12 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
         )
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
-        _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
+        _set_state(
+            item,
+            AgendaState.ADOPTED,
+            f"Adopted, {label}" if label else "Adopted",
+            resolution=resolution,
+        )
         _topic_adopted(item, actor, label)
         if apply_source:
             _apply(item, resolution, actor, request)
@@ -2135,17 +2180,129 @@ def text_agenda(text: str) -> tuple[str, list[str]]:
     return (text or "").strip(), []
 
 
+PRIVATE_MARK = "E"
+
+
+def numbered(meeting, *, board: bool, items=None) -> list[dict]:
+    """The meeting's one agenda (R1, owner 2026-12-17): the same numbers on
+    the chair's and members' screens, the screen share, the owners' page,
+    the packets and the minutes. Public items are numbered 1, 2, 3 in their
+    order; private items (the executive session) are grouped at the end as
+    E1, E2, board only (owners get one generic line instead). A whole
+    executive-session meeting numbers its items 1, 2, 3. A meeting made
+    before typed agenda lines became items keeps its typed list lines first
+    (``item`` None). Once a live meeting has ended, its numbers are the ones
+    it ended with (``LiveMeeting.agenda_numbers``), so an item tabled to a
+    later meeting keeps its number in these minutes.
+
+    Each row: ``n`` (the label, "3" or "E1"), ``title``, ``item`` (or None)
+    and ``private``."""
+    _intro, lines = text_agenda(meeting.agenda)
+    rows = [
+        {"n": str(n), "title": line, "item": None, "private": False}
+        for n, line in enumerate(lines, 1)
+    ]
+    items = list(meeting_items(meeting) if items is None else items)
+    frozen = _frozen_numbers(meeting)
+    if frozen:
+        have = {i.pk for i in items}
+        extra = [pk for pk in frozen if pk not in have]
+        if extra:
+            # A tabled item withdrawn since is no longer on any agenda (Aikido, 0.133).
+            items += list(_items().filter(pk__in=extra).exclude(state=AgendaState.WITHDRAWN))
+        items.sort(key=lambda i: _frozen_order(frozen, i))
+    # A whole executive session numbers its (private) items 1, 2, 3, for
+    # the board only; owners never get a private item from here.
+    whole_executive = meeting.kind == MeetingKind.EXECUTIVE and board
+
+    def _private(i) -> bool:
+        # Private now, or private when the meeting ended (an E label): a
+        # tabled item made public later never shows owners it was executive
+        # business here (0.131 review EXP-003).
+        return i.private or str(frozen.get(i.pk, "")).startswith(PRIVATE_MARK)
+
+    public = [i for i in items if whole_executive or not _private(i)]
+    private = [] if whole_executive else [i for i in items if _private(i)]
+    n = len(rows)
+    for item in public:
+        n += 1
+        label = frozen.get(item.pk) if frozen else None
+        rows.append(
+            {
+                "n": label or str(n),
+                "title": item.title,
+                "item": item,
+                # Private when the meeting ended counts too (an E label):
+                # the minutes and packets read this, never the item's flag now.
+                "private": item.private if whole_executive else _private(item),
+            }
+        )
+    if board:
+        for e, item in enumerate(private, 1):
+            label = frozen.get(item.pk) if frozen else None
+            rows.append(
+                {
+                    "n": label or f"{PRIVATE_MARK}{e}",
+                    "title": item.title,
+                    "item": item,
+                    "private": True,
+                }
+            )
+    return rows
+
+
+def _frozen_numbers(meeting) -> dict[int, str]:
+    """{item id: label} a live meeting ended with (empty before it ends)."""
+    from governance.models import LiveMeeting
+
+    row = LiveMeeting.objects.filter(meeting=meeting, ended_at__isnull=False).first()
+    if row is None or not row.agenda_numbers:
+        return {}
+    out = {}
+    for key, label in row.agenda_numbers.items():
+        try:
+            out[int(key)] = str(label)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _frozen_order(frozen: dict[int, str], item) -> tuple:
+    """Sort key: the frozen labels in agenda order (1, 2, ..., E1, E2), items
+    added after the snapshot last in their own order."""
+    label = frozen.get(item.pk)
+    if label is None:
+        return (2, 0, item.position, item.pk)
+    if label.startswith(PRIVATE_MARK):
+        return (1, int(label[1:] or 0), 0, item.pk)
+    return (0, int(label) if label.isdigit() else 0, 0, item.pk)
+
+
+def number_snapshot(meeting) -> dict[str, str]:
+    """{item id: label} of the board's agenda now, kept when a live meeting
+    ends (``numbered``)."""
+    return {str(r["item"].pk): r["n"] for r in numbered(meeting, board=True) if r["item"]}
+
+
+def number_of(meeting, item, *, board: bool = True) -> str:
+    """The item's label on the meeting's agenda ("" when it is not there)."""
+    for row in numbered(meeting, board=board):
+        if row["item"] is not None and row["item"].pk == item.pk:
+            return row["n"]
+    return ""
+
+
 def owner_agenda(meeting) -> dict:
-    """What owners see of a meeting's structured agenda: the typed agenda's
-    lines, then the public items' titles in order, numbered as one list, and
-    one generic line at the end for private business (no count, topic or
-    position)."""
-    items = meeting_items(meeting)
+    """What owners see of a meeting's structured agenda: the public items'
+    titles numbered as on every other screen (``numbered``), and one generic
+    line at the end for private business (no count, topic or position)."""
     intro, lines = text_agenda(meeting.agenda)
+    rows = numbered(meeting, board=False)
     return {
         "intro": intro,
         "lines": lines,
-        "items": [i for i in items if not i.private],
+        "rows": rows,
+        "items": [r["item"] for r in rows if r["item"] is not None],
         # The same line on every meeting, private business or not (0.48.0):
         # its presence never tells owners that there was any.
         "executive": meeting.kind != MeetingKind.EXECUTIVE,
@@ -2161,14 +2318,19 @@ def move(item, *, up: bool, actor, request=None) -> None:
         raise AgendaError("This item is not on a meeting's agenda.")
     if timezone.now() >= meeting.starts_at or meeting.status != MeetingStatus.SCHEDULED:
         raise AgendaError("The agenda's order is fixed once the meeting has started.")
-    items = meeting_items(meeting)
+    # One agenda (R1): public items first, private ones grouped at the end
+    # (E1, E2); an item moves within its own group.
+    every = meeting_items(meeting)
+    items = [x for x in every if bool(x.private) == bool(item.private)]
     index = next(i for i, x in enumerate(items) if x.pk == item.pk)
     other = index - 1 if up else index + 1
     if not 0 <= other < len(items):
         return
     items[index], items[other] = items[other], items[index]
+    public = items if not item.private else [x for x in every if not x.private]
+    private = items if item.private else [x for x in every if x.private]
     with transaction.atomic():
-        for position, x in enumerate(items, start=1):
+        for position, x in enumerate(public + private, start=1):
             _items().filter(pk=x.pk).update(position=position)
         record_event(
             "agenda.reordered",
@@ -2324,12 +2486,17 @@ def publication_content(meeting) -> dict:
     public resolution, one generic line for any private business, and the
     outcomes of private items the board chose to publish (text only, apart
     from the items, no position or topic)."""
+    # The one agenda's numbers (0.131 review BUG-007): the same as the live
+    # screens, the packet and the live minutes.
     items = meeting_items(meeting)
-    public = [i for i in items if not i.private]
+    numbered_rows = [
+        r for r in numbered(meeting, board=False, items=items) if r["item"] is not None
+    ]
     notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
     when = timezone.localtime(meeting.starts_at)
     rows, resolutions = [], []
-    for position, item in enumerate(public, start=1):
+    for row in numbered_rows:
+        position, item = row["n"], row["item"]
         decision = _decision_summary(item, with_names=True) if item.needs_decision else None
         rows.append(
             {
@@ -3007,17 +3174,11 @@ def packet_agenda_lines(meeting, *, board: bool, private: bool | None = None) ->
     if private is None:
         private = board
     lines = []
-    _intro, typed = text_agenda(meeting.agenda)
-    position = 0
-    for text in typed:  # one numbered list with the typed agenda (WD-BOARD-022)
-        position += 1
-        lines.append(f"{position}. {text}")
-    for item in meeting_items(meeting):
-        if item.private and not private:
-            continue
-        position += 1
-        mark = " [Private: executive session]" if item.private else ""
-        lines.append(f"{position}. {item.title}{mark}")
+    # One agenda (R1): the numbers of every other screen; private items at
+    # the end as E1, E2.
+    for row in numbered(meeting, board=private):
+        mark = " [Private: executive session]" if row["private"] else ""
+        lines.append(f"{row['n']}. {row['title']}{mark}")
     if not private and meeting.kind != MeetingKind.EXECUTIVE:
         lines.append(EXECUTIVE_LINE)  # always, private business or not (0.48.0)
     return lines

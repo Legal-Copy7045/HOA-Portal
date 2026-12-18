@@ -114,7 +114,7 @@ def test_join_live_meeting_is_first_on_the_dashboard_for_board_and_owners(w):
     assert board_page.index('data-testid="dash-live-meeting"') < board_page.index(
         'data-testid="hub-head"'
     )
-    assert "I'm here" in board_page
+    assert "as soon as they open it" in board_page  # D-ONE-AGENDA: no I'm here
     assert reverse("meeting_live", args=[m.pk]) in _home(manager)
 
     # Owners land on a page they may open.

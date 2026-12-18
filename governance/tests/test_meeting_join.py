@@ -341,11 +341,14 @@ def test_the_code_is_on_the_screen_share_not_the_chairs_page(w):
     assert "I'm here" not in present
 
 
-def test_im_here_asks_where_only_when_there_is_a_room_and_a_link(w):
+def test_the_board_live_page_has_no_im_here_tap(w):
+    # D-ONE-AGENDA (owner 2026-12-17): the open page is enough to vote; the
+    # join page still asks where (owners and anyone joining by the link).
     b = w["board"]
     m, _chair = _live(w)
     page = _client(b[1]).get(reverse("meeting_live", args=[m.pk])).content.decode()
-    assert "In the room" not in page and 'name="where" value="online"' in page
+    assert 'name="where"' not in page and 'data-testid="live-checkin"' not in page
+    assert "You can vote here" in page
 
 
 # --- Aikido review (0.123.0) -------------------------------------------------------------------
@@ -378,7 +381,8 @@ def test_a_member_present_through_the_page_is_here_and_never_by_phone(w):
     _client(b[1]).get(reverse("meeting_live", args=[m.pk]) + "?part=1")
     _client(w["owner"]).post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
     rows = {r["person_id"]: r for r in live_meeting.attendance(m)}
-    assert rows[b[1].person.pk]["present"] and rows[b[1].person.pk]["mode"] == "portal"
+    # D-ONE-AGENDA: the open page makes them able to vote on this device.
+    assert rows[b[1].person.pk]["present"] and rows[b[1].person.pk]["mode"] == "device"
     with pytest.raises(live_meeting.LiveMeetingError):
         live_meeting.mark_present_by_phone(m, b[1].person, actor=b[0])
     # The owner who joined by the link is in "Everyone else here".

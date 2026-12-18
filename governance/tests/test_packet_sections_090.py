@@ -5,6 +5,7 @@ agenda (0.90.0, D197). Fictional data only."""
 from __future__ import annotations
 
 import datetime
+import re
 from datetime import timedelta
 
 import pytest
@@ -183,7 +184,7 @@ def test_board_packet_sections(world):
     assert "Resolved, that the board repairs" in text
     assert packet_sections.OPEN_IN_PORTAL in text
     # The executive session: a separate, sealed section in the board packet.
-    assert re.search(r"Executive session \(sealed\): Item \d+", text) and SECRET_TITLE in text
+    assert re.search(r"Executive session \(sealed\): Item E?\d+", text) and SECRET_TITLE in text
     assert "CONFIDENTIAL" in text
     # Page numbers: "Page x of n" footers and each contents line ends in one.
     assert "Page 1 of" in text
@@ -201,7 +202,10 @@ def test_contents_page_numbers_point_at_each_part(world):
         reader = PdfReader(io.BytesIO(f.read()))
     pages = [" ".join(pdf_text(p.get_contents().get_data()).split()) for p in reader.pages]
     contents = pages[0]
-    for n, label in ((1, "Agenda"), (4, "Item 1: Pond fountain repair")):
+    # Call to order (and any minutes item) come first: Pond is item 2 or 3.
+    pond = re.search(r"(\d+)\. (Item \d+: Pond fountain repair)", contents)
+    assert pond, contents
+    for n, label in ((1, "Agenda"), (int(pond.group(1)), pond.group(2))):
         found = re.search(rf"{n}\. {re.escape(label)}\s+(\d+)", contents)
         assert found, (label, contents)
         page = int(found.group(1))
@@ -216,7 +220,7 @@ def test_owner_packet_has_public_items_only_and_no_board_content(world):
     assert world["meeting"].owner_packet_with_board
     owner_packet = MeetingPacket.objects.get(meeting=world["meeting"], variant="owner")
     text = _pdf(owner_packet)
-    assert "Owner packet" in text and "Item 1: Pond fountain repair" in text
+    assert "Owner packet" in text and re.search(r"Item \d+: Pond fountain repair", text)
     assert SECRET_TITLE not in text and "sealed" not in text
     assert "Receivables aging" not in text and "Open items" not in text
     assert "for approval" not in text  # owners get approved minutes only
@@ -237,7 +241,7 @@ def test_auditor_copy_has_no_executive_section(world):
     packets.build_packet(world["meeting"], variant="board", actor=world["board"])
     copy = MeetingPacket.objects.get(meeting=world["meeting"], variant=PacketVariant.AUDITOR)
     text = _pdf(copy)
-    assert "Item 1: Pond fountain repair" in text
+    assert re.search(r"Item \d+: Pond fountain repair", text)
     assert SECRET_TITLE not in text and "sealed" not in text
 
 

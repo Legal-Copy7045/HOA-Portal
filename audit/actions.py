@@ -906,7 +906,14 @@ _SPECS = [
     # Board agenda (D124): ids, flags and counts only; never an item's title,
     # topic or text (private items stay private in the audit trail too).
     _spec(
-        "agenda.item_added", "Board agenda item added", "item_id", "private", "source", "at_meeting"
+        "agenda.item_added",
+        "Board agenda item added",
+        "item_id",
+        "private",
+        "source",
+        "at_meeting",
+        # D-ONE-AGENDA: added by the system with a new board meeting (Call to order, minutes).
+        "standard",
     ),
     _spec("agenda.item_changed", "Board agenda item changed", "item_id", "private"),
     _spec("agenda.item_withdrawn", "Board agenda item withdrawn", "item_id"),
@@ -1652,8 +1659,21 @@ _SPECS = [
         "person_id",
         # D-LIVE-SESSION: "live_session" (the session's sign-in) or "fresh".
         "basis",
+        # D-ONE-AGENDA: made on opening the live page (no "I'm here" tap).
+        "automatic",
+    ),
+    _spec(
+        "meeting.sign_in_confirmed",
+        "Live meeting: member confirmed their sign-in to cover the meeting",
+        "meeting_id",
     ),
     _spec("meeting.live_item", "Live meeting: item taken up", "meeting_id", "item_id"),
+    _spec(
+        "meeting.live_item_offered",
+        "Live meeting: private item offered with the executive session",
+        "meeting_id",
+        "item_id",
+    ),
     _spec(
         "meeting.live_phase", "Live meeting: executive session in or out", "meeting_id", "executive"
     ),
@@ -1856,6 +1876,15 @@ _SPECS = [
         "minutes_id",
         "document_id",
         "approvals",
+        # D-ONE-AGENDA: approved by the board's vote on a later meeting's item.
+        "decision_id",
+    ),
+    _spec(
+        "meeting.minutes_approved_at_meeting",
+        "Meeting minutes approved by a vote at a later meeting",
+        "meeting_id",
+        "minutes_id",
+        "decision_id",
     ),
     _spec(
         "meeting.minutes_sent_to_owners",

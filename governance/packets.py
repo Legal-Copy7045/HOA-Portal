@@ -941,16 +941,26 @@ def _needs_auditor_copy(meeting, items) -> bool:
     """A board packet of an open meeting needs a copy without the executive
     session when it lists a private item or attaches a document that belongs
     to the executive session, or when an earlier copy exists (kept current)."""
-    from governance.agenda import meeting_items
-
     if meeting.kind == MeetingKind.EXECUTIVE:
         return False  # the whole meeting is hidden from the auditor
     if MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.AUDITOR).exists():
         return True
-    if any(item.private for item in meeting_items(meeting)):
+    from governance.agenda import numbered
+
+    if any(r["private"] for r in numbered(meeting, board=True) if r["item"] is not None):
         return True
     hidden = set(executive_session_document_ids())
     return any(i["document"].pk in hidden for i in items)
+
+
+def _item_folder(label) -> str:
+    """ "item-03", or "item-E1" for a private item (R1: the agenda's label;
+    older packets stored a plain number)."""
+    text = str(label or "0")
+    if text.isdigit():
+        return f"item-{int(text):02d}"
+    clean = "".join(ch for ch in text if ch.isalnum())[:8]
+    return f"item-{clean or '00'}"
 
 
 def _item_files(sections) -> list[dict]:
@@ -1361,7 +1371,7 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
         bundled = 0
         for row in packet.item_files or []:
             attachment, reason = _item_file(row)
-            name = f"item-{int(row.get('item') or 0):02d}"
+            name = _item_folder(row.get("item"))
             if attachment is not None and not reason:
                 if total + attachment.size > ZIP_MAX_BYTES:
                     reason = "too large to bundle; open it in the portal"

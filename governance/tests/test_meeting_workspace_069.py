@@ -246,7 +246,7 @@ def test_agenda_forms_post_to_the_old_address_and_return_to_the_workspace(client
     url = reverse("meeting_agenda", args=[m.pk])
     response = client.post(url, {"action": "down", "item": a.pk})
     assert response["Location"] == _url(m, "step=agenda")
-    assert [i.title for i in agenda.meeting_items(m)] == ["Beta", "Alpha"]
+    assert [i.title for i in agenda.meeting_items(m)] == ["Call to order", "Beta", "Alpha"]
     response = client.post(url, {"action": "notes", "public_notes": "Quiet meeting."})
     assert response["Location"] == _url(m, "step=minutes")
     html = _html(client, w["board"], _url(m))

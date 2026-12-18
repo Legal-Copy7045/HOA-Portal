@@ -172,6 +172,15 @@ def create_meeting(
             committee=committee,
             created_by=actor,
         )
+        # One agenda (R1, R2, owner 2026-12-17): a board meeting's typed
+        # lines and its standard items (call to order, the previous
+        # minutes) are agenda items; only prose stays as its introduction.
+        from governance import minutes_item
+
+        intro = minutes_item.add_standard_items(meeting, agenda, actor=actor, request=request)
+        if intro != agenda:
+            Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
+            meeting.agenda = intro
         record_event(
             "meeting.created", actor=actor, request=request, target=meeting, metadata={"kind": kind}
         )
@@ -521,6 +530,12 @@ def set_meeting_status(meeting, status, *, actor, request=None):
             statute_rules.check_cancel(meeting, actor=actor)
         except statute_rules.StatuteError as exc:
             raise GovernanceError(str(exc)) from exc
+        from governance import live_meeting
+
+        if live_meeting.open_decision(meeting) is not None:
+            # A vote open at its live meeting is closed first, so no item is
+            # left voting on a canceled meeting (Aikido, 0.133).
+            raise GovernanceError("A vote is open at this meeting's live page: close it first.")
     with transaction.atomic():
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(
