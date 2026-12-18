@@ -46,7 +46,7 @@ from django.http import Http404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from community import assistant_mine
+from community import acorn_lines, assistant_mine
 from core import policy
 
 log = logging.getLogger(__name__)
@@ -163,8 +163,9 @@ def state(user, request=None) -> str:
 def used_up_words(user) -> str:
     used, lim = uses(user), limits()
     if used["month"] >= lim["month"]:
-        return f"You've asked {lim['month']} questions this month: Acorn is back next month."
-    return f"You've asked {lim['day']} questions today: Acorn is back tomorrow."
+        line = acorn_lines.line("limit_month")
+        return f"You've asked {lim['month']} questions this month. {line}"
+    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day')}"
 
 
 # --- Personal details out -------------------------------------------------------------------
@@ -876,6 +877,7 @@ class Answer:
     next_step: tuple[str, str] | None = None  # (label, url)
     question_id: int | None = None
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
+    off_topic: bool = False  # nothing in the library or the person's records came close
 
 
 def _audience(user) -> str:
@@ -1005,12 +1007,12 @@ def ask(question: str, *, actor, request=None) -> Answer:
     if len(raw) > MAX_QUESTION:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
     if not ai_usage.usable():
-        raise AssistantError("Acorn isn't available just now. Ask the board instead.")
+        raise AssistantError(acorn_lines.line("busy"))
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
-    answer = Answer("not_found")
+    answer = Answer("not_found", off_topic=not passages and not assistant_mine.personal(clean))
     cited: list = []
     if passages or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit

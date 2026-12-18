@@ -43,7 +43,7 @@ HISTORY_KEEP = 6
 
 def _answer_text(answer) -> str:
     if answer.outcome == "failed":
-        return "Acorn can't answer just now."
+        return "(Acorn couldn't answer just then.)"
     lines = []
     if answer.summary:
         lines.append(answer.summary)

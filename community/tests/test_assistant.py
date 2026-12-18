@@ -274,7 +274,7 @@ def test_the_daily_limit_says_back_tomorrow(on, owner):
     GoverningRule.objects.create(key="assistant.per_day", value="1")
     _ask("Can I put in a fence?", owner)
     assert assistant.state(owner) == "used_up"
-    with pytest.raises(assistant.AssistantError, match="back tomorrow"):
+    with pytest.raises(assistant.AssistantError, match="questions today"):
         assistant.ask("Can I put in a fence?", actor=owner)
 
 

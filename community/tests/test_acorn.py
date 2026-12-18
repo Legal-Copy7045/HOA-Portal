@@ -15,7 +15,7 @@ import pytest
 from django.conf import settings
 from django.urls import reverse
 
-from community import assistant, docread
+from community import acorn_lines, assistant, docread
 from community.tests.factories import LotFactory, make_member
 from community.tests.test_assistant import DECLARATION, _txt, fake_answer
 from core import features
@@ -76,7 +76,8 @@ def test_every_answer_has_acorn_beside_it_and_the_panel_a_thinking_row(client, o
     assert "Acorn is looking that up in the documents" in panel
     # The conversation scrolls between the header and the box; Latest brings back the newest.
     assert 'class="assistant-scroll"' in panel and "data-assistant-latest hidden" in panel
-    assert "data-assistant-failed" in panel and "Acorn can't answer just now." in panel
+    assert "data-assistant-failed" in panel
+    assert any(line.replace("'", "&#x27;") in panel for line in acorn_lines.BUSY)
     assert "assistant-intro-more" in panel  # shrinks once the chat starts
     with mock.patch(
         "core.ai.answer_question",
@@ -121,7 +122,8 @@ def test_messages_name_acorn_not_the_assistant(client, on, owner):
     with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
         said = client.post(reverse("assistant_ask"), {"question": "Can I put in a fence?"})
     html = said.content.decode()
-    assert "Acorn can&#x27;t answer just now." in html or "Acorn can't answer just now." in html
+    assert 'data-testid="assistant-busy"' in html
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.BUSY)
     assert "The assistant can" not in html
     templates = Path(settings.BASE_DIR, "templates/community/assistant")
     for f in templates.glob("*.html"):
@@ -141,3 +143,51 @@ def test_the_panel_floats_in_the_corner_with_the_question_box_at_the_bottom():
         assert hook in JS, hook
     # Full screen on a phone.
     assert ".assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh;" in CSS
+
+
+def test_acorn_has_a_few_friendly_lines_for_each_case_each_with_a_next_step():
+    assert set(acorn_lines.SETS) == {"busy", "not_found", "limit_day", "limit_month", "off_topic"}
+    for kind, lines in acorn_lines.SETS.items():
+        assert len(lines) >= 2 and len(set(lines)) == len(lines), kind
+        for line in lines:
+            assert line.endswith((".", "?", "!")), line
+            # Never a joke about money owed, fines or legal matters (owner 2026-12-18).
+            for word in ("owe", "fine", "late fee", "lien", "lawyer", "legal", "debt", "collect"):
+                assert word not in line.lower(), (kind, line)
+    # Each points to what to do next: try again, come back, or ask the board.
+    nexts = ("try", "again", "ask the board", "the board", "tomorrow", "next month", "back")
+    for kind in ("busy", "not_found", "limit_day", "limit_month"):
+        for line in acorn_lines.SETS[kind]:
+            assert any(n in line.lower() for n in nexts), line
+    picked = {acorn_lines.line("busy") for _ in range(200)}
+    assert len(picked) > 1, "the lines rotate"
+
+
+def test_documents_silent_and_off_topic_questions_get_their_own_lines(client, on, owner):
+    client.force_login(owner)
+    with mock.patch(
+        "core.ai.answer_question",
+        side_effect=lambda q, ps, pages: fake_answer(found=False, passages=[]),
+    ):
+        silent = client.post(reverse("assistant_ask"), {"question": "How tall can a fence be?"})
+    html = silent.content.decode()
+    assert 'data-testid="assistant-not-found"' in html
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
+    with mock.patch("core.ai.answer_question") as never:
+        away = client.post(reverse("assistant_ask"), {"question": "Zzyzx qwerty plover?"})
+    never.assert_not_called()
+    html = away.content.decode()
+    assert 'data-testid="assistant-off-topic"' in html
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
+
+
+def test_used_up_questions_get_a_friendly_line_with_the_count(on, owner):
+    from community import assistant
+
+    with mock.patch.object(assistant, "uses", return_value={"today": 10, "month": 10}):
+        words = assistant.used_up_words(owner)
+    assert words.startswith("You've asked ") and "questions today." in words
+    assert any(line in words for line in acorn_lines.LIMIT_DAY)
+    with mock.patch.object(assistant, "uses", return_value={"today": 1, "month": 999}):
+        words = assistant.used_up_words(owner)
+    assert any(line in words for line in acorn_lines.LIMIT_MONTH)

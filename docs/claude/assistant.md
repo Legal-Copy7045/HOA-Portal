@@ -128,3 +128,9 @@ corner panel at most 70% of the window tall; on a phone full screen, following
 pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
 to the newest message. The welcome card shrinks to one line once the chat starts. Messages
 name Acorn ("Acorn can't answer just now.").
+Lines (owner 2026-12-18: "some fun responses when it can't answer", "also for when google
+isn't responding"): `community/acorn_lines.py`, picked on the server each time
+(`{% acorn_line %}`): busy (Gemini failing or hidden after a failure), not found (the documents
+are silent), off topic (no passage and no personal question, so no AI call), and the day's or
+month's limit (after the plain count). Friendly, each with its next step; never about money
+owed, fines or legal matters, which stay plain. A new failure state uses the busy set.

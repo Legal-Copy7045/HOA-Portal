@@ -43,7 +43,7 @@
   since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_ai_usage\\.py::test_a_long_pdf"]
-- feature: "Acorn, the assistant's mascot (D-ACORN): Ask Acorn on the button, Help tile and page, Hi, I'm Acorn in the panel, the drawing beside every answer with its colours once per page; it says hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives, never moves at rest and stays still with reduced motion"
+- feature: "Acorn, the assistant's mascot (D-ACORN): Ask Acorn on the button, Help tile and page, Hi, I'm Acorn in the panel, the drawing beside every answer with its colours once per page; it says hello when the panel opens, thinks while an answer is looked up and bounces once when it arrives, never moves at rest and stays still with reduced motion; the panel scrolls with the question box pinned; friendly rotating lines when Acorn cannot answer"
   since: "next"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn\\.py::", "^manual:acorn the help assistant's mascot"]
