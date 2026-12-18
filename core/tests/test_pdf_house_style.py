@@ -84,6 +84,8 @@ EXEMPT = {
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
     "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "
     "(governance/paper_voting.py), which carries the letterhead (D-AMEND-PAPER)",
+    "governance/amendment_record.py": "an instrument for the county Recorder of Deeds: the "
+    "recorder's own first-page format, never the letterhead (D-AMEND-RECORD)",
     "ledger/books/filing.py": "ledger/books/statements.py's pdf_paragraphs (its letterhead), "
     "filed in Documents on each month close",
     "comms/combine.py": "a combined envelope is its parts' own letters (comms/papermail.py), "
