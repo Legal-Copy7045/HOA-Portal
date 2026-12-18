@@ -357,6 +357,8 @@ REGISTRY: dict[str, str] = {
     "documents.retention_views:disposal_decide": "Confirm a disposal of records",
     "operations.vendor_onboarding:_require_fresh_dispose": "Propose or confirm a W-9 disposal",
     "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
+    "accounts.mfa_views:_fresh_for_elevated": "Add or remove a passkey or authenticator app "
+    "(board, staff and sysadmin logins that already have one)",
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",

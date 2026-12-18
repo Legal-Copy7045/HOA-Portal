@@ -1,0 +1,115 @@
+"""Whole-codebase security review 2026-12-18, M-1: adding or removing a
+passkey or authenticator app.
+
+An elevated login (board, staff, sysadmin) that already has a working passkey
+or app confirms it again before adding or removing one, never only with the
+password; and every passkey or app added beside an existing one, or removed,
+is told to every email on file, whatever the session's second factor."""
+
+from __future__ import annotations
+
+import pytest
+from allauth.mfa.models import Authenticator
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+
+pytestmark = pytest.mark.django_db
+
+
+def _signed_in(client, user, method="password", **extra):
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods_user"] = str(user.pk)
+    entry = {"method": method, "at": timezone.now().timestamp(), "reauthenticated": True}
+    entry.update(extra)
+    session["account_authentication_methods"] = [entry]
+    session.save()
+
+
+def _app(user):
+    return Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
+
+
+@pytest.mark.parametrize("name", ["mfa_add_webauthn", "mfa_activate_totp"])
+def test_a_board_member_with_a_password_reauth_only_is_sent_to_confirm_their_app(client, name):
+    board = make_member(board=True, lots=[LotFactory()])  # has an authenticator app
+    _signed_in(client, board)  # password re-auth: allauth alone would let it through
+    response = client.get(reverse(name))
+    assert response.status_code == 302
+    assert reverse("mfa_reauthenticate") in response["Location"]
+
+
+def test_a_board_member_who_just_confirmed_the_app_may_add_a_passkey(client):
+    board = make_member(board=True, lots=[LotFactory()])
+    _signed_in(client, board, method="mfa", type="totp", id=_app(board).pk)
+    response = client.get(reverse("mfa_add_webauthn"))
+    assert response.status_code == 200
+
+
+def test_removing_a_passkey_as_a_sysadmin_needs_a_fresh_check(client):
+    admin = make_member(roles=[Role.SYSADMIN], lots=[LotFactory()])
+    key = Authenticator.objects.create(
+        user=admin, type=Authenticator.Type.WEBAUTHN, data={"name": "Laptop"}
+    )
+    _signed_in(client, admin)
+    response = client.post(reverse("mfa_remove_webauthn", args=[key.pk]))
+    assert response.status_code == 302
+    assert Authenticator.objects.filter(pk=key.pk).exists()
+
+
+def test_a_homeowner_is_not_asked_again(client):
+    owner = make_member(lots=[LotFactory()])
+    _signed_in(client, owner)
+    assert client.get(reverse("mfa_add_webauthn")).status_code == 200
+
+
+def test_a_board_member_setting_up_their_first_method_is_not_asked(rf):
+    from accounts.mfa_views import _fresh_for_elevated
+
+    board = make_member(board=True, lots=[LotFactory()], mfa=False)
+    request = rf.get(reverse("mfa_activate_totp"))
+    request.user = board
+    request.session = {}
+    assert _fresh_for_elevated(request) is None
+
+
+def test_a_second_method_added_or_one_removed_is_told_by_email(django_capture_on_commit_callbacks):
+    from allauth.mfa import signals
+
+    owner = make_member(lots=[LotFactory()], email="casey.test@example.com")
+    key = Authenticator.objects.create(
+        user=owner, type=Authenticator.Type.WEBAUTHN, data={"name": "Phone"}
+    )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        signals.authenticator_added.send(
+            sender=Authenticator, request=None, user=owner, authenticator=key
+        )
+    # One message per address on file, the sign-in address among them.
+    assert mail.outbox and all("passkey was added to your sign-in" in m.body for m in mail.outbox)
+    assert any("casey.test@example.com" in m.to for m in mail.outbox)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        signals.authenticator_removed.send(
+            sender=Authenticator, request=None, user=owner, authenticator=key
+        )
+    assert mail.outbox and all("passkey was removed from" in m.body for m in mail.outbox)
+
+
+def test_the_first_method_set_up_sends_no_notice(django_capture_on_commit_callbacks):
+    from allauth.mfa import signals
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    key = Authenticator.objects.create(
+        user=owner, type=Authenticator.Type.WEBAUTHN, data={"name": "Phone"}
+    )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        signals.authenticator_added.send(
+            sender=Authenticator, request=None, user=owner, authenticator=key
+        )
+    assert mail.outbox == []

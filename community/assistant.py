@@ -171,7 +171,17 @@ def used_up_words(user) -> str:
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)")
-LOT = re.compile(r"\b(lot|plot|home|house|unit)\s*(no\.?|number|#)?\s*\d{1,4}\b", re.I)
+# "lot 12", "lots 12 and 13", "my lot is 12", "unit no. 4" (whole-codebase review
+# 2026-12-18 M-2: "my lot is 12" and "lots 12 and 13" went to the AI).
+LOT = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)\b(?:\s*(?:is|was|=|:|no\.?|number|#))*"
+    r"\s*\d{1,4}(?:\s*(?:,|and|&|or)\s*\d{1,4})*\b",
+    re.I,
+)
+# A number after "number", "no.", "account", "acct" or "ref" ("I live at number 22").
+LABELLED_NUMBER = re.compile(
+    r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
+)
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
 
 
@@ -182,6 +192,23 @@ STREET_WORDS = (
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
+# Amounts written without "$": "250 dollars", "USD 400", "1,250.00" (review M-2).
+MONEY_WORDS = re.compile(
+    r"\b\d[\d,]*(?:\.\d{1,2})?\s*(?:dollars?|usd|bucks)\b|\busd\s*\d[\d,]*(?:\.\d{1,2})?", re.I
+)
+DECIMAL_AMOUNT = re.compile(r"(?<![\w.§])\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b|(?<![\w.§])\d+\.\d{2}\b")
+# A section number ("§ 8.10", "Section 8.10", "Article 5.12") is never an amount.
+SECTION_BEFORE = re.compile(r"(?:§|sec(?:tion)?\.?|art(?:icle)?\.?|¶)\s*$", re.I)
+
+
+def _amounts_out(text: str) -> str:
+    text = MONEY_WORDS.sub(REMOVED, text)
+
+    def one(m):
+        before = text[max(0, m.start() - 10) : m.start()]
+        return m.group(0) if SECTION_BEFORE.search(before) else REMOVED
+
+    return DECIMAL_AMOUNT.sub(one, text)
 
 
 def _register_words() -> tuple[list[str], list[str], list[str]]:
@@ -244,6 +271,7 @@ def scrub(text: str, register=None) -> str:
     text = PHONE.sub(REMOVED, text)
     text = SHORT_PHONE.sub(REMOVED, text)
     text = MONEY.sub(REMOVED, text)
+    text = _amounts_out(text)
     streets, names, words = register if register is not None else _register_words()
     common = _common_names(names)
     for street in streets:
@@ -265,6 +293,7 @@ def scrub(text: str, register=None) -> str:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 

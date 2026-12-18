@@ -220,6 +220,11 @@ urlpatterns = [
         mfa_views.remove_passkey,
         name="mfa_remove_webauthn",
     ),
+    # Review 2026-12-18 M-1: an elevated login confirms its passkey or app
+    # before adding or removing one.
+    path("accounts/2fa/webauthn/add/", mfa_views.add_passkey, name="mfa_add_webauthn"),
+    path("accounts/2fa/totp/activate/", mfa_views.activate_app, name="mfa_activate_totp"),
+    path("accounts/2fa/totp/deactivate/", mfa_views.deactivate_app, name="mfa_deactivate_totp"),
     # D58: the reset link still needs the passkey, app or a recovery code.
     re_path(
         r"^accounts/password/reset/key/(?P<uidb36>[0-9A-Za-z]+)-(?P<key>.+)/$",
