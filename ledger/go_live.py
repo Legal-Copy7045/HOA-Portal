@@ -133,9 +133,7 @@ def held_cents(lot_id: int, today: datetime.date | None = None, *, account=None)
     return sum(
         cents
         for pk, cents in state.open.items()
-        if cents > 0
-        and state.entries[pk].posted_on < start
-        and state.entries[pk].posted_on < today
+        if cents > 0 and state.entries[pk].posted_on < start and state.entries[pk].posted_on < today
     )
 
 
