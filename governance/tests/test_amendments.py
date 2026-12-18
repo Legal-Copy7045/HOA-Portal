@@ -161,7 +161,12 @@ def test_kinds_of_change_keep_only_what_they_use(w):
     ballot = _ballot(w, teller=False)
     struck = amendments.save_amendment(
         ballot,
-        _change(kind="strike", applies_instead="The Act applies.", proposed_text="ignored"),
+        _change(
+            section="3.6",
+            kind="strike",
+            applies_instead="The Act applies.",
+            proposed_text="ignored",
+        ),
         actor=w["board"],
     )
     assert struck.proposed_text == ""
@@ -174,7 +179,11 @@ def test_kinds_of_change_keep_only_what_they_use(w):
     moved = amendments.save_amendment(
         ballot,
         _change(
-            kind="move", moves_to_document="declaration", moves_to_section="7.9", proposed_text=""
+            section="3.4",
+            kind="move",
+            moves_to_document="declaration",
+            moves_to_section="7.9",
+            proposed_text="",
         ),
         actor=w["board"],
     )
@@ -276,7 +285,9 @@ def test_opening_makes_one_formal_vote_per_question_with_its_documents_majority(
             current_text="Three-fourths",
             proposed_text="Two-thirds",
         ),
-        _change(kind="move", moves_to_document="declaration", moves_to_section="7.9"),
+        _change(
+            section="3.5", kind="move", moves_to_document="declaration", moves_to_section="7.9"
+        ),
     )
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
@@ -580,8 +591,17 @@ def test_a_new_section_never_reuses_a_number(w):
     amendments.save_amendment(ballot, _change(section="4.4"), actor=w["board"])
     with pytest.raises(amendments.AmendmentError, match="already names"):
         amendments.save_amendment(ballot, _change(kind="add", section="4.4"), actor=w["board"])
-    with pytest.raises(amendments.AmendmentError, match="adds or moves"):
+    with pytest.raises(amendments.AmendmentError, match="already names"):
         amendments.save_amendment(ballot, _change(section="3.9"), actor=w["board"])
+    # Never two treatments of one section (a move and a strike of 4.4).
+    with pytest.raises(amendments.AmendmentError, match="one amendment per section"):
+        amendments.save_amendment(
+            ballot,
+            _change(
+                section="4.4", kind="move", moves_to_document="declaration", moves_to_section="7.9"
+            ),
+            actor=w["board"],
+        )
     # Saving the same amendment again is fine.
     amendments.save_amendment(
         ballot, _change(kind="add", section="3.9"), amendment=added, actor=w["board"]

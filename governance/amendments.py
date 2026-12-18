@@ -357,10 +357,9 @@ def _validated(data: dict) -> dict:
 def _numbers_checked(ballot, d: dict, *, skip_id=None) -> None:
     """A new section takes a number the document does not use yet (Aikido
     PR 232): never one of its sections in the library, never one another
-    amendment on this ballot names (adds, changes, strikes or moves into).
-    The same for the number a moved section takes in the other document; and
-    a change to a section never names a number another amendment adds or
-    moves into."""
+    amendment on this ballot names. The same for the number a moved section
+    takes in the other document. And one amendment per section: no two
+    amendments name the same section in any way."""
     others = list(ballot.amendments.exclude(pk=skip_id))
 
     def gives(a) -> set:
@@ -381,20 +380,17 @@ def _numbers_checked(ballot, d: dict, *, skip_id=None) -> None:
             raise AmendmentError(
                 f"{label} § {number} already exists: a new section takes the next free number."
             )
-        for other in others:
-            if (document, number) in names(other):
-                raise AmendmentError(
-                    f"Amendment {other.position} already names {label} § {number}."
-                )
-    if mine.kind != AmendKind.ADD:
-        here = (mine.document, mine.section)
-        for other in others:
-            if here in gives(other):
-                label = AmendDocument(mine.document).label
-                raise AmendmentError(
-                    f"Amendment {other.position} adds or moves a section into {label} "
-                    f"§ {mine.section}."
-                )
+    # One amendment per section: no two questions ever name the same section
+    # (as the one changed, struck or moved, or the one added or moved into),
+    # so owners never approve two treatments of one section.
+    for other in others:
+        clash = sorted(names(mine) & names(other))
+        if clash:
+            document, number = clash[0]
+            raise AmendmentError(
+                f"Amendment {other.position} already names "
+                f"{AmendDocument(document).label} § {number}: one amendment per section."
+            )
 
 
 def save_amendment(
