@@ -27,4 +27,6 @@ def acorn_line(kind):
     """{% acorn_line "busy" %}: one of Acorn's lines (community.acorn_lines, D-ACORN)."""
     from community import acorn_lines
 
+    if kind == "unavailable":
+        return acorn_lines.unavailable()
     return acorn_lines.line(kind)

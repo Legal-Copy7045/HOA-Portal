@@ -288,7 +288,8 @@ def test_an_answer_cut_off_by_its_length_limit_is_a_failure_with_its_reason():
     }
     sent, row = _answer(thinking_only)
     assert (row.ok, row.reason, row.output_tokens) == (False, "too_long", 4096)
-    assert ai_usage.recently_failed()  # the button hides, as for any failure
+    # One question's own failure never hides the button from everyone (0.131.0 review).
+    assert not ai_usage.recently_failed()
     # The assistant leaves room for thinking (600 ran out in 0.130.0).
     assert sent[0]["generationConfig"]["maxOutputTokens"] == ai.ASSISTANT_MAX_OUTPUT >= 4096
 
@@ -302,6 +303,17 @@ def test_a_refused_request_keeps_its_status_as_the_reason():
 def test_a_blocked_answer_says_so():
     _sent, row = _answer({"candidates": [{"finishReason": "SAFETY"}]})
     assert row.reason == "blocked"
+    assert not ai_usage.recently_failed()  # an asker can't hide Acorn for everyone
+
+
+def test_a_content_failure_does_not_hide_an_earlier_service_failure():
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="http_401")
+    AIUsage.objects.create(feature="assistant", model=MODEL, ok=False, reason="blocked")
+    assert ai_usage.recently_failed()
+
+
+def test_an_odd_answer_shape_is_a_bad_reply_not_a_crash():
+    assert ai._unreadable({"candidates": {"x": 1}}) == "bad_reply"
 
 
 def test_system_status_says_when_and_why_the_last_call_failed(client):
@@ -390,3 +402,22 @@ def test_a_refused_key_is_not_retried():
     result, urls, _waits = _ask_with([error])
     assert result is None and len(urls) == 1
     assert AIUsage.objects.get().reason == "http_403"
+
+
+def test_a_letter_draft_is_tried_again_when_the_ai_is_busy():
+    """Aikido PR 217: letter drafting goes through the same busy retries."""
+    calls = []
+
+    def fake_open(req, timeout=None):
+        calls.append(req)
+        if len(calls) == 1:
+            raise ai.urllib.error.HTTPError("https://example.invalid", 503, "busy", {}, None)
+        return _Reply({"candidates": [{"content": {"parts": [{"text": "Dear neighbors"}]}}]})
+
+    with (
+        mock.patch.object(ai, "api_key", return_value="TESTONLY-gemini"),
+        mock.patch.object(ai.urllib.request, "urlopen", side_effect=fake_open),
+        mock.patch.object(ai, "_sleep"),
+    ):
+        text = ai.write_letter("A short letter.", "{}")
+    assert len(calls) == 2 and "Dear neighbors" in text

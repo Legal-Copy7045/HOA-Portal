@@ -153,6 +153,19 @@ def test_an_article_heading_ends_the_section_before_it():
     assert "Declarant's Right to Control" in pieces["6.1"] and "ARTICLE" not in pieces["6.1"]
 
 
+def test_a_titled_article_heading_keeps_the_section_heading_after_it():
+    """A title on the ARTICLE line itself never swallows the next all-capitals
+    line, so "SECTION 6.1 FENCES" stays a section (0.131.0 review BUG-002)."""
+    text = (
+        "ARTICLE VI USE RESTRICTIONS\nSECTION 6.1 FENCES\n"
+        "No fence may stand taller than four feet.\n"
+    )
+    pieces = dict(assistant.split_sections(text))
+    assert "6.1" in pieces and "four feet" in pieces["6.1"]
+    assert "FENCES" in pieces["6.1"]
+    assert "Article VI" not in pieces
+
+
 def test_library_holds_the_owners_guide_and_adopted_documents_only(on):
     docread.upload("bylaws", _txt(DRAFT_BYLAWS, "bylaws.txt"), title="Proposed Bylaws", actor=on)
     docread.upload(

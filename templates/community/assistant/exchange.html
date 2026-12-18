@@ -8,6 +8,7 @@
     {% for q in answer.quotes %}<blockquote class="assistant-quote" data-testid="assistant-quote"><p>{{ q.text }}{% if q.cut %}…{% endif %}</p><footer><a href="{{ q.url }}">{% icon "book" %} {{ q.label }}</a></footer></blockquote>{% endfor %}
     {% if answer.next_step %}<p><a class="btn secondary small" href="{{ answer.next_step.1 }}" data-testid="assistant-next">{{ answer.next_step.0 }}</a></p>{% endif %}
   {% elif answer.outcome == "failed" %}<p data-testid="assistant-busy">{% acorn_line "busy" %}</p>
+  {% elif answer.serious %}<p data-testid="assistant-not-found">The Help guide and the community's documents don't answer that. The board can give you a proper answer.</p>
   {% elif answer.off_topic %}<p data-testid="assistant-off-topic">{% acorn_line "off_topic" %}</p>{% else %}<p data-testid="assistant-not-found">{% acorn_line "not_found" %}</p>{% endif %}
   {% if exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
   {% else %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}

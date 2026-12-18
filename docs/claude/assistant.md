@@ -56,9 +56,10 @@ labels and settings are scrubbed before they are sent too.
 
 ## Busy replies and failure reasons (D-AI-RETRY)
 
-Every Gemini request (`core.ai._post_with_retries`) is tried again on 429, 500 or 503
-after 1.5 s and 3.5 s (under 10 s in all); when the model is a `-latest` alias the last try
-goes to the pinned `BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). A failed call keeps a
+Every Gemini JSON request (`core.ai._generate_json` via `_post_with_retries`; letter
+drafting is not retried) is tried twice more on 429, 500 or 503, after waits of 1.5 s and
+3.5 s; when the model is a `-latest` alias, one more try goes to the pinned
+`BUSY_FALLBACK_MODEL` (`gemini-2.5-flash-lite`). Each try has the caller's own timeout. A failed call keeps a
 short `AIUsage.reason` code (`ai_usage.REASONS`: `too_long`, `blocked`, `bad_reply`,
 `timeout`, `unreachable`, `lost`, `http_400`..`http_5xx`), never text; System status' AI
 usage shows the last failure (when, feature, why) and opens itself if one came in the last
@@ -72,8 +73,10 @@ Under each answer, "Not what you needed? Send this question to the board"
 unticked, with the conversation it would add shown. Send makes the person's own general
 request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
-conversation (the last 6 questions and the answers as shown) lives only in the person's
-session; another session gets 404. People with no home to raise requests for get the plain
+conversation (the last 6 questions and the answers as shown, which can include the
+person's own "my home" lines) lives only in the person's session row, so it is tied to the
+sign-in until the session ends; the daily `assistant_purge` deletes ended sessions (0.131.0
+review EXP-001); another session gets 404. The message is limited to 2,000 characters. People with no home to raise requests for get the plain
 Ask the board link instead.
 
 ## Gemini's provider test
@@ -127,7 +130,11 @@ corner panel at most 70% of the window tall; on a phone full screen, following
 (`.assistant-scroll` > `[data-assistant-log]`) scrolls on its own and the question box is
 pinned under it. A new answer is shown from its question; scrolled up, a Latest button returns
 to the newest message. The welcome card shrinks to one line once the chat starts. Messages
-name Acorn ("Acorn can't answer just now.").
+name Acorn ("Acorn is switched off."). When the AI can't be used, a busy line ("try again in
+a minute") shows only for a short failure; with the month's AI allowance used or no key, a
+plain "away" line (`acorn_lines.unavailable`). A question about money owed, fines or legal
+matters (`assistant.SERIOUS`) that Acorn can't answer gets a plain sentence, never a line.
+Content failures (`blocked`, `too_long`, `bad_reply`) never hide the button (0.131.0 review).
 Lines (owner 2026-12-18: "some fun responses when it can't answer", "also for when google
 isn't responding"): `community/acorn_lines.py`, picked on the server each time
 (`{% acorn_line %}`): busy (Gemini failing or hidden after a failure), not found (the documents

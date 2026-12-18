@@ -292,6 +292,8 @@ def _post_with_retries(model: str, data: bytes, key: str, timeout: int):
             if exc.code not in RETRY_STATUSES:
                 raise
             log.warning("gemini busy, trying again", extra={"status": exc.code, "try": i + 1})
+            if last is not None:
+                last.close()  # each kept HTTPError holds its response open
             last = exc
     raise last
 
@@ -313,7 +315,7 @@ def _unreadable(payload) -> str:
         candidate = (payload.get("candidates") or [{}])[0]
         finish = str(candidate.get("finishReason") or "")
         blocked = (payload.get("promptFeedback") or {}).get("blockReason")
-    except (AttributeError, IndexError, TypeError):
+    except (AttributeError, IndexError, KeyError, TypeError):
         return "bad_reply"
     if finish == "MAX_TOKENS":
         return "too_long"
@@ -492,15 +494,9 @@ def write_letter(brief: str, facts_json: str) -> str:
     }
     data = json.dumps(body).encode()
     held = ai_usage.reserve("letter", model, ai_usage.estimate_micros(model, len(data), 4096))
-    req = http_request(
-        ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
-        data=data,
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310  # nosec B310
-            payload = json.loads(resp.read(2 * 1024 * 1024))
+        # Busy replies are tried again like every other request (Aikido PR 217).
+        payload, model = _post_with_retries(model, data, key, 90)
     except urllib.error.HTTPError as exc:
         log.warning("gemini letter request failed", extra={"status": exc.code})
         ai_usage.record(

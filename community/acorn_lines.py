@@ -31,12 +31,12 @@ NOT_FOUND = (
 # The person's questions for today are used up.
 LIMIT_DAY = (
     "I've done a lot of reading today. Back tomorrow, fresh as a new acorn.",
-    "My reading lamp is off for the day. Try me tomorrow, or ask the board now.",
+    "My reading lamp is off for the day. Try me tomorrow.",
     "That's all my questions for today. See you tomorrow!",
 )
 # ... or for this month.
 LIMIT_MONTH = (
-    "I've done a whole month of reading. Back next month, or ask the board now.",
+    "I've done a whole month of reading. Back next month.",
     "My bookmark says that's all for this month. See you next month!",
 )
 # Nothing in the documents, the guides or the person's records comes close.
@@ -45,7 +45,15 @@ OFF_TOPIC = (
     "Ha! That's beyond my branch. Try me on fences, fees or the portal.",
 )
 
+# The AI can't be used for longer (the month's AI allowance used up, no key):
+# no "try again in a minute" (0.131.0 review BUG-001).
+AWAY = (
+    "Acorn is resting for now. The board can answer your question.",
+    "My reading room is closed for a while. The board can help in the meantime.",
+)
+
 SETS = {
+    "away": AWAY,
     "busy": BUSY,
     "not_found": NOT_FOUND,
     "limit_day": LIMIT_DAY,
@@ -57,3 +65,11 @@ SETS = {
 def line(kind: str) -> str:
     """One of Acorn's lines for ``kind`` (a key of SETS), a different pick each time."""
     return secrets.choice(SETS[kind])
+
+
+def unavailable() -> str:
+    """The line when the AI can't be used: busy only when it is a short
+    blip, else a plain one with no "try again in a minute"."""
+    from core import ai_usage
+
+    return line("busy" if ai_usage.only_briefly_down() else "away")

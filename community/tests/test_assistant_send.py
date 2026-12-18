@@ -131,3 +131,72 @@ def test_a_board_member_sees_the_sent_question_in_requests(client, on, owner):
     board_client = Client()
     board_client.force_login(on)
     assert board_client.get(reverse("request_detail", args=[made.pk])).status_code == 200
+
+
+def test_the_daily_purge_deletes_ended_sessions_with_their_conversation():
+    """The conversation kept for sending lives in the session; the daily
+    purge deletes ended sessions, so it never outlives the sign-in by more
+    than a day (0.131.0 review EXP-001)."""
+    import datetime
+
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.contrib.sessions.models import Session
+    from django.utils import timezone
+
+    from community.assistant_views import HISTORY_KEY
+
+    ended, live = SessionStore(), SessionStore()
+    for store in (ended, live):
+        store[HISTORY_KEY] = [{"n": 1, "q": "Can I paint my door?", "a": "Yes."}]
+        store.create()
+    Session.objects.filter(session_key=ended.session_key).update(
+        expire_date=timezone.now() - datetime.timedelta(minutes=1)
+    )
+    assistant.purge()
+    assert not Session.objects.filter(session_key=ended.session_key).exists()
+    assert Session.objects.filter(session_key=live.session_key).exists()
+
+
+def test_a_message_over_the_limit_is_refused_not_cut(owner):
+    """0.131.0 review EXP-003: the server refuses a message over 2,000 characters."""
+    with pytest.raises(assistant.AssistantError):
+        assistant.send_to_board("x" * (assistant.MAX_SEND + 1), [], lot=None, actor=owner)
+
+
+def test_when_no_questions_are_kept_nothing_is_kept_for_sending(client, on, owner):
+    """Aikido PR 217: with assistant.keep_days 0 the session keeps no
+    conversation, and the answer offers the plain Ask the board link."""
+    from community import rules
+    from community.assistant_views import HISTORY_KEY
+
+    real = rules.rule
+
+    def no_keeping(key, *a, **kw):
+        return "0" if key == "assistant.keep_days" else real(key, *a, **kw)
+
+    client.force_login(owner)
+    with mock.patch.object(rules, "rule", side_effect=no_keeping):
+        page = _post_question(client)
+    html = page.content.decode()
+    assert 'data-testid="assistant-send"' not in html
+    assert 'data-testid="assistant-ask-board"' in html
+    assert HISTORY_KEY not in client.session
+    assert client.get(reverse("assistant_send", args=[1])).status_code == 404
+
+
+def test_the_send_page_is_never_stored_by_the_browser(client, on, owner):
+    client.force_login(owner)
+    _post_question(client)
+    page = client.get(reverse("assistant_send", args=[1]))
+    assert "no-store" in page["Cache-Control"] and "private" in page["Cache-Control"]
+
+
+def test_a_long_conversation_drops_whole_older_exchanges_and_says_so():
+    """Aikido PR 217: never cut mid-way; the request says what was left out."""
+    exchanges = [{"n": i, "q": f"Question {i}?" + "q" * 480, "a": "a" * 1500} for i in range(6)]
+    kept, left = assistant.fit_conversation("m" * assistant.MAX_SEND, exchanges)
+    assert left > 0 and kept == exchanges[left:]
+    text = "m" * assistant.MAX_SEND + assistant.conversation_text(kept, left)
+    assert len(text) <= assistant.SEND_LIMIT
+    assert f"{left} earlier question" in text
+    assert kept[-1]["q"] in text

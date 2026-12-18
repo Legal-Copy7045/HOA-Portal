@@ -191,3 +191,31 @@ def test_used_up_questions_get_a_friendly_line_with_the_count(on, owner):
     with mock.patch.object(assistant, "uses", return_value={"today": 1, "month": 999}):
         words = assistant.used_up_words(owner)
     assert any(line in words for line in acorn_lines.LIMIT_MONTH)
+
+
+def test_money_fine_and_legal_questions_get_a_plain_sentence_not_a_joke(client, on, owner):
+    """0.131.0 review BUG-002: no playful line on a fine, lien or money owed."""
+    client.force_login(owner)
+    with mock.patch(
+        "core.ai.answer_question",
+        side_effect=lambda q, ps, pages: fake_answer(found=False, passages=[]),
+    ):
+        reply = client.post(
+            reverse("assistant_ask"),
+            {"question": "Can the association put a lien on a fence fine?"},
+        )
+    html = reply.content.decode()
+    assert "don&#x27;t answer that" in html
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
+
+
+def test_try_again_shows_only_when_the_ai_is_briefly_down():
+    """0.131.0 review BUG-001: the month's AI allowance used up or no key is not
+    "try again in a minute"."""
+    from core import ai_usage
+
+    with mock.patch.object(ai_usage, "only_briefly_down", return_value=False):
+        assert acorn_lines.unavailable() in acorn_lines.AWAY
+    with mock.patch.object(ai_usage, "only_briefly_down", return_value=True):
+        assert acorn_lines.unavailable() in acorn_lines.BUSY
