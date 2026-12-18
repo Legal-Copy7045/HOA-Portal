@@ -662,8 +662,16 @@ button.assistant-fab { padding-left: .4rem; }
 @keyframes acorn-happy { 0% { transform: none; } 25% { transform: translateY(-9px) scale(.97, 1.04); } 50% { transform: scale(1.08, .9); } 70% { transform: translateY(-3px); } 85% { transform: scale(1.02, .98); } 100% { transform: none; } }
 @keyframes acorn-grin { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.3, 1.5); } }
 @media (prefers-reduced-motion: reduce) { .acorn-m, .acorn-m * { animation: none !important; } }
+.tabbar .tab-acorn { display: none; }
 @media (max-width: 760px) {
   button.assistant-fab { bottom: calc(var(--tabbar-h) + 14px); right: 14px; }
+  /* Owner 2026-12-18: on a phone Acorn is a tab in the bottom bar, never over the page. */
+  html.acorn-in-tabbar button.assistant-fab { display: none; }
+  .tabbar .tab-acorn { display: flex; color: var(--green-700); }
+  .tabbar .tab-acorn .acorn-port { width: 26px; height: 26px; display: inline-flex; }
+  .tabbar .tab-acorn .acorn-port svg { width: 26px; height: 26px; }
+  .tabbar .tab-acorn.is-off { opacity: .7; }
+  .tabbar .tab-acorn[aria-expanded="true"] { box-shadow: inset 0 3px 0 var(--green-700); }
   .assistant-panel { inset: 0; width: 100%; height: 100%; height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
   /* Owner 2026-12-18 (iPhone): with the panel open the page behind it doesn't scroll, so the
      keyboard can't push the panel off the screen (assistant.js follows the visible area). */

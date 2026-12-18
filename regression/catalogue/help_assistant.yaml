@@ -91,3 +91,7 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_send\\.py::test_(the_panel_gets_the_send_form|sending_from_the_panel|the_panel_script_opens)", "^manual:acorn opens at once and about acorn"]
+- feature: "Acorn as a tab in the phone's bottom bar (owner 2026-12-18): beside Dashboard, Pay, Votes and Menu, never over the page; opens and closes the panel, focus returns to the tab; the floating button stays on wider screens"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_tabbar\\.py::", "^manual:acorn in the phone's bottom bar"]

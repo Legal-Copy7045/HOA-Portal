@@ -19560,3 +19560,6 @@ UNIT-28045: "community/tests/test_acorn_next_payment.py::test_the_question_box_h
 UNIT-28046: "community/tests/test_assistant_send.py::test_the_panel_gets_the_send_form_as_a_fragment_with_cancel"
 UNIT-28047: "community/tests/test_assistant_send.py::test_sending_from_the_panel_says_sent_with_a_link"
 UNIT-28048: "community/tests/test_assistant_send.py::test_the_panel_script_opens_the_form_in_place_and_buttons_are_normal_size"
+UNIT-28049: "community/tests/test_acorn_tabbar.py::test_the_script_adds_an_acorn_tab_before_menu_that_opens_the_panel"
+UNIT-28050: "community/tests/test_acorn_tabbar.py::test_on_a_phone_the_floating_button_gives_way_to_the_tab"
+UNIT-28051: "community/tests/test_acorn_tabbar.py::test_the_tab_copies_his_face_as_markup_not_text"

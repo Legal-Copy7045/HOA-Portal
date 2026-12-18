@@ -255,6 +255,7 @@
   function open() {
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
+    if (tab) tab.setAttribute("aria-expanded", "true");
     play(panel.querySelector("[data-acorn-head]"), "is-hello");
     fit();
     if (loaded) {
@@ -275,16 +276,47 @@
       .catch(function () { loaded = false; });
   }
 
+  // On a phone Acorn is a tab in the bottom bar (owner 2026-12-18: "The button still blocks
+  // other buttons underneath"), so he never covers the page; the floating button stays on a
+  // wider screen. The tab is made here because the panel needs this script anyway.
+  var tab = null;
+  var bar = document.querySelector(".tabbar");
+  if (bar) {
+    tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "tab-acorn" + (button.classList.contains("is-off") ? " is-off" : "");
+    tab.setAttribute("aria-controls", "assistant-panel");
+    tab.setAttribute("aria-expanded", "false");
+    tab.setAttribute("data-testid", "assistant-tab");
+    var face = button.querySelector(".acorn-port");
+    var port = document.createElement("span");
+    port.className = "acorn-port";
+    if (face) port.appendChild(face.firstElementChild.cloneNode(true));
+    var words = document.createElement("span");
+    words.textContent = "Acorn";
+    tab.appendChild(port);
+    tab.appendChild(words);
+    var menu = bar.querySelector("[data-nav-toggle]");
+    bar.insertBefore(tab, menu);
+    document.documentElement.classList.add("acorn-in-tabbar");
+  }
+
+  function opener() {
+    return tab && window.getComputedStyle(tab).display !== "none" ? tab : button;
+  }
+
   function close() {
     panel.hidden = true;
     fit();
     button.setAttribute("aria-expanded", "false");
-    button.focus();
+    if (tab) tab.setAttribute("aria-expanded", "false");
+    opener().focus();
   }
 
   fitKeyboard();
   if (loaded) wire();
   button.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
+  if (tab) tab.addEventListener("click", function () { if (panel.hidden) open(); else close(); });
   panel.querySelector("[data-assistant-close]").addEventListener("click", close);
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !panel.hidden) close();

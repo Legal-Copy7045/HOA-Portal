@@ -255,6 +255,17 @@ and adds when autopay takes the next payment (`payments.services.payment_method_
 autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
 fits"; the long one was cut off on phones).
 
+## Acorn in the phone's bottom bar (D-ACORN-TAB)
+
+Owner 2026-12-18: "The button still blocks other buttons underneath - do you have suggestions on
+other ways to show him without him blocking the page? What's best practice for help agents like
+this on cellular devices?" Mockups A-D (`/mnt/project-files/acorn/placement/`); recommended B:
+on a phone (max-width 760px) `assistant.js` adds an "Acorn" tab with his face before Menu in the
+`.tabbar` and `html.acorn-in-tabbar` hides the floating button, so he never covers the page
+(WCAG 2.2 2.4.11 Focus Not Obscured: fixed content must not hide what has focus). The tab is made
+by the script because the panel needs it anyway; it shares open/close, `aria-expanded` and
+returns focus to the tab. Wider screens keep the floating button.
+
 ## Acorn dressed for the day (D-ACORN-LOOKS)
 
 Owner 2026-12-18 ("a little night cap for late nights, and maybe seasonal different looks",
