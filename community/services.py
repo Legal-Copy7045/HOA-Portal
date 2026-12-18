@@ -2430,8 +2430,10 @@ def set_email_by_board(
                 "email_choice_reset": choice_reset,
             },
         )
-        if choice_reset and old_email:
-            _tell_old_address_email_changed(old_email)
+        if old_email:
+            # Release review BUG-001: the earlier address hears of every
+            # change, whatever the choice, so nobody is moved quietly.
+            _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
     return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
 
 
@@ -2456,19 +2458,24 @@ def _reset_email_choice_on_new_address(person: Person) -> bool:
     return True
 
 
-def _tell_old_address_email_changed(old_email: str) -> None:
+def _tell_old_address_email_changed(old_email: str, *, choice_reset: bool) -> None:
     """Tell the previous address, after commit, that the association changed
-    the email it has on record and that mail is used until the owner asks
-    again (never the new address in the message)."""
+    the email it has on record (and, when the owner had chosen email, that
+    mail is used until they ask again); never the new address."""
     from comms.notify import send_now
 
+    first = "The association changed the email it has on record for you."
+    if choice_reset:
+        first += (
+            " Until you ask for email again, your notices, statements and letters will come "
+            "by mail."
+        )
     send_now(
         [old_email],
         subject="The email the association has on record for you was changed",
         body="\n".join(
             [
-                "The association changed the email it has on record for you. Until you ask "
-                "for email again, your notices, statements and letters will come by mail.",
+                first,
                 "",
                 "If you did not ask for this change, please contact the association.",
                 "",
@@ -2496,6 +2503,9 @@ def fill_email_from_register(person_id: int, email: str) -> bool:
             return False
         person.email = email.strip().lower()
         person.save(update_fields=["email"])
+        # Release review EXP-001: an email choice left from an earlier
+        # address never carries over to an address the import fills in.
+        _reset_email_choice_on_new_address(person)
     return True
 
 

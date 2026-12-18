@@ -410,7 +410,9 @@ def test_a_new_email_on_record_leaves_a_mail_choice_alone(
             w["casey"], "casey.new@example.com", actor=w["other"], request=w["other_req"]
         )
     assert done["changed"] and not done["email_choice_reset"]
-    assert not mailoutbox
+    assert not _profile(w["casey"]) or not _profile(w["casey"]).electronic_notice_consent
+    [told] = mailoutbox  # release review BUG-001: the earlier address hears of it
+    assert told.to == ["casey.m@example.com"] and "Until you ask" not in told.body
 
 
 def test_approving_refuses_when_the_email_on_record_changed_since(w):
@@ -515,3 +517,110 @@ def test_a_letter_is_not_emailed_to_an_email_on_record_nobody_chose():
     with mock.patch.object(document_send, "_people", return_value=[casey, morgan]):
         targets = document_send.email_targets(doc)
     assert [t["email"] for t in targets] == ["casey.m@example.com"]
+
+
+def test_whoever_set_the_email_cannot_also_move_them_to_email_alone(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    """Release review BUG-001: set a new address, then record email alone: it
+    waits for another board member, and the earlier address is told."""
+    with django_capture_on_commit_callbacks(execute=True):
+        services.set_email_by_board(
+            w["casey"], "casey.new@example.com", actor=w["board"], request=w["req"]
+        )
+    [told] = mailoutbox
+    assert told.to == ["casey.m@example.com"] and "casey.new" not in told.body
+    w["casey"].refresh_from_db()
+    with (
+        mock.patch("core.approval_rules.alone", return_value="rule"),
+        mock.patch("core.approval_rules.record_alone"),
+    ):
+        req = _record(w)
+        assert not dr.hasattr_decision(req)
+        with pytest.raises(dr.DeliveryError):
+            dr.approve(req, actor=w["board"], request=w["req"])
+        dr.approve(req, actor=w["other"], request=w["other_req"])
+    assert _profile(w["casey"]).electronic_notice_consent
+
+
+def test_an_email_the_register_fills_in_never_inherits_an_email_choice():
+    """Release review EXP-001."""
+    casey = _owner(LotFactory(), "Casey Madeup", "", consent=True)
+    assert services.fill_email_from_register(casey.pk, "casey.m@example.com")
+    profile = _profile(casey)
+    assert not profile.electronic_notice_consent and profile.consent_changed_at is None
+
+
+def test_a_waiting_request_leaves_my_items_once_they_sign_up(w):
+    """Release review BUG-003."""
+    from accounts.models import User
+
+    with mock.patch("core.approval_rules.alone", return_value=""):
+        _record(w)
+    assert dr.board_items(w["other"])
+    user = User.objects.create_user(email="casey.login@example.com", password=None)
+    with system_access("t"):
+        Person.objects.filter(pk=w["casey"].pk).update(user=user)
+    assert dr.board_items(w["other"]) == []
+
+
+def test_when_the_mail_service_is_down_every_emailed_home_gets_a_letter(
+    django_capture_on_commit_callbacks,
+):
+    """Release review BUG-002: a backend failure is never silent."""
+    from governance import paper_voting
+
+    lot = LotFactory()
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    with (
+        mock.patch("governance.window.window", return_value=(None, None)),
+        mock.patch("governance.vote_documents.frozen", return_value=None),
+        mock.patch.object(paper_voting, "record_event"),
+        mock.patch("django.core.mail.get_connection", side_effect=OSError("down")),
+        mock.patch.object(paper_voting, "_paper_after_failed_email") as paper,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.email_notices(_vote_target())
+    assert paper.call_args.args[1] == [lot.pk]
+
+
+# --- Aikido PR 224 ------------------------------------------------------------------------
+
+
+def test_a_no_login_co_owner_gets_the_notice_when_a_co_owner_has_a_login():
+    from governance import paper_voting
+
+    lot = LotFactory()
+    make_member(lots=[lot])
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    assert paper_voting.notice_email_targets() == {lot.pk: ["casey.m@example.com"]}
+    assert lot.pk not in paper_voting.unreached_lot_ids()
+
+
+def test_a_failed_statement_email_without_a_login_mails_the_statement():
+    from community.models import Account
+    from ledger import statement_email
+
+    lot = LotFactory()
+    _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    with system_access("t"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        mock.patch("ledger.statement_send.send") as mailed,
+    ):
+        assert statement_email.send_for_account(account, year=TODAY.year, month=TODAY.month) == 0
+    mailed.assert_called_once()
+    assert mailed.call_args.kwargs["channel"] == "mail"
+
+
+def test_a_request_is_refused_once_a_login_is_linked(w):
+    from accounts.models import User
+
+    with mock.patch("core.approval_rules.alone", return_value=""):
+        req = _record(w)
+        user = User.objects.create_user(email="casey.login@example.com", password=None)
+        with system_access("t"):
+            Person.objects.filter(pk=w["casey"].pk).update(user=user)
+        with pytest.raises(dr.DeliveryError, match="They have a login"):
+            dr.approve(req, actor=w["other"], request=w["other_req"])

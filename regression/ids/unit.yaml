@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-27925
+# highest issued: UNIT-27932
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19437,3 +19437,10 @@ UNIT-27922: "community/tests/test_delivery_no_login.py::test_a_failed_voting_not
 UNIT-27923: "community/tests/test_delivery_no_login.py::test_a_bounced_address_gets_the_voting_letter_not_the_email"
 UNIT-27924: "community/tests/test_delivery_no_login.py::test_the_voting_notice_is_emailed_once_per_opening"
 UNIT-27925: "community/tests/test_delivery_no_login.py::test_a_letter_is_not_emailed_to_an_email_on_record_nobody_chose"
+UNIT-27926: "community/tests/test_delivery_no_login.py::test_whoever_set_the_email_cannot_also_move_them_to_email_alone"
+UNIT-27927: "community/tests/test_delivery_no_login.py::test_an_email_the_register_fills_in_never_inherits_an_email_choice"
+UNIT-27928: "community/tests/test_delivery_no_login.py::test_a_waiting_request_leaves_my_items_once_they_sign_up"
+UNIT-27929: "community/tests/test_delivery_no_login.py::test_when_the_mail_service_is_down_every_emailed_home_gets_a_letter"
+UNIT-27930: "community/tests/test_delivery_no_login.py::test_a_no_login_co_owner_gets_the_notice_when_a_co_owner_has_a_login"
+UNIT-27931: "community/tests/test_delivery_no_login.py::test_a_failed_statement_email_without_a_login_mails_the_statement"
+UNIT-27932: "community/tests/test_delivery_no_login.py::test_a_request_is_refused_once_a_login_is_linked"

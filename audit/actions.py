@@ -2118,6 +2118,11 @@ _SPECS = [
         "period",
         "recipients",
     ),
+    _spec(
+        "ledger.statement_mail_after_failed_email",
+        "Statement could not be mailed after its email failed",
+        "account_id",
+    ),
     _spec("collection.opened", "Collection case opened", "lot_id", "balance_cents"),
     _spec("budget.created", "Budget created", "fiscal_year"),
     _spec("budget.line_added", "Budget line added", "kind", "annual_cents"),

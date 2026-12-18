@@ -146,6 +146,14 @@ def record(
     _fresh(actor, person, request)
     with transaction.atomic(), system_access("delivery request: record"):
         lock(Person, person.pk)
+        # Aikido PR 224: check again on the record as it is now, under the
+        # lock (a login linked meanwhile, a merge, a new address).
+        person = Person.objects.select_related("user").get(pk=person.pk)
+        why = refusal(actor, person)
+        if why:
+            raise DeliveryError(why)
+        if choice == DeliveryChoice.EMAIL and (person.email or "").strip().lower() != email:
+            raise DeliveryError("The email on record just changed: check it and record again.")
         if _waiting(person) is not None:
             raise DeliveryError(
                 "A request for this person is already waiting: approve or refuse it first."
@@ -175,10 +183,31 @@ def record(
             household=True,
         )
         alone = approval_rules.alone(RULE, actor, request, started_at=req.recorded_at)
+        if alone and choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
+            # Release review BUG-001: whoever just put this address on record
+            # never also moves the owner to email there alone.
+            alone = ""
         if alone:
             approval_rules.record_alone(RULE, actor, request, PERMISSION, req, basis=alone)
             _apply(req, actor=actor, request=request, alone=alone)
     return req
+
+
+SET_EMAIL_WINDOW = datetime.timedelta(days=30)
+
+
+def _set_the_email_lately(actor, person) -> bool:
+    """Whether ``actor`` set this person's email on record in the last 30
+    days (its audit event ``person.email_set_by_board`` is the record)."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="person.email_set_by_board",
+        actor_id=getattr(actor, "pk", None),
+        target_type=Person._meta.label_lower,
+        target_id=str(person.pk),
+        occurred_at__gte=timezone.now() - SET_EMAIL_WINDOW,
+    ).exists()
 
 
 def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDecision:
@@ -192,6 +221,8 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
     alone = ""
     if req.recorded_by_id == actor.pk:
         alone = approval_rules.alone(RULE, actor, request, started_at=req.recorded_at)
+        if alone and req.choice == DeliveryChoice.EMAIL and _set_the_email_lately(actor, person):
+            alone = ""
         if not alone:
             raise DeliveryError(
                 approval_rules.refusal(
@@ -213,7 +244,11 @@ def approve(req: DeliveryRequest, *, actor, request=None) -> DeliveryRequestDeci
         # Release review: the email on record may have changed since the
         # request was recorded; approving would then send to an address
         # nobody checked. Refuse; the board records a new request.
-        current = Person.objects.filter(pk=person.pk).values_list("email", flat=True).first() or ""
+        person = Person.objects.select_related("user").get(pk=person.pk)
+        why = refusal(actor, person)  # Aikido PR 224: a login linked meanwhile
+        if why:
+            raise DeliveryError(why)
+        current = person.email or ""
         if req.choice == DeliveryChoice.EMAIL and current.strip().lower() != req.email:
             raise DeliveryError(
                 "The email on record changed after this request was recorded: refuse it and "
@@ -398,7 +433,11 @@ def board_items(user) -> list:
         return []
     with system_access("delivery requests waiting"):
         rows = list(
-            DeliveryRequest.objects.filter(decision__isnull=True)
+            DeliveryRequest.objects.filter(
+                decision__isnull=True,
+                person__user__isnull=True,
+                person__merged_into__isnull=True,
+            )
             .select_related("person")
             .order_by("recorded_at", "id")
         )

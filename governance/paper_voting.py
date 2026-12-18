@@ -54,12 +54,12 @@ def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
         if user is not None and user.is_active and (user.email or "").strip():
             reached.add(o.lot_id)
         elif user is None:
+            # Aikido PR 224: an owner without a login who chose email gets the
+            # notice even when a co-owner's login gets the ballot link.
             candidates.setdefault(o.lot_id, set()).add(o.person_id)
     targets = email_targets([pid for pids in candidates.values() for pid in pids])
     by_email: dict[int, list[str]] = {}
     for lot_id, pids in candidates.items():
-        if lot_id in reached:
-            continue
         found = sorted({a.strip().lower() for pid in pids for a in targets.get(pid, [])})
         if found:
             by_email[lot_id] = found
@@ -124,8 +124,8 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
         else "",
         "Each home has one ballot, cast on the owners' portal. "
         + (
-            "You chose email for notices, so this notice comes by email; your home has no "
-            "portal login yet."
+            "You chose email for notices, so this notice comes by email; you have no portal "
+            "login yet."
             if by_email
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail."
@@ -161,18 +161,30 @@ def prepare(target: Vote | Election, *, actor) -> int:
     second call sends and prepares nothing. A home whose notice email fails
     gets its letter after all (``_paper_after_failed_email``). Returns the
     number of homes in the batch (0: nothing prepared)."""
+    from django.db import transaction
+
+    from core.locks import lock
+
+    with transaction.atomic():
+        # Aikido PR 224: one preparation per opening, even when two workers
+        # open it at once (the second waits, then finds the first's records).
+        lock(type(target), target.pk)
+        return _prepare(target, actor=actor)
+
+
+def _prepare(target: Vote | Election, *, actor) -> int:
     from comms import papermail
     from comms.models import MailingKind
 
     if existing(target) is not None or _emailed_already(target):
         return 0
     homes, reached, by_email = _homes()
-    email_notices(target, targets=by_email)
     lot_ids = sorted(homes - reached - set(by_email))
-    if not lot_ids:
-        return 0
-    groups = _groups(lot_ids)
+    groups = _groups(lot_ids) if lot_ids else []
+    # The letters' batch first, then the emails (release review BUG-002: a
+    # failure in the emails never costs the other homes their letters).
     if not groups:
+        email_notices(target, targets=by_email, reached=reached)
         return 0
     subject, body = letter_text(target)
     mailing = papermail.create_mailing(
@@ -192,6 +204,7 @@ def prepare(target: Vote | Election, *, actor) -> int:
             "homes": mailing.homes_count,
         },
     )
+    email_notices(target, targets=by_email, reached=reached)
     return mailing.homes_count
 
 
@@ -208,7 +221,12 @@ def _emailed_already(target) -> bool:
     ).exists()
 
 
-def email_notices(target: Vote | Election, *, targets: dict[int, list[str]] | None = None) -> int:
+def email_notices(
+    target: Vote | Election,
+    *,
+    targets: dict[int, list[str]] | None = None,
+    reached: set[int] | None = None,
+) -> int:
     """At opening (owner 2026-12-17, "Email only, no paper"): the voting
     notice by email to owners without a login who chose email, at their
     email on file; their home gets no letter. Sent after the transaction
@@ -218,8 +236,9 @@ def email_notices(target: Vote | Election, *, targets: dict[int, list[str]] | No
     addresses."""
     from django.db import transaction
 
-    if targets is None:
-        targets = notice_email_targets()
+    if targets is None or reached is None:
+        _all, reached, found = _homes()
+        targets = found if targets is None else targets
     targets = {lot: list(found) for lot, found in targets.items() if found}
     if not targets:
         return 0
@@ -238,9 +257,26 @@ def email_notices(target: Vote | Election, *, targets: dict[int, list[str]] | No
     target_ref = (type(target), target.pk)
 
     def send():
-        failed = _send_each(targets, subject, body)
-        if failed:
+        try:
+            failed = _send_each(targets, subject, body)
+        except Exception:  # the mail backend itself failed: every home gets a letter
+            logger.warning("voting notice emails could not be sent")
+            failed = list(targets)
+        # A home a co-owner's ballot email reaches never needs a letter.
+        failed = [lot for lot in failed if lot not in reached]
+        if not failed:
+            return
+        try:
             _paper_after_failed_email(target_ref, failed)
+        except Exception:  # never a 500 after the vote opened; recorded as a failure
+            logger.exception("voting notice letters after a failed email could not be prepared")
+            record_event(
+                "vote.notice_email_failed",
+                actor=None,
+                target=target_ref[0](pk=target_ref[1]),
+                outcome="failure",
+                metadata={"kind": target_ref[0].__name__.lower(), "homes": len(failed)},
+            )
 
     transaction.on_commit(send)
     return recipients
@@ -273,7 +309,7 @@ def _send_each(targets: dict[int, list[str]], subject: str, body: str) -> list[i
 
     from core.email import KIND_HEADER, NOTICE
 
-    connection = get_connection(fail_silently=False)
+    connection = get_connection(fail_silently=False)  # a failure here: the caller sends letters
     failed = []
     for lot_id, addresses in targets.items():
         delivered = False

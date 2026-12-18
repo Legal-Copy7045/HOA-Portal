@@ -250,7 +250,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     pdf = services.statement_pdf(account.lot)
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
-    sent = failed = 0
+    sent = failed = no_login_failed = 0
     connection = get_connection(fail_silently=False)
     for person in people:
         message = EmailMessage(
@@ -278,6 +278,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             sent += 1
         except Exception:
             failed += 1
+            no_login_failed += 0 if person.has_login else 1
     record_event(
         "ledger.statement_emailed",
         actor=None,
@@ -286,7 +287,37 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     )
     if failed:
         logger.warning("ledger.statement_email_failed", extra={"failed": failed})
+    if no_login_failed:
+        _mail_after_failed_email(account)
     return sent
+
+
+def _mail_after_failed_email(account: Account) -> None:
+    """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
+    to fall back on, so when their statement email fails the home's
+    statement goes by mail at once (the board's Send statement, Mail, by
+    the system), and the once-a-month marker never leaves them with
+    neither. A failure here is logged and audited, never raised."""
+    from core.policy import SYSTEM
+    from ledger import statement_send
+
+    try:
+        statement_send.send(
+            account.lot,
+            channel=statement_send.MAIL,
+            period=statement_send.CURRENT,
+            again=True,
+            actor=SYSTEM,
+        )
+    except Exception:
+        logger.exception("ledger.statement_mail_after_failed_email")
+        record_event(
+            "ledger.statement_mail_after_failed_email",
+            actor=None,
+            target=account,
+            outcome="failure",
+            metadata={"account_id": account.pk},
+        )
 
 
 def _pay_url(account) -> str:
