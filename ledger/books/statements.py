@@ -783,7 +783,7 @@ def accrual_to_bank(as_of: datetime.date) -> dict:
         receivable = assets.get("Owner receivables (homes that owe)", 0)
         held = liabilities.get("Owner prepayments and credits", 0)
         prepaid = assets.get(funds.PREPAID_ACCOUNT, 0)
-        payable = liabilities.get(funds.PAYABLE_ACCOUNT, 0)
+        payable = sum(liabilities.get(a, 0) for a in funds.PAYABLE_ACCOUNTS)
         other = (f["assets"] - f["liabilities"]) - cash - receivable + held - prepaid + payable
         lines = [
             ("Bank balances at the period end", bank if bank is not None else 0),

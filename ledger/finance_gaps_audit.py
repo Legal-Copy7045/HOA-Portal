@@ -76,6 +76,7 @@ _spec(
     "claim_id",
     "amount_cents",
     "need",
+    "startup",
 )
 _spec("reimbursement.approval_given", "Reimbursement approval given", "claim_id", "have", "need")
 _spec("reimbursement.approved", "Reimbursement approved for payment", "claim_id", "invoice_id")
