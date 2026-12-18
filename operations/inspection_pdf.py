@@ -62,50 +62,53 @@ def records_pdf(
     paras.append(
         ("normal", f"**{_d(start)}** to **{_d(end)}** · prepared {_d(timezone.localdate())}")
     )
-    cites = sorted({p.citation for p in plans if p.citation})
+    # What was done comes only from the filed records (frozen when filed), so
+    # a later change to a plan never rewrites them (Aikido PR 236). The plan
+    # as it is now gives only its heading and the rounds still to do.
+    cites = sorted(
+        {p.citation for p in plans if p.citation}
+        | {i.record.citation for i in filed if i.record.citation}
+    )
     if cites:
         paras.append(("small", pdf.plain("Required by: " + "; ".join(cites))))
     for plan in plans:
-        places = ", ".join(p.name for p in plan.places.order_by("name"))
+        mine = [i for i in filed if i.plan_id == plan.pk]
         paras += [("gap", ""), ("subheading", pdf.plain(plan.title))]
+        earlier = sorted({i.record.plan_title for i in mine} - {plan.title})
+        if earlier:
+            paras.append(("small", pdf.plain("Filed as: " + "; ".join(earlier) + ".")))
         line = svc.schedule_words(plan)
         if svc.rain_words(plan):
             line += f", and {svc.rain_words(plan)} (within {plan.rain_days} days)"
-        paras.append(
-            ("small", pdf.plain(f"When: {line}." + (f" Where: {places}." if places else "")))
-        )
+        paras.append(("small", pdf.plain(f"Schedule now: {line}.")))
+        places = sorted({name for i in mine for name in i.record.places})
+        if places:
+            paras.append(("small", pdf.plain("Places inspected: " + ", ".join(places) + ".")))
         paras.append(("rowhead", pdf.grid(["Due", "Done", "Result", "Findings"], _ROUNDS)))
-        by_round = {
-            i.round_due: i for i in filed if i.plan_id == plan.pk and i.reason != Reason.STORM
-        }
-        rows = 0
-        for when in svc.due_dates(plan, start, end):
-            i = by_round.pop(when, None)
-            if i is None:
-                late = when < timezone.localdate()
-                cells = [_d(when), "", "Not done" if late else "Not due yet", ""]
+        rows = []  # (sort day, cells)
+        answered = set()
+        for i in mine:
+            r = i.record
+            result = r.get_rating_display()
+            if r.reason == Reason.STORM:
+                rain = f" ({svc.inches(r.rain_hundredths)} in)" if r.rain_hundredths else ""
+                label = f"Storm {_d(r.storm_on)}"[:12]
+                result = f"{result}, due {_d(r.round_due)}{rain}"
+            elif r.round_due:
+                label = _d(r.round_due)[:12]
+                answered.add(r.round_due)
             else:
-                cells = [_d(when), _d(i.done_on), i.get_rating_display(), str(i.findings.count())]
+                label = "Extra"
+            day = r.storm_on or r.round_due or timezone.localdate(r.filed_at)
+            cells = [label, _d(timezone.localdate(r.filed_at)), result, str(i.findings.count())]
+            rows.append((day, cells))
+        for when in svc.due_dates(plan, start, end):
+            if when in answered:
+                continue
+            late = when < timezone.localdate()
+            rows.append((when, [_d(when), "", "Not done" if late else "Not due yet", ""]))
+        for _day, cells in sorted(rows, key=lambda x: x[0]):
             paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
-            rows += 1
-        for i in [x for x in filed if x.plan_id == plan.pk and x.reason == Reason.STORM]:
-            rain = f" ({svc.inches(i.rain_hundredths)} in)" if i.rain_hundredths else ""
-            cells = [
-                f"Storm {_d(i.storm_on)}"[:12],
-                _d(i.done_on),
-                f"{i.get_rating_display()}, due {_d(i.round_due)}{rain}",
-                str(i.findings.count()),
-            ]
-            paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
-            rows += 1
-        # A filed round the plan's schedule no longer lists (its dates were
-        # changed since) still shows, under the round it answered when filed.
-        for i in [*by_round.values()]:
-            due = i.record.round_due if i.record.round_due else None
-            label = _d(due)[:12] if due else "Extra"
-            cells = [label, _d(i.done_on), i.get_rating_display(), str(i.findings.count())]
-            paras += [("row", r) for r in pdf.grid_rows(cells, _ROUNDS)]
-            rows += 1
         if not rows:
             paras.append(("row", "Nothing due or done in this period."))
     findings = list(

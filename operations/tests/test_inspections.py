@@ -475,6 +475,46 @@ def test_a_plan_retired_meanwhile_opens_nothing(w):
     assert not Inspection.objects.filter(plan=w["plan"]).exists()
 
 
+def test_a_reminder_that_errors_is_not_marked_sent(w):
+    """Aikido PR 236 follow-up: nothing is claimed before the send succeeds."""
+    from unittest import mock
+
+    start = datetime.date(2027, 3, 1) - datetime.timedelta(days=w["plan"].remind_days)
+    with (
+        mock.patch("comms.notify.mail_board", side_effect=RuntimeError("mail down")),
+        pytest.raises(RuntimeError),
+    ):
+        svc.send_reminders(on=start)
+    assert svc.send_reminders(on=start) >= 1
+
+
+def test_the_package_summary_comes_from_the_filed_records(client, w):
+    """Aikido PR 236 follow-up: renaming a plan, moving its places or
+    changing its citation never rewrites the summary of what was filed."""
+    board = w["board"]
+    plan = w["plan"]
+    inspection = svc.start_inspection(plan, actor=board)
+    _answer_all(inspection, board)
+    svc.file_inspection(inspection, actor=board)
+    old_title, old_cite = plan.title, plan.citation
+    plan.title = "Renamed plan (demo)"
+    plan.citation = "A different rule (demo)"
+    plan.save()
+    plan.places.set([CommonArea.objects.create(name="Other area (demo)", kind="other")])
+    client.force_login(board)
+    response = client.get(
+        reverse("inspection_records"),
+        {"make": "pdf", "start": "2027-01-01", "end": "2027-12-31"},
+    )
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(response.content))
+    text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
+    assert old_cite in text and "Filed as: " + old_title in text
+    assert "Places inspected: Stormwater basin (demo)" in text
+    assert "Other area (demo)" not in text
+
+
 def test_two_starts_of_one_round_share_one_draft_under_the_plans_lock(w):
     """Aikido PR 236: check and create run under the plan's row lock."""
     from unittest import mock
