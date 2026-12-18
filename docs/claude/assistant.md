@@ -10,7 +10,9 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 ## What it answers from
 
 - The library (`AssistantPassage`), rebuilt when its fingerprint changes: every Help
-  guide (one passage per task), the adopted governing documents (owners' visibility,
+  guide (one passage per task), the Help "How it works" pages (source `help`, one passage per
+  section and the board's own words, read from today's rules; searched only for people who may
+  open the page, at most `MAX_HELP_PASSAGES` (2) per answer; D-ASSISTANT-COMMON), the adopted governing documents (owners' visibility,
   not archived, no "Draft"/"Proposed" in the title; one passage per section and lettered
   item), and the portal's settings and approval rules (board view only).
 - Who reads what (`assistant.allowed`): the guides the person may open (only the owners'
@@ -248,3 +250,25 @@ without using a question (`Answer.outcome` "about_me", not recorded). The board 
 the night cap off on the Features step (both on by default). Mockups: project files
 `acorn/seasonal/`.
 
+
+## Owners' common questions (D-ASSISTANT-COMMON)
+
+Owner 2026-12-18: "a list of what would be expected standard questions a homeowner would ask of
+Acorn, along with keyword/context variations, and ensure that Acorn is able to answer them". The
+list is `regression/assistant/questions.yaml`; `community/tests/test_acorn_common_questions.py`
+checks every entry without the AI on a fictional Declaration with the usual numbering
+(`acorn_declaration.txt`): `expect` (one source or a list, any one right) must be among the
+passages sent; `quick` questions are answered at once; `found: false` questions are never off
+topic. A new everyday question goes in the list with its expected source, then a synonym, a
+guide section or a quick wording until it passes. Search: `SYNONYMS` holds owners' words
+(stop words with their own synonyms, like "same", count); a question that only names a document
+("Where are the bylaws?") also searches "governing documents"; "covenants" stays a search word.
+`assistant.on_topic` (can I, allowed, home, yard, pets, dues...) keeps a question the library
+can't answer on "the rulebook is quiet" with Send to the board instead of the off-topic line.
+Quick answers also cover "Am I paid up?", "Is my account current?", "Which card is on file?",
+"Download my statement", "Has my fence been approved?", "What lot am I?" and "Who is on the
+board?" / "Who is the treasurer?" (intent `board`, quick only, never an AI intent:
+`community.services.board_members_public` as Board and committees shows it to everyone; the
+names never go to the AI). Sections: a bare "8.10" counts as a section only where it carries on
+its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
+passages instead of being filed under 8.9 and 3.9.

@@ -147,6 +147,12 @@ FROM_BUDGET = (
     "I got this from the adopted budget.",
 )
 
+# Under the board's names (D-ASSISTANT-COMMON): the community's list, not the person's records.
+FROM_BOARD_PAGE = (
+    "Straight from the Board and committees page.",
+    "I checked the community's Board and committees page.",
+)
+
 
 def found(intent: str) -> str:
     """Acorn's line before the person's own figures for ``intent``."""
@@ -161,6 +167,8 @@ def source(intent: str) -> str:
         return secrets.choice(FROM_ACCOUNT)
     if intent == "budget":
         return secrets.choice(FROM_BUDGET)
+    if intent == "board":
+        return secrets.choice(FROM_BOARD_PAGE)
     return secrets.choice(FROM_RECORDS)
 
 

@@ -79,3 +79,7 @@
   since: "0.137.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_speed\\.py::test_(clear_questions|anything_more|a_clear_question|see_more|nothing_more|the_quick_path|without_permission|the_panel_asks)", "^manual:acorn answers quickly"]
+- feature: "Owners' common questions (D-ASSISTANT-COMMON): the question set lists the everyday questions and their wordings; each finds a passage that answers it (Declaration, Help guide or a How it works page), plain questions about one's own records (balance, payment method, statement, ARC status, lot, who is on the board) are answered at once, and a question the documents are quiet on gets the rulebook-is-quiet line, never off topic; the How it works pages are in Acorn's library for those who may open them (at most two per answer); Declaration sections 8.10 and up are their own passages"
+  since: "0.138.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_common_questions\\.py::", "^unit:community/tests/test_assistant_b\\.py::test_owners_never_get_board_guides_or_settings_sent", "^manual:help assistant"]

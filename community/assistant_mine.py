@@ -75,17 +75,26 @@ QUICK = (
         "balance",
         r"(?:what(?:'s| is) my " + _OPT + r"balance|my " + _OPT + r"balance"
         r"|how much (?:do|does) (?:i|we) (?:currently )?owe(?: the (?:hoa|association))?"
-        r"|what (?:do|does) (?:i|we) (?:currently )?owe|do (?:i|we) owe (?:anything|money))",
+        r"|what (?:do|does) (?:i|we) (?:currently )?owe(?: the (?:hoa|association))?"
+        r"|do (?:i|we) owe (?:anything|money)(?: to the (?:hoa|association))?"
+        # D-ASSISTANT-COMMON (owner 2026-12-18): the everyday ways owners ask it.
+        r"|(?:account )?balance|am i (?:all )?paid up|are we (?:all )?paid up"
+        r"|(?:am i|are we) (?:behind|current|up to date)(?: on (?:my|our) "
+        r"(?:dues|assessments?|payments?|account))?"
+        r"|is (?:my|our) account (?:current|up to date|paid(?: up)?|in good standing))",
     ),
     (
         "payment_method",
         r"(?:what(?:'s| is) my " + _OPT + r"(?:payment method|card on file|autopay)"
         r"|my " + _OPT + r"payment method|how am i paying|am i (?:on|set up for|signed up for) "
-        r"autopay|is my autopay (?:on|set up))",
+        r"autopay|is my autopay (?:on|set up)"
+        r"|(?:which|what) (?:card|bank(?: account)?) (?:is|do i have) on file"
+        r"|(?:which|what) (?:card|bank(?: account)?) (?:do|am) i pay(?:ing)? (?:with|from))",
     ),
     (
         "statement",
         r"(?:(?:show|send|give|get) me my " + _OPT + r"statement"
+        r"|(?:download|see|get|view|open) my " + _OPT + r"statement"
         r"|(?:where(?:'s| is)|what(?:'s| is)) my " + _OPT + r"statement|my " + _OPT + r"statement)",
     ),
     (
@@ -97,18 +106,36 @@ QUICK = (
     (
         "my_home",
         r"(?:what(?:'s| is) my (?:lot(?: number)?|address|property address)"
-        r"|which lot (?:am i|is mine|do i own)|my lot(?: number)?)",
+        r"|which lot (?:am i|is mine|do i own)|my lot(?: number)?"
+        r"|what lot (?:am i(?: on| in)?|is mine|do i own)"
+        r"|what(?:'s| is) (?:my|the) (?:property |mailing )?address (?:you have )?on file)",
     ),
     (
         "my_arc",
         r"(?:(?:what(?:'s| is) the status of|where(?:'s| is)|how(?:'s| is)) my "
         r"(?:arc|architectural)(?: review)? (?:request|application)"
-        r"|my (?:arc|architectural)(?: review)? (?:request|application)s?)",
+        r"|my (?:arc|architectural)(?: review)? (?:request|application)s?"
+        r"|(?:has|have) my (?:\w+ ){0,2}(?:request|application|project|plans?|fence|shed|deck|"
+        r"patio|pool|addition|garage|roof|siding|paint|porch) (?:been )?(?:approved|reviewed|"
+        r"decided)"
+        r"|did (?:the (?:committee|arc|board)|they) (?:approve|review|decide on) my "
+        r"(?:\w+ ){0,2}(?:request|application|project|plans?|fence|shed|deck|patio|pool|"
+        r"addition|garage|roof|siding|paint|porch))",
     ),
     (
         "next_meeting",
         r"(?:when(?:'s| is) the next (?:board |hoa |annual |community )?meeting"
         r"|next (?:board )?meeting)",
+    ),
+    # D-ASSISTANT-COMMON (owner 2026-12-18): who is on the board, from the Board and committees
+    # page's own list. Quick only: the AI never names it, and the names never go to the AI.
+    (
+        "board",
+        r"(?:who(?:'s| is| are) (?:on )?(?:the|our) (?:hoa |current )?board"
+        r"(?: members| of directors)?"
+        r"|who are the (?:hoa |current )?(?:board members|directors|officers)"
+        r"|who(?:'s| is) (?:the |our )?(?:hoa |board )?(?:president|vice president|treasurer|"
+        r"secretary)|who runs the (?:hoa|association))",
     ),
 )
 _QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
@@ -533,6 +560,22 @@ def _waiting(user, request) -> Mine | None:
     return out
 
 
+def _board(user, request) -> Mine | None:
+    """The current board and its officers, as Board and committees shows them to everyone."""
+    from community.services import board_members_public
+
+    if not policy.can(user, "board_committees.view"):
+        return None
+    out = Mine("board", "The board")
+    for row in board_members_public(actor=user)[: MAX_LINES * 2]:
+        offices = ", ".join(row["offices"])
+        out.lines.append(Line(f"{row['name']}: {offices}" if offices else row["name"]))
+    if not out.lines:
+        out.lines.append(Line("No board members are recorded yet."))
+    out.link = _link("Open Board and committees", "board_and_committees", request)
+    return out
+
+
 def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
@@ -548,6 +591,8 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
         return _statement_delivery(user, request)
     if intent == "my_home":
         return _my_home(user, request)
+    if intent == "board":
+        return _board(user, request)
     if intent == "vendors":
         return _vendors(user, request, question)
     if intent == "my_arc":

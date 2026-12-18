@@ -2338,7 +2338,7 @@
   steps: "POC demo data; a board login, a manager login and an owner on paper; desktop and phone; print the letters PDF."
   last: "not done yet"
 - key: help assistant
-  check: "With a real Gemini key on portal-dev, ask the 40 questions in the assistant question set (including the trap questions) as an owner and as a board member: answers quote the right sections, say when the documents don't settle it, and never answer from outside the portal."
+  check: "With a real Gemini key on portal-dev, ask the questions in the assistant question set (regression/assistant/questions.yaml: the owners' common questions with their wordings, D-ASSISTANT-COMMON, and the trap questions) as an owner and as a board member: answers quote the right sections, say when the documents don't settle it, and never answer from outside the portal."
   steps: "Switch the help assistant on (two board members); ask each question; compare with the expected section; check System status AI usage counted every request."
 - key: "fees and fines: one schedule for the board and owners"
   check: "On the POC, desktop and phone: as a board member, Finance overview → Fees and fines lists every owner charge (late fee, interest, returned check fee, mailing costs, collection costs, resale certificate fee, credit card surcharge, check payment fee, paper statement fee, capital contribution, charge-backs, fines), charged ones first, each with its amount, when it applies, its citation, its income account and fund, its budget line and links to the setting; as an owner, Budget and money → Fees and fines shows the same fees without accounts or settings, and no page names the payment supplier; a new resale certificate's item 3 starts from the fees charged today (D-FEES)."
