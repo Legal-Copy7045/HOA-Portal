@@ -549,3 +549,58 @@ def test_a_masked_test_copy_never_carries_productions_sends():
         assert label in maskcopy_fields.DROPPED
     order = list(maskcopy_fields.DROP_ORDER)
     assert order.index("comms.AfterCommitSendAttempt") < order.index("comms.AfterCommitSend")
+
+
+def test_an_emailing_send_runs_outside_the_attempts_transaction(mailoutbox):
+    """Catch-up #296: the voting notice and extension handlers run with no transaction around
+    them, so the mail service's own delivery records for emails that went survive a handler
+    that fails later; one attempt at a time still (a session advisory lock). The test's own
+    transaction is hidden from the code, as on the worker, where none is open."""
+    from django.db import connection
+
+    from core.locks import row_key, table_key
+
+    seen = []
+
+    def handler(send):
+        seen.append(connection.in_atomic_block)
+        raise RuntimeError("failed after sending")
+
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    vote, _board = _vote(opened=False)
+    send = AfterCommitSend.objects.create(
+        kind=AfterCommitSend.VOTE_NOTICE,
+        target_type=vote._meta.label_lower,
+        target_id=vote.pk,
+        lot_ids=[],
+    )
+    with (
+        mock.patch.object(after_commit, "_handler", return_value=handler),
+        mock.patch.object(connection, "in_atomic_block", False),
+        mock.patch.object(after_commit.transaction, "atomic") as atomic,
+        mock.patch.object(after_commit, "lock"),  # the record's lock needs a real transaction
+    ):
+        atomic.return_value.__enter__.return_value = None
+        atomic.return_value.__exit__.return_value = False
+        assert after_commit.run(send.pk) is False
+        # The handler ran first, with no transaction opened around it; the attempt was
+        # recorded after, in its own.
+        assert seen == [False] and atomic.call_count == 1
+    assert list(send.attempts.values_list("done", flat=True)) == [False]
+    # Another worker holding the send's lock: this attempt does nothing.
+    from django.db import connections
+
+    other = connections.create_connection("default")
+    try:
+        with other.cursor() as cursor:
+            key = [table_key("comms_after_commit_send"), row_key(send.pk)]
+            cursor.execute("SELECT pg_advisory_lock(%s, %s)", key)
+            with (
+                mock.patch.object(after_commit, "_handler", return_value=handler),
+                mock.patch.object(connection, "in_atomic_block", False),
+            ):
+                assert after_commit.run(send.pk) is False
+            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", key)
+    finally:
+        other.close()
+    assert seen == [False] and send.attempts.count() == 1
