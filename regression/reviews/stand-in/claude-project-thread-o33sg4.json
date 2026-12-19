@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-o33sg4",
- "reviewed_commit": "793c17568887456f7fb2017b4e2274ba09d70c22",
- "reviewed_at": "2026-12-19 10:08 UTC",
+ "reviewed_commit": "375c6bfdf971980c7ef95042ad463fb033f17d79",
+ "reviewed_at": "2026-12-19 10:20 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -80,6 +80,45 @@
    "line": 339,
    "outcome": "fixed",
    "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "medium",
+   "title": "The board cannot create or edit an activity run by the board: the 'The board' choice is an empty value on a required field",
+   "file": "operations/volunteering_views.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "f71465a9"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "low",
+   "title": "'Not marked done' alert tells the backup list a held, already-ended turn 'has nobody now' and to take it",
+   "file": "operations/volunteering.py",
+   "line": 1394,
+   "outcome": "catch-up",
+   "note": "low, unlikely or nuisance only; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "low",
+   "title": "Opposite lock order between swap answering and turn changes can deadlock (a 500 page)",
+   "file": "operations/volunteering.py",
+   "line": 902,
+   "outcome": "catch-up",
+   "note": "low, unlikely or nuisance only; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "Ask/withdraw loop sends unlimited 'A neighbor asks to swap turns' emails to a chosen neighbor",
+   "file": "operations/volunteering.py",
+   "line": 867,
+   "outcome": "catch-up",
+   "note": "low, unlikely or nuisance only; pre-production",
+   "issue": "#305"
   }
  ]
 }
