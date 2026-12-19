@@ -141,9 +141,19 @@ class Person {
   // this person must not reach).
   async go(p, { status } = {}) {
     let resp;
-    try {
-      resp = await this.page.goto(this.flow.base + p, { waitUntil: 'load' });
-    } catch (e) { fail(`opening ${pattern(p)}: ${errName(e)}`); }
+    // The page may still be following a background job (static/js/app.js data-poll) and reload
+    // itself when the job ends, interrupting this navigation (0.139.0 PR walk, statements_mail
+    // step 6): open it once more in that case.
+    for (let tries = 0; ; tries += 1) {
+      try {
+        resp = await this.page.goto(this.flow.base + p, { waitUntil: 'load' });
+        break;
+      } catch (e) {
+        const raced = /interrupted by another navigation|ERR_ABORTED/i.test(String((e && e.message) || ''));
+        if (!raced || tries >= 1) fail(`opening ${pattern(p)}: ${errName(e)} (${String((e && e.message) || '').split('\n')[0].slice(0, 80)})`);
+        await this.page.waitForLoadState('load').catch(() => {});
+      }
+    }
     if (status !== undefined) {
       const got = resp ? resp.status() : 0;
       if (got !== status) fail(`${pattern(p)} answered HTTP ${got}, expected ${status}`);
