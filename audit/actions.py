@@ -840,6 +840,9 @@ _SPECS = [
     _spec("community_guide.removed", "Community guide board answer taken down", "key"),
     _spec("community_guide.imported", "Community guide answers imported", "filled", "added", "off"),
     _spec(
+        "community_guide.exported", "Community guide answers exported", "topics", "answers", "off"
+    ),
+    _spec(
         "ledger.late_fees_posted", "Late fees posted", "period", "lots", "amount_cents", "automatic"
     ),
     _spec("seat.proposed", "Board seat proposed", "person_id", "seat_type"),
