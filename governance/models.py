@@ -1475,6 +1475,26 @@ class FrozenVoteDocument(AppendOnlyModel):
 
 # --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
 from governance.models_agenda import *  # noqa: E402, F403
+from governance.models_amendment_paper import (  # noqa: E402, F401
+    AmendmentPaperCheck,
+    AmendmentPaperCode,
+    AmendmentPaperScan,
+    PaperOutcome,
+    PaperSource,
+)
+from governance.models_amendment_record import (  # noqa: E402, F401
+    AmendmentRecord,
+    RecordStep,
+)
+
+# Amendment ballots (owner 2026-12-18): governance/models_amendments.py.
+from governance.models_amendments import (  # noqa: E402, F401
+    AmendDocument,
+    AmendKind,
+    Amendment,
+    AmendmentBallot,
+    AmendmentBallotStatus,
+)
 
 # The Annual Board Letter (D128) lives in its own module; imported here so
 # Django registers its models with the governance app.

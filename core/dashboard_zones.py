@@ -343,7 +343,12 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
 
         passed = 0
         for vote in Vote.objects.filter(
-            status=VoteStatus.CLOSED, kind=VoteKind.FORMAL, closed_at__gt=since
+            status=VoteStatus.CLOSED,
+            kind=VoteKind.FORMAL,
+            closed_at__gt=since,
+            # An amendment ballot's questions are counted by its teller, who
+            # certifies them (D-AMEND card 4: turnout only until then).
+            amendment__isnull=True,
         ):
             outcome = results(vote)["outcome"]
             passed += bool(outcome and outcome["meets_threshold"])

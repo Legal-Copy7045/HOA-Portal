@@ -207,6 +207,7 @@ _TONES = {
         "clean",
         "resolved",
         "certified",
+        "counted",  # a paper amendment ballot the teller counted (D-AMEND-PAPER)
         "success",
         "active",  # bank feed connection
         "succeeded",  # server task
@@ -289,6 +290,8 @@ _TONES = {
     "danger": {
         "denied",
         "rejected",
+        "invalid",  # a paper amendment ballot that is not valid (D-AMEND-PAPER)
+        "late",  # a paper amendment ballot received after voting closed
         "upheld",
         "referred",
         "expired",
