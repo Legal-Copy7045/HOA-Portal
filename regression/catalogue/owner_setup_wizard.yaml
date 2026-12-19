@@ -1,22 +1,22 @@
 # Owner setup wizard, passwordless sign-up, one letter per home and co-owner
 # email invitations (D-OWNER-SETUP, owner 2026-12-19).
 - feature: "Passwordless sign-up: the invitation page offers Continue with no password (a password folded below); the first sign-in method is added without a re-check inside the setup window; an emailed sign-in code never signs in alone; a text code follows it for phone-code owners"
-  since: "0.141"
+  since: "0.142.0"
   docs: docs/decisions.md
   match: ["^unit:accounts/tests/test_passwordless\\.py::test_(the_accept|accepting_without|first_method|re_check|emailed_code|text_code_after)"]
 - feature: "Re-checks without a password: a phone-only owner re-confirms with a fresh text code; password logins keep the usual re-check; board actions still need a passkey or app"
-  since: "0.141"
+  since: "0.142.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_passwordless\\.py::test_(phone_only|password_logins)"]
 - feature: "Sign-in page: passkey, Email me a sign-in code (link with the code in the fragment), the password folded; Have an invite code? while printed letters are on; sign-in choices passkey, app, text with no nudge to text"
-  since: "0.141"
+  since: "0.142.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_passwordless\\.py::test_(login_page|setup_order|the_invite_code_link|a_wrong_password|the_email_link)"]
 - feature: "One letter and code per home: Which owner are you? lists only that home's owners on the code; accepting closes the other owners' copies; the code is unguessable and single use"
-  since: "0.141"
+  since: "0.142.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_home_signup\\.py"]
 - feature: "Owner setup wizard: home, how we reach you (urgent texts only when texts work), paying (household covered, no second autopay), helper, all set; every step skippable; owners only, no menu; the board's Owner setup table shows steps done only; one reminder a week after stopping"
-  since: "0.141"
+  since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_owner_setup\\.py"]

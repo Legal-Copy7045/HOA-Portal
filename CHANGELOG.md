@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.142.0 — 2026-12-19
+
+The owner setup wizard with passwordless sign-up, a signed copy of each online amendment ballot, 0 meaning no per-person question limit, and our own review in Aikido's place (owner, 2026-12-19; D-OWNER-SETUP, D-AMEND-COPY, D-STAND-IN).
+
+- New (owner: "a lightweight full screen wizard for HOs to set up their account", "let's go passwordless if we can"; D-OWNER-SETUP, accounts 0020, community 0061): owners sign up with no password (a passkey, an app or, for owners only, a text code; the password is folded below), and sign in with a passkey or an emailed sign-in code (never a second factor). One printed letter and code per home leads to "Which owner are you?"; co-owners are invited by email only; every new login gets "Your account was set up" with "This wasn't me". The owner setup wizard (Your home, How we reach you, Paying, Your helper, All set; every step skippable) and, on Invitations, the board's Owner setup table (steps done, never choices) and "Try the owner setup steps yourself". One reminder a week after an owner stops. The statement pay code follows in a later release.
+- New (owner: "I'd like a signed form sent to the owner and kept as a copy"; D-AMEND-COPY, governance 0055): each online amendment ballot submission makes a filled-in ballot form, sealed with the association's seal when one is set up, kept append-only for the home's owners only and emailed to the owner who voted; a failed copy never stops the vote and the owner can make it from the ballot page.
+- Changed (owner: "does 0 mean unlimited?"): a per-person daily or monthly question limit of 0 means no limit for that period (the portal-wide monthly AI limit still stops questions); the ceilings are 1,000 a day and 10,000 a month.
+- Fixed (owner screenshot): on Community setup the default note no longer overlaps its "Use the default" tick box on any step.
+- CI (owner: "imitate its functionality and provide the same review approach to the PRs"; D-STAND-IN): our own independent review replaces Aikido's; the merge check needs a recorded review of the branch with an outcome for every medium and higher finding, and release pull requests ask CodeRabbit to review alongside CI.
+
 ## 0.141.0 — 2026-12-19
 
 Amendment voting: the owners vote on changes to the governing documents, one question per amendment, online and on paper, and the passed amendments are recorded and read as amended (owner, 2026-12-18; D-AMEND, D-AMEND-PAPER, D-AMEND-RECORD).

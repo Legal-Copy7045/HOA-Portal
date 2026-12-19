@@ -8,6 +8,6 @@
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_setup_wizard_guard\\.py::test_"]
 - feature: "The default note and its Use the default tick box are one item in the value column's third row, so they never overlap (owner 2026-12-19 screenshot), on every step"
-  since: "0.141.0"
+  since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_setup_default_box\\.py::"]
