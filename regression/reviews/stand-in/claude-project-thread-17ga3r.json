@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-17ga3r",
- "reviewed_commit": "67f53f24ec28d0070583fa0669ebceb5f3c71770",
- "reviewed_at": "2026-12-19 22:21 UTC",
+ "reviewed_commit": "11f8dfc41d6d541ce2e8054b9c39e41064a93ac8",
+ "reviewed_at": "2026-12-19 22:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -281,6 +281,26 @@
    "line": 6,
    "outcome": "fixed",
    "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "The topics note sends non-board sysadmins to What people asked, and promises the board example questions, even when the board keeps no questions",
+   "file": "templates/community/assistant/insights.html",
+   "line": 48,
+   "outcome": "catch-up",
+   "note": "low/info: wording when no questions are kept; extra test",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "info",
+   "title": "No test keeps the round-2 fix: a failed helper lookup still keeping the question's topic",
+   "file": "community/assistant.py",
+   "line": 1610,
+   "outcome": "catch-up",
+   "note": "low/info: wording when no questions are kept; extra test",
+   "issue": "#333"
   }
  ]
 }
