@@ -145,7 +145,7 @@ def test_a_sysadmin_gets_the_sysadmin_setup_checklist(client, w):
     client.force_login(sysadmin)
     assert client.get(FLOW)["Location"] == _step_url("signin")
     response = client.get(reverse("getting_started_go", args=["sys_status"]))
-    assert response["Location"].startswith(reverse("system_status"))
+    assert response["Location"].startswith(reverse("sysadmin_home"))
     assert next(s for s in checklist.steps(sysadmin) if s.key == "sys_status").done
 
 

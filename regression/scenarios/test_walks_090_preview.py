@@ -16,6 +16,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from core.tests.ops_pages import ops_page
 from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
@@ -60,7 +61,7 @@ def _preview_tasks():
 @pytest.mark.scenario("server.release_preview", persona="sysadmin")
 def test_the_sysadmin_uses_the_preview_and_the_board_is_told(world, as_, effects, test_system):
     client = as_("sysadmin")
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert 'data-testid="use-preview"' in status
     page = client.get(reverse("system_preview"))
     assert page.status_code == 200  # the sign-in's check is fresh
@@ -103,7 +104,7 @@ def test_while_a_preview_runs_status_names_it_with_back_to_the_release(
         status.save()
     client = as_("sysadmin")
     effects.mark()
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert "Preview of 0.90.0 (0123456)" in html
     assert 'data-testid="preview-back-to-release"' in html
     assert reverse("system_update_review") in html
@@ -155,6 +156,6 @@ def test_on_the_production_stage_it_is_gone(world, as_, effects, test_system):
         client.post(reverse("system_preview"), {"confirm": "on", "commit": COMMIT}).status_code
         == 404
     )
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert 'data-testid="use-preview"' not in html
     assert _preview_tasks() == [] and effects.nothing_changed(), effects.changes()

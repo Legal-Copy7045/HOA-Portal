@@ -73,6 +73,17 @@ def server_tasks(request):
         if request.POST.get("next") == "system_status":
             return redirect("system_status")
         return redirect("server_tasks")
+    # D-SYSADMIN (owner 2026-12-18): the tasks live on System administration's
+    # area pages; the board, which reads them without health figures (D9),
+    # lands on Task history.
+    if policy.can(request.user, "system.view_status"):
+        return redirect("sysadmin_home")
+    return redirect("sysadmin_area", slug="history")
+
+
+def tasks_context(request) -> dict:
+    """What Server tasks showed: the backups and update cards, the task list
+    and the history, for System administration's pages."""
     can_run = policy.can(request.user, "system.run_task")
     from core import browser_ops
 
@@ -86,40 +97,36 @@ def server_tasks(request):
     backups = host_tasks.backups_overview()
     dr = _dr_overview()
     tasks = host_tasks.offered()
-    return render(
-        request,
-        "core/server_tasks.html",
-        {
-            "tasks": tasks,
-            "task_groups": task_groups(tasks),
-            "do_first": _do_first(backups, dr),
-            "can_run": can_run,
-            "current": HistoryRow(status) if status else None,
-            "history": history,
-            # While a long task runs the agent is busy, not missing.
-            "agent_warning": agent_warning,
-            "agent_seen": host_tasks.agent_seen(),
-            "backups": backups,
-            "schedule": _schedule_summary(),
-            "dr": dr,
-            "update": _update_summary(),
-            # D198: a preview running or on offer (never on the production stage).
-            "release_preview": release_preview.summary(request.user),
-            "auto_install": auto_install.summary(request.user),
-            "guarded": [
-                {"spec": g, "page": browser_ops.page_for(g.kind)}
-                for g in browser_ops.GUARDED.values()
-                # The test box's two tasks (D132) only where they apply.
-                if not (g.production_only and environment.is_test())
-                and not (g.test_only and not environment.is_test())
-            ],
-            "waiting": [HistoryRow(t) for t in browser_ops.pending()],
-            "environment": environment.summary(),
-            "paused_jobs": environment.PEOPLE_FACING_JOBS if environment.is_test() else (),
-            # D163: the Testers list, on test systems only.
-            "testers": _testers_summary(),
-        },
-    )
+    return {
+        "tasks": tasks,
+        "task_groups": task_groups(tasks),
+        "do_first": _do_first(backups, dr),
+        "can_run": can_run,
+        "current": HistoryRow(status) if status else None,
+        "history": history,
+        # While a long task runs the agent is busy, not missing.
+        "agent_warning": agent_warning,
+        "agent_seen": host_tasks.agent_seen(),
+        "backups": backups,
+        "schedule": _schedule_summary(),
+        "dr": dr,
+        "update": _update_summary(),
+        # D198: a preview running or on offer (never on the production stage).
+        "release_preview": release_preview.summary(request.user),
+        "auto_install": auto_install.summary(request.user),
+        "guarded": [
+            {"spec": g, "page": browser_ops.page_for(g.kind)}
+            for g in browser_ops.GUARDED.values()
+            # The test box's two tasks (D132) only where they apply.
+            if not (g.production_only and environment.is_test())
+            and not (g.test_only and not environment.is_test())
+        ],
+        "waiting": [HistoryRow(t) for t in browser_ops.pending()],
+        "environment": environment.summary(),
+        "paused_jobs": environment.PEOPLE_FACING_JOBS if environment.is_test() else (),
+        # D163: the Testers list, on test systems only.
+        "testers": _testers_summary(),
+    }
 
 
 # WD-BOARD-027 (0.68.0): the task list in groups, presentation only (who may

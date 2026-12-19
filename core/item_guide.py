@@ -73,7 +73,7 @@ AREAS: dict[str, Guide] = {
     "Incidents": Guide(15, "an incident with the portal is still open."),
     "Keys and connections": Guide(5, "a service connection needs a check before it works again."),
     "Security": Guide(5, "a security setting needs a board member to confirm it."),
-    "Server tasks": Guide(5, "a server task waits for an approval."),
+    "System administration": Guide(5, "a server task waits for an approval."),
     "Setup": Guide(10, "something in the association's setup needs a decision."),
     "Sign-in and security": Guide(3, "it keeps your own sign-in safe."),
 }

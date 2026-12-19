@@ -6,22 +6,22 @@ sysadmin; every step after the install command is done in the browser.
 
 **Targets.** Recovery time: about 2 hours from deciding to move to the portal
 being back. Data loss: at most what changed since the last off-site backup (the
-backup schedule on Server tasks; nightly by default — shorten it if a day's loss
+backup schedule on System administration; nightly by default — shorten it if a day's loss
 is too much).
 
 ## What you must already have (check these now, not on the day)
 
 Kept outside the server — in 1Password:
 
-1. **The recovery kit** (Server tasks → Recovery kit) and, as a separate item, its
-   **passphrase**. Download a new kit after any key rotation (System status says
+1. **The recovery kit** (System administration → Recovery kit) and, as a separate item, its
+   **passphrase**. Download a new kit after any key rotation (System administration says
    when the kit is out of date).
 2. **Off-site backup bucket read access**: the recovery kit carries it: the
    bucket's name, endpoint and an access key that can only read it (Keys and
    connections → Off-site backups: read-only key; its test proves it can list and
    read and cannot write, and a key that can write is refused). The key the server
    writes backups with is never in the kit. Changing either key marks the kit out
-   of date on System status: download a new one.
+   of date on System administration: download a new one.
 3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
 4. **GitHub**: the repository is public; the install command downloads a release
    tag from it.
@@ -29,7 +29,7 @@ Kept outside the server — in 1Password:
    portal's address does not change).
 
 Also prove, at least every 90 days, that a backup restores. The portal does
-this by itself once a quarter: the **disaster recovery test** (Server tasks →
+this by itself once a quarter: the **disaster recovery test** (System administration →
 Disaster recovery test; on by default, Community setup → Server warnings) runs on
 the first Sunday of January, April, July and October from 5:00 a.m. community
 time. It fetches the newest off-site backup with the kit's read-only key,
@@ -41,7 +41,7 @@ that the append-only protections are in place, times the restore against the
 backup or a restore is running, and refuses with a plain message when the disk
 has too little room. The sysadmins and the board get the result; a failure is
 urgent. A sysadmin can also run one at any time from that page. The Restore
-drill on Server tasks stays for a quick check of the local backup. Once a year
+drill on System administration stays for a quick check of the local backup. Once a year
 run this whole procedure on the test box, with the kit.
 
 ## A. The server is gone (unplanned)
@@ -61,14 +61,14 @@ run this whole procedure on the test box, with the kit.
    token when asked. When it finishes, the portal answers at its usual address
    with an empty database.
 5. **Put the keys back.** Sign in with the temporary first-officer link the
-   install prints, open Server tasks → **Restore from a recovery kit**, upload the
+   install prints, open System administration → **Restore from a recovery kit**, upload the
    kit and type its passphrase. The server puts the backup key, the backup signing
    key, the master encryption key and the off-site read-only key in place, so the
    new server can list and fetch the off-site backups.
-6. **Restore the data.** Server tasks → **Restore from a backup** → choose the
+6. **Restore the data.** System administration → **Restore from a backup** → choose the
    newest off-site backup → type RESTORE. The portal restarts with the restored
    data and files; sign in again with your own passkey or app.
-7. **Check it.** System status should be green. Then:
+7. **Check it.** System administration should be green. Then:
    - Keys and connections → **Test** each service (email, SimpleFIN, Stripe,
      Gemini, storage).
    - Bank feed: let SimpleFIN catch up (it fetches up to 90 days) or import the
@@ -81,7 +81,7 @@ run this whole procedure on the test box, with the kit.
      server went down; ask the people involved to re-enter it.
    - Run **Re-apply host security**, then **Send a test alert**.
 8. **If the old server could have been tampered with** (stolen, hacked, provider
-   breach): on Server tasks rotate the Django key, the database passwords and the
+   breach): on System administration rotate the Django key, the database passwords and the
    master encryption key; on Keys and connections replace the Stripe, SimpleFIN,
    email and Gemini keys; then download a new recovery kit.
 9. **Tell owners** (one announcement): the portal was moved, when, and whether
@@ -93,7 +93,7 @@ run this whole procedure on the test box, with the kit.
 As A, with these changes:
 
 1. Announce a short maintenance window to the board and owners.
-2. On the old server, just before the move: Server tasks → Backups → **Back up now**
+2. On the old server, just before the move: System administration → Backups → **Back up now**
    and wait until the off-site copy shows it. Nothing is lost.
 3. Steps A2–A7 on the new server, using that backup.
 4. In Cloudflare, delete the old server's tunnel connector once the new one is
@@ -122,16 +122,16 @@ sign-in factors from production.
    hostname behind Cloudflare Access, and in its `.env` add
    `ENVIRONMENT=test`, `TEST_EMAIL_INBOX=<your own test inbox>` and, if texts are
    used, `TEST_SMS_NUMBER=<a test phone>` (or set the test phone later in the
-   browser on Server tasks → Testers, which takes its place). Restart it. Every page now shows the red
+   browser on System administration → Testers, which takes its place). Restart it. Every page now shows the red
    TEST banner; all email goes to the test inbox and nothing is ever charged.
 2. Give it read and write access to the backup bucket's `test-copies/` folder
    (`BACKUP_S3_*` in its `.env`; an access key limited to that folder is best).
    The test box uses the bucket for the masked copy only: its own backups stay on
    the test box and never go off-site.
 3. Exchange the two public keys (never a private one; each box makes its own when
-   it starts): on the test box, Server tasks → Test box shows **this test box's
+   it starts): on the test box, System administration → Test box shows **this test box's
    public key** (`hoatest1:...`): paste it on production's Keys and connections →
-   Test box (a second board member approves it). Production's Server tasks → Test
+   Test box (a second board member approves it). Production's System administration → Test
    box shows **production's copy-signing key** (`hoaprod1:...`): put it in the
    test box's `.env` as `PRODUCTION_COPY_PUBLIC_KEY`.
 4. Set the test box's own keys (email relay, Stripe test key, SimpleFIN demo
@@ -143,20 +143,20 @@ sign-in factors from production.
 
 **Refresh it.**
 
-1. On production, a sysadmin opens Server tasks → Test box, types SEND and
+1. On production, a sysadmin opens System administration → Test box, types SEND and
    chooses Ask for a masked copy (passkey or authenticator check). Another board
-   member opens the request (the link on that page, Server tasks → Waiting for a
+   member opens the request (the link on that page, System administration → Waiting for a
    decision, or My items) and approves it (their own check). The server masks a
    copy of the newest backup in a temporary database on production itself and
    sends only the encrypted, masked copy; it refuses if anything that looks like
    real personal data would be left.
-2. On the test box, a sysadmin opens Server tasks → Test box → Refresh from
+2. On the test box, a sysadmin opens System administration → Test box → Refresh from
    production copy, types REFRESH and confirms. A few minutes later the test inbox
    receives a one-time sign-in link for "Test operator (test box)", a sysadmin:
    open it and set up a passkey. Copied logins cannot sign in (they have no
    password or second factor).
 3. Scheduled reminders, statements and automatic payments do not run on the test
-   box; Server tasks → Paused jobs runs one once when a test needs it.
+   box; System administration → Paused jobs runs one once when a test needs it.
 
 **Releases test-first.** Install a new release on the test box first. Production's
 Community setup → Server warnings → "Hours a release must run on the test box"

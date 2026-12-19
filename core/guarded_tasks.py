@@ -274,10 +274,11 @@ GUARDED: dict[str, Guarded] = {
         Guarded(
             Kind.RESTART_RECORD_CHAIN,
             "Start a new records integrity run",
-            "After an update that changed the layout of a kept record table (System status's "
-            "Records integrity card says so), the nightly check can no longer read back the "
-            "records sealed before it and reports a mismatch. This starts a new run: every "
-            "record is sealed afresh as it is now, the next nightly check starts from it, and "
+            "After an update that changed the layout of a kept record table (the "
+            "Records integrity card on Health checks says so), the nightly check can "
+            "no longer read back the records sealed before it and reports a mismatch. "
+            "This starts a new run: every record is sealed afresh as it is now, the next "
+            "nightly check starts from it, and "
             "the board and the sysadmins are told, with your reason. Nothing is changed or "
             "repaired; the earlier run's seals and anchors are kept. Use it only for a mismatch "
             "you can explain: a new run nobody expected is a warning sign.",
@@ -295,7 +296,7 @@ GUARDED: dict[str, Guarded] = {
             "coordinator published, in place of the release it runs now, the same way as "
             "an update (a few minutes; the site may be unavailable for a few seconds at "
             "the end). A preview may change before release, and may change the database "
-            "the way the release will. Back to the release on System status installs the "
+            "the way the release will. Back to the release on System administration installs the "
             "newest release again.",
             approval=False,  # core.release_preview reads its own approval rule
             preview_only=True,

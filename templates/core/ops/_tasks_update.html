@@ -1,0 +1,19 @@
+{% load portal %}
+    <section class="card" id="portal-update"><h2>Portal update</h2>
+      {% if not update %}<p class="small muted">Update checks start once the server's agent is installed.</p>
+      {% else %}<ul class="stat-list">
+        <li data-testid="update-running"><span>Running</span><span>Version {{ update.running }} <span class="small muted">(build {{ update.build }})</span></span></li>
+        <li data-testid="update-newest"><span>Newest release</span><span>{{ update.newest }}</span></li>
+        <li data-testid="update-checked"><span>Last checked</span><span{% if update.out_of_date %} class="status tone-warning"{% endif %}>{{ update.checked }}{% if update.out_of_date %}, out of date{% endif %}</span></li>
+        <li data-testid="update-last"><span>Last update</span><span>{{ update.last }}</span></li>
+      </ul>
+      <p class="small"><span class="status tone-{{ update.tone }}" data-testid="update-pill">{{ update.pill }}</span> {{ update.detail }}</p>
+      {% if update.check_error and update.check_error not in update.detail %}<p class="small" data-testid="update-check-error">The last check did not work: {{ update.check_error }}</p>{% endif %}
+      {% include "core/partials/release_preview_box.html" with back=True %}
+      {% include "core/partials/auto_install_box.html" with back=True %}
+      {% if can_run %}<div class="row-actions" data-testid="update-actions">
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check_updates"><button type="submit" class="secondary small" data-testid="update-check-now">Check now</button></form>
+        {% if update.behind and not update.busy %}<a class="btn small" href="{% url 'system_update_review' %}?next=updates" data-testid="update-install-now">Install now</a>
+        {% if not update.scheduled %}<a class="btn secondary small" href="{% url 'system_update_review' %}?next=updates" data-testid="update-install-tonight">Install tonight at {{ update.nightly }}</a>{% else %}<form method="post" data-confirm="Cancel tonight's update? Nothing is installed until someone asks again.">{% csrf_token %}<input type="hidden" name="action" value="cancel_schedule"><button type="submit" class="secondary small" data-testid="update-cancel-tonight">Cancel tonight's update</button></form>{% endif %}{% endif %}</div>{% endif %}
+      {% endif %}
+    </section>

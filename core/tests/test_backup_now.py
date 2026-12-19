@@ -24,6 +24,7 @@ from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core import backup_now, backup_schedule, host_tasks
 from core.models import BackupSchedule, HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -169,8 +170,8 @@ def test_the_page_and_its_links_name_no_script_or_command(client, admin):
         page = client.get(url).content.decode()
         assert ".sh" not in re.sub(r"<script[^>]*>.*?</script>", "", page, flags=re.S), url
         assert "sudo" not in page and "manage.py" not in page, url
-    assert URL in client.get(reverse("server_tasks")).content.decode()
-    assert URL in client.get(reverse("system_status")).content.decode()
+    assert URL in ops_page(client, "server_tasks").content.decode()
+    assert URL in ops_page(client, "system_status").content.decode()
 
 
 def test_a_finished_backup_is_audited_once():
@@ -305,6 +306,6 @@ def test_the_schedule_page_shows_both_times_and_stores_the_same(client, admin, z
     assert f"Every day at 2:30 AM Eastern time ({server} on the server)" in page
     assert "In the community's time zone (America/New_York): 2:30 AM Eastern time is " in page
     assert "The server's local time" not in page
-    tasks = html.unescape(client.get(reverse("server_tasks")).content.decode())
+    tasks = html.unescape(ops_page(client, "server_tasks").content.decode())
     assert f"Scheduled every day at 2:30 AM Eastern time ({server} on the server)" in tasks
     assert BackupSchedule.get().run_at == datetime.time(2, 30)

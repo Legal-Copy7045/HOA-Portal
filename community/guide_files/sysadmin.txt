@@ -1,5 +1,5 @@
 title: Guide for the system administrator
-summary: Keeping the portal running: System status, Server tasks, backups, Keys and connections and incidents.
+summary: Keeping the portal running: System administration, backups, Keys and connections and incidents.
 order: 6
 ---
 ## Your role
@@ -11,23 +11,23 @@ The sysadmin keeps the server and its connections running. The role gives no acc
 
 ## Is everything working?
 
-### System status
-[[System status]] starts with [[Do these first]], then the security level and setup mode, the [[Health checks]], backups and the disaster recovery test, email, recent errors, provider tests, incidents, storage, and the version. [[Back up now…]] takes a backup at once.
+### System administration
+[[System administration]] starts with [[Do these first]], then the security level and setup mode, the [[Health checks]], backups and the disaster recovery test, email, recent errors, provider tests, incidents, storage, and the version. [[Back up now…]] takes a backup at once.
 
-![System status with what to do first](sysadmin-status)
+![System administration with what to do first](sysadmin-status)
 
 ### Incidents
 [[Incidents]] declares an incident and follows it to its review, with a timeline.
 
-## Server tasks
+## System administration
 
 ### Run a task on the server
-[[Server tasks]] runs backups, restores, updates, restarts and checks on the server. Each task says [[What it does]] before you [[Run]] it. Some tasks ask you to confirm it's you, and some need a second person as set on Approval rules. The history lists every task and who ran it.
+[[System administration]] runs backups, restores, updates, restarts and checks on the server. Each task says [[What it does]] before you [[Run]] it. Some tasks ask you to confirm it's you, and some need a second person as set on Approval rules. The history lists every task and who ran it.
 
-![Server tasks: backups, updates and the history](sysadmin-tasks)
+![System administration: backups, updates and the history](sysadmin-tasks)
 
 ### Updates
-A new release shows on System status and Server tasks. Installing it is a server task. On a test system, you can also turn on automatic installs of new releases.
+A new release shows on System administration and System administration. Installing it is a server task. On a test system, you can also turn on automatic installs of new releases.
 
 ## Keys and connections
 

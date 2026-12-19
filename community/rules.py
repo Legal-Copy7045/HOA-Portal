@@ -1619,7 +1619,7 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "60",
             "Server warnings",
-            "From the last 90 days' growth, System status estimates when the server's disk "
+            "From the last 90 days' growth, System administration estimates when the server's disk "
             "will be full; below this many days the sysadmins are emailed. At least 7.",
             maximum=365,
             minimum=7,
@@ -1636,7 +1636,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "the board at 80% and at 100% of this number, once each day; nothing is stopped or "
             "delayed. 0 uses the email provider's own figure: 200 for SMTP2Go, the 24-hour "
             "quota Amazon SES reports, none for an SMTP server. A sysadmin can also change it "
-            "on System status.",
+            "on System administration.",
             maximum=10_000_000,
         ),
         RuleSpec(

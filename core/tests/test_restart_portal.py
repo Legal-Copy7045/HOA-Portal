@@ -16,6 +16,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks
 from core.models import HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -129,7 +130,7 @@ def test_finished_restart_is_audited_once_and_shown_with_its_result(client, admi
     events = AuditEvent.objects.filter(action="system.task_finished")
     assert [e.metadata for e in events] == [{"kind": "restart_app", "state": "succeeded"}]
     _reauth(client, admin)
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert 'id="restart"' in status and "the site answers" in status
     assert f'href="{URL}"' in status
     assert "the site answers" in client.get(URL).content.decode()
@@ -151,7 +152,7 @@ def test_server_tasks_start_button_goes_to_the_confirmation_page(client, admin):
     response = client.post(reverse("server_tasks"), {"kind": "restart_app"})
     assert response.status_code == 302 and response["Location"] == URL
     assert not HostTask.objects.exists()
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert f'href="{URL}"' in page
 
 

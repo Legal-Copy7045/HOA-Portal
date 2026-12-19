@@ -50,12 +50,12 @@ logger = logging.getLogger(__name__)
 
 MISMATCH = (
     "The server's agent key does not match the one the server holds: nothing was handed "
-    "over. The sysadmins have been told; check System status and the incident timeline "
+    "over. The sysadmins have been told; check System administration and the incident timeline "
     "before asking again."
 )
 NO_FILE = (
     "The background worker cannot read the server agent's key from the server itself, so "
-    "nothing was handed over. Re-apply host security on Server tasks, wait a minute and "
+    "nothing was handed over. Re-apply host security on System administration, wait a minute and "
     "try again."
 )
 
@@ -77,8 +77,8 @@ def _public_key():
     if not pem.startswith("-----BEGIN PUBLIC KEY-----"):
         raise SealError(
             "The server's agent has not published its key yet, so nothing typed here can "
-            "be handed to it. Re-apply host security on Server tasks, wait a minute and try "
-            "again."
+            "be handed to it. Re-apply host security (System administration, Host "
+            "security), wait a minute and try again."
         )
     return _load(pem)
 
@@ -152,7 +152,7 @@ def _report_mismatch(purpose: str) -> None:
                 "Only the server's agent writes that key; a different one may mean code "
                 "running in the web server changed it. Treat this as a possible security "
                 "incident: see the runbook's Host security section and the incident timeline on "
-                f"System status.\n\n-- \n{settings.SITE_NAME}",
+                f"System administration.\n\n-- \n{settings.SITE_NAME}",
                 None,
                 [address],
             )

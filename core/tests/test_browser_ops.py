@@ -24,6 +24,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import agent_seal, browser_ops, host_tasks, recovery_kit
 from core.models import HostTask, HostTaskDecision, RecoveryKitDeferral, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -578,7 +579,7 @@ def test_kit_is_stale_after_a_kek_rotation(client, admin, rf, agent_key):
         finished_at=timezone.now() + datetime.timedelta(seconds=1),
     )
     assert recovery_kit.status()["state"] == "stale"
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Your recovery kit is out of date" in page
 
 
@@ -888,13 +889,13 @@ def test_the_deferral_warning_stays_until_a_kit_is_downloaded(client, admin, rf,
     recovery_kit.defer(admin)
     assert recovery_kit.status()["state"] == "deferred"
     _mfa(client, admin)
-    assert "No recovery kit saved yet" in client.get(reverse("system_status")).content.decode()
+    assert "No recovery kit saved yet" in ops_page(client, "system_status").content.decode()
     assert "Save a recovery kit" in [i.title for i in items_for(admin)]
     task, _ = _make_kit(admin, rf, agent_key)
     client.post(reverse("recovery_kit_download", args=[task.pk]), {"format": "txt"})
     assert recovery_kit.status()["state"] == "current"
     assert "Save a recovery kit" not in [i.title for i in items_for(admin)]
-    assert "No recovery kit saved yet" not in client.get(reverse("system_status")).content.decode()
+    assert "No recovery kit saved yet" not in ops_page(client, "system_status").content.decode()
 
 
 def test_the_review_step_says_who_saved_the_kit(client, admin, rf, agent_key):
@@ -929,7 +930,7 @@ def test_repair_offers_and_the_installer_card_only_when_nothing_answers(client, 
     assert "re-run the portal's installer in repair mode" in page and "(step A4)" in page
     # D117: the page names no command or script, only the guide's step.
     assert "sudo" not in page and ".sh" not in page and "curl" not in page
-    assert 'data-testid="repair-install"' in client.get(reverse("system_status")).content.decode()
+    assert 'data-testid="repair-install"' in ops_page(client, "system_status").content.decode()
 
 
 def test_the_repair_page_is_never_shown_to_others(client):
@@ -943,7 +944,7 @@ def test_the_repair_page_is_never_shown_to_others(client):
 def test_orphan_tunnel_connectors_show_on_system_status(client, admin):
     _status(agent_seen_at=timezone.now(), host_security={"tunnel_orphans": "2"})
     _mfa(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "2 extra tunnel connectors on the server" in page
     client.post(reverse("server_secret", args=["tunnel_orphans"]), {"confirm": "on"})
     assert HostTask.objects.get().state == State.REQUESTED  # no approval needed

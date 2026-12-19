@@ -705,8 +705,8 @@ def start(
         raise BankFeedError("The file is too large for a bank statement.")
     if ext == "pdf" and not ai_ready():
         raise BankFeedError(
-            "Reading a PDF statement needs the Gemini key: a sysadmin adds it on System status "
-            "→ Keys and connections (Reading documents, Gemini). Until then, download the "
+            "Reading a PDF statement needs the Gemini key: a sysadmin adds it on "
+            "Keys and connections (Reading documents, Gemini). Until then, download the "
             "statement as CSV or Excel from the bank's website and import that."
         )
     kind = ImportKind.OFX if ext in ("ofx", "qfx") else ext

@@ -771,7 +771,7 @@ def health():
         if on:
             return False, (
                 "Bounce tracking is switched on but no bounce mailbox is set up: a sysadmin "
-                "enters it on System status, Keys and connections (or switches email to "
+                "enters it on Keys and connections (or switches email to "
                 "SMTP2Go or Amazon SES there, which need no mailbox)"
             )
         return None
@@ -816,7 +816,7 @@ def setup_status() -> dict:
     if not cfg.configured:
         return {
             "state": "not_set_up",
-            "text": "Not set up: a sysadmin enters the bounce mailbox's login on System status, "
+            "text": "Not set up: a sysadmin enters the bounce mailbox's login on "
             "Keys and connections. Email works without it; bounced "
             "official notices are then not noticed.",
         }

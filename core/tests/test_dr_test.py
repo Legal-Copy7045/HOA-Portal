@@ -33,6 +33,7 @@ from core import credential_checks, credentials, dr_test, health, host_tasks
 from core.append_only import AppendOnlyError
 from core.credential_checks import TestResult as Result
 from core.models import DrTest, HostTask
+from core.tests.ops_pages import ops_page
 from core.tests.script_env import script_env
 
 pytestmark = pytest.mark.django_db
@@ -348,9 +349,9 @@ def test_server_tasks_and_system_status_show_the_last_test(client, admin, offsit
         {"outcome": "passed", "checks": ALL_OK, "restore_seconds": 905, "torn_down": True},
     )
     _mfa(client, admin)
-    tasks = client.get(reverse("server_tasks")).content.decode()
+    tasks = ops_page(client, "server_tasks").content.decode()
     assert 'data-testid="dr-test-line"' in tasks and "15 min 05 s" in tasks
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert 'data-testid="dr-test-card"' in status and "Disaster recovery test" in status
 
 

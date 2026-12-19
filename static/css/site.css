@@ -3466,3 +3466,46 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
+
+
+/* System administration's trend charts (D-SYSADMIN): drawn on the server as
+   inline SVG; colors only from tokens, so dark mode follows. */
+.ops-chart { width: 100%; height: 70px; display: block; }
+.ops-chart .line { fill: none; stroke: var(--accent-text, var(--green-700)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ops-chart .area { fill: var(--accent-text, var(--green-700)); opacity: .12; }
+.ops-chart .bar { fill: var(--accent-text, var(--green-700)); opacity: .8; }
+.ops-chart .bar.flag { fill: var(--danger); opacity: 1; }
+.ops-chart .limit { stroke: var(--danger); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.ops-chart .base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ops-nights .hs { width: 7px; height: 28px; }
+.history-strip .hs-none { background: var(--line); }
+.ops-key { display: inline-block; width: .7em; height: .7em; border-radius: 2px; }
+.ops-key-bar { background: var(--accent-text, var(--green-700)); }
+.ops-key-flag { background: var(--danger); }
+
+/* Helper insights (D-HELPER-INSIGHTS): server-drawn SVG and a weekday-by-hour grid, no script. */
+.hi-chart { display: block; width: 100%; height: auto; margin: .25rem 0; }
+.hi-chart .hi-axis, .hi-axis { fill: var(--muted); font-size: 10px; font-family: var(--font); }
+.hi-base { stroke: var(--line); stroke-width: 1; }
+.hi-limit { stroke: var(--danger); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.hi-c1, .hi-answered { fill: var(--info); background: var(--info); }
+.hi-c5 { fill: var(--chart-in); background: var(--chart-in); }
+.hi-mine { fill: var(--green-600); background: var(--green-600); }
+.hi-not_found { fill: var(--warning); background: var(--warning); }
+.hi-failed { fill: var(--danger); background: var(--danger); }
+.hi-track { fill: var(--line-2); }
+.hi-key { display: inline-block; width: .7em; height: .7em; border-radius: 2px; vertical-align: baseline; }
+.hi-strip { display: block; width: 100%; height: 18px; border-radius: 6px; overflow: hidden; margin: .25rem 0 .5rem; }
+.hi-legend li { display: flex; gap: .5rem; align-items: center; padding: .3rem 0; }
+.hi-bar { display: block; width: 100%; max-width: 14rem; height: 8px; margin-top: .3rem; }
+.hi-spark { width: 70px; height: 22px; display: block; }
+.hi-spark polyline { fill: none; stroke: var(--info); stroke-width: 1.6; }
+.hi-low { color: var(--warning-text, var(--warning)); font-weight: 600; }
+.hi-example { font-style: italic; }
+.hi-funnel .stat { padding: .5rem .75rem; }
+.hi-heat { display: grid; grid-template-columns: 2.2rem repeat(24, 1fr); gap: 2px; align-items: center; font-size: 10px; color: var(--muted); }
+.hi-heat i { display: block; height: 14px; border-radius: 3px; background: var(--info); }
+.hi-heat .hi-l0 { background: var(--line-2); }
+.hi-heat .hi-l1 { opacity: .2; } .hi-heat .hi-l2 { opacity: .35; } .hi-heat .hi-l3 { opacity: .55; }
+.hi-heat .hi-l4 { opacity: .75; } .hi-heat .hi-l5 { opacity: 1; }
+.hi-hour { white-space: nowrap; overflow: visible; }

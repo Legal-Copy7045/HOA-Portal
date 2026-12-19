@@ -4,7 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Demo data</h1>
     <p class="subtitle">This portal is a demo or test copy, so it can be filled with fictional data. Reseeding replaces the community's data with one of the datasets below and keeps the configuration; the server's own agent does it.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'server_tasks' %}">{% icon "clock" %} Server tasks</a></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'server_tasks' %}">{% icon "clock" %} System administration</a></div></div>
 
   {% include "partials/form_errors.html" %}
   {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}

@@ -1,0 +1,6 @@
+{% load portal %}
+  <details class="card collapsible status-fold" id="timeline"><summary><h2>Incidents and timeline</h2><span class="small muted">{% if incidents %}{{ incidents|length }} open{% else %}No open incident{% endif %} · {% if timeline %}Newest: {{ timeline.0.at|date:"M j" }}{% else %}Nothing yet{% endif %}</span></summary>
+    <p class="small" data-testid="incident-declare">Something wrong that needs more than a fix? Declare an incident on <a href="{% url 'incidents' %}">Incidents</a> and follow the incident response procedure.</p>
+    <p class="link-row"><a class="btn secondary small" href="{% url 'ops_timeline' %}">See the whole timeline</a></p>
+    {% if timeline %}<ul class="list health-list timeline-list">{% for e in timeline %}<li><div class="todo-icon tone-{% if e.state == 'problem' %}danger{% elif e.state == 'recovered' %}success{% else %}neutral{% endif %}">{% if e.state == 'problem' %}{% icon "alert" %}{% elif e.state == 'recovered' %}{% icon "check" %}{% else %}{% icon "clock" %}{% endif %}</div><div class="grow"><div class="title">{{ e.title }}</div><div class="small muted">{{ e.at|date:"M j, g:i A" }} · {{ e.label }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing has happened yet: checks that fail or recover, alerts, backups, updates and server tasks appear here.</p>{% endif %}</details>

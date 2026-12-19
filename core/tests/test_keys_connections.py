@@ -27,6 +27,7 @@ from core import credential_checks, credentials, fresh_mfa
 from core.append_only import AppendOnlyError
 from core.credential_checks import TestResult as Result
 from core.models import CredentialChange, CredentialDecision, CredentialValue
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -956,7 +957,7 @@ def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):
 
 def test_system_status_links_to_the_page(client, admin):
     client.force_login(admin)
-    assert reverse("keys_connections") in client.get(reverse("system_status")).content.decode()
+    assert reverse("keys_connections") in ops_page(client, "system_status").content.decode()
 
 
 @pytest.fixture(autouse=True)

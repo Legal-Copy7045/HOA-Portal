@@ -125,6 +125,32 @@ unavailable line, and the panel says what he can still show. The four settings a
 the questions. No audit event per
 question (nothing about who asked is kept anywhere).
 
+## Helper insights (D-HELPER-INSIGHTS)
+
+A sysadmin page inside System administration (`helper_insights`, `/ops/helper/`, permission
+`system.helper_insights`, sysadmins only; owner 2026-12-18 chose it over the board's menu; the
+board keeps What people asked). It shows: Worth a look first (a topic with 3 or more questions
+the helper couldn't answer, 3 "Not helpful" taps or 3 sends to the board), six figures, questions
+per day, how it answered, each helper's questions and helpful rate (and, once the choosable
+helpers are in, how many logins chose each and the first-use answers), the top 10 topics with an
+example, a weekday-by-hour grid, owners or board, phone or computer, the page asked from, which
+AI model answered and the helper's monthly cost against the AI limit. 30 days, 90 days or 12
+months.
+
+What is kept: `AssistantTally`, one count per day per value of ONE dimension (`topic`,
+`helper`, `outcome`, `audience`, `device`, `page`, `hour`, and the per-topic/per-helper
+`topic_gap`, `topic_unhelpful`, `topic_helpful`, `topic_sent`, `helper_helpful`,
+`helper_unhelpful`, `rated`, `sent`), never text or a login; no row joins an hour to a topic or a
+helper to a page, so the question stays the day only (SEC-002). Counted when a question is
+answered (`_record_question`), on the first rating (`feedback`) and on a send
+(`assistant_send`); counted even when the board keeps no questions. Kept 731 days, deleted by
+the assistant's daily purge. `AssistantQuestion` also records its `topic` and `helper` so a
+later rating counts in the right place. Topics come from the fixed word list in
+`community/assistant_insights.py` (`TOPICS`, first match wins), never the AI. The page is the
+first part of the referrer's path on this site (`PAGES`); the device is "phone" for a mobile
+user agent. A group of one or two people shows as "fewer than 3". A count that fails is logged
+and never costs the answer.
+
 ## Synonyms (D-ASSISTANT-SYNONYMS)
 
 `assistant.SYNONYMS` maps everyday words to the documents' words ("chickens" also

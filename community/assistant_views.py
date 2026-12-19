@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
-from community import assistant
+from community import assistant, assistant_insights
 from core import policy
 
 SESSION_KEY = "assistant_asked"
@@ -293,6 +293,12 @@ def assistant_asked(request):
     rows = recent
     if outcome in AssistantQuestion.Outcome.values:
         rows = rows.filter(outcome=outcome)
+    # A topic from Helper insights' "Worth a look" (D-HELPER-INSIGHTS).
+    topic = request.GET.get("topic", "")
+    if topic in assistant_insights.TOPIC_LABELS:
+        rows = rows.filter(topic=topic)
+        if request.GET.get("rated") == "unhelpful":
+            rows = rows.filter(helpful=False)
     totals = dict.fromkeys(AssistantQuestion.Outcome.values, 0)
     for o in recent.values_list("outcome", flat=True):
         totals[o] = totals.get(o, 0) + 1
@@ -303,6 +309,7 @@ def assistant_asked(request):
             request,
             rows=rows[:200],
             outcome=outcome,
+            topic_label=assistant_insights.TOPIC_LABELS.get(topic, ""),
             outcomes=AssistantQuestion.Outcome.choices,
             totals=totals,
             unhelpful=recent.filter(helpful=False).count(),
@@ -369,6 +376,8 @@ def assistant_send(request, pk: int):
             except assistant.AssistantError as exc:
                 error = str(exc)
             else:
+                # Helper insights (D-HELPER-INSIGHTS): a count by the question's topic.
+                assistant_insights.record_sent(str(upto[-1].get("q") or ""))
                 if inline:
                     # Inside Acorn's panel: a line saying it went, with a link to the request.
                     response = render(
@@ -396,5 +405,21 @@ def assistant_send(request, pk: int):
     )
     # The page shows the person's questions and answers: never kept by the
     # browser for Back after sign-out on a shared device (Aikido PR 217).
+    patch_cache_control(response, private=True, no_store=True)
+    return response
+
+
+@login_required
+def helper_insights(request):
+    """Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): which helper
+    people use, what they ask, how well it answers and what it costs, as
+    counts only. A System administration page (``system.helper_insights``)."""
+    policy.require(request.user, assistant_insights.PERMISSION)
+    try:
+        days = int(request.GET.get("days") or 30)
+    except ValueError:
+        days = 30
+    data = assistant_insights.insights(request.user, days)
+    response = render(request, "community/assistant/insights.html", data)
     patch_cache_control(response, private=True, no_store=True)
     return response

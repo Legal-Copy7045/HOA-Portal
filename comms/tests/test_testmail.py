@@ -30,6 +30,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, PersonFactory, make_member
 from core import environment, fresh_mfa
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -614,7 +615,7 @@ def test_server_tasks_and_the_setup_wizard_show_testers_on_test_systems_only(
     person = PersonFactory()
     assert person  # a community to set up
     _mfa(client, sysadmin)
-    assert 'data-testid="testers-link"' in client.get(reverse("server_tasks")).content.decode()
+    assert 'data-testid="testers-link"' in ops_page(client, "server_tasks").content.decode()
     board = make_member(board=True)
     client.force_login(board)
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
@@ -626,7 +627,7 @@ def test_server_tasks_and_the_setup_wizard_show_testers_on_test_systems_only(
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
     assert 'data-testid="setup-testers"' not in page
     _mfa(client, sysadmin)
-    assert 'data-testid="testers-link"' not in client.get(reverse("server_tasks")).content.decode()
+    assert 'data-testid="testers-link"' not in ops_page(client, "server_tasks").content.decode()
 
 
 # --- Sign-in mail never goes to the tester who caused it (EXP-005, 0.57.0 review) ---------

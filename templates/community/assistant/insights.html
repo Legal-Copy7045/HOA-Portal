@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Helper insights · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-HELPER-INSIGHTS (owner 2026-12-18): which helper people use, what they ask, how well it answers and what it costs. Counts only: never who asked what. #}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'sysadmin_home' %}">System administration</a> / </nav>
+  <div class="page-head"><div><h1>Helper insights</h1><p class="subtitle">How owners and the board use the helper. Totals only: it never shows who asked what.</p></div>
+    <div class="actions"><nav class="subnav" aria-label="Period" data-testid="hi-periods">{% for d in periods %}<a href="?days={{ d }}"{% if d == window.days %} aria-current="page"{% endif %}>{% if d == 365 %}12 months{% else %}{{ d }} days{% endif %}</a>{% endfor %}</nav></div></div>
+
+  {% if look %}<section class="card do-first tone-warning" id="worth-a-look" data-testid="hi-look"><h2>Worth a look</h2>
+    <p class="small muted">Places where the helper couldn't answer well. Adding it to the Help guide or the documents fixes the answers.</p>
+    <ul class="list health-list">{% for l in look %}<li><div class="todo-icon tone-{% if l.kind == 'unhelpful' %}danger{% elif l.kind == 'gap' %}warning{% else %}info{% endif %}">{% if l.kind == "sent" %}{% icon "send" %}{% else %}{% icon "alert" %}{% endif %}</div>
+      <div class="grow"><div class="title">{% if l.kind == "gap" %}{{ l.count }} questions about {{ l.topic|lower }} couldn't be answered{% elif l.kind == "unhelpful" %}{{ l.count }} "Not helpful" taps on {{ l.topic|lower }}{% else %}{{ l.count }} questions about {{ l.topic|lower }} were sent on to the board{% endif %}</div>
+        <div class="small muted">{% if l.kind == "gap" %}The guides and documents don't cover it, or the service was busy.{% elif l.kind == "unhelpful" %}People didn't find the answers useful: check what the guide says.{% else %}People ask often enough that a short Help page could answer it.{% endif %}</div></div>
+      {% if can_review %}<a class="btn secondary small" href="{% url 'assistant_asked' %}?topic={{ l.key }}{% if l.kind == 'gap' %}&amp;outcome=not_found{% elif l.kind == 'unhelpful' %}&amp;rated=unhelpful{% endif %}">See the questions</a>{% endif %}</li>{% endfor %}</ul>
+  </section>{% endif %}
+
+  <div class="grid grid-3" data-testid="hi-tiles">
+    <div class="stat"><div class="label">Questions</div><div class="value">{{ questions }}</div><div class="hint">{% if change is not None %}{% if change >= 0 %}+{% endif %}{{ change }}% on the {{ window.days }} days before{% else %}last {{ window.days }} days{% endif %}</div></div>
+    <div class="stat"><div class="label">Answered</div><div class="value">{% if answered_pct is not None %}{{ answered_pct }}%{% else %}–{% endif %}</div><div class="hint">{{ answered }} of {{ questions }}</div></div>
+    <div class="stat"><div class="label">Not helpful</div><div class="value">{{ unhelpful }}</div><div class="hint">{% if unhelpful_pct is not None %}{{ unhelpful_pct }}% of {{ helpful|add:unhelpful }} rated{% else %}none rated yet{% endif %}</div></div>
+    <div class="stat"><div class="label">Sent to the board</div><div class="value">{{ sent }}</div><div class="hint">as Ask the board</div></div>
+    <div class="stat"><div class="label">AI cost this month</div><div class="value">${{ month_cost|floatformat:2 }}</div><div class="hint">{% if limit %}of the ${{ limit|floatformat:2 }} monthly limit, all AI use{% else %}no monthly limit set{% endif %}</div></div>
+    <div class="stat"><div class="label">Busiest</div><div class="value small-value">{{ busiest|default:"–" }}</div><div class="hint">community time</div></div>
+  </div>
+
+  <div class="grid grid-2">
+    <section class="card" data-testid="hi-per-day"><h2>Questions per {% if bucket == 1 %}day{% elif bucket == 7 %}week{% else %}month{% endif %}</h2>
+      {{ chart }}
+      <p class="small muted"><span class="hi-key hi-c1"></span> Owners and residents {{ owners_count }} · <span class="hi-key hi-c5"></span> Board and manager {{ board_count }}</p></section>
+    <section class="card" data-testid="hi-outcomes"><h2>How it answered</h2>
+      <svg class="hi-strip" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">{% for o in outcomes %}<rect class="hi-{{ o.key }}" x="{{ o.x }}" y="0" width="{{ o.pct }}" height="6"/>{% endfor %}</svg>
+      <ul class="list hi-legend">{% for o in outcomes %}<li><span class="hi-key hi-{{ o.key }}"></span><span class="grow">{{ o.label }}</span><strong>{{ o.count }}</strong></li>{% endfor %}</ul></section>
+  </div>
+
+  <h2 id="helpers">Helpers</h2>
+  <div class="grid grid-2">
+    <section class="card" data-testid="hi-helpers"><p class="small muted">Answers are the same whichever helper someone picks.{% if not choices %} Everyone has Acorn until the choosable helpers arrive.{% endif %}</p>
+      <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Helper</th>{% if choices %}<th class="num">People</th>{% endif %}<th class="num">Questions</th><th class="num">Helpful</th></tr></thead>
+        <tbody>{% for h in helpers %}<tr data-testid="hi-helper-{{ h.key }}"><td class="cell-title">{{ h.name }}{% if h.default %} <span class="badge">Default</span>{% endif %}{% if choices %}<svg class="hi-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="hi-track" width="100" height="6" rx="3"/><rect class="hi-c1" width="{{ h.people_width }}" height="6" rx="3"/></svg>{% endif %}</td>{% if choices %}<td class="num" data-label="People">{{ h.people_shown }}</td>{% endif %}<td class="num" data-label="Questions">{{ h.questions }}</td><td class="num" data-label="Helpful">{% if h.helpful is not None %}{{ h.helpful }}%{% else %}–{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+    <section class="card" data-testid="hi-picking"><h2>Picking a friend</h2>
+      {% if choices and choices.funnel %}<p class="small muted">On first use, everyone is asked if they'd like a different helper.</p>
+        <div class="grid grid-2 hi-funnel"><div class="stat"><div class="label">Were asked</div><div class="value">{{ choices.funnel.asked }}</div></div><div class="stat"><div class="label">Picked another</div><div class="value">{{ choices.funnel.picked }}</div></div><div class="stat"><div class="label">Kept the default</div><div class="value">{{ choices.funnel.kept }}</div></div><div class="stat"><div class="label">Not asked yet</div><div class="value">{{ choices.funnel.not_yet }}</div></div></div>
+      {% else %}<p class="small muted">Shows here once people can choose their own helper: how many were asked, picked another or kept the community's.</p>{% endif %}</section>
+  </div>
+
+  <h2 id="topics">What people ask</h2>
+  <section class="card" data-testid="hi-topics"><p class="small muted">The top topics, from a fixed word list (no AI). Example questions have names, addresses and amounts removed, and go when the board's keep period ends.</p>
+    {% if topics %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Topic and an example</th><th class="num">Questions</th><th class="num">Change</th><th>8 weeks</th><th class="num">Answered</th><th class="num">Not helpful</th></tr></thead>
+      <tbody>{% for t in topics %}<tr data-testid="hi-topic-{{ t.key }}"><td class="cell-title">{{ t.label }}{% if t.example %}<div class="small muted hi-example">"{{ t.example }}"</div>{% endif %}</td><td class="num" data-label="Questions">{{ t.count }}</td><td class="num" data-label="Change">{% if t.change > 0 %}+{% endif %}{{ t.change }}</td><td data-label="8 weeks"><svg class="hi-spark" viewBox="0 0 70 22" aria-hidden="true"><polyline points="{{ t.spark }}"/></svg></td><td class="num" data-label="Answered">{% if t.answered is not None %}<span class="{% if t.answered < 85 %}hi-low{% endif %}">{{ t.answered }}%</span>{% endif %}</td><td class="num" data-label="Not helpful">{{ t.unhelpful }}</td></tr>{% endfor %}</tbody></table></div>
+      {% if other_topic %}<p class="small muted">{{ other_topic }} more question{{ other_topic|pluralize }} didn't fit a topic.</p>{% endif %}
+    {% else %}{% include "partials/empty.html" with icon="message" title="No questions in this period" %}{% endif %}</section>
+
+  <h2 id="when">When and where</h2>
+  <div class="grid grid-3">
+    <section class="card" data-testid="hi-hours"><h2>Busiest hours</h2><p class="small muted">Questions by weekday and hour, community time.</p>
+      <div class="hi-heat" role="img" aria-label="Busiest: {{ busiest|default:'no questions yet' }}">{% for row in heat %}<span class="hi-day">{{ row.day }}</span>{% for c in row.cells %}<i class="hi-l{{ c.level }}" title="{{ c.n }}"></i>{% endfor %}{% endfor %}<span></span>{% for h in "012345678901234567890123"|make_list %}<span class="hi-hour">{% if forloop.counter0 == 0 %}12a{% elif forloop.counter0 == 6 %}6a{% elif forloop.counter0 == 12 %}12p{% elif forloop.counter0 == 18 %}6p{% endif %}</span>{% endfor %}</div></section>
+    <section class="card" data-testid="hi-who"><h2>Who and on what</h2>
+      {% for s in who %}<div class="bar-row"><div class="bar-label"><span>{{ s.label }}</span><span class="muted">{{ s.count }} · {{ s.pct }}%</span></div><meter class="bar" min="0" max="100" value="{{ s.pct }}">{{ s.pct }}%</meter></div>{% endfor %}
+      {% for s in devices %}<div class="bar-row"><div class="bar-label"><span>{{ s.label }}</span><span class="muted">{{ s.count }} · {{ s.pct }}%</span></div><meter class="bar" min="0" max="100" value="{{ s.pct }}">{{ s.pct }}%</meter></div>{% endfor %}</section>
+    <section class="card" data-testid="hi-pages"><h2>Asked from</h2><p class="small muted">The page open when they asked.</p>
+      {% for s in pages %}<div class="bar-row"><div class="bar-label"><span>{{ s.label }}</span><span class="muted">{{ s.count }} · {{ s.pct }}%</span></div><meter class="bar" min="0" max="100" value="{{ s.pct }}">{{ s.pct }}%</meter></div>{% empty %}<p class="small muted">No questions in this period.</p>{% endfor %}</section>
+  </div>
+
+  <h2 id="cost">AI service and cost</h2>
+  <div class="grid grid-2">
+    <section class="card" data-testid="hi-models"><h2>Which model answered</h2><p class="small muted">Answers from their own records never use the AI service.</p>
+      {% if models %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Model</th><th class="num">Answers</th><th class="num">Failed</th><th class="num">Cost</th></tr></thead>
+        <tbody>{% for m in models %}<tr><td class="cell-title">{{ m.model }}</td><td class="num" data-label="Answers">{{ m.answers }}</td><td class="num" data-label="Failed">{{ m.failed }}</td><td class="num" data-label="Cost">${{ m.cost|floatformat:2 }}</td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<p class="small muted">The AI service wasn't used in this period.</p>{% endif %}</section>
+    <section class="card" data-testid="hi-months"><h2>The helper's monthly cost</h2><p class="small muted">{% if months.limit %}Dashed line: the ${{ months.limit|floatformat:2 }} monthly limit for all AI use. The board is told at 80% and 100%.{% else %}No monthly limit is set.{% endif %}</p>
+      <svg class="hi-chart" viewBox="0 0 300 128" aria-hidden="true">{% if months.limit %}<line class="hi-limit" x1="0" x2="300" y1="{{ months.limit_y }}" y2="{{ months.limit_y }}"/>{% endif %}{% for m in months.bars %}<rect class="hi-c1" x="{{ m.x }}" y="{{ m.y }}" width="34" height="{{ m.h }}" rx="3"/><text class="hi-axis" x="{{ m.cx }}" y="124" text-anchor="middle">{{ m.label }}</text><text class="hi-axis" x="{{ m.cx }}" y="{{ m.ty }}" text-anchor="middle">${{ m.dollars|floatformat:2 }}</text>{% endfor %}<line class="hi-base" x1="0" x2="300" y1="110" y2="110"/></svg></section>
+  </div>
+
+  <section class="card" data-testid="hi-privacy"><p class="small muted">{% icon "lock" %} <strong>What this page keeps.</strong> Questions are deleted after the board's keep period, as before. The portal also keeps counts for each day: by topic, helper, outcome, hour, phone or computer and the page asked from, each counted on its own, with no question text and no names, for two years. A group of fewer than 3 people shows as "fewer than 3".</p></section>
+{% endblock %}

@@ -22,6 +22,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import update_notes
 from core.models import UpdateStatus
+from core.tests.ops_pages import ops_page
 
 _spec = importlib.util.spec_from_file_location(
     "agent_release_notes", Path("infra/poc/release_notes.py")
@@ -375,7 +376,7 @@ def test_nothing_to_review_when_up_to_date(client, admin):
 @pytest.mark.django_db
 def test_system_status_links_to_the_review(client, admin):
     _status(changes="Fix one\nFix two")
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "What's new" in page and "Fix one" in page
     assert page.count(reverse("system_update_review")) >= 3  # summary, Install now, tonight
     assert 'name="action" value="install_update"' not in page
@@ -418,7 +419,7 @@ def test_a_result_not_recorded_is_a_warning_not_a_failure(client, admin):
         "Now running v0.60.1 (6cf80183): if that is not the version you meant to install, "
         "install it again.",
     )
-    page = client.get(reverse("system_status")).content.decode()
+    page = client.get(reverse("sysadmin_area", args=["updates"])).content.decode()
     assert "Last update failed" not in page
     assert "did not record its result" in page and "expected.." not in page
     card = page.split('<div class="label">Version</div>')[0].rsplit('<div class="stat', 1)[1]
@@ -428,5 +429,5 @@ def test_a_result_not_recorded_is_a_warning_not_a_failure(client, admin):
 @pytest.mark.django_db
 def test_a_real_failure_stays_red_with_one_full_stop(client, admin):
     _status(behind=0, state="failed", message="See the log on the VM.")
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Last update failed: See the log on the VM." in page and "VM.." not in page

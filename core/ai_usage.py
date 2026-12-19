@@ -516,7 +516,7 @@ def _tell_board(notice) -> None:
         f"({notice.percent}%). {what}\n\nThe estimate uses the AI provider's paid prices; on "
         "a free key nothing is billed. The link shows the use by feature and the limit."
     )
-    delayed.tell_board(subject, body, reverse("system_status"))
+    delayed.tell_board(subject, body, reverse("sysadmin_area", args=["usage"]) + "#ai")
     record_event(
         "core.ai_usage_warned",
         actor=None,

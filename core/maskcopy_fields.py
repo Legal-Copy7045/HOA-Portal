@@ -1403,8 +1403,16 @@ FIELDS: dict[str, dict[str, str]] = {
         "section": K,
         "amends": K,
     },
-    "community.AssistantQuestion": {"audience": K, "text": TEXT, "outcome": K, "sources": TEXT},
+    "community.AssistantQuestion": {
+        "audience": K,
+        "text": TEXT,
+        "outcome": K,
+        "sources": TEXT,
+        "topic": K,
+        "helper": K,
+    },
     "community.AssistantSynonym": {"word": TEXT, "terms": TEXT},
+    "community.AssistantTally": {"dimension": K, "value": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
     "core.ApprovalRuleUse": {

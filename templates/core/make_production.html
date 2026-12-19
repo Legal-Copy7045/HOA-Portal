@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Make this the production site · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Make this the production site · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Make this the production site</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Make this the production site</div>
   <div class="page-head"><div><h1>Make this the production site</h1>
     <p class="subtitle">This server was installed as the test system, so it says “Development site”. When it is the one the community will use, switch it here once. There is no way back from the portal.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}

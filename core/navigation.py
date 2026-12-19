@@ -386,25 +386,37 @@ SUBPAGES = {
         "owner_communications",
         "owner_communication",
     ],
-    # The incident timeline opens from System status (D74).
-    # A sysadmin re-sends and revokes invitations from System status (0.69.0:
-    # no menu entry of its own, it was empty most of the time).
-    "system_status": ["ops_timeline", "system_restart", "invitations", "site_scheme"],
-    "error_reports": ["error_reports_export"],
-    # The board reads server task history on the Sysadmin activity log
-    # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the
-    # menu. 0.78.0: the log is on the Association overview.
-    "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
-    # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
-    "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
-    # Restore from a backup opens from Server tasks (D98).
-    "server_tasks": [
+    # D-SYSADMIN (owner 2026-12-18): System administration holds what System
+    # status, Server tasks, Incidents and Error reports showed: its area pages
+    # and every page they open. The incident timeline (D74), invitations
+    # (0.69.0), Restore from a backup (D98) and the rest open from there.
+    "sysadmin_home": [
+        "sysadmin_area",
+        "helper_insights",
+        "system_status",
+        "server_tasks",
+        "ops_timeline",
+        "system_restart",
+        "invitations",
+        "site_scheme",
+        "incidents",
+        "incident_detail",
+        "error_reports",
+        "error_reports_export",
+        "provider_checks",
         "backup_restore",
         "backup_schedule",
         "backup_now",
         "testers",
         "server_update_log",
     ],
+    # The board reads server task history on the Sysadmin activity log
+    # (WT-007; since D-SYSADMIN on Task history, which Server tasks opens for
+    # the board). 0.78.0: the log is on the Association overview.
+    # D-SYSADMIN: the board reads the history and its areas from here.
+    "sysadmin_activity": ["server_tasks", "sysadmin_area", "incidents", "incident_detail"],
+    # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
+    "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
     "voting_manage": ["votes", "elections", "surveys", "consents"],
     # Help pages (D73): the topics, Getting started and Welcome mark Help;
@@ -965,20 +977,13 @@ SECTIONS = [
         # "Admin"); Site settings joins it (place_settings).
         "Server",
         [
-            ("System status", "system_status", "activity", "system.view_status"),
-            # Backups, restore drills and other host tasks (D36): right under
-            # System status for whoever runs them (sysadmins), also when they
-            # sit on the board (owner's report, 0.48.0: "server tasks page is
-            # really hard to find").
-            ("Server tasks", "server_tasks", "server", "system.run_task"),
+            # D-SYSADMIN (owner 2026-12-18): one dashboard in place of System
+            # status, Server tasks, Incidents and Error reports (each part now
+            # on an area page, core/sysadmin.py); the old addresses redirect.
+            ("System administration", "sysadmin_home", "activity", "system.view_status"),
             # A sysadmin's daily jobs (0.55.0 walkthrough WT-012). system.manage_keys
-            # and system.run_task are sysadmins' own; the board keeps Incidents
-            # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
+            # is the sysadmin's own; the board never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
-            ("Incidents", "incidents", "alert", "system.run_task"),
-            # Error reports (0.82.0, owner 2026-12-07): the last week of
-            # problems and an export for support.
-            ("Error reports", "error_reports", "terminal", "system.view_status"),
             # D181: the same page as the board's Settings > Approval rules;
             # system.run_task is a sysadmin's own, so the board's menu keeps
             # its Settings entry only.
@@ -1241,6 +1246,10 @@ def allowed(groups: frozenset[str], permission) -> bool:
 # 0.89.0 (walkthrough P5): an entry whose own address only forwards links
 # straight to the page it lands on (URL name -> (final URL name, args)).
 # A fragment, when given, follows the query.
+# Subpages that belong to an entry whenever that entry shows, even where
+# another entry also lists them (D-SYSADMIN).
+OWN_SUBPAGES = {"sysadmin_home": tuple(SUBPAGES["sysadmin_home"])}
+
 FINAL_URLS: dict[str, tuple[str, tuple, str]] = {
     "feature_settings": ("setup_step", ("features",), ""),
     # The Setup guide is the front of Settings (WT-004).
@@ -1250,6 +1259,9 @@ FINAL_URLS: dict[str, tuple[str, tuple, str]] = {
 
 def _url(name: str) -> str | None:
     url_name, _, query = name.partition("?")
+    if url_name == "sysadmin_area":
+        # D-SYSADMIN: every area page (/ops/area/<slug>/) marks its entry.
+        return reverse("sysadmin_area", args=["health"]).removesuffix("health/")
     try:
         if url_name in FINAL_URLS:
             final, args, fragment = FINAL_URLS[url_name]
@@ -1802,6 +1814,10 @@ def _build_side(request, groups, counts, side: str, staff: bool):
         and features.url_name_enabled(name.partition("?")[0], request)
         and not (name in SHOWN_WHILE_OFF and features.enabled(SHOWN_WHILE_OFF[name], request))
     }
+    # D-SYSADMIN: the area pages are System administration's whenever that
+    # entry shows (a sysadmin on the board); otherwise the Association
+    # overview, which holds the Sysadmin activity log, claims them.
+    claimed = {sub: entry for entry in own for sub in OWN_SUBPAGES.get(entry, ())}
     for title, items in drawn:
         visible = []
         for label, name, icon, permission in items:
@@ -1816,6 +1832,8 @@ def _build_side(request, groups, counts, side: str, staff: bool):
             # A subpage that already has its own entry (Server tasks above
             # Sysadmin activity for a sysadmin on the board) is counted once.
             def elsewhere(c, name=name):
+                if claimed.get(c["name"], name) != name:
+                    return True
                 return (c["name"] in seen or c["name"] in own) and c["name"] != name
 
             for c in children:

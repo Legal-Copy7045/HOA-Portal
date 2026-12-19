@@ -721,7 +721,7 @@ def health():
             "Delivery and bounce reports are not being read: "
             f"{api.FAILURE_WORDS.get(state.last_pull_failure, 'reading failed')} "
             f"(last read {_ago(since, now) if since else 'never'}). A sysadmin can test "
-            "the key on System status, Keys and connections"
+            "the key on Keys and connections"
         )
     counts = bounce_counts(now)
     return True, (

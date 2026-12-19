@@ -446,7 +446,7 @@ def health():
         when = timezone.localtime(latest.recorded_at)
         return False, (
             f"The last disaster recovery test {latest.get_outcome_display().lower()} on "
-            f"{when:%b %-d}: {latest.reason or 'see Server tasks'}"
+            f"{when:%b %-d}: {latest.reason or 'see System administration'}"
         )
     if passed is None or now - passed.recorded_at > datetime.timedelta(days=STALE_DAYS):
         detail = (
@@ -456,8 +456,8 @@ def health():
             f"{(now - passed.recorded_at).days} days ago"
         )
         if settings.DEPLOYMENT_STAGE == "production" and passed is not None:
-            return False, f"{detail}: one is due every quarter (Server tasks)."
-        return True, f"{detail}. Not production-ready until one passes (Server tasks)."
+            return False, f"{detail}: one is due every quarter (System administration)."
+        return True, f"{detail}. Not production-ready until one passes (System administration)."
     over = "" if passed.within_target else ", OVER the 2-hour target"
     return True, (
         f"Passed {timezone.localtime(passed.recorded_at):%b %-d}: restored in "

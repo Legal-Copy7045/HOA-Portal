@@ -4,7 +4,8 @@ bare commit while a newer release existed. Now it shows what runs (the
 release, the build small), the newest release, how fresh the check is, the
 last update and one OK / Update available / Needs attention pill; a check
 older than a day, or an agent that is not answering, is never "Up to date".
-Check now goes back to Server tasks (next=server_tasks, only that value)."""
+Check now goes back to the page it was pressed on (D-SYSADMIN); the release
+notes review goes back to Updates and restarts (next=updates)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.models import UpdateStatus
 from core.server_task_views import _update_summary
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -50,7 +52,7 @@ def s_nightly():
 
 
 def _card(client):
-    r = client.get(reverse("server_tasks"))
+    r = ops_page(client, "server_tasks")
     assert r.status_code == 200
     html = r.content.decode()
     start = html.index('id="portal-update"')
@@ -132,7 +134,7 @@ def test_behind_shows_the_newest_release_and_offers_review(client, admin):
     assert 'data-testid="update-install-now"' in card
     assert f"Install tonight at {s_nightly()}" in card
     assert "Cancel tonight" not in card
-    assert f'href="{reverse("system_update_review")}?next=server_tasks"' in card
+    assert f'href="{reverse("system_update_review")}?next=updates"' in card  # D-SYSADMIN
 
 
 def test_behind_on_the_same_release_says_so(client, admin):
@@ -169,7 +171,8 @@ def test_scheduled_shows_when_and_no_install_button(client, admin):
     assert s["detail"] == "Version 99.0.0 is available."
     card = _card(client)
     assert "update-cancel-tonight" in card and "Install tonight" not in card
-    assert 'name="next" value="server_tasks"' in card
+    # D-SYSADMIN: the card's forms post back to the page they are on.
+    assert 'name="next"' not in card
 
 
 def test_requested_and_running(client, admin):
@@ -186,8 +189,8 @@ def test_a_sysadmin_sees_the_buttons_with_next_server_tasks(client, admin):
     _status(behind=1, latest_version=NEWER)
     card = _card(client)
     assert 'name="action" value="check_updates"' in card
-    assert 'name="next" value="server_tasks"' in card
-    assert f'href="{reverse("system_status")}"' in card
+    # D-SYSADMIN: the card's forms post back to the page they are on.
+    assert 'name="next"' not in card
 
 
 def test_the_board_sees_the_facts_and_no_buttons(client):
@@ -245,10 +248,10 @@ def _review(client, **post):
 
 def test_the_review_page_from_the_card_returns_to_server_tasks(client, admin):
     _status(behind=1, latest_version=NEWER, release_notes=[], releases_url="")
-    r = client.get(reverse("system_update_review") + "?next=server_tasks")
+    r = client.get(reverse("system_update_review") + "?next=updates")
     html = r.content.decode()
-    assert r.status_code == 200 and 'name="next" value="server_tasks"' in html
-    assert f'href="{reverse("server_tasks")}"' in html
+    assert r.status_code == 200 and 'name="next" value="updates"' in html
+    assert f'href="{reverse("sysadmin_area", args=["updates"])}"' in html
     # Without it, the page is System status's.
     r = client.get(reverse("system_update_review"))
     assert 'name="next"' not in r.content.decode()
@@ -271,6 +274,16 @@ def test_install_and_schedule_return_to_server_tasks(client, admin, action, stat
     assert UpdateStatus.objects.get(pk=1).state == state
 
 
+def test_install_from_the_updates_area_returns_there(client, admin):
+    """D-SYSADMIN: the review opened from the Updates area goes back to it."""
+    _status(behind=1, latest_version=NEWER, release_notes=[], releases_url="")
+    r = _review(
+        client, action="install_update", confirm_notes="yes", latest_version=NEWER, next="updates"
+    )
+    assert r.status_code == 302
+    assert r["Location"] == reverse("sysadmin_area", args=["updates"])
+
+
 def test_install_without_next_still_returns_to_system_status(client, admin):
     _status(behind=1, latest_version=NEWER, release_notes=[], releases_url="")
     r = _review(client, action="install_update", confirm_notes="yes", latest_version=NEWER)
@@ -291,7 +304,7 @@ def test_install_still_needs_the_notes_box_when_asked_from_the_card(client, admi
     r = _review(client, action="install_update", latest_version=NEWER, next="server_tasks")
     assert r.status_code == 400
     assert UpdateStatus.objects.get(pk=1).state == "idle"
-    assert 'name="next" value="server_tasks"' in r.content.decode()
+    assert 'name="next" value="updates"' in r.content.decode()
 
 
 def test_cancel_tonights_update_returns_to_server_tasks(client, admin):
@@ -335,7 +348,7 @@ def test_a_release_older_than_the_running_code_is_offered_as_going_back(client, 
     assert s["newest"] == "Version 0.0.1 (older than the one running)"
     assert "goes back to 0.0.1" in s["detail"] and "take a backup first" in s["detail"]
     assert "is available" not in s["detail"]
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "newer than the newest release. Installing goes back to 0.0.1" in page
 
 
@@ -358,6 +371,6 @@ def test_release_is_older_compares_numbers(latest, running, older):
 
 def test_system_status_never_says_up_to_date_beside_a_failed_check(client, admin):
     _status(check_error="Could not fetch main from GitHub.")
-    page = " ".join(client.get(reverse("system_status")).content.decode().split())
+    page = " ".join(ops_page(client, "system_status").content.decode().split())
     assert "Not known: the last check did not work" in page
     assert 'data-testid="update-check-error"' in page

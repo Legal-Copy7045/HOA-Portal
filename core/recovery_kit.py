@@ -147,8 +147,9 @@ def setup_may_end() -> tuple[bool, str]:
     if st["state"] in ("current", "stale", "deferred"):
         return True, ""
     return False, (
-        "Save your recovery kit first (Server tasks, Recovery kit), or check “I'll do this "
-        "later”: System status then keeps reminding until a kit is saved."
+        "Save your recovery kit first (System administration, Backups and recovery, "
+        "Make a recovery kit), or check “I'll do this later”: System administration "
+        "then keeps reminding until a kit is saved."
     )
 
 
@@ -267,7 +268,7 @@ def board_items(user) -> list:
     )
     return [
         Item(
-            "Server tasks",
+            "System administration",
             "Save a recovery kit",
             detail,
             reverse("recovery_kit"),

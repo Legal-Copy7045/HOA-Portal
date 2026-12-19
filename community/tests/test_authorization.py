@@ -430,6 +430,8 @@ MEMBER_READS = {
                 "system.view_status",
                 # D-COMMUNITY-GUIDE: the guide's everyday facts (read only, no owner data).
                 "community_guide.view",
+                # Helper insights (D-HELPER-INSIGHTS): counts only, sysadmins only.
+                "system.helper_insights",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",

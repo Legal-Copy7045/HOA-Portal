@@ -191,7 +191,7 @@ TASKS = [
         Kind.RESTART_APP,
         "Restart the portal",
         "Stops and starts the web server and the background worker, for example after a "
-        "setting changed on the server. Started from System status, after a confirmation.",
+        "setting changed on the server. Started from System administration, after a confirmation.",
         RESTART_CONFIRM_TEXT,
         own_page="system_restart",
     ),
@@ -529,7 +529,7 @@ def lapse_sealing(now=None) -> int:
         finished_at=now,
         sealed_input="",
         summary="Not run: the background worker did not hand the token to the server in time. "
-        "Check System status and ask again.",
+        "Check System administration and ask again.",
     )
 
 

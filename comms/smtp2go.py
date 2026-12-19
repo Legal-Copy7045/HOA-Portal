@@ -75,7 +75,7 @@ _OWN_HEADERS = {"from", "to", "cc", "bcc", "subject", "content-type", "mime-vers
 FAILURE_WORDS = {
     "not_configured": "SMTP2Go is the email provider but no API key is set: a sysadmin enters it "
     "on "
-    "System status, Keys and connections",
+    "Keys and connections",
     "bad_key": "the saved key does not look like an SMTP2Go API key (api-...): enter it again on "
     "Keys and connections",
     "bad_region": "the SMTP2Go region must be global, us, eu or au (Keys and connections)",

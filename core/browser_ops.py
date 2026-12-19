@@ -642,7 +642,7 @@ def board_items(user) -> list:
         spec = GUARDED[task.kind]
         items.append(
             Item(
-                "Server tasks",
+                "System administration",
                 f"Server task: {spec.label}",
                 "Needs a board member's approval",
                 reverse("host_task_detail", args=[task.pk]),
@@ -693,12 +693,12 @@ def update_items(user) -> list:
     )
     return [
         Item(
-            "Server tasks",
+            "System administration",
             f"Version {latest} is ready to install",
             f"{detail} · this server runs {running}",
-            reverse("system_status"),
+            reverse("sysadmin_area", args=["updates"]),
             "info",
-            nav="system_status",
+            nav="sysadmin_home",
             icon="server",
         )
     ]

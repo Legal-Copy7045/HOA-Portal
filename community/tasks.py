@@ -51,9 +51,9 @@ NOTICES = {
     "Owner notices under Paper mail to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '
     "Open Community settings to see it.",
-    "test_phone_changed": "The test phone of this test system (Server tasks, Testers) was "
-    "changed. Texts and sign-in codes that no tester should get go to it; it is never used "
-    "on the live portal.",
+    "test_phone_changed": "The test phone of this test system (System administration, Test "
+    "site and demo) was changed. Texts and sign-in codes that no tester should get go to it; "
+    "it is never used on the live portal.",
     "household_private_changed": 'The setting "Board members and staff see their own '
     "household's private requests\" was changed. Open Community settings to "
     "see it.",

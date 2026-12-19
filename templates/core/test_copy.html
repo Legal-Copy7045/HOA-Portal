@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Test box · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Test box</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Test box</div>
   <div class="page-head"><div><h1>Test box</h1>
     <p class="subtitle">{% if test %}This is the test box. It runs on a masked copy of production: every person is fictional, email goes to the test inbox and nothing is charged.{% else %}Releases are tried on a test box that runs on a masked copy of this portal: every person fictional, no keys, tokens or sign-in factors, amounts and states kept.{% endif %}</p></div></div>
 
@@ -10,7 +10,7 @@
     <p class="small muted">Public keys only: each box keeps its private key on its own server and never sends it anywhere.</p>
     <dl class="kv">
       {% if test %}
-      <dt>This test box's public key</dt><dd>{% if state.box_public_key %}<code class="key-text">{{ state.box_public_key }}</code><div class="small muted">Paste it on production: System status, Keys and connections, Test box.</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
+      <dt>This test box's public key</dt><dd>{% if state.box_public_key %}<code class="key-text">{{ state.box_public_key }}</code><div class="small muted">Paste it on production: Keys and connections, Test box.</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
       <dt>Production's copy-signing key</dt><dd>{% if production_key_set %}Set{% else %}<span class="status tone-warning">Not set</span> Enter it on Keys and connections{% endif %}</dd>
       {% else %}
       <dt>Production's copy-signing key</dt><dd>{% if state.production_public_key %}<code class="key-text">{{ state.production_public_key }}</code><div class="small muted">Enter it on the test box's Keys and connections (a public key, not a secret).</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
