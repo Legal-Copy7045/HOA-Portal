@@ -1104,7 +1104,10 @@ def mark_done(
     if len(photos) > MAX_PHOTOS:
         raise VolunteerError(f"Up to {MAX_PHOTOS} photos.")
     # Cheap right check before the photo work (scan, re-encode); repeated under the lock.
-    if not (pid is not None and turn.holder_id == pid) and not runs(actor, turn.activity):
+    with system_access("volunteering: who holds the turn, before reading photos"):
+        holder_id = VolunteerTurn.objects.filter(pk=turn.pk).values_list("holder_id", flat=True)
+        holder_id = next(iter(holder_id), None)
+    if not (pid is not None and holder_id == pid) and not runs(actor, turn.activity):
         raise PermissionDenied("volunteer.done")
     prepared = [_photo(p) for p in photos]  # checked, scanned, location removed
     with transaction.atomic():
