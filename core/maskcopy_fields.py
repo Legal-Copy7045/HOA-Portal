@@ -1131,6 +1131,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "funding": K,
     },
     "payments.StripeEvent": {"kind": K, "stripe_id": REF},
+    # D-REFUND-RECEIPT: Stripe's refund status, and the last four digits of
+    # the card or bank it went back to (display details, masked like others).
+    "payments.StripeRefundStatus": {"status": K, "last4": LAST4},
     "payments.PaymentAlert": {
         "kind": K,
         "key": REF,

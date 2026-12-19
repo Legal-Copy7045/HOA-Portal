@@ -2721,6 +2721,14 @@ _SPECS = [
         "payments.test_reset_recorded", "Test data reset noted for Stripe (test mode)", "reset_id"
     ),
     _spec("payments.receipt_downloaded", "Payment receipt downloaded", "checkout_id"),
+    _spec("payments.refund_receipt_downloaded", "Refund receipt downloaded", "event_id"),
+    _spec(
+        "payments.refund_failed",
+        "A refund recorded on an account did not go through at Stripe",
+        "event_id",
+        "status",
+        "amount_cents",
+    ),
     # Automatic payments (D46). Ids, codes and amounts only: never a
     # card brand, bank name or last four digits.
     _spec(

@@ -316,7 +316,7 @@ _RESET = {
         StripePayout StripePayoutItem StripeReconciliation StripeCustomer AutopaySetup
         AutopayAttempt AutopayEvent AutopayReview AutopayReviewDecision
         StripeDifferenceClosure StripeDifferenceClosureDecision StripeTestReset
-        SavedBankEvent RefundRequest RefundStep
+        SavedBankEvent RefundRequest RefundStep StripeRefundStatus
     """,
 }
 RESET_MODELS = frozenset(f"{app}.{name}" for app, names in _RESET.items() for name in names.split())
