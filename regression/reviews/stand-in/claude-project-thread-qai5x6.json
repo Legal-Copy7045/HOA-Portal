@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-qai5x6",
- "reviewed_commit": "85145b2461e6b82b79fc01d9df0e9b7e1afc2030",
- "reviewed_at": "2026-12-19 21:55 UTC",
+ "reviewed_commit": "8fd7fcef6d2e00abd704fc3f8a92314f501a35dd",
+ "reviewed_at": "2026-12-19 21:57 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -366,6 +366,42 @@
    "title": "pay_codes.start() still checks only the provider, not the board's Online payments switch",
    "file": "payments/pay_codes.py",
    "line": 211,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "info",
+   "title": "issue() still picks the 'open' account by closed_on null, so during a recorded future-dated sale the seller's mailed statement gets no pay code",
+   "file": "payments/pay_codes.py",
+   "line": 92,
+   "outcome": "catch-up",
+   "note": "pre-existing signed-in checkout/autopay code; future-dated sale edge",
+   "issue": "#331"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "medium",
+   "title": "Same slip as SIR-520 remains in signed-in checkout and autopay: the open-ended account (closed_on IS NULL) is taken instead of today's account, so during a recorded future-dated sale the seller's paym",
+   "file": "payments/checkout.py",
+   "line": 263,
+   "outcome": "catch-up",
+   "note": "pre-existing signed-in checkout/autopay code; future-dated sale edge",
+   "issue": "#331"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "issue() still picks the open-ended account, so a seller's mailed statement during a recorded future-dated sale silently gets no pay code",
+   "file": "payments/pay_codes.py",
+   "line": 92,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "SIR-520 is marked fixed with no test that pins the pay-code checkout to the code's own account",
+   "file": "payments/pay_codes.py",
+   "line": 239,
    "outcome": "open"
   }
  ]
