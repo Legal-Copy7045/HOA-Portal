@@ -627,7 +627,12 @@ def not_my_call(question: str, helper=None, plain: bool = False) -> str:
     plain Help helper. A color named in the question is named back."""
     if plain or (helper is not None and helper.key == "plain"):
         return PLAIN_NOT_MY_CALL[0]
-    m = re.search(rf"\b({_COLORS})\b", question or "", re.I)
+    # Only a color the question paints with (stand-in SIR-506: "my red truck" is no paint job).
+    m = re.search(
+        rf"\b(?:paint|repaint|stain|color|colour)\w*\s+(?:[\w']+\s+){{0,4}}?({_COLORS})\b",
+        question or "",
+        re.I,
+    )
     if m:
         color = m.group(1).lower().replace("grey", "gray")
         return secrets.choice(NOT_MY_CALL_COLOR).format(color=color, Color=color.capitalize())

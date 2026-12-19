@@ -548,11 +548,16 @@ ITEM = re.compile(
 # "PART 4 - ARCHITECTURAL REVIEW PROCEDURE" and "CHAPTER 2" are headings the same way
 # (D-ACORN-APPROVAL, owner 2026-12-19: a Rules quote carried a lighting clause and the next
 # Part's heading).
+# PART and CHAPTER only as a line of their own (the number, then nothing or " - TITLE" in
+# capitals): "PART 3 of the plan..." or a wrapped "CHAPTER 51, AND ..." is running text
+# (stand-in SIR-505).
 ARTICLE = re.compile(
-    r"(?m)^[ \t]*(ARTICLE|PART|CHAPTER)[ \t]+([IVXLC]+|\d{1,2})\b"
+    r"(?m)^[ \t]*(?:(ARTICLE)[ \t]+([IVXLC]+|\d{1,2})\b"
     r"(?:[ \t.:\-]*$(?:\n[ \t]*)*"
     r"(?:\n?[ \t]*(?!(?:SECTION|SEC\.)[ \t])[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
     r"|[^\n]*)"
+    r"|(PART|CHAPTER)[ \t]+([IVXLC]+|\d{1,2})[ \t]*"
+    r"(?:[.:\-\u2013\u2014][ \t]*[A-Z][A-Z0-9 ,.:;'&/()\-]*)?[ \t]*$)"
 )
 HEADINGS = ("Article", "Part", "Chapter")
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
@@ -570,7 +575,8 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
         before = _numbered(SECTION.finditer(text, 0, m.start()))
         number_only = before and not text[before[-1].end() : m.start()].strip(" \t\n.")
         if not number_only:
-            marks.append((sum(len(x) for x in out), f"{m.group(1).title()} {m.group(2)}"))
+            kind, num = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            marks.append((sum(len(x) for x in out), f"{kind.title()} {num}"))
         out.append("\n")
         pos = m.end()
     out.append(text[pos:])
@@ -1478,18 +1484,40 @@ _NOT_WITHOUT = re.compile(
 )
 
 
+_BARE_YOU_CAN = re.compile(r"^you\s+(?:can|may)\s*[.!]\s*", re.I)
+_PERMISSIVE_START = re.compile(
+    r"^(?:you\s+(?:can|may|could|are\s+allowed)|if|with|provided|providing|once|as\s+long)\b",
+    re.I,
+)
+# An outright no: nobody's approval will change it (SIR-504), so no "not my call" lead.
+_REFUSED = re.compile(
+    r"\bnot\s+an?\s+approved\b|\b(?:will|would)\s+not\s+(?:be\s+)?approv|\bwon't\s+approv"
+    r"|\bnever\s+(?:be\s+)?approv|\b(?:is|are)\s+not\s+allowed\b|\bprohibited\b",
+    re.I,
+)
+_UNLESS = re.compile(r"\b(?:without|unless|until|before|first)\b", re.I)
 # An answer that says approval is NOT needed (SIR-003): no "not my call" lead over it.
 _NO_APPROVAL = re.compile(
-    r"\b(?:no|don't|doesn't|do\s+not|does\s+not|isn't|aren't|without)\s+(?:[\w']+\s+){0,2}?"
+    r"\b(?:no|don't|doesn't|do\s+not|does\s+not|isn't|aren't|won't|will\s+not|never|without)"
+    r"\s+(?:[\w']+\s+){0,4}?"
     r"(?:approv\w*|permission|consent|permit)\b"
     r"|\b(?:approv\w*|permission|consent|permit)\s+(?:is|are)\s+not\s+(?:needed|required)",
     re.I,
 )
-_FORBIDS = re.compile(r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't)\b", re.I)
+_FORBIDS = re.compile(r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't|never)\b", re.I)
 
 
 def needs_approval(summary: str) -> bool:
     return bool(APPROVAL.search(summary or ""))
+
+
+def refused(summary: str) -> bool:
+    """True when the answer is a flat no ("purple is not an approved color", "you can't ...")
+    with no approval that would change it."""
+    text = summary or ""
+    if _REFUSED.search(text):
+        return True
+    return bool(_FORBIDS.search(text)) and not _UNLESS.search(text)
 
 
 def says_none_needed(summary: str) -> bool:
@@ -1498,7 +1526,12 @@ def says_none_needed(summary: str) -> bool:
     m = _NO_APPROVAL.search(summary or "")
     if not m:
         return False
-    return not (m.group(0).lower().startswith("without") and _FORBIDS.search(summary))
+    if re.search(r"\bnot\s+without\b", summary, re.I):
+        return False  # "Not without approval": one is needed
+    found = m.group(0).lower()
+    if "without" in found and not found.startswith("without"):
+        return False  # "never start without approval": one is needed
+    return not (found.startswith("without") and _FORBIDS.search(summary))
 
 
 def without_yes_or_no(summary: str) -> str:
@@ -1508,11 +1541,20 @@ def without_yes_or_no(summary: str) -> str:
     if not needs_approval(summary) or not YES_NO.match(summary or ""):
         return summary
     rest = YES_NO.sub("", summary, count=1)
+    if says_none_needed(rest):
+        # "You can repaint in the same color without approval": true as it stands.
+        return rest[:1].upper() + rest[1:]
     for pattern in (_YOU_CAN_IF, _NOT_WITHOUT):
         m = pattern.match(rest)
         if m:
-            rest = "You need " + rest[m.end() :]
-            break
+            return "You need " + rest[m.end() :]
+    # Anything else still must not read as permission (stand-in SIR-503): a bare "You can." is
+    # dropped, a leading "But" goes, and a leftover "you can"/"if"/"with" clause follows a plain
+    # "You need approval first."
+    rest = _BARE_YOU_CAN.sub("", rest, count=1)
+    rest = re.sub(r"^but\s+", "", rest, flags=re.I)
+    if _PERMISSIVE_START.match(rest):
+        return "You need approval first: " + rest[:1].lower() + rest[1:]
     return rest[:1].upper() + rest[1:]
 
 
@@ -1622,7 +1664,7 @@ THINKING_LEVELS = ("least", "low", "medium", "high", "google")
 
 def _not_my_call(question: str, summary: str, request=None) -> str:
     """The helper's lead over an approval answer to a "can I...?" question, else ""."""
-    if not needs_approval(summary) or says_none_needed(summary):
+    if not needs_approval(summary) or says_none_needed(summary) or refused(summary):
         return ""
     if not ASKS_LEAVE.search(question or ""):
         return ""

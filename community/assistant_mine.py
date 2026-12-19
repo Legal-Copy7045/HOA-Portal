@@ -167,6 +167,17 @@ def quick_intent(question: str) -> str | None:
 
 
 ASSESSMENTS = re.compile(r"\b(assessments?|dues|hoa fees?|monthly fees?)\b", re.I)
+# The person's own open requests: the ARC list's Open tab without drafts (stand-in SIR-502: a
+# request approved pending its township permit is still open and waiting on the owner).
+OWN_OPEN_ARC = (
+    "neighbors",
+    "submitted",
+    "in_review",
+    "changes_requested",
+    "approved_pending_permit",
+    "permit_review",
+    "appeal",
+)
 OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
 
 
@@ -393,7 +404,7 @@ def _my_arc(user, request, open_only: bool = False) -> Mine | None:
         .filter(lot_id__in=roles.account_lot_ids)
         .filter(owner_era_q(roles))
         .exclude(state="draft")
-        .filter(**({"state__in": OPEN_ARC} if open_only else {}))
+        .filter(**({"state__in": OWN_OPEN_ARC} if open_only else {}))
         .order_by("-created_at")[: MAX_LINES + 1]
     )
     if open_only:

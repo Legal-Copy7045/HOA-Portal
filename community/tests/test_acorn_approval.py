@@ -130,6 +130,12 @@ def test_a_no_that_belongs_to_the_sentence_stays(ai_wrote):
         ("Approval is not required for a same-color repaint.", False),
         ("You can't build a shed without approval from the Committee.", True),
         ("You need approval from the Committee before you start.", True),
+        # Stand-in logic pass SIR-507 and SIR-504.
+        ("You do not need the Committee's approval for this.", False),
+        ("You don't need to get approval for annual flowers.", False),
+        ("You won't need approval for that.", False),
+        ("Never start work without the Committee's approval.", True),
+        ("You can't paint your shed purple; purple is not an approved color.", False),
     ],
 )
 def test_no_lead_over_an_answer_that_needs_no_approval(summary, lead):
@@ -259,3 +265,69 @@ def test_a_part_heading_starts_its_own_passage():
 
 def test_split_version_rebuilds_the_library():
     assert assistant.SPLIT_VERSION >= 5
+
+
+# --- Stand-in logic pass (SIR-501..506) --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ai_wrote", "shown"),
+    [
+        ("Yes, you can. Paint colors need approval from the Committee.", "Paint colors need"),
+        ("Yes, but you need approval from the Committee.", "You need approval from the"),
+        (
+            "Yes, you can paint your house and garage purple provided you get approval.",
+            "You need approval first: you can paint",
+        ),
+        ("Yes, if the Committee approves it in writing.", "You need approval first: if the"),
+        ("Sure, with the Board's written consent.", "You need approval first: with the"),
+    ],
+)
+def test_what_is_left_never_reads_as_permission(ai_wrote, shown):
+    assert assistant.without_yes_or_no(ai_wrote).startswith(shown)
+
+
+def test_a_color_is_named_back_only_when_painting():
+    for _ in range(10):
+        assert "red" not in acorn_lines.not_my_call("Can I park my red truck overnight?")
+        assert "lime" not in acorn_lines.not_my_call("Can I spread lime on the lawn?").lower()
+    assert "purple" in acorn_lines.not_my_call("Can I paint my shed purple?").lower()
+
+
+def test_part_in_running_text_is_no_heading():
+    text = (
+        "1.2 Act. This Declaration is subject to the Act, 68 Pa.C.S.\n"
+        "CHAPTER 51, AND ALL AMENDMENTS TO IT.\n"
+        "PART 3 of the plan shows the roads and the stormwater basin.\n\n"
+        "1.3 Next. The next section of the fictional declaration.\n"
+    )
+    pieces = dict(assistant.split_sections(text))
+    assert "CHAPTER 51, AND" in pieces["1.2"] and "PART 3 of the plan" in pieces["1.2"]
+    assert not any(k.startswith(("Part", "Chapter")) for k in pieces)
+
+
+def test_open_arcs_include_one_waiting_on_its_permit(on, owner, lot):
+    _arc(lot, owner, "Garden shed", ArcState.APPROVED_PENDING_PERMIT)
+    mine = assistant_mine.answer("my_open_arc", owner, _request(owner))
+    assert "Garden shed" in mine.lines[0].text
+
+
+def test_part_openings_are_no_amendable_section(on):
+    from community.models import AssistantPassage
+    from governance import amendments
+
+    AssistantPassage.objects.all().delete()
+    for i, (section, text) in enumerate(
+        [("Part 1", "This Part sets out the general rules."), ("1.1", "Lots are homes.")]
+    ):
+        AssistantPassage.objects.create(
+            source="document",
+            kind="declaration",
+            section=section,
+            text=text,
+            position=i,
+            label=f"Declaration {section}",
+            url="/documents/1/",
+        )
+    sections = [s["section"] for s in amendments.library_base("declaration")]
+    assert sections == ["1.1"]
