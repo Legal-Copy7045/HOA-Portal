@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Import answers · Community guide · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><p class="small muted"><a href="{% url 'community_guide_manage' %}">Community guide</a></p><h1>Import a file of answers</h1>
+    <p class="subtitle">Paste the contents of a guide answers file. Only blank topics are filled: nothing the board already wrote is replaced. Every answer can be edited afterwards.</p></div></div>
+  <form method="post" class="card" data-testid="guide-import-form">{% csrf_token %}
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <div class="field"><label for="i-a">Answers file contents</label>
+      <textarea id="i-a" name="answers" rows="14" required aria-describedby="i-a-help">{{ text }}</textarea>
+      <p class="help" id="i-a-help">A JSON file of answers, at most {{ max_bytes|filesizeformat }}. Open the file, copy everything and paste it here.</p></div>
+    <div class="form-actions"><button type="submit" data-testid="guide-import-save">Import</button> <a href="{% url 'community_guide_manage' %}">Cancel</a></div>
+  </form>
+{% endblock %}

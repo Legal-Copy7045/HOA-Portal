@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6569
+# highest issued: SCN-6582
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6570,3 +6570,16 @@ SCN-6566: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[tenan
 SCN-6567: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[treasurer]"
 SCN-6568: "scenarios: help_assistant::test_each_persona_asks_or_is_refused[view_only]"
 SCN-6569: "scenarios: help_assistant::test_a_visitor_is_sent_to_sign_in"
+SCN-6570: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[arc_reviewer]"
+SCN-6571: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[auditor]"
+SCN-6572: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[director]"
+SCN-6573: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[former_owner]"
+SCN-6574: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[manager]"
+SCN-6575: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[president]"
+SCN-6576: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[secretary]"
+SCN-6577: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[sole_owner]"
+SCN-6578: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[sysadmin]"
+SCN-6579: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[tenant]"
+SCN-6580: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[treasurer]"
+SCN-6581: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[view_only]"
+SCN-6582: "scenarios: community_guide::test_a_visitor_is_sent_to_sign_in"

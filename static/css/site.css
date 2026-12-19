@@ -3376,3 +3376,14 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
 
+
+/* Community guide (D-COMMUNITY-GUIDE): one topic's facts as label and answer rows. */
+.guide-item { padding: .75rem 0; border-top: 1px solid var(--line); }
+.guide-item:first-of-type { border-top: 0; }
+.guide-item h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.guide-facts { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; gap: .2rem 1rem; margin: 0 0 .4rem; }
+.guide-facts dt { color: var(--muted); }
+.guide-facts dd { margin: 0; overflow-wrap: anywhere; }
+.guide-note { margin: .2rem 0 .4rem; }
+.guide-meta { margin: .2rem 0 0; }
+@media (max-width: 600px) { .guide-facts { grid-template-columns: 1fr; } .guide-facts dd { margin-bottom: .35rem; } }

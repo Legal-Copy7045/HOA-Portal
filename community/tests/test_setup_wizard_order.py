@@ -80,6 +80,7 @@ ORDER = [
     "common_areas",
     "vendor_reviews",
     "help_assistant",  # D-ASSISTANT
+    "community_guide",  # D-COMMUNITY-GUIDE
     "records",
     # Server extras (for the sysadmin)
     "site_use",

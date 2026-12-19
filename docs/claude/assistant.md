@@ -21,6 +21,8 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
   every document and says when the named one is silent.
 - Amendments: an amendment passage that names "Section N.N ... amended" carries
   `amends`; it is sent with any section it changes and shown beside it, newest first.
+- The Community guide's filled topics and board answers (source `community`, everyone who may
+  ask; "The Community guide" below, D-COMMUNITY-GUIDE).
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers or words the passages don't support is dropped.
@@ -428,3 +430,68 @@ banner, the scene around them, placed by each helper's head, chest and nose anch
 hop, blink and bounce like Acorn and have their own thinking motion (`data-motion`: tilt, sway,
 nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project files
 `personas/festive/`.
+
+## The Community guide (D-COMMUNITY-GUIDE)
+
+Owner 2026-12-18: owners will ask about trash, recycling, utilities and the township, none of
+which the governing documents hold; Acorn answers only from text in the portal, so the board
+keeps a guide of everyday facts and Acorn reads it. "Allow the board to add a question and an
+answer if we're seeing a trend in Acorn." Optional feature `community_guide` (on by default).
+
+Code: `community/guide_catalogue.py` (the ready-made topics), `community/community_guide.py`
+(reading, saving, Acorn's passages, unanswered groups, import), `community/guide_views.py`,
+`templates/community/community_guide/`, model `GuideEntry` (`community/models_guide.py`).
+
+### Topics
+
+- 128 ready-made topics in 14 sections; 19 belong to the Pennsylvania pack, shown when the rule
+  `guide.state_pack` is `pa` (the default; `none` hides them). Another state is a new pack: a
+  few catalogue lines with that pack's key and a choice on the rule.
+- Each topic has short blanks (fields), an optional note, who runs it, an https:// link, a
+  check-again period (1, 3, 6, 12 or 24 months; holiday trash schedule 1) and the date it was
+  last checked. A `hint` says where to look, never an answer: the catalogue ships no answers.
+- Facts only. A rule (where cans are kept, parking, fences) stays in the governing documents;
+  wording that reads like a rule (`RULE_WORDS`) gets a warning, never a refusal.
+- Public details only: offices, companies, their numbers and websites. An email at a free mail
+  provider (`PERSONAL_EMAIL`) is refused as a neighbor's detail.
+- Things the portal already answers (dues, autopay, ARC requests, resale certificates, meetings,
+  votes, the directory, vendor reviews) are not topics: Acorn answers them from Help.
+
+### Records and permissions
+
+- `GuideEntry` is append-only (model, trigger): every save, Still right, switch off or take-down
+  is a new row; the newest row of a key is current, the rest its history. Ready-made topics
+  use their catalogue key; the board's own questions are `qa-<n>`.
+- `community_guide.view`: everyone who reads Help. `community_guide.edit`: the board; any one
+  board member saves (owner's recommended choice 2026-12-18: information, not a decision).
+- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported`, the key and
+  counts only, never the text.
+
+### Pages
+
+- Help, Community guide (`/help/community/`): filled topics by section, search, Checked month
+  (a warning badge once past the check date), who runs it and "check with them for changes".
+- The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
+  couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
+  answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
+  200 KB at most, fills blank topics only and adds board answers once).
+
+### Acorn
+
+- Filled topics and board answers are library passages (source `community`) for everyone who
+  may ask; part of the fingerprint, so a save rebuilds the library. Label
+  "Community guide: <section>: <topic>"; text: the fields, note, website, "Checked <Month
+  Year>.", "Run by X, so check with them for changes." for anyone outside the HOA, and "This was
+  last checked N months ago and may be out of date." past the check date.
+- A blank or switched-off topic is not in the library, so Acorn says the documents don't cover
+  it and offers to send the question to the board (the usual not-found path).
+- Unanswered groups (`community_guide.gaps`): the kept `AssistantQuestion` rows with outcome
+  not_found (no names, `assistant.keep_days`), grouped by the blank ready-made topic sharing the
+  most words with the question, else by its first three content words; most asked first;
+  groups whose topic is now filled or switched off, or whose wording a board answer lists, drop
+  off. A rule-like group ("can I park", "how tall") is pointed at the governing documents.
+
+### Not in the repository
+
+A community's real answers are never committed: they are typed on the portal or pasted on
+Import. Tests use fictional places (Lakeview Township, Hillcrest Disposal).
