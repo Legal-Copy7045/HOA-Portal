@@ -69,6 +69,14 @@ def open_for_hash(code_hash: str) -> list[Invitation]:
     return [inv for inv in rows if services.matches_record(inv)]
 
 
+def pickable(invitations) -> list[Invitation]:
+    """The owners "Which owner are you?" may offer on a letter shared by more
+    than one owner: never one with a seat, office or role (release 0.142 review
+    EXP-001), whom another holder of the letter could otherwise sign up as;
+    the board invites them itself."""
+    return [inv for inv in invitations if not holds_a_seat_office_or_role(inv.person_id)]
+
+
 def choices(invitations) -> list[dict]:
     """ "Which owner are you?": the names on the letter, nothing else."""
     return [{"id": inv.pk, "name": inv.person.display_name} for inv in invitations]
@@ -120,6 +128,28 @@ def _owner_lot_ids(person_id: int) -> set[int]:
         return set(
             Ownership.objects.active().filter(person_id=person_id).values_list("lot_id", flat=True)
         )
+
+
+def holds_a_seat_office_or_role(person_id: int) -> bool:
+    """Any board seat, office or role, now or ever (release 0.142 review
+    EXP-001): such a login is never made from a shared home letter or an
+    owner's typed address; the board invites them itself."""
+    from community.models import BoardSeat, OfficeHolding, RoleAssignment
+
+    with system_access("co-owners: seats, offices and roles"):
+        return (
+            BoardSeat.objects.filter(person_id=person_id).exists()
+            or OfficeHolding.objects.filter(person_id=person_id).exists()
+            or RoleAssignment.objects.filter(person_id=person_id).exists()
+        )
+
+
+def holds_more_than_the_home(person_id: int, home_ids: set[int]) -> bool:
+    """A seat, office or role, or a home beyond ``home_ids``: an owner's typed
+    address must never make that login (release 0.142 review EXP-001)."""
+    if holds_a_seat_office_or_role(person_id):
+        return True
+    return not _owner_lot_ids(person_id) <= set(home_ids)
 
 
 def _own_person(user):
@@ -251,6 +281,11 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             typed = ""
         if not typed:
             raise HomeSignupError("Enter their email address.")
+        if holds_more_than_the_home(person.pk, _owner_lot_ids(me.pk)):
+            raise HomeSignupError(
+                f"The board needs to invite {person.display_name} itself. "
+                "Use Tell the board to ask them."
+            )
         if User.objects.filter(email=typed).exists() or typed == normalize_email_address(
             user.email
         ):

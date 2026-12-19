@@ -76,6 +76,9 @@ def _start_letter(request, invitation, code: str):
     owners = home_signup.open_for_hash(code_hash) if invitation.channel == "paper" else []
     if len(owners) <= 1:
         return _start_session_hashed(request, invitation, code_hash)
+    owners = home_signup.pickable(owners)
+    if not owners:
+        return render(request, INVALID, status=404)
     request.session.cycle_key()
     request.session.pop(SESSION_KEY, None)
     request.session.pop(SESSION_TOKEN_KEY, None)

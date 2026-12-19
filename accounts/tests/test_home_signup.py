@@ -350,3 +350,67 @@ def test_accepting_rechecks_the_proved_code_on_the_locked_row(board, paper_on, c
         services.accept_invitation(
             inv, email="morgan@example.com", token_hash=services.token_hash("OLDCODE")
         )
+
+
+def _arc_role(person):
+    from community.models import AppointedBy, Role, RoleAssignment
+    from community.tests.factories import days_ago
+
+    with system_access("t"):
+        RoleAssignment.objects.create(
+            person=person,
+            role=Role.ARC_REVIEWER,
+            start_date=days_ago(10),
+            appointed_by=AppointedBy.BOARD,
+            citation="Declaration (test)",
+        )
+
+
+def test_a_typed_address_never_makes_a_login_with_a_role_or_another_home(couple, board):
+    """Release 0.142 review EXP-001: an owner's typed address can't create a
+    co-owner's login that would carry a role or a home the inviter doesn't share."""
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    _arc_role(casey)
+    with (
+        mock.patch("accounts.tasks.send_invitation.defer") as defer,
+        pytest.raises(home_signup.HomeSignupError, match="board needs to invite"),
+    ):
+        home_signup.invite_co_owner(user, casey.pk, email="typed@example.com")
+    assert defer.call_count == 0 and _invs(casey) == []
+    home_two = LotFactory()
+    other = _owner("Riley Lee (demo)", "", morgan_home := _owned_lot(morgan))
+    _owner_also(other, home_two)
+    with pytest.raises(home_signup.HomeSignupError, match="board needs to invite"):
+        home_signup.invite_co_owner(user, other.pk, email="typed2@example.com")
+    assert morgan_home is not None and _invs(other) == []
+
+
+def test_which_owner_are_you_never_offers_an_owner_with_a_role(client, board, paper_on, couple):
+    """Release 0.142 review EXP-001: whoever holds the home's letter can't sign
+    up as a co-owner with a seat, office or role."""
+    _morgan, casey = couple
+    _arc_role(casey)
+    code = _pdf_code(_print(client, board, couple))
+    response = client.post(reverse("invite_code"), {"code": code})
+    assert response["Location"] == reverse("invite_who")
+    page = client.get(reverse("invite_who")).content.decode()
+    assert "Morgan Lee (demo)" in page and "Casey Lee (demo)" not in page
+    casey_inv = _invs(casey)[0]
+    response = client.post(reverse("invite_who"), {"owner": str(casey_inv.pk)})
+    assert response.status_code == 200 and "Pick your name." in response.content.decode()
+
+
+def _owned_lot(person):
+    from community.models import Ownership
+
+    with system_access("t"):
+        return Ownership.objects.filter(person=person).first().lot
+
+
+def _owner_also(person, lot):
+    from community import services as community
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+
+    community.record_ownership(person=person, lot=lot, start_date=days_ago(30), actor=SYSTEM)

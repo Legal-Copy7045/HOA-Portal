@@ -606,6 +606,8 @@ def amendment_copy_file(request, pk, copy_id):
     copy = get_object_or_404(
         AmendmentBallotCopy.objects.for_user(request.user).filter(ballot=ballot), pk=copy_id
     )
+    if not amendment_copies.may_open(copy, request.user):
+        raise Http404
     found = amendment_copies.file_of(copy)
     if found is None:
         raise Http404

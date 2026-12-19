@@ -264,3 +264,37 @@ def test_no_copy_for_a_paper_ballot_or_a_home_with_nothing_new(w):
     other_lot = LotFactory()
     with pytest.raises(amendment_copies.CopyError):
         amendment_copies.make(ballot, lot_id=other_lot.pk, actor=owner)
+
+
+def test_a_co_owner_who_joins_later_never_sees_how_the_home_voted_before(
+    w, client, django_capture_on_commit_callbacks
+):
+    """Release 0.142 review BUG-001: a copy made after a co-owner joins still
+    prints the answers cast before; that co-owner never opens it."""
+    from community.models import Lot
+
+    ballot, (first, second) = _two(w)
+    owner = w["owners"][0]
+    lot = Lot.objects.unscoped("t").get(pk=_home(owner))
+    _cast(ballot, owner, {first.pk: "for"}, django_capture_on_commit_callbacks)
+    newcomer = make_member()
+    # Two days later (ownership is by the day) the newcomer joins and the
+    # owner answers the second question.
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=2), tick=True):
+        community.record_ownership(
+            person=_person(newcomer), lot=lot, start_date=timezone.localdate(), actor=SYSTEM
+        )
+        _cast(ballot, owner, {second.pk: "against"}, django_capture_on_commit_callbacks)
+        _check_newcomer(ballot, owner, newcomer, client)
+
+
+def _check_newcomer(ballot, owner, newcomer, client):
+    copies = sorted(_copies(ballot), key=lambda c: c.number)
+    assert len(copies) == 2
+    client.force_login(newcomer)
+    for copy in copies:
+        url = reverse("amendment_copy_file", args=[ballot.pk, copy.pk])
+        assert client.get(url).status_code == 404
+    assert amendment_copies.visible(ballot, newcomer) == []
+    # The owner who voted keeps both.
+    assert {c.pk for c in amendment_copies.visible(ballot, owner)} == {c.pk for c in copies}

@@ -339,14 +339,34 @@ def after_cast(ballot: AmendmentBallot, *, lot_id: int, actor, request=None) -> 
 # --- The ballot page ----------------------------------------------------------------------
 
 
+def may_open(copy: AmendmentBallotCopy, user) -> bool:
+    """On top of scoping (release 0.142 review BUG-001, EXP-003): a copy prints
+    the home's answers from its maker's ownership, so another person opens it
+    only as an owner on the deed (never a contact) who owned the home when
+    every answer of the home made by then was cast: a co-owner who joined later
+    never sees how a departed co-owner voted. The owner who voted keeps theirs."""
+    from core.policy import roles_for
+    from core.scoping import owned_at
+
+    if copy.cast_by_id == user.pk:
+        return True
+    roles = roles_for(user)
+    lot_id = int(copy.lot_id)
+    if lot_id not in roles.owned_lot_ids or not owned_at(roles, lot_id, copy.made_at):
+        return False
+    rows = _home_rows(copy.ballot, lot_id).values()
+    return all(owned_at(roles, lot_id, b.cast_at) for b in rows if b.cast_at <= copy.made_at)
+
+
 def visible(ballot: AmendmentBallot, user):
     """Copies of this ballot the person may open (their homes, their own time)."""
-    return list(
+    found = (
         AmendmentBallotCopy.objects.for_user(user)
         .filter(ballot=ballot)
-        .select_related("lot")
+        .select_related("lot", "ballot")
         .order_by("lot__number", "number")
     )
+    return [c for c in found if may_open(c, user)]
 
 
 def missing_lots(ballot: AmendmentBallot, user) -> list:

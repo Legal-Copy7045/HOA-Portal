@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-vza9nf",
  "reviewed_commit": "70ded00ea3f8e2431687381c3aa87e6c8a6742d7",
- "reviewed_at": "2026-12-19 06:58 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-19 07:28 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -34,6 +34,141 @@
    "outcome": "catch-up",
    "note": "hardening",
    "issue": "#294"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A co-owner who joins mid-ballot can read how a departed co-owner voted, on a later signed copy",
+   "file": "governance/amendment_copies.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "may_open: a copy opens only for owners on the deed through every answer it can print; test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A buyer's signed copy says questions the seller already answered are 'Not answered yet' and can still be voted",
+   "file": "governance/amendment_copies.py",
+   "line": 148,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A setup-again link (D59) accepted without a password leaves the earlier password working",
+   "file": "accounts/services.py",
+   "line": 492,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "'Ask the board to add a co-owner' has no limit and no permission check, so it can email every board member without end",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A 'This wasn't me' link that did not lock stays valid and re-alerts the whole board on every post",
+   "file": "accounts/home_signup.py",
+   "line": 422,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "cache.touch on every hit turns the hourly limit into a window that never resets while hits continue",
+   "file": "governance/amendment_paper_views.py",
+   "line": 112,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "info",
+   "title": "The teller's arrival date can count a ballot that arrived after the deadline; the audit records only that a date was typed",
+   "file": "governance/amendment_paper.py",
+   "line": 662,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "CLM-009 no longer holds as written: owners can invite a co-owner to a typed address and a shared home code lets the holder sign up as any owner on the letter",
+   "file": "accounts/home_signup.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "CLM-009 names both owner-approved exceptions"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The sign-in steps' hourly rate limits reset after 5 minutes (the EXP-003 cache defect fixed for the public pages was not fixed here)",
+   "file": "accounts/views.py",
+   "line": 46,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "home_signup.ask_board_to_add_owner calls no policy.require; only the wizard view's guard stops non-owners",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An owner can create a co-owner's whole login at a mailbox the owner chooses, which brings that person's other homes and any board seat",
+   "file": "accounts/home_signup.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "typed address refused for a seat/office/role or another home; shared letter never offers a seat/office/role holder; tests"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "The stand-in review gate treats docker-compose*.yml, .dockerignore and the security allowlist YAMLs as non-code",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "compose, .dockerignore, docker/, core/*_allowlist.yaml count as code; test"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Household and view-only account contacts can open a home's signed ballot copies, which the code and page say only owners see",
+   "file": "governance/models_amendment_copy.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "may_open needs ownership on the deed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Changes after the review go unflagged in any file named by any finding, and in files beyond the compare API's 300-file cap",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 117,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
   }
  ]
 }

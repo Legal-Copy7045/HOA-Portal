@@ -57,6 +57,15 @@ def test_a_pull_request_that_changes_code_needs_the_review_and_docs_or_dependabo
     assert not c.needs_review(["requirements/base.txt", "web/app.py"], "dependabot[bot]")
     for path in ("requirements/base.txt", "pyproject.toml", "docker/clamd.conf", ".env.example"):
         assert c.needs_review([path], OWNER), path  # SIR-008
+    for path in (  # release 0.142 review EXP-002
+        "docker-compose.yml",
+        "docker-compose.override.yaml",
+        ".dockerignore",
+        "docker/postgres/init-roles.sql",
+        "core/scoping_allowlist.yaml",
+        "core/safe_html_allowlist.yaml",
+    ):
+        assert c.needs_review([path], OWNER), path
     assert c.slug("claude/project-thread-wa7n5a") == "claude-project-thread-wa7n5a"
     assert "/" not in c.slug("../../etc/x")
 
