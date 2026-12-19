@@ -176,8 +176,8 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   be ahead of CR, so that you can fix anything you find before CR finds it"). Aikido's free plan stopped
   reviewing on 2026-12-18. Every release and builder pull request that changes code gets, in this order,
   while it is still a draft:
-  1. **Our own review, independent and off GitHub.** `python3 regression/stand_in_review.py brief --base
-     origin/main` (a stacked branch: `--base` its base) writes `regression/out/stand-in/brief.md`: Aikido's
+  1. **Our own review, independent and off GitHub.** Commit, then `python3 regression/stand_in_review.py
+     brief --base origin/main` (a stacked branch: `--base` its base; it names the commit reviewed) writes `regression/out/stand-in/brief.md`: Aikido's
      focus (security and logic bugs at medium and up, lows for catch-up, no style), the branch's files, the
      security claims their code touches, earlier rounds' findings, the findings schema. One fresh read-only
      Opus reviewer gets only that brief (never the builder's notes or reasoning) and writes
@@ -204,8 +204,9 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   Merge checks in `ci-result` (pull requests only): "Stand-in review outcomes recorded"
   (`.github/scripts/stand_in_check.py`) fails when a pull request that changes code (Python, templates,
   scripts, `.github/`, Docker, compose, `infra/`; Dependabot's excepted) has no record for its branch, the
-  review did not finish, or a critical, high or medium finding has no outcome (not-real needs its reason,
-  catch-up its issue); "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
+  review did not finish, the reviewed commit is not in the head's history, code the review never saw
+  changed after it (other than fixes in the files its findings name, and tests: review again), or a
+  critical, high or medium finding has no outcome (not-real needs its reason, catch-up its issue); "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
   conversations and waits while CodeRabbit's review of the head commit runs (up to 30 minutes after it
   started). Time per release (owner rule: process changes say it): our reviewer about 5 to 10 minutes beside
   the local checks (about 0 to 5 added); fixes as found; CodeRabbit after the push about 10 to 15 minutes

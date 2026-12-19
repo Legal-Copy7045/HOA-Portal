@@ -55,6 +55,8 @@ def test_a_pull_request_that_changes_code_needs_the_review_and_docs_or_dependabo
     assert c.needs_review(["templates/x.html", "docs/a.md"], OWNER)
     assert not c.needs_review(["docs/claude/roadmap.md", "CHANGELOG.md", "VERSION"], OWNER)
     assert not c.needs_review(["requirements/base.txt", "web/app.py"], "dependabot[bot]")
+    for path in ("requirements/base.txt", "pyproject.toml", "docker/clamd.conf", ".env.example"):
+        assert c.needs_review([path], OWNER), path  # SIR-008
     assert c.slug("claude/project-thread-wa7n5a") == "claude-project-thread-wa7n5a"
     assert "/" not in c.slug("../../etc/x")
 
@@ -159,8 +161,11 @@ def test_status_lists_coderabbit_conversations_nobody_answered():
             out["in_reply_to_id"] = reply_to
         return out
 
-    found = m.coderabbit_open([c(1, bot), c(2, bot), c(3, OWNER, reply_to=2)])
-    assert [x["id"] for x in found] == [1]
+    found = m.coderabbit_open(
+        [c(1, bot), c(2, bot), c(3, OWNER, reply_to=2), c(4, bot), c(5, "other[bot]", reply_to=4)],
+        OWNER,
+    )
+    assert [x["id"] for x in found] == [1, 4]  # SIR-011: only our reply answers, as in CI
 
 
 def test_the_checks_and_the_procedure_are_wired():

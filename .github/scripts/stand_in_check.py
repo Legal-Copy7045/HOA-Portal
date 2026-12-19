@@ -29,7 +29,8 @@ OUTCOMES = ("fixed", "not-real", "catch-up")
 # What counts as code: a pull request touching none of these (docs, records, requirements from
 # Dependabot) needs no stand-in review.
 CODE = re.compile(
-    r"(\.(py|html|js|sh)$|^\.github/|(^|/)Dockerfile|(^|/)compose[^/]*\.ya?ml$|^infra/)"
+    r"(\.(py|html|js|sh|toml|conf)$|^\.github/|(^|/)Dockerfile|(^|/)compose[^/]*\.ya?ml$|^infra/"
+    r"|^requirements/|^\.env\.example$)"
 )
 BOTS = ("dependabot[bot]",)
 # Tests that come with a fix are no new code for the review to see.
@@ -66,7 +67,7 @@ def problems(record: dict) -> list[str]:
     return out
 
 
-def after_review(compare: dict, record: dict) -> list[str]:
+def after_review(compare: dict, record: dict, pr_files: list[str] | None = None) -> list[str]:
     """What the head adds after the reviewed commit that the review never saw: the reviewed commit must
     be an ancestor of the head (not a record left by an older branch of the same name), and code changed
     since then must be in a file a finding names (a fix); anything else needs the review again."""
@@ -121,7 +122,8 @@ def main(argv: list[str]) -> int:
         print("Stand-in review: missing token, head commit or head branch.")
         return 1
     pr = _get(f"https://api.github.com/repos/{repo}/pulls/{number}", token)
-    if not needs_review(_files(repo, number, token), (pr.get("user") or {}).get("login", "")):
+    pr_files = _files(repo, number, token)
+    if not needs_review(pr_files, (pr.get("user") or {}).get("login", "")):
         print("Stand-in review: this pull request changes no code; none needed.")
         return 0
     path = f"{RECORDS}/{slug(ref)}.json"
@@ -140,7 +142,7 @@ def main(argv: list[str]) -> int:
         todo.append("the record names no reviewed commit")
     else:
         compare = _get(f"https://api.github.com/repos/{repo}/compare/{reviewed}...{sha}", token)
-        todo += after_review(compare, record)
+        todo += after_review(compare, record, pr_files)
     lows = [
         f
         for f in record.get("findings", [])

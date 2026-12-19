@@ -186,6 +186,8 @@ def _save(path: Path, record: dict) -> None:
 def cmd_brief(args) -> int:
     from standard import FINDINGS_SCHEMA, PREAMBLE, load_yaml, profile
 
+    if _git("status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("Commit first: the review is of a commit, and the record names it.")
     base = _git("merge-base", args.base, "HEAD")
     changed = _git("diff", "--name-only", f"{base}..HEAD").splitlines()
     schema = json.loads(json.dumps(FINDINGS_SCHEMA))
@@ -224,6 +226,10 @@ def cmd_brief(args) -> int:
         )
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "brief.md").write_text(text, encoding="utf-8")
+    # The commit the reviewer is briefed on: record names it, not whatever HEAD is by then.
+    (OUT / "brief.json").write_text(
+        json.dumps({"commit": _git("rev-parse", "HEAD"), "base": base}), encoding="utf-8"
+    )
     print(
         f"brief: {OUT / 'brief.md'} ({len(changed)} files, base {base[:12]}); "
         f"the reviewer writes {OUT / 'findings.json'}"
@@ -234,6 +240,9 @@ def cmd_brief(args) -> int:
 def cmd_record(args) -> int:
     path = record_path()
     rec = _load(path)
+    briefed = _load(OUT / "brief.json").get("commit")
+    if not briefed:
+        raise SystemExit("No brief: run `stand_in_review.py brief` before the reviewer.")
     findings, status = [], "done"
     for name in args.findings:
         data = json.loads(Path(name).read_text(encoding="utf-8"))
@@ -244,7 +253,7 @@ def cmd_record(args) -> int:
     rec.update(
         {
             "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-            "reviewed_commit": _git("rev-parse", "HEAD"),
+            "reviewed_commit": briefed,
             "reviewed_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
             "reviewer": args.reviewer,
             "status": status,
@@ -281,15 +290,16 @@ def cmd_check(_args) -> int:
     return 1 if todo else 0
 
 
-def coderabbit_open(comments: list[dict]) -> list[dict]:
-    """CodeRabbit's conversations nobody but CodeRabbit has written in (the merge check's rule)."""
+def coderabbit_open(comments: list[dict], owner: str) -> list[dict]:
+    """CodeRabbit's conversations the repository owner's account has not answered (the merge check's
+    rule: another bot or a passer-by is no answer)."""
     roots: dict[int, list[dict]] = {}
     for c in sorted(comments, key=lambda c: (c.get("created_at", ""), c["id"])):
         roots.setdefault(c.get("in_reply_to_id") or c["id"], []).append(c)
     out = []
     for convo in roots.values():
         people = {((c.get("user") or {}).get("login") or "").lower() for c in convo}
-        if people == {"coderabbitai[bot]"}:
+        if convo[0]["user"]["login"].lower() == "coderabbitai[bot]" and owner.lower() not in people:
             out.append(convo[0])
     return out
 
@@ -316,7 +326,7 @@ def cmd_wait(args) -> int:
 def cmd_status(args) -> int:
     rp = repo()
     running, note = _coderabbit(rp, args.number)
-    rabbit = coderabbit_open(_pages(f"repos/{rp}/pulls/{args.number}/comments"))
+    rabbit = coderabbit_open(_pages(f"repos/{rp}/pulls/{args.number}/comments"), rp.split("/")[0])
     print(note)
     print(f"CodeRabbit conversations nobody has answered: {len(rabbit)}.")
     for c in rabbit:

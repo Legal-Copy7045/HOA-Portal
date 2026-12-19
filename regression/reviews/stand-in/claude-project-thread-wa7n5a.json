@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-wa7n5a",
- "reviewed_commit": "d1b91c98eb9c8e956703f4d796120cd633bd7e76",
- "reviewed_at": "2026-12-19 05:33 UTC",
+ "reviewed_commit": "62a39e9bb4625dd7ea612ceeeaafc8e8ab268ffd",
+ "reviewed_at": "2026-12-19 05:35 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -58,6 +58,51 @@
    "line": 4,
    "outcome": "fixed",
    "note": "docstring says the owner"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "medium",
+   "title": "record stamps reviewed_commit with HEAD at record time, not the commit the reviewer was briefed on",
+   "file": "regression/stand_in_review.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "brief refuses uncommitted changes and writes the briefed commit; record uses it"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Files outside the CODE pattern (dependency pins, pyproject, gitleaks and ClamAV config) need no stand-in review",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "requirements, toml, conf and .env.example count as code"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "Updating the branch from main after the review makes every main change count as unreviewed",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "only files in the pull request's own list count as late changes"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "low",
+   "title": "check_run runs from other apps share the recheck concurrency group and can cancel a pending real recheck",
+   "file": ".github/workflows/aikido-recheck.yml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "concurrency group keyed by event and app"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "low",
+   "title": "Local status counts any non-CodeRabbit reply as an answer while CI accepts only the repository owner's",
+   "file": "regression/stand_in_review.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "status uses the CI rule: only the owner's reply answers"
   }
  ]
 }
