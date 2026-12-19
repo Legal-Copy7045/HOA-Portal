@@ -64,6 +64,7 @@ HOUSE_STYLE = {
     "operations/vendor_onboarding.py": "vendor file",
     "operations/work_order_send.py": "work orders",
     "payments/receipts.py": "payment receipts",
+    "payments/refund_receipts.py": "refund receipts",
 }
 MAILED = {
     "accounts/rollout.py",

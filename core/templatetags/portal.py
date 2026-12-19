@@ -303,6 +303,7 @@ _TONES = {
         "unreachable",
         "refused",  # server task
         "bouncing",  # an outside thread email not sent: the address bounces (0.73.0)
+        "canceled",  # a refund Stripe canceled: the money did not go back (D-REFUND-RECEIPT)
     },
     "neutral": {
         "filed",  # an inbound email filed (0.70.0)

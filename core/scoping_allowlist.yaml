@@ -1956,6 +1956,12 @@
   "email_receipt": {uses: 1, reason: "receipt"}
   "lines": {uses: 1, reason: "receipt"}
   "receipt_pdf": {uses: 1, reason: "receipt"}
+"payments/refund_receipts.py":
+  "latest": {uses: 1, reason: "the refund's latest status for its receipt or the poller, after the caller reached the refund through a scoped read or as the system; status and last four digits only"}
+  "note_status": {uses: 1, reason: "system poll, no actor: finds the refund Stripe reports on a recorded payment and appends its new status (append-only)"}
+  "pending_payment_ids": {uses: 1, reason: "system daily poll, no actor: payment ids with a refund still pending, to keep asking Stripe; ids only"}
+  "receipt_pdf": {uses: 1, reason: "refund receipt PDF after refund_receipt reached the refund with for_user and the payment receipt's account check"}
+  "recorded_entry": {uses: 1, reason: "the refund's own ledger entry on the account it was paid on, after a scoped read of the refund (receipt) or as the system (poller); one entry"}
 "payments/refund_requests.py":
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}

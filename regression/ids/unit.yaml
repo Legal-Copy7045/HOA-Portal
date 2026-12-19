@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31013
+# highest issued: UNIT-31812
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19991,3 +19991,16 @@ UNIT-31010: "regression/tests/test_flaky.py::test_documented_in_the_release_rule
 UNIT-31011: "regression/tests/test_walk_baseline.py::test_a_flow_that_failed_from_timing_never_stops_the_release"
 UNIT-31012: "regression/tests/test_walk_baseline.py::test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat"
 UNIT-31013: "regression/tests/test_walk_baseline.py::test_the_timing_warning_names_flows_only_on_github"
+UNIT-31800: "payments/tests/test_refund_receipt.py::test_the_refund_line_carries_its_receipt_icon"
+UNIT-31801: "payments/tests/test_refund_receipt.py::test_the_receipt_shows_amount_date_payment_where_and_status"
+UNIT-31802: "payments/tests/test_refund_receipt.py::test_a_bank_refund_is_pending_then_completed"
+UNIT-31803: "payments/tests/test_refund_receipt.py::test_a_recorded_refund_that_fails_tells_the_board"
+UNIT-31804: "payments/tests/test_refund_receipt.py::test_a_refund_seen_before_statuses_were_kept_reads_sent"
+UNIT-31805: "payments/tests/test_refund_receipt.py::test_payment_and_check_lines_keep_their_own_receipts_only"
+UNIT-31806: "payments/tests/test_refund_receipt.py::test_an_unrecorded_refund_has_no_receipt"
+UNIT-31807: "payments/tests/test_refund_receipt.py::test_another_owner_sees_no_link_and_cannot_open_it"
+UNIT-31808: "payments/tests/test_refund_receipt.py::test_people_on_the_account_see_it_and_a_tenant_or_manager_does_not"
+UNIT-31809: "payments/tests/test_refund_receipt.py::test_after_a_sale_the_buyer_never_sees_the_sellers_refund_receipt"
+UNIT-31810: "payments/tests/test_refund_receipt.py::test_the_board_opens_any_refund_receipt"
+UNIT-31811: "payments/tests/test_refund_receipt.py::test_last_four_digits_only_from_stripes_display_details"
+UNIT-31812: "payments/tests/test_refund_receipt.py::test_a_refund_that_failed_before_it_was_recorded_is_not_recorded"
