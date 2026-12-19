@@ -2041,6 +2041,9 @@ _SPECS = [
         "source",
         "found_in",
         "dated_by_teller",
+        "stated_arrival",
+        "added_at",
+        "added_after_close",
     ),
     _spec(
         "amendment.paper_unmatched",
@@ -2056,6 +2059,7 @@ _SPECS = [
         "outcome",
         "counted",
         "not_counted",
+        "dated_by_teller_in_time",
     ),
     _spec(
         "amendment.paper_check_refused",

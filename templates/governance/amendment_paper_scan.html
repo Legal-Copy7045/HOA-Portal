@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'voting' %}">Votes and surveys</a> / <a href="{% url 'amendment_ballot' ballot.pk %}#paper">{{ ballot.title|truncatechars:40 }}</a> / Paper ballot</div>
   <div class="page-head"><div><h1>Paper ballot {{ scan.reference.text }}</h1>
-    <div class="meta"><span>{{ scan.lot.label }}</span><span>{{ scan.get_source_display }}</span><span>{% icon "clock" %}Received {{ scan.received_at|date:"M j, Y g:i A" }}</span></div></div></div>
+    <div class="meta"><span>{{ scan.lot.label }}</span><span>{{ scan.get_source_display }}</span><span>{% icon "clock" %}Received {{ scan.received_at|date:"M j, Y g:i A" }}</span>{% if dated_in_time %}<span data-testid="paper-added-at">Added {{ scan.added_at|date:"M j, Y g:i A" }}, after voting closed</span>{% endif %}</div></div></div>
 
   <section class="card" id="files"><h2>The ballot as received</h2>
     {% for f in files %}{% if f.content_type == "application/pdf" %}<p><a class="btn secondary" href="{% url 'amendment_paper_file' ballot.pk scan.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></p>

@@ -513,6 +513,11 @@ def accept_invitation(
             if password is not None:
                 validate_password(password, user)
                 user.set_password(password)
+            else:
+                # Passwordless this time: a password set during an earlier,
+                # unfinished acceptance must not stay usable (catch-up #295
+                # BUG-003).
+                user.set_unusable_password()
             # Any other half-finished session of this login ends now.
             user.session_generation += 1
             user.save(update_fields=["password", "session_generation"])

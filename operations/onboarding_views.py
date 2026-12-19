@@ -112,8 +112,6 @@ def _bucket(kind: str, key: str) -> str:
     return f"vo-rl:{kind}:{digest[:40]}"
 
 
-
-
 def limited(kind: str, key: str) -> bool:
     """Count one hit; True once the hourly limit for ``kind`` is passed.
 

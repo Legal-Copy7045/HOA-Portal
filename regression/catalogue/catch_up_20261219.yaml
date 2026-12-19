@@ -33,3 +33,12 @@
 - feature: "A written consent that can no longer pass because a signer became a party to the item or left the board says so on the item, and a board member (not on their own matter) closes it and takes the item to the next board meeting (catch-up #304)"
   since: "0.145"
   match: ["^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_consent_", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_signer_who_left", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_under_the_majority_rule", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_manager_and_owners", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_item_page_offers_closing"]
+- feature: "Rate limits on the sign-in steps, keys tests, e-signing, the home picker, photo ballots and vendor onboarding count in one fixed window from the first try (core.rate_limit under an advisory lock): a per-hour limit lasts the hour instead of resetting every 5 minutes, and repeated tries never keep the window open (catch-up #295 SEC-002, BUG-006)"
+  since: "0.145"
+  match: ["^unit:core/tests/test_rate_limit\\.py::"]
+- feature: "A mailed paper ballot added after voting closed but dated by the teller as arriving in time still counts, keeps the time it was added beside the stated day, audits both, shows the teller when it was added and tells the board how many counted that way (catch-up #295 BUG-007)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_amendment_paper_dated\\.py::"]
+- feature: "A setup-again link accepted without a password leaves no password from the earlier unfinished setup usable (catch-up #295 BUG-003)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_enrollment_review\\.py::test_a_setup_again_accepted_without_a_password"]

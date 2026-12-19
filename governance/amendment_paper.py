@@ -680,6 +680,7 @@ def add_mailed(
                 source=PaperSource.MAIL,
                 added_by=actor,
                 received_at=arrived or now,
+                added_at=now,
             )
         _attach(scan, uploaded, actor=actor, request=request)
     record_event(
@@ -692,9 +693,33 @@ def add_mailed(
             "source": scan.source,
             "found_in": "typed",
             "dated_by_teller": arrived is not None,
+            # The stated day is audited beside the time it was added, so a
+            # ballot dated into the voting period after it closed stands out
+            # (catch-up #295 BUG-007).
+            "stated_arrival": arrived.isoformat() if arrived is not None else None,
+            "added_at": now.isoformat(),
+            "added_after_close": _after_close(ballot, now),
         },
     )
     return scan
+
+
+def _after_close(ballot: AmendmentBallot, when) -> bool:
+    from governance import amendments
+
+    deadline = amendments.closes_at(ballot)
+    return bool(deadline and when >= deadline)
+
+
+def dated_in_time(scan: AmendmentPaperScan) -> bool:
+    """Whether a paper ballot counts only because of the arrival day the
+    teller gave: added after voting closed, dated before it."""
+    from governance import amendments
+
+    deadline = amendments.closes_at(scan.ballot)
+    return bool(
+        deadline and scan.added_at and scan.added_at >= deadline and scan.received_at < deadline
+    )
 
 
 # --- Reading -------------------------------------------------------------------------------
@@ -717,10 +742,27 @@ def scans(ballot: AmendmentBallot) -> list[AmendmentPaperScan]:
 
 def counts(ballot: AmendmentBallot) -> dict:
     """How many paper ballots came back and how many wait (counts only)."""
+    from governance import amendments
+
     with system_access("amendment paper counts"):
         received = AmendmentPaperScan.objects.filter(ballot=ballot).count()
         checked = AmendmentPaperCheck.objects.filter(scan__ballot=ballot).count()
-    return {"received": received, "checked": checked, "waiting": received - checked}
+        deadline = amendments.closes_at(ballot)
+        dated = (
+            AmendmentPaperScan.objects.filter(
+                ballot=ballot, added_at__gte=deadline, received_at__lt=deadline
+            ).count()
+            if deadline
+            else 0
+        )
+    return {
+        "received": received,
+        "checked": checked,
+        "waiting": received - checked,
+        # Added after voting closed but dated by the teller before it: the
+        # board sees how many (counts only; catch-up #295 BUG-007).
+        "dated_in_time": dated,
+    }
 
 
 def waiting_lot_ids(ballot: AmendmentBallot) -> set[int]:
@@ -969,6 +1011,7 @@ def check(
             "outcome": outcome,
             "counted": len(written),
             "not_counted": len(kept),
+            "dated_by_teller_in_time": dated_in_time(scan),
         },
     )
     if written:

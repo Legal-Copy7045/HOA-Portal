@@ -84,8 +84,6 @@ def _public(view, referrer_policy: str = FORM_REFERRER_POLICY):
     return csp_replace(PUBLIC_CSP)(never_cache(wrapped))
 
 
-
-
 def _limited(kind: str, key: str) -> bool:
     """Count one hit; True once the hourly limit for ``kind`` is passed.
 
@@ -317,6 +315,7 @@ def paper_scan(request, pk, scan_id):
             "amendments": amendments.amendments(ballot),
             "late": scan.received_at >= (amendments.closes_at(ballot) or scan.received_at),
             "emailed": scan.source == PaperSource.EMAIL,
+            "dated_in_time": paper.dated_in_time(scan),
         },
     )
 
