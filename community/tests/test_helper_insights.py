@@ -286,9 +286,10 @@ def test_people_per_helper_come_from_the_logins_choices_once_they_exist(client, 
     by_key = {h["key"]: h for h in data["helpers"]}
     assert data["choices"]["default"] == "acorn" and by_key["acorn"]["default"]
     assert by_key["marina"]["people"] == 3 and by_key["marina"]["people_shown"] == "3"
-    assert by_key["acorn"]["people"] == User.objects.filter(is_active=True).exclude(
-        helper="marina"
-    ).count()
+    assert (
+        by_key["acorn"]["people"]
+        == User.objects.filter(is_active=True).exclude(helper="marina").count()
+    )
     funnel = data["choices"]["funnel"]
     assert funnel["asked"] == 4 and funnel["picked"] == 3 and funnel["kept"] == 1
     assert funnel["not_yet"] == User.objects.filter(is_active=True, helper_asked=False).count()
