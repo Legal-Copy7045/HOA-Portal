@@ -286,6 +286,7 @@ MEMBER_READS = {
     "meeting.arrive",  # QR check-in at a meeting (0.90.0, D196)
     "vendor_review.view",  # Community vendor reviews (D140): read and report
     "vendor_review.report",
+    "community_guide.view",  # D-COMMUNITY-GUIDE: Help, Community guide (everyday facts)
 }
 
 
@@ -417,6 +418,8 @@ MEMBER_READS = {
             "sysadmin",
             {
                 "system.view_status",
+                # D-COMMUNITY-GUIDE: the guide's everyday facts (read only, no owner data).
+                "community_guide.view",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",

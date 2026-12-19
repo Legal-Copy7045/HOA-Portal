@@ -1590,6 +1590,11 @@ GROUP_NOTES["Community guide"] = (
     "Not regulated by the Act: local facts the board keeps for owners (trash, utilities, who to "
     "call). Rules stay in the governing documents; the guide never changes them."
 )
+GUIDES["guide.state_pack"] = Guide(
+    BOARD,
+    "The Act says nothing about it; which ready-made local topics the guide offers.",
+    "Pennsylvania: board decision recorded in the minutes.",
+)
 GROUP_NOTES["Help assistant"] = (
     "Not regulated by the Act: an optional help service that answers from the Help guides and "
     "the adopted governing documents. Its answers are not legal advice or a board decision. "
