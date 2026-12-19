@@ -174,13 +174,15 @@ def poll_recorded(now=None) -> int:
     count = 0
     from django.db.models import Q
 
+    from payments.refund_receipts import pending_payment_ids
     from payments.refund_requests import watched_payment_ids
 
     # Beyond 120 days too: a payment with an approved refund not yet made
-    # (D-REFUND-REQUEST).
+    # (D-REFUND-REQUEST), or with a refund still pending (D-REFUND-RECEIPT).
     for payment in StripePayment.objects.filter(
         Q(recorded_at__gte=now - datetime.timedelta(days=WATCH_DAYS))
         | Q(pk__in=watched_payment_ids())
+        | Q(pk__in=pending_payment_ids(now))
     ).select_related("lot", "entry", "checkout"):
         try:
             _watch(payment)
@@ -321,15 +323,23 @@ def watch_one(payment: StripePayment) -> None:
 
 
 def _watch(payment: StripePayment) -> None:
-    from payments import refund_requests
+    from payments import refund_receipts, refund_requests
 
     charge = stripe_api.retrieve_charge(payment.charge_id)
     if bool(charge.get("livemode")) != payment.livemode:
         return
     if charge.get("status") == "failed":
         _returned(payment)
+    last4 = refund_receipts.last4_of(charge)
     for refund in stripe_api.list_refunds(payment.charge_id).get("data") or []:
-        if not isinstance(refund, dict) or refund.get("status") not in ("succeeded", "pending"):
+        if not isinstance(refund, dict):
+            continue
+        # The status of a refund already seen, for its receipt (D-REFUND-RECEIPT);
+        # one that failed after it was recorded becomes a board item.
+        refund_receipts.note_status(
+            payment, str(refund.get("id") or ""), str(refund.get("status") or ""), last4
+        )
+        if refund.get("status") not in ("succeeded", "pending"):
             continue
         # A pending refund is never recorded by itself (release 0.137.0, Aikido): it
         # may still fail. On a payment with an approved request it is left unseen
@@ -341,6 +351,14 @@ def _watch(payment: StripePayment) -> None:
         refund_id, amount = str(refund.get("id") or ""), int(refund.get("amount") or 0)
         if not refund_id or not _event(payment, EventKind.REFUND_SEEN, refund_id, amount):
             continue
+        try:
+            refund_receipts.note_status(payment, refund_id, str(refund.get("status")), last4)
+        except Exception as exc:  # the receipt's status waits for the next check;
+            # the refund's recording and board item below must still happen.
+            logger.warning(
+                "payments.refund_status_failed",
+                extra={"payment": payment.pk, "error": type(exc).__name__},
+            )
         record_event(
             "payments.refund_seen",
             actor=None,

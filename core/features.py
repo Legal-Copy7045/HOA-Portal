@@ -332,6 +332,7 @@ FEATURES: list[Feature] = [
             "saved_bank_remove",
             "pay_return",
             "payment_receipt",
+            "refund_receipt",
             "online_payments",
             "payment_alert_resolve",
         },

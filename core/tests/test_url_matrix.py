@@ -972,6 +972,7 @@ PROTECTED = {
     "pay_saved_bank": ("POST", "lot_id_b"),
     "saved_bank_remove": ("POST", "lot_id_b"),
     "payment_receipt": ("GET", "payment_b"),
+    "refund_receipt": ("GET", "refund_b"),
     "online_payments": ("GET", None),
     "payment_alert_resolve": ("POST", "alert_b"),
     # Explain and close a Stripe difference (D-STRIPE-CLOSE): board and
@@ -1780,6 +1781,15 @@ def build_world():
             alert_b = PaymentAlert.objects.create(
                 kind="refund", key="re_test_matrixb", lot=lot_b, detail="Lot B refund"
             )
+            # A refund recorded on lot B's account, for its receipt (D-REFUND-RECEIPT).
+            from payments.models import StripeEvent
+
+            refund_b = StripeEvent.objects.create(
+                payment=payment_b, kind="refund", stripe_id="re_test_matrixb2", amount_cents=1000
+            )
+            ledger.record_online_refund(
+                payment=entry_b, amount_cents=1000, refund_id="re_test_matrixb2", actor=SYSTEM
+            )
             from payments.models import AutopaySetup
 
             FeatureSetting.objects.create(key="autopay", enabled=True)
@@ -1957,6 +1967,7 @@ def build_world():
         "communication": communication.pk,
         "checkout_b": checkout_b.pk,
         "payment_b": payment_b.pk,
+        "refund_b": refund_b.pk,
         "alert_b": alert_b.pk,
         "autopay_setup_b": autopay_setup_b.pk,
         "autopay_review_b": autopay_review_b.pk,
