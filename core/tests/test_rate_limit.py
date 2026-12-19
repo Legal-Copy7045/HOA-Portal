@@ -79,7 +79,9 @@ def test_a_visitor_filling_the_cache_never_wipes_a_live_counter():
 
     assert settings.CACHES["default"]["OPTIONS"]["MAX_ENTRIES"] >= 100_000
     rate_limit.hit("t:bucket")
-    keys = [f"axes-filler-{i}" for i in range(320)]
+    # The fillers sort after the bucket, so a cull at the old 300 would take the bucket
+    # (review SIR-513).
+    keys = [f"zz-filler-{i}" for i in range(320)]
     try:
         for key in keys:
             cache.set(key, 1, 300)

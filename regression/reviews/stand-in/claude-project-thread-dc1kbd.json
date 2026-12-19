@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-dc1kbd",
- "reviewed_commit": "b00ab9ad653b226f4b1c19d730063521c38b61b4",
- "reviewed_at": "2026-12-19 16:54 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "5ade92090cc50d97bf22edae519ffe74e37a35f3",
+ "reviewed_at": "2026-12-19 19:09 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -64,9 +64,12 @@
    "severity": "medium",
    "title": "The atomic LOT_WORDS list now spares a whole word-written lot list when a count phrase follows a later number, so lot numbers the old scrub removed reach the AI",
    "file": "community/assistant.py",
-   "line": 238,
+   "line": 252,
    "outcome": "fixed",
-   "note": "same fix as SIR-002; the five cases are in test_scrub_removes_lot_and_house_numbers_written_as_words"
+   "history": [
+    "fixed: same fix as SIR-002; the five cases are in test_scrub_removes_lot_and_house_numbers_written_as_words"
+   ],
+   "note": "round 3: compound number words before a count go whole; tests"
   },
   {
    "id": "SIR-506",
@@ -153,6 +156,52 @@
    "outcome": "catch-up",
    "note": "insider-only or hardening (pre-production rule)",
    "issue": "323"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "_lot_words now spares the last DIGIT lot number of a list before a count word, and LOT can no longer catch it, so digit lot numbers the old scrub removed reach the AI (range ends too)",
+   "file": "community/assistant.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "only a last plain number word joined by and/,/&/or is spared; digits and range ends go; tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "_LAST_OF_LIST treats the hyphen inside one hyphenated number word as a list separator, so a single number before a count is half-removed instead of kept",
+   "file": "community/assistant.py",
+   "line": 241,
+   "outcome": "fixed",
+   "note": "a hyphenated number before a count goes whole; test"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "With MAX_ENTRIES 1,000,000 Django's DatabaseCache never deletes expired rows, so every expired axes/rate-limit key stays and each cache write counts an ever-growing table",
+   "file": "core/settings/base.py",
+   "line": 265,
+   "outcome": "catch-up",
+   "note": "hardening: expired cache rows are removed at the next cull; a nightly cleanup goes in the catch-up",
+   "issue": "325"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "test_a_visitor_filling_the_cache_never_wipes_a_live_counter would pass with Django's default 300 entries: the fillers sort before the bucket and are the ones culled",
+   "file": "core/tests/test_rate_limit.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "fillers sort after the bucket"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "The stand-in record's reviewed_commit (b00ab9ad) predates the scoping_allowlist.yaml change, which no fixed finding names, so stand_in_check would ask for the review again if the record were pushed as",
+   "file": "regression/reviews/stand-in/claude-project-thread-dc1kbd.json",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "this round's record reviews the late changes"
   }
  ]
 }

@@ -284,6 +284,13 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         ("lot twelve, two doors down from me", ("twelve",)),
         ("lots twelve, thirteen and two more", ("twelve", "thirteen")),
         ("my lot is twelve and two doors down", ("twelve",)),
+        # Round 3 (SIR-010, SIR-510): compounds, digits and ranges before a count go whole.
+        ("lot forty one more time", ("forty", "one")),
+        ("lot twenty two doors down", ("twenty",)),
+        ("lots 12 and 13 years ago", ("12", "13")),
+        ("lots 12-14 more", ("12", "14")),
+        ("lot 12 or 13 doors down", ("12", "13")),
+        ("my lot forty-two more", ("forty", "two")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:

@@ -238,19 +238,30 @@ LOT_WORDS = re.compile(
     re.I,
 )
 _COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
-_LAST_OF_LIST = re.compile(rf"{_LIST_SEP}{_ANY_NUMBER}$", re.I)
+# A count is one plain number word ("two doors down"); a compound ("forty one"), a digit or
+# the end of a range never is (release 0.145 review SIR-010, SIR-510, SIR-511).
+_COUNT_WORD = rf"(?:{_DIGITS}|{_TEENS}|{_TENS})"
+_ONE_COUNT = re.compile(rf"\s*{_COUNT_WORD}$", re.I)
+_LAST_COUNT = re.compile(rf"\s*(?:,|and|&|or)\s*{_COUNT_WORD}$", re.I)
 
 
 def _lot_words(m: re.Match) -> str:
-    """A lot or house number list goes; a count word after it spares only the number right
-    before it ("lot twelve and two other homes" keeps "two other homes"), and a single number
-    before one is a count ("my home one of the lots"; catch-up #308). Release 0.145 review
-    SIR-001 and SIR-505: the list's earlier numbers never reach the AI."""
+    """A lot or house number list goes. When a count word follows ("two doors down"), a
+    single plain number word before it is the count ("my home one of the lots"; catch-up
+    #308), and in a list only a last plain number word joined by "and", a comma, "&" or "or"
+    is spared ("lot twelve and two other homes"). Anything else goes whole: a lot number
+    never reaches the AI to keep a count readable (release 0.145 reviews SIR-001, SIR-505,
+    SIR-010, SIR-510)."""
     if not _COUNT_AFTER.match(m.string, m.end()):
         return f"{m.group(1)} {REMOVED}"
-    last = _LAST_OF_LIST.search(m.group(0))
-    if last is None:
+    numbers = m.group(0)[len(m.group(1)) :]
+    if _ONE_COUNT.fullmatch(numbers.strip()) or re.fullmatch(
+        rf"(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*\s*{_COUNT_WORD}", numbers, re.I
+    ):
         return m.group(0)
+    last = _LAST_COUNT.search(m.group(0))
+    if last is None:
+        return f"{m.group(1)} {REMOVED}"
     return f"{m.group(1)} {REMOVED}{last.group(0)}"
 
 
