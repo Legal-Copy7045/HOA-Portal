@@ -1427,6 +1427,8 @@ details.list-filter > summary { width: max-content; }
 /* A list of choices runs long: it takes the whole row, its citation and notes beneath (walk: no empty gap beside a short column). */
 .setup-fold-body > .setup-rule[data-wide] .setup-row-value { grid-column: 1 / -1; }
 .setup-fold-body > .setup-rule .setup-default, .setup-fold-body > .setup-rule .setup-use-default { margin: .2rem 0 0; }
+/* The default note and its tick box are one item in the value column's third row (owner 2026-12-19: they overlapped). */
+.setup-default-box { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .setup-row-none { margin: 0; align-self: center; }
 /* Owner 2026-12-13: a label that wraps to two lines must not push its box out of line with the neighbors: every row has a label track, a control track and a rest track shared by the value and citation columns (subgrid), so the boxes line up whatever the labels do. */
 .setup-fold-body > .setup-rule { grid-template-rows: auto auto 1fr; }
