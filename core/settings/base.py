@@ -257,6 +257,12 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "hoa_cache",
+        # Sign-in lockouts (axes), allauth's code limits and core.rate_limit keep their counts
+        # here. Django's default of 300 entries culls a third of the keys once passed, so one
+        # visitor making 300 failed sign-ins wiped every lockout and limit (release 0.145
+        # security review BUG-001 / SEC-001). Expired rows are culled first; live counters
+        # stay until a million entries, which the edge's request limits keep out of reach.
+        "OPTIONS": {"MAX_ENTRIES": 1_000_000},
     }
 }
 

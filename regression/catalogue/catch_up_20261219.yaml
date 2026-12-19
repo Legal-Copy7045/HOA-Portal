@@ -20,7 +20,7 @@
   match: ["^unit:community/tests/test_email_followups\\.py::test_an_emailing_send_runs_outside"]
 - feature: "The nightly walk's statements_mail and base_calendar flows set their scene again on the same data, so the walk's one retry of a failed flow helps them too and its result is judged like every other flow's (catch-up #260)"
   since: "0.145"
-  match: ["^unit:regression/tests/test_flow_scenes_repeat\\.py::", "^unit:regression/tests/test_walk_baseline\\.py::test_a_retry_that_fails_at_another_step"]
+  match: ["^unit:regression/tests/test_walk_baseline\\.py::test_(no_flow_is_left|the_base_calendar_scene|the_statements_scene)", "^unit:regression/tests/test_walk_baseline\\.py::test_a_retry_that_fails_at_another_step"]
 - feature: "A walk that crawls sets the last crawl's inventory and screenshots aside in out/walkthrough-earlier/ instead of deleting them (every walk, with a crawl or not; a partial crawl is dropped), and the walkthrough report draws the earlier crawl with a note when this run did not crawl or its crawl did not finish; the full check's artifact drops the earlier one once this run's is there (catch-up #258)"
   since: "0.145"
   match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_a_crawl_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_every_walk_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_report_draws_the_earlier_crawl", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_full_check_artifact_drops"]

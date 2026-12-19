@@ -69,3 +69,20 @@ def test_no_per_hour_limit_counts_with_cache_incr_any_more():
         and "cache.incr(" in path.read_text(encoding="utf-8")
     ]
     assert found == []
+
+
+def test_a_visitor_filling_the_cache_never_wipes_a_live_counter():
+    """Release 0.145 security review BUG-001 / SEC-001: with Django's default 300 entries,
+    a third of the keys were culled once passed, so 300 failed sign-ins wiped every lockout
+    and limit. Live counters (axes, allauth, core.rate_limit) now outlast that."""
+    from django.conf import settings
+
+    assert settings.CACHES["default"]["OPTIONS"]["MAX_ENTRIES"] >= 100_000
+    rate_limit.hit("t:bucket")
+    keys = [f"axes-filler-{i}" for i in range(320)]
+    try:
+        for key in keys:
+            cache.set(key, 1, 300)
+        assert rate_limit.over("t:bucket", 1, window=3600)
+    finally:
+        cache.delete_many(keys)

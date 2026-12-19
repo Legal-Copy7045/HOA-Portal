@@ -2034,7 +2034,6 @@
   "retry_due": {uses: 1, reason: "autopay retries"}
   "set_installments": {uses: 1, reason: "payer checked by flow.require_can_pay before the account is read"}
   "shortfall": {uses: 1, reason: "autopay shortfall: one home's own figures for the note on its My account and Dashboard (callers pass a lot already in the viewer's scope)"}
-  "start_setup": {uses: 2, reason: "rate limit; setup session"}
   "start_setup_with_id": {uses: 2, reason: "the payer checked by flow.require_can_pay; counts the payer's own set-ups for the hourly limit, then stores the new set-up's Stripe session id"}
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}

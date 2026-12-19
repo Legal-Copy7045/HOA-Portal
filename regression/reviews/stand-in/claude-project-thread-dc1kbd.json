@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-dc1kbd",
  "reviewed_commit": "b00ab9ad653b226f4b1c19d730063521c38b61b4",
- "reviewed_at": "2026-12-19 16:38 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-19 16:54 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -85,6 +85,74 @@
    "line": 383,
    "outcome": "fixed",
    "note": "test_one_refused_extension_address_never_stops_the_other_homes asserts no immediate attempt"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Database cache uses Django's default MAX_ENTRIES=300, so anyone who adds ~300 entries resets every rate-limit bucket and axes lockout",
+   "file": "core/settings/base.py",
+   "line": 256,
+   "outcome": "fixed",
+   "note": "CACHES MAX_ENTRIES 1,000,000; test_a_visitor_filling_the_cache_never_wipes_a_live_counter"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A co-owner invitation to an address that already has a login leaves no audit event",
+   "file": "accounts/home_signup.py",
+   "line": 364,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Database cache culling at the default 300 entries lets an anonymous visitor erase axes lockouts and some rate-limit buckets",
+   "file": "core/settings/base.py",
+   "line": 256,
+   "outcome": "fixed",
+   "note": "same fix as BUG-001"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "An owner's co-owner invitation to the address on record never checks for a board seat, office or role",
+   "file": "accounts/home_signup.py",
+   "line": 343,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A co-owner invitation typed at an address that already has a login leaves no audit event",
+   "file": "accounts/home_signup.py",
+   "line": 364,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "An owner can make the portal email any login holder's address from the co-owner wizard",
+   "file": "accounts/home_signup.py",
+   "line": 391,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "Paper-letter sign-up still says whether an address has a login (pre-existing, contrasts with catch-up #310)",
+   "file": "accounts/services.py",
+   "line": 498,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
   }
  ]
 }
