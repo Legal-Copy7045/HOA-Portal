@@ -1,15 +1,27 @@
-"""The community's weather from Open-Meteo (owner 2026-12-19: "an open weather
-service rather than aviation weather"; "use that same weather service").
+"""The community's weather from Pirate Weather (owner 2026-12-19: "an open
+weather service rather than aviation weather"; then "Do pirate weather ... use
+it for both purposes, put the credit on the help page").
 
 One lookup for the whole portal: the rain watch (``operations.rain_watch``)
-and anything that mentions today's weather read it here. Open-Meteo is free
-for non-profit use, needs no key or account, and its data is CC BY 4.0, so
-wherever it is shown it carries ``CREDIT``. Only the community's location,
-rounded to about a kilometre, leaves the portal; the host is fixed, redirects
-are refused and an answer is capped at 1 MB. One read carries the hourly rain
-for yesterday and today and the current conditions, and is kept for 30
-minutes (the free service is limited per address; the rain watch asks for a
-fresh read and leaves it for everyone else).
+and the helper's current weather read it here. Pirate Weather serves
+government weather data (NOAA's models and analyses) with a free key of
+10,000 reads a month, entered on Keys and connections
+(``PIRATE_WEATHER_API_KEY``). Only the worker can open that key (D-KEYS):
+web shows what the worker last read and never asks the service itself.
+
+The key travels in the ``apikey`` header, never in the address, so it is in
+no log or error report; the address carries a placeholder and the
+community's location, rounded to about a kilometer, which is all that leaves
+the portal. The hosts are fixed, redirects are refused and an answer is
+capped at 1 MB. Data credit: on the Help page (``CREDIT``), not on every page.
+
+Two kinds of read:
+
+* ``reading()``: the current conditions and today's rain so far (one forecast
+  read, kept 30 minutes in the shared cache, so web and the helper reuse what
+  the worker read).
+* ``past_hours(day)``: one day's hourly rain from the historic service (the
+  rain watch, for yesterday).
 """
 
 from __future__ import annotations
@@ -24,16 +36,22 @@ from django.utils import timezone
 
 from core.outbound import http_request
 
-BASE = "https://api.open-meteo.com/v1/forecast"
-CREDIT = "Weather data: Open-Meteo.com (CC BY 4.0)"
-CREDIT_URL = "https://open-meteo.com/"
+FORECAST = "https://api.pirateweather.net/forecast"
+HISTORIC = "https://timemachine.pirateweather.net/forecast"
+HOSTS = ("api.pirateweather.net", "timemachine.pirateweather.net")
+# The key goes in the header; the service wants something in its place.
+PLACEHOLDER = "key-in-header"
+KEY_NAME = "PIRATE_WEATHER_API_KEY"
+SOURCE = "Pirate Weather"
+CREDIT = "Weather data: Pirate Weather (pirateweather.net), from NOAA's public data"
+CREDIT_URL = "https://pirateweather.net/"
 RULE = "weather.location"
 # "40.70, -79.80": latitude then longitude, in decimal degrees.
 LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
+ICON_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 TIMEOUT = 20
 MAX_BYTES = 1024 * 1024
 KEEP_SECONDS = 30 * 60
-CURRENT = ("weather_code", "wind_speed_10m", "wind_gusts_10m", "precipitation", "snowfall")
 
 
 class WeatherError(Exception):
@@ -63,26 +81,56 @@ def place_key(loc: tuple[float, float]) -> str:
     return f"{loc[0]:.2f},{loc[1]:.2f}"
 
 
-def _get(url: str) -> dict:
-    request = http_request(url, headers={"Accept": "application/json"})
+def _key() -> str:
+    """The saved key, or "" when none is saved or this process cannot open
+    it (web: the key is the worker's only)."""
+    from core import credentials
+
+    return str(credentials.get(KEY_NAME) or "").strip()
+
+
+def configured() -> bool:
+    """Whether a key is saved (web may ask; it cannot read the key)."""
+    from core import credentials
+
+    return credentials.is_set(KEY_NAME)
+
+
+def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = None) -> dict:
+    key = _key()
+    if not key:
+        raise WeatherError("No Pirate Weather key is saved.")
+    where = place_key(loc) + (f",{int(at)}" if at is not None else "")
+    url = f"{base}/{PLACEHOLDER}/{where}?{urllib.parse.urlencode(query)}"
+    request = http_request(url, headers={"Accept": "application/json", "apikey": key})
     try:
-        with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
+        with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https hosts
             data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise WeatherError("The weather service did not answer.") from exc
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise WeatherError("The weather service refused the key.") from None
+        if exc.code == 429:
+            raise WeatherError("The weather service's monthly reads are used up.") from None
+        raise WeatherError("The weather service refused the request.") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        # ``from None``: the request (and its header) stays out of tracebacks.
+        raise WeatherError("The weather service did not answer.") from None
     if len(data) > MAX_BYTES:
         raise WeatherError("The weather service's answer was too large.")
     try:
         data = json.loads(data)
-    except ValueError as exc:
-        raise WeatherError("The weather service's answer could not be read.") from exc
-    if not isinstance(data, dict) or data.get("error"):
+    except ValueError:
+        raise WeatherError("The weather service's answer could not be read.") from None
+    if not isinstance(data, dict) or data.get("error") or data.get("message"):
         raise WeatherError("The weather service refused the request.")
+    units = (data.get("flags") or {}).get("units", "us")
+    if units != "us":
+        raise WeatherError("The weather service answered in another unit.")
     return data
 
 
 def _opener():
-    """No redirects: only api.open-meteo.com is ever read."""
+    """No redirects: only the two Pirate Weather hosts are ever read."""
     import urllib.request
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -93,6 +141,8 @@ def _opener():
 
 
 def _number(value, low, high):
+    if isinstance(value, bool):
+        return None
     try:
         n = float(value)
     except (TypeError, ValueError):
@@ -100,63 +150,94 @@ def _number(value, low, high):
     return n if low <= n < high else None
 
 
-def _parse(data: dict) -> dict:
-    tz = timezone.get_current_timezone()
-    hourly = data.get("hourly") or {}
-    units = data.get("hourly_units") or {}
-    if (units.get("precipitation") or "inch").lower() not in ("inch", "in"):
-        raise WeatherError("The weather service answered in another unit.")
-    hours = []
-    times, values = hourly.get("time") or [], hourly.get("precipitation") or []
-    for stamp, value in zip(times, values, strict=False):
-        inches = _number(value, 0, 20)
-        if inches is None or not isinstance(stamp, str):
-            continue
-        try:
-            when = _dt.datetime.fromisoformat(stamp)
-        except ValueError:
-            continue
-        hours.append((when if when.tzinfo else when.replace(tzinfo=tz), inches))
-    raw = data.get("current") or {}
-    current = {
-        "weather_code": _number(raw.get("weather_code"), 0, 100),
-        "wind_mph": _number(raw.get("wind_speed_10m"), 0, 300),
-        "gusts_mph": _number(raw.get("wind_gusts_10m"), 0, 300),
-        "rain_in": _number(raw.get("precipitation"), 0, 20),
-        "snow_in": _number(raw.get("snowfall"), 0, 100),
+def _current(raw: dict) -> dict:
+    icon = raw.get("icon") if isinstance(raw.get("icon"), str) else ""
+    icon = icon if ICON_RE.match(icon) else ""
+    summary = raw.get("summary") if isinstance(raw.get("summary"), str) else ""
+    summary = " ".join(summary.split())[:80]
+    return {
+        "temp_f": _number(raw.get("temperature"), -100, 150),
+        "wind_mph": _number(raw.get("windSpeed"), 0, 300),
+        "gusts_mph": _number(raw.get("windGust"), 0, 300),
+        "rain_in": _number(raw.get("precipIntensity"), 0, 20),  # this hour's rate
+        "icon": icon,
+        "summary": summary,
+        "is_day": (not icon.endswith("-night")) if icon else None,
     }
-    return {"hourly": hours, "current": current, "read_at": timezone.now()}
 
 
 def reading(loc: tuple[float, float] | None = None, *, fresh: bool = False) -> dict | None:
-    """One read for ``loc`` (default: the community's): ``hourly`` = [(end of
-    the hour, inches)] for yesterday and today (today's later hours are a
-    forecast), ``current`` = weather code (WMO), wind and gusts (mph), rain and
-    snow in the last hour (inches), ``read_at``. None when no location is set.
-    Raises WeatherError when the service fails."""
+    """The current weather at ``loc`` (default: the community's):
+    ``current`` = temp_f, wind_mph, gusts_mph, rain_in (this hour's rate),
+    icon and summary (Pirate Weather's, plain text), is_day; ``today_in`` =
+    rain so far today (inches, the community's day); ``read_at``.
+
+    Kept 30 minutes in the shared cache. None when no location is set, or
+    when nothing is kept and this process cannot read the key (web).
+    ``fresh`` reads now (the worker). Raises WeatherError when the service
+    fails."""
     from django.core.cache import cache
 
     loc = loc or location()
     if loc is None:
         return None
-    key = f"weather:{place_key(loc)}"
+    cache_key = f"weather:{place_key(loc)}"
     if not fresh:
-        kept = cache.get(key)
+        kept = cache.get(cache_key)
         if kept is not None:
             return kept
-    query = urllib.parse.urlencode(
-        {
-            "latitude": f"{loc[0]:.2f}",
-            "longitude": f"{loc[1]:.2f}",
-            "hourly": "precipitation",
-            "current": ",".join(CURRENT),
-            "precipitation_unit": "inch",
-            "wind_speed_unit": "mph",
-            "timezone": str(timezone.get_current_timezone()),
-            "past_days": 1,
-            "forecast_days": 1,
-        }
+        if not _key():
+            return None
+    data = _get(
+        FORECAST,
+        loc,
+        {"units": "us", "version": 2, "exclude": "minutely,hourly,daily,alerts"},
     )
-    result = _parse(_get(f"{BASE}?{query}"))
-    cache.set(key, result, timeout=KEEP_SECONDS)
+    raw = data.get("currently") or {}
+    if not isinstance(raw, dict):
+        raise WeatherError("The weather service's answer could not be read.")
+    result = {
+        "current": _current(raw),
+        "today_in": _number(raw.get("currentDayLiquid"), 0, 50),
+        "read_at": timezone.now(),
+    }
+    cache.set(cache_key, result, timeout=KEEP_SECONDS)
     return result
+
+
+def past_hours(
+    day: _dt.date, loc: tuple[float, float] | None = None, now: _dt.datetime | None = None
+) -> list[tuple[_dt.datetime, float]]:
+    """(end of the hour, inches) for the hours of ``day`` (the community's
+    day) already over, from the historic service: liquid precipitation
+    (rain, and melted snow and ice), never a forecast hour."""
+    loc = loc or location()
+    if loc is None:
+        return []
+    now = now or timezone.now()
+    tz = timezone.get_current_timezone()
+    noon = _dt.datetime.combine(day, _dt.time(12), tzinfo=tz)
+    data = _get(
+        HISTORIC,
+        loc,
+        {"units": "us", "version": 2, "exclude": "currently,minutely,daily,alerts"},
+        at=int(noon.timestamp()),
+    )
+    block = (data.get("hourly") or {}).get("data") or []
+    if not isinstance(block, list):
+        raise WeatherError("The weather service's answer could not be read.")
+    hours = []
+    for hour in block:
+        if not isinstance(hour, dict):
+            continue
+        stamp = _number(hour.get("time"), 0, 10**11)
+        inches = _number(hour.get("liquidAccumulation"), 0, 20)
+        if inches is None:
+            inches = _number(hour.get("precipIntensity"), 0, 20)  # inches in that hour
+        if stamp is None or inches is None:
+            continue
+        end = _dt.datetime.fromtimestamp(stamp, tz=_dt.UTC) + _dt.timedelta(hours=1)
+        if end > now or timezone.localtime(end - _dt.timedelta(minutes=1), tz).date() != day:
+            continue
+        hours.append((end, inches))
+    return hours

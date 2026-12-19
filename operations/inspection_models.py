@@ -280,7 +280,7 @@ class RainReading(models.Model):
     """A day's rain where the rain watch measures it (hundredths of an inch),
     as last read; a day read again replaces its total (the weather service
     refines recent hours). ``station`` names the place: "40.70,-79.80" (an
-    Open-Meteo location, owner 2026-12-19) or, for readings before then, a
+    location, owner 2026-12-19) or, for readings before then, a
     weather station's letters. Weather data, nothing about anyone."""
 
     station = models.CharField(max_length=24)

@@ -1,15 +1,17 @@
 """The rain watch (D-INSPECT, owner 2026-12-18: "Automatic rain watch + manual").
 
-Twice a day the portal reads the hourly rain at the community's location from
-Open-Meteo through ``core.weather`` (owner 2026-12-19: an open weather
-service, not an airport's station; data under CC BY 4.0, credited where it is
-shown). Each day's rain in the community's time zone is
-added up from the hours already past (never the forecast). When a day's rain
-is over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
+Twice a day the worker reads the rain at the community's location from Pirate
+Weather through ``core.weather`` (owner 2026-12-19: an open weather service,
+not an airport's station; then Pirate Weather for both the rain watch and the
+helper): yesterday's hours from the historic service and today's rain so far
+from the current reading, in the community's time zone and never a forecast.
+That is four reads a day of the key's 10,000 a month. When a day's rain is
+over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
 inch of rain"), an after-storm inspection is opened for that plan, due
-``rain_days`` after the rain, and the plan's assignee (else the board) is told.
-Nothing is sent about anyone; only the community's location, rounded to about
-a kilometre, leaves the portal.
+``rain_days`` after the rain, and the plan's assignee (else the board) is told
+by email with the due date; it waits in their My items until filed. Nothing is
+sent about anyone; only the community's location, rounded to about a
+kilometer, leaves the portal.
 """
 
 from __future__ import annotations
@@ -25,17 +27,25 @@ from core import weather
 
 log = logging.getLogger(__name__)
 
-CREDIT = weather.CREDIT
-CREDIT_URL = weather.CREDIT_URL
 RainWatchError = weather.WeatherError
 parse_location = weather.parse_location
 location = weather.location
 place_key = weather.place_key
 
 
-def hourly(loc: tuple[float, float]) -> list[tuple[_dt.datetime, float]]:
-    """(end of the hour, inches) for yesterday and today, read fresh."""
-    return weather.reading(loc, fresh=True)["hourly"]
+def rain_by_day(
+    loc: tuple[float, float], today: _dt.date, now: _dt.datetime | None = None
+) -> dict[_dt.date, int]:
+    """Yesterday's and today's rain in hundredths of an inch: yesterday from
+    its hours, today so far from a fresh current reading (which also leaves
+    the current weather in the shared cache for the helper)."""
+    yesterday = today - _dt.timedelta(days=1)
+    totals = daily_hundredths(weather.past_hours(yesterday, loc, now), now)
+    out = {yesterday: totals.get(yesterday, 0)}
+    current = weather.reading(loc, fresh=True) or {}
+    if current.get("today_in") is not None:
+        out[today] = round(current["today_in"] * 100)
+    return out
 
 
 def daily_hundredths(
@@ -60,15 +70,17 @@ def check(today: _dt.date | None = None) -> int:
     from operations.inspection_models import InspectionPlan, RainReading
 
     loc = location()
-    if loc is None:
+    if loc is None or not weather.configured():
         return 0
     plans = list(InspectionPlan.objects.filter(active=True, rain_hundredths__isnull=False))
     today = today or timezone.localdate()
-    totals = daily_hundredths(hourly(loc))
+    totals = rain_by_day(loc, today)
     code = place_key(loc)
     opened = 0
     for day in (today - _dt.timedelta(days=1), today):
-        amount = totals.get(day, 0)
+        if day not in totals:
+            continue  # not read: keep what was there, open nothing
+        amount = totals[day]
         RainReading.objects.update_or_create(
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
@@ -109,7 +121,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             rain_hundredths=min(amount, 2000),
             round_due=day + _dt.timedelta(days=plan.rain_days),
             started_by=None,
-            weather=f"Rain watch: Open-Meteo at {code}",
+            weather=f"Rain watch: {weather.SOURCE} at {code}",
         )
         record_event(
             "inspection.started",
@@ -149,7 +161,6 @@ def _tell(inspection_id: int) -> None:
             + f". An after-storm inspection is due by {due:%B} {due.day}.\n\n"
             f"What to do: open it and record what you find:\n{url}\n\n"
             "If the basin did not run off, record that and file it.\n\n"
-            f"{CREDIT}\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
         area="Inspections",

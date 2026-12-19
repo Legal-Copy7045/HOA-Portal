@@ -3460,8 +3460,9 @@ REGISTRY["weather.location"] = RuleSpec(
     "Inspections",
     "The community's location as latitude, longitude (for example 40.70, -79.80). On a "
     "computer, right-click the stormwater basin in Google Maps and click the numbers to copy "
-    "them. The portal reads that spot's weather from Open-Meteo, a free open weather "
-    "service: twice a day its rain, and when a day passes an inspection plan's amount it "
+    "them. The portal reads that spot's weather from Pirate Weather, a free weather "
+    "service (a sysadmin enters its key in Keys and connections): twice a day its rain, "
+    "and when a day passes an inspection plan's amount it "
     "opens an after-storm inspection and tells the board. Leave blank for no rain watch; "
     "storms can still be logged by hand.",
     optional=True,
