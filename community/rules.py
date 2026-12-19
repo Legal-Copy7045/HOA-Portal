@@ -3033,9 +3033,7 @@ def validate_value(key: str, raw: str) -> str:
                 "hidden characters. Type it again rather than pasting it."
             )
         if key in LOCATION_RULES and raw and not _location_ok(raw):
-            raise ValueError(
-                f"{spec.shown_label}: latitude, then longitude, like 40.70, -79.80."
-            )
+            raise ValueError(f"{spec.shown_label}: latitude, then longitude, like 40.70, -79.80.")
         if key in LOT_NUMBER_RULES and not LOT_NUMBERS.fullmatch(raw):
             # 0.125 review EXP-001/BUG-004: lot numbers only (no ranges or
             # suffixes, which would be silently ignored).
@@ -3056,6 +3054,8 @@ def _location_ok(raw: str) -> bool:
     from operations.rain_watch import parse_location
 
     return parse_location(raw) is not None
+
+
 # Blank, or at least one lot number (Aikido PR 186: "," alone is refused).
 LOT_NUMBERS = re.compile(r"(?:[ ,]*[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
