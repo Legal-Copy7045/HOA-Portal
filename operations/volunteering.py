@@ -333,6 +333,7 @@ ACTIVITY_FIELDS = (
     "open_alert_days",
     "late_days",
     "photo_required",
+    "show_names",
     "safety_net_days",
 )
 FIXED_ONCE_OPEN = ("season_start", "season_end", "turn_days")
@@ -375,6 +376,7 @@ def _clean_activity(values: dict, *, actor) -> dict:
     if v.get("safety_net_days") is not None and not 1 <= int(v["safety_net_days"]) <= 365:
         raise VolunteerError("Tell the board after 1 to 365 days without the job done.")
     v["photo_required"] = bool(v.get("photo_required"))
+    v["show_names"] = bool(v.get("show_names", True))  # missing: the default, shown
     return {k: v.get(k) for k in ACTIVITY_FIELDS}
 
 
@@ -512,6 +514,19 @@ def turn_state(turn, *, done=None, offer=None, today=None) -> str:
     return "taken"
 
 
+# The season strip's five looks (D-VOLUNTEER-STRIP): each also differs by its border, not only
+# its color, so the strip reads in black and white and for color-blind readers.
+STRIP = {
+    "done": "done",
+    "taken": "taken",
+    "this_week": "taken",
+    "offered": "offered",
+    "open": "open",
+    "missed": "missed",
+    "late": "missed",
+}
+
+
 def season_view(activity, user) -> dict:
     """Everything the activity page shows, in a few queries."""
     today = timezone.localdate()
@@ -520,7 +535,7 @@ def season_view(activity, user) -> dict:
     offers = waiting_offers(activity)
     pid = person_id(user)
     board_side = sees_board_side(user, activity)
-    names = board_side or (pid is not None and _person_accepted(pid))
+    names = board_side or (activity.show_names and pid is not None and _person_accepted(pid))
     out = []
     for t in rows:
         state = turn_state(t, done=done.get(t.pk), offer=offers.get(t.pk), today=today)
@@ -544,6 +559,9 @@ def season_view(activity, user) -> dict:
                 "done": done.get(t.pk),
                 "offer": offers.get(t.pk),
                 "month": t.starts_on.strftime("%B"),
+                # The season strip (D-VOLUNTEER-STRIP): one block per turn.
+                "strip": STRIP[state],
+                "now": t.starts_on <= today <= t.ends_on,
             }
         )
     taken = sum(1 for r in out if r["turn"].holder_id or r["done"])

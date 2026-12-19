@@ -111,6 +111,13 @@ class ActivityForm(forms.Form):
     photo_required = forms.BooleanField(
         label="A photo is needed to mark a turn done", required=False, initial=True
     )
+    show_names = forms.BooleanField(
+        label="Show volunteers' names to neighbors",
+        required=False,
+        initial=True,
+        help_text="First name and last initial, only to neighbors who accepted the volunteer "
+        "terms. Unchecked, neighbors see only Taken. You and the board always see full names.",
+    )
     safety_net_days = forms.IntegerField(
         label="Tell the board when nothing is done for (days, optional)",
         min_value=1,
@@ -414,7 +421,11 @@ def volunteer_swap(request, pk):
             else (
                 swap.asker.display_name
                 if board_side
-                else (svc.short_name(swap.asker) if svc.accepted(user) else "A neighbor")
+                else (
+                    svc.short_name(swap.asker)
+                    if activity.show_names and svc.accepted(user)
+                    else "A neighbor"
+                )
             ),
             "is_asker": swap.asker_id == pid,
             "is_asked": swap.target_person_id is not None and swap.target_person_id == pid,

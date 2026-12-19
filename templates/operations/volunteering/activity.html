@@ -9,6 +9,9 @@
   {% if activity.state == "draft" %}<div class="alert warning" role="note">{% icon "alert" %}<p>A draft: only the people running it see it until it opens.</p></div>{% elif activity.state == "closed" %}<div class="alert info" role="note">{% icon "info" %}<p>Sign-up is closed.</p></div>{% endif %}
   {% if can_take_part and not accepted and is_open %}<div class="alert info" role="note">{% icon "info" %}<p>Before you take a turn, read and accept the <a href="{% url 'volunteer_terms' %}?next=/volunteer/{{ activity.pk }}/">volunteer terms</a>.</p></div>{% endif %}
 
+  {% if season.rows %}<section class="card"><div class="card-head"><h2>{{ activity.season_start|date:"Y" }} season</h2><p class="small muted">{{ season.taken }} of {{ season.total }} taken{% if season.open_ahead %} · {{ season.open_ahead|length }} open{% endif %}</p></div>
+    {% include "operations/volunteering/_season_strip.html" %}</section>{% endif %}
+
   <div class="split">
     <section class="card"><div class="card-head"><h2>Turns</h2><p class="small muted">{{ season.taken }} of {{ season.total }} taken</p></div>
       {% if season.rows %}<ul class="list volunteer-turns">{% for r in season.rows %}{% ifchanged r.month %}<li class="list-group small muted">{{ r.month }}</li>{% endifchanged %}

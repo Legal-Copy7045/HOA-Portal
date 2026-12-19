@@ -854,6 +854,24 @@ div.form-section h2 { margin-bottom: .15rem; }
 /* Amendment voting release 3: a document as amended, one block per section. */
 .as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 
+/* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
+   its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
+.season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }
+.season-strip > li { flex: 1 1 0; min-width: .55rem; max-width: 2.5rem; display: flex; flex-direction: column; gap: .2rem; }
+.season-strip .month { font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: visible; width: 0; }
+.season-strip > li > .block { height: 1.9rem; }
+.season-strip-wrap .block, .season-key .block { display: block; border-radius: 4px; border: 2px solid transparent; box-sizing: border-box; }
+.block.done { background: var(--green-700); border-color: var(--green-700); }
+.block.taken { background: var(--green-100); border-color: var(--control-line); }
+.block.offered { background: var(--warning-bg); border-color: var(--warning); }
+.block.open { background: var(--surface); border: 2px dashed var(--danger); }
+.block.missed { background: var(--danger-bg); border-color: var(--danger); }
+.block.now { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.season-key { list-style: none; margin: .75rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem 1rem; color: var(--ink-2); }
+.season-key li { display: flex; align-items: center; gap: .35rem; }
+.season-key .block { width: .95rem; height: .95rem; }
+@media print { .block.done { background: #000; } .block.taken { background: #ccc; } }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
