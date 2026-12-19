@@ -517,9 +517,11 @@ def test_an_autopay_debit_on_its_way_is_not_asked_for_again(on, monkeypatch):
 
 
 def test_downloading_a_statement_mailing_again_makes_no_live_code(on, monkeypatch):
-    """Round 2 (SIR-001/EXP-001/BUG-001): only the copy mailed by hand
-    carries a code; the preview and any copy once the mailing is closed or
-    with the print-and-mail service carry none."""
+    """Round 2 (SIR-001/EXP-001/BUG-001): a statement batch's print carries
+    codes only while it is to be mailed by hand (``_printing_for_mail``); the
+    preview and a print once the mailing is closed or handed to the
+    print-and-mail service (whose own copy is made by ``statement_part``)
+    carry none."""
     from comms import paper_statements, papermail
 
     calls = []

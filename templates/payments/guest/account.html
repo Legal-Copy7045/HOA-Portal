@@ -12,9 +12,9 @@
     </fieldset>
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  <p class="small muted">Not listed? Only the owners on record can make an account here. Ask the board to add you.</p>
+  <p class="small muted">Not listed? Only owners on record with an email address the board has can make an account here. Ask the board for a sign-up letter.</p>
   {% else %}
-  <p>Every owner of this home already has an account. Sign in instead.</p>
+  <p>No owner of this home can make an account here: owners who have one can sign in, and the others can ask the board for a sign-up letter.</p>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'pay_guest' %}">Back</a></div>
 {% endblock %}

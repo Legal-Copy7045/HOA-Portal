@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-qai5x6",
- "reviewed_commit": "3e83dbf2c97ab5ed74cd6b401f7b44c94cceb28c",
- "reviewed_at": "2026-12-19 20:15 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "b4687b7f11906ab528f965890de05a04f0b3ba41",
+ "reviewed_at": "2026-12-19 20:19 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -136,12 +136,15 @@
   },
   {
    "id": "SIR-510",
-   "severity": "medium",
+   "severity": "low",
    "title": "Previews and every re-render of a mailed statement issue live pay codes",
    "file": "comms/paper_statements.py",
-   "line": 513,
-   "outcome": "fixed",
-   "note": "batch_pdf codes only when printing for mail by hand (_printing_for_mail); remaining service page counts in #329, harmless now that codes can't choose an address"
+   "line": 518,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: batch_pdf codes only when printing for mail by hand (_printing_for_mail); remaining service page counts in #329, harmless now that codes can't choose an address"
+   ],
+   "issue": "#329"
   },
   {
    "id": "SIR-601",
@@ -286,6 +289,42 @@
    "line": 175,
    "outcome": "catch-up",
    "issue": "#329"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Owner with no email on file is told every owner already has an account, or to ask to be added",
+   "file": "templates/payments/guest/account.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "account page wording: no email on file -> ask the board for a sign-up letter"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Make my account emails an invitation to a bouncing address and then blocks the owner as 'already waiting'",
+   "file": "payments/pay_codes.py",
+   "line": 304,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Docs and the new test say downloads carry no code, but every download of an open hand-mail batch mints new codes",
+   "file": "payments/tests/test_pay_codes.py",
+   "line": 519,
+   "outcome": "fixed",
+   "note": "docs and test docstring say what is true: prints of an open hand-mail batch make codes"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "CHANGELOG 0.146.0, manual check MAN-1264 and the catalogue still say Make my account lists every owner without a login",
+   "file": "regression/manual.yaml",
+   "line": 2472,
+   "outcome": "fixed",
+   "note": "CHANGELOG, MAN-1264 and catalogue wording updated"
   }
  ]
 }
