@@ -445,8 +445,10 @@ def test_the_base_calendar_scene_says_so_when_nothing_is_left(fixed_day, monkeyp
 
 @pytest.mark.django_db
 def test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting(
-    fixed_day, w, monkeypatch
-):  # noqa: F811
+    fixed_day,
+    w,  # noqa: F811
+    monkeypatch,
+):
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),
