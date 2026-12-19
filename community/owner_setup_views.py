@@ -104,6 +104,14 @@ def owner_setup_try(request):
     )
 
 
+def _practice_tag(request, p) -> dict:
+    """The practice tag beside the card: the situation and a one-time note."""
+    note = p.pop("note", "")
+    if note:
+        _save_practice(request, p)
+    return {"practice": SCENARIOS[p["s"]][0], "practice_note": note}
+
+
 def _practice_context(request, step, p) -> dict:
     from payments.services import autopay_on, checks_accepted, online_payments_enabled
 
@@ -174,8 +182,10 @@ def _practice_act(request, step, action, p):
     if action in _PRACTICE_SAYS:
         if action == "invite":
             p["invited"] = True
-            _save_practice(request, p)
-        messages.info(request, _PRACTICE_SAYS[action])
+        # Said in the practice tag beside the card, never inside it (owner 2026-12-19:
+        # "I want to understand layout as a user would see it").
+        p["note"] = _PRACTICE_SAYS[action]
+        _save_practice(request, p)
         return redirect("owner_setup_step", step=step)
     if action not in ("next", "skip"):
         return redirect("owner_setup_step", step=step)
@@ -183,9 +193,7 @@ def _practice_act(request, step, action, p):
         if request.POST.get("delivery") in ("email", "post"):
             p["delivery"] = request.POST["delivery"]
         if request.POST.get("texts") == "on" and wiz.texts_offered(request):
-            messages.info(
-                request, "Practice: in real use, we'd text a 6-digit code to that number."
-            )
+            p["note"] = "Practice: in real use, we'd text a code to that number."
     if action == "next" and step == wiz.HELPER:
         from community import helpers
 
@@ -256,7 +264,7 @@ def owner_setup_step(request, step):
     }
     if p is not None:
         context.update(_practice_context(request, step, p))
-        context["practice"] = SCENARIOS[p["s"]][0]
+        context.update(_practice_tag(request, p))
     else:
         context.update(_STEP_CONTEXT[step](request))
     return render(request, f"community/owner_setup/{step}.html", context)
@@ -521,7 +529,7 @@ def _done(request, practice=None):
             "helper": helper,
             "reach": reach,
             "pay_covered": None,
-            "practice": SCENARIOS[practice["s"]][0] if practice else "",
+            **(_practice_tag(request, practice) if practice else {}),
         },
     )
 

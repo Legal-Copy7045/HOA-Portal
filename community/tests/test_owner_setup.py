@@ -123,7 +123,11 @@ def test_a_practice_run_shows_the_chosen_situation_and_saves_nothing(client):
     )
     with system_access("t"):
         assert Invitation.objects.count() == invitations
-    assert "Invited" in client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert "Invited" in page
+    # The practice tag sits outside the card (owner 2026-12-19), with its note there too.
+    assert page.index('data-testid="wizard-practice"') < page.index('class="auth-card')
+    assert 'data-testid="wizard-practice-note"' in page and 'role="alert"' not in page
     client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
     page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
     assert "To the address on record" not in page and "12 Practice Lane" in page
