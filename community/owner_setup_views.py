@@ -136,8 +136,15 @@ def _reach_context(request) -> dict:
         chosen = "email" if profile.electronic_notice_consent else "post"
     offered = wiz.texts_offered(request)
     number, opted_in = sms_settings(request.user)
+    from community import notices
+
+    # D44: the official-notices consent has no preset answer and says what
+    # it covers (owner 2026-12-19 kept the wizard's email-or-mail choice; the
+    # consent rules stay as on the Official notices page).
     return {
-        "chosen": chosen or "email",
+        "chosen": chosen,
+        "notice_kinds": notices.NOTICE_KINDS,
+        "notice_text": notices.CONSENT_TEXT,
         "texts": offered,
         "text_number": wiz.suggested_text_number(request.user) if offered else "",
         "texts_on": bool(number and opted_in),

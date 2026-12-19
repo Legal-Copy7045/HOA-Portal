@@ -204,3 +204,17 @@ def test_the_sign_in_email_has_a_link_that_keeps_the_code_off_the_server(client)
     # The code rides in the fragment (#code=), which browsers never send.
     assert f"{reverse('account_confirm_login_code')}#code={code}" in body
     assert "?code=" not in body
+
+
+def test_the_setup_window_skips_the_re_check_only_on_sign_in_method_pages(client):
+    """Inside a passwordless sign-up's window the first sign-in method needs no
+    re-check, but changing the email address still does."""
+    _person, token = _invited_owner()
+    _accept_passwordless(client, token)
+    assert client.session.get(enrollment.PASSWORDLESS_KEY)
+    user = User.objects.get(email="morgan.lee@example.com")
+    enroll_totp(user)
+    assert client.get(reverse("mfa_generate_recovery_codes")).status_code == 200
+    response = client.get(reverse("account_set_password"))
+    assert response.status_code == 302
+    assert "reauthenticate" in response["Location"]

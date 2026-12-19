@@ -310,6 +310,8 @@ MEMBER_READS = {
                 "request.submit",
                 "request.view_own",
                 "account.request_change",
+                "coowner.invite",  # D-OWNER-SETUP: invite the other owner of their home
+                "owner_setup.use",  # D-OWNER-SETUP: the setup steps after sign-up
                 "budget.view_owner",
                 "sms.opt_in",
                 "reservation.request",

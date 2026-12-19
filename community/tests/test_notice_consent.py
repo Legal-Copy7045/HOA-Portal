@@ -83,7 +83,13 @@ def test_step_follows_the_recovery_codes_for_an_owner(client):
     _signed_up_owner(client)
     _activate_totp(client)
     response = client.post(reverse("account_setup_done"))
-    assert response["Location"] == reverse("notice_choice")
+    # D-OWNER-SETUP: owners go on to the setup steps, whose "How should we
+    # reach you?" asks the same question with no preset answer.
+    assert response["Location"] == reverse("owner_setup")
+    reach = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    assert "checked" not in reach
+    for kind in notices.NOTICE_KINDS:
+        assert escape(kind) in reach
     page = client.get(reverse("notice_choice")).content.decode()
     assert "<h1>Official notices</h1>" in page
     for kind in notices.NOTICE_KINDS:

@@ -97,7 +97,11 @@ class AccountAdapter(DefaultAccountAdapter):
             # Passwordless sign-up (D-OWNER-SETUP): the session that just
             # accepted its invitation adds its first sign-in method without a
             # re-check (the emailed link let it in; nothing else exists yet).
-            if enrollment.passwordless_setup(request):
+            # Sign-in method pages only (passkey, app, recovery codes, text
+            # codes): an email or password change still needs a re-check.
+            match = getattr(request, "resolver_match", None)
+            url_name = getattr(match, "url_name", "") or ""
+            if url_name.startswith("mfa_") and enrollment.passwordless_setup(request):
                 return False
             # A login with only phone codes and no password: allauth has no way
             # to re-check it, so a fresh text code is the re-check (owner
