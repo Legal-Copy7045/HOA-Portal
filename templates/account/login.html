@@ -30,7 +30,7 @@
         <input type="email" name="email" id="id_code_email" autocomplete="email" maxlength="320" required></div>
       {{ redirect_field }}
       <div class="form-actions"><button type="submit" class="secondary block" aria-describedby="login-code-hint">{% icon "email" %} Email me a sign-in code</button></div>
-      <p class="small muted" id="login-code-hint">We email you a link and a code. You'll still use your authenticator app or a text code next.</p>
+      <p class="small muted" id="login-code-hint">We'll email you a link and a code to sign in, so there's no password to remember. Then you confirm it's you with your authenticator app or a text code.</p>
     </form>
   {% endif %}
   {% if not SOCIALACCOUNT_ONLY %}
