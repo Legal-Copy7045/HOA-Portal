@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-o33sg4",
- "reviewed_commit": "375c6bfdf971980c7ef95042ad463fb033f17d79",
- "reviewed_at": "2026-12-19 10:20 UTC",
+ "reviewed_commit": "2c75240adbf7d7e760067a024165eef77c97189d",
+ "reviewed_at": "2026-12-19 10:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -119,6 +119,22 @@
    "outcome": "catch-up",
    "note": "low, unlikely or nuisance only; pre-production",
    "issue": "#305"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "Reminders now go out for closed activities and tell holders to 'Offer a swap', which a closed activity refuses; closing no longer stops any reminder",
+   "file": "operations/volunteering.py",
+   "line": 1373,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-014",
+   "severity": "low",
+   "title": "Stale-status guard covers only 'pending': a stale 'succeeded' read can still follow 'failed' and hide a refund that did not go through",
+   "file": "payments/refund_receipts.py",
+   "line": 83,
+   "outcome": "open"
   }
  ]
 }

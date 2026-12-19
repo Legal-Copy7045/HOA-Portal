@@ -593,7 +593,8 @@ def test_holders_are_reminded_after_sign_up_closes(
         django_capture_on_commit_callbacks(execute=True),
     ):
         vol.send_reminders(datetime.date(2026, 6, 22))
-    assert any(owner.email in m.to and "Your turn" in m.subject for m in mail.outbox)
+    mine = [m for m in mail.outbox if owner.email in m.to and "Your turn" in m.subject]
+    assert mine and "Offer a swap" not in mine[0].body
     assert not any("Nobody has" in m.subject for m in mail.outbox)
 
 

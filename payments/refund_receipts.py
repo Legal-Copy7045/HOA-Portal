@@ -83,6 +83,10 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
         final = (RefundState.SUCCEEDED, RefundState.FAILED, RefundState.CANCELED)
         if status == RefundState.PENDING and before is not None and before.status in final:
             return False
+        # Failed and canceled are final at Stripe: a stale "succeeded" read never
+        # hides a refund that did not go through.
+        if before is not None and before.status in NOT_SENT:
+            return False
         StripeRefundStatus.objects.create(event=event, status=status, last4=last4)
         failed_now = status in NOT_SENT and (before is None or before.status not in NOT_SENT)
         entry = recorded_entry(event) if failed_now else None

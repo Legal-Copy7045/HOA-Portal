@@ -310,3 +310,11 @@ def test_a_stale_pending_report_never_covers_a_final_status(client, w):  # noqa:
         refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
         refund_receipts.note_status(payment, event.stripe_id, RefundState.PENDING, "6789")
         assert refund_receipts.latest(event).status == RefundState.SUCCEEDED
+
+
+def test_a_stale_completed_report_never_covers_a_failed_one(client, w):  # noqa: F811
+    payment, _ch_id, event = _refunded(client, w, amount=1_000, status="pending", method="bank")
+    with system_access("t"):
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED, "6789")
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
+        assert refund_receipts.latest(event).status == RefundState.FAILED

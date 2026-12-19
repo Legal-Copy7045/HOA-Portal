@@ -1370,7 +1370,12 @@ def send_reminders(today=None) -> int:
                             _emails_of([turn.holder_id]),
                             f"Your turn: {activity.title}, {_when(turn)}",
                             f"Your turn starts {'in ' if ahead == 7 else ''}{when}. Mark it "
-                            "done with a photo when you finish. Can't do it? Offer a swap.",
+                            "done with a photo when you finish. "
+                            + (
+                                "Can't do it? Offer a swap."
+                                if activity.state == ActivityState.OPEN
+                                else "Can't do it? Tell the committee."
+                            ),
                             url,
                             {url: "See your turn"},
                         )
@@ -1399,6 +1404,8 @@ def send_reminders(today=None) -> int:
                 )
                 sent += 1
             late = (today - turn.ends_on).days
+            if activity.state != ActivityState.OPEN:
+                continue  # closed sign-up: only its holders' own reminders (above)
             if late >= activity.late_days and late >= 0 and _once(activity, turn, "not_done"):
                 # An ended turn can't be taken, so the backup list isn't asked here.
                 _send(
@@ -1408,7 +1415,8 @@ def send_reminders(today=None) -> int:
                     link("volunteer_manage", activity.pk),
                 )
                 sent += 1
-        sent += _safety_net(activity, today, done)
+        if activity.state == ActivityState.OPEN:
+            sent += _safety_net(activity, today, done)
     return sent
 
 
