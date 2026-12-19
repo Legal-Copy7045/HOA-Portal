@@ -62,7 +62,9 @@ def _claim(notice_id: int, now, *, first: bool) -> BoardNotice | None:
     from django.db.models import Q
 
     with transaction.atomic():
-        rows = _open().select_for_update(skip_locked=True).filter(pk=notice_id)
+        rows = BoardNotice.objects.select_for_update(skip_locked=True).filter(
+            pk=notice_id, sent_at__isnull=True, given_up_at__isnull=True
+        )
         rows = rows.filter(Q(claimed_until__isnull=True) | Q(claimed_until__lt=now))
         if not first:
             rows = rows.filter(next_try_at__lte=now)
@@ -184,7 +186,11 @@ def expire(now=None) -> int:
     gone = 0
     for notice_id in _open().filter(created_at__lt=now - KEEP_TRYING).values_list("pk", flat=True):
         with transaction.atomic():
-            notice = _open().select_for_update(skip_locked=True).filter(pk=notice_id).first()
+            notice = (
+                BoardNotice.objects.select_for_update(skip_locked=True)
+                .filter(pk=notice_id, sent_at__isnull=True, given_up_at__isnull=True)
+                .first()
+            )
             if notice is None:
                 continue
             BoardNotice.objects.filter(pk=notice.pk).update(given_up_at=now, **CLEARED)
