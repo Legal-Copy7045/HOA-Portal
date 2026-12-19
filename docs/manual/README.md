@@ -16,7 +16,7 @@ Each person also has a short, illustrated how-to in the portal: **Help → Guide
 
 | If you are | Start with |
 |---|---|
-| Setting the portal up (sysadmin or first board officer) | [sysadmin-setup.md](sysadmin-setup.md): install, first sign-in, setup mode, the setup wizard, Keys and connections, System administration, System administration, go-live. |
+| Setting the portal up (sysadmin or first board officer) | [sysadmin-setup.md](sysadmin-setup.md): install, first sign-in, setup mode, the setup wizard, Keys and connections, System administration, go-live. |
 | A board member | [board.md](board.md), then [finance.md](finance.md) and [security.md](security.md). |
 | The treasurer | [finance.md](finance.md). |
 | On the ARC | [arc.md](arc.md). |

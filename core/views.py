@@ -605,7 +605,9 @@ def _scan_waiting(request):
         )
     else:
         messages.info(request, "Nothing new to queue: no waiting files, or each is already queued.")
-    return redirect(f"{reverse('system_status')}#scan-queue")
+    from core import sysadmin
+
+    return redirect(sysadmin.url("files", "scan-queue"))
 
 
 def _clear_check(request):
@@ -817,7 +819,9 @@ def email_limits(request):
     else:
         messages.success(request, "Email limits saved.")
     if policy.can(request.user, "system.view_status"):
-        return redirect(reverse("system_status") + "#email")
+        from core import sysadmin
+
+        return redirect(sysadmin.url("usage", "email"))
     return redirect("community_settings")
 
 
@@ -937,7 +941,9 @@ def _provider_checks_now(request):
             "Provider tests were requested a moment ago or are already waiting: results "
             "appear here within a few minutes.",
         )
-    return redirect(reverse("system_status") + "#providers")
+    from core import sysadmin
+
+    return redirect(sysadmin.url("health", "providers"))
 
 
 @login_required

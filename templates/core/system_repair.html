@@ -12,7 +12,7 @@
       <li data-testid="channel-watchdog"><div class="grow"><div class="title">Health check timer</div><div class="small muted">{% if channels.watchdog %}Answering.{% else %}Not reported in the last 25 minutes.{% endif %}</div></div>
         {% if channels.agent and not channels.watchdog %}<form method="post">{% csrf_token %}<input type="hidden" name="kind" value="repair_health_timer"><button type="submit" class="small">Repair the health check timer</button></form>{% endif %}</li>
       <li><div class="grow"><div class="title">Host security</div><div class="small muted">{% if host_security %}{% for label, state, ok in host_security %}{{ label }}: {% if ok %}on{% else %}{{ state }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}Not reported.{% endif %} System administration, Re-apply host security repairs it while the agent answers.</div></div>
-        {% if channels.agent %}<a class="btn secondary small" href="{% url 'server_tasks' %}#task-list">System administration</a>{% endif %}</li>
+        {% if channels.agent %}<a class="btn secondary small" href="{% url 'sysadmin_area' 'host' %}#task-list">Host security</a>{% endif %}</li>
     </ul>
   </section>
   {% if channels.install_needed %}<section class="card" id="install-again" data-testid="repair-by-installer"><h2>Neither channel answers</h2>

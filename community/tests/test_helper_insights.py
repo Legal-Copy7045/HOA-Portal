@@ -173,6 +173,20 @@ def test_a_count_that_fails_never_costs_the_answer(client, on, owner):
     assert reply.status_code == 200 and b"assistant-quote" in reply.content
 
 
+def test_a_bad_referrer_or_a_failed_count_never_costs_a_rating_or_a_board_request(
+    client, on, owner
+):
+    # Release review 0.148 (SIR-601/602): the whole count, even reading the
+    # page it was asked from, is inside the guard; ratings and sends too.
+    client.force_login(owner)
+    reply = _ask(client, HTTP_REFERER="http://[oops/arc/")
+    assert reply.status_code == 200 and b"assistant-quote" in reply.content
+    question = AssistantQuestion(topic="arc", helper="acorn", asked_at=timezone.now())
+    with mock.patch.object(insights, "_add", side_effect=RuntimeError("db")):
+        insights.record_feedback(question, True)
+        insights.record_sent("Can I build a shed?")
+
+
 # --- The page ---------------------------------------------------------------------------------
 
 
@@ -317,6 +331,20 @@ def test_system_administration_has_a_helper_insights_card(client, admin, board):
     assert 'data-testid="area-helper"' in html and "4 questions in 30 days" in html
     client.force_login(board)
     assert b'data-testid="area-helper"' not in client.get(reverse("sysadmin_home")).content
+
+
+def test_example_questions_are_shown_only_to_who_may_read_the_questions(client, admin):
+    # Release review 0.148 (BUG-001/EXP-001): the kept questions' words are the
+    # board's (assistant.review); a sysadmin off the board sees counts only.
+    _seed(topic__arc=7)
+    example = "Can I build a pergola?"
+    with mock.patch.object(insights, "_examples", return_value={"arc": example}) as got:
+        client.force_login(admin)
+        html = client.get(reverse("helper_insights")).content.decode()
+        assert example not in html and not got.called
+        both = make_member(roles=[Role.SYSADMIN], board=True)
+        client.force_login(both)
+        assert example in client.get(reverse("helper_insights")).content.decode()
 
 
 def test_a_board_member_without_the_sysadmin_role_is_refused():

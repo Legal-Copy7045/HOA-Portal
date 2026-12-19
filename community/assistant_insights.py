@@ -198,45 +198,61 @@ def _add(day: datetime.date, counts: list[tuple[str, str]]) -> None:
                 AssistantTally.objects.filter(pk=row.pk).update(count=F("count") + 1)
 
 
-def record_question(*, outcome: str, audience: str, topic: str, helper: str, request) -> None:
-    """Count one question on today's date, one dimension at a time."""
-    now = timezone.localtime()
-    counts = [
-        ("outcome", outcome),
-        ("audience", audience),
-        ("topic", topic),
-        ("helper", helper),
-        ("device", device_of(request)),
-        ("page", page_of(request)),
-        ("hour", f"{now.hour:02d}"),
-    ]
-    if outcome in GAPS:
-        counts.append(("topic_gap", topic))
+def _count_safely(day_and_counts) -> None:
+    """Count, but never let a count cost someone their answer, their rating or
+    their request to the board: any failure is logged (no text) and dropped."""
     try:
-        _add(now.date(), counts)
-    except Exception:  # a count must never cost someone their answer
+        _add(*day_and_counts())
+    except Exception:  # a count must never cost what the person did
         import logging
 
         logging.getLogger(__name__).warning("helper insights: count not recorded")
 
 
+def record_question(*, outcome: str, audience: str, topic: str, helper: str, request) -> None:
+    """Count one question on today's date, one dimension at a time."""
+
+    def counts():
+        now = timezone.localtime()
+        rows = [
+            ("outcome", outcome),
+            ("audience", audience),
+            ("topic", topic),
+            ("helper", helper),
+            ("device", device_of(request)),
+            ("page", page_of(request)),
+            ("hour", f"{now.hour:02d}"),
+        ]
+        if outcome in GAPS:
+            rows.append(("topic_gap", topic))
+        return now.date(), rows
+
+    _count_safely(counts)
+
+
 def record_feedback(question, helpful: bool) -> None:
     """A first "Helpful" or "Not helpful" tap, counted on the question's day."""
-    day = timezone.localtime(question.asked_at).date()
     word = "helpful" if helpful else "unhelpful"
-    _add(
-        day,
-        [
-            ("rated", word),
-            (f"topic_{word}", question.topic or OTHER[0]),
-            (f"helper_{word}", question.helper),
-        ],
+    _count_safely(
+        lambda: (
+            timezone.localtime(question.asked_at).date(),
+            [
+                ("rated", word),
+                (f"topic_{word}", question.topic or OTHER[0]),
+                (f"helper_{word}", question.helper),
+            ],
+        )
     )
 
 
 def record_sent(question_text: str) -> None:
     """A question the person sent on to the board from the helper."""
-    _add(timezone.localdate(), [("sent", "board"), ("topic_sent", topic_of(question_text))])
+    _count_safely(
+        lambda: (
+            timezone.localdate(),
+            [("sent", "board"), ("topic_sent", topic_of(question_text))],
+        )
+    )
 
 
 def purge(now=None) -> int:
@@ -589,7 +605,10 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         (k for k in topic if k != OTHER[0]), key=lambda k: (-topic[k], TOPIC_LABELS.get(k, k))
     )[:10]
     sparks = _sparks(w.last)
-    examples = _examples(ranked)
+    # The kept questions' words are the board's to read (assistant.review, What people
+    # asked); a sysadmin who is not on the board sees counts only (D9, release review).
+    can_review = policy.can(user, "assistant.review")
+    examples = _examples(ranked) if can_review else {}
     topics = [
         {
             "key": k,
@@ -604,7 +623,6 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         for k in ranked
     ]
 
-    can_review = policy.can(user, "assistant.review")
     look = []
     for k, n in sorted(gaps.items(), key=lambda kv: -kv[1]):
         if n >= LOOK_AT:

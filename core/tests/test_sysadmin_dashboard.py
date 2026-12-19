@@ -91,6 +91,15 @@ def test_the_dashboard_leads_with_what_needs_action(client, admin):
     for slug in ("health", "backups", "updates", "files", "usage", "errors", "history"):
         assert f'data-testid="area-{slug}"' in html
     assert f'href="{reverse("incidents")}"' in html  # Incidents keeps its own page
+    # Release review 0.148 (SIR-501/502): the count badge shows what the card
+    # lists, and nothing is listed twice.
+    ctx = response.context
+    n = len(ctx["failing"]) + len(ctx["task_first"])
+    assert ctx["needs_count"] == n
+    if n:
+        assert f'<span class="badge-count">{n}</span>' in html
+    labels = [d["label"] for d in [*ctx["failing"], *ctx["task_first"]]]
+    assert len(labels) == len(set(labels)), labels
 
 
 def test_old_addresses_send_people_to_their_new_page(client, admin, board):

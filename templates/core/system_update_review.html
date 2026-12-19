@@ -8,7 +8,7 @@
     <p class="subtitle">Read what changes before the portal installs the update. Installed now: <strong data-testid="installed-version">{{ review.installed }}</strong>{% if review.latest %} · will install: <strong data-testid="latest-version">{{ review.latest }}</strong>{% endif %}.</p></div></div>
   {% if error %}<div class="alert danger" role="alert" data-testid="review-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {% if busy %}<div class="alert info" role="status">{% icon "alert" %}<span>An update is already on its way.</span></div>{% endif %}
-  {% if scheduled %}<div class="alert info" role="status">{% icon "clock" %}<span>An update is scheduled for {{ update.scheduled_for|date:"g:i A" }} on {{ update.scheduled_for|date:"M j" }}. Cancel it from <a href="{% url 'sysadmin_home' %}">System administration</a>, or install now.</span></div>{% endif %}
+  {% if scheduled %}<div class="alert info" role="status">{% icon "clock" %}<span>An update is scheduled for {{ update.scheduled_for|date:"g:i A" }} on {{ update.scheduled_for|date:"M j" }}. Cancel it from <a href="{% url 'sysadmin_area' 'updates' %}">Updates and restarts</a>, or install now.</span></div>{% endif %}
 
   {% if review.actions %}<section class="card action-box" id="actions" data-testid="actions-box"><h2>Things to do before or after installing</h2>
     <ul>{% for version, text in review.actions %}<li><strong>{{ version }}:</strong> {{ text }}</li>{% endfor %}</ul></section>{% endif %}

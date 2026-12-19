@@ -64,6 +64,9 @@ def sysadmin_home(request):
     # The notices System status drew above its checks (repair, tunnel
     # orphans, the recovery kit, a needed restart, open incidents...): the
     # Needs action card holds them, so it shows whenever one would draw.
+    if ctx.get("waiting"):
+        # "Waiting for a decision" lists them on this card already (SIR-502).
+        ctx["ops_waiting"] = []
     alerts = render_to_string("core/ops/_status_alerts.html", ctx, request=request).strip()
     # Server tasks' own "Do these first" (backups, the disaster recovery
     # test) and System status's failing checks, each opening its area.
@@ -71,6 +74,9 @@ def sysadmin_home(request):
     if any(d.get("url") == "#backups" for d in tasks["do_first"]):
         # Server tasks' "Backups need attention" already says it, with its fix.
         failing = [d for d in failing if d.get("key") != "backups"]
+    if any(d.get("url") == reverse("dr_test") for d in tasks["do_first"]):
+        # Server tasks' own "Disaster recovery test" item says it once.
+        failing = [d for d in failing if d.get("key") != "dr_test"]
     task_first = [
         dict(
             d,
@@ -82,6 +88,7 @@ def sysadmin_home(request):
         {
             "failing": failing,
             "task_first": task_first,
+            "needs_count": len(failing) + len(task_first),
             "needs_action": bool(
                 failing
                 or task_first

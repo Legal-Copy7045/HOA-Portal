@@ -43,7 +43,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 
 | Part | Role needed | Why |
 |---|---|---|
-| Keys and connections, System administration, System administration | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
+| Keys and connections, System administration | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
 | The Setup guide, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
 | Approving a key change, a server secret, a second approval | **A different board member** | Two-person rules (D93, D111, D136). While initial setup mode is on, one board member may do it alone (D112). |
 
@@ -815,7 +815,7 @@ If an automatic install fails, System administration shows **Last update failed*
 
 The page shows the preview the server found by itself (nobody types a branch or a version): its version and preview number, its build, when the server's update check first found it, and the draft release notes. Read the warning: **A preview may change before release. Take a backup first.** (the **Back up now** link is beside it). A preview may also change the database the way the release will; going back keeps those changes, so restore a backup if the release cannot work with them. Confirm with your passkey or authenticator app, check the box and press **Use preview**. The board is emailed. As the Approval rules page says (row "Use a preview of the next release on a test system", one sysadmin to start), it starts within a minute; if the board tightened that row, another sysadmin or a board member who did not ask approves it first on the task's page.
 
-While a preview runs, System administration and System administration say **Preview of <version> (<build>)**. **Back to the release** opens the usual release notes review and **Install now** installs the newest release again (the normal update). A later preview replaces an earlier one the same way. If the server refuses (the preview was replaced on GitHub, it is not on an integration branch, or this is the production site), the task's result says so in plain words.
+While a preview runs, System administration say **Preview of <version> (<build>)**. **Back to the release** opens the usual release notes review and **Install now** installs the newest release again (the normal update). A later preview replaces an earlier one the same way. If the server refuses (the preview was replaced on GitHub, it is not on an integration branch, or this is the production site), the task's result says so in plain words.
 
 ### 8.9 The test box: a masked copy of production (D132)
 
