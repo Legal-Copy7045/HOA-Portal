@@ -11,8 +11,8 @@
    "title": "Swap page shows the asker's name to volunteers who have not accepted the terms",
    "file": "operations/volunteering_views.py",
    "line": 411,
-   "outcome": "catch-up",
-   "note": "low, insider-only or unlikely; pre-production",
+   "outcome": "fixed",
+   "note": "2c75240a",
    "issue": "#305"
   },
   {
@@ -96,8 +96,8 @@
    "title": "'Not marked done' alert tells the backup list a held, already-ended turn 'has nobody now' and to take it",
    "file": "operations/volunteering.py",
    "line": 1394,
-   "outcome": "catch-up",
-   "note": "low, unlikely or nuisance only; pre-production",
+   "outcome": "fixed",
+   "note": "2c75240a",
    "issue": "#305"
   },
   {
@@ -126,7 +126,8 @@
    "title": "Reminders now go out for closed activities and tell holders to 'Offer a swap', which a closed activity refuses; closing no longer stops any reminder",
    "file": "operations/volunteering.py",
    "line": 1373,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "42d5ae82"
   },
   {
    "id": "SIR-014",
@@ -134,7 +135,8 @@
    "title": "Stale-status guard covers only 'pending': a stale 'succeeded' read can still follow 'failed' and hide a refund that did not go through",
    "file": "payments/refund_receipts.py",
    "line": 83,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "42d5ae82"
   }
  ]
 }
