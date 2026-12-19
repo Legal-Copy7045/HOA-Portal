@@ -1,0 +1,39 @@
+{
+ "branch": "claude/project-thread-vza9nf",
+ "reviewed_commit": "70ded00ea3f8e2431687381c3aa87e6c8a6742d7",
+ "reviewed_at": "2026-12-19 06:58 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "One co-owner can create another co-owner's login at an address they control (CLM-009 as written no longer holds)",
+   "file": "accounts/home_signup.py",
+   "line": 245,
+   "outcome": "catch-up",
+   "note": "insider-only (someone already in the household holding the home letter or co-owner rights; owner-chosen D-OWNER-SETUP behaviour); pre-production rule",
+   "issue": "#294"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Co-owner invitation tells a signed-in owner whether any email address has a login, with no limit",
+   "file": "accounts/home_signup.py",
+   "line": 254,
+   "outcome": "catch-up",
+   "note": "hardening",
+   "issue": "#294"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "\"Tell the board\" in the setup wizard has no rate limit and emails owner-typed text to every board member",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "hardening",
+   "issue": "#294"
+  }
+ ]
+}
