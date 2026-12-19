@@ -62,3 +62,37 @@ def phone_flow(user) -> dict | None:
 
 def phone_reconfirm_url(next_url: str) -> str:
     return f"{reverse('mfa_phone_reconfirm')}?{urlencode({'next': next_url})}"
+
+
+# The recovery codes allauth makes with the first method: shown or saved once
+# without a re-check while the passwordless setup window is open.
+_FIRST_CODES_PAGES = {"mfa_view_recovery_codes", "mfa_download_recovery_codes"}
+
+
+def first_method_pending(request, url_name: str) -> bool:
+    """Passwordless sign-up (D-OWNER-SETUP): whether this sign-in method page
+    is part of adding the login's first method (nothing to re-check with
+    yet), or showing the recovery codes made with it in this window."""
+    from accounts.auth import has_second_factor
+
+    user = request.user
+    if not has_second_factor(user):
+        return True
+    if url_name not in _FIRST_CODES_PAGES:
+        return False
+    import time
+
+    from allauth.mfa.models import Authenticator
+    from django.conf import settings
+
+    from accounts import enrollment
+
+    try:
+        until = int(request.session.get(enrollment.SESSION_KEY) or 0)
+    except (TypeError, ValueError):
+        return False
+    opened = until - settings.MFA_ENROLLMENT_WINDOW_SECONDS
+    codes = Authenticator.objects.filter(user=user, type=Authenticator.Type.RECOVERY_CODES).first()
+    if codes is None or opened > time.time():
+        return False
+    return codes.created_at.timestamp() >= opened

@@ -52,8 +52,21 @@ BRANDING_PAGES = {
     "login_background_rendition",
 }
 REVIEWED_SETUP_PAGES |= BRANDING_PAGES
+# Reviewed 2026-12-19 (D-OWNER-SETUP, CodeRabbit on PR 286): "This wasn't me"
+# from the set-up email must work in a browser half-way through the new
+# login's setup; it only locks the login its signed token names.
+NOT_ME = {"signup_not_me"}
+REVIEWED_SETUP_PAGES |= NOT_ME
 # Reachable once the window has closed (the login is signed out first).
-REVIEWED_EXPIRED_PAGES = {"account_logout", "healthz", "account_setup_expired"} | BRANDING_PAGES
+REVIEWED_EXPIRED_PAGES = (
+    {
+        "account_logout",
+        "healthz",
+        "account_setup_expired",
+    }
+    | BRANDING_PAGES
+    | NOT_ME
+)
 
 
 def _invite(person, board):

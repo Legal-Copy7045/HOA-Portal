@@ -197,7 +197,8 @@ def household_autopay(user, lot) -> dict | None:
         info = auto.for_payer(user, lot)
     except Exception:  # autopay unavailable: the step shows the plain options
         return None
-    if not info or info.get("status") == auto.OFF:
+    # Only autopay that is on covers the home; a paused one is not "covered".
+    if not info or info.get("status") != auto.ON:
         return None
     st = auto.state(auto._current_account(lot.pk).pk)
     who = ""
@@ -270,7 +271,8 @@ def remind_stalled(now=None) -> int:
     n = 0
     for row in rows:
         user = row.person.user
-        if user is None or not user.is_active or not user.email:
+        # Only someone who may still use the wizard (still an owner on a deed).
+        if user is None or not user.is_active or not user.email or not may_use(user):
             continue
         link = settings.PORTAL_BASE_URL + reverse("owner_setup")
         try:

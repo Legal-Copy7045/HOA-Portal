@@ -21,6 +21,15 @@ def rollout_board_nudge(timestamp: int) -> int:
     return rollout.weekly_board_nudge()
 
 
+@app.task(queue="email", retry=3)
+def send_signup_notice(user_id: int) -> bool:
+    """ "Your account was set up" with "This wasn't me" (D-OWNER-SETUP): only
+    the login id travels; retried if the mail service is down."""
+    from accounts import home_signup
+
+    return home_signup.send_set_up_notice_by_id(user_id)
+
+
 @app.task(queue="email", retry=0)
 def send_recovery_link(user_id: int) -> str:
     """Account recovery (D58): only a login id (0 for an unknown address)
@@ -53,7 +62,7 @@ def login_suspension_upkeep(timestamp: int) -> int:
 
 
 @schedule.local("41 10 * * *")  # daily 10:41 community time
-@app.task(queue="maintenance", queueing_lock="owner_setup_reminders")
+@app.task(queue="maintenance", queueing_lock="owner_setup_reminders", lock="owner_setup_reminders")
 def owner_setup_reminders(timestamp: int) -> int:
     """The owner setup wizard (D-OWNER-SETUP): one reminder email to each owner
     who stopped partway a week ago or more (never a second one)."""

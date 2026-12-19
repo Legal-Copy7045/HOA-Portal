@@ -97,11 +97,27 @@ class AccountAdapter(DefaultAccountAdapter):
             # Passwordless sign-up (D-OWNER-SETUP): the session that just
             # accepted its invitation adds its first sign-in method without a
             # re-check (the emailed link let it in; nothing else exists yet).
-            # Sign-in method pages only (passkey, app, recovery codes, text
-            # codes): an email or password change still needs a re-check.
+            # Sign-in method pages only (passkey, app, text codes), and only
+            # until the first one is in; then the recovery codes made with it
+            # may be shown once. An email or password change, a second method
+            # and new recovery codes need the usual re-check.
             match = getattr(request, "resolver_match", None)
             url_name = getattr(match, "url_name", "") or ""
-            if url_name.startswith("mfa_") and enrollment.passwordless_setup(request):
+            # The same for a login with no password after an assisted reset or
+            # a self-service recovery (D58) removed its methods: its window is
+            # the proof, and there is nothing else to re-check with.
+            if (
+                url_name.startswith("mfa_")
+                and (
+                    enrollment.passwordless_setup(request)
+                    or (
+                        enrollment.allowed(request)
+                        and enrollment.via(request) in ("reset", "recovery")
+                        and not request.user.has_usable_password()
+                    )
+                )
+                and reauth.first_method_pending(request, url_name)
+            ):
                 return False
             # A login with only phone codes and no password: allauth has no way
             # to re-check it, so a fresh text code is the re-check (owner

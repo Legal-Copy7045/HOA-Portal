@@ -616,7 +616,23 @@ def autopay_start(request, lot_id):
     except auto.AutopayError as exc:
         messages.error(request, str(exc))
         return redirect(_autopay_back(request, lot))
+    _mark_wizard_start(request, lot)
     return _to_stripe(request, url)
+
+
+def _mark_wizard_start(request, lot) -> None:
+    """A set-up started from the owner setup wizard's paying step: its return
+    from the hosted page goes back to the wizard (only this home's set-up,
+    started now)."""
+    import time
+
+    from community import owner_setup
+    from community.owner_setup_views import PAY_RETURN_KEY
+
+    if request.POST.get("from_wizard") == "1" and owner_setup.may_use(request.user):
+        request.session[PAY_RETURN_KEY] = {"lot": lot.pk, "at": int(time.time())}
+    else:
+        request.session.pop(PAY_RETURN_KEY, None)
 
 
 @login_required
@@ -678,11 +694,20 @@ def _wizard_back(request, setup, state) -> str:
     from community.owner_setup_views import PAY_RETURN_KEY, PAY_RETURN_SECONDS
     from payments.models import SetupState
 
+    marker = request.session.pop(PAY_RETURN_KEY, None)
+    if not isinstance(marker, dict):
+        return ""
     try:
-        started = int(request.session.pop(PAY_RETURN_KEY, 0) or 0)
+        lot_id, started = int(marker.get("lot") or 0), int(marker.get("at") or 0)
     except (TypeError, ValueError):
-        started = 0
-    if time.time() - started > PAY_RETURN_SECONDS or not owner_setup.may_use(request.user):
+        return ""
+    if (
+        lot_id != setup.lot_id
+        or time.time() - started > PAY_RETURN_SECONDS
+        # The set-up this return is for was made by the wizard's start, not before.
+        or setup.created_at.timestamp() < started - 5
+        or not owner_setup.may_use(request.user)
+    ):
         return ""
     if state in (SetupState.DONE, SetupState.WAITING):
         owner_setup.mark(request.user, owner_setup.PAY, request=request)

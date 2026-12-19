@@ -133,7 +133,9 @@ def signup_not_me(request, token):
     if request.method == "POST":
         if _limited("code_ip", request):
             return render(request, "accounts/not_me.html", {"invalid": True}, status=429)
-        locked = home_signup.lock_not_me(user, request=request)
+        locked = home_signup.lock_not_me(token, request=request)
+        if locked is None:
+            return render(request, "accounts/not_me.html", {"invalid": True}, status=404)
         if request.user.is_authenticated and request.user.pk == user.pk:
             from django.contrib.auth import logout
 
@@ -223,6 +225,8 @@ def invite_accept(request):
     # anyone who asks for one ("Rather use a password?").
     wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
     form = AcceptInvitationForm(request.POST if wants_password else None)
+    # The passwordless form is unbound: its refusal is shown on its own.
+    error = ""
     if request.method == "POST" and (not wants_password or form.is_valid()):
         try:
             user = services.accept_invitation(
@@ -230,11 +234,12 @@ def invite_accept(request):
                 password=form.cleaned_data["password1"] if wants_password else None,
                 request=request,
                 email=confirmed_email,
+                token_hash=token_hash,
             )
         except ValidationError as exc:
             form.add_error("password1", exc)
         except services.InvitationError as exc:
-            form.add_error(None, str(exc))
+            error = str(exc)
         else:
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
@@ -259,6 +264,7 @@ def invite_accept(request):
         "accounts/invite_accept.html",
         {
             "form": form,
+            "error": error,
             "email": confirmed_email or invitation.email,
             "show_password": wants_password,
             "phone_codes": _phone_codes_offered(),

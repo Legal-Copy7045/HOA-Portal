@@ -205,3 +205,102 @@ def test_an_unknown_helper_is_refused(client, owner, helpers_on):
     )
     owner.refresh_from_db()
     assert owner.helper == ""
+
+
+# --- Review fixes (CodeRabbit, PR 286) ---------------------------------------------------
+
+
+def test_a_paused_autopay_does_not_cover_the_home(owner, monkeypatch):
+    from payments import autopay as auto
+
+    lot = owner_setup.homes(owner)[0]
+    monkeypatch.setattr(auto, "for_payer", lambda user, lot: {"status": auto.PAUSED})
+    assert owner_setup.household_autopay(owner, lot) is None
+
+
+def test_no_reminder_for_someone_no_longer_on_a_deed(client, owner, monkeypatch):
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "skip"})
+    with system_access("t"):
+        OwnerSetupProgress.objects.filter(person__user=owner).update(
+            last_step_at=timezone.now() - datetime.timedelta(days=8)
+        )
+    monkeypatch.setattr(owner_setup, "may_use", lambda user: False)
+    mail.outbox = []
+    assert owner_setup.remind_stalled() == 0
+    assert mail.outbox == []
+
+
+def test_all_set_does_not_claim_email_when_reach_was_skipped(client, owner):
+    for step in ("home", "reach", "pay"):
+        client.post(reverse("owner_setup_step", args=[step]), {"action": "skip"})
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "Statements and notices by email" not in page
+    assert "not chosen yet" in page
+
+
+def test_the_paying_cards_show_the_hoa_costs_when_the_board_shows_them(client, owner, monkeypatch):
+    from payments import costs
+    from payments import services as pay_services
+
+    monkeypatch.setattr(pay_services, "autopay_on", lambda request=None: True)
+    monkeypatch.setattr(
+        owner_setup,
+        "pay_cards",
+        lambda lot: [
+            {
+                "method": "bank",
+                "stripe_method": "us_bank_account",
+                "set_up_with": "bank account",
+                "total_cents": 4000,
+                "fee_cents": 0,
+                "hoa_cost_cents": 32,
+                "cheapest": True,
+            }
+        ],
+    )
+    monkeypatch.setattr(costs, "shown", lambda: False)
+    page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
+    assert 'data-testid="hoa-cost"' not in page
+    monkeypatch.setattr(costs, "shown", lambda: True)
+    page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
+    assert 'data-testid="hoa-cost"' in page and "$0.32" in page
+    assert 'name="from_wizard" value="1"' in page
+
+
+def test_the_wizard_return_is_bound_to_the_home_and_the_set_up_started_from_it(owner):
+    import time
+    from types import SimpleNamespace
+
+    from community.owner_setup_views import PAY_RETURN_KEY
+    from payments import views as pay_views
+
+    lot = owner_setup.homes(owner)[0]
+    now = timezone.now()
+
+    def request(marker):
+        return SimpleNamespace(user=owner, session={PAY_RETURN_KEY: marker} if marker else {})
+
+    setup = SimpleNamespace(lot_id=lot.pk, created_at=now)
+    started = int(time.time())
+    # No marker (the page was only visited), an old format, another home, an older set-up.
+    assert pay_views._wizard_back(request(None), setup, None) == ""
+    assert pay_views._wizard_back(request(started), setup, None) == ""
+    other = {"lot": lot.pk + 999, "at": started}
+    assert pay_views._wizard_back(request(other), setup, None) == ""
+    older = SimpleNamespace(lot_id=lot.pk, created_at=now - datetime.timedelta(hours=1))
+    assert pay_views._wizard_back(request({"lot": lot.pk, "at": started}), older, None) == ""
+    back = pay_views._wizard_back(request({"lot": lot.pk, "at": started}), setup, None)
+    assert back == reverse("owner_setup_step", args=["pay"])
+
+
+def test_confirming_the_text_code_returns_to_the_step_to_save_the_choice(
+    client, owner, monkeypatch
+):
+    from comms import sms
+
+    monkeypatch.setattr(sms, "confirm", lambda **kw: "+12155550123")
+    response = client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "verify_text", "code": "123456"}
+    )
+    assert response["Location"] == reverse("owner_setup_step", args=["reach"])
+    assert _row(owner).reach_at is None  # Continue saves the choice and moves on

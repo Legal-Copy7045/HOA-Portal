@@ -213,8 +213,75 @@ def test_the_setup_window_skips_the_re_check_only_on_sign_in_method_pages(client
     _accept_passwordless(client, token)
     assert client.session.get(enrollment.PASSWORDLESS_KEY)
     user = User.objects.get(email="morgan.lee@example.com")
+    # The first method: no re-check (nothing to re-check with yet).
+    assert client.get(reverse("mfa_activate_totp")).status_code == 200
     enroll_totp(user)
-    assert client.get(reverse("mfa_generate_recovery_codes")).status_code == 200
+    from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
+
+    RecoveryCodes.activate(user)
+    # The recovery codes made with it may be shown once in the window ...
+    assert client.get(reverse("mfa_view_recovery_codes")).status_code == 200
+    # ... but making new ones, or a second method, needs the usual re-check.
+    for name in ("mfa_generate_recovery_codes", "mfa_add_webauthn"):
+        response = client.get(reverse(name))
+        assert response.status_code == 302, name
+        assert "reauthenticate" in response["Location"], name
     response = client.get(reverse("account_set_password"))
     assert response.status_code == 302
     assert "reauthenticate" in response["Location"]
+
+
+def test_a_refused_passwordless_acceptance_shows_why(client):
+    """The passwordless form is unbound: a refusal is shown, never a crash."""
+    _person, token = _invited_owner()
+    client.get(reverse("invite_landing", args=[token]))
+    with mock.patch(
+        "accounts.services.accept_invitation",
+        side_effect=services.InvitationError("This invitation is no longer valid."),
+    ):
+        page = client.post(reverse("invite_accept"), {"step": "passwordless"})
+    assert page.status_code == 200
+    assert "This invitation is no longer valid." in page.content.decode()
+
+
+def test_the_text_code_re_check_carries_out_the_form_that_asked(client, fake, feature_on):  # noqa: F811
+    """allauth kept the POST that needed the re-check; the right code replays it."""
+    from allauth.account.internal.flows import reauthentication
+
+    user = make_member(lots=[LotFactory()], mfa=False)
+    user.set_unusable_password()
+    user.save()
+    with system_access("test"):
+        PhoneSignIn.objects.create(user=user, number=NUMBER, usable_from=user.date_joined)
+    client.force_login(user)
+    target = reverse("mfa_add_webauthn")
+    response = client.post(target, {"name": "Laptop"})
+    assert response.status_code == 302
+    assert client.session.get(reauthentication.STATE_SESSION_KEY)
+    client.post(
+        reverse("mfa_phone_reconfirm"), {"action": "send", "channel": "sms", "next": target}
+    )
+    with mock.patch(
+        "allauth.account.internal.flows.reauthentication.resume_request",
+        wraps=reauthentication.resume_request,
+    ) as resume:
+        client.post(
+            reverse("mfa_phone_reconfirm"), {"action": "verify", "code": CODE, "next": target}
+        )
+    resume.assert_called_once()
+
+
+def test_a_passwordless_login_back_from_recovery_adds_its_first_method(client):
+    """After a reset or recovery removed every method, the window is the proof."""
+    user = make_member(lots=[LotFactory()], mfa=False)
+    user.set_unusable_password()
+    user.save()
+    client.force_login(user)
+    session = client.session
+    session[enrollment.SESSION_KEY] = int(time.time()) + 600
+    session[enrollment.VIA_KEY] = "recovery"
+    session.save()
+    assert client.get(reverse("mfa_activate_totp")).status_code == 200
+    enroll_totp(user)
+    response = client.get(reverse("mfa_generate_recovery_codes"))
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
