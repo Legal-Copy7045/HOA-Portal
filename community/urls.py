@@ -283,6 +283,7 @@ urlpatterns = [
     path("welcome/", help_views.welcome, name="welcome"),
     # The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): full screen, skippable.
     path("welcome/setup/", owner_setup_views.owner_setup, name="owner_setup"),
+    path("welcome/setup/try/", owner_setup_views.owner_setup_try, name="owner_setup_try"),
     path("welcome/setup/<slug:step>/", owner_setup_views.owner_setup_step, name="owner_setup_step"),
     path("help/acorn/welcome/hide/", help_views.acorn_welcome_hide, name="acorn_welcome_hide"),
     path("lots/", views.lot_list, name="lot_list"),

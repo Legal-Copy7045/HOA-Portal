@@ -544,6 +544,8 @@ PROTECTED = {
     "invite_person": ("POST", "person"),
     # Roll-out (0.55): board only; owners get 403.
     "rollout": ("GET", None),
+    # Owner 2026-12-19: practice runs of the owner setup steps, for whoever sends invitations.
+    "owner_setup_try": ("GET", None),
     "rollout_send": ("GET", None),
     "rollout_remind": ("POST", None),
     "rollout_letters": ("POST", None),

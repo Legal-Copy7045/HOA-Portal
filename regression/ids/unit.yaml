@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31927
+# highest issued: UNIT-31933
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20412,3 +20412,9 @@ UNIT-31924: "payments/tests/test_pay_codes.py::test_no_email_and_no_letters_asks
 UNIT-31925: "payments/tests/test_pay_codes.py::test_five_sign_ups_a_day_per_home"
 UNIT-31926: "payments/tests/test_pay_codes.py::test_codes_never_reach_the_audit_log"
 UNIT-31927: "payments/tests/test_pay_codes.py::test_no_email_never_lets_the_code_holder_pick_an_address_for_a_role_or_another_home"
+UNIT-31928: "community/tests/test_owner_setup.py::test_the_steps_show_the_sign_in_background_on_desktop_and_phone"
+UNIT-31929: "payments/tests/test_pay_codes.py::test_the_pay_code_pages_show_the_sign_in_background"
+UNIT-31930: "community/tests/test_owner_setup.py::test_trying_the_steps_as_yourself_restarts_at_step_1_with_the_answers_kept"
+UNIT-31931: "community/tests/test_owner_setup.py::test_a_practice_run_shows_the_chosen_situation_and_saves_nothing"
+UNIT-31932: "community/tests/test_owner_setup.py::test_practice_situations_change_what_the_steps_show"
+UNIT-31933: "community/tests/test_owner_setup.py::test_only_people_who_send_invitations_can_practice"

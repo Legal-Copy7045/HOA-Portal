@@ -4,6 +4,8 @@
 {% block title %}{% block step_title %}Set up your account{% endblock %} · {{ SHORT_NAME }}{% endblock %}
 {% block auth_card_class %} wizard-card{% endblock %}
 {% block content %}
+  {% if practice %}<div class="alert info wizard-practice" role="status" data-testid="wizard-practice">{% icon "info" %}<span><strong>Practice run:</strong> {{ practice }}. Nothing you choose here is saved.</span>
+    <form method="post" action="{% url 'owner_setup_try' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="end" class="link">End practice</button></form></div>{% endif %}
   {% if number %}
   <div class="wizard-progress" data-testid="wizard-progress">
     <span class="small muted">Step {{ number }} of {{ count }}</span>

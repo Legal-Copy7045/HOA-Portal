@@ -145,6 +145,32 @@ def test_the_page_shows_only_the_street_address_and_the_amount_due(client, on):
     assert 'name="amount"' not in page  # no typed amount
 
 
+def test_the_pay_code_pages_show_the_sign_in_background(client, on):
+    """Owner 2026-12-19: the pay-code pages use the same background settings as
+    sign-in and the owner setup steps (desktop and phone pictures)."""
+    from community import branding
+    from community.tests.factories import make_member
+    from community.tests.test_branding import _jpeg_with_gps
+
+    board = make_member(board=True)
+    desktop = branding.set_login_background(_jpeg_with_gps((1920, 1080)), actor=board)
+    phone = branding.set_login_background(
+        _jpeg_with_gps((1080, 1920)), variant="phone", actor=board
+    )
+    desktop_url = reverse("login_background_image", args=[desktop.pk])
+    phone_url = reverse("login_background_image", args=[phone.pk])
+    _owner_without_login(on["lot"], "casey.morgan@example.com")
+    pages = [client.get(reverse("pay_code"))]
+    _open(client, _code(on))
+    pages += [client.get(reverse("pay_guest")), client.get(reverse("pay_guest_account"))]
+    for response in pages:
+        page = response.content.decode()
+        assert response.status_code == 200, response.request["PATH_INFO"]
+        assert '<main id="main" class="auth has-bg">' in page, response.request["PATH_INFO"]
+        assert f'media="(max-width: 700px)" srcset="{phone_url}' in page
+        assert f'<img src="{desktop_url}"' in page
+
+
 def test_without_the_code_the_pay_page_sends_you_to_type_one(client, on):
     assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")
 

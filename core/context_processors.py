@@ -114,11 +114,32 @@ def navigation(request):
     return {"nav": data}
 
 
+# Signed-in pages shown full screen like the sign-in page, with its picture.
+BACKGROUND_SIGNED_IN = frozenset(
+    {
+        "owner_setup",
+        "owner_setup_step",
+        "owner_setup_try",
+        # Pay codes on paper statements (D-PAY-CODE): the same picture for whoever opens them.
+        "pay_code",
+        "pay_code_open",
+        "pay_guest",
+        "pay_guest_return",
+        "pay_guest_account",
+    }
+)
+
+
 def login_background(request):
-    """The sign-in page picture, for pages shown before signing in: the
-    desktop and phone pictures' sources (``community.branding.background_sources``)."""
-    if getattr(request, "user", None) is not None and request.user.is_authenticated:
-        return {}
+    """The sign-in page picture, for pages shown before signing in and the
+    full-screen owner setup steps (owner 2026-12-19: "it should use the
+    portal's background images"): the desktop and phone pictures' sources
+    (``community.branding.background_sources``)."""
+    user = getattr(request, "user", None)
+    if user is not None and user.is_authenticated:
+        match = getattr(request, "resolver_match", None)
+        if getattr(match, "url_name", None) not in BACKGROUND_SIGNED_IN:
+            return {}
     from community.branding import background_sources, current_backgrounds
 
     current = current_backgrounds()
