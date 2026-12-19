@@ -97,7 +97,7 @@ def test_the_record_keeps_no_details_and_never_lists_a_finding_twice():
     assert kept["outcome"] == "open"
     assert set(kept) == {"id", "severity", "title", "file", "line", "outcome"}  # public repository
     m.set_outcome(rec, "SIR-001", "fixed", note="scoped in abc1234")
-    rec = m.merge(rec, [FINDING, dict(FINDING, title="Second", id="SIR-001")])
+    rec = m.merge(rec, [dict(FINDING, title="Second", id="SIR-001")])
     assert [(f["id"], f["outcome"]) for f in rec["findings"]] == [
         ("SIR-001", "fixed"),
         ("SIR-002", "open"),
@@ -178,3 +178,41 @@ def test_the_checks_and_the_procedure_are_wired():
     dev = (ROOT / "docs" / "claude" / "development.md").read_text()
     assert "Stand-in review" in dev and "stand_in_review.py" in dev
     assert "@coderabbitai review" in dev
+
+
+def test_a_finding_reported_again_opens_again():
+    # Stand-in review of PR 289, SIR-001: a repeat means the fix is incomplete.
+    m = _sir()
+    rec = m.merge({}, [FINDING])
+    m.set_outcome(rec, "SIR-001", "fixed", note="scoped in abc1234")
+    rec = m.merge(rec, [dict(FINDING, severity="high", line=20)])
+    kept = rec["findings"][0]
+    assert (kept["outcome"], kept["severity"], kept["line"]) == ("open", "high", 20)
+    assert kept["history"] == ["fixed: scoped in abc1234"] and "note" not in kept
+
+
+def test_the_review_must_be_of_this_branch_and_see_every_later_code_change():
+    # SIR-002: a record left by an older branch of the same name, or code added after the review.
+    c = _check()
+    rec = {"findings": [dict(FINDING, outcome="fixed")]}
+    assert "history" in c.after_review({"status": "diverged", "files": []}, rec)[0]
+    fix = {
+        "status": "ahead",
+        "files": [{"filename": "finance/views.py"}, {"filename": "finance/tests/test_views.py"}],
+    }
+    assert c.after_review(fix, rec) == []
+    late = {"status": "ahead", "files": [{"filename": "votes/new.py"}, {"filename": "docs/x.md"}]}
+    assert c.after_review(late, rec) == [
+        "votes/new.py changed after the review: review again (brief, record)"
+    ]
+
+
+def test_a_coderabbit_run_without_a_start_time_never_holds_and_only_we_answer():
+    # SIR-004 and SIR-005.
+    ci = _ci()
+    now = datetime(2026, 12, 19, 5, 10, tzinfo=UTC)
+    run = {"name": "CodeRabbit", "app": {"slug": "coderabbitai"}, "status": "queued"}
+    assert ci.coderabbit_running([run], now)[0] is False
+    bot = "coderabbitai"
+    other = _thread((bot, "Issue"), (bot, "ok"), everyone=[bot, "someone-else", bot])
+    assert ci.waiting([other], OWNER)

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """VERSION is SemVer, every place in .github/versions.yaml carries it, and CHANGELOG.md has its section
 (project standard, STANDARD.md 2.1). With a tag argument (v1.2.3), also checks the tag matches."""
-
 import json
 import re
 import sys
@@ -13,11 +12,7 @@ v = Path("VERSION").read_text().strip()
 errors = []
 if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", v):
     errors.append(f"VERSION {v!r} is not MAJOR.MINOR.PATCH")
-places = (
-    yaml.safe_load(Path(".github/versions.yaml").read_text())
-    if Path(".github/versions.yaml").is_file()
-    else []
-)
+places = yaml.safe_load(Path(".github/versions.yaml").read_text()) if Path(".github/versions.yaml").is_file() else []
 for p in places or []:
     text = Path(p["file"]).read_text()
     if "json" in p:

@@ -1,0 +1,63 @@
+{
+ "branch": "claude/project-thread-wa7n5a",
+ "reviewed_commit": "d1b91c98eb9c8e956703f4d796120cd633bd7e76",
+ "reviewed_at": "2026-12-19 05:33 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A re-reported finding whose fix is incomplete is dropped by merge() and keeps its old 'fixed' outcome",
+   "file": "regression/stand_in_review.py",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "merge() reopens a re-reported finding, old outcome kept as history (UNIT-31608)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "CI accepts a stand-in record made for an earlier commit, or inherited from a past branch of the same name",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "check compares reviewed_commit...head: must be in history; later code outside named files needs a new review (UNIT-31609)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "ci-result fails while CodeRabbit runs, but nothing re-runs it when CodeRabbit finishes without review comments",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "aikido-recheck.yml re-runs ci-result on CodeRabbit's check_run completed (test_ci_aikido_last recheck test)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A CodeRabbit check run without started_at never reaches the 30-minute timeout and holds the merge",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "no start time: not waited for (UNIT-31610)"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Any other login in a CodeRabbit conversation, including another bot or a deleted user, counts as our answer",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "only the repository owner's reply answers a CodeRabbit conversation (UNIT-31610)"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "New module docstring quotes the owner by first name",
+   "file": "regression/stand_in_review.py",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "docstring says the owner"
+  }
+ ]
+}

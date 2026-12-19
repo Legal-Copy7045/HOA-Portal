@@ -83,8 +83,10 @@ def waiting(threads: list[dict], owner: str = "") -> list[dict]:
         if t.get("isResolved") or not who:
             continue
         if who == "CodeRabbit":
+            # Answered only by us (the repository owner's account): another bot or a passer-by on
+            # this public repository is no answer.
             people = {_login(c) for c in (t.get("everyone") or {}).get("nodes") or []}
-            if people - CODERABBIT:
+            if owner and owner.lower() in people:
                 continue
         elif not _is_bot(last[0]):
             continue
@@ -156,11 +158,14 @@ def coderabbit_running(runs: list[dict], now: datetime) -> tuple[bool, str]:
     open_ = [r for r in mine if r.get("status") != "completed"]
     if not open_:
         return False, "CodeRabbit: review finished."
-    started = min(r.get("started_at") or "" for r in open_)
+    starts = [r.get("started_at") for r in open_ if r.get("started_at")]
     try:
-        age = (now - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds() / 60
+        first = min(datetime.fromisoformat(s.replace("Z", "+00:00")) for s in starts)
+        age = (now - first).total_seconds() / 60
     except ValueError:
-        age = 0.0
+        starts = []
+    if not starts:
+        return False, "CodeRabbit: a review shows no start time; not waited for."
     if age > CODERABBIT_WAIT_MINUTES:
         return False, f"CodeRabbit: review still running after {age:.0f} minutes; not waited for."
     return True, f"CodeRabbit: review still running ({age:.0f} minutes); wait for its comments."

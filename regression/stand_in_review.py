@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in review: our own independent review in Aikido's place (D-STAND-IN, owner 2026-12-19).
 
-Aikido stopped reviewing pull requests on 2026-12-18 (free plan out of credits). Steve: "imitate it's
+Aikido stopped reviewing pull requests on 2026-12-18 (free plan out of credits). The owner: "imitate it's
 functionality and provide the same review approach to the PRs", then "is doing it via github comments
 the most efficient, or should you just do your own independent review by a different method?" and
 "your review should be ahead of CR, so that you can fix anything you find before CR finds it."
@@ -107,14 +107,27 @@ def record_path(branch: str | None = None) -> Path:
 
 
 def merge(record: dict, findings: list[dict]) -> dict:
-    """Add new findings (same file and title as one already there: kept once, its outcome kept).
-    Only what the record needs is kept: no description or scenario in a public repository."""
-    have = {
-        (f.get("file", ""), _norm(f.get("title", ""))) for f in record.setdefault("findings", [])
+    """Add new findings. One reported again (same file and title) is never listed twice: the brief asks
+    for a repeat only when its fix is incomplete, so it opens again (severity and line from the new
+    report, the old outcome kept as history). Only what the record needs is kept: no description or
+    scenario in a public repository."""
+    known = {
+        (f.get("file", ""), _norm(f.get("title", ""))): f for f in record.setdefault("findings", [])
     }
+    have = set(known)
     taken = {f.get("id") for f in record["findings"]}
     for f in findings:
         key = (f.get("file", ""), _norm(f.get("title", "")))
+        if key in known and known[key]["outcome"] != "open":
+            old = known[key]
+            was = f"{old['outcome']}: {old.get('note', '')}".strip()
+            old["history"] = [*old.get("history", []), was][-5:]
+            old.update(
+                outcome="open", severity=f.get("severity", old["severity"]), line=f.get("line")
+            )
+            old.pop("note", None)
+            old.pop("issue", None)
+            continue
         if key in have:
             continue
         have.add(key)

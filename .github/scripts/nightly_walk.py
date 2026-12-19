@@ -182,9 +182,7 @@ def problems(dest: Path) -> list[str]:
 # morning"): the night's results, kept beside the markers so a pull request's walk on this
 # machine can be compared with last night's main (keep / reference), and the morning list.
 RESULTS = ROOT / "regression" / "out" / "walkthrough-checks.json"
-CHECK = re.compile(
-    r"^(?P<who>[a-z_]+(?:-homeowner)? (?:desktop|phone)): (?:Homeowner Mode )?(?P<page>/\S*) (?P<words>.+)$"
-)
+CHECK = re.compile(r"^(?P<who>[a-z_]+(?:-homeowner)? (?:desktop|phone)): (?:Homeowner Mode )?(?P<page>/\S*) (?P<words>.+)$")
 MORNING_LINES = 60
 
 
@@ -202,11 +200,7 @@ def summarize(results: list[dict], sha: str) -> dict:
         "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
         "counts": dict(sorted(counts.items())),
         "not_passing": sorted(
-            (
-                {"check": r["check"], "status": r["status"]}
-                for r in results
-                if r["status"] != "pass"
-            ),
+            ({"check": r["check"], "status": r["status"]} for r in results if r["status"] != "pass"),
             key=lambda r: r["check"],
         ),
     }
@@ -229,9 +223,7 @@ def keep(sha: str, store: Path | None, path: Path = RESULTS) -> Path | None:
     latest = store / "latest.json"
     if latest.is_file():
         latest.replace(store / "previous.json")
-    latest.write_text(
-        json.dumps(summarize(_read_results(path), sha), indent=1) + "\n", encoding="utf-8"
-    )
+    latest.write_text(json.dumps(summarize(_read_results(path), sha), indent=1) + "\n", encoding="utf-8")
     return latest
 
 
@@ -269,11 +261,8 @@ def morning(latest: dict, previous: dict | None) -> list[str]:
     lines = [
         f"Morning list: whole walk of main {latest.get('commit', '?')} at {latest.get('date', '?')} UTC",
         f"{len(now)} failing check(s) on {len(pages)} page(s); "
-        + (
-            f"{len(new)} new since the night before, {len(fixed)} fixed."
-            if before is not None
-            else "no earlier night to compare with."
-        ),
+        + (f"{len(new)} new since the night before, {len(fixed)} fixed." if before is not None
+           else "no earlier night to compare with."),
     ]
     if new and before is not None:
         lines.append("New since the night before:")
@@ -286,9 +275,7 @@ def morning(latest: dict, previous: dict | None) -> list[str]:
         lines.append("Fixed since the night before:")
         lines += [f"- {line}" for line in _by_page(fixed)]
     if len(lines) > MORNING_LINES:
-        lines = lines[:MORNING_LINES] + [
-            f"... and {len(lines) - MORNING_LINES} more lines in the report"
-        ]
+        lines = lines[:MORNING_LINES] + [f"... and {len(lines) - MORNING_LINES} more lines in the report"]
     return lines
 
 
@@ -328,25 +315,17 @@ def main(argv: list[str]) -> int:
         return 1
     if command == "keep":
         kept = keep(head(), results_dir(marker_dir()))
-        print(
-            f"kept last night's results as {kept}"
-            if kept
-            else "nothing kept (not the owner's PC, or no results)"
-        )
+        print(f"kept last night's results as {kept}" if kept else "nothing kept (not the owner's PC, or no results)")
         return 0
     if command == "reference":
         # A pull request's walk (ci.yml) on this machine: compare with last night's main.
         store = results_dir(marker_dir())
         latest = store / "latest.json" if store else None
         if latest is None or not latest.is_file():
-            print(
-                "no night walked on this machine yet: the walk is compared with regression/baselines/walk.json"
-            )
+            print("no night walked on this machine yet: the walk is compared with regression/baselines/walk.json")
             return 0
         info = json.loads(latest.read_text(encoding="utf-8"))
-        print(
-            f"compared with last night's walk of main {info.get('commit')} ({info.get('date')} UTC)"
-        )
+        print(f"compared with last night's walk of main {info.get('commit')} ({info.get('date')} UTC)")
         env = os.environ.get("GITHUB_ENV")
         if env:
             with open(env, "a", encoding="utf-8") as fh:
@@ -357,9 +336,7 @@ def main(argv: list[str]) -> int:
         if store and (store / "latest.json").is_file():
             latest = json.loads((store / "latest.json").read_text(encoding="utf-8"))
             prev_path = store / "previous.json"
-            previous = (
-                json.loads(prev_path.read_text(encoding="utf-8")) if prev_path.is_file() else None
-            )
+            previous = json.loads(prev_path.read_text(encoding="utf-8")) if prev_path.is_file() else None
         elif RESULTS.is_file():
             latest, previous = summarize(_read_results(), head()), None
         else:

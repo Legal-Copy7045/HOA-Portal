@@ -4,7 +4,8 @@
 Our own review in Aikido's place is an independent Claude reviewer run by the release or builder
 thread (regression/stand_in_review.py); it posts nothing on GitHub. Its findings and the thread's
 outcome for each are committed in regression/reviews/stand-in/<branch>.json. This check, in
-ci-result on pull requests, fails when a pull request that changes code has no such record, or when
+ci-result on pull requests, fails when a pull request that changes code has no such record, when the
+reviewed commit is not in the head's history, when code the review never saw changed after it, or when
 a critical, high or medium finding has no outcome: fixed, not-real (with the reason) or catch-up
 (with its issue; never for critical or high). Read-only: the GitHub REST API with the job's
 GITHUB_TOKEN (contents: read, pull-requests: read).
@@ -31,6 +32,8 @@ CODE = re.compile(
     r"(\.(py|html|js|sh)$|^\.github/|(^|/)Dockerfile|(^|/)compose[^/]*\.ya?ml$|^infra/)"
 )
 BOTS = ("dependabot[bot]",)
+# Tests that come with a fix are no new code for the review to see.
+TESTS = re.compile(r"(^|/)tests/|(^|/)test_[^/]*\.py$")
 
 
 def slug(branch: str) -> str:
@@ -61,6 +64,23 @@ def problems(record: dict) -> list[str]:
         elif outcome == "catch-up" and not re.fullmatch(r"#\d+", issue):
             out.append(f"{name}: catch-up needs its issue (#N)")
     return out
+
+
+def after_review(compare: dict, record: dict) -> list[str]:
+    """What the head adds after the reviewed commit that the review never saw: the reviewed commit must
+    be an ancestor of the head (not a record left by an older branch of the same name), and code changed
+    since then must be in a file a finding names (a fix); anything else needs the review again."""
+    if compare.get("status") not in ("ahead", "identical"):
+        return ["the reviewed commit is not part of this pull request's history: review it again"]
+    named = {f.get("file", "") for f in record.get("findings", [])}
+    late = [
+        f["filename"]
+        for f in compare.get("files", [])
+        if CODE.search(f["filename"])
+        and not TESTS.search(f["filename"])
+        and f["filename"] not in named
+    ]
+    return [f"{name} changed after the review: review again (brief, record)" for name in late]
 
 
 def _get(url: str, token: str):
@@ -115,6 +135,12 @@ def main(argv: list[str]) -> int:
         return 1
     record = json.loads(base64.b64decode(got["content"]))
     todo = problems(record)
+    reviewed = str(record.get("reviewed_commit", ""))
+    if not re.fullmatch(r"[0-9a-f]{40}", reviewed):
+        todo.append("the record names no reviewed commit")
+    else:
+        compare = _get(f"https://api.github.com/repos/{repo}/compare/{reviewed}...{sha}", token)
+        todo += after_review(compare, record)
     lows = [
         f
         for f in record.get("findings", [])

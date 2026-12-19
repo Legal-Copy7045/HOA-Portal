@@ -14,19 +14,29 @@ on:
     types: [created, edited, deleted]
   pull_request_review:
     types: [submitted, dismissed]
+  # D-STAND-IN: CodeRabbit's review finishing (its check run on the head commit) also re-runs ci-result,
+  # which waits while that review runs, even when CodeRabbit posts no review or comment.
+  check_run:
+    types: [completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: aikido-recheck-${{ github.event.pull_request.number }}
+  group: aikido-recheck-${{ github.event.pull_request.number || github.event.check_run.pull_requests[0].number }}
   cancel-in-progress: false
 
 jobs:
   recheck:
+    # check_run: only CodeRabbit's, only for a pull request of this repository (a fork's check run lists
+    # no pull request); a draft's ci-result re-run just fails as a draft again.
     if: >-
+      (github.event_name != 'check_run' &&
       !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'check_run' &&
+      github.event.check_run.app.slug == 'coderabbitai' &&
+      github.event.check_run.pull_requests[0] != null)
     runs-on: ubuntu-24.04
     timeout-minutes: 180  # owner 2026-12-04: no job limit under 3 hours; the step takes ~10 s
     permissions:
@@ -36,7 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
         run: |
           set -euo pipefail
           # Give a burst of comments (one review, several conversations) a moment to land together.
