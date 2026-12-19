@@ -905,7 +905,11 @@ def check(
                 if mark == BLANK:
                     continue
                 vote = Vote.objects.select_for_update().get(pk=a.vote_id)
-                if Ballot.objects.filter(vote=vote, lot_id=scan.lot_id).exists():
+                if (
+                    Ballot.objects.unscoped("paper ballot: has the home voted")
+                    .filter(vote=vote, lot_id=scan.lot_id)
+                    .exists()
+                ):
                     kept.append(a.pk)
                     continue
                 option = vote.options.get(

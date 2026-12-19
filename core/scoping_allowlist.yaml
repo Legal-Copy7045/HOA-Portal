@@ -1090,7 +1090,7 @@
   "_lock_unchecked": {uses: 1, reason: "amendment paper: locks the unchecked scans of the ballot so checks and certify don't race (ids only)"}
   "add_mailed": {uses: 1, reason: "amendment paper: the teller adds a mailed paper ballot; the caller already checked the teller"}
   "add_photo": {uses: 2, reason: "amendment paper: the public QR photo page stores a photo for the one home its HMAC link names (D-AMEND-PAPER card 5); nothing read back"}
-  "check": {uses: 1, reason: "amendment paper: the teller's check of a scan, after the caller checked the teller; casts the home's Ballot at its received time"}
+  "check": {uses: 2, reason: "amendment paper: the teller's check of a scan, after the caller checked the teller; casts the home's Ballot at its received time"}
   "counts": {uses: 1, reason: "amendment paper: counts of scans received, checked and waiting for turnout (numbers only)"}
   "enclosure_part": {uses: 1, reason: "amendment paper: prints each home's booklet and coded ballot inside its Paper mail batch (board prints; names/addresses already on the letter)"}
   "files": {uses: 1, reason: "amendment paper: a scan's files for the teller's page, after the caller checked the teller"}
@@ -1120,10 +1120,10 @@
   "amendment_teller": {uses: 1, reason: "amendment ballot: the board picks a teller by person id; services check they are a current owner, not board or manager"}
 "governance/amendments.py":
   "certified": {uses: 1, reason: "amendment ballot: the teller's certificate rows (counts only)"}
-  "certify": {uses: 1, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
+  "certify": {uses: 2, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
   "of_vote": {uses: 1, reason: "amendment ballot: which amendment ballot a question's Vote belongs to (ids only)"}
   "send_links": {uses: 1, reason: "amendment ballot: the homes' owners to email the ballot link at opening (system send, audit counts only)"}
-  "turnout": {uses: 1, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
+  "turnout": {uses: 2, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
 "governance/attendance_log.py":
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "_roles": {uses: 1, reason: "attendance log: the attendee's board seat, manager role and committee membership on the meeting date, stored on their own log line (board and manager read the log)"}

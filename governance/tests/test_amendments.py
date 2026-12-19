@@ -358,7 +358,9 @@ def test_owners_vote_on_each_amendment_separately(w):
     assert page["can_vote"]  # the second is still open for this home
     amendments.cast(ballot, lot_id=_home(owner), choices={second.pk: "against"}, actor=owner)
     assert not amendments.ballot_page(ballot, owner)["can_vote"]
-    assert Ballot.objects.filter(lot_id=_home(owner)).count() == 2
+    assert (
+        Ballot.objects.unscoped("test: the home's ballots").filter(lot_id=_home(owner)).count() == 2
+    )
     # Never for someone else's home.
     other = w["owners"][1]
     with pytest.raises(amendments.AmendmentError):
@@ -464,7 +466,11 @@ def test_the_owners_page_shows_each_amendment_and_casts(w, client):
         reverse("amendment_cast", args=[ballot.pk]), {"lot": _home(owner), f"q{a.pk}": "for"}
     )
     assert response.status_code == 302
-    assert Ballot.objects.filter(vote=a.vote, lot_id=_home(owner)).exists()
+    assert (
+        Ballot.objects.unscoped("test: the home's ballot")
+        .filter(vote=a.vote, lot_id=_home(owner))
+        .exists()
+    )
     # Each question's own vote page and actions go to the ballot.
     r = client.get(reverse("vote_detail", args=[a.vote.pk]))
     assert r.status_code == 302 and r.url.startswith(reverse("amendment_ballot", args=[ballot.pk]))

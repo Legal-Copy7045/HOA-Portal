@@ -785,7 +785,11 @@ def turnout(ballot: AmendmentBallot) -> dict:
     first = next(iter(votes(ballot)), None)
     with system_access("amendment turnout"):
         voted = (
-            Ballot.objects.filter(vote_id__in=vote_ids).values("lot_id").distinct().count()
+            Ballot.objects.unscoped("amendment turnout: homes")
+            .filter(vote_id__in=vote_ids)
+            .values("lot_id")
+            .distinct()
+            .count()
             if vote_ids
             else 0
         )
@@ -822,7 +826,9 @@ def certify(ballot: AmendmentBallot, *, actor, on_paper: bool = False, request=N
                 if statute_rules.certificate(v) is not None:
                     continue
                 with system_access("amendment count"):
-                    count = Ballot.objects.filter(vote=v).count()
+                    count = (
+                        Ballot.objects.unscoped("amendment count: ballots").filter(vote=v).count()
+                    )
                 statute_rules.certify_absentee(
                     v, absentee_ballots=count, actor=actor, on_paper=on_paper, request=request
                 )

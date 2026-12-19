@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6582
+# highest issued: SCN-6608
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6583,3 +6583,12 @@ SCN-6579: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_re
 SCN-6580: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[treasurer]"
 SCN-6581: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[view_only]"
 SCN-6582: "scenarios: community_guide::test_a_visitor_is_sent_to_sign_in"
+SCN-6600: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[auditor]"
+SCN-6601: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[director]"
+SCN-6602: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[former_owner]"
+SCN-6603: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[manager]"
+SCN-6604: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[president]"
+SCN-6605: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[secretary]"
+SCN-6606: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[sole_owner]"
+SCN-6607: "scenarios: amendment_ballots::test_only_the_board_drafts_an_amendment_ballot[treasurer]"
+SCN-6608: "scenarios: amendment_ballots::test_a_visitor_is_sent_to_sign_in"
