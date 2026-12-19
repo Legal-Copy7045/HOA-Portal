@@ -471,10 +471,31 @@ def accept_invitation(
             # The emailed link proved the mailbox the co-owner typed.
             if setup_again or email or User.objects.filter(email=invitation.email).exists():
                 raise InvitationError("This invitation is no longer valid.")
+            # Checked again at acceptance (release 0.142 stand-in SIR-006): the
+            # inviter still shares a home with them, and they have gained no
+            # seat, office, role or other home since the link was sent.
+            from accounts import home_signup
+
+            inviter = (
+                Person.objects.filter(user_id=invitation.invited_by_id).first()
+                if invitation.invited_by_id
+                else None
+            )
+            shared = home_signup._owner_lot_ids(inviter.pk) if inviter else set()
+            if not shared & home_signup._owner_lot_ids(
+                person.pk
+            ) or home_signup.holds_more_than_the_home(person.pk, shared):
+                raise InvitationError("This invitation is no longer valid.")
             community.set_email_from_signup(person, invitation.email, request=request)
         elif paper:
+            from accounts import home_signup
+
             email = normalize_email_address(email or "")
             if setup_again or not email:
+                raise InvitationError("This invitation is no longer valid.")
+            # A shared home letter never signs up a seat, office or role holder
+            # (release 0.142 review EXP-001, stand-in SIR-006), checked here too.
+            if home_signup.shared_with_a_role(invitation):
                 raise InvitationError("This invitation is no longer valid.")
             if User.objects.filter(email=email).exists():
                 raise InvitationError("That email address already belongs to a login.")

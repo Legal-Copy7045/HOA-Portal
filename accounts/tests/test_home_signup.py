@@ -435,3 +435,17 @@ def timezone_now():
     from django.utils import timezone
 
     return timezone.now()
+
+
+def test_a_co_owner_link_is_checked_again_when_accepted(couple, board):
+    """Release 0.142 stand-in SIR-006: a role recorded after the owner's typed
+    invitation was sent stops the sign-up at acceptance."""
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        inv = home_signup.invite_co_owner(user, casey.pk, email="casey@example.com")
+    _arc_role(casey)
+    with pytest.raises(services.InvitationError):
+        services.accept_invitation(inv, password=None)
+    with system_access("t"):
+        assert Person.objects.get(pk=casey.pk).user_id is None
