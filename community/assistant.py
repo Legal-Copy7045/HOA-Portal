@@ -1277,7 +1277,7 @@ class Quote:
 
 @dataclass
 class Answer:
-    outcome: str  # answered, not_found, failed, about_me (Acorn's own look)
+    outcome: str  # answered, not_found, failed, about_me (Acorn's own look), playful (daft)
     summary: str = ""
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
@@ -1542,6 +1542,12 @@ def thinking() -> str:
 THINKING_LEVELS = ("least", "low", "medium", "high", "google")
 
 
+def _daft_kind(question: str) -> str | None:
+    from community import acorn_daft
+
+    return acorn_daft.kind_of(question)
+
+
 def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
@@ -1552,7 +1558,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if not features.enabled(FEATURE, request):
         raise AssistantError("I'm switched off just now. The board can still help.")
     raw = " ".join((question or "").split())
-    if len(raw) < 3:
+    if len(raw) < 3 and not _daft_kind(raw):  # "hi", "yo", "ty" are daft, not empty
         raise AssistantError("Ask me something first!")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(
@@ -1563,6 +1569,13 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if acorn_looks.asks_about_me(raw):
         # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
         return Answer("about_me", summary=acorn_looks.about_me(request))
+    from community import acorn_daft
+
+    playful = acorn_daft.answer(raw, request)
+    if playful:
+        # A daft question (D-ACORN-DAFT): the helper's own playful line, no AI, no question used,
+        # nothing recorded.
+        return Answer("playful", summary=playful)
     quick = None if documents else assistant_mine.quick_intent(raw)
     if quick:
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at

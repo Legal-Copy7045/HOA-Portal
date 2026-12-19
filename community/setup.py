@@ -93,6 +93,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "requests",
             "common_areas",
             "vendor_reviews",
+            "volunteering",
             "help_assistant",
             "community_guide",
             "records",
@@ -645,6 +646,20 @@ STEPS: list[Step] = [
         requires=("vendor_reviews",),
     ),
     Step(
+        "volunteering",
+        "Volunteering",
+        "Whether neighbors may share jobs by taking turns, such as mowing the common land (off "
+        "until you switch it on). A committee writes each activity and covers any turn nobody "
+        "takes; volunteers accept the volunteer terms first. Have the association's attorney "
+        "and insurer review the terms before the first season.",
+        features=("volunteering",),
+        links=(
+            ("Volunteering", "volunteer_board", "volunteer.view_all"),
+            ("Volunteer terms", "volunteer_terms_adopt", "volunteer.terms_adopt"),
+        ),
+        requires=("volunteering",),
+    ),
+    Step(
         "help_assistant",
         "Help assistant",
         "Whether people may ask questions in plain words and get answers quoted from the Help "
@@ -832,6 +847,7 @@ SKIP_NOTES: dict[str, str] = {
     "resale": "Resale certificates and the capital contribution use the defaults.",
     "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
+    "volunteering": "Neighbors cannot sign up for turns; it stays off.",
     "help_assistant": "Nobody can ask the help assistant; it stays off.",
     "community_guide": "The guide shows Pennsylvania's extra topics; fill it in any time.",
     "records": "Renewal reminders and document retention use the defaults.",

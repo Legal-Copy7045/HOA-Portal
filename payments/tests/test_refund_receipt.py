@@ -1,0 +1,320 @@
+"""D-REFUND-RECEIPT (owner 2026-12-19: "Why doesn't a refund have a receipt?").
+Each online refund recorded on an owner's account gets a receipt like the
+payment's, from the same small icon on its statement line: the amount, the
+date, the payment it gives back (receipt number, date, kind of card or bank),
+where the money went (kind and last four digits only) and its status as
+Stripe last reported it. Scoped exactly like the payment receipt."""
+
+import datetime
+import re
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community import services as community
+from community.tests.factories import days_ago, make_member
+from core.policy import SYSTEM
+from core.scoping import system_access
+from core.tests.pdftext import pdf_text
+from ledger import services as ledger
+from payments import refund_receipts, sync
+from payments import services as pay_services
+from payments.models import (
+    AlertKind,
+    PaymentAlert,
+    RefundState,
+    StripeEvent,
+    StripePayment,
+    StripeRefundStatus,
+)
+from payments.tests.test_stripe import _contact, _return, _start, fake, w  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+
+ROW = re.compile(r"<tr>.*?</tr>", re.S)
+
+
+def _body(response) -> bytes:
+    return b"".join(response.streaming_content) if response.streaming else response.content
+
+
+def _paid(client, w, method="credit"):  # noqa: F811
+    checkout = _start(client, w, method)
+    if method == "bank":
+        _pi, ch_id = w["fake"].pay(checkout.session_id, bank=True)
+    else:
+        _pi, ch_id = w["fake"].pay(checkout.session_id, funding=method)
+    _return(client, checkout)
+    with system_access("t"):
+        return StripePayment.objects.get(), ch_id
+
+
+def _refunded(client, w, *, amount=2_060, status="succeeded", method="credit"):  # noqa: F811
+    """A refund made at Stripe, seen by the poller and recorded by the board."""
+    payment, ch_id = _paid(client, w, method)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000777", "amount": amount, "status": status}]
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+        pay_services.record_refund(alert, actor=w["board"])
+        event = StripeEvent.objects.get(stripe_id="re_test000777")
+    return payment, ch_id, event
+
+
+def _page(client, user):
+    client.force_login(user)
+    response = client.get(reverse("my_account"))
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def _refund_rows(page):
+    return [r for r in ROW.findall(page) if "Refund of online payment" in r]
+
+
+def test_the_refund_line_carries_its_receipt_icon(client, w):  # noqa: F811
+    _payment, _ch, event = _refunded(client, w)
+    url = reverse("refund_receipt", args=[event.pk])
+    (row,) = _refund_rows(_page(client, w["owner"]))
+    assert url in row and 'data-testid="receipt-link"' in row and "icons.svg#receipt" in row
+    assert f'aria-label="Download receipt {event.receipt_number} (PDF)"' in row
+    assert event.receipt_number == f"RF-{event.pk:05d}"
+    assert "stripe" not in row.lower() and "re_test" not in row
+
+
+def test_the_receipt_shows_amount_date_payment_where_and_status(client, w):  # noqa: F811
+    payment, _ch, event = _refunded(client, w)
+    client.force_login(w["owner"])
+    response = client.get(reverse("refund_receipt", args=[event.pk]))
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    assert event.receipt_number in response["Content-Disposition"]
+    text = pdf_text(_body(response))
+    assert "REFUND RECEIPT" in text
+    assert f"Refund number: {event.receipt_number}" in text
+    assert f"receipt {payment.receipt_number}" in text  # the payment it gives back
+    assert "by credit card (online)" in text
+    assert "Refunded to: Credit card ending 4242" in text
+    assert "Status: Completed" in text
+    # $20.60 refunded of a $100 + $3 surcharge payment: $20.00 of the payment
+    # and $0.60 of the surcharge (pro rata), as the account shows.
+    assert "$20.00" in text and "$0.60" in text and "$20.60" in text
+    assert "Refunded on" in text
+    # Never the supplier or its ids.
+    for word in ("Stripe", "re_test", "pi_", "ch_"):
+        assert word not in text
+    assert AuditEvent.objects.filter(action="payments.refund_receipt_downloaded").exists()
+
+
+def test_a_bank_refund_is_pending_then_completed(client, w):  # noqa: F811
+    payment, ch_id, event = _refunded(client, w, amount=1_000, status="pending", method="bank")
+    text = pdf_text(refund_receipts.receipt_pdf(event, refund_receipts.recorded_entry(event)))
+    assert "Status: Pending" in text and "Bank account ending 6789" in text
+    with system_access("t"):
+        assert refund_receipts.pending_payment_ids() == {payment.pk}
+    w["fake"].refunds[ch_id][0]["status"] = "succeeded"
+    sync.poll_recorded()
+    sync.poll_recorded()  # an unchanged status adds nothing
+    text = pdf_text(refund_receipts.receipt_pdf(event, refund_receipts.recorded_entry(event)))
+    assert "Status: Completed" in text
+    with system_access("t"):
+        statuses = list(
+            StripeRefundStatus.objects.filter(event=event).values_list("status", flat=True)
+        )
+        assert refund_receipts.pending_payment_ids() == set()
+    assert statuses == [RefundState.PENDING, RefundState.SUCCEEDED]
+
+
+def test_a_recorded_refund_that_fails_tells_the_board(client, w):  # noqa: F811
+    _payment, ch_id, event = _refunded(client, w)
+    w["fake"].refunds[ch_id][0]["status"] = "failed"
+    sync.poll_recorded()
+    sync.poll_recorded()
+    with system_access("t"):
+        (alert,) = PaymentAlert.objects.filter(kind=AlertKind.REFUND_FAILED)
+    assert alert.key == "re_test000777" and alert.resolved_at is None
+    assert "did not go back" in alert.detail
+    assert AuditEvent.objects.filter(action="payments.refund_failed").count() == 1
+    text = pdf_text(refund_receipts.receipt_pdf(event, refund_receipts.recorded_entry(event)))
+    assert "Status: Did not go through" in text
+
+
+def test_a_refund_seen_before_statuses_were_kept_reads_sent(client, w):  # noqa: F811
+    payment, _ch = _paid(client, w)
+    with system_access("t"):
+        event = StripeEvent.objects.create(
+            payment=payment, kind="refund", stripe_id="re_test000999", amount_cents=500
+        )
+    assert refund_receipts.status_words(event)[0] == "Sent"
+    assert refund_receipts.where_words(event) == "Credit card used for the payment"
+
+
+def test_payment_and_check_lines_keep_their_own_receipts_only(client, w):  # noqa: F811
+    payment, _ch, event = _refunded(client, w)
+    ledger.record_payment(
+        lot=w["lot"], amount_cents=5_000, received_on=days_ago(0), actor=w["board"]
+    )
+    page = _page(client, w["owner"])
+    links = re.findall(r'href="([^"]+)" data-testid="receipt-link"', page)
+    assert sorted(links) == sorted(
+        [
+            reverse("payment_receipt", args=[payment.pk]),
+            reverse("refund_receipt", args=[event.pk]),
+        ]
+    )
+
+
+def test_an_unrecorded_refund_has_no_receipt(client, w):  # noqa: F811
+    _payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000888", "amount": 1_000, "status": "succeeded"}]
+    sync.poll_recorded()
+    with system_access("t"):
+        event = StripeEvent.objects.get(stripe_id="re_test000888")
+    client.force_login(w["board"])
+    assert client.get(reverse("refund_receipt", args=[event.pk])).status_code == 404
+
+
+def test_another_owner_sees_no_link_and_cannot_open_it(client, w):  # noqa: F811
+    _payment, _ch, event = _refunded(client, w)
+    url = reverse("refund_receipt", args=[event.pk])
+    page = _page(client, w["owner_b"])
+    assert url not in page
+    assert client.get(url).status_code == 404
+
+
+def test_people_on_the_account_see_it_and_a_tenant_or_manager_does_not(client, w):  # noqa: F811
+    from community.models import Role
+
+    payment, _ch, event = _refunded(client, w)
+    url = reverse("refund_receipt", args=[event.pk])
+    viewer = _contact(w["lot"], "view_only")
+    assert url in _page(client, viewer)
+    assert client.get(url).status_code == 200
+    tenant = _contact(w["lot"], "tenant")
+    for user in (tenant, make_member(roles=[Role.MANAGER])):
+        client.force_login(user)
+        response = client.get(reverse("my_account"))
+        assert response.status_code in (200, 403)
+        assert url not in response.content.decode()
+        # Exactly the payment receipt's rule: finance staff open it from the
+        # board's pages; a tenant never.
+        same = client.get(reverse("payment_receipt", args=[payment.pk])).status_code
+        assert client.get(url).status_code == same
+    client.force_login(tenant)
+    assert client.get(url).status_code == 404
+
+
+def test_after_a_sale_the_buyer_never_sees_the_sellers_refund_receipt(client, w):  # noqa: F811
+    _payment, _ch, event = _refunded(client, w)
+    url = reverse("refund_receipt", args=[event.pk])
+    buyer_user = make_member()
+    with system_access("t"):
+        buyer = buyer_user.person
+    community.transfer_lot(w["lot"], new_owners=[buyer], transfer_date=days_ago(0), actor=SYSTEM)
+    assert url not in _page(client, buyer_user)
+    assert client.get(url).status_code == 404
+
+
+def test_the_board_opens_any_refund_receipt(client, w):  # noqa: F811
+    _payment, _ch, event = _refunded(client, w)
+    client.force_login(w["board"])
+    assert client.get(reverse("refund_receipt", args=[event.pk])).status_code == 200
+
+
+def test_last_four_digits_only_from_stripes_display_details():
+    card = {"payment_method_details": {"type": "card", "card": {"last4": "4242"}}}
+    bank = {
+        "payment_method_details": {"type": "us_bank_account", "us_bank_account": {"last4": "6789"}}
+    }
+    assert refund_receipts.last4_of(card) == "4242"
+    assert refund_receipts.last4_of(bank) == "6789"
+    for bad in ({}, {"payment_method_details": {"type": "card", "card": {"last4": "42a2"}}}):
+        assert refund_receipts.last4_of(bad) == ""
+
+
+def test_a_refund_that_failed_before_it_was_recorded_is_not_recorded(client, w):  # noqa: F811
+    _payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000555", "amount": 1_000, "status": "pending"}]
+    sync.poll_recorded()
+    w["fake"].refunds[ch_id][0]["status"] = "failed"
+    sync.poll_recorded()
+    with system_access("t"):
+        alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
+        # Not on the account, so no board item about it failing either.
+        assert not PaymentAlert.objects.filter(kind=AlertKind.REFUND_FAILED).exists()
+    with pytest.raises(ledger.LedgerError, match="did not go through"):
+        pay_services.record_refund(alert, actor=w["board"])
+    assert ledger.balance(w["lot"].pk) == 15_000 - 10_000
+
+
+def test_a_failed_full_refund_recorded_by_reversing_the_payment_tells_the_board(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000444", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    w["fake"].refunds[ch_id][0]["status"] = "failed"
+    sync.poll_recorded()
+    with system_access("t"):
+        (alert,) = PaymentAlert.objects.filter(kind=AlertKind.REFUND_FAILED)
+    assert "reversing the payment" in alert.detail and alert.amount_cents == 10_000
+
+
+def test_refunds_seen_before_statuses_were_kept_are_asked_about_whatever_their_age(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    with system_access("t"):
+        StripeEvent.objects.create(
+            payment=payment, kind="refund", stripe_id="re_test000333", amount_cents=500
+        )
+    later = timezone.now() + datetime.timedelta(days=400)  # long past the 120-day watch
+    with system_access("t"):
+        assert payment.pk in refund_receipts.pending_payment_ids(later)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000333", "amount": 500, "status": "succeeded"}]
+    sync.poll_recorded(now=later)
+    with system_access("t"):
+        assert refund_receipts.pending_payment_ids() == set()
+        event = StripeEvent.objects.get(stripe_id="re_test000333")
+    assert refund_receipts.status_words(event)[0] == "Completed"
+
+
+def test_a_masked_copy_keeps_each_refund_matched_to_its_masked_id():
+    from core.maskcopy import _Masker
+    from core.maskcopy_fields import REF, TEXT
+
+    masker = _Masker("copy", b"salt")
+    masked_id = masker.value(REF, "re_test000222", None, 1)
+    text = masker.value(TEXT, "Refund at Stripe re_test000222", None, 1)
+    assert text == f"Refund at Stripe {masked_id}" and "test000222" not in text
+    assert masker.value(TEXT, "Refund at Stripe re_x and a note", None, 1) != (
+        "Refund at Stripe re_x and a note"
+    )
+
+
+def test_a_status_error_never_stops_the_refund_being_seen(client, w, monkeypatch):  # noqa: F811
+    _payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000999", "amount": 1_000, "status": "succeeded"}]
+
+    def _broken(*_a, **_k):
+        raise RuntimeError("status store down")
+
+    monkeypatch.setattr(refund_receipts, "note_status", _broken)
+    sync.poll_recorded()
+    with system_access("t"):
+        assert StripeEvent.objects.filter(stripe_id="re_test000999").exists()
+        assert PaymentAlert.objects.filter(kind=AlertKind.REFUND).exists()
+
+
+def test_a_stale_pending_report_never_covers_a_final_status(client, w):  # noqa: F811
+    payment, _ch_id, event = _refunded(client, w, amount=1_000, status="pending", method="bank")
+    with system_access("t"):
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.PENDING, "6789")
+        assert refund_receipts.latest(event).status == RefundState.SUCCEEDED
+
+
+def test_a_stale_completed_report_never_covers_a_failed_one(client, w):  # noqa: F811
+    payment, _ch_id, event = _refunded(client, w, amount=1_000, status="pending", method="bank")
+    with system_access("t"):
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.FAILED, "6789")
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
+        assert refund_receipts.latest(event).status == RefundState.FAILED

@@ -180,7 +180,10 @@ def _attach_receipts(user, lot_id, rows) -> None:
     from payments.models import StripePayment
 
     entry_ids = [r.entry_id for r in rows if r.entry_id and r.payment_cents]
+    # Refund lines get theirs even when no payment line is shown (CodeRabbit,
+    # PR 293: a payment moved to another account after its refund).
     if not entry_ids:
+        _attach_refund_receipts(user, lot_id, rows)
         return
     payments = {
         p.entry_id: p
@@ -195,6 +198,48 @@ def _attach_receipts(user, lot_id, rows) -> None:
         if p is not None:
             r.receipt_url = reverse("payment_receipt", args=[p.pk])
             r.receipt_number = p.receipt_number
+    _attach_refund_receipts(user, lot_id, rows)
+
+
+def _attach_refund_receipts(user, lot_id, rows) -> None:
+    """The same receipt icon on each line that is an online refund (owner
+    2026-12-19, D-REFUND-RECEIPT), scoped exactly like payment receipts:
+    refunds of payments the viewer's scope reaches, paid on today's account;
+    ``refund_receipt`` checks again."""
+    from django.urls import reverse
+
+    from ledger.accounts import current_account_id
+    from ledger.models import LedgerEntry
+    from payments.models import EventKind, StripeEvent
+    from payments.refund_receipts import refund_id_of
+
+    entry_ids = [r.entry_id for r in rows if r.entry_id and r.charge_cents and not r.receipt_url]
+    if not entry_ids:
+        return
+    account_id = current_account_id(lot_id)
+    refund_ids = {
+        e.pk: refund_id_of(e)
+        for e in LedgerEntry.objects.for_user(user).filter(
+            pk__in=entry_ids, kind="refund", lot_id=lot_id, account_id=account_id
+        )
+    }
+    refund_ids = {k: v for k, v in refund_ids.items() if v}
+    if not refund_ids:
+        return
+    events = {
+        e.stripe_id: e
+        for e in StripeEvent.objects.for_user(user).filter(
+            kind=EventKind.REFUND_SEEN,
+            stripe_id__in=set(refund_ids.values()),
+            payment__lot_id=lot_id,
+            payment__entry__account_id=account_id,
+        )
+    }
+    for r in rows:
+        event = events.get(refund_ids.get(r.entry_id, ""))
+        if event is not None:
+            r.receipt_url = reverse("refund_receipt", args=[event.pk])
+            r.receipt_number = event.receipt_number
 
 
 # Auto-pay set-up and changes need only the signed-in session (D168

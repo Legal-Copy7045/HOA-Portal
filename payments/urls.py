@@ -27,6 +27,7 @@ urlpatterns = [
         name="saved_bank_remove",
     ),
     path("my-account/payments/<int:pk>/receipt.pdf", views.payment_receipt, name="payment_receipt"),
+    path("my-account/refunds/<int:pk>/receipt.pdf", views.refund_receipt, name="refund_receipt"),
     path("finance/online-payments/", views.online_payments, name="online_payments"),
     path(
         "finance/online-payments/items/<int:pk>/done/",

@@ -13,3 +13,8 @@
   since: "0.139"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_receipt_on_line\\.py::test_"]
+# A receipt on each online refund line (owner 2026-12-19, D-REFUND-RECEIPT).
+- feature: "My account's statement: each online refund line has the same receipt icon; its PDF (RF number) shows the amount, the refund date, the payment it gives back (receipt number, date, card or bank kind), where the money went (kind and last four digits only) and its status (pending, completed, did not go through) as Stripe last reported it; no supplier named; the icon on My account is scoped exactly like payment receipts (never another owner, a tenant, the manager or a buyer); the PDF itself opens, like a payment receipt, for the people of that account and for finance.view (board and manager); no receipt until the refund is recorded; a recorded refund (refund entry or reversed payment) that fails at Stripe becomes a board item; refunds seen before statuses were kept are asked about on the next daily check"
+  since: "0.143.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_refund_receipt\\.py::test_"]

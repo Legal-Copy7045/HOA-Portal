@@ -332,6 +332,7 @@ FEATURES: list[Feature] = [
             "saved_bank_remove",
             "pay_return",
             "payment_receipt",
+            "refund_receipt",
             "online_payments",
             "payment_alert_resolve",
         },
@@ -812,6 +813,42 @@ FEATURES.append(
             "vendor_review_photo_add",
             "vendor_review_photo_remove",
             "vendor_review_photo_decide",
+        },
+        default=False,
+    )
+)
+# Volunteering (D-VOLUNTEER, owner 2026-12-18): off until the board turns it on.
+FEATURES.append(
+    _f(
+        "volunteering",
+        "Volunteering",
+        "Neighbors share a job by taking turns (lawn care first): a committee writes what the "
+        "job is, volunteers pick a turn, back out or swap, and mark it done with a photo; "
+        "reminders, a backup list, and the committee covers any gap. Volunteers accept the "
+        "volunteer terms first.",
+        {
+            "volunteer",
+            "volunteer_terms",
+            "volunteer_activity",
+            "volunteer_backup",
+            "volunteer_turn",
+            "volunteer_take",
+            "volunteer_done",
+            "volunteer_back_out",
+            "volunteer_swap_ask",
+            "volunteer_turn_ics",
+            "volunteer_swap",
+            "volunteer_swap_answer",
+            "volunteer_offer_take",
+            "volunteer_swap_withdraw",
+            "volunteer_photo",
+            "volunteer_board",
+            "volunteer_new",
+            "volunteer_terms_adopt",
+            "volunteer_manage",
+            "volunteer_edit",
+            "volunteer_state",
+            "volunteer_assign",
         },
         default=False,
     )

@@ -24,6 +24,7 @@ def publish_announcement(
     actor,
     request=None,
     communication=None,
+    volunteer_activity=None,
 ) -> Announcement:
     """Publish an announcement. ``expires_at`` (optional, a date or a
     datetime after now; a date means the end of that day) takes it off the
@@ -46,6 +47,7 @@ def publish_announcement(
             published_by=actor,
             expires_at=expires_at,
             communication=communication,
+            volunteer_activity=volunteer_activity,
         )
         record_event(
             "announcement.published",

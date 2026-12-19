@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0061_owner_setup_progress"),
-        ("payments", "0011_refund_requests"),
+        ("payments", "0012_refund_status"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

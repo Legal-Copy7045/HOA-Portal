@@ -299,6 +299,44 @@ def payment_receipt(request, pk):
     return pdf_response(receipt_pdf(payment), f"receipt-{payment.receipt_number}.pdf")
 
 
+@login_required
+def refund_receipt(request, pk):
+    """Refund receipt PDF (D-REFUND-RECEIPT): exactly who may open the
+    payment's receipt, and only once the refund is on the account."""
+    from payments.models import StripeEvent
+    from payments.refund_receipts import receipt_pdf, recorded_entry
+
+    event = get_object_or_404(
+        StripeEvent.objects.for_user(request.user)
+        .filter(kind=EventKind.REFUND_SEEN)
+        .select_related("payment__checkout", "payment__lot", "payment__entry"),
+        pk=pk,
+    )
+    payment = event.payment
+    roles = policy.roles_for(request.user)
+    if not policy.can(request.user, "finance.view"):
+        from ledger.accounts import current_account_id
+
+        # As payment_receipt: only the people of the account it was paid on
+        # (D-OWN-ERA), never a buyer for the seller's refund (SEC-001).
+        if (
+            payment.lot_id not in roles.account_lot_ids
+            or payment.entry.account_id != current_account_id(payment.lot_id)
+        ):
+            raise Http404
+    entry = recorded_entry(event)
+    if entry is None:
+        raise Http404
+    record_event(
+        "payments.refund_receipt_downloaded",
+        actor=request.user,
+        request=request,
+        target=payment.checkout,
+        metadata={"event_id": event.pk},
+    )
+    return pdf_response(receipt_pdf(event, entry), f"refund-{event.receipt_number}.pdf")
+
+
 # --- Board -------------------------------------------------------------------------------
 
 RECENT_LIMIT = 50
