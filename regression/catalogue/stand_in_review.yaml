@@ -1,0 +1,5 @@
+# D-STAND-IN (owner 2026-12-19): our own inline pull request review in Aikido's place.
+# `match` runs over "<stage>:<check>".
+- feature: "Stand-in review: regression/stand_in_review.py writes the reviewer's brief on the pull request's diff, posts findings as inline conversations with a severity (on the line, else the file; info left out; a critical's details kept out of the public comment; never posted twice), posts the re-check's closing or 'remains' follow-ups and lists what waits; ci-result's 'Review conversations answered' step holds the merge while a stand-in conversation (owner account + marker only) or an unanswered CodeRabbit conversation waits; .coderabbit.yaml reviews drafts and every base branch"
+  since: "0.141"
+  match: ["^unit:core/tests/test_ci_stand_in\\.py::"]

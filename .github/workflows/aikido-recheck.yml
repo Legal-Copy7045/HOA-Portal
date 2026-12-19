@@ -1,7 +1,8 @@
 name: Aikido recheck
 
 # D-AIKIDO-LAST (owner 2026-12-18): ci-result fails while a conversation Aikido started ends with Aikido
-# (a new finding, or "Partially fixed... This issue remains" after our reply). Aikido often writes after
+# (a new finding, or "Partially fixed... This issue remains" after our reply); from D-STAND-IN (2026-12-19)
+# the same for the stand-in review's and CodeRabbit's conversations. Reviewers often write after
 # CI has finished, so whenever a review comment or review changes on a ready pull request, this
 # re-runs the job ci-result of the pull request's latest finished CI run, which reads the conversations
 # again. Nothing else is re-run: the other jobs' results are kept. A run in progress is left alone (its

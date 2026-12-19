@@ -628,7 +628,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      pull-requests: read  # the Aikido step reads the review conversations
+      pull-requests: read  # the review-conversations step reads them
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
@@ -637,14 +637,15 @@ jobs:
           echo "$RESULTS"
           if [ "$IS_DRAFT" = "true" ]; then echo "A draft runs nothing: mark it ready for review to run CI."; exit 1; fi
           if echo "$RESULTS" | grep -qE '"(failure|cancelled)"'; then echo "A needed job failed or was cancelled."; exit 1; fi
-      # Aikido never has the last word (owner 2026-12-18, D-AIKIDO-LAST): every conversation Aikido started
-      # is answered, closed by Aikido or resolved. aikido-recheck.yml re-runs this job when one changes.
+      # No reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; D-STAND-IN 2026-12-19): every conversation
+      # Aikido, the stand-in review or CodeRabbit started is answered, closed or resolved.
+      # aikido-recheck.yml re-runs this job when one changes.
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Aikido conversations answered
+      - name: Review conversations answered
         if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
