@@ -10,7 +10,9 @@ letterhead, the address in the envelope window). The board prints it or
 sends it through the chosen print-and-mail service from Paper mail, and My
 items asks for it until it is marked mailed or not sent.
 
-The portal has no paper ballots: the letter says how to vote online (the
+Amendment ballots (2026-12-18) are the exception: their letter carries a
+booklet and the home's coded paper ballot (``governance.amendment_paper``).
+For every other vote the portal has no paper ballots: the letter says how to vote online (the
 invitation code from their welcome letter, or a new invitation) and whom to
 contact for help voting, and lists the documents' titles. One batch per
 opening (the vote or election id is kept with the batch). Audit counts only;
@@ -28,12 +30,21 @@ from audit.services import record_event
 from community.models import Ownership
 from core.scoping import system_access
 from governance.models import Election, Vote
+from governance.models_amendments import AmendmentBallot
 
 logger = logging.getLogger(__name__)
 
 
 def _key(target) -> str:
+    if isinstance(target, AmendmentBallot):
+        return "amendment_ballot_id"
     return "election_id" if isinstance(target, Election) else "vote_id"
+
+
+def _kind(target) -> str:
+    if isinstance(target, AmendmentBallot):
+        return "amendment_ballot"
+    return "election" if isinstance(target, Election) else "vote"
 
 
 def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
@@ -64,6 +75,17 @@ def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
         if found:
             by_email[lot_id] = found
     return homes, reached, by_email
+
+
+def _enclosure(target) -> dict | None:
+    """An amendment ballot's letters carry the booklet and each home's coded
+    paper ballot (``governance.amendment_paper``); other votes' letters
+    carry nothing."""
+    if isinstance(target, AmendmentBallot):
+        from governance import amendment_paper
+
+        return amendment_paper.enclosure_spec(target)
+    return None
 
 
 def unreached_lot_ids() -> list[int]:
@@ -114,6 +136,9 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     ``email_notices`` fills them for the email)."""
     from governance import vote_documents, window
 
+    if isinstance(target, AmendmentBallot):
+        return amendment_letter_text(target, by_email=by_email)
+
     is_election = isinstance(target, Election)
     opens_at, closes_at = window.window(target)
     what = "board election" if is_election else "vote of the owners"
@@ -154,7 +179,7 @@ def letter_text(target, *, by_email: bool = False) -> tuple[str, str]:
     return subject[:200], "\n\n".join(line for line in lines if line)
 
 
-def prepare(target: Vote | Election, *, actor) -> int:
+def prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     """At opening: the voting notice by email to owners without a login who
     chose email (``email_notices``), and one Paper mail batch for the homes
     neither a ballot email nor that notice reaches. Once per opening: a
@@ -172,7 +197,7 @@ def prepare(target: Vote | Election, *, actor) -> int:
         return _prepare(target, actor=actor)
 
 
-def _prepare(target: Vote | Election, *, actor) -> int:
+def _prepare(target: Vote | Election | AmendmentBallot, *, actor) -> int:
     from comms import papermail
     from comms.models import MailingKind
 
@@ -194,13 +219,14 @@ def _prepare(target: Vote | Election, *, actor) -> int:
         body=body,
         everyone=True,
         groups=groups,
+        enclosure=_enclosure(target),
     )
     record_event(
         "vote.paper_notices_prepared",
         actor=actor,
         target=target,
         metadata={
-            "kind": "election" if isinstance(target, Election) else "vote",
+            "kind": _kind(target),
             "homes": mailing.homes_count,
         },
     )
@@ -230,7 +256,7 @@ def _emailed_already(target) -> bool:
 
 
 def email_notices(
-    target: Vote | Election,
+    target: Vote | Election | AmendmentBallot,
     *,
     targets: dict[int, list[str]] | None = None,
     reached: set[int] | None = None,
@@ -258,13 +284,22 @@ def email_notices(
         actor=None,
         target=target,
         metadata={
-            "kind": "election" if isinstance(target, Election) else "vote",
+            "kind": _kind(target),
             "homes": len(targets),
             "recipients": recipients,
         },
     )
     after_commit.record(AfterCommitSend.VOTE_NOTICE, target=target, lot_ids=list(targets))
     return recipients
+
+
+def _model_of(send):
+    """The kind of opening a send record names: a vote, an election or an
+    amendment ballot."""
+    for model in (Election, AmendmentBallot):
+        if send.target_type == model._meta.label_lower:
+            return model
+    return Vote
 
 
 def deliver_notice(send) -> None:
@@ -275,7 +310,7 @@ def deliver_notice(send) -> None:
     the mail service itself fails, gets a letter: a send of its own
     (``deliver_letters``), so a failure there never repeats the emails. A
     home a ballot email reaches by now needs neither."""
-    model = Election if send.target_type == Election._meta.label_lower else Vote
+    model = _model_of(send)
     with system_access("voting notice: send"):
         target = model.objects.get(pk=send.target_id)
     _all, reached, found = _homes()
@@ -286,7 +321,7 @@ def deliver_notice(send) -> None:
     if targets:
         subject, body = _email_text(target)
         try:
-            failed += _send_each(targets, subject, body)
+            failed += _send_each(targets, subject, body, _attachment_for((model, send.target_id)))
         except Exception:  # the mail backend itself failed: every home gets a letter
             logger.warning("voting notice emails could not be sent")
             failed += list(targets)
@@ -307,7 +342,7 @@ def deliver_letters(send) -> None:
     (``comms.after_commit``): a Paper mail batch of their own. Raises when
     they cannot be made, so they are tried again; the last failure is
     audited (``comms.after_commit_send_failed``)."""
-    model = Election if send.target_type == Election._meta.label_lower else Vote
+    model = _model_of(send)
     _paper_after_failed_email((model, send.target_id), list(send.lot_ids))
 
 
@@ -349,6 +384,24 @@ def lots_sent_letters(target) -> set[int]:
     return lots
 
 
+def _attachment_for(target_ref):
+    """For an amendment ballot: each home's booklet and coded paper ballot as
+    a PDF (the owner chose email, so it is not mailed)."""
+    model, pk = target_ref
+    if model is not AmendmentBallot:
+        return None
+    from community.models import Lot
+    from governance import amendment_paper
+
+    def attachment(lot_id: int):
+        with system_access("voting notice: the paper ballot attached"):
+            ballot = AmendmentBallot.objects.get(pk=pk)
+            lot = Lot.objects.get(pk=lot_id)
+        return ("amendment-ballot.pdf", amendment_paper.home_pdf(ballot, lot))
+
+    return attachment
+
+
 def _email_text(target) -> tuple[str, str]:
     from comms.papermail import fill
     from community.models import CommunityProfile
@@ -370,8 +423,12 @@ def _email_text(target) -> tuple[str, str]:
     return subject, body
 
 
-def _send_each(targets: dict[int, list[str]], subject: str, body: str) -> list[int]:
-    """Send to every address; the homes none of whose addresses took it."""
+def _send_each(
+    targets: dict[int, list[str]], subject: str, body: str, attachment_for=None
+) -> list[int]:
+    """Send to every address; the homes none of whose addresses took it.
+    ``attachment_for(lot_id)``: (filename, PDF bytes) to attach for that
+    home, or None (an amendment ballot's booklet and coded paper ballot)."""
     from django.core.mail import EmailMessage, get_connection
 
     from core.email import KIND_HEADER, NOTICE
@@ -380,16 +437,25 @@ def _send_each(targets: dict[int, list[str]], subject: str, body: str) -> list[i
     failed = []
     for lot_id, addresses in targets.items():
         delivered = False
+        try:
+            attached = attachment_for(lot_id) if attachment_for else None
+        except Exception:  # no ballot to attach: that home gets the letter instead
+            logger.warning("voting notice attachment failed for one home")
+            failed.append(lot_id)
+            continue
         for address in addresses:
             try:
-                sent = EmailMessage(
+                message = EmailMessage(
                     subject,
                     body,
                     None,
                     [address],
                     connection=connection,
                     headers={KIND_HEADER: NOTICE},
-                ).send()
+                )
+                if attached:
+                    message.attach(attached[0], attached[1], "application/pdf")
+                sent = message.send()
             except Exception:  # any send failure means paper for that home
                 logger.warning("voting notice email failed for one home")
                 sent = 0
@@ -424,14 +490,68 @@ def _paper_after_failed_email(target_ref, lot_ids: list[int]) -> int:
             body=body,
             everyone=True,
             groups=groups,
+            enclosure=_enclosure(target),
         )
         record_event(
             "vote.notice_email_failed",
             actor=None,
             target=target,
             metadata={
-                "kind": "election" if isinstance(target, Election) else "vote",
+                "kind": _kind(target),
                 "homes": mailing.homes_count,
             },
         )
     return mailing.homes_count
+
+
+def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
+    """The cover letter of an amendment ballot (owner 2026-12-18: "a letter
+    that accompanies the ballot which states the purpose of the
+    amendments"): the purpose in the board's words, each amendment with its
+    document, section and kind, the meeting, the deadline, and how to vote."""
+    from governance import amendments, window
+
+    rows = amendments.amendments(ballot)
+    meeting = ballot.meeting
+    listing = "\n".join(
+        f"{a.position}. {a.label}"
+        + (f" ({a.heading})" if a.heading else "")
+        + f": {a.get_kind_display()}"
+        for a in rows
+    )
+    lines = [
+        f"The board of the {{association}} proposes amendments to our governing documents: "
+        f"{ballot.title}.",
+        "What the amendments are for:\n" + ballot.purpose,
+        f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} proposed "
+        f"amendment{'s' if len(rows) != 1 else ''}. Each is its own question, and each home "
+        f"votes For or Against each one separately:\n{listing}",
+        f"The amendments are voted at {meeting.title} on {window.when(meeting.starts_at)}"
+        + (f", {meeting.location}" if meeting.location else "")
+        + f". Ballots before the meeting are absentee ballots and must be in by "
+        f"{window.when(ballot.closes_at)}. An independent teller, an owner who is not on the "
+        "board, receives and counts them.",
+        "Each home has one ballot. "
+        + (
+            "You chose email for notices, so this notice comes by email; you have no portal "
+            "login yet. Your home's booklet and paper ballot are attached as a PDF."
+            if by_email
+            else "Your home has no portal login with an email address yet, so this letter "
+            "comes by mail, with a booklet of the amendments and your home's paper ballot."
+        ),
+        "The booklet shows each amendment's document and section, today's text, the text as "
+        "it would read, the changes marked (words in [square brackets] are taken out, words in "
+        "bold are added), the reason and the impact.",
+        "To vote on paper, mark For or Against each amendment, sign the ballot, and send it "
+        "back: scan the QR code on the ballot and send a photo of it, or email a scan of it, or "
+        "mail it, as the ballot says. The first ballot received for your home counts; a later "
+        "one is kept but not counted. Only the independent teller checks and counts paper "
+        "ballots; for the most privacy, send the photo through the QR code.",
+        "To vote online instead, sign up for the portal with the invitation code mailed with "
+        f"your welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
+        "have no code or it no longer works, or you need help to vote, please contact "
+        "{contact} before voting closes.",
+        f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
+    ]
+    subject = f"Proposed amendments: {ballot.title}"
+    return subject[:200], "\n\n".join(line for line in lines if line)

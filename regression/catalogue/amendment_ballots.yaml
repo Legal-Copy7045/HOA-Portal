@@ -1,0 +1,65 @@
+# Amendment ballots (owner 2026-12-18, D-AMEND): proposed amendments to the
+# Declaration and the Bylaws, one question each, voted at a noticed owners'
+# meeting with an independent teller. `match` runs over "<stage>:<check>".
+- feature: "Drafting: only the board drafts (vote.manage); a ballot needs a title, its purpose and a coming owners' meeting; sections picked from the library's Declaration and Bylaws text (lettered items joined, Articles left out) or typed; kinds of change (change the wording, rewrite in full, strike with what applies instead, add a new section, move to the other document) each say what they need and keep only what they use; questions stay numbered 1, 2, 3; a new section (or a moved one's new number) never reuses a number the document has; one amendment per section on a ballot; audited"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(only_the_board_drafts|a_ballot_needs_a_purpose|each_kind_of_change|kinds_of_change_keep|sections_come_from|a_new_section_never_reuses)"]
+- feature: "The redline never relies on color: removed words struck and in [brackets], added words bold and underlined, every word escaped; plain-text redline for letters; a legend on the ballot page"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(the_redline_marks|the_owners_page_shows)"]
+- feature: "Opening: the meeting's notice at least 14 days ahead, absentee ballots closing by the meeting's start, an independent teller (an owner, not a board member, not the manager), every amendment answered No to the 68 Pa.C.S. § 5219(d) question (unanswered or Yes never opens); one formal vote per question with its document's majority (Declaration 75% of all homes, Bylaws its own), For and Against, tied to the meeting, all or nothing; a move also freezes the receiving document's majority; one email per owner for the whole ballot (no per-question email); the ballot and its amendments fixed by the services and the database"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(opening_needs|the_teller_is_independent|a_5219d_matter|a_picked_section_opens_only|opening_makes_one|an_open_ballot_is_fixed)"]
+- feature: "Homes no email reaches get one cover letter for the whole ballot through Paper mail, stating the purpose and listing each amendment with its document, section and kind; prepared once"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_homes_no_email_reaches_get_the_cover_letter"]
+- feature: "Voting: owners vote For or Against each amendment separately, per home, any questions at once (blank ones stay open until voting closes), never for another home; each question's vote page and actions go to the ballot; the voting list shows the ballot once"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_(owners_vote_on_each|the_owners_page_shows|the_voting_list_shows)"]
+- feature: "Results: the board sees turnout only; after voting closes the teller certifies every question (the board records a paper certificate only for a teller with no login); then each question shows For, Against, did not vote, the For votes its document needs (exact integers) and passed or not; a move needs both documents' majorities"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_who_voted_is_never_exported", "^unit:governance/tests/test_amendments\\.py::test_(results_wait_for_the_teller|a_move_needs_both|a_question_is_never_certified)"]
+- feature: "Pages: a draft ballot and every board step are the board's alone (404 to owners, 403 to create); owner A never reaches them"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendments\\.py::test_drafts_are_the_boards_alone", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[amendment_"]
+# Paper amendment ballots (release 2, D-AMEND-PAPER).
+- feature: "The cover letter carries a black-and-white booklet (removed words in [brackets], added in bold, the type of change boxed, a legend) and the home's coded paper ballot (AMD- reference, QR, For/Against boxes, signature lines); reprints carry the same reference; an owner without a login who chose email gets it as a PDF"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(the_cover_letter_carries|an_owner_who_chose_email)"]
+- feature: "The QR link is a keyed hash of the reference, never stored, accepted with a retired key; the one public photo page swaps it for a short session, shows no name, address or choice, runs no script, refuses wrong, expired and closed links alike, takes only pictures and PDFs and only a few, sends a signed-in owner to the ballot, and reaches nothing else"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(the_qr_link|a_retired_key|the_photo_link|a_photo_is_received|wrong_expired|the_photo_page_takes|a_signed_in_owner|the_photo_session)"]
+- feature: "Emailed scans are matched by their reference or QR code and filed for the teller (a wrong code or no clean file stays in the Inbox); the teller adds ballots that came by mail"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(an_emailed_scan|a_wrong_code|the_teller_adds)"]
+- feature: "First received counts: a waiting paper ballot blocks voting online; paper ballots are checked in the order received; a question already answered is kept, not counted; a late one counts nothing; not valid reopens the home; the teller certifies only once every paper ballot is checked"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(a_waiting_paper_ballot|a_home_that_voted_online|paper_ballots_are_checked|a_ballot_that_is_not_valid|the_signer_must|the_teller_certifies)"]
+- feature: "Only the ballot's teller reads and checks paper ballots (never their own home's); the board sees counts only; My items asks the teller; audit holds counts, never marks"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_paper\\.py::test_(only_the_teller|the_teller_never|audit_records|my_items_ask)", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[amendment_paper"]
+# Recording and the documents as amended (release 3, D-AMEND-RECORD).
+- feature: "After the count: a Bylaws amendment is in effect from certification, a Declaration amendment only once recorded; only the board records the signing and then the recording, in order, never in the future, a correction only with a reason; a ballot with only Bylaws amendments is not recorded; records are never changed"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_(bylaws_take_effect|only_the_board_signs|records_are_never|a_ballot_with_only_bylaws)"]
+- feature: "The instrument to sign and record: every passed amendment in full, the vote, the officer's certificate (5219(e)), a notary acknowledgment and every home with its record owners; the board's alone"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_the_instrument_holds", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[amendment_(instrument|signed|recorded)"]
+- feature: "The recorded copy is filed in Governing documents for owners; the ballot page shows the instrument number and the one-year challenge deadline (5219(b)); the documents as amended (page, next ballot's today's text, help assistant reading the amendment, never the scan); the newest amendment of a section wins"
+  since: "0.135.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_record\\.py::test_(the_recorded_copy|the_ballot_page_and|the_challenge_window|a_later_amendment)", "^unit:core/tests/test_url_matrix\\.py::test_community_detail_pages.*\\[amendment_as_amended"]

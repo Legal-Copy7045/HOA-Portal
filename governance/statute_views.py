@@ -75,7 +75,9 @@ def meeting_no_quorum(request, pk):
 
 def _vote(request, pk) -> Vote:
     policy.require(request.user, "vote.view")
-    vote = get_object_or_404(Vote, pk=pk, amends_bylaws=True)
+    # A question of an amendment ballot is named and certified on the ballot
+    # (governance/amendments.py), never one question at a time.
+    vote = get_object_or_404(Vote, pk=pk, amends_bylaws=True, amendment__isnull=True)
     if vote.status == "draft" and not policy.can(request.user, "vote.manage"):
         raise Http404
     return vote

@@ -137,5 +137,10 @@ def resolve(token: str, user):
             return None
         BallotLink.objects.filter(pk=link.pk).update(used_at=timezone.now())
     if link.vote_id:
+        from governance import amendments
+
+        ballot = amendments.of_vote(link.vote)
+        if ballot is not None:  # one link for the whole amendment ballot
+            return amendments.page_url(ballot)
         return reverse("vote_detail", args=[link.vote_id])
     return reverse("election_detail", args=[link.election_id])

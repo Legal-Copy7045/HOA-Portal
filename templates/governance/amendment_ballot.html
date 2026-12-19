@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ ballot.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% if manage %}{% url 'voting_manage' %}{% else %}{% url 'voting' %}{% endif %}">Votes and surveys</a> / {{ ballot.title|truncatechars:40 }}</div>
+  <div class="page-head"><div><h1>{{ ballot.title }}</h1>
+    <div class="meta"><span class="status" data-testid="ballot-state">{{ state_label }}</span><span>Amendment ballot (binding)</span><span>{% icon "calendar" %}<a href="{% url 'meeting_detail' ballot.meeting_id %}">{{ ballot.meeting.title }}</a>, {{ ballot.meeting.starts_at|date:"M j, Y g:i A" }}</span>{% if ballot.closes_at %}<span>{% icon "clock" %}{% if state == "open" %}Vote by{% else %}Closed{% endif %} {{ ballot.closes_at|date:"M j, Y g:i A" }}</span>{% endif %}</div></div>
+  </div>
+
+  <section class="card" id="purpose"><h2>What the amendments are for</h2><div class="prose" data-testid="ballot-purpose">{{ ballot.purpose|linebreaks }}</div>
+    <p class="small muted">Each amendment is its own question: each home votes For or Against each one separately. A Declaration amendment needs the Declaration's majority and a Bylaws amendment the Bylaws' majority, counted of all homes that can vote, so a home that does not vote counts against. Ballots before the meeting are absentee ballots; an independent teller (an owner, not on the board) receives and certifies the count.</p>
+    <p class="small amend-legend" data-testid="legend">How changes are marked: <del class="rl-del">[removed words]</del> are struck through and in brackets; <ins class="rl-ins">added words</ins> are bold and underlined. The boxed label says what type of change it is.</p>
+  </section>
+
+  {% if turnout %}<section class="card" data-testid="ballot-turnout"><h2>Turnout</h2><p>{{ turnout.voted }} of {{ turnout.eligible }} homes have voted. How they voted stays sealed until the teller certifies the count.</p></section>{% endif %}
+
+  {% if paper_counts and paper_counts.received and not is_teller %}<p class="small muted" data-testid="paper-counts">Paper ballots received: {{ paper_counts.received }}, checked by the teller: {{ paper_counts.checked }}. Only the teller reads them.</p>{% endif %}
+  {% if is_teller and state != "draft" %}<section class="card" id="paper" data-testid="paper-ballots"><h2>Paper ballots</h2>
+    <p class="small muted">Signed paper ballots that came back by photo, by email or by mail. Check each one in the order received: the first ballot received for a home counts, a later one is kept but not counted. You can't check your own home's ballot. Certify once every paper ballot has been checked.</p>
+    {% if paper_scans %}<ul class="list">{% for s in paper_scans %}<li data-testid="paper-scan"><div class="grow"><strong>{{ s.reference.text }}</strong> · {{ s.lot.label }}<div class="small muted">{{ s.get_source_display }}, received {{ s.received_at|date:"M j, Y g:i A" }}</div></div>{% if s.check_record %}<span class="status">{{ s.check_record.get_outcome_display }}</span>{% else %}<a class="btn" href="{% url 'amendment_paper_scan' ballot.pk s.pk %}">Check it</a>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No paper ballots have come back yet.</p>{% endif %}
+    {% if state == "open" or state == "counting" %}<details><summary>Add a paper ballot that came by mail</summary>
+      <form method="post" action="{% url 'amendment_paper_mailed' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+        <p><label for="paper-ref">Reference printed on the ballot</label><input id="paper-ref" name="reference" required placeholder="AMD-12-K7M2QXRT" autocomplete="off"></p>
+        <p><label for="paper-file">Scan or photo of the ballot</label><input id="paper-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></p>
+        <div class="form-actions"><button type="submit" class="secondary">Add the paper ballot</button></div></form></details>{% endif %}
+  </section>{% endif %}
+
+  {% if state == "counting" %}<div class="alert info" data-testid="counting">{% icon "clock" %}<span>Voting has closed. The results are shown once the independent teller certifies the count.</span></div>
+    {% if certify %}<section class="card" id="certify"><h2>Certify the count</h2>
+      {% if is_teller %}<p>You are the independent teller. Check each amendment's count below, then certify. The results are then shown to every owner.</p>{% else %}<p>The teller has no portal login: record their signed certificate of the count.</p>{% endif %}
+      <form method="post" action="{% url 'amendment_certify' ballot.pk %}" data-confirm="Certify the count of every amendment? This can't be undone.">{% csrf_token %}<div class="form-actions"><button type="submit">Certify the count</button></div></form>
+    </section>{% endif %}
+  {% endif %}
+
+  {% if results %}<section class="card" id="results"><h2>{% if state == "certified" %}Results{% else %}Count for the teller{% endif %}</h2>
+    <ul class="list">{% for r in results %}<li data-testid="result"><div class="grow"><strong>Amendment {{ r.amendment.position }}: {{ r.amendment.label }}</strong><div class="small">For {{ r.for }}, Against {{ r.against }}, did not vote {{ r.not_voted }}, of {{ r.eligible }} homes. Needs {{ r.needed }} For ({{ r.pass_percent }}% of {{ r.basis }}){% if r.also_needed is not None %} and {{ r.also_needed }} for the other document ({{ r.also_percent }}% of {{ r.also_basis }}){% endif %}.{% if not r.quorum_met %} Quorum not met.{% endif %}</div></div><span class="status{% if r.passed %} tone-success{% endif %}">{% if r.passed %}Passed{% else %}Not passed{% endif %}</span></li>{% endfor %}</ul>
+    {% if state == "certified" %}<p class="small muted">A Declaration amendment that passed takes effect only once it is signed and recorded in the county's Recorder of Deeds office. A Bylaws amendment is in effect from the day the count was certified.</p>{% endif %}
+  </section>{% endif %}
+
+  {% if record and record.passed %}<section class="card" id="recording" data-testid="recording"><h2>In effect</h2>
+    <ul class="list">{% for p in record.passed %}<li data-testid="in-effect"><div class="grow"><strong>Amendment {{ p.amendment.position }}: {{ p.amendment.label }}</strong><div class="small muted">{% if p.effective_on %}In effect from {{ p.effective_on|date:"M j, Y" }}{% elif p.needs_recording %}Takes effect once recorded in the county{% endif %}</div></div></li>{% endfor %}</ul>
+    {% if record.to_record %}
+      <p>{% if record.recorded %}Recorded on {{ record.recorded.on|date:"M j, Y" }}, instrument {{ record.recorded.instrument }}{% if record.recorded.document_id %} (<a href="{% url 'document_detail' record.recorded.document_id %}">recorded copy</a>){% endif %}. An action to challenge it must be brought by {{ record.challenge_ends|date:"M j, Y" }} (68 Pa.C.S. § 5219(b)).{% elif record.signed %}Signed by the {{ record.signed.office }} on {{ record.signed.on|date:"M j, Y" }}; not yet recorded in the county.{% else %}Not yet signed or recorded.{% endif %}</p>
+      {% if signed_form %}
+        <p class="small muted">Download the instrument, have the officer sign it before a notary, then take it to the county's Recorder of Deeds. It lists every home and its record owners so the recorder can index it against each of them.</p>
+        <p><a class="btn secondary" href="{% url 'amendment_instrument' ballot.pk %}" data-testid="instrument">{% icon "download" %} Download the instrument to sign</a></p>
+        <details{% if not record.signed %} open{% endif %}><summary>{% if record.signed %}Correct the signing date{% else %}Record the signing{% endif %}</summary>
+          <form method="post" action="{% url 'amendment_signed' ballot.pk %}" class="form-grid">{% csrf_token %}{{ signed_form.on.label_tag }}{{ signed_form.on }}{{ signed_form.office.label_tag }}{{ signed_form.office }}{% if record.signed %}{{ signed_form.note.label_tag }}{{ signed_form.note }}{% endif %}
+            <div class="form-actions"><button type="submit" class="secondary">Save the signing date</button></div></form></details>
+        {% if record.signed %}<details{% if not record.recorded %} open{% endif %}><summary>{% if record.recorded %}Correct the recording{% else %}Record it in the county{% endif %}</summary>
+          <form method="post" action="{% url 'amendment_recorded' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{{ recorded_form.on.label_tag }}{{ recorded_form.on }}{{ recorded_form.instrument.label_tag }}{{ recorded_form.instrument }}<span class="small muted">{{ recorded_form.instrument.help_text }}</span>
+            <p><label for="recorded-file">Recorded copy (the county's stamped pages){% if record.recorded %}, if it changed{% endif %}</label><input id="recorded-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf"{% if not record.recorded %} required{% endif %}></p>
+            {% if record.recorded %}{{ recorded_form.note.label_tag }}{{ recorded_form.note }}{% endif %}
+            <div class="form-actions"><button type="submit">Save the recording</button></div></form></details>{% endif %}
+      {% endif %}
+    {% endif %}
+    <p class="small"><a href="{% url 'amendment_as_amended' 'declaration' %}">Declaration as amended</a> · <a href="{% url 'amendment_as_amended' 'bylaws' %}">Bylaws as amended</a></p>
+  </section>{% endif %}
+
+  {% if manage and state == "draft" %}
+    <section class="card" id="ballot-details"><h2>Ballot</h2>
+      <form method="post" action="{% url 'amendment_ballot_edit' ballot.pk %}" class="form-grid">{% csrf_token %}{{ ballot_form }}<div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
+    </section>
+    <section class="card" id="pick-sections"><h2>Pick sections</h2>
+      <p class="small muted">Choose one or more sections: each becomes an amendment with today's text filled in. Then write the change, the reason and the impact. To add a new section, use Add an amendment.</p>
+      {% for doc, label in documents %}{% with found=sections|get_item:doc %}
+        <details><summary>{{ label }} ({{ found|length }} section{{ found|length|pluralize }})</summary>
+          {% if found %}<form method="post" action="{% url 'amendment_sections' ballot.pk %}">{% csrf_token %}<input type="hidden" name="document" value="{{ doc }}">
+            <fieldset class="choices">{% for s in found %}<label class="choice"><input type="checkbox" name="sections" value="{{ s.section }}"><span>§ {{ s.section }} <span class="small muted">{{ s.text|truncatechars:90 }}</span></span></label>{% endfor %}</fieldset>
+            <div class="form-actions"><button type="submit" class="secondary">Add the chosen sections</button></div></form>
+          {% else %}<p class="small muted">The portal has no readable text of the {{ label }} yet (add it to Documents as the owners' copy). You can still add an amendment and type today's text.</p>{% endif %}
+        </details>
+      {% endwith %}{% endfor %}
+    </section>
+  {% endif %}
+
+  <section class="card" id="amendments"><h2>Amendments ({{ rows|length }})</h2>
+    {% if manage and state == "draft" %}<p><a class="btn secondary" href="{% url 'amendment_add' ballot.pk %}">{% icon "plus" %} Add an amendment</a></p>{% endif %}
+    {% if not rows %}<p class="muted">No amendments yet.</p>{% endif %}
+    {% for lot in page.paper_waiting %}<div class="alert info" data-testid="paper-waiting">{% icon "paper-mail" %}<span>A paper ballot for {{ lot.label }} has been received and waits for the teller. The first ballot received counts, so {{ lot.label }} can't vote online now.</span></div>{% endfor %}
+    {% if page.can_vote %}<form method="post" action="{% url 'amendment_cast' ballot.pk %}" id="ballot" data-confirm="Cast this ballot? It can't be changed afterwards."{% if page.lots|length == 1 and page.lots.0.shared_note %} data-confirm-extra="{{ page.lots.0.shared_note }}"{% endif %}>{% csrf_token %}
+      {% if page.lots|length > 1 %}<p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in page.lots %}<option value="{{ lot.pk }}">{{ lot.label }}</option>{% endfor %}</select></p><p class="small muted">One ballot per home: cast this home's, then come back for the next.</p>
+      {% else %}<input type="hidden" name="lot" value="{{ page.lots.0.pk }}"><p>Ballot for {{ page.lots.0.label }}.</p>{% endif %}
+      {% for lot in page.lots %}{% if lot.shared_note %}<div class="alert warning" data-testid="shared-home">{% icon "users" %}<span>{{ lot.shared_note }}</span></div>{% endif %}{% endfor %}
+    {% endif %}
+    {% for row in rows %}
+      <article class="amend-question" id="amendment-{{ row.a.position }}" data-testid="amendment">
+        <h3>Amendment {{ row.a.position }}</h3>
+        {% include "governance/_amendment_text.html" %}
+        {% if row.mine %}<ul class="list">{% for b in row.mine %}<li class="voted">{% icon "check-circle" %}<span class="grow">{{ b.lot.label }}: you voted {{ b.option.label }} on {{ b.cast_at|date:"M j, Y" }}.</span></li>{% endfor %}</ul>{% endif %}
+        {% if page.can_vote and row.can_vote %}<fieldset class="choices" data-testid="question"><legend>Your vote on amendment {{ row.a.position }}</legend><label class="choice"><input type="radio" name="q{{ row.a.pk }}" value="for"><span>For</span></label><label class="choice"><input type="radio" name="q{{ row.a.pk }}" value="against"><span>Against</span></label></fieldset>{% endif %}
+        {% if manage and state == "draft" %}<div class="actions"><a class="btn secondary" href="{% url 'amendment_edit' ballot.pk row.a.pk %}">Edit</a><form method="post" action="{% url 'amendment_remove' ballot.pk row.a.pk %}" data-confirm="Take this amendment off the ballot?">{% csrf_token %}<button type="submit" class="danger">Remove</button></form></div>{% endif %}
+      </article>
+    {% endfor %}
+    {% if page.can_vote %}<p class="help">You may leave an amendment blank and vote on it later, until voting closes. A home that does not vote on an amendment counts against it. Ballots can't be changed once cast.</p>
+      <div class="form-actions"><button type="submit">{% icon "vote" %} Cast ballot</button></div></form>{% endif %}
+  </section>
+
+  {% if manage and state == "draft" %}
+    <section class="card" id="teller"><h2>Independent teller</h2>
+      <p class="small muted">An owner who is not on the board and not the manager. They receive the absentee ballots and certify the count of every amendment (68 Pa.C.S. § 5306(a)(6)(ii)).</p>
+      {% if ballot.teller_id %}<p data-testid="teller">Teller: {{ ballot.teller.display_name }}</p>{% endif %}
+      <form method="post" action="{% url 'amendment_teller' ballot.pk %}" class="form-grid">{% csrf_token %}<p><label for="teller-person">{% if ballot.teller_id %}Name another teller{% else %}Teller{% endif %}</label><select id="teller-person" name="person" required><option value="">Choose an owner</option>{% for c in teller_choices %}<option value="{{ c.pk }}">{{ c.label }}</option>{% endfor %}</select></p><div class="form-actions"><button type="submit" class="secondary">Name the teller</button></div></form>
+    </section>
+    <section class="card" id="open-ballot"><h2>Open the ballot</h2>
+      <p class="small muted">Every amendment opens at once as its own question and is then fixed. Absentee ballots close no later than the meeting starts; the meeting's notice must have gone out at least 14 days before it. Owners with a login are emailed a personal link; homes no email reaches get the cover letter, stating the purpose, through Paper mail.</p>
+      <form method="post" action="{% url 'amendment_open' ballot.pk %}" class="form-grid" data-confirm="Open the ballot? The amendments are fixed once open.">{% csrf_token %}<p><label for="closes-at">Absentee ballots close</label><input type="datetime-local" id="closes-at" name="closes_at" value="{{ closes_default|date:'Y-m-d\TH:i' }}"></p><div class="form-actions"><button type="submit">Open the ballot</button></div></form>
+    </section>
+  {% elif ballot.teller_id and manage %}<p class="small muted" data-testid="teller">Independent teller: {{ ballot.teller.display_name }}.</p>{% endif %}
+{% endblock %}
