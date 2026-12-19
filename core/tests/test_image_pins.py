@@ -180,7 +180,8 @@ def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     # D90: ci-result is the one required check; it needs every other job and
     # fails when any of them failed or was cancelled.
     gate = jobs["ci-result"]
-    assert set(gate["needs"]) == set(jobs) - {"ci-result"}
+    # Except flaky-record (D-TIMING): it only records timing failures and must never hold a release.
+    assert set(gate["needs"]) == set(jobs) - {"ci-result", "flaky-record"}
     assert gate["if"].startswith("always()")
     assert "failure|cancelled" in gate["steps"][0]["run"]
     lint = " ".join(s.get("run", "") for s in jobs["lint"]["steps"])
@@ -197,7 +198,15 @@ def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
                 assert 180 <= job.get("timeout-minutes", 0) <= 360, f"{path.name}: {name}"
     jobs = _workflow("ci.yml")["jobs"]
     widened = {n for n, j in jobs.items() if j.get("permissions")}
-    assert widened == {"release"} and jobs["release"]["permissions"] == {"contents": "write"}
+    assert widened == {"release", "flaky-record"}
+    assert jobs["release"]["permissions"] == {"contents": "write"}
+    # D-TIMING: the record of timing failures reads the run's warnings and writes issues only.
+    assert jobs["flaky-record"]["permissions"] == {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "issues": "write",
+    }
 
 
 def test_secret_scan_covers_the_whole_history_weekly_and_fails_on_findings():

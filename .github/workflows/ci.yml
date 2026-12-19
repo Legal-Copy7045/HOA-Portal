@@ -592,7 +592,7 @@ jobs:
       always() && needs.changes.result == 'success' && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 180
     permissions:
       actions: read
       checks: read
