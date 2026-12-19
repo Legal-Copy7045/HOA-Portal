@@ -2030,6 +2030,7 @@
   "prepaid_through": {uses: 1, reason: "autopay prepaid"}
   "retry_due": {uses: 1, reason: "autopay retries"}
   "set_installments": {uses: 1, reason: "payer checked by flow.require_can_pay before the account is read"}
+  "shortfall": {uses: 1, reason: "autopay shortfall: one home's own figures for the note on its My account and Dashboard (callers pass a lot already in the viewer's scope)"}
   "start_setup": {uses: 2, reason: "rate limit; setup session"}
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}
@@ -2046,6 +2047,7 @@
   "status": {uses: 1, reason: "autopay review status"}
   "waiting_for": {uses: 1, reason: "autopay review waiting"}
 "payments/bank_status.py":
+  "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}

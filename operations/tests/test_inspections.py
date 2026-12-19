@@ -702,3 +702,41 @@ def test_reminders_and_rain_watch_rest_while_the_feature_is_off(w, monkeypatch):
     assert tasks.inspection_reminders(timestamp=0) == 1
     assert tasks.rain_watch(timestamp=0) == 1
     assert calls == ["remind", "rain"]
+
+
+def test_a_new_checklist_item_never_takes_a_removed_items_key():
+    """SIR-006: answers and photos stay with their own item."""
+    first = svc.parse_checklist("A\nB\nC")
+    assert [i["key"] for i in first] == ["k1", "k2", "k3"]
+    without_c = svc.parse_checklist("A\nB", old=first)
+    with_d = svc.parse_checklist("A\nB\nD", old=without_c)
+    assert [i["key"] for i in with_d][:2] == ["k1", "k2"]
+    assert with_d[2]["key"] not in {"k1", "k2", "k3"}
+    # Emptied and refilled (release review BUG-001): still a fresh key.
+    emptied = svc.parse_checklist("", old=first)
+    refilled = svc.parse_checklist("Mow the berm", old=emptied)
+    assert refilled[0]["key"] not in {"k1", "k2", "k3"}
+
+
+def test_the_records_pdf_never_calls_a_cancelled_work_order_open(client, w):
+    """SIR-503: the finding is open again, without the cancelled order."""
+    board = w["board"]
+    inspection = svc.start_inspection(w["plan"], actor=board)
+    key = w["plan"].checklist[3]["key"]
+    _answer_all(inspection, board, problem_key=key)
+    svc.add_photo(inspection, actor=board, uploaded=_photo(), item_key=key)
+    svc.file_inspection(inspection, actor=board)
+    finding = Finding.objects.get(inspection=inspection)
+    wo = svc.finding_to_work_order(finding, actor=board)
+    ops.WORK_ORDER.apply(wo, "cancel", actor=board, note="Wrong vendor scope")
+    client.force_login(board)
+    response = client.get(
+        reverse("inspection_records"),
+        {"make": "pdf", "start": "2027-01-01", "end": "2027-12-31"},
+    )
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(response.content))
+    text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
+    assert f"WO-{wo.pk} open" not in text
+    assert "Open" in text

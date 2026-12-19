@@ -14,7 +14,7 @@ Inspections and upkeep for the stormwater basin, a note when autopay won't clear
 - New (owner: autopay pays each month's charge, never an open balance; D-AUTOPAY-SHORT): My account shows "Autopay won't clear this" under the autopay line, with Pay $X now and, for installments, Include in monthly payment; the Dashboard's You owe card shows an amber warning. What autopay charges is unchanged.
 - Fixed (walk 2026-12-17, #257): the home's neighbors table gives each address picker room, a waiting workflow step's long name wraps inside its card, and the setup step's default note and its box no longer overlap.
 - Changed (owner 2026-12-19, process): our stand-in review now runs two passes side by side, a security pass and a line-level logic pass, and warns when a pull request changes more than 100 files (CodeRabbit skips those).
-- Fixed (release review): an after-storm inspection due on a round's day no longer counts as that round; every-N-months plans started on the 31st come back to the 31st; the rain watch and reminders rest while Inspections & upkeep is off; rain is read in the unit the weather service names.
+- Fixed (release review): an after-storm inspection due on a round's day no longer counts as that round; every-N-months plans started on the 31st come back to the 31st; the rain watch and reminders rest while Inspections & upkeep is off; rain is read in the unit the weather service names; a new checklist item never takes a removed or emptied item's key; the rain watch never reopens a storm draft the board discarded; the township PDF no longer calls a cancelled work order open. Lows queued in #315 and #316.
 
 ## 0.143.0 — 2026-12-19
 

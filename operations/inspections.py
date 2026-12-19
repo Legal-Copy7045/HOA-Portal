@@ -17,6 +17,7 @@ from __future__ import annotations
 import calendar
 import datetime as _dt
 import re
+import secrets
 from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied
@@ -304,6 +305,7 @@ def due_list(plans, today: _dt.date | None = None, *, window: bool = True) -> li
 def parse_checklist(text: str, old: list | None = None) -> list[dict]:
     """One item per line: "What to check | what to look for". An item whose
     words are unchanged keeps its key, so earlier answers still match."""
+    editing = old is not None  # an existing plan, even one emptied (release review BUG-001)
     old = old or []
     by_text = {i["text"]: i["key"] for i in old}
     used = {i["key"] for i in old}
@@ -321,8 +323,13 @@ def parse_checklist(text: str, old: list | None = None) -> list[dict]:
         seen.add(words)
         key = by_text.get(words)
         if key is None:
+            # A new item never takes the key of one removed earlier, so a draft's
+            # answers and photos stay with their own item (release 0.144 review
+            # SIR-006): past the highest key, with a random tail no removed item had.
             n += 1
             key = f"k{n}"
+            if editing:
+                key = f"k{n}-{secrets.token_hex(3)}"
         items.append({"key": key, "text": words, "hint": hint})
     if len(items) > CHECKLIST_MAX:
         raise InspectionError(f"A checklist can have {CHECKLIST_MAX} items at most.")

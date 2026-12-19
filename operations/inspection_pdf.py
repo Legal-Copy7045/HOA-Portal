@@ -120,7 +120,7 @@ def records_pdf(
                 action = f"Fixed {_d(timezone.localdate(f.resolved_at))}"
             elif f.state == "closed":
                 action = f"Closed {_d(timezone.localdate(f.resolved_at))}: {f.resolution}"
-            elif f.work_order_id:
+            elif f.work_order_id and f.work_order.state != "cancelled":  # SIR-503
                 action = f"Work order WO-{f.work_order_id} open"
             else:
                 action = "Open" + (f", follow up {_d(f.follow_up_on)}" if f.follow_up_on else "")

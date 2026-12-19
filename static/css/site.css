@@ -930,8 +930,6 @@ ul.links li { padding: .35rem 0; }
 ul.links a { font-weight: 600; text-decoration: none; }
 ul.links a:hover { text-decoration: underline; }
 .alert ul { margin: .35rem 0 .5rem 1.1rem; padding: 0; }
-.alert.autopay-short p { margin: 0 0 .35rem; }
-.alert.autopay-short .form-actions { margin: .5rem 0 0; }
 .person-card .title { font-weight: 700; margin: .15rem 0 .35rem; }
 .person-card .small { display: flex; align-items: center; gap: .35rem; overflow-wrap: anywhere; }
 .rules li.rule { flex-wrap: wrap; align-items: flex-start; }
@@ -2585,8 +2583,10 @@ details.rollout-recipients { margin-top: .75rem; }
 .owner-balance-head { font-size: 1.55rem; line-height: 1.25; }
 .owner-balance-lot { font-weight: 600; }
 .owner-balance-line { color: var(--ink-2); }
-.owner-balance-warn { margin-top: .35rem; color: var(--warning); font-weight: 600; display: flex; align-items: flex-start; gap: .35rem; }
-.owner-balance-warn svg { flex: none; margin-top: 3px; }
+/* Autopay shortfall (D-AUTOPAY-SHORT): the shared line, in the warning colour; no one-off spacing
+   (0.144.0, test_layout_one_offs). */
+.owner-balance-warn { color: var(--warning); font-weight: 600; }
+.owner-balance-warn svg { flex: none; vertical-align: -3px; }
 .owner-big-btn { min-height: 52px; padding: .7rem 1.4rem; font-size: 1.05rem; justify-content: center; }
 .owner-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border: 1px solid var(--warning-line); border-radius: var(--radius); background: var(--warning-bg); }
 .owner-banner .grow { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; }

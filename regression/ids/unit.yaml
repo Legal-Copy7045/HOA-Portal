@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-33101
+# highest issued: UNIT-33104
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20415,3 +20415,6 @@ UNIT-31839: "operations/tests/test_inspections.py::test_reminders_and_rain_watch
 UNIT-31840: "operations/tests/test_inspections_b.py::test_rain_is_read_in_the_unit_the_service_names"
 UNIT-33100: "core/tests/test_ci_stand_in.py::test_the_brief_has_a_line_level_logic_pass"
 UNIT-33101: "core/tests/test_ci_stand_in.py::test_a_diff_over_100_files_warns"
+UNIT-33102: "operations/tests/test_inspections.py::test_a_new_checklist_item_never_takes_a_removed_items_key"
+UNIT-33103: "operations/tests/test_inspections.py::test_the_records_pdf_never_calls_a_cancelled_work_order_open"
+UNIT-33104: "operations/tests/test_inspections_b.py::test_a_discarded_storm_draft_is_not_opened_again"

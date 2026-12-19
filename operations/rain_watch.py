@@ -162,7 +162,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
     """One after-storm inspection per plan and rainy day; the watch opens it
     (started by nobody) and the plan's assignee or the board is told."""
     from audit.services import record_event
-    from operations.inspection_models import Inspection, InspectionState, Reason
+    from operations.inspection_models import Inspection, Reason
     from operations.inspections import lock_plan
 
     with transaction.atomic():
@@ -172,11 +172,9 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
         plan = lock_plan(plan)
         if not plan.active or not plan.rain_hundredths or amount <= plan.rain_hundredths:
             return False
-        exists = (
-            Inspection.objects.filter(plan=plan, reason=Reason.STORM, storm_on=day)
-            .exclude(state=InspectionState.DISCARDED)
-            .exists()
-        )
+        # A draft the board discarded counts too: the watch never opens that day
+        # again (release 0.144 review SIR-502); "Log a storm" still can by hand.
+        exists = Inspection.objects.filter(plan=plan, reason=Reason.STORM, storm_on=day).exists()
         if exists:
             return False
         inspection = Inspection.objects.create(

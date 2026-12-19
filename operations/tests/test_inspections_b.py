@@ -346,3 +346,21 @@ def test_rain_is_read_in_the_unit_the_service_names(w):
     with patch:
         got = rain_watch.observations("KPIT", when, when)
     assert [round(mm, 1) for _when, mm in got] == [25.4, 2.0]
+
+
+def test_a_discarded_storm_draft_is_not_opened_again(w, django_capture_on_commit_callbacks):
+    """SIR-502: the board discarded it; the next reads leave that day alone."""
+    _set_station("kpit")
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    patcher, _ = _service(features)
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 1
+    storm = Inspection.objects.get(reason=Reason.STORM)
+    svc.discard_inspection(storm, actor=w["board"])
+    mail.outbox.clear()
+    patcher, _ = _service(features)
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 0
+    assert Inspection.objects.filter(reason=Reason.STORM).count() == 1
+    assert not any("Heavy rain" in m.subject for m in mail.outbox)
