@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-qai5x6",
- "reviewed_commit": "e80471348c59971533fbac8cbf00a9e916096719",
- "reviewed_at": "2026-12-19 20:26 UTC",
+ "reviewed_commit": "85145b2461e6b82b79fc01d9df0e9b7e1afc2030",
+ "reviewed_at": "2026-12-19 21:55 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -340,6 +340,32 @@
    "title": "Test name still says a statement mailing's download makes no live code, contrary to its corrected docstring",
    "file": "payments/tests/test_pay_codes.py",
    "line": 519,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "During a recorded future-dated sale the new receipt check drops the seller's own pay-code receipt, because the checkout's account is the buyer's not-yet-started account",
+   "file": "payments/receipts.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "checkout takes the code's own account (checked current by _usable)"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "After a real sale, a pay-code payment's receipt goes to nobody, although the payer's account has recipients (account_recipients) and the docs still promise the owners get it",
+   "file": "payments/receipts.py",
+   "line": 105,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "info",
+   "title": "pay_codes.start() still checks only the provider, not the board's Online payments switch",
+   "file": "payments/pay_codes.py",
+   "line": 211,
    "outcome": "open"
   }
  ]

@@ -233,7 +233,10 @@ def start(row: StatementPayCode, method: str, *, request=None) -> str:
     surcharge = fees.surcharge(base, method)
     now = timezone.now()
     with transaction.atomic(), system_access("pay code checkout"):
-        account = Account.objects.filter(lot_id=row.lot_id, closed_on__isnull=True).first()
+        # The account the code was printed for, which ``_usable`` checked is
+        # still the home's account today; never a sale's next account (release
+        # 0.146 review SIR-520).
+        account = Account.objects.filter(pk=row.account_id).first()
         checkout = PendingCheckout.objects.create(
             nonce=secrets.token_hex(32),
             lot_id=row.lot_id,
