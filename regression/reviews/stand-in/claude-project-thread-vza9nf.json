@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-vza9nf",
- "reviewed_commit": "856a01b09cac60c9aa7d910717903b44ef75e117",
- "reviewed_at": "2026-12-19 08:02 UTC",
+ "reviewed_commit": "480d8488100d980eb7269ff4615901764882abf3",
+ "reviewed_at": "2026-12-19 08:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -210,6 +210,26 @@
    "line": 287,
    "outcome": "catch-up",
    "note": "low: invite at the record address of a role holder (their own mailbox)",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Opening /welcome/setup/done/ with a GET marks the owner's wizard finished (state change on GET, reachable cross-site)",
+   "file": "community/owner_setup_views.py",
+   "line": 296,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "info",
+   "title": "Every /welcome/setup/ page is exempt from the owner-refusal check by prefix, and owners never crawl the wizard",
+   "file": "regression/pages.js",
+   "line": 36,
+   "outcome": "catch-up",
+   "note": "info",
    "issue": "#295"
   }
  ]
