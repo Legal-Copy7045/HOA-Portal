@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31841
+# highest issued: UNIT-32484
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20384,8 +20384,8 @@ UNIT-31833: "operations/tests/test_volunteering.py::test_holders_are_reminded_af
 UNIT-31834: "payments/tests/test_refund_receipt.py::test_a_stale_pending_report_never_covers_a_final_status"
 UNIT-31835: "payments/tests/test_refund_receipt.py::test_a_stale_completed_report_never_covers_a_failed_one"
 UNIT-31836: "operations/tests/test_volunteering.py::test_a_missed_turn_is_told_after_sign_up_closes"
-UNIT-31837: "community/tests/test_community_guide.py::test_export_holds_every_answer_in_the_import_format"
-UNIT-31838: "community/tests/test_community_guide.py::test_an_export_imported_into_an_empty_guide_gives_the_same_guide"
-UNIT-31839: "community/tests/test_community_guide.py::test_only_the_board_exports"
-UNIT-31840: "community/tests/test_community_guide.py::test_board_downloads_the_export_and_owners_cannot"
-UNIT-31841: "community/tests/test_community_guide.py::test_a_refused_import_names_the_topic_and_field_and_keeps_the_paste"
+UNIT-32480: "community/tests/test_community_guide.py::test_export_holds_every_answer_in_the_import_format"
+UNIT-32481: "community/tests/test_community_guide.py::test_an_export_imported_into_an_empty_guide_gives_the_same_guide"
+UNIT-32482: "community/tests/test_community_guide.py::test_only_the_board_exports"
+UNIT-32483: "community/tests/test_community_guide.py::test_board_downloads_the_export_and_owners_cannot"
+UNIT-32484: "community/tests/test_community_guide.py::test_a_refused_import_names_the_topic_and_field_and_keeps_the_paste"
