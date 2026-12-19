@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-o33sg4",
- "reviewed_commit": "2c75240adbf7d7e760067a024165eef77c97189d",
- "reviewed_at": "2026-12-19 10:38 UTC",
+ "reviewed_commit": "43282605cfb1dcab4d396d4ce2ec9aa1c86160d0",
+ "reviewed_at": "2026-12-19 12:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -137,6 +137,15 @@
    "line": 83,
    "outcome": "fixed",
    "note": "42d5ae82"
+  },
+  {
+   "id": "SIR-015",
+   "severity": "low",
+   "title": "Closing sign-up now stops the committee's 'Not marked done' alert and the board's safety net for held turns that are still to be worked",
+   "file": "operations/volunteering.py",
+   "line": 1407,
+   "outcome": "fixed",
+   "note": "Closed sign-up keeps the not-done alert and the board safety net; test_a_missed_turn_is_told_after_sign_up_closes"
   }
  ]
 }
