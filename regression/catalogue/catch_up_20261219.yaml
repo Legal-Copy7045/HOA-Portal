@@ -1,0 +1,17 @@
+# Catch-up fixes from the standing catch-up builder (thread "Build catch-up releases for found
+# issues", 2026-12-19): each item is a catch-up issue. `match` runs over "<stage>:<check>".
+- feature: "Acorn's scrub removes lot, house and labelled numbers written as words ('lot twelve', 'number twenty-two') before a question goes to the AI; everyday uses of the words stay (catch-up #292)"
+  since: "0.142"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_lot_and_house_numbers_written_as_words"]
+- feature: "Acorn's carried conversation is dropped when the board switches vendor reviews or the owners' budget (catch-up #268) and when the person flips the Homeowner/Board Mode switch, never on a page move between sides (catch-up #270)"
+  since: "0.142"
+  match: ["^unit:community/tests/test_acorn_carry\\.py::test_switching_a_carried_cards_feature", "^unit:community/tests/test_acorn_carry\\.py::test_flipping_the_mode_switch"]
+- feature: "While the AI can't be used (no key, the month's allowance used, the provider down) Acorn stays with his question box and gives the answers the portal gives alone (balance, statement, payment method, my home), saying so (catch-up #248)"
+  since: "0.142"
+  match: ["^unit:community/tests/test_assistant\\.py::test_only_portal_answers_", "^unit:community/tests/test_assistant\\.py::test_floating_button_on_pages_while_on_and_usable"]
+- feature: "Board notices (core.delayed.tell_board) are kept until they have gone: made in the action's transaction, tried after the commit and by the 15-minute sweep, 5 tries within 2 days, the digest held once, the words cleared once sent or given up on, the last failure audited with ids only (catch-up #290)"
+  since: "0.142"
+  match: ["^unit:comms/tests/test_board_notice\\.py::"]
+- feature: "The voting extension email to owners without a login is an after-commit send kept until done, made with the extension; homes whose opening notice email is still being tried are not emailed the extension first (catch-up #283)"
+  since: "0.142"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_the_extension_email_is_kept", "^unit:community/tests/test_email_followups\\.py::test_a_home_still_getting_its_opening_notice"]

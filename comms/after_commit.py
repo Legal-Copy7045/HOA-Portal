@@ -45,9 +45,7 @@ HANDLERS = {
 }
 
 
-def record(
-    kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None
-) -> AfterCommitSend:
+def record(kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None) -> AfterCommitSend:
     """Keep the send in the caller's transaction, and try it once that commits."""
     if kind not in HANDLERS:
         raise ValueError(f"unknown after-commit send {kind!r}")

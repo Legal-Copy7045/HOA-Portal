@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31239
+# highest issued: UNIT-32510
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19106,8 +19106,8 @@ UNIT-27462: "community/tests/test_assistant.py::test_a_question_nothing_matches_
 UNIT-27463: "community/tests/test_assistant.py::test_what_is_sent_has_personal_details_removed"
 UNIT-27464: "community/tests/test_assistant.py::test_the_ai_call_sends_no_tools_and_counts_its_tokens"
 UNIT-27465: "community/tests/test_assistant.py::test_the_daily_limit_says_back_tomorrow"
-UNIT-27466: "community/tests/test_assistant.py::test_the_button_is_hidden_while_the_ai_cannot_be_used"
-UNIT-27467: "community/tests/test_assistant.py::test_the_button_is_hidden_once_the_monthly_ai_limit_is_reached"
+UNIT-27466: "community/tests/test_assistant.py::test_only_portal_answers_while_the_ai_cannot_be_used"
+UNIT-27467: "community/tests/test_assistant.py::test_only_portal_answers_once_the_monthly_ai_limit_is_reached"
 UNIT-27468: "community/tests/test_assistant.py::test_floating_button_on_pages_while_on_and_usable"
 UNIT-27469: "community/tests/test_assistant.py::test_no_button_and_404_while_the_feature_is_off"
 UNIT-27470: "community/tests/test_assistant.py::test_page_asks_and_shows_the_quote_without_scripts"
@@ -20131,3 +20131,14 @@ UNIT-31236: "governance/tests/test_amendment_review_0141.py::test_a_mailed_ballo
 UNIT-31237: "governance/tests/test_amendment_review_0141.py::test_a_mailed_ballot_is_never_dated_in_the_future_or_before_opening"
 UNIT-31238: "governance/tests/test_amendment_review_0141.py::test_the_reminder_goes_to_homes_with_an_unanswered_amendment_only"
 UNIT-31239: "governance/tests/test_amendment_review_0141.py::test_a_paper_check_is_scoped_to_its_home"
+UNIT-32500: "community/tests/test_assistant_b.py::test_scrub_removes_lot_and_house_numbers_written_as_words"
+UNIT-32501: "community/tests/test_acorn_carry.py::test_switching_a_carried_cards_feature_drops_the_conversation"
+UNIT-32502: "community/tests/test_acorn_carry.py::test_flipping_the_mode_switch_drops_the_conversation_but_page_moves_keep_it"
+UNIT-32503: "comms/tests/test_board_notice.py::test_it_goes_after_the_commit_and_its_words_are_cleared"
+UNIT-32504: "comms/tests/test_board_notice.py::test_a_rolled_back_action_tells_nobody"
+UNIT-32505: "comms/tests/test_board_notice.py::test_a_failed_send_is_kept_and_tried_again"
+UNIT-32506: "comms/tests/test_board_notice.py::test_a_retry_never_holds_the_digest_twice"
+UNIT-32507: "comms/tests/test_board_notice.py::test_given_up_after_the_last_try_audited_with_ids_only"
+UNIT-32508: "comms/tests/test_board_notice.py::test_a_notice_older_than_two_days_is_given_up"
+UNIT-32509: "community/tests/test_email_followups.py::test_the_extension_email_is_kept_and_tried_again_until_it_goes"
+UNIT-32510: "community/tests/test_email_followups.py::test_a_home_still_getting_its_opening_notice_is_not_emailed_the_extension_first"

@@ -50,11 +50,13 @@ def test_it_goes_after_the_commit_and_its_words_are_cleared(
 
 
 def test_a_rolled_back_action_tells_nobody(members, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        with pytest.raises(RuntimeError):
-            with transaction.atomic():
-                delayed.tell_board("Approval waiting", "x")
-                raise RuntimeError("the action failed")
+    with (
+        django_capture_on_commit_callbacks(execute=True),
+        pytest.raises(RuntimeError),
+        transaction.atomic(),
+    ):
+        delayed.tell_board("Approval waiting", "x")
+        raise RuntimeError("the action failed")
     assert not mail.outbox and not BoardNotice.objects.exists()
 
 
