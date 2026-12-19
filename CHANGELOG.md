@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.144.0 — 2026-12-19
+
+Inspections and upkeep for the stormwater basin, a note when autopay won't clear what's owed, and the 2026-12-17 walk's layout fixes (owner, 2026-12-18; D-INSPECT, D-AUTOPAY-SHORT).
+
+- New (owner: an inspection and maintenance feature suited to the stormwater basin, with pictures and costs; D-INSPECT, operations 0029, governance 0056, compliance 0003): Property & vendors > Inspections & upkeep, built to Declaration § 4.2 and Exhibit C. Plans with a schedule (Mar 1, Jun 1, Sep 1, Dec 1 or every N months), a checklist, places and who records (board, manager, and a Facilities committee seat that records only). Inspections are recorded on a phone with photos (location and camera details removed); a filed inspection is an append-only record, corrections are notes. Problems become work orders, and a finding closes only when its work is completed or a board member gives a reason. The rain watch reads the National Weather Service station in the setup wizard (KPIT by default) twice a day and opens an after-storm inspection when a day's rain passes the plan's amount; "Log a storm" does it by hand. Costs by place and contract, the township records PDF, reminders, a short upkeep status for owners on Our community (full records stay board-only), and "An owner caused it" starts a § 3.3 violation through the usual process.
+- New (owner: autopay pays each month's charge, never an open balance; D-AUTOPAY-SHORT): My account shows "Autopay won't clear this" under the autopay line, with Pay $X now and, for installments, Include in monthly payment; the Dashboard's You owe card shows an amber warning. What autopay charges is unchanged.
+- Fixed (walk 2026-12-17, #257): the home's neighbors table gives each address picker room, a waiting workflow step's long name wraps inside its card, and the setup step's default note and its box no longer overlap.
+- Changed (owner 2026-12-19, process): our stand-in review now runs two passes side by side, a security pass and a line-level logic pass, and warns when a pull request changes more than 100 files (CodeRabbit skips those).
+- Fixed (release review): an after-storm inspection due on a round's day no longer counts as that round; every-N-months plans started on the 31st come back to the 31st; the rain watch and reminders rest while Inspections & upkeep is off; rain is read in the unit the weather service names; a new checklist item never takes a removed or emptied item's key; the rain watch never reopens a storm draft the board discarded; the township PDF no longer calls a cancelled work order open. Lows queued in #315 and #316.
+
 ## 0.143.0 — 2026-12-19
 
 Volunteering, a receipt for every online refund, and playful answers from Acorn and the helpers (owner, 2026-12-18 and 2026-12-19; D-VOLUNTEER, D-REFUND-RECEIPT, D-ACORN-DAFT).

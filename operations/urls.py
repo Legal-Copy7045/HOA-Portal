@@ -1,12 +1,51 @@
 from django.urls import path, re_path
 
 from operations import finance_views as fv
+from operations import inspection_views as iv
 from operations import onboarding_views as ov
 from operations import register_views, views
 from operations import request_views as rv
 from operations import volunteering_views as vv
 
 urlpatterns = [
+    # Inspections and upkeep (D-INSPECT, owner 2026-12-18).
+    path("board/inspections/", iv.inspections, name="inspections"),
+    path("board/inspections/records/", iv.inspection_records, name="inspection_records"),
+    path("board/inspections/plans/new/", iv.inspection_plan_new, name="inspection_plan_new"),
+    path("board/inspections/plans/<int:pk>/", iv.inspection_plan, name="inspection_plan"),
+    path(
+        "board/inspections/plans/<int:pk>/edit/",
+        iv.inspection_plan_edit,
+        name="inspection_plan_edit",
+    ),
+    re_path(
+        r"^board/inspections/plans/(?P<pk>[0-9]+)/do/(?P<action>start|extra|storm|retire|restore)/$",
+        iv.inspection_plan_action,
+        name="inspection_plan_action",
+    ),
+    path("board/inspections/<int:pk>/", iv.inspection_detail, name="inspection_detail"),
+    path(
+        "board/inspections/<int:pk>/photos/<int:photo_id>/",
+        iv.inspection_photo,
+        name="inspection_photo",
+    ),
+    path(
+        "board/inspections/<int:pk>/photos/<int:photo_id>/remove/",
+        iv.inspection_photo_remove,
+        name="inspection_photo_remove",
+    ),
+    path("board/inspections/<int:pk>/reports/", iv.inspection_report, name="inspection_report"),
+    path(
+        "board/inspections/<int:pk>/reports/<int:file_id>/",
+        iv.inspection_report_file,
+        name="inspection_report_file",
+    ),
+    path("board/inspections/<int:pk>/note/", iv.inspection_note, name="inspection_note"),
+    re_path(
+        r"^board/inspections/(?P<pk>[0-9]+)/findings/(?P<finding_id>[0-9]+)/(?P<action>work_order|close|follow_up|violation)/$",
+        iv.inspection_finding_action,
+        name="inspection_finding_action",
+    ),
     path("board/tasks/", views.tasks, name="tasks"),
     path("board/compliance/", views.compliance, name="compliance"),
     re_path(

@@ -50,6 +50,14 @@ def one_time_processing_cents(lot_id: int) -> int:
     return sum(rows.exclude(pk__in=automatic).values_list("base_cents", flat=True))
 
 
+def all_processing_cents(lot_id: int) -> int:
+    """Every bank payment still processing on the account, automatic ones
+    included (their base): money on its way that autopay's shortfall note
+    must not ask for again (Aikido PR 264). A sum only, never per payer."""
+    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
+    return sum(rows.values_list("base_cents", flat=True))
+
+
 def one_time_processing(lot_id: int) -> list[tuple[int, list]]:
     """The account's one-time bank payments still processing, oldest first,
     as (base cents, the charge ids chosen): for autopay to see which charges

@@ -19,6 +19,9 @@ class ViolationCategory(models.TextChoices):
     UNAPPROVED = "unapproved", "Unapproved architectural change"
     PETS = "pets", "Pets"
     NUISANCE = "nuisance", "Noise or nuisance"
+    # D-INSPECT: altering or blocking the stormwater facilities (Declaration
+    # § 3.3: the owner pays what it costs to put right).
+    STORMWATER = "stormwater", "Stormwater facilities"
     OTHER = "other", "Other"
 
 
