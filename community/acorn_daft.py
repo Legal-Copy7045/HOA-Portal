@@ -173,7 +173,7 @@ LINES: dict[str, dict[str, tuple[str, ...]]] = {
     "time": {
         "*": (
             "It's {time}. Not that I'm watching the clock or anything.",
-            "It's {time}, give or take a tick.",
+            "It's {time}, give or take a minute.",
             "My clock says {time}. It's never been wrong yet (that I know of).",
             "It's {time}. Time flies when you're reading rules!",
         ),
@@ -376,7 +376,7 @@ LINES: dict[str, dict[str, tuple[str, ...]]] = {
         "*": (
             "I've read every page and it's not in there. I'd guess good neighbors, though.",
             "Forty-two, I've heard. Or maybe it's cookies.",
-            "Being kind to your neighbors seems like a good start.",
+            "Being nice to your neighbors seems like a good start.",
         ),
         "duncan": ("Naps, snacks and belly rubs. In that order.",),
         "lilly": ("Snacks, naps and belly rubs. In that order.",),
