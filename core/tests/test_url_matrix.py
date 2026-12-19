@@ -272,6 +272,9 @@ MEMBER_PAGES = {
     # D-WEATHER-WIDGET: where the weather comes from, the same for everyone signed in
     # (community/tests/test_weather_card.py).
     "weather_help",
+    # D-WEATHER-PAGE: the forecast from the last read; the board alone also sees the rain
+    # watch (inspection.view) (community/tests/test_weather_page.py).
+    "weather_page",
     # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
     # schedule, the same for every home; the board's booking details are
     # shown to finance roles only (ledger/tests/test_fees_and_fines.py).

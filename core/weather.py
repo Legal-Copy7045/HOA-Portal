@@ -17,9 +17,10 @@ capped at 1 MB. Data credit: on the Help page (``CREDIT``), not on every page.
 
 Two kinds of read:
 
-* ``reading()``: the current conditions and today's rain so far (one forecast
+* ``reading()``: the current conditions, today's rain so far and the
+  forecast (next hour, 48 hours, 8 days, weather alerts) from one forecast
   read, kept 30 minutes in the shared cache, so web and the helper reuse what
-  the worker read).
+  the worker read (D-WEATHER-PAGE: the weather page costs no extra read).
 * ``past_hours(day)``: one day's hourly rain from the historic service (the
   rain watch, for yesterday).
 """
@@ -49,6 +50,8 @@ RULE = "weather.location"
 # "40.70, -79.80": latitude then longitude, in decimal degrees.
 LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 ICON_RE = re.compile(r"^[a-z0-9-]{1,40}$")
+# An alert's link: only a plain https page on a .gov host (the weather service's).
+ALERT_URL_RE = re.compile(r"^https://[a-z0-9.-]+\.gov/[^\s<>\"']{0,300}$")
 TIMEOUT = 20
 MAX_BYTES = 1024 * 1024
 KEEP_SECONDS = 30 * 60
@@ -166,10 +169,122 @@ def _current(raw: dict) -> dict:
     }
 
 
+def _text(value, limit: int) -> str:
+    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+
+
+def _icon(value) -> str:
+    return value if isinstance(value, str) and ICON_RE.match(value) else ""
+
+
+def _kind(value) -> str:
+    return value if value in ("rain", "snow", "sleet", "ice", "none") else ""
+
+
+def _details(raw: dict) -> dict:
+    """The rest of the current conditions (the weather page)."""
+    return {
+        "feels_f": _number(raw.get("apparentTemperature"), -150, 200),
+        "humidity": _number(raw.get("humidity"), 0, 1.01),
+        "dew_f": _number(raw.get("dewPoint"), -150, 150),
+        "pressure_mb": _number(raw.get("pressure"), 800, 1200),
+        "visibility_mi": _number(raw.get("visibility"), 0, 100),
+        "cloud": _number(raw.get("cloudCover"), 0, 1.01),
+        "uv": _number(raw.get("uvIndex"), 0, 30),
+        "bearing": _number(raw.get("windBearing"), 0, 360.01),
+        "storm_mi": _number(raw.get("nearestStormDistance"), 0, 10000),
+        "snow_today_in": _number(raw.get("currentDaySnow"), 0, 200),
+        "precip_kind": _kind(raw.get("precipType")),
+    }
+
+
+def _rows(block, limit: int) -> list[dict]:
+    rows = (block or {}).get("data") if isinstance(block, dict) else None
+    if not isinstance(rows, list):
+        return []
+    return [r for r in rows[:limit] if isinstance(r, dict)]
+
+
+def _at(value) -> _dt.datetime | None:
+    stamp = _number(value, 0, 10**11)
+    return _dt.datetime.fromtimestamp(stamp, tz=_dt.UTC) if stamp is not None else None
+
+
+def _forecast(data: dict) -> dict:
+    """The forecast blocks, checked and cut to what the weather page shows:
+    the next hour by minute, 48 hours, 8 days and any weather alerts (the
+    National Weather Service's, as Pirate Weather passes them on)."""
+    minutely = data.get("minutely") if isinstance(data.get("minutely"), dict) else {}
+    hourly = data.get("hourly") if isinstance(data.get("hourly"), dict) else {}
+    out = {
+        "next_hour": _text(minutely.get("summary"), 120),
+        "minutes": [
+            {
+                "in_hr": _number(m.get("precipIntensity"), 0, 20) or 0.0,
+                "chance": _number(m.get("precipProbability"), 0, 1.01) or 0.0,
+            }
+            for m in _rows(minutely, 61)
+        ],
+        "hours_summary": _text(hourly.get("summary"), 160),
+        "hours": [
+            {
+                "at": _at(h.get("time")),
+                "icon": _icon(h.get("icon")),
+                "temp_f": _number(h.get("temperature"), -100, 150),
+                "chance": _number(h.get("precipProbability"), 0, 1.01) or 0.0,
+                "kind": _kind(h.get("precipType")),
+            }
+            for h in _rows(hourly, 48)
+        ],
+        "days": [
+            {
+                "at": _at(d.get("time")),
+                "icon": _icon(d.get("icon")),
+                "summary": _text(d.get("summary"), 80),
+                "high_f": _number(d.get("temperatureHigh"), -100, 150),
+                "low_f": _number(d.get("temperatureLow"), -100, 150),
+                "chance": _number(d.get("precipProbability"), 0, 1.01) or 0.0,
+                "kind": _kind(d.get("precipType")),
+                "rain_in": _number(d.get("liquidAccumulation"), 0, 100),
+                "snow_in": _number(d.get("snowAccumulation"), 0, 200),
+                "wind_mph": _number(d.get("windSpeed"), 0, 300),
+                "gusts_mph": _number(d.get("windGust"), 0, 300),
+                "bearing": _number(d.get("windBearing"), 0, 360.01),
+                "uv": _number(d.get("uvIndex"), 0, 30),
+                "dawn": _at(d.get("dawnTime")),
+                "sunrise": _at(d.get("sunriseTime")),
+                "sunset": _at(d.get("sunsetTime")),
+                "dusk": _at(d.get("duskTime")),
+                "moon": _number(d.get("moonPhase"), 0, 1.01),
+            }
+            for d in _rows(data.get("daily"), 8)
+        ],
+        "alerts": [],
+    }
+    alerts = data.get("alerts") if isinstance(data.get("alerts"), list) else []
+    for a in alerts[:5]:
+        if not isinstance(a, dict) or not _text(a.get("title"), 120):
+            continue
+        uri = a.get("uri") if isinstance(a.get("uri"), str) else ""
+        out["alerts"].append(
+            {
+                "title": _text(a.get("title"), 120),
+                "severity": _text(a.get("severity"), 20),
+                "expires": _at(a.get("expires")),
+                "description": _text(a.get("description"), 600),
+                # Only a plain https link to the weather service's own page.
+                "url": uri if ALERT_URL_RE.match(uri) else "",
+            }
+        )
+    return out
+
+
 def reading(loc: tuple[float, float] | None = None, *, fresh: bool = False) -> dict | None:
     """The current weather at ``loc`` (default: the community's):
     ``current`` = temp_f, wind_mph, gusts_mph, rain_in (this hour's rate),
-    icon and summary (Pirate Weather's, plain text), is_day; ``today_in`` =
+    icon and summary (Pirate Weather's, plain text), is_day; ``details`` =
+    the rest of the current conditions; ``forecast`` = next hour, 48 hours,
+    8 days and alerts (``_forecast``); ``today_in`` =
     rain so far today (inches, the community's day); ``read_at``.
 
     Kept 30 minutes in the shared cache. None when no location is set, or
@@ -191,13 +306,15 @@ def reading(loc: tuple[float, float] | None = None, *, fresh: bool = False) -> d
     data = _get(
         FORECAST,
         loc,
-        {"units": "us", "version": 2, "exclude": "minutely,hourly,daily,alerts"},
+        {"units": "us", "version": 2},
     )
     raw = data.get("currently") or {}
     if not isinstance(raw, dict):
         raise WeatherError("The weather service's answer could not be read.")
     result = {
         "current": _current(raw),
+        "details": _details(raw),
+        "forecast": _forecast(data),
         "today_in": _number(raw.get("currentDayLiquid"), 0, 50),
         "read_at": timezone.now(),
     }

@@ -3,8 +3,8 @@ helper weather aware, not overly verbose about the weather, but if it's snowing,
 very windy, it can optionally comment on the first message").
 
 The weather comes from ``community.weather_now``: read in the background (every 15 minutes
-by default) through the portal's one Open-Meteo lookup and kept in the cache. Pages never wait
-on the weather service: the welcome only reads the cache.
+by default) through the portal's one weather lookup (``core.weather``) and kept in the cache.
+Pages never wait on the weather service: the welcome only reads the cache.
 
 When it is snowing, a thunderstorm is about, or the wind is very strong, the helper's first
 message (the welcome) may carry one short line in the helper's own voice. Nothing else ever

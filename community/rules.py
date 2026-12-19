@@ -743,7 +743,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Help assistant",
             "When it is snowing, a thunderstorm is about or the wind is very strong, the "
             "helper's first message may carry one short friendly remark about it. The weather "
-            "comes from the community's free weather service (Open-Meteo), by the "
+            "comes from the community's weather service (Pirate Weather) at the "
             "community's location; nothing about anyone is sent, and nothing about the weather "
             "goes to the AI. Without the community's location there is no remark.",
         ),
@@ -3502,9 +3502,10 @@ REGISTRY["weather.read_minutes"] = RuleSpec(
     "15",
     "Inspections",
     "How often the portal reads the weather for the dashboard card and the helper's remark. "
-    "The weather service updates about every 15 minutes and its free use allows far more "
-    "readings than this; a reading older than one and a half times this is never shown, so "
-    "only the weather as it is now appears. Pages never wait for a reading.",
+    "Pirate Weather's free use is 10,000 calls a month: every 15 minutes is about 2,900, "
+    "leaving room for the rain watch. A reading older than one and a "
+    "half times this is never shown, so only the weather as it is now appears. Pages never "
+    "wait for a reading.",
     minimum=15,
     maximum=360,
 )

@@ -35,6 +35,6 @@
 
     <h2>Why I dress up</h2>
     <p>Now and then I dress for the season, a holiday or a community event, and late at night I wear a night cap. It's just for fun and changes nothing about my answers. Today: <span data-testid="about-acorn-look">{{ look_words }}</span></p>{% if weather_on %}
-    <p data-testid="about-acorn-weather">When it's snowing, stormy or very windy, I might mention it when I say hello. Nothing else changes, and the weather is never sent to the AI. Weather data: <a href="{{ weather_credit_url }}" rel="noopener" target="_blank">Open-Meteo.com</a> (CC BY 4.0).</p>{% endif %}
+    <p data-testid="about-acorn-weather">When it's snowing, stormy or very windy, I might mention it when I say hello. Nothing else changes, and the weather is never sent to the AI. <a href="{% url 'weather_help' %}">About the weather</a></p>{% endif %}
   </section>
 {% endblock %}

@@ -1,6 +1,6 @@
 """About the weather (D-WEATHER-WIDGET, owner 2026-12-19: "Can we put a ? For help, and then
-credit on a help page?"): where the dashboard's weather comes from, how often it is read, how to
-change units, and the Open-Meteo credit and licence. The same page for everyone signed in."""
+credit on a help page?"): where the dashboard's weather comes from (Pirate Weather, with its
+credit), how often it is read and how to change units. The same page for everyone signed in."""
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
@@ -24,7 +24,22 @@ def weather_help(request):
             "helper_remark": features.enabled("help_assistant", request) and acorn_weather.on(),
             "temp_unit": dict(weather_now.TEMP_UNITS).get(user.temp_unit, "°F"),
             "wind_unit": dict(weather_now.WIND_UNITS).get(user.wind_unit, "mph"),
-            "credit_url": weather.CREDIT_URL,
-            "licence_url": "https://creativecommons.org/licenses/by/4.0/",
         },
     )
+
+
+@login_required
+@require_GET
+def weather_page(request):
+    """The weather page (D-WEATHER-PAGE): the forecast from the worker's last read, in the
+    person's own units. Off with the dashboard card (``weather.dashboard``): a 404 then."""
+    from django.http import Http404
+
+    from community import weather_now
+    from community import weather_page as wp
+
+    if not weather_now.dashboard_on():
+        raise Http404
+    context = wp.page(request.user)
+    context["every"] = weather_now.every_minutes()
+    return render(request, "community/weather_page.html", context)

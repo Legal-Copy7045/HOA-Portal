@@ -846,6 +846,25 @@ div.form-section h2 { margin-bottom: .15rem; }
 /* Amendment voting release 3: a document as amended, one block per section. */
 .as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 
+/* ---------- The weather card on the dashboard (D-WEATHER-WIDGET): a computer only ---------- */
+.wx { position: relative; align-items: center; min-width: 16rem; max-width: 19rem; padding: .55rem 2rem .5rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.wx .wxi { width: 46px; height: 46px; flex: none; }
+.wx-top { align-items: baseline; }
+.wx-t { font-size: 1.55rem; font-weight: 700; line-height: 1; color: var(--ink); }
+.wx-c { font-weight: 600; color: var(--ink); font-size: .92rem; line-height: 1.2; }
+.wx-w { font-size: .8rem; color: var(--ink-2); }
+.wx-f { font-size: .7rem; color: var(--muted); }
+.wx-f a { color: var(--muted); }
+.wx-storm { border-color: var(--warning-line, var(--warning)); background: var(--warning-bg); }
+.wx-storm .wx-c { color: var(--warning); }
+.wx-help { position: absolute; top: .4rem; right: .45rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid var(--line); text-align: center; line-height: 1.25rem; font-size: .75rem; font-weight: 700; color: var(--muted); text-decoration: none; background: var(--surface); }
+.wx-help:hover, .wx-help:focus-visible { color: var(--ink); border-color: var(--ink-2); }
+@media (max-width: 960px) { .wx { display: none; } }
+/* Clicking the card opens the weather page (D-WEATHER-PAGE). */
+.wx-link { color: inherit; text-decoration: none; }
+.wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
+.wx-help { z-index: 1; }
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
@@ -3467,20 +3486,35 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
 
-/* ---------- The weather card on the dashboard (D-WEATHER-WIDGET): a computer only ---------- */
-.wx { position: relative; display: flex; align-items: center; gap: .7rem; min-width: 16rem; max-width: 19rem; padding: .55rem .8rem .5rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.wx .wxi { width: 46px; height: 46px; flex: none; }
-.wx-top { display: flex; align-items: baseline; gap: .5rem; }
-.wx-t { font-size: 1.55rem; font-weight: 700; line-height: 1; color: var(--ink); }
-.wx-c { font-weight: 600; color: var(--ink); font-size: .92rem; line-height: 1.2; }
-.wx-w { font-size: .8rem; color: var(--ink-2); margin-top: .1rem; }
-.wx-f { font-size: .7rem; color: var(--muted); margin-top: .15rem; }
-.wx-f a { color: var(--muted); }
-.wx-snow { border-color: var(--info); background: var(--info-bg); }
-.wx-snow .wx-c { color: var(--info); }
-.wx-storm { border-color: var(--warning-line, var(--warning)); background: var(--warning-bg); }
-.wx-storm .wx-c { color: var(--warning); }
-.wx-help { position: absolute; top: .4rem; right: .45rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: .75rem; font-weight: 700; color: var(--muted); text-decoration: none; background: var(--surface); }
-.wx-help:hover, .wx-help:focus-visible { color: var(--ink); border-color: var(--ink-2); }
-.wx { padding-right: 2rem; }
-@media (max-width: 960px) { .wx { display: none; } }
+/* D-WEATHER-PAGE: the weather page (desktop; owner 2026-12-19 "Maybe build a weather page if it's clicked on"). Charts are svg, their text drawn at an even scale. */
+.wp-now { justify-content: space-between; }
+.wp-now > .grid { flex: 1; min-width: 30rem; }
+.wp-bigi { width: 84px; height: 84px; flex: none; }
+.wp-t { font-size: 3rem; font-weight: 700; line-height: 1; color: var(--ink); }
+.wp-c { font-size: 1.15rem; font-weight: 600; color: var(--ink); }
+.wp-fact b { display: block; color: var(--ink); }
+.wp-fact .small { color: var(--ink-2); }
+.wp-min { width: 100%; height: 72px; display: block; }
+.wp-minbars rect, .wp-pop rect { fill: var(--info); opacity: .7; }
+.wp-axis { justify-content: space-between; }
+.wp-48 { width: 100%; height: auto; display: block; }
+.wp-line { fill: none; stroke: var(--warning); stroke-width: 2.5; stroke-linejoin: round; }
+.wp-night { fill: var(--line); opacity: .35; }
+.wp-tl { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
+.wp-tick { font-size: 11px; fill: var(--muted); }
+.wp-key i { display: inline-block; width: .8rem; height: .5rem; border-radius: 2px; vertical-align: middle; }
+.wp-key .k1 { background: var(--warning); }
+.wp-key .k2 { background: var(--info); opacity: .7; }
+.wp-key .k3 { background: var(--line); }
+.wp-week { width: 100%; border-collapse: collapse; }
+.wp-week th, .wp-week td { vertical-align: middle; }
+.wp-ic { width: 40px; }
+.wp-dayi { width: 30px; height: 30px; display: block; }
+.wp-pp { color: var(--info); font-size: .85rem; width: 8rem; }
+.wp-pp span { display: block; color: var(--ink-2); }
+.wp-lo { color: var(--muted); text-align: right; width: 3rem; }
+.wp-hi { font-weight: 600; width: 3rem; }
+.wp-bt { width: 12rem; }
+.wp-bar { display: block; width: 100%; height: 6px; }
+.wp-bar-bg { fill: var(--line); }
+.wp-bar-fg { fill: var(--warning); }

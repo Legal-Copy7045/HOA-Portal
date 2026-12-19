@@ -3,12 +3,15 @@ D-WEATHER-WIDGET; owner 2026-12-19: "Don't let the weather slow down the ai assi
 api allows more, then pull it more frequently to get more relevant weather", "Looks good, give
 options in my profile for units of measure", "Make them independent, C shouldn't mean kph").
 
-The worker task ``community.tasks.helper_weather`` wakes every 15 minutes and, once the board's
-interval (``weather.read_minutes``, 15 by default, 15 to 360; Open-Meteo's free use allows
-10,000 calls a day, this is 96) has passed, reads the portal's one weather lookup
-(``core.weather.reading(fresh=True)``) and keeps a few plain numbers in the cache. Pages only
-read the cache: nothing ever waits on the weather service. A reading older than one and a half
-intervals (at least 25 minutes) is never shown or mentioned, so only weather happening now is.
+The worker task ``community.tasks.helper_weather`` wakes every 15 minutes and, once the
+board's interval (``weather.read_minutes``, 15 by default, 15 to 360; Pirate Weather's free use
+is 10,000 calls a month, every 15 minutes is about 2,900) has passed, reads the weather at the
+community's location through the portal's one weather lookup
+(``core.weather.reading(fresh=True)``; owner 2026-12-19 "Do pirate weather and drop the credit
+on the main page, use it for both purposes, put the credit on the help page") and keeps a few
+plain numbers in the cache. Pages only read the cache: nothing ever waits on the weather
+service. A reading older than one and a half intervals (at least 25 minutes) is never shown or
+mentioned, so only weather happening now is.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import datetime as _dt
 
 CACHE_KEY = "weather_now"
+PAGE_KEY = "weather_page"  # the forecast and details for the weather page (D-WEATHER-PAGE)
 MINUTES_SETTING = "weather.read_minutes"
 DASHBOARD_SETTING = "weather.dashboard"
 TICK_MINUTES = 15  # how often the worker task wakes up (the shortest interval)
@@ -105,16 +109,63 @@ def refresh() -> dict | None:
         return None
     now = found.get("current") or {}
     code = now.get("weather_code")
+    if code is None:
+        code = ICON_CODES.get(now.get("icon") or "")
     reading = {
         "code": int(code) if code is not None else None,
         "wind_mph": now.get("wind_mph"),
         "gust_mph": now.get("gusts_mph"),
         "temp_f": now.get("temp_f"),
-        "is_day": now.get("is_day"),
+        "is_day": int(now["is_day"])
+        if now.get("is_day") in (0, 1)
+        else (0 if str(now.get("icon") or "").endswith("-night") else None),
         "read_at": timezone.now().isoformat(),
     }
     cache.set(CACHE_KEY, reading, timeout=stale_minutes() * 60)
+    # The weather page's part of the same read: no second call to the service.
+    cache.set(
+        PAGE_KEY,
+        {
+            "read_at": reading["read_at"],
+            "summary": now.get("summary") or "",
+            "today_in": found.get("today_in"),
+            "details": found.get("details") or {},
+            "forecast": found.get("forecast") or {},
+        },
+        timeout=stale_minutes() * 60,
+    )
     return reading
+
+
+def page_reading() -> dict | None:
+    """The weather page's part of the last reading, when it is as recent as ``current()``."""
+    from django.core.cache import cache
+
+    reading = current()
+    kept = cache.get(PAGE_KEY)
+    if reading is None or not isinstance(kept, dict):
+        return None
+    if kept.get("read_at") != reading.get("read_at"):
+        return None
+    return kept
+
+
+# Pirate Weather's icon names -> a WMO weather code, so the helper's remark and the card read one
+# scale whichever way the shared lookup reports the sky.
+ICON_CODES = {
+    "clear-day": 0,
+    "clear-night": 0,
+    "partly-cloudy-day": 2,
+    "partly-cloudy-night": 2,
+    "cloudy": 3,
+    "fog": 45,
+    "rain": 63,
+    "sleet": 66,
+    "snow": 73,
+    "hail": 96,
+    "thunderstorm": 95,
+    "wind": 3,  # the wind speed decides "very windy"
+}
 
 
 # --- The dashboard widget (desktop) ------------------------------------------------------------
@@ -163,6 +214,12 @@ def temperature(temp_f, unit: str) -> str:
     return f"{round(value)}°"
 
 
+def metric(unit: str) -> bool:
+    """Lengths (rain, snow, visibility) follow the wind unit: km/h reads millimeters and
+    kilometers, mph reads inches and miles."""
+    return unit == "kmh"
+
+
 def speed(mph, unit: str) -> str:
     if mph is None:
         return ""
@@ -178,7 +235,6 @@ def widget(user) -> dict | None:
     from django.utils import timezone
 
     from community import acorn_weather
-    from core import weather
 
     if not dashboard_on():
         return None
@@ -207,5 +263,4 @@ def widget(user) -> dict | None:
         "wind": wind,
         "tone": {"snow": "snow", "storm": "storm", "wind": "storm"}.get(kind, ""),
         "updated": "Updated just now" if minutes < 1 else f"Updated {minutes} min ago",
-        "credit_url": weather.CREDIT_URL,
     }

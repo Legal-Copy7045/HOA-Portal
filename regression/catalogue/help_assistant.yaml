@@ -136,11 +136,15 @@
   since: "0.143.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_daft\\.py::", "^manual:acorn answers daft questions"]
-- feature: "The helper notices the weather (D-ACORN-WEATHER, owner 2026-12-19): when it is snowing, a thunderstorm is about or the wind is very strong, the first message carries one short fixed line in the helper's own voice (Duncan and Lilly in the first person, in place of where the other one is); read from Open-Meteo through the shared core.weather lookup in the background every assistant.weather_minutes (15) and cached, never during a page or a question; nothing when stale, quiet days, plain Help, or assistant.weather off; never sent to the AI"
-  since: "0.146.0"
+- feature: "The helper notices the weather (D-ACORN-WEATHER, owner 2026-12-19): when it is snowing, a thunderstorm is about or the wind is very strong, the first message carries one short fixed line in the helper's own voice (Duncan and Lilly in the first person, in place of where the other one is); read through the shared core.weather lookup (Pirate Weather) in the background every weather.read_minutes (15) and cached, never during a page or a question; nothing when stale, quiet days, plain Help, or assistant.weather off; never sent to the AI"
+  since: "0.147.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_weather\\.py::"]
-- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, snow/storm/wind highlighted, the Open-Meteo credit link and a ? to About the weather; hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
-  since: "0.146.0"
+- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, storms and very strong wind highlighted (snow looks like any card), no credit on the card, clicking it opens the weather page (Pirate Weather's credit is on About the weather) and a ? to About the weather; hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
+  since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_card\\.py::"]
+- feature: "The weather page (D-WEATHER-PAGE, owner 2026-12-19): clicking the card opens /weather/ with NWS alerts, the current details, the next hour by minute, 48 hours, 8 days, sun and moon, and the board's rain watch; all from the same single read (no extra call, cache only, never old weather); a Change units link; off with weather.dashboard"
+  since: "0.147.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_weather_page\\.py::"]

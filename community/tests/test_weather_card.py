@@ -4,13 +4,12 @@ a little widget?", "Looks good, give options in my profile for units of measure"
 independent, C shouldn't mean kph").
 
 Read from the cache only, hidden without a recent reading, in the person's own units, credited
-to Open-Meteo (CC BY 4.0). All data is fictional."""
+from Pirate Weather; its credit on About the weather, not on the card. All data is fictional."""
 
 from __future__ import annotations
 
 import datetime as _dt
 import html
-import json
 from unittest import mock
 
 import pytest
@@ -21,7 +20,6 @@ from django.utils import timezone
 from community import rules, weather_now
 from community.models import GoverningRule
 from community.tests.factories import LotFactory, make_member
-from core import weather
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -130,7 +128,7 @@ def test_the_card_shows_the_weather_in_my_units(client):
     assert 'data-testid="weather-card"' in page
     assert 'data-testid="weather-temp">27°<' in page
     assert "Snowing" in page and "Wind 12 mph, gusts 24" in page
-    assert weather.CREDIT_URL in page and "Open-Meteo.com" in page
+    assert "Pirate Weather" not in page and "Weather data by" not in page  # credit on help only
     assert "wx-snow" in page
     me.temp_unit, me.wind_unit = "c", "kmh"
     me.save(update_fields=["temp_unit", "wind_unit"])
@@ -215,68 +213,23 @@ def test_the_board_sees_it_too(client):
 def test_the_dashboard_never_calls_the_weather_service(client):
     _keep(SNOWY)
     with (
-        mock.patch.object(weather, "_opener", side_effect=AssertionError("network")),
+        mock.patch("core.weather.reading", side_effect=AssertionError("network")),
         mock.patch.object(weather_now, "refresh", side_effect=AssertionError("network")),
     ):
         assert 'data-testid="weather-card"' in _home(client, _owner())
 
 
-def test_the_reading_keeps_the_temperature_and_day_from_the_same_call():
-    class _Answer:
-        def __init__(self, body):
-            self.body = body
-
-        def read(self, n=-1):
-            return self.body
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    asked = []
-
-    class Opener:
-        def open(self, request, timeout):
-            asked.append(request)
-            body = {
-                "hourly_units": {"precipitation": "inch"},
-                "hourly": {"time": [], "precipitation": []},
-                "current": {
-                    "weather_code": 2,
-                    "wind_speed_10m": 9,
-                    "wind_gusts_10m": 11,
-                    "temperature_2m": 41.2,
-                    "is_day": 0,
-                },
-            }
-            return _Answer(json.dumps(body).encode())
-
-    with (
-        mock.patch.object(weather, "_opener", return_value=Opener()),
-        mock.patch.object(weather, "location", return_value=(40.70, -79.80)),
-    ):
-        got = weather_now.refresh()
-    assert len(asked) == 1
-    assert (
-        "temperature_2m" in asked[0].full_url and "temperature_unit=fahrenheit" in asked[0].full_url
-    )
-    assert got["temp_f"] == 41.2 and got["is_day"] == 0
-    assert weather_now.widget(_owner())["picture"] == "partly_night"
-
-
 # --- The "?" and About the weather -----------------------------------------------------------
 
 
-def test_the_card_has_a_help_link_and_keeps_the_credit_link_beside_the_data(client):
-    """Owner: "put a ? for help, and then credit on a help page"; Open-Meteo's licence asks for
-    the "Weather data by" link next to the data, so the short credit stays on the card."""
+def test_the_card_has_a_help_link_and_no_branding(client):
+    """Owner: "Do pirate weather and drop the credit on the main page ... put the credit on the
+    help page"."""
     _keep(CLOUDY)
     page = _home(client, _owner())
     assert f'href="{reverse("weather_help")}"' in page
     assert 'data-testid="weather-help-link"' in page
-    assert "Weather data by" in page
+    assert "Weather data by" not in page
 
 
 def test_about_the_weather_explains_source_refresh_units_and_credit(client):
@@ -288,8 +241,7 @@ def test_about_the_weather_explains_source_refresh_units_and_credit(client):
     assert "every 15 minutes" in page
     assert "temperatures in °C and wind in mph" in page
     assert f"{reverse('my_profile')}#units" in page
-    assert weather.CREDIT_URL in page
-    assert "creativecommons.org/licenses/by/4.0/" in page and "CC BY 4.0" in page
+    assert "Pirate Weather" in page and "https://pirateweather.net/" in page
     assert 'data-testid="weather-help-no-location"' in page  # no location set in the test
     _set(weather_now.MINUTES_SETTING, "60")
     page = html.unescape(client.get(reverse("weather_help")).content.decode())

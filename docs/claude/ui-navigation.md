@@ -102,12 +102,18 @@ Owner 2026-12-19 ("show the weather in the top right of the dashboard as a littl
 options in my profile for units of measure", "Make them independent", "put a ? for help", "No
 weather needed on the cell version"). `community/weather_now.py`: the worker task
 `community.tasks.helper_weather` wakes every 15 minutes and reads `core.weather.reading(fresh=True)`
-(the one shared Open-Meteo read, with `temperature_2m` and `is_day`) once `weather.read_minutes`
-(15, 15-360; Open-Meteo free use: 10,000 calls a day) has passed and something shows the weather
+(the one shared lookup: Pirate Weather, owner "Do pirate weather and drop the credit on the main
+page, use it for both purposes, put the credit on the help page"; 10,000 free calls a month, 15
+minutes is about 2,900; the sky as a WMO code or a Pirate icon name, `ICON_CODES`) once
+`weather.read_minutes` (15, 15-360) has passed and something shows the weather
 (`weather.dashboard`, or the helper remark); the numbers go in the cache. Pages read only the cache;
 a reading older than 1.5 intervals (at least 25 minutes) is hidden. The dashboard card
 (`partials/weather_card.html`, `.wx`, hidden at 960px and below) shows the temperature, sky and
 wind in the person's units (`User.temp_unit` f/c, `User.wind_unit` mph/kmh, separate, US by
-default; My profile -> Units, `units_save`), snow highlighted blue, storm and very windy amber, the
-"Weather data by Open-Meteo.com" link (the licence asks for it next to the data) and a "?" to
-About the weather (`weather_help`: source, refresh, units, CC BY 4.0 credit).
+default; My profile -> Units, `units_save`), snow looks like any card (owner: "I don't think it needs differentiation"), storm and very windy amber, no credit on the
+card, and a "?" to About the weather (`weather_help`: source, refresh, units, the Pirate Weather
+credit). Clicking the card opens the weather page (D-WEATHER-PAGE, `weather_page`, /weather/,
+`community/weather_page.py`): NWS alerts, current details, next hour, 48 hours, 8 days, sun and
+moon, the board's rain watch (inspection.view), a "Change units" link; from the same single read
+(`weather_now.PAGE_KEY`, cache only); charts in svg (the CSP refuses inline styles); lengths
+follow the wind unit.

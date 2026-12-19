@@ -161,6 +161,8 @@ NOT_CONTROLS = frozenset(
         "ai.hide_minutes",
         # D-ACORN-WEATHER: a look-and-feel remark.
         "assistant.weather",
+        # D-WEATHER-WIDGET: how often the weather is read; no control loosens.
+        "weather.read_minutes",
         "arc.completeness_days",
         "arc.review_days",
         "arc.appeal_days",

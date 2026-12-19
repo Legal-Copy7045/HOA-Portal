@@ -188,7 +188,7 @@ def test_the_board_can_turn_it_off():
 
 def test_how_often_the_weather_is_read_is_a_board_setting():
     """Owner 2026-12-19: "If the api allows more, then pull it more frequently to get more
-    relevant weather": every 15 minutes by default (96 of Open-Meteo's free 10,000 a day)."""
+    relevant weather": every 15 minutes by default."""
     spec = rules.REGISTRY[weather_now.MINUTES_SETTING]
     assert (spec.minimum, spec.maximum) == (15, 360)
     assert weather_now.every_minutes() == 15
@@ -258,14 +258,12 @@ def test_for_the_bulldogs_the_weather_takes_the_place_of_the_away_line(client, o
     assert 'data-testid="helper-weather"' not in page
 
 
-def test_about_names_the_remark_and_credits_the_weather_data(client, on):
-    from core import weather
-
+def test_about_names_the_remark_and_links_about_the_weather(client, on):
     me = make_member(lots=[LotFactory(street_address="5 Hillcrest Lane")])
     client.force_login(me)
     page = html.unescape(client.get(reverse("about_acorn")).content.decode())
     assert 'data-testid="about-acorn-weather"' in page
-    assert weather.CREDIT_URL in page and "CC BY 4.0" in page
+    assert reverse("weather_help") in page
     _set(acorn_weather.SETTING, "false")
     page = client.get(reverse("about_acorn")).content.decode()
     assert 'data-testid="about-acorn-weather"' not in page
@@ -291,15 +289,10 @@ def test_nothing_about_the_weather_goes_to_the_ai():
 # --- Reading the weather (the worker) --------------------------------------------------------
 
 
-def _now(**current):
-    return {"hourly": [], "current": current, "read_at": timezone.now()}
-
-
 def test_refresh_keeps_the_reading():
-    found = _now(weather_code=73.0, wind_mph=8.0, gusts_mph=15.0)
-    with mock.patch("core.weather.reading", return_value=found) as read:
+    found = {"weather_code": 73, "wind_mph": 8.0, "gusts_mph": 15.0, "temp_f": 27.0, "is_day": 1}
+    with mock.patch("core.weather.reading", return_value={"current": found}):
         got = weather_now.refresh()
-    read.assert_called_once_with(fresh=True)  # the board's interval, not the shared 30 minutes
     assert got["code"] == 73 and got["gust_mph"] == 15.0
     assert acorn_weather.kind(weather_now.current()) == "snow"
 
@@ -312,6 +305,18 @@ def test_refresh_keeps_nothing_without_a_location_or_an_answer():
     with mock.patch("core.weather.reading", side_effect=weather.WeatherError("down")):
         assert weather_now.refresh() is None
     assert weather_now.current() is None
+
+
+@pytest.mark.parametrize(
+    ("icon", "kind", "is_day"),
+    [("snow", "snow", None), ("thunderstorm", "storm", None), ("clear-night", "", 0)],
+)
+def test_refresh_reads_the_sky_from_an_icon_name_too(icon, kind, is_day):
+    """The shared lookup may report the sky as a Pirate Weather icon name, not a WMO code."""
+    found = {"current": {"icon": icon, "wind_mph": 5.0, "gusts_mph": 8.0, "temp_f": 30.0}}
+    with mock.patch("core.weather.reading", return_value=found):
+        got = weather_now.refresh()
+    assert acorn_weather.kind(got) == kind and got["is_day"] == is_day
 
 
 def test_the_task_reads_only_while_something_shows_the_weather(on):
@@ -338,66 +343,3 @@ def test_the_task_reads_nothing_while_nothing_shows_the_weather():
     with mock.patch.object(weather_now, "refresh") as read:
         assert helper_weather(0) is False
         read.assert_not_called()
-
-
-# --- The shared Open-Meteo lookup (core.weather), never the real service ------------------
-
-
-class _Answer:
-    def __init__(self, body: bytes):
-        self.body = body
-
-    def read(self, n=-1):
-        return self.body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def _service(answer):
-    """A stand-in for api.open-meteo.com (its free use is limited per address)."""
-    import json
-
-    from core import weather
-
-    asked = []
-
-    class Opener:
-        def open(self, request, timeout):
-            asked.append(request)
-            return _Answer(json.dumps(answer).encode())
-
-    return mock.patch.object(weather, "_opener", return_value=Opener()), asked
-
-
-def test_refresh_end_to_end_with_the_service_stand_in():
-    from core import weather
-
-    patch, asked = _service(
-        {
-            "hourly_units": {"precipitation": "inch"},
-            "hourly": {"time": [], "precipitation": []},
-            "current": {"weather_code": 95, "wind_speed_10m": 9, "wind_gusts_10m": 20},
-        }
-    )
-    with patch, mock.patch.object(weather, "location", return_value=(40.7049, -79.8012)):
-        weather_now.refresh()
-    assert acorn_weather.kind(weather_now.current()) == "storm"
-    url = asked[0].full_url
-    assert "latitude=40.70" in url and "longitude=-79.80" in url  # only the rounded location
-    assert "wind_speed_unit=mph" in url
-
-
-def test_odd_values_from_the_service_mention_nothing():
-    from core import weather
-
-    patch, _ = _service(
-        {"current": {"weather_code": "snow", "wind_speed_10m": -3, "wind_gusts_10m": "x"}}
-    )
-    with patch, mock.patch.object(weather, "location", return_value=(40.70, -79.80)):
-        got = weather_now.refresh()
-    assert got["code"] is None and got["wind_mph"] is None and got["gust_mph"] is None
-    assert acorn_weather.kind(weather_now.current()) == ""

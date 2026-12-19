@@ -280,6 +280,7 @@ urlpatterns = [
         name="community_guide_import",
     ),
     # D-WEATHER-WIDGET: before help/<slug>/.
+    path("weather/", weather_views.weather_page, name="weather_page"),
     path("help/weather/", weather_views.weather_help, name="weather_help"),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
