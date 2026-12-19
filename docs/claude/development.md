@@ -190,21 +190,22 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
      SIR-00N fixed --note "<commit>"`, `not-real --note "<why>"` or `catch-up --issue "#N"` (a low or hardening
      item, with its catch-up issue below; never a critical or high). `stand_in_review.py check` shows what CI
      will say. Commit the record with the fixes: one push.
-  3. **Then CodeRabbit, on the cleaned-up head: release pull requests only** (free for public repositories;
-     installed 2026-12-19; about one review an hour here, so it is spent on the release pull request, which holds
-     every folded branch; builder pull requests get only steps 1 and 2). It
-     gives no automatic reviews to a repository with fewer than 10 stars, so comment `@coderabbitai review`
-     on the pull request after that push, and `stand_in_review.py wait N` (its check run "CodeRabbit" on the
-     head commit completes when its review and inline comments are posted; PR 286, 76 files: 13.5 minutes,
-     16 comments; `--timeout` 30 minutes, then noted and not waited for). Its free limit is about one review an
-     hour for this repository: a review it skips for the limit (its check run "skipped", with the minutes to wait in
-     its summary comment) is asked for again once the limit resets; the merge never waits on a skipped one. Answer every CodeRabbit
-     conversation the Aikido way: fix every real one in one push, reply with the fix or the reason. Its
-     Critical and Major hold the merge when genuine; Minor, Trivial and nitpicks after this first round get
-     "queued for catch-up" and an issue. Never tick its "Autofix" box. One more `@coderabbitai review` only
-     if the fixes were large. `.coderabbit.yaml` keeps it on security and logic and lets it review drafts
-     and stacked branches when asked.
-  4. Mark the pull request ready: CI runs once. `stand_in_review.py status N` lists anything still waiting.
+  3. **Builder pull requests: mark ready.** CI runs once. CodeRabbit is not asked (about one review an hour
+     here, spent on the release pull request, which holds every folded branch).
+  4. **Release pull requests: mark ready and ask CodeRabbit at the same moment** (owner 2026-12-19, "Go for
+     it, tell me if it was a good idea or not": CodeRabbit alongside CI, on the cleaned-up head). Comment
+     `@coderabbitai review` as CI starts (it gives no automatic reviews to a repository under 10 stars;
+     free for public repositories, installed 2026-12-19), then `stand_in_review.py wait N` (its check run
+     "CodeRabbit" on the head completes when its review and inline comments are posted; PR 286, 76 files:
+     13.5 minutes, 16 comments; `--timeout` 30 minutes, then noted and not waited for). A review it skips
+     for its free limit (check run "skipped", the minutes to wait in its summary comment) is asked again
+     once the limit resets; the merge never waits on a skipped one. Answer every CodeRabbit conversation
+     the Aikido way: a genuine Critical or Major is fixed and pushed (CI runs again); a Minor, Trivial or
+     nitpick gets "queued for catch-up" and an issue, with no push; a wrong one gets the reason. Never tick
+     its "Autofix" box. `stand_in_review.py status N` lists anything still waiting. The release handover
+     (`release-state.md`) logs one line: "CodeRabbit alongside CI: forced a CI rerun yes/no, minutes
+     saved/lost", so the owner can be told after a few releases whether running it alongside CI paid off.
+     `.coderabbit.yaml` keeps it on security and logic.
   Merge checks in `ci-result` (pull requests only): "Stand-in review outcomes recorded"
   (`.github/scripts/stand_in_check.py`) fails when a pull request that changes code (Python, templates,
   scripts, `.github/`, Docker, compose, `infra/`; Dependabot's excepted) has no record for its branch, the
@@ -213,9 +214,9 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   critical, high or medium finding has no outcome (not-real needs its reason, catch-up its issue); "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
   conversations and waits while CodeRabbit's review of the head commit runs (up to 30 minutes after it
   started). Time per release (owner rule: process changes say it): our reviewer about 5 to 10 minutes beside
-  the local checks (about 0 to 5 added); fixes as found; CodeRabbit after the push about 10 to 15 minutes
-  plus a few to answer; about 15 to 20 minutes added to a clean release, against Aikido's few minutes of
-  watching plus its fix rounds. If Aikido comes back, its comments are handled as before.
+  the local checks (about 0 to 5 added), fixes as found; CodeRabbit runs beside CI (10 to 15 minutes against
+  a much longer CI run), so a clean release adds about 5 minutes for answering it; a genuine Critical or
+  Major costs one more CI run. If Aikido comes back, its comments are handled as before.
 - **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
   then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
   because...") and answer those too, before the merge. `ci-result`'s step "Review conversations
