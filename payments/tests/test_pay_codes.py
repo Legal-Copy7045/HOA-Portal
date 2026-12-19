@@ -1,0 +1,408 @@
+"""Pay codes on paper statements (D-PAY-CODE, owner 2026-12-19): pay a home's
+amount due without signing in, nudged toward an account. A fake stands in for
+api.stripe.com: nothing here reaches the network."""
+
+from __future__ import annotations
+
+import datetime
+import re
+
+import pytest
+from django.core import mail
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community.services import record_ownership
+from community.tests.factories import PersonFactory, days_ago
+from core.models import FeatureSetting
+from core.policy import SYSTEM
+from core.scoping import system_access
+from ledger import services as ledger
+from payments import pay_codes
+from payments.models import PendingCheckout, StatementPayCode, StripePayment
+from payments.tests.test_stripe import fake, w  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def on(w):  # noqa: F811
+    FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    return w
+
+
+def _code(w):  # noqa: F811
+    return pay_codes.issue(w["lot"])
+
+
+def _open(client, raw):
+    return client.get(reverse("pay_code_open", args=[raw]))
+
+
+def _checkouts():
+    with system_access("t"):
+        return list(PendingCheckout.objects.order_by("id"))
+
+
+# --- Off by default ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["pay_code", "pay_guest", "pay_guest_account"])
+def test_every_page_is_404_while_the_feature_is_off(client, w, name):  # noqa: F811
+    assert client.get(reverse(name)).status_code == 404
+
+
+def test_the_sign_in_page_offers_it_only_while_on(client, w):  # noqa: F811
+    assert (
+        'data-testid="just-want-to-pay"'
+        not in client.get(reverse("account_login")).content.decode()
+    )
+    FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    page = client.get(reverse("account_login")).content.decode()
+    assert 'data-testid="just-want-to-pay"' in page and reverse("pay_code") in page
+
+
+# --- The code ------------------------------------------------------------------------------
+
+
+def test_the_code_is_unguessable_and_only_its_hash_is_kept(on):
+    raw = _code(on)
+    assert len(raw) == 16
+    with system_access("t"):
+        row = StatementPayCode.objects.get()
+    assert raw not in row.token_hash and len(row.token_hash) == 64
+    assert row.expires_at > timezone.now() + datetime.timedelta(days=59)
+    event = AuditEvent.objects.get(action="pay_code.issued")
+    assert raw not in str(event.metadata)
+    assert pay_codes.find(raw.lower()) == row  # case, spaces and dashes don't matter
+    assert pay_codes.find("-".join(raw[i : i + 4] for i in range(0, 16, 4))) == row
+
+
+def test_every_statement_gets_a_new_code_and_older_ones_keep_working(on):
+    first, second = _code(on), _code(on)
+    assert first != second
+    assert pay_codes.find(first) is not None and pay_codes.find(second) is not None
+
+
+def test_an_expired_or_revoked_code_does_not_work(on):
+    raw = _code(on)
+    with system_access("t"):
+        StatementPayCode.objects.update(expires_at=timezone.now() - datetime.timedelta(seconds=1))
+    assert pay_codes.find(raw) is None
+    raw = _code(on)
+    with system_access("t"):
+        StatementPayCode.objects.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+    assert pay_codes.find(raw) is None
+
+
+def test_a_sale_ends_the_code(on):
+    from community.models import Account
+
+    raw = _code(on)
+    with system_access("t"):
+        Account.objects.filter(lot=on["lot"]).update(closed_on=timezone.localdate())
+        Account.objects.create(lot=on["lot"], number="NEW-1", opened_on=timezone.localdate())
+    assert pay_codes.find(raw) is None
+
+
+def test_a_wrong_code_gets_one_neutral_answer_and_is_rate_limited(client, on):
+    for _ in range(3):
+        page = client.post(reverse("pay_code"), {"code": "ABCD-EFGH-JKLM-NPQR"})
+        assert "That code doesn" in page.content.decode()
+    assert AuditEvent.objects.filter(action="invite.code_refused").count() == 3
+    from django.core.cache import cache
+
+    statuses = {client.post(reverse("pay_code"), {"code": "X"}).status_code for _ in range(40)}
+    assert 429 in statuses
+    cache.clear()
+
+
+def test_the_qr_code_leaves_the_address_bar_at_once(client, on):
+    raw = _code(on)
+    response = _open(client, raw)
+    assert response.status_code == 302 and response["Location"] == reverse("pay_guest")
+    page = client.get(reverse("pay_guest")).content.decode()
+    assert raw not in page
+
+
+# --- What the page shows -------------------------------------------------------------------
+
+
+def test_the_page_shows_only_the_street_address_and_the_amount_due(client, on):
+    _open(client, _code(on))
+    page = client.get(reverse("pay_guest")).content.decode()
+    assert "1 Alpha Way" in page and "$150.00" in page
+    owner = on["owner"]
+    with system_access("t"):
+        person = owner.person
+    assert person.display_name not in page
+    assert "Pond fee" not in page and "Gate key" not in page  # no activity
+    assert "2 Bravo Way" not in page and "$70.00" not in page  # no other home
+    assert "Stripe" not in page  # the supplier is never named
+    assert page.count('name="method"') == 3
+    assert 'name="amount"' not in page  # no typed amount
+
+
+def test_the_pay_code_pages_show_the_sign_in_background(client, on):
+    """Owner 2026-12-19: the pay-code pages use the same background settings as
+    sign-in and the owner setup steps (desktop and phone pictures)."""
+    from community import branding
+    from community.tests.factories import make_member
+    from community.tests.test_branding import _jpeg_with_gps
+
+    board = make_member(board=True)
+    desktop = branding.set_login_background(_jpeg_with_gps((1920, 1080)), actor=board)
+    phone = branding.set_login_background(
+        _jpeg_with_gps((1080, 1920)), variant="phone", actor=board
+    )
+    desktop_url = reverse("login_background_image", args=[desktop.pk])
+    phone_url = reverse("login_background_image", args=[phone.pk])
+    _owner_without_login(on["lot"], "casey.morgan@example.com")
+    pages = [client.get(reverse("pay_code"))]
+    _open(client, _code(on))
+    pages += [client.get(reverse("pay_guest")), client.get(reverse("pay_guest_account"))]
+    for response in pages:
+        page = response.content.decode()
+        assert response.status_code == 200, response.request["PATH_INFO"]
+        assert '<main id="main" class="auth has-bg">' in page, response.request["PATH_INFO"]
+        assert f'media="(max-width: 700px)" srcset="{phone_url}' in page
+        assert f'<img src="{desktop_url}"' in page
+
+
+def test_without_the_code_the_pay_page_sends_you_to_type_one(client, on):
+    assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")
+
+
+def test_the_session_marker_runs_out(client, on, monkeypatch):
+    _open(client, _code(on))
+    import time
+
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + pay_codes.SESSION_SECONDS + 1)
+    assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")
+
+
+# --- Paying ----------------------------------------------------------------------------------
+
+
+def test_paying_records_the_payment_with_no_person_and_emails_the_owners(
+    client, on, django_capture_on_commit_callbacks
+):
+    _open(client, _code(on))
+    response = client.post(reverse("pay_guest"), {"method": "debit"})
+    assert response.status_code == 200
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
+    (checkout,) = _checkouts()
+    assert checkout.user_id is None and checkout.person_id is None and checkout.pay_code_id
+    assert checkout.base_cents == 15_000 and checkout.surcharge_cents == 0
+    assert sorted(checkout.charge_ids) == sorted([on["c1"].pk, on["c2"].pk])
+    on["fake"].pay(checkout.session_id, funding="debit")
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        page = client.get(
+            reverse("pay_guest_return", args=[checkout.pk]), {"session_id": checkout.session_id}
+        ).content.decode()
+    assert 'data-testid="guest-paid"' in page
+    with system_access("t"):
+        assert StripePayment.objects.filter(checkout=checkout).exists()
+    assert ledger.balance(on["lot"].pk) == 0
+    event = AuditEvent.objects.get(action="payments.checkout_started")
+    assert event.actor_id is None and event.metadata["pay_code"] is True
+
+
+def test_the_credit_surcharge_applies_as_usual(client, on):
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "credit"})
+    (checkout,) = _checkouts()
+    assert checkout.surcharge_cents == 450  # 3% of $150.00
+
+
+def test_nothing_due_offers_nothing_to_pay(client, on):
+    ledger.record_payment(
+        lot=on["lot"],
+        amount_cents=15_000,
+        received_on=timezone.localdate(),
+        reference="9",
+        actor=on["board"],
+    )
+    _open(client, _code(on))
+    page = client.get(reverse("pay_guest")).content.decode()
+    assert 'data-testid="guest-nothing-due"' in page and 'name="method"' not in page
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    assert _checkouts() == []
+
+
+def test_a_code_starts_at_most_five_payments_an_hour(client, on):
+    _open(client, _code(on))
+    for _ in range(5):
+        client.post(reverse("pay_guest"), {"method": "bank"})
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    assert len(_checkouts()) == 5
+
+
+def test_a_return_page_opens_only_with_its_own_code(client, on, fake):  # noqa: F811
+    _open(client, _code(on))
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    (checkout,) = _checkouts()
+    from django.test import Client
+
+    stranger = Client()
+    assert stranger.get(reverse("pay_guest_return", args=[checkout.pk])).status_code == 404
+    other = Client()
+    _open(other, _code(on))
+    assert other.get(reverse("pay_guest_return", args=[checkout.pk])).status_code == 404
+
+
+def test_a_signed_in_checkout_can_never_also_carry_a_pay_code(on):
+    raw = _code(on)
+    row = pay_codes.find(raw)
+    with system_access("t"), pytest.raises(IntegrityError), transaction.atomic():
+        PendingCheckout.objects.create(
+            nonce="n" * 64,
+            lot=on["lot"],
+            person=None,
+            user=None,
+            pay_code=None,
+            method="bank",
+            base_cents=100,
+            total_cents=100,
+            expires_at=timezone.now(),
+        )
+    with system_access("t"), pytest.raises(IntegrityError), transaction.atomic():
+        PendingCheckout.objects.create(
+            nonce="m" * 64,
+            lot=on["lot"],
+            pay_code=row,
+            save_bank=True,
+            method="bank",
+            base_cents=100,
+            total_cents=100,
+            expires_at=timezone.now(),
+        )
+
+
+# --- The statement ---------------------------------------------------------------------------
+
+
+def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(on):
+    from ledger import letters
+
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True)
+    text = str(paras)
+    assert "no sign-in needed" in text
+    with system_access("t"):
+        assert StatementPayCode.objects.filter(lot=on["lot"]).count() == 1
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=False)
+    assert "no sign-in needed" not in str(paras)
+    with system_access("t"):
+        assert StatementPayCode.objects.count() == 1
+
+
+def test_no_pay_code_on_statements_while_off(w):  # noqa: F811
+    from ledger import letters
+
+    paras, _ = letters.statement_paragraphs(w["lot"], mailed=True)
+    assert "no sign-in needed" not in str(paras)
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+# --- Make my account -----------------------------------------------------------------------
+
+
+def _owner_without_login(lot, email=""):
+    person = PersonFactory(email=email)
+    record_ownership(lot=lot, person=person, start_date=days_ago(1), actor=SYSTEM)
+    return person
+
+
+def test_make_my_account_lists_only_this_homes_owners_without_a_login(client, on):
+    casey = _owner_without_login(on["lot"], "casey.morgan@example.com")
+    elsewhere = _owner_without_login(on["other_lot"], "far.away@example.com")
+    _open(client, _code(on))
+    page = client.get(reverse("pay_guest")).content.decode()
+    assert 'data-testid="guest-make-account"' in page
+    page = client.get(reverse("pay_guest_account")).content.decode()
+    assert casey.display_name in page
+    assert elsewhere.display_name not in page
+    with system_access("t"):
+        assert on["owner"].person.display_name not in page  # already has a login
+    response = client.post(reverse("pay_guest_account"), {"owner": str(elsewhere.pk)})
+    assert "Pick your name" in response.content.decode()
+
+
+def test_an_owner_with_an_email_on_file_gets_the_usual_invitation(
+    client, on, django_capture_on_commit_callbacks
+):
+    casey = _owner_without_login(on["lot"], "casey.morgan@example.com")
+    _open(client, _code(on))
+    from unittest import mock
+
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
+    assert 'data-testid="guest-account-emailed"' in page
+    assert "casey.morgan@example.com" not in page and "c" in page  # masked
+    assert AuditEvent.objects.filter(action="pay_code.signup_started").count() == 1
+    assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")  # code forgotten
+
+
+def test_an_owner_with_no_email_continues_as_a_letter_sign_up(client, on):
+    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
+    casey = _owner_without_login(on["lot"])
+    _open(client, _code(on))
+    response = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)})
+    assert response["Location"] == reverse("invite_accept")
+    page = client.get(reverse("invite_accept")).content.decode()
+    assert "Send me a code" in page
+
+
+def test_no_email_never_lets_the_code_holder_pick_an_address_for_a_role_or_another_home(client, on):
+    """Release 0.142 review EXP-001 carried to pay codes: whoever holds the
+    statement would choose the address, so an owner with a role, or with
+    another home too, is never signed up that way; the board invites them."""
+    from accounts.tests.test_home_signup import _arc_role
+
+    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
+    reviewer = _owner_without_login(on["lot"])
+    _arc_role(reviewer)
+    two_homes = _owner_without_login(on["lot"])
+    record_ownership(lot=on["other_lot"], person=two_homes, start_date=days_ago(1), actor=SYSTEM)
+    for person in (reviewer, two_homes):
+        c = client.__class__()
+        _open(c, _code(on))
+        response = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
+        assert response.status_code == 200
+        assert "The board will send your invitation" in response.content.decode()
+    assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
+
+
+def test_no_email_and_no_letters_asks_the_board(client, on):
+    casey = _owner_without_login(on["lot"])
+    _open(client, _code(on))
+    page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
+    assert "Ask the board for a sign-up letter" in page
+
+
+def test_five_sign_ups_a_day_per_home(client, on):
+    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
+    people = [_owner_without_login(on["lot"]) for _ in range(6)]
+    from django.test import Client
+
+    last = ""
+    for person in people:
+        c = Client()
+        _open(c, _code(on))
+        last = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
+    assert "Several sign-ups" in last.content.decode()
+    assert AuditEvent.objects.filter(action="pay_code.signup_started").count() == 5
+
+
+def test_codes_never_reach_the_audit_log(client, on):
+    raw = _code(on)
+    _open(client, raw)
+    client.post(reverse("pay_guest"), {"method": "bank"})
+    for event in AuditEvent.objects.all():
+        assert raw not in str(event.metadata)
+    assert not re.search(raw, str(list(AuditEvent.objects.values_list("metadata", flat=True))))

@@ -1748,6 +1748,17 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=90,
             minimum=7,
         ),
+        RuleSpec(
+            "statements.pay_code_days",
+            "Days a paper statement's pay code works",
+            DAYS,
+            "60",
+            "Online payments",
+            "Only with the Pay codes on paper statements feature. Each statement printed gets "
+            "a new code; older ones keep working until they run out. 14 to 120.",
+            maximum=120,
+            minimum=14,
+        ),
         # D79: vendor onboarding (board vendor policy).
         RuleSpec(
             "vendor.onboarding_link_days",
@@ -3526,6 +3537,8 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "board.general_powers",
         # D-EVERYDAY-TERM: a plain-words choice, not a governing rule.
         "charge.everyday_term",
+        # D-PAY-CODE: how long a statement's pay code works, not a governing rule.
+        "statements.pay_code_days",
         # Dues: how the portal posts and reminds, not what is owed.
         "dues.auto_post",
         "late_fee.auto_apply",

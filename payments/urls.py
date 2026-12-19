@@ -1,8 +1,15 @@
 from django.urls import path
 
-from payments import views
+from payments import guest_views, views
 
 urlpatterns = [
+    # Statement pay codes (D-PAY-CODE, feature statement_pay_codes): paying a
+    # home's amount due without signing in. Anonymous, like the sign-in steps.
+    path("pay/", guest_views.pay_code, name="pay_code"),
+    path("pay/code/<str:code>/", guest_views.pay_code_open, name="pay_code_open"),
+    path("pay/home/", guest_views.pay_guest, name="pay_guest"),
+    path("pay/home/<int:pk>/return/", guest_views.pay_guest_return, name="pay_guest_return"),
+    path("pay/home/account/", guest_views.pay_guest_account, name="pay_guest_account"),
     path("my-account/pay/", views.pay_start, name="pay_start"),
     path("my-account/<int:lot_id>/pay/", views.pay_online, name="pay_online"),
     path("my-account/<int:lot_id>/pay/checkout/", views.pay_checkout, name="pay_checkout"),

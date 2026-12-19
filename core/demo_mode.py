@@ -249,6 +249,12 @@ REFUSED_URL_NAMES = frozenset(
         "invite_code",
         "invite_who",
         "signup_not_me",
+        # D-PAY-CODE: paying with a statement's pay code (real money).
+        "pay_code",
+        "pay_code_open",
+        "pay_guest",
+        "pay_guest_return",
+        "pay_guest_account",
         "recovery_request",
         "recovery_link",
         "recovery_continue",

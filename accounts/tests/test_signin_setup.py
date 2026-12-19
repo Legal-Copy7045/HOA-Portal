@@ -225,7 +225,10 @@ def test_login_page_has_labels_and_the_passkey_first(client):
     assert '<label for="id_password">Password</label>' in page
     assert page.index('id="passkey_login"') < page.index('id="id_login"')
     assert "Sign in with a passkey" in page
-    assert "You'll still use your authenticator app or a text code next." in page
+    # The button uses the portal's email icon (envelope with @), never a bare @.
+    assert 'icons.svg#email"></use></svg> Email me a sign-in code' in page
+    assert "so there's no password to remember" in page
+    assert "Then you confirm it's you with your authenticator app or a text code." in page
     # D62: one "Can't sign in?" link instead of the two separate ones.
     assert reverse("signin_help") in page and "Can't sign in?" in page
     assert "placeholder=" not in page

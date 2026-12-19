@@ -232,6 +232,31 @@ def _pay_online(lot: Lot):
     )
 
 
+def _pay_code_block(lot: Lot):
+    """A mailed statement's pay code and QR code (D-PAY-CODE, feature
+    ``statement_pay_codes``): a new code for every statement printed; it pays
+    this home's amount due without signing in. None while the feature is off."""
+    from payments import pay_codes
+
+    if not pay_codes.enabled():
+        return None
+    from accounts.rollout import format_code
+    from core.qr import matrix
+    from payments.services import ONLINE_METHODS, fee_summary
+
+    raw = pay_codes.issue(lot)
+    return pdf.QrBlock(
+        matrix(pay_codes.open_url(raw)),
+        caption=(
+            "**Pay online: no sign-in needed**",
+            f"Scan the code, or go to {pdf.plain(pay_codes.entry_url())} and type "
+            f"**{format_code(raw)}**.",
+            f"Pay {ONLINE_METHODS}. {fee_summary()}",
+            "The code pays this statement's amount due and nothing else. Keep it private.",
+        ),
+    )
+
+
 def _checks_accepted() -> bool:
     from payments.services import checks_accepted
 
@@ -538,7 +563,9 @@ def statement_paragraphs(
         profile.legal_name
     ]
     paras.append(("subheading", "How to pay"))
-    qr = _pay_online(lot)
+    # D-PAY-CODE: a printed statement carries its own new pay code (pay
+    # without signing in) while the feature is on.
+    qr = (_pay_code_block(lot) if mailed else None) or _pay_online(lot)
     online = qr is not None or online_payments_enabled()
     # The tear-off slip's head follows online payments (friendly wording 0.86.0);
     # kept here because `online` is reused for the activity table below.

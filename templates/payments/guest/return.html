@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Payment · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% if test_mode %}<p class="badge tone-warning">Test payment: no real money moved</p>{% endif %}
+  {% if paid %}
+  <h1>Thank you!</h1>
+  <p data-testid="guest-paid">Your payment of <strong>{{ checkout.total_cents|cents }}</strong> for {{ home }} was received. It shows on the home's next statement, and owners who get email will get a receipt.</p>
+  {% elif processing %}
+  <h1>Your bank payment is on its way</h1>
+  <p data-testid="guest-processing">Your payment of <strong>{{ checkout.total_cents|cents }}</strong> for {{ home }} is being processed. Bank payments take a few business days. Nothing more to do.</p>
+  {% else %}
+  <h1>We haven't seen the payment yet</h1>
+  <p>If you finished paying, it can take a minute to show. Nothing has been charged twice.</p>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'pay_guest' %}">Back to the payment page</a></div>
+  {% endif %}
+  {% if can_sign_up %}
+  <section class="wizard-covered">{% icon "user" %}<div><strong>No more codes next time</strong><p class="small">With an account you can set up automatic payments and get statements by email.</p><a class="btn secondary" href="{% url 'pay_guest_account' %}">Make my account</a></div></section>
+  {% endif %}
+{% endblock %}
