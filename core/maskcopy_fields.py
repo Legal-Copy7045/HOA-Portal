@@ -146,6 +146,10 @@ DROPPED: frozenset[str] = frozenset(
         "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
+        # D-SENDREC (Aikido PR 233): production's pending sends must never be
+        # swept again on the test box.
+        "comms.AfterCommitSendAttempt",
+        "comms.AfterCommitSend",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -183,6 +187,8 @@ DROP_ORDER: tuple[str, ...] = (
     "analytics.SearchWord",
     "core.EnvironmentAppearance",
     "comms.HeldPayload",
+    "comms.AfterCommitSendAttempt",
+    "comms.AfterCommitSend",
 )
 
 K = KEEP

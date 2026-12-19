@@ -919,6 +919,12 @@ _SPECS = [
         "kind",
         "homes",
     ),
+    _spec(
+        "vote.extension_emailed_without_login",
+        "Voting extension emailed to owners without a login",
+        "kind",
+        "recipients",
+    ),
     _spec("vote.co_owners_told", "Co-owners told their home has voted", "kind", "count"),
     _spec("vote.link_refused", "Ballot link opened by someone else", "reason"),
     _spec("election.candidate_accepted", "Nomination accepted", "candidate_id"),
@@ -2137,6 +2143,13 @@ _SPECS = [
         "account_id",
         "period",
         "recipients",
+    ),
+    _spec(
+        "comms.after_commit_send_failed",
+        "A send after a commit failed every try",
+        "kind",
+        "send_id",
+        "tries",
     ),
     _spec(
         "ledger.statement_mail_after_failed_email",

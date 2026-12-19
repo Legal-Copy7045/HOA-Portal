@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-29905
+# highest issued: UNIT-29923
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19877,3 +19877,21 @@ UNIT-29902: "core/tests/test_actions_first.py::test_the_pages_moved_on_2026_12_1
 UNIT-29903: "payments/tests/test_online_transactions.py::test_needs_the_board_comes_before_everything_else"
 UNIT-29904: "payments/tests/test_online_transactions.py::test_a_refund_made_at_stripe_shows_with_its_payment_number"
 UNIT-29905: "payments/tests/test_online_transactions.py::test_owners_still_cannot_open_the_page"
+UNIT-29906: "community/tests/test_email_followups.py::test_general_notices_never_email_a_switched_off_login"
+UNIT-29907: "community/tests/test_email_followups.py::test_the_voting_notice_is_a_send_record_done_once_after_the_commit"
+UNIT-29908: "community/tests/test_email_followups.py::test_a_send_whose_worker_died_is_sent_by_the_sweep"
+UNIT-29909: "community/tests/test_email_followups.py::test_letters_that_keep_failing_are_tried_three_times_without_resending_the_emails"
+UNIT-29910: "community/tests/test_email_followups.py::test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send"
+UNIT-29911: "community/tests/test_email_followups.py::test_send_records_and_attempts_are_append_only"
+UNIT-29912: "community/tests/test_email_followups.py::test_an_unknown_send_kind_is_refused"
+UNIT-29913: "community/tests/test_email_followups.py::test_the_mailed_fallback_names_the_account_and_its_month"
+UNIT-29914: "community/tests/test_email_followups.py::test_the_fallback_period_stays_inside_the_account"
+UNIT-29915: "community/tests/test_email_followups.py::test_only_the_system_names_an_account_and_only_this_homes"
+UNIT-29916: "community/tests/test_email_followups.py::test_a_home_sold_since_mails_the_old_account_to_its_own_owners_only"
+UNIT-29917: "community/tests/test_email_followups.py::test_the_one_off_statement_email_has_no_signed_in_links_without_a_login"
+UNIT-29918: "community/tests/test_email_followups.py::test_the_extension_email_reaches_owners_without_a_login_who_chose_email"
+UNIT-29919: "community/tests/test_email_followups.py::test_the_mailed_fallback_really_mails_as_the_system"
+UNIT-29920: "community/tests/test_email_followups.py::test_a_home_whose_opening_notice_went_on_paper_is_not_emailed_the_extension"
+UNIT-29921: "community/tests/test_email_followups.py::test_a_masked_test_copy_never_carries_productions_sends"
+UNIT-29922: "community/tests/test_email_followups.py::test_a_home_whose_letters_were_given_up_on_is_emailed_the_extension"
+UNIT-29923: "community/tests/test_email_followups.py::test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension"

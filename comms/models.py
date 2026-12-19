@@ -2603,3 +2603,51 @@ from comms.models_threads import (  # noqa: E402,F401
     ThreadParticipant,
     ThreadParticipantEnd,
 )
+
+
+class AfterCommitSend(AppendOnlyModel):
+    """A send that happens after a transaction commits, kept until it is done
+    (D-SENDREC, Aikido PR 224: a worker that died between the commit and the
+    send left a home with neither the email nor its letter). Made in the same
+    transaction as what it follows; tried right after the commit and again by
+    ``comms.tasks.after_commit_sends`` until an attempt succeeds, at most
+    ``comms.after_commit.MAX_TRIES`` times (``comms/after_commit.py``). Ids
+    only: no address, name or text."""
+
+    VOTE_NOTICE = "vote_notice"
+    VOTE_LETTERS = "vote_letters"
+    STATEMENT_MAIL = "statement_mail"
+    KINDS = [
+        (VOTE_NOTICE, "Voting notice email to owners without a login"),
+        (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
+        (STATEMENT_MAIL, "Statement mailed after its email failed"),
+    ]
+
+    kind = models.CharField(max_length=24, choices=KINDS)
+    # What it is for: "governance.vote", "governance.election" or "community.account".
+    target_type = models.CharField(max_length=64)
+    target_id = models.PositiveBigIntegerField()
+    lot_ids = models.JSONField(default=list, blank=True)  # the homes it is for (lot ids)
+    period = models.CharField(max_length=16, blank=True)  # a statement's "YYYY-MM"
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["kind", "target_type", "target_id"])]
+
+    def __str__(self) -> str:
+        return f"After-commit send #{self.pk} ({self.kind})"
+
+
+class AfterCommitSendAttempt(AppendOnlyModel):
+    """One try of an ``AfterCommitSend``: done, or failed (tried again later)."""
+
+    send = models.ForeignKey(AfterCommitSend, on_delete=models.PROTECT, related_name="attempts")
+    done = models.BooleanField()
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "pk"]
+
+    def __str__(self) -> str:
+        return f"Attempt #{self.pk} ({'done' if self.done else 'failed'})"

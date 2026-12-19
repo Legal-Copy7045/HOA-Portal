@@ -1,0 +1,5 @@
+# D-SENDREC (after 0.134.0): no-login email follow-ups and durable after-commit sends.
+# `match` runs over "<stage>:<check>".
+- feature: "General notices never email a switched-off login (BUG-004); the voting notice email and the statement mailed after a failed email are append-only send records tried after the commit and by a 15-minute sweep until done (3 tries, the last failure audited); the mailed fallback is that account's and month's, a home sold since goes to its own owners; the one-off statement email and the voting extension for owners without a login"
+  since: "0.136"
+  match: ["^unit:community/tests/test_email_followups\\.py::", "^unit:community/tests/test_delivery_no_login\\.py::"]
