@@ -240,3 +240,15 @@ def test_pre_production_lets_edge_case_mediums_wait_and_go_live_clears_them():
     assert "#40, #41" in c.phase_problems("production", "1.0.0\n", ["#40", "#41"])[0]
     assert c.phase_problems("whatever", "0.1.0", [])
     assert (ROOT / "regression/reviews/stand-in/PHASE").read_text().strip() in c.PHASES
+
+
+def test_main_merges_go_live_on_every_pr_and_the_fixing_pr_is_not_held():
+    # Round 3 on PR 289: SIR-009 (main merged in), SIR-012 and SIR-013.
+    c = _check()
+    rec = {"findings": [dict(FINDING, outcome="fixed")]}
+    late = {"status": "ahead", "files": [{"filename": "votes/new.py"}]}
+    assert c.after_review(late, rec, pr_files=["finance/views.py"]) == []
+    assert c.after_review(late, rec, pr_files=["votes/new.py"])
+    assert c.closes("Closes #12, fixes #3 and Resolves #4; see #9") == {"#12", "#3", "#4"}
+    src = (ROOT / ".github" / "scripts" / "stand_in_check.py").read_text()
+    assert src.index("gate = phase_problems") < src.index("if not needs_review(pr_files")

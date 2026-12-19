@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31611
+# highest issued: UNIT-31612
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20003,3 +20003,4 @@ UNIT-31608: "core/tests/test_ci_stand_in.py::test_a_finding_reported_again_opens
 UNIT-31609: "core/tests/test_ci_stand_in.py::test_the_review_must_be_of_this_branch_and_see_every_later_code_change"
 UNIT-31610: "core/tests/test_ci_stand_in.py::test_a_coderabbit_run_without_a_start_time_never_holds_and_only_we_answer"
 UNIT-31611: "core/tests/test_ci_stand_in.py::test_pre_production_lets_edge_case_mediums_wait_and_go_live_clears_them"
+UNIT-31612: "core/tests/test_ci_stand_in.py::test_main_merges_go_live_on_every_pr_and_the_fixing_pr_is_not_held"

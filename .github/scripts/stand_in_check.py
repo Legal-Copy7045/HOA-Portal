@@ -100,6 +100,14 @@ def phase_problems(phase: str, version: str, open_security_catchups: list[str]) 
     return out
 
 
+def closes(body: str) -> set[str]:
+    """Issues a pull request body closes ("Closes #12", "fixes #3, resolves #4")."""
+    return {
+        f"#{n}"
+        for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", body)
+    }
+
+
 def after_review(compare: dict, record: dict, pr_files: list[str] | None = None) -> list[str]:
     """What the head adds after the reviewed commit that the review never saw: the reviewed commit must
     be an ancestor of the head (not a record left by an older branch of the same name), and code changed
@@ -113,6 +121,8 @@ def after_review(compare: dict, record: dict, pr_files: list[str] | None = None)
         if CODE.search(f["filename"])
         and not TESTS.search(f["filename"])
         and f["filename"] not in named
+        # main merged into the branch after the review is no change of this pull request's (SIR-009)
+        and (pr_files is None or f["filename"] in pr_files)
     ]
     return [f"{name} changed after the review: review again (brief, record)" for name in late]
 
@@ -166,9 +176,25 @@ def main(argv: list[str]) -> int:
         return 1
     pr = _get(f"https://api.github.com/repos/{repo}/pulls/{number}", token)
     pr_files = _files(repo, number, token)
+    # The go-live gate runs on every pull request, code or not (SIR-012: a VERSION-only 1.0.0 bump).
+    phase = _text(repo, PHASE_FILE, sha, token).strip() or "production"
+    version = _text(repo, "VERSION", sha, token)
+    security = []
+    if phase == "production":
+        open_ = _get(
+            f"https://api.github.com/repos/{repo}/issues?labels=catch-up,security&state=open&per_page=100",
+            token,
+        )
+        security = [f"#{i['number']}" for i in open_ if "pull_request" not in i]
+        # The pull request that closes an issue is not held by it (SIR-013).
+        security = [n for n in security if n not in closes(pr.get("body") or "")]
+    gate = phase_problems(phase, version, security)
+    print(f"Phase: {phase}.")
     if not needs_review(pr_files, (pr.get("user") or {}).get("login", "")):
         print("Stand-in review: this pull request changes no code; none needed.")
-        return 0
+        for line in gate:
+            print(_safe(f"- {line}"))
+        return 1 if gate else 0
     path = f"{RECORDS}/{slug(ref)}.json"
     try:
         got = _get(f"https://api.github.com/repos/{repo}/contents/{path}?ref={sha}", token)
@@ -179,17 +205,7 @@ def main(argv: list[str]) -> int:
         print("the reviewer, record) and commit the record with each finding's outcome.")
         return 1
     record = json.loads(base64.b64decode(got["content"]))
-    phase = _text(repo, PHASE_FILE, sha, token).strip() or "production"
-    version = _text(repo, "VERSION", sha, token)
-    security = []
-    if phase == "production":
-        open_ = _get(
-            f"https://api.github.com/repos/{repo}/issues?labels=catch-up,security&state=open&per_page=100",
-            token,
-        )
-        security = [f"#{i['number']}" for i in open_ if "pull_request" not in i]
-    todo = problems(record, phase) + phase_problems(phase, version, security)
-    print(f"Phase: {phase}.")
+    todo = problems(record, phase) + gate
     reviewed = str(record.get("reviewed_commit", ""))
     if not re.fullmatch(r"[0-9a-f]{40}", reviewed):
         todo.append("the record names no reviewed commit")
