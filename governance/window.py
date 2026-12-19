@@ -215,6 +215,14 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
         model.objects.filter(pk=locked.pk).update(
             **{field: closes_at, "extended_at": now, "extension_reason": reason}
         )
+        if model in (Vote, Election):
+            # The email to owners without a login is kept with the extension and tried until
+            # it goes (D-SENDREC, catch-up #283: it was a send at commit that a dead worker or
+            # a failing mail service lost).
+            from comms import after_commit
+            from comms.models import AfterCommitSend
+
+            after_commit.record(AfterCommitSend.VOTE_EXTENSION, target=locked, earlier_at=old)
     hours = int((closes_at - old).total_seconds() // 3600)
     record_event(
         "vote.deadline_extended",
@@ -272,57 +280,77 @@ def _notify_extension(target, *, old, reason) -> None:
             f"vote until the new deadline. Sign in to vote:\n{link}\n\n-- \n{settings.SITE_NAME}"
         ),
     )
-    if isinstance(target, (Vote, Election)):
-        _notify_extension_without_login(target, old=old, new=new, reason=reason)
 
 
-def _notify_extension_without_login(target, *, old, new, reason) -> None:
+def deliver_extension(send) -> None:
     """D-NOLOGIN (owner 2026-12-17, "Email only, no paper"): the owners
     without a login who chose email got the voting notice by email
     (``paper_voting.notice_email_targets``), so they hear of the extension
     the same way, with how to sign up instead of a sign-in link. Homes that
-    got the notice on paper are not written to again. Audit counts only."""
-    from comms.notify import send_now
+    got the notice on paper are not written to again, nor homes whose
+    opening notice is still being sent (it carries the new deadline). Audit
+    counts only. Sent by ``comms.after_commit`` (catch-up #283): an exception
+    means "try again later"."""
+    from django.core.mail import send_mail
+
+    from core.email import NOTICE, mail_kind
     from governance import paper_voting
 
+    model = paper_voting._model_of(send)
+    with system_access("voting extension: send"):
+        target = model.objects.get(pk=send.target_id)
+    new = window(target)[1]
+    if not is_open(target) or new is None:
+        return  # voting has closed since: the extension is history
+    old = send.earlier_at
+    reason = target.extension_reason
     login_emails = {e.strip().lower() for e in _voter_emails().values()}
     # Aikido PR 233: a home whose opening notice went on paper (its email
-    # failed) is not emailed now either.
-    on_paper = paper_voting.lots_sent_letters(target)
-    addresses = {
-        a
-        for lot_id, found in paper_voting.notice_email_targets().items()
-        if lot_id not in on_paper
-        for a in found
-        if a not in login_emails
-    }
+    # failed) is not emailed now either; release 0.140.0 BUG-005: nor a home
+    # whose opening notice email is still being tried.
+    skip = paper_voting.lots_sent_letters(target) | paper_voting.lots_notice_pending(target)
+    addresses = sorted(
+        {
+            a
+            for lot_id, found in paper_voting.notice_email_targets().items()
+            if lot_id not in skip
+            for a in found
+            if a not in login_emails
+        }
+    )
     if not addresses:
         return
     from community.models import CommunityProfile
 
     contact = CommunityProfile.get().letter_contact or "the association's management office"
-    send_now(
-        addresses,
-        subject=f"[{short_name()}] Voting extended: {target.title}"[:200],
-        body=(
-            f"Voting on {target.title} now closes {when(new)} (it was {when(old)}).\n\n"
-            f"Why: {reason}\n\n"
-            "Ballots already cast stay as they are. If your home has not voted yet, you can "
-            "vote until the new deadline on the owners' portal. To vote, sign up with the "
-            f"invitation code mailed with your welcome letter at {settings.PORTAL_BASE_URL}/. "
-            + "If you have no code or it no longer works, or you need help to vote, please "
-            f"contact {contact} before voting closes."
-            "\n\nYou are getting this email because you chose email for notices, "
-            "statements and letters. To get them by mail again, contact the association."
-            f"\n\n-- \n{settings.SITE_NAME}"
-        ),
-    )
+    subject, body = _extension_text(target, old=old, new=new, reason=reason, contact=contact)
+    with mail_kind(NOTICE):
+        for address in addresses:
+            send_mail(subject, body, None, [address], fail_silently=False)
     record_event(
         "vote.extension_emailed_without_login",
         actor=None,
         target=target,
         metadata={"kind": _kind(target), "recipients": len(addresses)},
     )
+
+
+def _extension_text(target, *, old, new, reason, contact) -> tuple[str, str]:
+    was = f" (it was {when(old)})" if old else ""
+    subject = f"[{short_name()}] Voting extended: {target.title}"[:200]
+    body = (
+        f"Voting on {target.title} now closes {when(new)}{was}.\n\n"
+        f"Why: {reason}\n\n"
+        "Ballots already cast stay as they are. If your home has not voted yet, you can "
+        "vote until the new deadline on the owners' portal. To vote, sign up with the "
+        f"invitation code mailed with your welcome letter at {settings.PORTAL_BASE_URL}/. "
+        + "If you have no code or it no longer works, or you need help to vote, please "
+        f"contact {contact} before voting closes."
+        "\n\nYou are getting this email because you chose email for notices, "
+        "statements and letters. To get them by mail again, contact the association."
+        f"\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject, body
 
 
 # --- Automatic closing and reminders (periodic task) ----------------------------------

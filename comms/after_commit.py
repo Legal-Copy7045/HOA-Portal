@@ -41,10 +41,13 @@ HANDLERS = {
     AfterCommitSend.VOTE_NOTICE: "governance.paper_voting.deliver_notice",
     AfterCommitSend.VOTE_LETTERS: "governance.paper_voting.deliver_letters",
     AfterCommitSend.STATEMENT_MAIL: "ledger.statement_email.deliver_mail_fallback",
+    AfterCommitSend.VOTE_EXTENSION: "governance.window.deliver_extension",
 }
 
 
-def record(kind: str, *, target, lot_ids=(), period: str = "") -> AfterCommitSend:
+def record(
+    kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None
+) -> AfterCommitSend:
     """Keep the send in the caller's transaction, and try it once that commits."""
     if kind not in HANDLERS:
         raise ValueError(f"unknown after-commit send {kind!r}")
@@ -54,6 +57,7 @@ def record(kind: str, *, target, lot_ids=(), period: str = "") -> AfterCommitSen
         target_id=target.pk,
         lot_ids=sorted({int(x) for x in lot_ids}),
         period=period,
+        earlier_at=earlier_at,
     )
     send_id = send.pk
     transaction.on_commit(lambda: run(send_id))

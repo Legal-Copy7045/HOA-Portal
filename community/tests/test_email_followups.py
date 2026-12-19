@@ -386,7 +386,8 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
     _owner(LotFactory(), "Pat Paperonly", "pat.p@example.com", consent=False)
     member = make_member(lots=[LotFactory()], email="riley@example.com")
-    vote, board = _vote(opened=True)
+    with django_capture_on_commit_callbacks(execute=True):  # the opening notice goes
+        vote, board = _vote(opened=True)
     mailoutbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
@@ -453,12 +454,11 @@ def test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension(
     from comms.models import Mailing, MailingEvent, MailingEventKind, MailingKind
 
     lot = _notice_owner()
-    vote, board = _vote(opened=True)
     with (
         mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
         django_capture_on_commit_callbacks(execute=True),
     ):
-        paper_voting.email_notices(vote)
+        vote, board = _vote(opened=True)
     assert paper_voting.lots_sent_letters(vote) == {lot.pk}
     with system_access("test: discard the batch"):
         for mailing in Mailing.objects.filter(kind=MailingKind.VOTING):
@@ -470,6 +470,44 @@ def test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension(
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
     assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
+def test_the_extension_email_is_kept_and_tried_again_until_it_goes(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #283 (0.140.0 review BUG-005): the extension email to owners without a
+    login is an after-commit send kept until done, not a send at commit that a dead worker
+    or a failing mail service loses."""
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    mailoutbox.clear()
+    with (
+        mock.patch("django.core.mail.message.EmailMessage.send", side_effect=OSError("down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert send.earlier_at is not None and send.target_id == vote.pk
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+    assert after_commit.sweep(now=timezone.now() + datetime.timedelta(minutes=11)) == 1
+    casey = next(m.body for m in mailoutbox if m.to[0] == "casey.m@example.com")
+    assert "Snow day" in casey and "it was" in casey
+
+
+def test_a_home_still_getting_its_opening_notice_is_not_emailed_the_extension_first(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #283 (0.140.0 review BUG-005): the opening notice email is still being
+    tried, so the extension does not reach that home before it; the notice carries the new
+    deadline when it goes."""
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)  # its notice send has not been tried yet
+    assert paper_voting.lots_notice_pending(vote) == {lot.pk}
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
 
 
 def test_a_masked_test_copy_never_carries_productions_sends():

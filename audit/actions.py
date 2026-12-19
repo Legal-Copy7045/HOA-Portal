@@ -2222,6 +2222,12 @@ _SPECS = [
         "tries",
     ),
     _spec(
+        "comms.board_notice_failed",
+        "A board notice email failed every try",
+        "notice_id",
+        "tries",
+    ),
+    _spec(
         "ledger.statement_mail_after_failed_email",
         "Statement could not be mailed after its email failed",
         "account_id",
