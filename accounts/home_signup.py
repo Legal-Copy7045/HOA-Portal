@@ -77,6 +77,23 @@ def pickable(invitations) -> list[Invitation]:
     return [inv for inv in invitations if not holds_a_seat_office_or_role(inv.person_id)]
 
 
+def shared_with_a_role(invitation) -> bool:
+    """A home letter whose last open owner holds a seat, office or role while
+    the home has other owners (release 0.142 stand-in SIR-001): another holder
+    of the letter could sign up as them, so the board invites them itself."""
+    if not invitation.letter_lot_id or not holds_a_seat_office_or_role(invitation.person_id):
+        return False
+    from community.models import Ownership
+
+    with system_access("home letter: other owners"):
+        return (
+            Ownership.objects.active()
+            .filter(lot_id=invitation.letter_lot_id)
+            .exclude(person_id=invitation.person_id)
+            .exists()
+        )
+
+
 def choices(invitations) -> list[dict]:
     """ "Which owner are you?": the names on the letter, nothing else."""
     return [{"id": inv.pk, "name": inv.person.display_name} for inv in invitations]

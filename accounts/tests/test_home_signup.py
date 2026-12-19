@@ -414,3 +414,24 @@ def _owner_also(person, lot):
     from core.policy import SYSTEM
 
     community.record_ownership(person=person, lot=lot, start_date=days_ago(30), actor=SYSTEM)
+
+
+def test_a_letter_down_to_one_owner_with_a_role_is_refused(client, board, paper_on, couple):
+    """Release 0.142 stand-in SIR-001: when only the role holder's copy of a
+    shared letter is still open, the letter doesn't go straight to their sign-up."""
+    morgan, casey = couple
+    _arc_role(casey)
+    code = _pdf_code(_print(client, board, couple))
+    with system_access("t"):
+        Invitation.objects.filter(pk=_invs(morgan)[0].pk).update(revoked_at=timezone_now())
+    response = client.post(reverse("invite_code"), {"code": code})
+    assert response.status_code == 404
+    assert client.get(reverse("invite_accept")).status_code != 200 or (
+        "Casey Lee (demo)" not in client.get(reverse("invite_accept")).content.decode()
+    )
+
+
+def timezone_now():
+    from django.utils import timezone
+
+    return timezone.now()

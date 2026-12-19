@@ -17,9 +17,11 @@
   "_sent_today": {uses: 1, reason: "co-owner invitations: counts the sender's own sends today for the limit"}
   "close_letter_siblings": {uses: 1, reason: "home letter: revokes the other open invitations sharing the accepted code's hash (sign-in step, no actor yet)"}
   "co_owners": {uses: 1, reason: "co-owners: other owners of record of the signed-in owner's own homes, masked email only"}
+  "holds_a_seat_office_or_role": {uses: 1, reason: "co-owners: whether one person on a home letter or co-owner invitation holds any seat, office or role (yes or no only; release 0.142 review EXP-001)"}
   "home_label": {uses: 1, reason: "home letter: the home named on the code the visitor holds in this session"}
   "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
   "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
+  "shared_with_a_role": {uses: 1, reason: "home letter: whether the home has another active owner besides the letter's role holder (yes or no only; release 0.142 stand-in SIR-001)"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
 "accounts/keep_logins.py":

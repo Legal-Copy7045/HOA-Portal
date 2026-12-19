@@ -64,4 +64,6 @@ def test_the_stylesheet_keeps_the_box_a_single_stacked_item():
 
     css = (Path(settings.BASE_DIR) / "static" / "css" / "site.css").read_text()
     rule = re.search(r"\.setup-default-box \{([^}]*)\}", css)
-    assert rule and "flex-direction: column" in rule.group(1)
+    # A plain block (no one-off flex, 0.142.0 layout guard): the note (a paragraph) and the
+    # tick box (a flex label, block-level) stack inside it.
+    assert rule and "grid" not in rule.group(1) and "row" not in rule.group(1)
