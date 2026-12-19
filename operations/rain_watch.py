@@ -38,14 +38,42 @@ def rain_by_day(
 ) -> dict[_dt.date, int]:
     """Yesterday's and today's rain in hundredths of an inch: yesterday from
     its hours, today so far from a fresh current reading (which also leaves
-    the current weather in the shared cache for the helper)."""
+    the current weather in the shared cache for the helper). A day left out
+    was not read in full: its kept total stays and nothing opens for it
+    (stand-in review SIR-001/501). One host failing still reads the other
+    (SIR-502); both failing is an error."""
     yesterday = today - _dt.timedelta(days=1)
-    totals = daily_hundredths(weather.past_hours(yesterday, loc, now), now)
-    out = {yesterday: totals.get(yesterday, 0)}
-    current = weather.reading(loc, fresh=True) or {}
+    out: dict[_dt.date, int] = {}
+    failed = None
+    try:
+        hours = weather.past_hours(yesterday, loc, now)
+    except weather.WeatherError as exc:
+        failed, hours = exc, None
+    if hours is not None and len(hours) >= _hours_in(yesterday):
+        out[yesterday] = daily_hundredths(hours, now).get(yesterday, 0)
+    elif hours is not None:
+        log.warning("Rain watch: the historic read covered %s of yesterday's hours", len(hours))
+    try:
+        current = weather.reading(loc, fresh=True) or {}
+    except weather.WeatherError:
+        if failed is not None:
+            raise
+        log.warning("Rain watch: the current read failed; yesterday read alone")
+        current = {}
+    if failed is not None:
+        log.warning("Rain watch: the historic read failed; today read alone")
     if current.get("today_in") is not None:
         out[today] = round(current["today_in"] * 100)
     return out
+
+
+def _hours_in(day: _dt.date) -> int:
+    """How many hours the community's ``day`` has (23 or 25 on clock changes)."""
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime.combine(day, _dt.time(0), tzinfo=tz)
+    end = _dt.datetime.combine(day + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz)
+    # Subtracting in UTC: two times in one zone subtract as wall clocks.
+    return round((end.astimezone(_dt.UTC) - start.astimezone(_dt.UTC)).total_seconds() / 3600)
 
 
 def daily_hundredths(

@@ -669,8 +669,16 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
     for name in LETTER_FIELDS:
         _text(letters[name], "letters", _model_max(CommunityProfile, name))
     seen = set()
-    from community.rules import SILENT_GATES
+    from community.rules import RETIRED, SILENT_GATES
 
+    # An older export's retired rule (e.g. inspection.rain_station) is left
+    # out, not refused (stand-in review SIR-504).
+    if isinstance(data["rules"], list):
+        data["rules"] = [
+            e
+            for e in data["rules"]
+            if not (isinstance(e, dict) and str(e.get("key")) in set(RETIRED) - set(REGISTRY))
+        ]
     gate_values = {
         e.get("key"): e.get("value")
         for e in (data["rules"] if isinstance(data["rules"], list) else [])
