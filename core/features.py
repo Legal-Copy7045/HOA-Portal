@@ -888,6 +888,7 @@ FEATURES.append(
             "community_guide_edit",
             "community_guide_answer",
             "community_guide_import",
+            "community_guide_export",
         },
     )
 )

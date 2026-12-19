@@ -9,11 +9,14 @@ Feature ``community_guide``: every page answers 404 while it is off (core.featur
 
 from __future__ import annotations
 
+import json
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from community import community_guide as cg
@@ -260,3 +263,19 @@ def community_guide_import(request):
         {"error": error, "text": text if error else "", "max_bytes": cg.MAX_IMPORT_BYTES},
         status=400 if error else 200,
     )
+
+
+@login_required
+@require_http_methods(["GET"])
+def community_guide_export(request):
+    """The guide's answers as a file the Import page reads back (board only)."""
+    policy.require(request.user, cg.EDIT)
+    data = cg.export_answers(actor=request.user, request=request)
+    day = timezone.localdate().isoformat()
+    response = HttpResponse(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+        content_type="application/json; charset=utf-8",
+    )
+    response["Content-Disposition"] = f'attachment; filename="community-guide-answers-{day}.json"'
+    response["Cache-Control"] = "no-store"
+    return response

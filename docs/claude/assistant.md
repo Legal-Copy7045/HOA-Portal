@@ -488,7 +488,7 @@ keeps a guide of everyday facts and Acorn reads it. "Allow the board to add a qu
 answer if we're seeing a trend in Acorn." Optional feature `community_guide` (on by default).
 
 Code: `community/guide_catalogue.py` (the ready-made topics), `community/community_guide.py`
-(reading, saving, Acorn's passages, unanswered groups, import), `community/guide_views.py`,
+(reading, saving, Acorn's passages, unanswered groups, import, export), `community/guide_views.py`,
 `templates/community/community_guide/`, model `GuideEntry` (`community/models_guide.py`).
 
 ### Topics
@@ -513,7 +513,7 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
   use their catalogue key; the board's own questions are `qa-<n>`.
 - `community_guide.view`: everyone who reads Help. `community_guide.edit`: the board; any one
   board member saves (owner's recommended choice 2026-12-18: information, not a decision).
-- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported`, the key and
+- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported` / `exported`, the key and
   counts only, never the text.
 
 ### Pages
@@ -523,7 +523,12 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
 - The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
   couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
   answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
-  200 KB at most, fills blank topics only and adds board answers once).
+  200 KB at most, fills blank topics only and adds board answers once; all or nothing: a refusal
+  names the topic or answer and the field, with its length, and keeps the paste in the box). Export
+  (owner 2026-12-19, `/help/community/manage/export/`, `community_guide.edit`, GET, a download with
+  `no-store`): filled topics by field label, live board answers, switched-off topics, in the import's
+  format; importing it into an empty guide gives the same export back (tested); audited
+  `community_guide.exported` with counts only.
 
 ### Acorn
 

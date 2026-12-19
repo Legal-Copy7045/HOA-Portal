@@ -278,6 +278,11 @@ urlpatterns = [
         guide_views.community_guide_import,
         name="community_guide_import",
     ),
+    path(
+        "help/community/manage/export/",
+        guide_views.community_guide_export,
+        name="community_guide_export",
+    ),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),

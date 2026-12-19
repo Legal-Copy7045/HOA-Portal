@@ -20570,3 +20570,8 @@ UNIT-32454: "community/tests/test_acorn_daft.py::test_the_dog_answering_speaks_a
 UNIT-32455: "community/tests/test_acorn_daft.py::test_a_stored_dog_from_before_never_overrides_the_dog_of_the_day"
 UNIT-32456: "community/tests/test_acorn_daft.py::test_asking_one_dog_about_the_other_being_good_answers_about_the_other"
 UNIT-32457: "community/tests/test_acorn_daft.py::test_a_carried_conversation_is_dropped_when_the_dog_changes"
+UNIT-32480: "community/tests/test_community_guide.py::test_export_holds_every_answer_in_the_import_format"
+UNIT-32481: "community/tests/test_community_guide.py::test_an_export_imported_into_an_empty_guide_gives_the_same_guide"
+UNIT-32482: "community/tests/test_community_guide.py::test_only_the_board_exports"
+UNIT-32483: "community/tests/test_community_guide.py::test_board_downloads_the_export_and_owners_cannot"
+UNIT-32484: "community/tests/test_community_guide.py::test_a_refused_import_names_the_topic_and_field_and_keeps_the_paste"
