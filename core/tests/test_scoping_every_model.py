@@ -27,6 +27,10 @@ NOT_OWNED: dict[str, str] = {
     # board names, shown to every voter as who counts), not owner data; the
     # ballot itself belongs to no home (0.141 release review SEC-001).
     "governance.AmendmentBallot": "teller: the ballot's named independent teller, public to voters",
+    # The person the board names to record a plan's rounds (a facilities
+    # volunteer) is a board-wide setting of the plan, not that person's own
+    # record (release 0.144 review SIR-001).
+    "operations.InspectionPlan": "assignee: who the board names to record the plan's rounds",
 }
 
 # Production reads of a scoped model's history table, each filtered by the

@@ -618,6 +618,17 @@ class ComplianceItem(ScopedModel):
         raise PermissionError("Compliance items are retired, not deleted.")
 
 
+# --- Inspections and upkeep (D-INSPECT): models in their own module -------------------
+from operations.inspection_models import (  # noqa: E402, F401
+    Finding,
+    Inspection,
+    InspectionNote,
+    InspectionPhoto,
+    InspectionPlan,
+    InspectionRecord,
+    RainReading,
+)
+
 # Finance options (D83 capital projects, D85 insurance claims): their models
 # live in their own module; imported here so Django registers them.
 from operations.models_options import (  # noqa: E402, F401

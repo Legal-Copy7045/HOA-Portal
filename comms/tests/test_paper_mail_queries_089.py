@@ -33,7 +33,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # (D-NOLOGIN, community.delivery_requests.board_items), once per request.
 # 0.137.0 board +1: My items reads open refund requests (D-REFUND-REQUEST), one query.
 # 0.141.0 board +1 (D-AMEND): My items reads the open amendment ballots once.
-BUDGET = {"board": 211, "manager": 95}
+# D-INSPECT board and manager +1: My items reads the inspection plans this
+# person records (operations.inspections.my_items), once per request.
+BUDGET = {"board": 212, "manager": 96}
 
 
 @pytest.fixture(autouse=True)

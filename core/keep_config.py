@@ -240,6 +240,8 @@ _RESET = {
         WorkOrderSend DeclarationsReading DisbursementRegisterSignature
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
+        InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
+        RainReading
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
