@@ -408,17 +408,13 @@ def test_the_timing_warning_names_flows_only_on_github(monkeypatch, capsys):
 FIXED_DAY = datetime.date(2026, 10, 5)
 
 
-def _SCENE(test):
-    return pytest.mark.django_db(pytest.mark.usefixtures("fixed_day")(test))
-
-
-@_SCENE
-def test_no_flow_is_left_that_a_retry_cannot_set_up_again():
+@pytest.mark.django_db
+def test_no_flow_is_left_that_a_retry_cannot_set_up_again(fixed_day):
     assert not run_py.NOT_REPEATABLE
 
 
-@_SCENE
-def test_the_base_calendar_scene_picks_lines_not_confirmed_by_an_earlier_try():
+@pytest.mark.django_db
+def test_the_base_calendar_scene_picks_lines_not_confirmed_by_an_earlier_try(fixed_day):
     community.set_rule(
         key="opcal.board_meetings", value="monthly", citation="Bylaws §3.6", actor=SYSTEM
     )
@@ -440,15 +436,17 @@ def test_the_base_calendar_scene_picks_lines_not_confirmed_by_an_earlier_try():
         )
 
 
-@_SCENE
-def test_the_base_calendar_scene_says_so_when_nothing_is_left(monkeypatch):
+@pytest.mark.django_db
+def test_the_base_calendar_scene_says_so_when_nothing_is_left(fixed_day, monkeypatch):
     monkeypatch.setattr(scene_base_calendar, "_lines", lambda plan: None)
     with pytest.raises(RuntimeError, match="no fiscal year"):
         scene_base_calendar.setup(None)
 
 
-@_SCENE
-def test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting(w, monkeypatch):  # noqa: F811
+@pytest.mark.django_db
+def test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting(
+    fixed_day, w, monkeypatch
+):  # noqa: F811
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),
@@ -466,8 +464,8 @@ def test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting(w, mon
     assert papermail.closing_event(mailing).kind == "discarded"
 
 
-@_SCENE
-def test_the_statements_scene_leaves_a_batch_without_a_waiting_send(w, monkeypatch):  # noqa: F811
+@pytest.mark.django_db
+def test_the_statements_scene_leaves_a_batch_without_a_waiting_send(fixed_day, w, monkeypatch):  # noqa: F811
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),
