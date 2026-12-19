@@ -89,7 +89,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Online payments do not match Stripe | daily sync | board and sysadmins (urgent) | `[Board] Online payments: records do not match Stripe` | how many differences, nothing changed, link | `payments/sync.py:_email_board_and_sysadmins` | specific |
 | Vendor information form link | board sends onboarding | the vendor | `Vendor information form: <name>` | the single-use form link | `operations/vendor_onboarding.py:send_link_email` | specific |
 | Vendor onboarding submitted | vendor submits | board | `[Board] Vendor onboarding: Acme Paving submitted its form for review` | vendor, not active until two approvals, what to do, link | `operations/vendor_onboarding.py:_tell_board_submitted` | changed |
-| Approved invoice voided, books start, security level raised, other delayed approvals (D111) | `core.delayed.tell_board` callers | board | `Approval needed: …`, `Notice: …`, `Took effect: …`, `Approved invoice voided` | who, what, amounts, when it takes effect, link | `core/delayed.py:tell_board` (kept until sent: `comms/board_notice.py:_send`, catch-up #290) | specific |
+| Approved invoice voided, books start, security level raised, other delayed approvals (D111) | `core.delayed.tell_board` callers | board | `Approval needed: …`, `Notice: …`, `Took effect: …`, `Approved invoice voided` | who, what, amounts, when it takes effect, link | `core/delayed.py:tell_board` (kept until sent: `comms/board_notice.py:_send_each`, catch-up #290) | specific |
 
 ## Community, documents and reminders
 
