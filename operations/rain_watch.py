@@ -1,9 +1,9 @@
 """The rain watch (D-INSPECT, owner 2026-12-18: "Automatic rain watch + manual").
 
 Twice a day the portal reads the hourly rain at the community's location from
-Open-Meteo (owner 2026-12-19: an open weather service, not an airport's
-station): free for a non-profit, no key, no account, data under CC BY 4.0
-(credited where it is shown). Each day's rain in the community's time zone is
+Open-Meteo through ``core.weather`` (owner 2026-12-19: an open weather
+service, not an airport's station; data under CC BY 4.0, credited where it is
+shown). Each day's rain in the community's time zone is
 added up from the hours already past (never the forecast). When a day's rain
 is over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
 inch of rain"), an after-storm inspection is opened for that plan, due
@@ -15,122 +15,27 @@ a kilometre, leaves the portal.
 from __future__ import annotations
 
 import datetime as _dt
-import json
 import logging
-import re
-import urllib.error
-import urllib.parse
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from core.outbound import http_request
+from core import weather
 
 log = logging.getLogger(__name__)
 
-BASE = "https://api.open-meteo.com/v1/forecast"
-CREDIT = "Rain data: Open-Meteo.com (CC BY 4.0)"
-CREDIT_URL = "https://open-meteo.com/"
-# "40.70, -79.80": latitude then longitude, in decimal degrees.
-LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
-TIMEOUT = 20
-MAX_BYTES = 1024 * 1024
-
-
-class RainWatchError(Exception):
-    pass
-
-
-def parse_location(text: str) -> tuple[float, float] | None:
-    """(latitude, longitude) rounded to 2 places (about 1 km), or None."""
-    m = LOCATION_RE.match(text or "")
-    if not m:
-        return None
-    lat, lon = round(float(m.group(1)), 2), round(float(m.group(2)), 2)
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        return None
-    return lat, lon
-
-
-def location() -> tuple[float, float] | None:
-    """The location set in Settings (blank: no rain watch)."""
-    from community.rules import rule
-
-    return parse_location(rule("inspection.rain_location") or "")
-
-
-def place_key(loc: tuple[float, float]) -> str:
-    """How a location's readings are kept: "40.70,-79.80"."""
-    return f"{loc[0]:.2f},{loc[1]:.2f}"
-
-
-def _get(url: str) -> dict:
-    request = http_request(url, headers={"Accept": "application/json"})
-    opener = _opener()
-    try:
-        with opener.open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
-            data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise RainWatchError("The weather service did not answer.") from exc
-    if len(data) > MAX_BYTES:
-        raise RainWatchError("The weather service's answer was too large.")
-    try:
-        return json.loads(data)
-    except ValueError as exc:
-        raise RainWatchError("The weather service's answer could not be read.") from exc
-
-
-def _opener():
-    """No redirects: only api.open-meteo.com is ever read."""
-    import urllib.request
-
-    class _NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-
-    return urllib.request.build_opener(_NoRedirect)
+CREDIT = weather.CREDIT
+CREDIT_URL = weather.CREDIT_URL
+RainWatchError = weather.WeatherError
+parse_location = weather.parse_location
+location = weather.location
+place_key = weather.place_key
 
 
 def hourly(loc: tuple[float, float]) -> list[tuple[_dt.datetime, float]]:
-    """(end of the hour, inches of rain in it) for yesterday and today, in the
-    community's time zone, as the service gives them (today's later hours are
-    a forecast; ``daily_hundredths`` leaves them out)."""
-    tz = timezone.get_current_timezone()
-    query = urllib.parse.urlencode(
-        {
-            "latitude": f"{loc[0]:.2f}",
-            "longitude": f"{loc[1]:.2f}",
-            "hourly": "precipitation",
-            "precipitation_unit": "inch",
-            "timezone": str(tz),
-            "past_days": 1,
-            "forecast_days": 1,
-        }
-    )
-    data = _get(f"{BASE}?{query}")
-    if data.get("error"):
-        raise RainWatchError("The weather service refused the request.")
-    hours = (data.get("hourly") or {}).get("time") or []
-    rain = (data.get("hourly") or {}).get("precipitation") or []
-    unit = ((data.get("hourly_units") or {}).get("precipitation") or "inch").lower()
-    if unit not in ("inch", "in"):
-        raise RainWatchError("The weather service answered in another unit.")
-    out = []
-    for stamp, value in zip(hours, rain, strict=False):
-        if value is None:
-            continue
-        try:
-            when = _dt.datetime.fromisoformat(stamp)
-            inches = float(value)
-        except (TypeError, ValueError):
-            continue
-        if when.tzinfo is None:
-            when = when.replace(tzinfo=tz)
-        if not 0 <= inches < 20:
-            continue
-        out.append((when, inches))
-    return out
+    """(end of the hour, inches) for yesterday and today, read fresh."""
+    return weather.reading(loc, fresh=True)["hourly"]
 
 
 def daily_hundredths(

@@ -2919,7 +2919,7 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
 RETIRED: dict[str, str] = {
     "inspection.rain_station": (
         "D-INSPECT (owner 2026-12-19): the rain watch reads an open weather service at the "
-        "community's location (inspection.rain_location), not an airport's station."
+        "community's location (weather.location), not an airport's station."
     ),
     "books.surplus_from_reserve": (
         "D-NOVEMBER (owner 2026-12-14): nothing is paid out of the reserve; a surplus "
@@ -3047,11 +3047,11 @@ def validate_value(key: str, raw: str) -> str:
 LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
 # D-INSPECT: a place as "latitude, longitude" (owner 2026-12-19: an open
 # weather service by location, not an airport's station).
-LOCATION_RULES = frozenset({"inspection.rain_location"})
+LOCATION_RULES = frozenset({"weather.location"})
 
 
 def _location_ok(raw: str) -> bool:
-    from operations.rain_watch import parse_location
+    from core.weather import parse_location
 
     return parse_location(raw) is not None
 
@@ -3452,18 +3452,18 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
 
 # The rain watch (D-INSPECT, owner 2026-12-18; 2026-12-19 by location): where
 # rain is measured to open after-storm inspections. Weather, not a governing rule.
-REGISTRY["inspection.rain_location"] = RuleSpec(
-    "inspection.rain_location",
-    "Where the rain watch measures rain",
+REGISTRY["weather.location"] = RuleSpec(
+    "weather.location",
+    "The community's location, for its weather",
     TEXT,
     "",
     "Inspections",
     "The community's location as latitude, longitude (for example 40.70, -79.80). On a "
     "computer, right-click the stormwater basin in Google Maps and click the numbers to copy "
-    "them. Twice a day the portal reads that spot's rain from Open-Meteo, a free open weather "
-    "service, and when a day passes an inspection plan's amount it opens an after-storm "
-    "inspection and tells the board. Leave blank for no rain watch; storms can still be "
-    "logged by hand.",
+    "them. The portal reads that spot's weather from Open-Meteo, a free open weather "
+    "service: twice a day its rain, and when a day passes an inspection plan's amount it "
+    "opens an after-storm inspection and tells the board. Leave blank for no rain watch; "
+    "storms can still be logged by hand.",
     optional=True,
 )
 

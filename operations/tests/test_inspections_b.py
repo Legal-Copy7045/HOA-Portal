@@ -20,6 +20,7 @@ from django.utils import timezone
 from community.models import CommonArea, GoverningRule, Role
 from community.tests.factories import LotFactory, make_member
 from compliance.models import Violation, ViolationCategory
+from core import weather
 from core.policy import SYSTEM
 from operations import inspections as svc
 from operations import rain_watch
@@ -75,13 +76,13 @@ def _service(answer):
             asked.append(request)
             return _Answer(json.dumps(answer).encode())
 
-    return mock.patch.object(rain_watch, "_opener", return_value=Opener()), asked
+    return mock.patch.object(weather, "_opener", return_value=Opener()), asked
 
 
 def _set_location(value):
     from community import services as community
 
-    community.set_rule(key="inspection.rain_location", value=value, actor=SYSTEM)
+    community.set_rule(key="weather.location", value=value, actor=SYSTEM)
 
 
 @pytest.fixture
@@ -140,6 +141,62 @@ def test_the_rain_watch_opens_one_storm_inspection_and_tells_the_board(
     assert client_inspection == storm
 
 
+def test_heavy_rain_prompts_the_board_with_the_due_date(w, django_capture_on_commit_callbacks):
+    """Steve 2026-12-19: "Prompt the board if a weather event requires the
+    inspection": an email with the due date, and My items until it is filed."""
+    _set_location("40.70, -79.80")
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    patcher, _ = _service(_hours({(yesterday, h): 0.2 for h in range(1, 9)}))  # 1.60 in
+    mail.outbox.clear()
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 1
+    due = yesterday + datetime.timedelta(days=2)
+    heavy = [m for m in mail.outbox if "Heavy rain" in m.subject]
+    assert heavy and f"{due:%B} {due.day}" in heavy[0].subject
+    assert w["board"].email in heavy[0].to
+    items = [i for i in svc.my_items(w["board"]) if i.area == "Inspections"]
+    assert any(i.due == due and "After-storm" in i.title for i in items)
+    storm = Inspection.objects.get(reason=Reason.STORM)
+    _answer = {i["key"]: {"result": "ok", "note": ""} for i in w["plan"].checklist}
+    svc.save_answers(storm, actor=w["board"], answers=_answer, rating="good")
+    svc.file_inspection(storm, actor=w["board"])
+    items = [i for i in svc.my_items(w["board"]) if i.area == "Inspections"]
+    assert not any("After-storm" in i.title for i in items)
+
+
+def test_one_cached_read_serves_the_current_weather_too(w):
+    """core.weather: one lookup for the portal; the rain watch reads fresh and
+    leaves it for 30 minutes for everyone else (Acorn's weather)."""
+    from django.core.cache import cache
+
+    _set_location("40.70, -79.80")
+    cache.delete("weather:40.70,-79.80")
+    answer = _hours({})
+    answer["current"] = {
+        "weather_code": 75,
+        "wind_speed_10m": 31.5,
+        "wind_gusts_10m": 52.0,
+        "precipitation": 0.0,
+        "snowfall": 0.8,
+    }
+    patcher, asked = _service(answer)
+    with patcher:
+        rain_watch.check()
+        now = weather.reading()
+        again = weather.reading()
+    assert len(asked) == 1  # the rain watch's fresh read, then the kept one
+    url = asked[0].full_url
+    assert "current=weather_code" in url and "wind_speed_unit=mph" in url
+    assert now["current"] == {
+        "weather_code": 75.0,
+        "wind_mph": 31.5,
+        "gusts_mph": 52.0,
+        "rain_in": 0.0,
+        "snow_in": 0.8,
+    }
+    assert again["read_at"] == now["read_at"]
+
+
 def test_light_rain_and_forecast_rain_open_nothing(w):
     _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
@@ -165,7 +222,7 @@ def test_a_location_must_be_latitude_then_longitude(w):
     for bad in ("KPIT", "40.7", "91, 10", "40.7, -190", "40.7; -79.8", "x, y"):
         with pytest.raises(ValueError):
             _set_location(bad)
-    assert not GoverningRule.objects.filter(key="inspection.rain_location").exists()
+    assert not GoverningRule.objects.filter(key="weather.location").exists()
     assert rain_watch.parse_location(" 40.70 , -79.80 ") == (40.7, -79.8)
 
 
@@ -184,7 +241,7 @@ def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
             return _Answer(b"<html>busy</html>")
 
     with (
-        mock.patch.object(rain_watch, "_opener", return_value=Broken()),
+        mock.patch.object(weather, "_opener", return_value=Broken()),
         pytest.raises(rain_watch.RainWatchError),
     ):
         rain_watch.check()
@@ -193,7 +250,7 @@ def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
         rain_watch.check()
     from operations import tasks
 
-    with mock.patch.object(rain_watch, "_opener", return_value=Broken()):
+    with mock.patch.object(weather, "_opener", return_value=Broken()):
         assert tasks.rain_watch(timestamp=0) == 0
 
 

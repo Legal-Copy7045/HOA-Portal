@@ -1600,7 +1600,7 @@ GROUP_NOTES["Inspections"] = (
     "stormwater facilities are inspected, including after heavy rain. Where the "
     "portal measures rain is a working choice, not a governing rule."
 )
-GUIDES["inspection.rain_location"] = Guide(
+GUIDES["weather.location"] = Guide(
     BOARD,
     "The Act says nothing about it; the Declaration's after-storm inspections are what it serves.",
     "The stormwater basin's latitude and longitude, from a map.",
