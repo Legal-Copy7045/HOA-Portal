@@ -18,7 +18,7 @@
     <div class="field"><label for="a-r">Who runs it <span class="muted">(optional, for example the township or the school district)</span></label><input id="a-r" name="runner" value="{{ form.runner }}" maxlength="100"></div>
     <div class="field"><label for="a-l">Official website <span class="muted">(optional; Acorn shows it but never opens it)</span></label><input id="a-l" name="link" value="{{ form.link }}" maxlength="300" inputmode="url"></div>
     <div class="field"><label for="a-c">Check again every</label><select id="a-c" name="check_months">{% for m in check_choices %}<option value="{{ m }}"{% if form.check_months == m|stringformat:"s" %} selected{% endif %}>{{ m }} month{{ m|pluralize }}</option>{% endfor %}</select></div>
-    <div class="form-actions"><button type="submit" name="action" value="save" data-testid="guide-answer-save">Save and teach Acorn</button> <a href="{% url 'community_guide_manage' %}">Cancel</a></div>
+    <div class="form-actions"><button type="submit" name="action" value="save" data-testid="guide-answer-save">Save and teach Acorn</button> <a class="btn secondary" href="{% url 'community_guide_manage' %}">Cancel</a></div>
     <p class="small muted">Any board member can save. Every version is kept with who saved it.</p>
   </form>
   {% if item %}<form method="post" class="card">{% csrf_token %}<h2>Take it down</h2><p class="small muted">Owners and Acorn stop seeing it. Its history is kept.</p><button type="submit" name="action" value="remove" class="secondary danger" data-testid="guide-answer-remove">Take down</button></form>{% endif %}

@@ -4,7 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Community guide</h1>
     <p class="subtitle">Everyday answers about living here, kept up to date by the board. For rules, see the governing documents.</p></div>
-    {% if can_edit %}<div class="actions"><a class="btn secondary" href="{% url 'community_guide_manage' %}" data-testid="guide-manage-link">{% icon "edit" %} Edit the guide</a></div>{% endif %}</div>
+    {% if can_edit %}<div class="actions"><a class="btn secondary" href="{% url 'community_guide_manage' %}" data-testid="guide-manage-link">{% icon "pencil" %} Edit the guide</a></div>{% endif %}</div>
 
   <form class="card" method="get" action="{% url 'community_guide' %}" role="search" data-testid="guide-search">
     <div class="field"><label for="guide-q">Search the guide</label>

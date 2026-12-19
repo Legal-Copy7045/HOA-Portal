@@ -12,6 +12,7 @@
 #   production switch, sole board member, welcome invitation) are walked in
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
+  nightly_walk_20261219.yaml: layout_or_wording  # nightly walk 2026-12-19: Community guide edit icon from the sprite and full-size Cancel buttons; the same for every role
   ui_checks_0110.yaml: layout_or_wording  # 0.110.0 email vs paper mail icons and words, walk layout rules, one-off spacing guard and walk gate: the same for every role; the walk runs each rule per role (D-MAIL-ICONS, D-WALK-GATE)
   privacy_terms_exact.yaml: tooling  # 0.131.0 private-terms check on main denies only exact real values (PR 216): CI tooling, no role involved
   walk_nightly_0113.yaml: tooling  # 0.113.0 a release walks only what it changes, the whole walk nightly, the morning list (D-WALK-NIGHTLY)
