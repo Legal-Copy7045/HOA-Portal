@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-17ga3r",
- "reviewed_commit": "11f8dfc41d6d541ce2e8054b9c39e41064a93ac8",
- "reviewed_at": "2026-12-19 22:23 UTC",
+ "reviewed_commit": "430771d6bbe53abf1e37eb499274802e7569b096",
+ "reviewed_at": "2026-12-19 22:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -301,6 +301,15 @@
    "outcome": "catch-up",
    "note": "low/info: wording when no questions are kept; extra test",
    "issue": "#333"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "info",
+   "title": "New scoping allowlist reason says email_per_day counts rows, but it sums each row's recipients",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1006,
+   "outcome": "fixed",
+   "note": "reason reworded"
   }
  ]
 }
