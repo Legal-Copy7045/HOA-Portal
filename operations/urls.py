@@ -4,6 +4,7 @@ from operations import finance_views as fv
 from operations import onboarding_views as ov
 from operations import register_views, views
 from operations import request_views as rv
+from operations import volunteering_views as vv
 
 urlpatterns = [
     path("board/tasks/", views.tasks, name="tasks"),
@@ -151,4 +152,37 @@ urlpatterns += [
         pv.vendor_check_action,
         name="vendor_check_action",
     ),
+    # Volunteering (D-VOLUNTEER, owner 2026-12-18, optional feature "volunteering").
+    path("volunteer/", vv.volunteer, name="volunteer"),
+    path("volunteer/terms/", vv.volunteer_terms, name="volunteer_terms"),
+    path("volunteer/<int:pk>/", vv.volunteer_activity, name="volunteer_activity"),
+    path("volunteer/<int:pk>/backup/", vv.volunteer_backup, name="volunteer_backup"),
+    path("volunteer/turns/<int:pk>/", vv.volunteer_turn, name="volunteer_turn"),
+    path("volunteer/turns/<int:pk>/take/", vv.volunteer_take, name="volunteer_take"),
+    path("volunteer/turns/<int:pk>/done/", vv.volunteer_done, name="volunteer_done"),
+    path("volunteer/turns/<int:pk>/back-out/", vv.volunteer_back_out, name="volunteer_back_out"),
+    path("volunteer/turns/<int:pk>/swap/", vv.volunteer_swap_ask, name="volunteer_swap_ask"),
+    path("volunteer/turns/<int:pk>/calendar.ics", vv.volunteer_turn_ics, name="volunteer_turn_ics"),
+    path("volunteer/swaps/<int:pk>/", vv.volunteer_swap, name="volunteer_swap"),
+    path(
+        "volunteer/swaps/<int:pk>/answer/", vv.volunteer_swap_answer, name="volunteer_swap_answer"
+    ),
+    path("volunteer/swaps/<int:pk>/take/", vv.volunteer_offer_take, name="volunteer_offer_take"),
+    path(
+        "volunteer/swaps/<int:pk>/withdraw/",
+        vv.volunteer_swap_withdraw,
+        name="volunteer_swap_withdraw",
+    ),
+    path(
+        "volunteer/done/<int:pk>/photos/<int:file_id>/",
+        vv.volunteer_photo,
+        name="volunteer_photo",
+    ),
+    path("board/volunteering/", vv.volunteer_board, name="volunteer_board"),
+    path("board/volunteering/new/", vv.volunteer_new, name="volunteer_new"),
+    path("board/volunteering/terms/", vv.volunteer_terms_adopt, name="volunteer_terms_adopt"),
+    path("board/volunteering/<int:pk>/", vv.volunteer_manage, name="volunteer_manage"),
+    path("board/volunteering/<int:pk>/edit/", vv.volunteer_edit, name="volunteer_edit"),
+    path("board/volunteering/<int:pk>/state/", vv.volunteer_state, name="volunteer_state"),
+    path("board/volunteering/turns/<int:pk>/assign/", vv.volunteer_assign, name="volunteer_assign"),
 ]

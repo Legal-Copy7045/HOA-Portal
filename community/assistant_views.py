@@ -73,7 +73,7 @@ def _remember(request, question, answer) -> int | None:
     if int(rule("assistant.keep_days") or 0) <= 0:
         request.session.pop(HISTORY_KEY, None)
         return None
-    if answer.outcome == "about_me":
+    if answer.outcome in ("about_me", "playful"):
         return None  # release 0.132.0 review BUG-005: nothing for the board in it
     history = [h for h in request.session.get(HISTORY_KEY, []) if isinstance(h, dict)]
     n = max([h.get("n", 0) for h in history] + [0]) + 1

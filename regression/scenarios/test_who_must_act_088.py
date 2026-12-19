@@ -322,6 +322,11 @@ NOTHING_WAITS = {
     "coowner.invite": "an owner's email invitation goes straight to the co-owner, who acts on "
     "it; the board is told of the sign-up, nothing waits for it (D-OWNER-SETUP)",
     "owner_setup.use": "one's own setup steps; nothing waits for anyone (D-OWNER-SETUP)",
+    "volunteer.take_part": "taking a turn, offering a swap or signing the volunteer terms: a swap "
+    "offer is emailed to the neighbors it names and answered on Volunteering; a turn nobody "
+    "takes is emailed to the committee by operations.volunteering.send_reminders (D-VOLUNTEER)",
+    "volunteer.run": "the committee's or board's own work on its activity; nothing waits for "
+    "anyone else, and turns nobody covers are emailed to the board (D-VOLUNTEER)",
     "assistant.ask": "asking the help assistant answers at once; nothing waits for anyone "
     "(D-ASSISTANT)",
     "committee.mine": "reads one's own committees",

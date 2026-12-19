@@ -1,0 +1,151 @@
+{
+ "branch": "claude/project-thread-o33sg4",
+ "reviewed_commit": "43282605cfb1dcab4d396d4ce2ec9aa1c86160d0",
+ "reviewed_at": "2026-12-19 12:26 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Swap page shows the asker's name to volunteers who have not accepted the terms",
+   "file": "operations/volunteering_views.py",
+   "line": 411,
+   "outcome": "fixed",
+   "note": "2c75240a",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Done photos are scanned and re-encoded before the holder-or-runner check",
+   "file": "operations/volunteering.py",
+   "line": 1098,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Fair-share limit can be exceeded by concurrent takes of different turns",
+   "file": "operations/volunteering.py",
+   "line": 709,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A trade can still be accepted after the activity is closed",
+   "file": "operations/volunteering.py",
+   "line": 912,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Crossed trade requests accepted at once can deadlock",
+   "file": "operations/volunteering.py",
+   "line": 907,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Failed-refund board item can blame an unrelated payment reversal",
+   "file": "payments/refund_receipts.py",
+   "line": 86,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A runner can assign a neighbor's held turn to themselves",
+   "file": "operations/volunteering.py",
+   "line": 748,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "First refund-status call in the poller is outside the error guard",
+   "file": "payments/sync.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "medium",
+   "title": "The board cannot create or edit an activity run by the board: the 'The board' choice is an empty value on a required field",
+   "file": "operations/volunteering_views.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "f71465a9"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "low",
+   "title": "'Not marked done' alert tells the backup list a held, already-ended turn 'has nobody now' and to take it",
+   "file": "operations/volunteering.py",
+   "line": 1394,
+   "outcome": "fixed",
+   "note": "2c75240a",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "low",
+   "title": "Opposite lock order between swap answering and turn changes can deadlock (a 500 page)",
+   "file": "operations/volunteering.py",
+   "line": 902,
+   "outcome": "catch-up",
+   "note": "low, unlikely or nuisance only; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "Ask/withdraw loop sends unlimited 'A neighbor asks to swap turns' emails to a chosen neighbor",
+   "file": "operations/volunteering.py",
+   "line": 867,
+   "outcome": "catch-up",
+   "note": "low, unlikely or nuisance only; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "Reminders now go out for closed activities and tell holders to 'Offer a swap', which a closed activity refuses; closing no longer stops any reminder",
+   "file": "operations/volunteering.py",
+   "line": 1373,
+   "outcome": "fixed",
+   "note": "42d5ae82"
+  },
+  {
+   "id": "SIR-014",
+   "severity": "low",
+   "title": "Stale-status guard covers only 'pending': a stale 'succeeded' read can still follow 'failed' and hide a refund that did not go through",
+   "file": "payments/refund_receipts.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "42d5ae82"
+  },
+  {
+   "id": "SIR-015",
+   "severity": "low",
+   "title": "Closing sign-up now stops the committee's 'Not marked done' alert and the board's safety net for held turns that are still to be worked",
+   "file": "operations/volunteering.py",
+   "line": 1407,
+   "outcome": "fixed",
+   "note": "Closed sign-up keeps the not-done alert and the board safety net; test_a_missed_turn_is_told_after_sign_up_closes"
+  }
+ ]
+}

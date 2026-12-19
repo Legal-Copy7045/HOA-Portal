@@ -360,6 +360,15 @@ SUBPAGES = {
     # D140: writing, one's own reviews and a business's page open from the list.
     "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
     "vendor_review_moderation": ["vendor_review_merge"],
+    # D-VOLUNTEER: an activity, a turn, a swap and the terms open from Volunteer;
+    # an activity's committee view, setup and the terms from Volunteering.
+    "volunteer": ["volunteer_activity", "volunteer_turn", "volunteer_swap", "volunteer_terms"],
+    "volunteer_board": [
+        "volunteer_manage",
+        "volunteer_new",
+        "volunteer_edit",
+        "volunteer_terms_adopt",
+    ],
     # 0.69.0 (owner 2026-12-03): one "Invitations" (Roll-out, Sign-ups and the
     # old Invitations page); the old addresses redirect there.
     "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
@@ -740,6 +749,15 @@ SECTION_HUBS = {
                 "Vendor contracts and their terms.",
                 True,
             ),
+            # D-VOLUNTEER (optional feature): neighbors taking turns at a shared job.
+            (
+                "Volunteering",
+                "volunteer_board",
+                "rota",
+                "volunteer.view_all",
+                "Volunteer turns, the gaps and the record of work done.",
+                False,
+            ),
             # Insurance, vendor certificates and contract deadlines (D72).
             (
                 "Renewals",
@@ -837,6 +855,8 @@ SECTIONS = [
             ("Common area bookings", "reservations", "bookmark", "reservation.view"),
             # Residents' reviews of businesses they hired (D140, optional feature).
             ("Vendor reviews", "vendor_reviews", "star", "vendor_review.view"),
+            # Neighbors taking turns at a shared job (D-VOLUNTEER, optional feature).
+            ("Volunteer", "volunteer", "helping-hand", "volunteer.view"),
         ],
     ),
     (
@@ -900,6 +920,8 @@ SECTIONS = [
             ("Work orders", "work_orders", "wrench", "finance.view"),
             ("Vendors", "vendors", "truck", "finance.view"),
             ("Contracts", "contracts", "briefcase", "finance.view"),
+            # D-VOLUNTEER (optional feature): the committee's and the board's side.
+            ("Volunteering", "volunteer_board", "rota", "volunteer.view_all"),
         ],
     ),
     (
@@ -1106,6 +1128,7 @@ OWNER_GROUPS = (
             "community_projects",
             "reservations",
             "vendor_reviews",
+            "volunteer",
         ),
     ),
 )

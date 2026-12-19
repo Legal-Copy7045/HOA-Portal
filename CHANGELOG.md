@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.143.0 — 2026-12-19
+
+Volunteering, a receipt for every online refund, and playful answers from Acorn and the helpers (owner, 2026-12-18 and 2026-12-19; D-VOLUNTEER, D-REFUND-RECEIPT, D-ACORN-DAFT).
+
+- New (owner: "get rid of the lawn maintenance company and self manage that ... volunteers", "make it a feature that can be turned on or off"; D-VOLUNTEER, operations 0028, comms 0058): Volunteering, an optional feature that is off by default (Features step and its own setup step). A committee writes and runs an activity (title, subtitle, what the job is, places, season, turn length); owners, household members and tenants with a login accept the volunteer terms (version 1 seeded) and take turns, back out until 48 hours before, ask to swap until 24 hours before, join the backup list and mark a turn done with photos (location removed). The committee covers what stays open. Neighbors see first name and initial only; an announcement can link to an activity. Owners: Community > Volunteer; committee and board: Property & vendors > Volunteering.
+- New (owner: "Why doesn't a refund have a receipt?"; D-REFUND-RECEIPT, payments 0012): each online refund line on My account has a receipt icon like payment lines; the PDF shows the amount, date, the payment it gives back, where the money went (kind and last four digits) and its status (Pending, Completed, Did not go through). A recorded refund that later fails opens a "Refund did not go through" board item.
+- New (owner: "can Acorn (or its personas) answer some daft questions? And when it can't answer a question, mix up its responses?"; D-ACORN-DAFT): about twenty kinds of daft question get a playful line in the helper's own voice, with no AI and no question used; Duncan and Lilly joke about where the other one is; many more "can't answer" lines, never the same one twice in a row; money and legal questions and days of remembrance stay plain.
+- Fixed (release review): marking a turn done checks the holder before reading photos; a trade can't be accepted after sign-up closes; crossed trades no longer deadlock; one refund-status error no longer stops later refunds being seen. Lows queued in #305.
+
 ## 0.142.0 — 2026-12-19
 
 The owner setup wizard with passwordless sign-up, a signed copy of each online amendment ballot, 0 meaning no per-person question limit, and our own review in Aikido's place (owner, 2026-12-19; D-OWNER-SETUP, D-AMEND-COPY, D-STAND-IN).

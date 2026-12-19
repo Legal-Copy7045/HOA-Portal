@@ -97,6 +97,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
         NOT_MAILED,
         "a payment receipt the payer downloads (emailed with the payment)",
     ),
+    "payments/refund_receipts.py:receipt_pdf": (
+        NOT_MAILED,
+        "a refund receipt the owner downloads from My account (D-REFUND-RECEIPT)",
+    ),
     "ledger/payment_slips.py:_paragraphs": (
         NOT_MAILED,
         "payment slips with no addressee, printed by the owner or the board",

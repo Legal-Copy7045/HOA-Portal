@@ -433,6 +433,27 @@ hop, blink and bounce like Acorn and have their own thinking motion (`data-motio
 nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project files
 `personas/festive/`.
 
+## Daft questions and a mix of "can't answer" lines (D-ACORN-DAFT)
+
+Owner 2026-12-19. `community/acorn_daft.py`: `kind_of` matches about twenty kinds of daft
+question on the WHOLE question (a leading "hey Acorn," and a trailing name or "please" trimmed;
+80 characters at most; one sentence), so "What time is the annual meeting?" still goes to the
+documents. `answer` returns the helper's own line (`LINES[kind]["*"]` plus the helper's or the
+dog's own; `{time}`/`{day}` from the community's clock) or None. It runs in `assistant.ask` right
+after the look question: outcome `playful`, no AI, no question used, not recorded and not kept
+for Send to the board (only the person's own carried conversation shows it), no board link under it. Duncan and Lilly answer "Where is <the other>?" with a
+silly line (themselves: "Right here!"); other helpers leave it to the usual path. Never for a
+`serious` question; days of remembrance and the plain Help helper get `PLAIN` words (time and date
+still answered). Lines never state a community fact (tested for rule, fee and money words), are
+American English, and are not repeated back to back (session `acorn_daft_last`).
+
+"Can't answer" lines: `acorn_lines.NOT_FOUND` (12) and `OFF_TOPIC` (8), each helper's own in
+`acorn_lines.OWN` (the dogs' use `{other}`), `SERIOUS_NOT_FOUND` (3 plain wordings for money and
+legal questions). `acorn_lines.line(kind, helper, request, other)` never repeats the last line of
+that kind for the person (session `acorn_last_line`, only for lines shown as answers, so a page
+load never writes the session); `options()` lists every line a helper may say. The plain Help
+helper and days of remembrance get `PLAIN_CANT`'s plain words.
+
 ## The Community guide (D-COMMUNITY-GUIDE)
 
 Owner 2026-12-18: owners will ask about trash, recycling, utilities and the township, none of
