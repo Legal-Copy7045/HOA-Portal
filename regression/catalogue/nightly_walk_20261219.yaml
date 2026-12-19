@@ -1,0 +1,5 @@
+# Nightly walk 2026-12-19 fixes (catch-up). IDs issued at integration; `match` runs over "<stage>:<check>".
+- feature: "Every icon a template names is drawn from the sprite (the Community guide's Edit the guide icon), and the Community guide's Cancel links are full-size buttons on phones"
+  since: "catch-up"
+  docs: docs/claude/ui-review.md
+  match: ["^unit:core/tests/test_template_icons_nightly\\.py::"]
