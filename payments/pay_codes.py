@@ -19,8 +19,10 @@ nothing else:
 - the receipt goes to the home's owners who chose email.
 
 The page offers to make an account: the home is known, so it leads to "Which
-owner are you?" with the owners on record who have no login, then the usual
-emailed-code confirmation of an address of their own (as a printed invitation).
+owner are you?" with the owners on record who have no login and an email on
+file, and sends the usual emailed invitation to that address. A code holder
+never chooses an address (release 0.146 review): an owner with no email on
+file asks the board for a sign-up letter.
 """
 
 from __future__ import annotations
@@ -174,11 +176,12 @@ def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     typed amount: a pay code can't put credit on the account)."""
     from ledger import allocation
     from ledger.accounts import CURRENT
+    from payments import bank_status
     from payments import checkout as flow
 
-    # One-time bank payments still processing are on their way: never asked
-    # for again (release 0.146 review SIR-502).
-    due = flow.payable_cents(row.lot_id) - flow.processing_cents(row.lot_id)
+    # Bank payments still processing (one-time and autopay) are on their way:
+    # never asked for again (release 0.146 review SIR-502).
+    due = flow.payable_cents(row.lot_id) - bank_status.all_processing_cents(row.lot_id)
     if due <= 0:
         return 0, []
     with system_access("statement pay code"):
@@ -299,14 +302,17 @@ def own_checkout(request, pk: int) -> PendingCheckout | None:
 
 
 def signup_owners(row: StatementPayCode) -> list:
-    """The owners on record of the home who have no login yet (for "Make my
-    account"), oldest ownership first."""
+    """The owners on record of the home who have no login yet and an email on
+    file (for "Make my account"; release 0.146 review SIR-001: never a no-email
+    sign-up from a code), oldest ownership first."""
     from community.models import Ownership
 
     with system_access("pay code: owners without a login"):
         rows = (
             Ownership.objects.active()
             .filter(lot_id=row.lot_id, person__user__isnull=True)
+            .exclude(person__email__isnull=True)
+            .exclude(person__email="")
             .select_related("person")
             .order_by("start_date", "pk")
         )

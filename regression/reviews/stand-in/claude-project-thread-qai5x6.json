@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-qai5x6",
- "reviewed_commit": "ed51273ab63d1e2825471a5579f67b0c1ea55c8b",
- "reviewed_at": "2026-12-19 19:49 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "3e83dbf2c97ab5ed74cd6b401f7b44c94cceb28c",
+ "reviewed_at": "2026-12-19 20:15 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -64,9 +64,12 @@
    "severity": "medium",
    "title": "Pay-code page asks for the full amount again while a bank payment is still processing (double payment, credit pushed onto the account)",
    "file": "payments/pay_codes.py",
-   "line": 173,
+   "line": 181,
    "outcome": "fixed",
-   "note": "processing one-time bank payments come off the amount due; open-checkout race queued in #328"
+   "history": [
+    "fixed: processing one-time bank payments come off the amount due; open-checkout race queued in #328"
+   ],
+   "note": "all_processing_cents: autopay debits processing come off too"
   },
   {
    "id": "SIR-503",
@@ -130,6 +133,159 @@
    "line": 752,
    "outcome": "catch-up",
    "issue": "#328"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "Previews and every re-render of a mailed statement issue live pay codes",
+   "file": "comms/paper_statements.py",
+   "line": 513,
+   "outcome": "fixed",
+   "note": "batch_pdf codes only when printing for mail by hand (_printing_for_mail); remaining service page counts in #329, harmless now that codes can't choose an address"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Pending-invitation check blocks the owner for 7 days on a sign-up anyone abandoned, and says an email was sent when none was",
+   "file": "accounts/home_signup.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "no-email path removed; pending email invitation now says one is waiting"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "high",
+   "title": "Manager or auditor can mint a pay code and make a login for an owner, bypassing board-only invitations",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "medium",
+   "title": "An abandoned pay-code paper sign-up blocks the owner for the letter's whole life and tells them a letter is on its way that is never mailed",
+   "file": "accounts/home_signup.py",
+   "line": 706,
+   "outcome": "fixed",
+   "note": "printed-letter sign-up from a code removed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "With a pending invitation the page says 'We sent an invitation to <address on file>' although nothing was sent and the pending one may be a letter or another address",
+   "file": "accounts/home_signup.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "message now says an invitation is already waiting"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Page-count estimates issue live pay codes for every home on each render",
+   "file": "comms/paper_statements.py",
+   "line": 513,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "finance.md still says statement_paragraphs(mailed=True) prints the pay code",
+   "file": "docs/claude/finance.md",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "finance.md, security.md, decisions.md updated"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "high",
+   "title": "SIR-001/SIR-505 fix is incomplete: every download of a statement batch from Paper mail mints live pay codes, so a manager or mail.print grantee can still make a login for a no-email owner",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "without_yes_or_no turns an outright prohibition into 'You need approval first: ...' and then adds the 'not my call' lead",
+   "file": "community/assistant.py",
+   "line": 1642,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A pay-code payment that clears after a sale is receipted to the buyer's owners though it sits on the seller's account",
+   "file": "payments/receipts.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "The pay-code docstring and feature text say 'never a name', but Make my account lists the home's owners by name to anyone holding a code",
+   "file": "payments/guest_views.py",
+   "line": 142,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Re-downloading a statement mailing's letters mints new working pay codes, letting the manager start an owner's sign-up",
+   "file": "comms/papermail_views.py",
+   "line": 486,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "CLM-001 in regression/claims.yaml does not list the new anonymous pay-code pages",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Make my account shows the home's owners' names, and which of them have no login, to anyone holding the code",
+   "file": "payments/guest_views.py",
+   "line": null,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "high",
+   "title": "Any board member or the manager can mint fresh live pay codes for every home at will by re-downloading a statement batch, then use \"Make my account\" to create an owner's login at an address they choos",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "New anonymous code-taking pages /pay/ and /pay/code/ are outside the Cloudflare rate-limit rule and the country challenge",
+   "file": "infra/cloudflare/policy.json",
+   "line": 54,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "\"Make my account\" shows a statement holder the owners' names and the first letter and domain of an owner's email on file, contrary to the feature's 'never a name' promise",
+   "file": "payments/guest_views.py",
+   "line": 175,
+   "outcome": "catch-up",
+   "issue": "#329"
   }
  ]
 }

@@ -660,25 +660,23 @@ PAY_CODE_SIGNUPS_PER_DAY = 5
 
 
 class PayCodeSignup:
-    """What "Make my account" did: ``emailed`` (an invitation went to the
-    address on file, shown masked) or ``invitation`` + ``code_hash`` (no email
-    on file: the session continues as a printed letter's sign-up)."""
+    """What "Make my account" did: ``emailed``, the address on file (shown
+    masked) the invitation went to."""
 
-    def __init__(self, *, emailed: str = "", invitation=None, code_hash: str = ""):
-        self.emailed, self.invitation, self.code_hash = emailed, invitation, code_hash
+    def __init__(self, *, emailed: str = ""):
+        self.emailed = emailed
 
 
 def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=None):
     """The owner picked their name on the pay page's "Make my account". Only
-    owners on record of the pay code's home with no login (``allowed_ids``).
-    A record email gets the usual emailed invitation (never shown in full);
-    no email: a printed-letter sign-up in this session, where the owner
-    confirms an address of their own (needs Printed invitation letters)."""
-    import secrets
-
+    owners on record of the pay code's home with no login and an email on file
+    (``allowed_ids``): the usual emailed invitation to that address, never
+    shown in full. Whoever holds a statement never chooses an address (release
+    0.146 review SIR-001/EXP-001: statements are printed by the board and the
+    manager, so a code holder could otherwise sign an owner up as themselves);
+    an owner with no email on file asks the board for a sign-up letter."""
     from audit.models import AuditEvent
     from community.models import Person
-    from core import features
     from core.policy import SYSTEM
 
     if int(person_id) not in {int(i) for i in allowed_ids}:
@@ -692,39 +690,23 @@ def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=Non
     if started >= PAY_CODE_SIGNUPS_PER_DAY:
         raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
     on_file = normalize_email_address(person.email or "")
-    if not on_file and not features.enabled("paper_invitations"):
+    if not on_file:
         raise HomeSignupError(
             "We don't have an email address for you yet. Ask the board for a sign-up letter."
         )
-    if not on_file and holds_more_than_the_home(person.pk, {int(lot_id)}):
-        # Whoever holds the statement would choose the address (release 0.142
-        # review EXP-001): never for a seat, office or role holder, or an owner
-        # of another home too; the board invites them itself.
-        raise HomeSignupError("The board will send your invitation. Ask the board for it.")
     with system_access("pay code: pending invitation"):
         pending = Invitation.objects.filter(person=person).pending().exists()
     if pending:
         # A new invitation cancels the pending ones: whoever holds a statement
-        # must never be able to cancel the owner's own letter or email
-        # (release 0.146 review SIR-002). The pending one still works.
-        if on_file:
-            return PayCodeSignup(emailed=mask_email(on_file))
+        # must never cancel the owner's own letter or email (release 0.146
+        # review SIR-002). The pending one still works.
         raise HomeSignupError(
-            "A sign-up letter is already on its way to you. Use it, or ask the board."
+            "An invitation is already waiting for you. Use it, or ask the board for a new one."
         )
     record_event(
         "pay_code.signup_started",
         request=request,
         metadata={"lot_id": lot_id, "person_id": person.pk},
     )
-    if on_file:
-        services.create_invitation(person=person, actor=SYSTEM, request=request)
-        return PayCodeSignup(emailed=mask_email(on_file))
-    invitation = services.create_invitation(
-        person=person, actor=SYSTEM, request=request, channel=InvitationChannel.PAPER
-    )
-    raw = secrets.token_urlsafe(32)
-    code_hash = services.token_hash(raw)
-    with system_access("pay code sign-up"):
-        Invitation.objects.filter(pk=invitation.pk).update(token_hash=code_hash)
-    return PayCodeSignup(invitation=invitation, code_hash=code_hash)
+    services.create_invitation(person=person, actor=SYSTEM, request=request)
+    return PayCodeSignup(emailed=mask_email(on_file))

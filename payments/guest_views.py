@@ -163,15 +163,10 @@ def pay_guest_account(request):
         except (home_signup.HomeSignupError, ValueError) as exc:
             error = str(exc) if isinstance(exc, home_signup.HomeSignupError) else "Pick your name."
         else:
-            if started.emailed:
-                pay_codes.forget(request)
-                return render(
-                    request, "payments/guest/account_emailed.html", {"masked": started.emailed}
-                )
-            from accounts.views import _start_session_hashed
-
             pay_codes.forget(request)
-            return _start_session_hashed(request, started.invitation, started.code_hash)
+            return render(
+                request, "payments/guest/account_emailed.html", {"masked": started.emailed}
+            )
     return render(
         request,
         "payments/guest/account.html",

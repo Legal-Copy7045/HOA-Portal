@@ -348,20 +348,32 @@ def test_an_owner_with_an_email_on_file_gets_the_usual_invitation(
     assert client.get(reverse("pay_guest"))["Location"] == reverse("pay_code")  # code forgotten
 
 
-def test_an_owner_with_no_email_continues_as_a_letter_sign_up(client, on):
+def test_an_owner_with_no_email_is_never_signed_up_from_a_code(client, on):
+    """Release 0.146 review SIR-001/EXP-001: whoever holds a statement (the
+    board and the manager print them) never chooses an owner's address: an
+    owner with no email on file isn't listed and is told to ask the board."""
     FeatureSetting.objects.create(key="paper_invitations", enabled=True)
     casey = _owner_without_login(on["lot"])
     _open(client, _code(on))
+    assert casey.display_name not in client.get(reverse("pay_guest_account")).content.decode()
     response = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)})
-    assert response["Location"] == reverse("invite_accept")
-    page = client.get(reverse("invite_accept")).content.decode()
-    assert "Send me a code" in page
+    assert response.status_code == 200
+    assert "Pick your name" in response.content.decode()
+    from accounts import home_signup
+
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for a sign-up letter"):
+        home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
+    assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
+    with system_access("t"):
+        from accounts.models import Invitation
+
+        assert not Invitation.objects.filter(person=casey).exists()
 
 
 def test_no_email_never_lets_the_code_holder_pick_an_address_for_a_role_or_another_home(client, on):
     """Release 0.142 review EXP-001 carried to pay codes: whoever holds the
-    statement would choose the address, so an owner with a role, or with
-    another home too, is never signed up that way; the board invites them."""
+    statement would choose the address, so an owner with no email on file,
+    with a role or another home or not, is never signed up that way."""
     from accounts.tests.test_home_signup import _arc_role
 
     FeatureSetting.objects.create(key="paper_invitations", enabled=True)
@@ -374,27 +386,30 @@ def test_no_email_never_lets_the_code_holder_pick_an_address_for_a_role_or_anoth
         _open(c, _code(on))
         response = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
         assert response.status_code == 200
-        assert "The board will send your invitation" in response.content.decode()
+        assert "Pick your name" in response.content.decode()
     assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
 
 
-def test_no_email_and_no_letters_asks_the_board(client, on):
+def test_no_email_and_no_letters_asks_the_board(on):
+    from accounts import home_signup
+
     casey = _owner_without_login(on["lot"])
-    _open(client, _code(on))
-    page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
-    assert "Ask the board for a sign-up letter" in page
+    with pytest.raises(home_signup.HomeSignupError, match="Ask the board for a sign-up letter"):
+        home_signup.start_from_pay_code(on["lot"].pk, casey.pk, [casey.pk])
 
 
 def test_five_sign_ups_a_day_per_home(client, on):
-    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
-    people = [_owner_without_login(on["lot"]) for _ in range(6)]
+    from unittest import mock
+
+    people = [_owner_without_login(on["lot"], f"owner{n}@example.com") for n in range(6)]
     from django.test import Client
 
     last = ""
-    for person in people:
-        c = Client()
-        _open(c, _code(on))
-        last = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        for person in people:
+            c = Client()
+            _open(c, _code(on))
+            last = c.post(reverse("pay_guest_account"), {"owner": str(person.pk)})
     assert "Several sign-ups" in last.content.decode()
     assert AuditEvent.objects.filter(action="pay_code.signup_started").count() == 5
 
@@ -472,27 +487,73 @@ def test_a_bank_payment_on_its_way_is_not_asked_for_again(on):
 
 
 def test_the_code_holder_never_cancels_a_pending_invitation(client, on):
-    """SIR-002: a new invitation would cancel the owner's pending letter or
-    email; the pay code's sign-up leaves a pending one alone."""
+    """SIR-002: a new invitation would cancel the owner's pending one; the
+    pay code's sign-up leaves it alone and says one is waiting."""
     from unittest import mock
 
-    from accounts.models import Invitation, InvitationChannel
+    from accounts.models import Invitation
     from accounts.services import create_invitation
 
-    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
     casey = _owner_without_login(on["lot"], "casey.morgan@example.com")
-    paper = _owner_without_login(on["lot"])
     with mock.patch("accounts.tasks.send_invitation.defer"):
         create_invitation(person=casey, actor=on["board"])
-    create_invitation(person=paper, actor=on["board"], channel=InvitationChannel.PAPER)
     with system_access("t"):
         before = set(Invitation.objects.pending().values_list("pk", flat=True))
     _open(client, _code(on))
     page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
-    assert 'data-testid="guest-account-emailed"' in page
-    c = client.__class__()
-    _open(c, _code(on))
-    page = c.post(reverse("pay_guest_account"), {"owner": str(paper.pk)}).content.decode()
-    assert "already on its way" in page
+    assert "already waiting for you" in page
+    assert not AuditEvent.objects.filter(action="pay_code.signup_started").exists()
     with system_access("t"):
         assert set(Invitation.objects.pending().values_list("pk", flat=True)) == before
+
+
+def test_an_autopay_debit_on_its_way_is_not_asked_for_again(on, monkeypatch):
+    """SIR-502 (round 2): automatic bank debits still processing count too."""
+    from payments import bank_status
+
+    row = pay_codes.find(_code(on))
+    monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 15_000)
+    assert pay_codes.amount_due(row) == (0, [])
+
+
+def test_downloading_a_statement_mailing_again_makes_no_live_code(on, monkeypatch):
+    """Round 2 (SIR-001/EXP-001/BUG-001): only the copy mailed by hand
+    carries a code; the preview and any copy once the mailing is closed or
+    with the print-and-mail service carry none."""
+    from comms import paper_statements, papermail
+
+    calls = []
+
+    def fake_paras(lot, **kw):
+        calls.append(kw.get("pay_code"))
+        return [], 0
+
+    monkeypatch.setattr("ledger.services.paper_statement_paragraphs", fake_paras)
+    monkeypatch.setattr(
+        papermail,
+        "_letters",
+        lambda m: [{"lot": on["lot"], "owner_names": "A", "address": "1", "index": 0}],
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "comms.papermail._letters",
+        lambda m: [{"lot": on["lot"], "owner_names": "A", "address": "1", "index": 0}],
+    )
+    monkeypatch.setattr(paper_statements, "letter_account", lambda m, x: None)
+    monkeypatch.setattr(paper_statements, "_opening_on", lambda m: None)
+    monkeypatch.setattr("comms.paper_fee.letter_words", lambda m, x: ())
+
+    class M:
+        pk = 1
+        subject = "S"
+        letter_date = timezone.localdate()
+
+    for open_by_hand, first_only, want in (
+        (True, False, True),
+        (True, True, False),
+        (False, False, False),
+    ):
+        calls.clear()
+        monkeypatch.setattr(papermail, "_printing_for_mail", lambda m, only, o=open_by_hand: o)
+        paper_statements.batch_pdf(M(), duplex=False, first_only=first_only)
+        assert calls == [want]
