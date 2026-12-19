@@ -403,7 +403,9 @@ def test_only_the_teller_reads_and_checks_paper_ballots(pw, client):
     form.update({f"q{a.pk}": "for" for a in amendments.amendments(pw["ballot"])})
     r = client.post(reverse("amendment_paper_scan", args=[pw["ballot"].pk, scan.pk]), form)
     assert r.status_code == 302
-    assert AmendmentPaperCheck.objects.get(scan=scan).outcome == PaperOutcome.COUNTED
+    assert (
+        AmendmentPaperCheck.objects.unscoped("test").get(scan=scan).outcome == PaperOutcome.COUNTED
+    )
 
 
 def test_the_teller_never_checks_their_own_homes_ballot(pw):
@@ -641,7 +643,7 @@ def test_a_recently_recovered_teller_cannot_add_or_count_paper_ballots(pw, monke
         paper.add_mailed(
             pw["ballot"], reference=pw["ref"].text, uploaded=_png(), actor=pw["teller"]
         )
-    assert not AmendmentPaperCheck.objects.filter(scan=scan).exists()
+    assert not AmendmentPaperCheck.objects.unscoped("test").filter(scan=scan).exists()
 
 
 def test_a_teller_no_longer_independent_loses_the_paper_list(pw, client, monkeypatch):

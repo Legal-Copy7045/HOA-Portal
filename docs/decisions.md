@@ -3900,6 +3900,7 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 - The Bylaws are not recorded against the homes: a Bylaws amendment is in effect from the day the teller certified the count. Why not wait for a recording: nothing in the Act or the draft Bylaws requires one, and owners would otherwise see a passed Bylaws change that never takes effect. A move touching the Declaration needs the recording.
 - The portal records the facts (dates, instrument number, the stamped copy); it never files with the county. Each step is append-only; a correction is a newer row with a reason (the newest counts), as every record here.
 - The office is recorded, never the officer's name: the stamped copy in Documents carries the signature.
+- The stamped copy is filed for the board, manager and auditor only (owner card 2026-12-19, "Board only for the stamped copy"): its exhibit names every home's record owners, including owners who hid their details from the directory; owners read the amendment on the as-amended pages.
 - As amended: the next ballot's "today's text", the as-amended page and the help assistant all read the same `as_amended`. The assistant reads the amendment's own text rather than the scan of the stamped pages (often an image, and the words are already known exactly).
 - Counsel: whether Bylaws amendments should also be recorded (they are not part of the recorded Declaration today) stays on the counsel list.
 

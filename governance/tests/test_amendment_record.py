@@ -173,7 +173,7 @@ def test_records_are_never_changed(rw):
         cur.execute("UPDATE governance_amendmentrecord SET office = 'x' WHERE id = %s", [row.pk])
 
 
-def test_the_recorded_copy_is_filed_for_owners_and_read_from_the_amendment(rw):
+def test_the_recorded_copy_is_filed_for_the_board_and_read_from_the_amendment(rw):
     from community import assistant, docread
     from documents.models import Category, Visibility
 
@@ -184,7 +184,7 @@ def test_the_recorded_copy_is_filed_for_owners_and_read_from_the_amendment(rw):
             rw["ballot"], on=day, instrument="2027-000123", uploaded=_png(), actor=rw["board"]
         )
         doc = row.document
-        assert doc.category == Category.GOVERNING and doc.visibility == Visibility.OWNERS
+        assert doc.category == Category.GOVERNING and doc.visibility == Visibility.BOARD
         assert doc.dated_on == day
         assert doc.pk in {d.pk for d in docread.sources().amendments}
         # The assistant reads the amendment itself, never the stamped scan.

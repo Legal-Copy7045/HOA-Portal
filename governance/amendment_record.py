@@ -340,8 +340,11 @@ def record_signed(
 
 
 def _file_copy(ballot: AmendmentBallot, uploaded, on: datetime.date, *, actor, request=None):
-    """File the recorded copy in Governing documents (all owners) and list
-    it as an amendment of the governing documents."""
+    """File the recorded copy in Governing documents for the board, manager
+    and auditor, and list it as an amendment of the governing documents. Its
+    exhibit names every home's record owners, including owners who hid their
+    details from the directory, so owners read the amendment on the
+    as-amended pages instead (0.141 release review EXP-002)."""
     from community import docread
     from documents import services as documents
     from documents.models import Category, Visibility
@@ -353,8 +356,10 @@ def _file_copy(ballot: AmendmentBallot, uploaded, on: datetime.date, *, actor, r
         document = documents.create_document(
             title=f"Amendment recorded {on:%B %-d, %Y}: {single_line(ballot.title)}"[:200],
             category=Category.GOVERNING,
-            visibility=Visibility.OWNERS,
-            folder=docread.governing_folder(actor=actor),
+            visibility=Visibility.BOARD,
+            # Not the governing folder: a filed document takes its folder's
+            # visibility (all owners there).
+            folder=None,
             file=uploaded,
             dated_on=on,
             actor=actor,

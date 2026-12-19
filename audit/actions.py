@@ -2012,6 +2012,7 @@ _SPECS = [
         "scan_id",
         "source",
         "found_in",
+        "dated_by_teller",
     ),
     _spec(
         "amendment.paper_unmatched",

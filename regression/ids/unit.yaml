@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31233
+# highest issued: UNIT-31239
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20086,7 +20086,7 @@ UNIT-31191: "governance/tests/test_amendment_paper.py::test_certifying_and_addin
 UNIT-31192: "governance/tests/test_amendment_record.py::test_bylaws_take_effect_on_certification_declaration_on_recording"
 UNIT-31193: "governance/tests/test_amendment_record.py::test_only_the_board_signs_and_records_in_order"
 UNIT-31194: "governance/tests/test_amendment_record.py::test_records_are_never_changed"
-UNIT-31195: "governance/tests/test_amendment_record.py::test_the_recorded_copy_is_filed_for_owners_and_read_from_the_amendment"
+UNIT-31195: "governance/tests/test_amendment_record.py::test_the_recorded_copy_is_filed_for_the_board_and_read_from_the_amendment"
 UNIT-31196: "governance/tests/test_amendment_record.py::test_a_ballot_with_only_bylaws_passed_is_not_recorded"
 UNIT-31197: "governance/tests/test_amendment_record.py::test_the_instrument_holds_every_passed_amendment_and_every_home"
 UNIT-31198: "governance/tests/test_amendment_record.py::test_the_ballot_page_and_the_as_amended_page"
@@ -20125,3 +20125,9 @@ UNIT-31230: "governance/tests/test_amendments.py::test_a_question_is_never_certi
 UNIT-31231: "governance/tests/test_amendments.py::test_a_picked_section_opens_only_once_the_5219d_question_is_answered"
 UNIT-31232: "governance/tests/test_amendments.py::test_who_voted_is_never_exported_for_a_question"
 UNIT-31233: "governance/tests/test_amendments.py::test_a_new_section_never_reuses_a_number"
+UNIT-31234: "governance/tests/test_amendment_review_0141.py::test_the_dashboard_never_counts_amendments_passed_before_the_teller"
+UNIT-31235: "governance/tests/test_amendment_review_0141.py::test_cast_says_nothing_about_another_homes_paper_ballot"
+UNIT-31236: "governance/tests/test_amendment_review_0141.py::test_a_mailed_ballot_that_arrived_in_time_counts_when_added_later"
+UNIT-31237: "governance/tests/test_amendment_review_0141.py::test_a_mailed_ballot_is_never_dated_in_the_future_or_before_opening"
+UNIT-31238: "governance/tests/test_amendment_review_0141.py::test_the_reminder_goes_to_homes_with_an_unanswered_amendment_only"
+UNIT-31239: "governance/tests/test_amendment_review_0141.py::test_a_paper_check_is_scoped_to_its_home"

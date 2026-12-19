@@ -21,7 +21,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
+from core.append_only import ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
 
 
 class TellerOnlyQuerySet(ScopedAppendOnlyQuerySet):
@@ -133,11 +133,14 @@ class AmendmentPaperScan(ScopedAppendOnlyModel):
         return f"paper ballot received #{self.pk}"
 
 
-class AmendmentPaperCheck(AppendOnlyModel):
+class AmendmentPaperCheck(ScopedAppendOnlyModel):
     """The teller's check of one paper ballot: which owner signed (the name as
     written), what was marked on each amendment, and the outcome. The counted
     choices are ``Ballot`` rows (cast by the teller, at the time the paper
-    ballot was received). One per scan; never changed."""
+    ballot was received). One per scan; never changed. Scoped through its
+    scan's home (D-SEC002; 0.141 release review SEC-001)."""
+
+    scope_lot_path = "scan__lot"
 
     scan = models.OneToOneField(
         AmendmentPaperScan, on_delete=models.PROTECT, related_name="paper_check"

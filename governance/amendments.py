@@ -738,6 +738,14 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
             picked[a] = FOR if answer == "for" else AGAINST
     if not picked:
         raise AmendmentError("Choose For or Against on at least one amendment.")
+    # Only the actor's own homes that may still vote, before anything about
+    # the home is said (review SEC-002: no hint whether another home's paper
+    # ballot waits).
+    own = {
+        lot.pk for a in picked if a.vote_id for lot in gov.ballot_choices_for(a.vote, actor)["lots"]
+    }
+    if int(lot_id or 0) not in own:
+        raise AmendmentError("Choose which of your homes this ballot is for.")
     from governance import amendment_paper
 
     try:

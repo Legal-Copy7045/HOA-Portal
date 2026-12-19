@@ -7,7 +7,7 @@
   is redirected to a token-free URL. The page takes a photo or PDF of the
   signed ballot and nothing else; it shows the ballot's title and reference,
   never a name, an address or a choice. Unknown, expired and closed links
-  get the same answer; every page is rate limited per client and per link,
+  get the same answer; opening a link and every post are rate limited per client and per link,
   never cached, sent with a strict Content Security Policy, no script and no
   referrer, and shows nothing of the portal. Voting online is a link to the
   ballot page, which signs in first.
@@ -85,16 +85,31 @@ def _public(view, referrer_policy: str = FORM_REFERRER_POLICY):
     return csp_replace(PUBLIC_CSP)(never_cache(wrapped))
 
 
+RATE_LOCK = 7_310_022  # pg_advisory_xact_lock namespace (the vendor form uses 7_310_021)
+
+
 def _limited(kind: str, key: str) -> bool:
-    """Count one hit; True once the hourly limit for ``kind`` is passed."""
+    """Count one hit; True once the hourly limit for ``kind`` is passed.
+
+    As the vendor form (whole-codebase review L-2): each bucket is counted
+    under a transaction-scoped advisory lock, because the database cache's
+    ``incr`` reads then writes. ``incr`` also stores the count with the cache's
+    default timeout (5 minutes), so the hour is set again after it (release
+    review EXP-003)."""
+    from django.db import connection, transaction
+
     digest = hmac.new(settings.SECRET_KEY.encode(), (key or "-").encode(), hashlib.sha256)
     bucket = f"amd-rl:{kind}:{digest.hexdigest()[:40]}"
-    cache.add(bucket, 0, timeout=3600)
-    try:
-        count = cache.incr(bucket)
-    except ValueError:
-        cache.set(bucket, 1, timeout=3600)
-        count = 1
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket])
+        cache.add(bucket, 0, timeout=3600)
+        try:
+            count = cache.incr(bucket)
+        except ValueError:
+            cache.set(bucket, 1, timeout=3600)
+            count = 1
+        cache.touch(bucket, 3600)
     return count > LIMITS[kind]
 
 
@@ -348,6 +363,18 @@ def _paper_mailed(request, pk, ok):
             request, f"Files must be {paper.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."
         )
         return redirect(amendments.page_url(ballot) + "#paper")
+    arrived = None
+    if raw := request.POST.get("arrived", "").strip():
+        from django.utils.dateparse import parse_datetime
+
+        try:
+            parsed = parse_datetime(raw)
+        except ValueError:
+            parsed = None
+        if parsed is None:
+            messages.error(request, "Enter the day and time the ballot arrived, or leave it empty.")
+            return redirect(amendments.page_url(ballot) + "#paper")
+        arrived = timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
     try:
         scan = paper.add_mailed(
             ballot,
@@ -355,6 +382,7 @@ def _paper_mailed(request, pk, ok):
             uploaded=request.FILES.get("file"),
             actor=request.user,
             request=request,
+            arrived=arrived,
         )
     except paper.PaperBallotError as exc:
         messages.error(request, str(exc))

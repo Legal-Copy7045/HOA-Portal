@@ -357,12 +357,38 @@ def close_due(now=None) -> int:
     return closed
 
 
+def _amendment_done_lots(vote) -> set[int] | None:
+    """For an amendment ballot's question: the homes with nothing left to do,
+    those that answered every question and those whose paper ballot waits for
+    the teller (they can't vote online; 0.141 release review BUG-003). None
+    for any other vote."""
+    from django.db.models import Count
+
+    from governance import amendment_paper, amendments
+
+    ballot = amendments.of_vote(vote)
+    if ballot is None:
+        return None
+    vote_ids = [v.pk for v in amendments.votes(ballot)]
+    done = set(
+        Ballot.objects.unscoped("amendment reminder: homes that answered every question")
+        .filter(vote_id__in=vote_ids)
+        .values("lot_id")
+        .annotate(n=Count("vote_id", distinct=True))
+        .filter(n=len(vote_ids))
+        .values_list("lot_id", flat=True)
+    )
+    return done | set(amendment_paper.waiting_lot_ids(ballot))
+
+
 def _not_voted_people(target) -> dict[int, str]:
     """Person id -> email of current owners (with a login) of homes that
     have not voted yet."""
     from community.models import Ownership
 
-    if isinstance(target, Vote):
+    if isinstance(target, Vote) and (amended := _amendment_done_lots(target)) is not None:
+        voted = amended
+    elif isinstance(target, Vote):
         voted = set(
             Ballot.objects.unscoped("not voted people: ballots")
             .filter(vote=target)
@@ -442,19 +468,22 @@ def _remind(target) -> int:
         return 0
     deadline = when(window(target)[1])
     title = target.title
+    not_yet = "your home has not voted yet"
     if isinstance(target, Vote):
         from governance import amendments
 
         ballot = amendments.of_vote(target)
-        title = ballot.title if ballot is not None else title
+        if ballot is not None:
+            title = ballot.title
+            not_yet = "your home has not voted on every amendment yet"
     for person_id, email in people.items():
         link = ballot_links.new_link(target, person_id)
         send_now(
             {email},
             subject=f"[{short_name()}] Vote by {deadline}: {title}"[:200],
             body=(
-                f"Voting on {title} closes {deadline}, and your home has not voted "
-                "yet.\n\nTo vote, use this link, which is for you alone. You will sign in and "
+                f"Voting on {title} closes {deadline}, and {not_yet}."
+                "\n\nTo vote, use this link, which is for you alone. You will sign in and "
                 "confirm it is you before your ballot is recorded. The link works once, so "
                 f"please do not forward it.\n\n{link}\n\n"
                 f"You can also vote from the menu on our website until the deadline.\n\n-- \n"

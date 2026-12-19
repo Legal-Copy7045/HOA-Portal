@@ -628,10 +628,13 @@ def add_photo(ref: AmendmentPaperCode, uploaded, *, request=None) -> AmendmentPa
 
 
 def add_mailed(
-    ballot: AmendmentBallot, *, reference: str, uploaded, actor, request=None
+    ballot: AmendmentBallot, *, reference: str, uploaded, actor, request=None, arrived=None
 ) -> AmendmentPaperScan:
     """The teller adds a paper ballot that came by mail: its scan or photo
-    and the reference printed on it."""
+    and the reference printed on it. ``arrived``: when the letter reached the
+    association, when that was before now (a ballot that arrived in time but
+    reached the teller later still counts; 0.141 release review BUG-002).
+    Never in the future, never before the ballot opened."""
     _require_teller(actor, ballot)
     _refuse_if_locked(actor, "paper ballot")
     if ballot.status != AmendmentBallotStatus.OPEN:
@@ -655,6 +658,11 @@ def add_mailed(
         )
     if uploaded is None:
         raise PaperBallotError("Choose the scan or photo of the paper ballot.")
+    now = timezone.now()
+    if arrived is not None and (arrived > now or (ballot.opened_at and arrived < ballot.opened_at)):
+        raise PaperBallotError(
+            "The day the ballot arrived must be after the ballot opened and not in the future."
+        )
     if uploaded.size > MAX_FILE_BYTES:
         raise PaperBallotError(f"Files must be {MAX_FILE_BYTES // (1024 * 1024)} MB or smaller.")
     from core.locks import lock
@@ -671,6 +679,7 @@ def add_mailed(
                 lot_id=ref.lot_id,
                 source=PaperSource.MAIL,
                 added_by=actor,
+                received_at=arrived or now,
             )
         _attach(scan, uploaded, actor=actor, request=request)
     record_event(
@@ -678,7 +687,12 @@ def add_mailed(
         actor=actor,
         request=request,
         target=ballot,
-        metadata={"scan_id": scan.pk, "source": scan.source, "found_in": "typed"},
+        metadata={
+            "scan_id": scan.pk,
+            "source": scan.source,
+            "found_in": "typed",
+            "dated_by_teller": arrived is not None,
+        },
     )
     return scan
 

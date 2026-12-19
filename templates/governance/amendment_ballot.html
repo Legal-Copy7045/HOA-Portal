@@ -22,6 +22,7 @@
     {% if state == "open" or state == "counting" %}<details><summary>Add a paper ballot that came by mail</summary>
       <form method="post" action="{% url 'amendment_paper_mailed' ballot.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
         <p><label for="paper-ref">Reference printed on the ballot</label><input id="paper-ref" name="reference" required placeholder="AMD-12-K7M2QXRT" autocomplete="off"></p>
+        <p><label for="paper-arrived">When it arrived (if before today's entry)</label><input id="paper-arrived" type="datetime-local" name="arrived"><span class="small muted">A ballot that reached the association before voting closed counts even if you add it later. Leave empty for now.</span></p>
         <p><label for="paper-file">Scan or photo of the ballot</label><input id="paper-file" type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></p>
         <div class="form-actions"><button type="submit" class="secondary">Add the paper ballot</button></div></form></details>{% endif %}
   </section>{% endif %}
