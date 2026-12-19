@@ -92,7 +92,7 @@ def test_paying_says_covered_when_the_household_already_pays(client, owner, monk
         lambda user, lot: {"who": "Casey Lee", "kind": "bank account", "schedule": "Monthly"},
     )
     page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
-    assert "Casey Lee already set up" in page and "so you&#x27;re covered" in page
+    assert "Casey Lee already set up" in page and "so you're covered" in page
     assert 'data-testid="wizard-autopay"' not in page  # never a second set-up
 
 
@@ -141,3 +141,19 @@ def test_no_reminder_before_a_week_or_once_finished(client, owner):
             finished_at=timezone.now(),
         )
     assert owner_setup.remind_stalled() == 0
+
+
+def test_the_board_sees_steps_done_never_choices(client, owner):
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "skip"})
+    client.post(reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "post"})
+    board = make_member(board=True)
+    client.force_login(board)
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-testid="owner-setup-table"' in page
+    table = page.split('data-testid="owner-setup-table"', 1)[1].split("</table>", 1)[0]
+    assert "By mail" not in table and "post" not in table.lower().replace("<td", "")
+    assert table.count("Not yet") >= 1
+
+
+def test_owners_cannot_see_the_board_table(client, owner):
+    assert client.get(reverse("rollout")).status_code == 403
