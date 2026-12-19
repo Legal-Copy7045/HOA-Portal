@@ -203,10 +203,15 @@ def _scope(request) -> str:
     """What the person may see right now (their roles: homes, accounts, offices, committees,
     a preview). A carried answer about their account is only replayed while this is unchanged
     (Aikido, PR 263): after a sale, a removed household member or a role change the carried
-    conversation is dropped, never shown from before the change."""
+    conversation is dropped, never shown from before the change. The helper who answered is part
+    of it too (owner report 2026-12-19): yesterday's Lilly answers, with Lilly's drawing, must not
+    show under today's Duncan, nor Rusty's under a newly picked Hazel."""
     import hashlib
 
-    return hashlib.sha256(repr(policy.roles_for(request.user)).encode()).hexdigest()
+    from community import helpers
+
+    v = helpers.visit(request)
+    return hashlib.sha256(repr((policy.roles_for(request.user), v.key, v.art)).encode()).hexdigest()
 
 
 def _forget(session) -> None:
