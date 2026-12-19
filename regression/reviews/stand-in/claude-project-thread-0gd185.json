@@ -1,0 +1,108 @@
+{
+ "branch": "claude/project-thread-0gd185",
+ "reviewed_commit": "ca16cd3c5d98dabd89db5fe468a18b5ed151bf4f",
+ "reviewed_at": "2026-12-19 16:20 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "without_yes_or_no strips a leading 'No' determiner and reverses the answer's meaning",
+   "file": "community/assistant.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "history": [
+    "fixed: YES_NO strips only a reply yes/no (punctuation or you/it/they/not after it); tests for 'No approval is needed' and 'No permission is required'"
+   ],
+   "note": "fixed in 0fe2097: only a reply yes/no is stripped"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "_YOU_CAN_IF's lazy match runs past a 'without approval' clause",
+   "file": "community/assistant.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "history": [
+    "fixed: At most four words between 'you can' and its condition (_GAP), same for 'can't ... without'; test with the repaint sentence"
+   ],
+   "note": "fixed in 0fe2097: at most four words before the condition"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "'Not my call' lead shows when the answer says no approval is needed",
+   "file": "community/assistant.py",
+   "line": 1597,
+   "outcome": "fixed",
+   "history": [
+    "fixed: says_none_needed() skips the lead for no-approval answers; 'can't ... without approval' still gets it; tests for five summaries"
+   ],
+   "note": "fixed in 0fe2097, widened in SIR-507"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'Not my call' lead still shown over some no-approval answers",
+   "file": "community/assistant.py",
+   "line": 1482,
+   "outcome": "fixed",
+   "note": "gap of four words, won't/will not/never added; 'never ... without approval' still needs one; tests"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "PART and CHAPTER pieces count as amendable sections",
+   "file": "governance/amendments.py",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "library_base skips Article, Part and Chapter pieces; test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "'Your open ARCs' leaves out requests waiting on a township permit",
+   "file": "community/assistant_mine.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "OWN_OPEN_ARC = ARC Open tab states without drafts, incl. approved_pending_permit; test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Stripping yes/no can leave 'You can' or a fragment",
+   "file": "community/assistant.py",
+   "line": 1504,
+   "outcome": "fixed",
+   "note": "bare 'You can.' dropped, leading 'But' dropped, permissive leftovers follow 'You need approval first:'; tests"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Lead shown over a flat prohibition",
+   "file": "community/assistant.py",
+   "line": 1623,
+   "outcome": "fixed",
+   "note": "refused(): no lead over a flat no ('not an approved', 'can't' with no unless/without/before); test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A 'PART n'/'CHAPTER n' line in running text is cut out and splits the section",
+   "file": "community/assistant.py",
+   "line": 551,
+   "outcome": "fixed",
+   "note": "PART/CHAPTER only on a heading line of its own; running-text test"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Color joke fires on any color word",
+   "file": "community/acorn_lines.py",
+   "line": 625,
+   "outcome": "fixed",
+   "note": "color named back only after paint/stain/color; test"
+  }
+ ]
+}
