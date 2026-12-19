@@ -108,7 +108,7 @@ Owner marks the project complete (0.108, D-ARC-COMPLETE; `arc/completion.py`): a
 
 - Optional feature `volunteering` (off by default; Features step and its own setup step). Owners: Community > Volunteer; the committee and the board: Property & vendors > Volunteering.
 - `operations/volunteering.py` holds every rule and change; views only call it. A committee (or the board) writes and runs an activity; residents with a login take turns after accepting the newest `VolunteerTerms` (append-only versions; version 1 seeded). Back out until `back_out_hours` (48) before, swap requests end `swap_hours` (24) before, the backup list, then the committee covers it. Turn changes, done records and terms acceptances are append-only; photos follow `community.vendor_review_photos` (location removed).
-- Neighbors see first name and initial only after accepting the terms; the board side shows full names. Every volunteer page carries `{% volunteer_notice %}` (its words match clause 14 of the terms).
+- Neighbors see first name and initial only after accepting the terms, and only while the activity's `show_names` is on (D-VOLUNTEER-NAMES, the runners choose); the board side shows full names. Every volunteer page carries `{% volunteer_notice %}` (its words match clause 14 of the terms).
 
 ## Inspections and upkeep (D-INSPECT, owner 2026-12-18)
 
@@ -123,4 +123,3 @@ Owner marks the project complete (0.108, D-ARC-COMPLETE; `arc/completion.py`): a
 - Owners (owner 2026-12-18, "Short status"; `inspection.status` = COMMUNITY): Our community's "Common area upkeep" card (`core.our_community._upkeep`, `inspections.owner_status`): places, plan, last inspected and its result, how many problems are being fixed, next due; never notes, photos, findings' words or costs; a link to ask for the records (records requests).
 - Declaration § 3.3 (owner 2026-12-18, "Through the violation process"): on a filed finding, "An owner caused it" (`violation.manage`) picks the home (scoped lots) and `finding_to_violation` starts a violation (category `stormwater`, compliance 0003) describing the finding and § 3.3; `Finding.violation` links it; notice, response, decision and any charge are the violation's own steps; the finding still closes by its own work. Audit `inspection.finding_violation`.
 
-- Neighbors see first name and initial only after accepting the terms, and only while the activity's `show_names` is on (D-VOLUNTEER-NAMES, the runners choose); the board side shows full names. Every volunteer page carries `{% volunteer_notice %}` (its words match clause 14 of the terms).
