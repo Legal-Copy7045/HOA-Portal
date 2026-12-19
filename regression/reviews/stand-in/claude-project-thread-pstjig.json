@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-pstjig",
- "reviewed_commit": "8efbd0fac2ffba60db34ea678c064e39529b0721",
- "reviewed_at": "2026-12-19 22:06 UTC",
+ "reviewed_commit": "4524eb5446f6058b601fe4d30aab865a92636ee5",
+ "reviewed_at": "2026-12-19 23:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -96,6 +96,78 @@
    "file": "community/weather_page.py",
    "line": 139,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The weather page's 'Passed today' badge and the rain watch disagree on rain just over a plan's amount",
+   "file": "community/weather_page.py",
+   "line": 315,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The weather page says 'Passed today' for rain the rain watch does not count as passing",
+   "file": "community/weather_page.py",
+   "line": 315,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A deeply nested answer from the weather service escapes as RecursionError, not WeatherError",
+   "file": "core/weather.py",
+   "line": 124,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A read that ends more than a minute after its tick makes the next tick skip, and the card and helper remark vanish for minutes",
+   "file": "community/weather_now.py",
+   "line": 85,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "After midnight the page shows yesterday's high, low, sun times and rain as today's until the next read",
+   "file": "community/weather_page.py",
+   "line": 347,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Small rain and snow amounts show as '0 mm', '0.0 cm' or '0.00 in'",
+   "file": "community/weather_page.py",
+   "line": 49,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The weather page promises a retry every few minutes when no reading can ever come",
+   "file": "templates/community/weather_page.html",
+   "line": 10,
+   "outcome": "catch-up",
+   "issue": "#337"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Storm detection relies on 'thunderstorm' and 'hail' icons that Pirate Weather may not send by default",
+   "file": "core/weather.py",
+   "line": 312,
+   "outcome": "catch-up",
+   "issue": "#337"
   }
  ]
 }
