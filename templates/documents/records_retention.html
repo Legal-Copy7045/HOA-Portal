@@ -10,22 +10,6 @@
   {% if keep_forever %}<div class="alert info" role="status" data-testid="keep-forever">{% icon "check-circle" %}<span><strong>Everything is kept, by the board's choice.</strong> The nightly check lists nothing for disposal and no disposal can be proposed or confirmed. The years below are kept and apply again if the board chooses to follow the schedule (<a href="{% url 'setup_step' 'records' %}#rule-records.keep_forever">change this choice</a>). Vendors' W-9s have their own period and are not covered by this choice.</span></div>{% endif %}
   {% for e in errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ e }}</span></div>{% endfor %}
 
-  <section class="card"><h2>Schedule</h2>
-    <div class="table-wrap"><table class="stack-sm">
-      <thead><tr><th>Category</th><th>Kept</th></tr></thead>
-      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.permanent %}Forever, by law ({{ s.permanent }}); the setting cannot shorten it{% elif keep_forever %}Forever (the board's choice){% if s.years %} <span class="small muted">(schedule: {{ s.years }} year{{ s.years|pluralize }} {{ s.basis }})</span>{% endif %}{% elif s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
-    </table></div>
-    {% if last_scan %}<p class="small muted">Last nightly check {{ last_scan.ran_at|date:"M j, Y g:i A" }}: {{ last_scan.due }} due, {{ last_scan.held }} under a legal hold.</p>{% endif %}
-  </section>
-
-  <section class="card" id="other-records"><h2>Other records</h2>
-    <div class="table-wrap"><table class="stack-sm">
-      <thead><tr><th>Records</th><th>Kept</th></tr></thead>
-      <tbody>{% for what, kept in other_kinds %}<tr><td class="cell-title">{{ what }}</td><td data-label="Kept">{{ kept }}</td></tr>{% endfor %}</tbody>
-    </table></div>
-    <p class="small muted">Only library documents are disposed of on this page. Financial, legal, vote, decision and audit records are append-only by the portal's rules and are never disposed of.</p>
-  </section>
-
   {% for req in requests %}<section class="card" id="request-{{ req.pk }}"><h2>{% if req.notice %}Takes effect after the notice period{% else %}Waiting for a second board member{% endif %}</h2>{% if req.notice %}<p class="alert info" data-testid="disposal-notice">{% icon "clock" %}<span>Takes effect on {{ req.notice.effective_at|date:"M j, Y, g:i A" }} unless a board member cancels it (Decline). Another board member may confirm it sooner.</span></p>{% endif %}
     <p>Proposed by {% actor_label req.proposed_by %} on {{ req.proposed_at|date:"M j, Y" }}: {{ req.reason }}</p>
     <ul class="list">{% for item in req.items.all %}<li><a class="grow" href="{% url 'document_detail' item.version.document.pk %}">{{ item.version.document.title }}</a><span class="small muted">version {{ item.version.number }} · {{ item.version.original_filename }}</span></li>{% endfor %}</ul>
@@ -49,6 +33,22 @@
     </form>
     {% elif keep_forever %}{% include "partials/empty.html" with icon="check-circle" title="Nothing to dispose of: everything is kept by the board's choice" %}
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing is past its retention period" %}{% endif %}
+  </section>
+
+  <section class="card"><h2>Schedule</h2>
+    <div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Category</th><th>Kept</th></tr></thead>
+      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.permanent %}Forever, by law ({{ s.permanent }}); the setting cannot shorten it{% elif keep_forever %}Forever (the board's choice){% if s.years %} <span class="small muted">(schedule: {{ s.years }} year{{ s.years|pluralize }} {{ s.basis }})</span>{% endif %}{% elif s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if last_scan %}<p class="small muted">Last nightly check {{ last_scan.ran_at|date:"M j, Y g:i A" }}: {{ last_scan.due }} due, {{ last_scan.held }} under a legal hold.</p>{% endif %}
+  </section>
+
+  <section class="card" id="other-records"><h2>Other records</h2>
+    <div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Records</th><th>Kept</th></tr></thead>
+      <tbody>{% for what, kept in other_kinds %}<tr><td class="cell-title">{{ what }}</td><td data-label="Kept">{{ kept }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small muted">Only library documents are disposed of on this page. Financial, legal, vote, decision and audit records are append-only by the portal's rules and are never disposed of.</p>
   </section>
 
   {% if preview.pending %}<p class="small muted">{{ preview.pending|length }} more file{{ preview.pending|length|pluralize }} already wait{{ preview.pending|length|pluralize:"s," }} for a second board member (above).</p>{% endif %}

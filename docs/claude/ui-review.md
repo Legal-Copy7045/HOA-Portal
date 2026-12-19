@@ -49,6 +49,10 @@ Words and content
 - One name for one thing across pages (What to bring / Also bringing; Documents related to my property).
 - Email and paper mail are unmistakable: their own icon and their own word.
 - What matters now comes first (a live meeting's Join is the top of the Dashboard).
+- Actions come first (owner 2026-12-18): a section where someone must act (Needs the board, waiting
+  for a second board member, to decide, to record) is the page's first section, above setup, history
+  and lists (`core/tests/test_actions_first.py`; a page where it rightly sits lower is listed in
+  `ALLOWED` with the reason).
 - Inputs accept what people naturally type (free-text citations); requirements that are advice
   are shown as advice, not as blocks.
 

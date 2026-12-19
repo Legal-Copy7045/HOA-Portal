@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-29823
+# highest issued: UNIT-29905
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19871,3 +19871,9 @@ UNIT-29712: "core/tests/test_ci_aikido_last.py::test_answered_closed_or_resolved
 UNIT-29713: "core/tests/test_ci_aikido_last.py::test_comment_text_never_becomes_a_workflow_command"
 UNIT-29714: "core/tests/test_ci_aikido_last.py::test_ci_result_reads_the_conversations_on_pull_requests_only"
 UNIT-29715: "core/tests/test_ci_aikido_last.py::test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_requests"
+UNIT-29900: "core/tests/test_actions_first.py::test_action_sections_come_first"
+UNIT-29901: "core/tests/test_actions_first.py::test_every_allowed_page_still_has_its_exception"
+UNIT-29902: "core/tests/test_actions_first.py::test_the_pages_moved_on_2026_12_18_lead_with_their_actions"
+UNIT-29903: "payments/tests/test_online_transactions.py::test_needs_the_board_comes_before_everything_else"
+UNIT-29904: "payments/tests/test_online_transactions.py::test_a_refund_made_at_stripe_shows_with_its_payment_number"
+UNIT-29905: "payments/tests/test_online_transactions.py::test_owners_still_cannot_open_the_page"
