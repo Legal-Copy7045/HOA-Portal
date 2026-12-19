@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.140.0 — 2026-12-19
+
+Choosable helpers, the Community guide, tunable AI checks, actions at the top of every page and the email follow-ups (owner, 2026-12-18; D-HELPERS, D-COMMUNITY-GUIDE, D-AI-CHECKS, D-SENDREC, D-AIKIDO-LAST).
+
+- New (owner: "build them all"; D-HELPERS, accounts 0019): ten helpers for the help assistant: Acorn, Marina, Oakley, Benny, Rusty, Hazel, Duncan and Lilly (one dog visits at a time and says where the other is), Mittens, Porch and a plain Help bubble. The board picks the community's default in Community setup (`assistant.helper`); each login picks their own on My profile, and the first welcome asks "Would you like a different friend?". Every helper wears Acorn's look for the day. Answers never change with the helper.
+- New (owner: trash day, utilities and the township; D-COMMUNITY-GUIDE, community 0060): the Community guide under Help: 128 ready-made topics in 14 sections plus a Pennsylvania pack that the board fills in, its own questions and answers when Acorn sees a trend, a Needs the board list of questions Acorn could not answer, check-again dates, and a paste-in import. Acorn answers from it and names the topic and when it was checked. Facts only; rules stay in the governing documents.
+- New (owner: "settings on the AI tool"; D-AI-CHECKS): four Help assistant settings for the AI service check: how often (15 minutes), when (around the clock), how often while it is down (2 minutes) and the longest a failure hides Acorn (15 minutes). A passing check brings Acorn back at once, and the check tries the busy fallback models before calling the service down.
+- Changed (owner: "actions shouldn't be buried half way down any page"): sections that need the board now come first on a home's account, Write-offs, Reporting basis, Close the history, Start from the history, Records retention, Server tasks, Governing documents and Online payments; a guard test keeps them there.
+- Changed (owner): Online payments lists Recent online transactions: refunds, disputes and bank returns beside the payments, each naming its payment's receipt and showing To record until it is on the home's account.
+- Fixed (catch-up #250 to #254; D-SENDREC, comms 0056, ledger 0084): an email sent after a save is kept as a record until it is done and retried if the worker stops; the statement mailed after a failed email is that account's; general notices never use a switched-off login's email; the one-off statement email and the voting deadline extension reach owners without a login.
+- CI (owner; D-AIKIDO-LAST): the merge check fails while an Aikido conversation ends with Aikido, and re-checks when a comment changes; every "queued for the catch-up" reply opens a GitHub issue.
+
 ## 0.139.0 — 2026-12-18
 
 Record scoping, receipts on each payment line, a go-live grace period that holds every charge, a pre-launch send and an AI busy fallback chain (owner and coordinator, 2026-12-18; D-SEC002, D-PRELAUNCH).
