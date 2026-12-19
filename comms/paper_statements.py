@@ -437,6 +437,8 @@ def batch_pdf(
             address=letter["address"],
             account=letter_account(mailing, letter),
             paper_fee=paper_fee.letter_words(mailing, letter),
+            # The preview of the first letter carries no live pay code (SIR-505).
+            pay_code=not first_only,
             **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
@@ -508,6 +510,7 @@ def statement_part(mailing: Mailing, letter: dict):
         address=letter["address"],
         account=letter_account(mailing, letter),
         paper_fee=paper_fee.letter_words(mailing, letter),
+        pay_code=True,
         **({"opening_on": opening_on} if opening_on else {}),
     )
     return ("flow", paras, _margin())

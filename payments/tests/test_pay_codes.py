@@ -289,7 +289,7 @@ def test_a_signed_in_checkout_can_never_also_carry_a_pay_code(on):
 def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(on):
     from ledger import letters
 
-    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True)
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
     text = str(paras)
     assert "no sign-in needed" in text
     with system_access("t"):
@@ -303,7 +303,7 @@ def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(
 def test_no_pay_code_on_statements_while_off(w):  # noqa: F811
     from ledger import letters
 
-    paras, _ = letters.statement_paragraphs(w["lot"], mailed=True)
+    paras, _ = letters.statement_paragraphs(w["lot"], mailed=True, pay_code=True)
     assert "no sign-in needed" not in str(paras)
     with system_access("t"):
         assert not StatementPayCode.objects.exists()
@@ -406,3 +406,93 @@ def test_codes_never_reach_the_audit_log(client, on):
     for event in AuditEvent.objects.all():
         assert raw not in str(event.metadata)
     assert not re.search(raw, str(list(AuditEvent.objects.values_list("metadata", flat=True))))
+
+
+# --- Release 0.146 review (SIR-001, SIR-002, SIR-004, SIR-501, SIR-502, SIR-505) -----------
+
+
+def test_a_download_preview_or_reprint_never_makes_a_live_code(on):
+    """SIR-001/SIR-505: only a statement going into a mailing carries a code;
+    a board, manager or auditor download is a plain statement."""
+    from ledger import letters
+
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True)
+    assert "no sign-in needed" not in str(paras)
+    letters.statement_pdf(on["lot"], mailed=True)
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_a_former_owners_statement_never_pays_the_buyers_account(on):
+    """SIR-501: a statement printed for an account that is no longer the
+    home's open account carries no code."""
+    from community.models import Account
+    from ledger import letters
+
+    with system_access("t"):
+        old = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+        Account.objects.filter(pk=old.pk).update(closed_on=timezone.localdate())
+        Account.objects.create(lot=on["lot"], number="NEW-2", opened_on=timezone.localdate())
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True, account=old.pk)
+    assert "no sign-in needed" not in str(paras)
+    assert pay_codes.issue(on["lot"], account=old.pk) == ""
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_a_code_without_an_account_pays_nothing(on):
+    """SIR-004: a code made while the home had no open account never works."""
+    raw = _code(on)
+    with system_access("t"):
+        StatementPayCode.objects.update(account=None)
+    assert pay_codes.find(raw) is None
+
+
+def test_a_bank_payment_on_its_way_is_not_asked_for_again(on):
+    """SIR-502: one-time bank payments still processing come off the amount."""
+    from payments.models import CheckoutState
+
+    raw = _code(on)
+    row = pay_codes.find(raw)
+    assert pay_codes.amount_due(row)[0] == 15_000
+    with system_access("t"):
+        PendingCheckout.objects.create(
+            nonce="n" * 64,
+            lot=on["lot"],
+            account=row.account,
+            pay_code=row,
+            method="bank",
+            charge_ids=[],
+            base_cents=15_000,
+            total_cents=15_000,
+            state=CheckoutState.PROCESSING,
+            expires_at=timezone.now() + datetime.timedelta(hours=1),
+        )
+    assert pay_codes.amount_due(row) == (0, [])
+
+
+def test_the_code_holder_never_cancels_a_pending_invitation(client, on):
+    """SIR-002: a new invitation would cancel the owner's pending letter or
+    email; the pay code's sign-up leaves a pending one alone."""
+    from unittest import mock
+
+    from accounts.models import Invitation, InvitationChannel
+    from accounts.services import create_invitation
+
+    FeatureSetting.objects.create(key="paper_invitations", enabled=True)
+    casey = _owner_without_login(on["lot"], "casey.morgan@example.com")
+    paper = _owner_without_login(on["lot"])
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        create_invitation(person=casey, actor=on["board"])
+    create_invitation(person=paper, actor=on["board"], channel=InvitationChannel.PAPER)
+    with system_access("t"):
+        before = set(Invitation.objects.pending().values_list("pk", flat=True))
+    _open(client, _code(on))
+    page = client.post(reverse("pay_guest_account"), {"owner": str(casey.pk)}).content.decode()
+    assert 'data-testid="guest-account-emailed"' in page
+    c = client.__class__()
+    _open(c, _code(on))
+    page = c.post(reverse("pay_guest_account"), {"owner": str(paper.pk)}).content.decode()
+    assert "already on its way" in page
+    with system_access("t"):
+        assert set(Invitation.objects.pending().values_list("pk", flat=True)) == before

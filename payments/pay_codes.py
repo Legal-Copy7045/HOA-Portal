@@ -75,16 +75,21 @@ def normalize(code: str) -> str:
     return raw
 
 
-def issue(lot, *, actor=None) -> str:
+def issue(lot, *, account=None, actor=None) -> str:
     """A new code for one printed statement of ``lot`` (the plain code is
-    returned once, printed, and never stored)."""
+    returned once, printed, and never stored). ``account``: the statement's
+    account; "" when it is not the account open today (a sale since), or the
+    home has no open account (release 0.146 review SIR-501, SIR-004)."""
     from accounts.rollout import new_code
     from community.models import Account
     from community.rules import rule
 
     days = int(rule(DAYS_RULE) or 60)
     with system_access("statement pay code"):
-        account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        open_account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        if open_account is None or (account is not None and int(account) != open_account.pk):
+            return ""
+        account = open_account
         while True:
             raw = new_code()
             if not StatementPayCode.objects.filter(token_hash=_hash(raw)).exists():
@@ -117,8 +122,9 @@ def _usable(row: StatementPayCode | None) -> StatementPayCode | None:
         return None
     from ledger.accounts import current_account_id
 
-    # A sale ends the code: it was printed for the seller's account.
-    if row.account_id is not None and current_account_id(row.lot_id) != row.account_id:
+    # A sale ends the code: it was printed for the seller's account. A code
+    # with no account pays nothing (SIR-004).
+    if row.account_id is None or current_account_id(row.lot_id) != row.account_id:
         return None
     return row
 
@@ -170,7 +176,9 @@ def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     from ledger.accounts import CURRENT
     from payments import checkout as flow
 
-    due = flow.payable_cents(row.lot_id)
+    # One-time bank payments still processing are on their way: never asked
+    # for again (release 0.146 review SIR-502).
+    due = flow.payable_cents(row.lot_id) - flow.processing_cents(row.lot_id)
     if due <= 0:
         return 0, []
     with system_access("statement pay code"):

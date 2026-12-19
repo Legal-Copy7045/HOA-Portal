@@ -701,6 +701,17 @@ def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=Non
         # review EXP-001): never for a seat, office or role holder, or an owner
         # of another home too; the board invites them itself.
         raise HomeSignupError("The board will send your invitation. Ask the board for it.")
+    with system_access("pay code: pending invitation"):
+        pending = Invitation.objects.filter(person=person).pending().exists()
+    if pending:
+        # A new invitation cancels the pending ones: whoever holds a statement
+        # must never be able to cancel the owner's own letter or email
+        # (release 0.146 review SIR-002). The pending one still works.
+        if on_file:
+            return PayCodeSignup(emailed=mask_email(on_file))
+        raise HomeSignupError(
+            "A sign-up letter is already on its way to you. Use it, or ask the board."
+        )
     record_event(
         "pay_code.signup_started",
         request=request,

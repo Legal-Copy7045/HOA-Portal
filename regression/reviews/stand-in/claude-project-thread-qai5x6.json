@@ -1,0 +1,135 @@
+{
+ "branch": "claude/project-thread-qai5x6",
+ "reviewed_commit": "ed51273ab63d1e2825471a5579f67b0c1ea55c8b",
+ "reviewed_at": "2026-12-19 19:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Manager or auditor can mint a pay code and make a login for an owner, bypassing board-only invitations",
+   "file": "ledger/letters.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "pay codes only on statements going into a Paper mail mailing (pay_code flag), never downloads, notices, reprints or previews"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Anyone holding a statement can revoke the owner's pending invitation or printed letter",
+   "file": "accounts/home_signup.py",
+   "line": 710,
+   "outcome": "fixed",
+   "note": "pay-code sign-up never creates an invitation while one is pending, so it cannot cancel the owner's letter or email"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Pay-code sign-up limit is counted before the invitation can fail and is not atomic",
+   "file": "accounts/home_signup.py",
+   "line": 692,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A code issued while the home had no open account survives a sale",
+   "file": "payments/pay_codes.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "issue() refuses without an open account; a code with no account never works"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Claims CLM-001 and CLM-009 no longer describe the code",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A paper statement for a former owner's account carries a pay code that pays the buyer's account",
+   "file": "ledger/letters.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "a code only for the account open today; a former owner's statement gets none"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Pay-code page asks for the full amount again while a bank payment is still processing (double payment, credit pushed onto the account)",
+   "file": "payments/pay_codes.py",
+   "line": 173,
+   "outcome": "fixed",
+   "note": "processing one-time bank payments come off the amount due; open-checkout race queued in #328"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A failed pay-code bank payment is told to nobody",
+   "file": "payments/bank_status.py",
+   "line": 140,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Make my account turns every invitation refusal into 'Pick your name.' and still counts it against the day's limit",
+   "file": "payments/guest_views.py",
+   "line": 164,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Previews and every re-render of a mailed statement issue live pay codes",
+   "file": "ledger/letters.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "previews, downloads and reprints make no code (same fix as SIR-001)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Statement and pay page promise 'this statement's amount due' but the payment takes whatever is open at submit time",
+   "file": "payments/pay_codes.py",
+   "line": 208,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Daily sign-up limit and per-code start limit are count-then-insert without a lock",
+   "file": "accounts/home_signup.py",
+   "line": 689,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Practice run's 'Go to my dashboard' goes to the Invitations page",
+   "file": "templates/community/owner_setup/done.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "practice button now reads End the practice run"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Export drops the values of switched-off topics, so a round trip does not give the same guide back",
+   "file": "community/community_guide.py",
+   "line": 752,
+   "outcome": "catch-up",
+   "issue": "#328"
+  }
+ ]
+}
