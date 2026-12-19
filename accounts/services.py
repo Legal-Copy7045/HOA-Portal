@@ -331,7 +331,7 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         invitation = Invitation.objects.select_for_update().filter(pk=invitation_id).first()
         if invitation is None or invitation.status not in ("queued", "pending"):
             return False
-        if invitation.channel != InvitationChannel.EMAIL:
+        if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
         invitation.token_hash = _hash(token)
         invitation.sent_at = timezone.now()
@@ -381,6 +381,11 @@ def _matches_record(invitation: Invitation) -> bool:
         from core import features
 
         return person.user_id is None and features.enabled("paper_invitations")
+    if invitation.channel == InvitationChannel.COOWNER:
+        # D-OWNER-SETUP: typed by a co-owner because the record had no email;
+        # good for a first sign-up while the record still has none (or this one).
+        on_file = normalize_email_address(person.email or "")
+        return person.user_id is None and on_file in ("", invitation.email)
     on_file = normalize_email_address(person.email or "")
     return bool(on_file) and invitation.email == on_file
 
@@ -419,10 +424,16 @@ def mark_opened(invitation: Invitation, request=None) -> None:
 
 
 def accept_invitation(
-    invitation: Invitation, *, password: str, request=None, email: str = ""
+    invitation: Invitation, *, password: str | None = None, request=None, email: str = ""
 ) -> User:
     """``email``: only for a printed letter, the address the owner confirmed
-    with an emailed code during sign-up (never a second factor)."""
+    with an emailed code during sign-up (never a second factor).
+
+    ``password`` is optional (passwordless sign-up, owner 2026-12-19, D-OWNER-SETUP):
+    without one the login gets no usable password and signs in with a
+    passkey alone, or an emailed sign-in code followed by an authenticator app or
+    (homeowners, D164) a text code. The emailed link or code is never the
+    second check: the guided setup still requires a passkey, app or phone."""
     with transaction.atomic(), system_access("accept_invitation"):
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.status != "pending" or not _matches_record(invitation):
@@ -430,7 +441,14 @@ def accept_invitation(
         person = Person.objects.select_for_update().get(pk=invitation.person_id)
         setup_again = person.user_id is not None
         paper = invitation.channel == InvitationChannel.PAPER
-        if paper:
+        coowner = invitation.channel == InvitationChannel.COOWNER
+        record_email = normalize_email_address(person.email or "")
+        if coowner:
+            # The emailed link proved the mailbox the co-owner typed.
+            if setup_again or email or User.objects.filter(email=invitation.email).exists():
+                raise InvitationError("This invitation is no longer valid.")
+            community.set_email_from_signup(person, invitation.email, request=request)
+        elif paper:
             email = normalize_email_address(email or "")
             if setup_again or not email:
                 raise InvitationError("This invitation is no longer valid.")
@@ -447,8 +465,9 @@ def accept_invitation(
             if setup_again_refusal(person):
                 raise InvitationError("This invitation is no longer valid.")
             user = User.objects.select_for_update().get(pk=person.user_id)
-            validate_password(password, user)
-            user.set_password(password)
+            if password is not None:
+                validate_password(password, user)
+                user.set_password(password)
             # Any other half-finished session of this login ends now.
             user.session_generation += 1
             user.save(update_fields=["password", "session_generation"])
@@ -456,11 +475,18 @@ def accept_invitation(
             if User.objects.filter(email=invitation.email).exists():
                 raise InvitationError("That email address already belongs to a login.")
             user = User(email=invitation.email)
-            validate_password(password, user)
-            user.set_password(password)
+            if password is None:
+                user.set_unusable_password()
+            else:
+                validate_password(password, user)
+                user.set_password(password)
             user.save()
             EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
             community.link_login(person, user, actor=SYSTEM, request=request)
+        # One letter per home (D-OWNER-SETUP): the others on it close now.
+        from accounts import home_signup
+
+        home_signup.close_letter_siblings(invitation, request=request)
         invitation.accepted_at = timezone.now()
         invitation.accepted_user = user
         invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
@@ -474,13 +500,38 @@ def accept_invitation(
                 "person_id": invitation.person_id,
                 "setup_again": setup_again,
                 "channel": invitation.channel,
+                "password": password is not None,
                 # Who printed the letter, for a sign-up from a printed letter (BUG-004).
                 **({"printed_by": invitation.created_by_id} if paper else {}),
             },
         )
         if paper:
             _tell_board_paper_signup(invitation)
+        if coowner:
+            _tell_board_coowner_signup(invitation)
+        if not setup_again:
+            # "Your account was set up", with "This wasn't me" (D-OWNER-SETUP);
+            # also to an older address on the record that this sign-up replaced.
+            new_user, old = user, (record_email if record_email != user.email else "")
+            transaction.on_commit(lambda: home_signup.send_set_up_notice(new_user, also_to=old))
     return user
+
+
+def _tell_board_coowner_signup(invitation: Invitation) -> None:
+    """A login made from a co-owner's invitation to an address the co-owner
+    typed (D-OWNER-SETUP): the board is told, as for a printed letter."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+
+    tell_board(
+        "A login was set up from a co-owner's invitation",
+        "An owner set up their login from an invitation their co-owner sent to an email "
+        "address the co-owner typed (the board had none on record). It is now the email on "
+        "their record. Please check with the owner that it was them; if it wasn't, end the "
+        "login on the person's page.",
+        reverse("person_detail", args=[invitation.person_id]),
+    )
 
 
 def _tell_board_paper_signup(invitation: Invitation) -> None:

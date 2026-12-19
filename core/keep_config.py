@@ -200,6 +200,7 @@ _RESET = {
         AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
         PersonNameChange BoardSeatNomination ReservationSettings Reservation RetentionRun
+        OwnerSetupProgress
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision

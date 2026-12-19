@@ -1803,3 +1803,29 @@ from community.models_assistant import *  # noqa: E402, F403
 
 # --- The Community guide (D-COMMUNITY-GUIDE): community/models_guide.py -----------------------
 from community.models_guide import *  # noqa: E402, F403
+
+
+class OwnerSetupProgress(ScopedModel):
+    """The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): which steps a
+    person has done, never what they chose (the choices live where they
+    always do: notices, texts, autopay, the helper). The board's Owner setup
+    table on Roll-out reads this; one reminder goes a week after stopping."""
+
+    person = models.OneToOneField(Person, on_delete=models.PROTECT, related_name="owner_setup")
+    started_at = models.DateTimeField(default=timezone.now)
+    home_at = models.DateTimeField(null=True, blank=True)
+    reach_at = models.DateTimeField(null=True, blank=True)
+    pay_at = models.DateTimeField(null=True, blank=True)
+    helper_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    last_step_at = models.DateTimeField(default=timezone.now)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["-last_step_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Owner setup #{self.pk}"

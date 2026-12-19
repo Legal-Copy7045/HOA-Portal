@@ -1,0 +1,41 @@
+{% extends "community/owner_setup/_frame.html" %}
+{% load portal %}
+{% block step_title %}How should we reach you?{% endblock %}
+{% block step %}
+  <h1>How should we reach you?</h1>
+  <p>Statements, notices and letters from the board.</p>
+{% endblock %}
+{% block step_fields %}
+  <fieldset class="wizard-options"><legend class="sr-only">How you get statements, notices and letters</legend>
+    <label class="wizard-option"><input type="radio" name="delivery" value="email"{% if chosen == "email" %} checked{% endif %}><span>{% icon "email" %}</span><span><span class="wizard-option-title">By email</span><br><span class="small muted">Quickest, and it saves the community postage.</span></span></label>
+    <label class="wizard-option"><input type="radio" name="delivery" value="post"{% if chosen == "post" %} checked{% endif %}><span>{% icon "paper-mail" %}</span><span><span class="wizard-option-title">By mail</span><br><span class="small muted">{% if address_lines %}To {{ address_lines|join:", " }}.{% else %}To the address on record.{% endif %}</span></span></label>
+  </fieldset>
+  <details class="small"><summary>What this covers</summary>
+    <p>{{ notice_text.0 }} They include:</p>
+    <ul>{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
+    <p>{{ notice_text.1 }}</p>
+    <p>{{ notice_text.2 }}</p>
+  </details>
+  {% if texts %}
+  <div class="wizard-texts" id="texts">
+    {% if texts_on %}<p class="small"><span class="badge tone-success">On</span> Urgent texts are on.</p>
+    {% else %}
+    <label class="choice"><input type="checkbox" name="texts" value="on"> Text me about urgent things</label>
+    <p class="small muted">Only urgent community notices, like a water main break or a road closure. Never your balance or anything personal.</p>
+    <label for="id_text_number">Cell number</label>
+    <input type="tel" name="number" id="id_text_number" value="{{ text_number }}" autocomplete="tel" maxlength="20">
+    {% endif %}
+  </div>
+  {% endif %}
+  <p class="small muted">You can change this any time on My profile.</p>
+{% endblock %}
+{% block content %}
+  {{ block.super }}
+  {% if texts and text_pending %}
+  <form method="post" class="wizard-textcode">{% csrf_token %}<input type="hidden" name="action" value="verify_text">
+    <label for="id_text_code">Code we texted to your number ending in {{ text_pending.number|slice:"-4:" }}</label>
+    <input type="text" name="code" id="id_text_code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+    <button type="submit">Turn on urgent texts</button>
+  </form>
+  {% endif %}
+{% endblock %}

@@ -50,3 +50,13 @@ def login_suspension_upkeep(timestamp: int) -> int:
     from accounts import suspension
 
     return suspension.auto_lift_expired() + suspension.lapse_proposals()
+
+
+@schedule.local("41 10 * * *")  # daily 10:41 community time
+@app.task(queue="maintenance", queueing_lock="owner_setup_reminders")
+def owner_setup_reminders(timestamp: int) -> int:
+    """The owner setup wizard (D-OWNER-SETUP): one reminder email to each owner
+    who stopped partway a week ago or more (never a second one)."""
+    from community import owner_setup
+
+    return owner_setup.remind_stalled()

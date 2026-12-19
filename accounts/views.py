@@ -50,13 +50,96 @@ def _limited(kind: str, request) -> bool:
     return count > CODE_LIMITS[kind]
 
 
+SESSION_WHO = "invitation_who"
+
+
 def _start_session(request, invitation, token: str):
+    return _start_session_hashed(request, invitation, services.token_hash(token))
+
+
+def _start_session_hashed(request, invitation, code_hash: str):
     request.session.cycle_key()
     request.session.pop(SESSION_PAPER, None)
+    request.session.pop(SESSION_WHO, None)
     request.session[SESSION_KEY] = invitation.pk
-    request.session[SESSION_TOKEN_KEY] = services.token_hash(token)
+    request.session[SESSION_TOKEN_KEY] = code_hash
     services.mark_opened(invitation, request)
     return redirect("invite_accept")
+
+
+def _start_letter(request, invitation, code: str):
+    """A printed letter's code (D-OWNER-SETUP): one code per home. When it
+    covers more than one owner, "Which owner are you?" comes first."""
+    from accounts import home_signup
+
+    code_hash = services.token_hash(code)
+    owners = home_signup.open_for_hash(code_hash) if invitation.channel == "paper" else []
+    if len(owners) <= 1:
+        return _start_session_hashed(request, invitation, code_hash)
+    request.session.cycle_key()
+    request.session.pop(SESSION_KEY, None)
+    request.session.pop(SESSION_TOKEN_KEY, None)
+    request.session[SESSION_WHO] = {"hash": code_hash, "ids": [inv.pk for inv in owners]}
+    return redirect("invite_who")
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def invite_who(request):
+    """ "Which owner are you?" (D-OWNER-SETUP): the owners on record that the
+    letter's code covers, by name only. A sign-in step: nothing is shown
+    without the code, which lives in this session only."""
+    from accounts import home_signup
+
+    if request.user.is_authenticated:
+        return render(request, INVALID, {"signed_in": True}, status=400)
+    state = request.session.get(SESSION_WHO) or {}
+    owners = [
+        inv
+        for inv in home_signup.open_for_hash(state.get("hash", ""))
+        if inv.pk in state.get("ids", [])
+    ]
+    if not owners:
+        request.session.pop(SESSION_WHO, None)
+        return render(request, INVALID, status=404)
+    error = ""
+    if request.method == "POST":
+        chosen = next((inv for inv in owners if str(inv.pk) == request.POST.get("owner", "")), None)
+        if chosen is not None:
+            return _start_session_hashed(request, chosen, state["hash"])
+        error = "Pick your name."
+    return render(
+        request,
+        "accounts/invite_who.html",
+        {
+            "owners": home_signup.choices(owners),
+            "home": home_signup.home_label(owners),
+            "error": error,
+        },
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def signup_not_me(request, token):
+    """ "This wasn't me" from the set-up email (D-OWNER-SETUP): a sign-in help
+    step. GET shows what will happen; only the POST locks the login (mail
+    scanners open links)."""
+    from accounts import home_signup
+
+    user = home_signup.user_for_not_me(token)
+    if user is None:
+        return render(request, "accounts/not_me.html", {"invalid": True}, status=404)
+    if request.method == "POST":
+        if _limited("code_ip", request):
+            return render(request, "accounts/not_me.html", {"invalid": True}, status=429)
+        locked = home_signup.lock_not_me(user, request=request)
+        if request.user.is_authenticated and request.user.pk == user.pk:
+            from django.contrib.auth import logout
+
+            logout(request)
+        return render(request, "accounts/not_me.html", {"done": True, "locked": locked})
+    return render(request, "accounts/not_me.html", {})
 
 
 @never_cache
@@ -75,7 +158,9 @@ def invite_landing(request, token):
     invitation = services.find_open_invitation(code or token)
     if invitation is None or not services.matches_record(invitation):
         return render(request, INVALID, status=404)
-    return _start_session(request, invitation, code or token)
+    if code:
+        return _start_letter(request, invitation, code)
+    return _start_session(request, invitation, token)
 
 
 @never_cache
@@ -95,7 +180,7 @@ def invite_code(request):
         code = normalize_code(request.POST.get("code", ""))
         invitation = services.find_open_invitation(code) if code else None
         if invitation is not None and services.matches_record(invitation):
-            return _start_session(request, invitation, code)
+            return _start_letter(request, invitation, code)
         from audit.services import record_event
 
         record_event("invite.code_refused", request=request, metadata={"reason": "letter_code"})
@@ -133,12 +218,16 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    form = AcceptInvitationForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    # Passwordless by default (D-OWNER-SETUP, owner 2026-12-19): "Continue"
+    # creates the login with no password; a password stays possible for
+    # anyone who asks for one ("Rather use a password?").
+    wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
+    form = AcceptInvitationForm(request.POST if wants_password else None)
+    if request.method == "POST" and (not wants_password or form.is_valid()):
         try:
             user = services.accept_invitation(
                 invitation,
-                password=form.cleaned_data["password1"],
+                password=form.cleaned_data["password1"] if wants_password else None,
                 request=request,
                 email=confirmed_email,
             )
@@ -150,22 +239,54 @@ def invite_accept(request):
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
             request.session.pop(SESSION_PAPER, None)
-            # Tell allauth a password was just used, so MFA enrollment does not
-            # immediately ask for it again ("reauthenticate").
-            from allauth.account.internal.flows.login import record_authentication
+            if wants_password:
+                # Tell allauth a password was just used, so MFA enrollment does
+                # not immediately ask for it again ("reauthenticate").
+                from allauth.account.internal.flows.login import record_authentication
 
-            record_authentication(
-                request, user, method="password", email=user.email, reauthenticated=True
-            )
+                record_authentication(
+                    request, user, method="password", email=user.email, reauthenticated=True
+                )
             login(request, user, backend="allauth.account.auth_backends.AuthenticationBackend")
             enrollment.grant(request, via="invite")
-            messages.success(request, "Your password is saved.")
+            if wants_password:
+                messages.success(request, "Your password is saved.")
+            else:
+                enrollment.mark_passwordless(request)
             return redirect("mfa_index")
     return render(
         request,
         "accounts/invite_accept.html",
-        {"form": form, "email": confirmed_email or invitation.email},
+        {
+            "form": form,
+            "email": confirmed_email or invitation.email,
+            "show_password": wants_password,
+            "phone_codes": _phone_codes_offered(),
+        },
     )
+
+
+def _setting_up_for(invitation) -> str:
+    """ "Morgan Lee, 14 Hillcrest Lane": whose account a letter's sign-up is
+    making (the code may cover every owner of a home, D-OWNER-SETUP)."""
+    from accounts.rollout import homes_of
+
+    with system_access("sign-up: whose account"):
+        person = invitation.person
+        homes = homes_of(person)
+    name = person.display_name
+    return f"{name}, {homes[0].label}" if homes else name
+
+
+def _phone_codes_offered() -> bool:
+    """Text codes (D164) are on and usable for homeowners now (the person may
+    still be refused if they hold an elevated role)."""
+    from accounts import phone_signin
+
+    try:
+        return not phone_signin.community_reasons()
+    except Exception:  # a page that only words a choice never fails on it
+        return False
 
 
 def _code_hash(code: str) -> str:
@@ -288,7 +409,12 @@ def _paper_email_step(request, invitation):
     return "", render(
         request,
         "accounts/invite_paper_email.html",
-        {"awaiting_code": bool(state.get("code")), "email": state.get("email", ""), "error": error},
+        {
+            "awaiting_code": bool(state.get("code")),
+            "email": state.get("email", ""),
+            "error": error,
+            "setting_up_for": _setting_up_for(invitation),
+        },
         status=200,
     )
 
@@ -337,9 +463,8 @@ def account_setup_done(request):
 
     if not has_second_factor(request.user):
         return redirect("mfa_index")
-    return finish_setup(
-        request, "You're all set. Next time, sign in with your passkey or password."
-    )
+    how = "passkey or password" if request.user.has_usable_password() else "passkey or emailed code"
+    return finish_setup(request, f"You're all set. Next time, sign in with your {how}.")
 
 
 def finish_setup(request, done_message: str):
@@ -348,6 +473,13 @@ def finish_setup(request, done_message: str):
     have already checked the person has a second factor."""
     enrollment.clear(request)
     messages.success(request, done_message)
+    # D-OWNER-SETUP (owner 2026-12-19): owners on the deed go on to the setup
+    # wizard (home, how we reach you, paying, helper); it asks the D44
+    # notices question itself.
+    from community import owner_setup
+
+    if owner_setup.due(request.user):
+        return redirect("owner_setup")
     # D44: owners on the deed who have not chosen yet are asked once how they
     # want official notices (only now, with the authenticator in place).
     from community.services import notice_choice_due

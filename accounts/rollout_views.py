@@ -47,7 +47,7 @@ def rollout_page(request):
     phone = phone_signin.board_reasons_for(e["person"] for e in ov.owners)
     for e in ov.owners:
         e["phone_elevated"] = "elevated" in phone.get(e["person"].pk, ())
-    from community import notices
+    from community import notices, owner_setup
     from community.services import notice_choice_counts
 
     context = {
@@ -91,6 +91,10 @@ def rollout_page(request):
         "reminder": rollout.preview(reminder=True),
         "next_sizes": rollout.NEXT_SIZES,
         "signed_percent": round(100 * ov.signed / ov.total) if ov.total else 0,
+        # D-OWNER-SETUP: which wizard steps each owner passed (never their choices).
+        "owner_setup_rows": owner_setup.board_rows(),
+        "owner_setup_helper": owner_setup.helpers_ready(request),
+        "can_try_owner_setup": owner_setup.may_use(request.user),
     }
     return render(request, "accounts/rollout/page.html", context)
 

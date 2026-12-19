@@ -13,6 +13,7 @@ from community import (
     lot_map_views,
     merge_views,
     name_views,
+    owner_setup_views,
     profile_views,
     register_views,
     reservation_views,
@@ -280,6 +281,9 @@ urlpatterns = [
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),
+    # The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): full screen, skippable.
+    path("welcome/setup/", owner_setup_views.owner_setup, name="owner_setup"),
+    path("welcome/setup/<slug:step>/", owner_setup_views.owner_setup_step, name="owner_setup_step"),
     path("help/acorn/welcome/hide/", help_views.acorn_welcome_hide, name="acorn_welcome_hide"),
     path("lots/", views.lot_list, name="lot_list"),
     # Import homes and owners (D54): board only.

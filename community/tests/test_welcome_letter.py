@@ -154,7 +154,7 @@ def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
     text = pdf_text(data)
     assert "Welcome home" in text and f"A printed welcome for {lot.street_address}" in text
     # The sign-up code box comes after the letter.
-    assert text.index("A printed welcome") < text.index("Your personal sign-up code")
+    assert text.index("A printed welcome") < text.index("Your home's sign-up code")
 
 
 def test_the_emailed_invitation_is_the_letter_with_the_sign_up_button(board):

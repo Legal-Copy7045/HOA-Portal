@@ -73,7 +73,6 @@ accounts/rollout.py :: homes_of :: 1
 accounts/rollout.py :: invitation_letter_pdf :: 2
 accounts/rollout.py :: letters_to_mail :: 1
 accounts/rollout.py :: overview :: 1
-accounts/rollout.py :: print_letters :: 1
 accounts/rollout.py :: record_mailed :: 1
 accounts/rollout.py :: stale_person_ids :: 1
 accounts/services.py :: _matches_record :: 1

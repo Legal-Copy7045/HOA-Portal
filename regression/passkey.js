@@ -25,9 +25,11 @@ const report = (check, ok, detail = '') =>
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   // 1. Password + authenticator app.
   await page.goto(base + '/accounts/login/');
+  // D-OWNER-SETUP: the password is folded under "Use a password instead".
+  await page.evaluate(() => document.querySelectorAll('details.signin-password').forEach((d) => { d.open = true; }));
   await page.fill('input[name=login]', u.email);
   await page.fill('input[name=password]', u.password);
-  await page.click('form[action*="login"] button[type=submit]');
+  await page.click('form[action$="/login/"] button[type=submit]');
   await page.waitForURL(/2fa\/authenticate/);
   await page.fill('input[name=code]', code());
   await page.click('button[type=submit]');
