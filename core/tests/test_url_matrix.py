@@ -162,6 +162,9 @@ OWN_ACCOUNT = {
     "explain_terms",
     # D182: this login's own mode and colour scheme (no id in the URL).
     "appearance_save",
+    # D-WEATHER-WIDGET: this login's own weather units, POST only, no id in the URL
+    # (community/tests/test_weather_card.py).
+    "units_save",
     # D-HELPERS: this login's own helper, POST only, no id in the URL
     # (community/tests/test_helpers.py).
     "helper_save",
@@ -266,6 +269,9 @@ MEMBER_PAGES = {
     "assistant",
     # About Acorn (owner 2026-12-18): the same small print for everyone who may ask him.
     "about_acorn",
+    # D-WEATHER-WIDGET: where the weather comes from, the same for everyone signed in
+    # (community/tests/test_weather_card.py).
+    "weather_help",
     # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
     # schedule, the same for every home; the board's booking details are
     # shown to finance roles only (ledger/tests/test_fees_and_fines.py).

@@ -3891,6 +3891,24 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 **Limits.** A daft question worded unusually still gets a "can't answer" line. The lines never state a rule, fee or date of the community and never joke about money, fines or legal matters (`assistant.serious` questions are never matched); days of remembrance and the plain Help helper answer plainly; "are you real?" says it is a computer helper.
 
 
+## D-ACORN-WEATHER. The helper notices snow, storms and strong wind (owner, 2026-12-19)
+
+**Decision.** Owner: "you can make the AI helper weather aware, not overly verbose about the weather, but if it's snowing, or stormy or very windy, it can optionally comment on the first message"; "Don't let the weather slow down the ai assistant"; "If the api allows more, then pull it more frequently to get more relevant weather." When it is snowing (WMO codes 71-77, 85, 86), a thunderstorm is about (95-99) or the wind is very strong (30 mph or gusts of 40 mph), the welcome carries one short fixed line in the helper's own voice (storm, then snow, then wind). Duncan and Lilly speak in the first person and the line takes the place of where the other dog is. Board setting `assistant.weather` (on).
+
+**Why this way.** A worker job reads Open-Meteo's current conditions every 15 minutes by default (board setting `assistant.weather_minutes`, 15 to 360; about 96 of the free 10,000 calls a day) through the portal's one weather lookup (`core.weather.reading`, shared with the rain watch: the same free service, the same rounded location, no key) and keeps three numbers in the cache; a page only reads the cache, so the weather never adds time to a page or an answer. Fixed lines, not the AI: nothing about the weather is sent to the AI and the remark can't drift into advice.
+
+**Limits.** No remark without the community's location, with a reading older than one and a half intervals (at least 25 minutes), on a day of remembrance, or for the plain Help helper. Plain rain, ice and heat are not remarked on. It is a friendly remark, never a warning.
+
+
+## D-WEATHER-WIDGET. The weather on the dashboard, in each person's units (owner, 2026-12-19)
+
+**Decision.** Owner: "Perhaps the desktop version shows the weather in the top right of the dashboard as a little widget?", "Looks good, give options in my profile for units of measure", "Make them independent, C shouldn't mean kph", "Can we put a ? For help, and then credit on a help page?", "No weather needed on the cell version". A card at the top right of the dashboard on a computer (hidden on phones): temperature, sky and wind, highlighted for snow, storms and very strong wind; a "?" opens About the weather. Each login picks °F or °C and mph or km/h separately (US by default). Board settings `weather.dashboard` (on) and `weather.read_minutes` (15).
+
+**Why this way.** The same background reading as the helper's remark (D-ACORN-WEATHER) and the one shared Open-Meteo read (`core.weather`): no extra calls, and pages never wait. The card hides itself without a recent reading rather than show old weather. Open-Meteo's licence page asks for a "Weather data by" link next to the data, so a short credit stays on the card; the full credit and CC BY 4.0 licence are on the help page.
+
+**Limits.** Information only, not a weather warning. No forecast. Nothing about a person is sent; only the rounded location.
+
+
 ## D-AMEND. Amendment ballots: one question per amendment, voted at a noticed owners' meeting, with an independent teller (owner, 2026-12-18)
 
 - Owner 2026-12-18: "select one or multiple sections of a governing document, show what it says today, a proposed change, a reason and impact, and then be able to send that out for homeowner voting by email and paper ... each proposed amendment should show which document it comes from and allow HOs to vote on each proposed amendment"; "think about if we want to rewrite a whole section, or strike a section"; "the paper we send might only be black and white"; "Build the amendment voting - if a person gets a paper ballot, there should be a letter that accompanies the ballot which states the purpose of the amendments, and the ability to scan a QR code to either answer online, or upload a photo of their signed ballot form."

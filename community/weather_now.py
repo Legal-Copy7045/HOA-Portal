@@ -1,0 +1,211 @@
+"""The weather right now, for the helper's remark and the dashboard (D-ACORN-WEATHER,
+D-WEATHER-WIDGET; owner 2026-12-19: "Don't let the weather slow down the ai assistant", "If the
+api allows more, then pull it more frequently to get more relevant weather", "Looks good, give
+options in my profile for units of measure", "Make them independent, C shouldn't mean kph").
+
+The worker task ``community.tasks.helper_weather`` wakes every 15 minutes and, once the board's
+interval (``weather.read_minutes``, 15 by default, 15 to 360; Open-Meteo's free use allows
+10,000 calls a day, this is 96) has passed, reads the portal's one weather lookup
+(``core.weather.reading(fresh=True)``) and keeps a few plain numbers in the cache. Pages only
+read the cache: nothing ever waits on the weather service. A reading older than one and a half
+intervals (at least 25 minutes) is never shown or mentioned, so only weather happening now is.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+
+CACHE_KEY = "weather_now"
+MINUTES_SETTING = "weather.read_minutes"
+DASHBOARD_SETTING = "weather.dashboard"
+TICK_MINUTES = 15  # how often the worker task wakes up (the shortest interval)
+
+
+def every_minutes() -> int:
+    """How often the weather is read (the board's setting, kept within 15 to 360)."""
+    from community.rules import rule
+
+    try:
+        value = int(rule(MINUTES_SETTING) or TICK_MINUTES)
+    except (TypeError, ValueError):
+        value = TICK_MINUTES
+    return min(max(value, TICK_MINUTES), 360)
+
+
+def stale_minutes() -> int:
+    """A reading older than this is not shown or mentioned: one and a half intervals, at
+    least 25 minutes."""
+    return max(25, every_minutes() * 3 // 2)
+
+
+def dashboard_on() -> bool:
+    from community.rules import rule
+
+    return bool(rule(DASHBOARD_SETTING))
+
+
+def wanted() -> bool:
+    """Read the weather only while something shows it."""
+    from community import acorn_weather
+    from core import features
+
+    helper = features.enabled("help_assistant") and acorn_weather.on()
+    return bool(helper or dashboard_on())
+
+
+def _read_at(reading) -> _dt.datetime | None:
+    if not isinstance(reading, dict):
+        return None
+    try:
+        when = _dt.datetime.fromisoformat(reading["read_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def due() -> bool:
+    """The worker's tick: read again once the board's interval has passed (a minute early
+    allowed, so a 15-minute interval is never skipped by a slow tick)."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    when = _read_at(cache.get(CACHE_KEY))
+    if when is None:
+        return True
+    return timezone.now() - when >= _dt.timedelta(minutes=every_minutes() - 1)
+
+
+def current() -> dict | None:
+    """The last reading, or None when there's none or it is stale."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    reading = cache.get(CACHE_KEY)
+    read_at = _read_at(reading)
+    if read_at is None:
+        return None
+    if timezone.now() - read_at > _dt.timedelta(minutes=stale_minutes()):
+        return None
+    return reading
+
+
+def refresh() -> dict | None:
+    """Read the weather now and keep it (the worker). None when the community's location
+    isn't set or the service doesn't answer: the last reading then goes stale on its own."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    from core import weather
+
+    try:
+        found = weather.reading(fresh=True)
+    except weather.WeatherError:
+        return None
+    if not found:
+        return None
+    now = found.get("current") or {}
+    code = now.get("weather_code")
+    reading = {
+        "code": int(code) if code is not None else None,
+        "wind_mph": now.get("wind_mph"),
+        "gust_mph": now.get("gusts_mph"),
+        "temp_f": now.get("temp_f"),
+        "is_day": now.get("is_day"),
+        "read_at": timezone.now().isoformat(),
+    }
+    cache.set(CACHE_KEY, reading, timeout=stale_minutes() * 60)
+    return reading
+
+
+# --- The dashboard widget (desktop) ------------------------------------------------------------
+
+# WMO weather codes -> (words, picture).
+SKY = {
+    0: ("Clear", "clear"),
+    1: ("Mostly clear", "clear"),
+    2: ("Partly cloudy", "partly"),
+    3: ("Cloudy", "cloudy"),
+    45: ("Fog", "fog"),
+    48: ("Freezing fog", "fog"),
+    51: ("Light drizzle", "rain"),
+    53: ("Drizzle", "rain"),
+    55: ("Heavy drizzle", "rain"),
+    56: ("Freezing drizzle", "rain"),
+    57: ("Freezing drizzle", "rain"),
+    61: ("Light rain", "rain"),
+    63: ("Rain", "rain"),
+    65: ("Heavy rain", "rain"),
+    66: ("Freezing rain", "rain"),
+    67: ("Freezing rain", "rain"),
+    71: ("Light snow", "snow"),
+    73: ("Snowing", "snow"),
+    75: ("Heavy snow", "snow"),
+    77: ("Snow grains", "snow"),
+    80: ("Showers", "rain"),
+    81: ("Showers", "rain"),
+    82: ("Heavy showers", "rain"),
+    85: ("Snow showers", "snow"),
+    86: ("Heavy snow showers", "snow"),
+    95: ("Thunderstorm", "storm"),
+    96: ("Thunderstorm with hail", "storm"),
+    99: ("Thunderstorm with hail", "storm"),
+}
+TEMP_UNITS = (("f", "°F"), ("c", "°C"))
+WIND_UNITS = (("mph", "mph"), ("kmh", "km/h"))
+KMH_PER_MPH = 1.609344
+
+
+def temperature(temp_f, unit: str) -> str:
+    """ "41°" in the person's unit (the degree sign only, as a weather app shows it)."""
+    if temp_f is None:
+        return ""
+    value = (temp_f - 32) * 5 / 9 if unit == "c" else temp_f
+    return f"{round(value)}°"
+
+
+def speed(mph, unit: str) -> str:
+    if mph is None:
+        return ""
+    if unit == "kmh":
+        return f"{round(mph * KMH_PER_MPH)} km/h"
+    return f"{round(mph)} mph"
+
+
+def widget(user) -> dict | None:
+    """What the dashboard's weather card shows for ``user`` (their own units), or None: the
+    board turned it off, no location, or no recent reading (the card is hidden, never a
+    "not available" note; owner 2026-12-19 picked hiding)."""
+    from django.utils import timezone
+
+    from community import acorn_weather
+    from core import weather
+
+    if not dashboard_on():
+        return None
+    reading = current()
+    if reading is None:
+        return None
+    temp_unit = getattr(user, "temp_unit", "f") or "f"
+    wind_unit = getattr(user, "wind_unit", "mph") or "mph"
+    kind = acorn_weather.kind(reading)
+    words, picture = SKY.get(reading.get("code"), ("", "cloudy"))
+    if kind == "wind":
+        words, picture = "Very windy", "wind"
+    if picture in ("clear", "partly") and reading.get("is_day") == 0:
+        picture = f"{picture}_night"
+    wind = speed(reading.get("wind_mph"), wind_unit)
+    gust = reading.get("gust_mph")
+    if wind and gust is not None and gust >= (reading.get("wind_mph") or 0) + 5:
+        wind = f"Wind {wind}, gusts {speed(gust, wind_unit).split(' ')[0]}"
+    elif wind:
+        wind = f"Wind {wind}"
+    minutes = int((timezone.now() - _read_at(reading)).total_seconds() // 60)
+    return {
+        "temp": temperature(reading.get("temp_f"), temp_unit),
+        "words": words,
+        "picture": picture,
+        "wind": wind,
+        "tone": {"snow": "snow", "storm": "storm", "wind": "storm"}.get(kind, ""),
+        "updated": "Updated just now" if minutes < 1 else f"Updated {minutes} min ago",
+        "credit_url": weather.CREDIT_URL,
+    }

@@ -158,8 +158,8 @@ def about_acorn(request):
     what he reads, what goes to the AI, what is kept and for how long, his limits and his
     looks. The small print that used to sit in his welcome."""
     policy.require(request.user, assistant.PERMISSION)
-    from community import acorn_looks
-    from core import features
+    from community import acorn_looks, acorn_weather
+    from core import features, weather
 
     if not features.enabled(assistant.FEATURE, request):
         raise Http404
@@ -170,6 +170,9 @@ def about_acorn(request):
             request,
             limits=assistant.limits(),
             look_words=acorn_looks.about_me(request),
+            # D-ACORN-WEATHER: the remark and the weather data's credit (CC BY 4.0).
+            weather_on=acorn_weather.on(),
+            weather_credit_url=weather.CREDIT_URL,
         ),
     )
 

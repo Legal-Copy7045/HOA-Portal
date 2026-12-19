@@ -67,3 +67,21 @@ def scheme_favicon(request):
     )
     response["Cache-Control"] = "public, max-age=300"
     return response
+
+
+@login_required
+@require_POST
+def units_save(request):
+    """My profile -> Units (D-WEATHER-WIDGET): this login's temperature and wind units, each
+    chosen on its own. No id in the URL: only the signed-in login's own choice."""
+    from accounts.services import set_units
+
+    try:
+        set_units(
+            request.user, request.POST.get("temp_unit", ""), request.POST.get("wind_unit", "")
+        )
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Your units are saved.")
+    return redirect(reverse("my_profile") + "#units")

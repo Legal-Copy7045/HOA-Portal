@@ -159,6 +159,8 @@ NOT_CONTROLS = frozenset(
         "ai.check_minutes",
         "ai.recheck_minutes",
         "ai.hide_minutes",
+        # D-ACORN-WEATHER: a look-and-feel remark.
+        "assistant.weather",
         "arc.completeness_days",
         "arc.review_days",
         "arc.appeal_days",

@@ -3466,3 +3466,21 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
+
+/* ---------- The weather card on the dashboard (D-WEATHER-WIDGET): a computer only ---------- */
+.wx { position: relative; display: flex; align-items: center; gap: .7rem; min-width: 16rem; max-width: 19rem; padding: .55rem .8rem .5rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.wx .wxi { width: 46px; height: 46px; flex: none; }
+.wx-top { display: flex; align-items: baseline; gap: .5rem; }
+.wx-t { font-size: 1.55rem; font-weight: 700; line-height: 1; color: var(--ink); }
+.wx-c { font-weight: 600; color: var(--ink); font-size: .92rem; line-height: 1.2; }
+.wx-w { font-size: .8rem; color: var(--ink-2); margin-top: .1rem; }
+.wx-f { font-size: .7rem; color: var(--muted); margin-top: .15rem; }
+.wx-f a { color: var(--muted); }
+.wx-snow { border-color: var(--info); background: var(--info-bg); }
+.wx-snow .wx-c { color: var(--info); }
+.wx-storm { border-color: var(--warning-line, var(--warning)); background: var(--warning-bg); }
+.wx-storm .wx-c { color: var(--warning); }
+.wx-help { position: absolute; top: .4rem; right: .45rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: .75rem; font-weight: 700; color: var(--muted); text-decoration: none; background: var(--surface); }
+.wx-help:hover, .wx-help:focus-visible { color: var(--ink); border-color: var(--ink-2); }
+.wx { padding-right: 2rem; }
+@media (max-width: 960px) { .wx { display: none; } }

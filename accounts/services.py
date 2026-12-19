@@ -890,3 +890,15 @@ def set_explain_finance_terms(user, on: bool) -> None:
         raise PermissionError("Sign in first.")
     User.objects.filter(pk=user.pk).update(explain_finance_terms=bool(on))
     user.explain_finance_terms = bool(on)
+
+
+def set_units(user, temp_unit: str, wind_unit: str) -> None:
+    """The weather's units for this login (D-WEATHER-WIDGET): temperature (``f``/``c``) and wind
+    (``mph``/``kmh``), independent of each other. A display choice of the person's own, on every
+    device; not audited, like Appearance (D182)."""
+    if user is None or not user.is_authenticated:
+        raise PermissionError("Sign in first.")
+    if temp_unit not in ("f", "c") or wind_unit not in ("mph", "kmh"):
+        raise ValueError("Choose one of the units shown.")
+    User.objects.filter(pk=user.pk).update(temp_unit=temp_unit, wind_unit=wind_unit)
+    user.temp_unit, user.wind_unit = temp_unit, wind_unit
