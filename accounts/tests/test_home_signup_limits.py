@@ -172,9 +172,12 @@ def test_a_taken_address_and_a_real_invitation_look_the_same_afterwards(
             UserFactory(email=typed)
         with (
             mock.patch("accounts.tasks.send_invitation.defer"),
+            mock.patch("core.delayed.tell_board") as told,
             django_capture_on_commit_callbacks(execute=True),
         ):
             made = home_signup.invite_co_owner(user, casey.pk, email=typed)
+        (call,) = told.call_args_list  # the board hears of the typed address either way
+        assert "\u2022\u2022\u2022@example.com" in call.args[1] and typed not in call.args[1]
         if made is not None:
             from accounts import services
 
@@ -183,5 +186,12 @@ def test_a_taken_address_and_a_real_invitation_look_the_same_afterwards(
         counts.append(home_signup._sent_today(user))
         (row,) = home_signup.co_owners(user)
         assert row["invited"] is True
+        # Every owner of the home sees it, as with a real invitation.
+        other = _owner("Riley Lee (demo)", "", home)
+        assert [
+            r["invited"]
+            for r in home_signup.co_owners(_signed_up(other, f"riley.{typed}"))
+            if r["person_id"] == casey.pk
+        ] == [True]
     assert pages[0] == pages[1] and ">Invited<" in pages[0]
     assert counts == [1, 1]

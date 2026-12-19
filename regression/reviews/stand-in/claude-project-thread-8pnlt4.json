@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "8962159c59437d7c5ae582bdfab147f98e51a053",
- "reviewed_at": "2026-12-19 11:52 UTC",
+ "reviewed_commit": "63b8f522348617dc183faf2835a5c19e9b53e4cb",
+ "reviewed_at": "2026-12-19 14:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -73,6 +73,15 @@
    "line": 326,
    "outcome": "fixed",
    "note": "retried main send skips homes handed on; test added"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "A typed co-owner address that already has a login now hides the invite form for the whole invitation lifetime, and nobody who can fix it is told",
+   "file": "accounts/home_signup.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "The board is now told of the typed address (masked) on the taken-address path too, so it can invite the owner itself; the Invited marker is per invited owner, shown to every owner of the home like a real invitation"
   }
  ]
 }

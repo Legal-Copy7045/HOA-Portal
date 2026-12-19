@@ -242,7 +242,7 @@ def co_owners(user) -> list[dict]:
                 "name": person.display_name,
                 "home": row.lot.label,
                 "has_login": person.user_id is not None,
-                "invited": open_inv is not None or bool(cache.get(_taken_key(user, person.pk))),
+                "invited": open_inv is not None or bool(cache.get(_taken_key(person.pk))),
                 "email_on_file": bool(on_file),
                 "masked": mask_email(on_file),
             }
@@ -256,8 +256,9 @@ def _sent_today(user) -> int:
     return made + _taken_tries_today(user)
 
 
-def _taken_key(user, person_id: int) -> str:
-    return f"coowner-taken:{user.pk}:{person_id}"
+def _taken_key(person_id: int) -> str:
+    # Per invited owner, as a real invitation shows "Invited" to every owner of the home.
+    return f"coowner-taken:{person_id}"
 
 
 def _mark_taken_try(user, person) -> None:
@@ -269,7 +270,7 @@ def _mark_taken_try(user, person) -> None:
 
     from core import rate_limit
 
-    cache.set(_taken_key(user, person.pk), True, timeout=settings.INVITE_TTL_HOURS * 3600)
+    cache.set(_taken_key(person.pk), True, timeout=settings.INVITE_TTL_HOURS * 3600)
     rate_limit.hit(f"coowner-taken-count:{user.pk}", window=DAY_SECONDS)
 
 
@@ -368,6 +369,9 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             # toward the day's invitations, like a real one.
             _tell_taken_address(typed)
             _mark_taken_try(user, person)
+            # The board hears of it as of any typed address (masked), so it can
+            # invite the owner itself (stand-in round 6 SIR-001).
+            _tell_board_of_typed_address(person, typed)
             return None
         invitation = _create_coowner_invitation(person, typed, request=request)
         _tell_board_of_typed_address(person, typed)
