@@ -71,6 +71,8 @@ WORDS = {
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
     "volunteer_reminders": "Volunteer turn reminders and gap alerts",
+    "inspection_reminders": "Inspection reminders",
+    "rain_watch": "Rain watch (after-storm inspections)",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
     "prune_site_use": "Deleting old site use counts and search words",

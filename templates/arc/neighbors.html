@@ -30,11 +30,12 @@
   {# Computers: every shown row in one form; Save all saves only the rows that changed (WT-031, WT-032). #}
   {% if rows %}<form method="post" id="neighbors-all" class="desktop-only" data-warn-unsaved="Home neighbors">{% csrf_token %}
     <div class="table-card"><div class="table-wrap"><table class="stack-sm neighbors">
-      <thead><tr><th>Home</th><th>Left neighbor</th><th>Right neighbor</th><th>Also affected</th></tr></thead>
+      <thead><tr><th>Home</th><th>Left and right neighbors</th><th>Also affected</th></tr></thead>
       <tbody>{% for r in rows %}<tr id="lot-{{ r.lot.number }}">
         <td class="cell-title"><strong>{{ r.lot.label }}</strong><div class="lot-ref">{{ r.lot.lot_ref }}</div>{% if r.owners %}<div class="small muted">{{ r.owners }}</div>{% endif %}{% for e in r.errors %}<p class="error" id="err-{{ r.lot.number }}-{{ forloop.counter }}">{{ e }}</p>{% endfor %}</td>
-        <td data-label="Left">{% include "partials/home_picker.html" with name=r.left_field id=r.left_id value=r.values.left label="Left neighbor of "|add:r.lot.label invalid=r.errors %}{% if r.left_name %}<div class="small muted">{{ r.left_name }}</div>{% endif %}</td>
-        <td data-label="Right">{% include "partials/home_picker.html" with name=r.right_field id=r.right_id value=r.values.right label="Right neighbor of "|add:r.lot.label invalid=r.errors %}{% if r.right_name %}<div class="small muted">{{ r.right_name }}</div>{% endif %}</td>
+        {# Walk 2026-12-17: left over right in one column, each with its own visible label, so a whole street address fits its box. #}
+        <td data-label="Neighbors"><div class="stack"><div class="neighbor-pick"><label class="small muted" for="{{ r.left_id }}">Left</label>{% include "partials/home_picker.html" with name=r.left_field id=r.left_id value=r.values.left label="Left neighbor of "|add:r.lot.label invalid=r.errors %}{% if r.left_name %}<div class="small muted">{{ r.left_name }}</div>{% endif %}</div>
+          <div class="neighbor-pick"><label class="small muted" for="{{ r.right_id }}">Right</label>{% include "partials/home_picker.html" with name=r.right_field id=r.right_id value=r.values.right label="Right neighbor of "|add:r.lot.label invalid=r.errors %}{% if r.right_name %}<div class="small muted">{{ r.right_name }}</div>{% endif %}</div></div></td>
         <td data-label="Also affected">{% include "partials/home_picker.html" with name=r.others_field id=r.others_id value=r.values.others label="Other homes affected by "|add:r.lot.label multiple=True invalid=r.errors %}</td></tr>{% endfor %}</tbody>
     </table></div></div>
     {# One Save all, always in view at the bottom of the screen (WT-032); no per-row Save (WT-031). #}

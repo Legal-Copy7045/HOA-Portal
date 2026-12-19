@@ -3,3 +3,6 @@
 - feature: "Stand-in review: regression/stand_in_review.py writes an independent reviewer's brief on the branch's diff and keeps a committed record per branch (no details, never a finding twice) with each finding's outcome; ci-result's 'Stand-in review outcomes recorded' fails while a code-changing pull request has no record or a critical, high or medium finding has no outcome (critical and high never catch-up); 'Review conversations answered' holds unanswered Aikido and CodeRabbit conversations and waits up to 30 minutes while CodeRabbit's review of the head runs; stand_in_review.py wait/status read CodeRabbit"
   since: "0.142.0"
   match: ["^unit:core/tests/test_ci_stand_in\\.py::"]
+- feature: "Stand-in review in two passes (D-STAND-IN-LOGIC): brief writes the design brief and a line-level logic brief (checklist from what CodeRabbit found after our review: re-checks after a lock, stale forms, every state, caps against settings, rollback side effects, keep_config and masked copy, promises, suite wiring), --pass picks one; brief and wait warn over 100 changed files (CodeRabbit skips those; release pull requests stay under 100)"
+  since: "0.144.0"
+  match: ["^unit:core/tests/test_ci_stand_in\\.py::test_(the_brief_has_a_line_level_logic_pass|a_diff_over_100_files_warns)"]

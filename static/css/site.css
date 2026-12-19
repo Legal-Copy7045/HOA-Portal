@@ -416,6 +416,11 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
   table.cols-even > thead > tr > .col-wide { width: 28%; }
   table.cols-even > thead > tr > .col-mid { width: 18%; }
   table.cols-even > thead > tr > .col-narrow { width: 9%; }
+  /* Home neighbors (walk 2026-12-17): left over right in one wide column, so each address
+     picker has room for a whole street address. */
+  table.neighbors { table-layout: fixed; width: 100%; }
+  table.neighbors > thead > tr > :first-child { width: 24%; }
+  table.neighbors > thead > tr > :nth-child(2) { width: 38%; }
 }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
@@ -1141,6 +1146,9 @@ details.menu-details > .panel-body br { display: none; }
 .checklist form { margin: .5rem 0 0; }
 .wf-action.is-blocked { flex-direction: column; align-items: flex-start; gap: .2rem; }
 .wf-action.is-blocked .help { margin: 0; }
+/* Walk 2026-12-17: a waiting step's long name ("All acknowledgments in: submitted") wraps inside
+   the side column instead of spilling out of its card. */
+.wf-action.is-blocked button { white-space: normal; text-align: left; max-width: 100%; }
 .files .thumb img { display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
 .group-pinned { border-color: var(--green-700); }
 fieldset.choices { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
@@ -2575,6 +2583,10 @@ details.rollout-recipients { margin-top: .75rem; }
 .owner-balance-head { font-size: 1.55rem; line-height: 1.25; }
 .owner-balance-lot { font-weight: 600; }
 .owner-balance-line { color: var(--ink-2); }
+/* Autopay shortfall (D-AUTOPAY-SHORT): the shared line, in the warning colour; no one-off spacing
+   (0.144.0, test_layout_one_offs). */
+.owner-balance-warn { color: var(--warning); font-weight: 600; }
+.owner-balance-warn svg { flex: none; vertical-align: -3px; }
 .owner-big-btn { min-height: 52px; padding: .7rem 1.4rem; font-size: 1.05rem; justify-content: center; }
 .owner-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border: 1px solid var(--warning-line); border-radius: var(--radius); background: var(--warning-bg); }
 .owner-banner .grow { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; }

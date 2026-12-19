@@ -14,12 +14,16 @@ pages (``pay_online`` and ``autopay`` by GET) redirect here.
 
 from __future__ import annotations
 
+import re
+
 from django.urls import reverse
 
-from core.money import format_cents
+from core.money import format_cents, parse_cents
 from payments import checkout as flow
 from payments import costs
 from payments import services as fees
+
+_PLAIN_AMOUNT = re.compile(r"\d{1,7}(\.\d{2})?")
 
 PAY, MONTHLY, ANNUAL = "pay", "monthly", "annual"
 OPTIONS = (PAY, MONTHLY, ANNUAL)
@@ -138,6 +142,11 @@ def _one_time(
             quote = None
     if amount is None:
         amount = format_cents(due).lstrip("$").replace(",", "") if due > 0 and not quote else ""
+        # "Pay the rest now" (D-AUTOPAY-SHORT): an amount from the address,
+        # only a plain figure no more than what is due; the form checks again.
+        asked = request.GET.get("amount", "")
+        if not quote and _PLAIN_AMOUNT.fullmatch(asked) and 0 < parse_cents(asked) <= due:
+            amount = asked
     picked = chosen if chosen is not None else []
     if quote is not None:
         picked = quote.charge_ids

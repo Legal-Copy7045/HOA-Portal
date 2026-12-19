@@ -293,13 +293,19 @@ def test_step_features_are_only_those_in_core_features(client, board):
 
 
 def test_common_areas_step_saves_without_adding_an_area(client, board):
-    response = save(client, "common_areas", {"area-name": "", "area-kind": ""})
+    response = save(
+        client, "common_areas", {"area-name": "", "area-kind": "", "feature__inspections": "on"}
+    )
     assert response.status_code == 302
     assert setup.step_states(1) == {"common_areas": "completed"}
 
 
 def test_common_area_added_through_the_service(client, board):
-    save(client, "common_areas", {"area-name": "Pond", "area-kind": "stormwater"})
+    save(
+        client,
+        "common_areas",
+        {"area-name": "Pond", "area-kind": "stormwater", "feature__inspections": "on"},
+    )
     from community.models import CommonArea
 
     assert CommonArea.objects.filter(name="Pond").exists()

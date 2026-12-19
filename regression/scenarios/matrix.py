@@ -2313,6 +2313,26 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# D-INSPECT: inspections and upkeep (test_inspections_d_inspect.py)
+FUNCTIONS += (
+    F(
+        "ops.inspections",
+        "Operations",
+        "Inspections & upkeep: board and manager record a round and file it, a finding becomes "
+        "a work order; the auditor reads; a facilities committee records only its plan; owners "
+        "see the short upkeep status only",
+        ("inspections.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
+)
 # 0.103.0: settings workbook, Needs page, itemized accounting, disbursement register
 # (test_citations_0103.py)
 FUNCTIONS += (
@@ -5819,6 +5839,19 @@ DECISIONS["board.base_calendar"] = D(
         ("grant", "calendar.plan", "manager"),
         ("revoke", "calendar.plan", "president"),
     ),
+)
+
+
+# D-INSPECT: inspections and upkeep.
+DECISIONS["ops.inspections"] = D(
+    ("auditor", "other_committee", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same refusal as sole_owner "
+    "(inspection.view is board, manager, auditor and committee members; a committee member "
+    "reaches only plans of a facilities committee they sit on); the committee chair is the "
+    "same committee as committee_member; the ARC reviewer and the sysadmin hold no "
+    "inspection permission (access.permission_rules); no login of their own (sole_no_login, "
+    "paper_no_login, household_no_login, vendor, unenrolled)",
+    ("inspection.record", "inspection.view"),
 )
 
 

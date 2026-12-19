@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("governance", "0055_amendment_ballot_copies"),
+        ("governance", "0056_inspections"),
     ]
 
     # Added empty first, so ballots already received keep no made-up time;

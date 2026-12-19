@@ -221,6 +221,7 @@ _TONES = {
         "on_thread",  # an inbound email added to its thread (0.70.0)
         "released",  # a held message sent when mail opened (D178)
         "read",  # an insurance declarations page read (D199)
+        "fixed",  # an inspection finding fixed by its work order (D-INSPECT)
     },
     "info": {
         "mine",  # D-ASSISTANT: answered from the person's own records
@@ -235,6 +236,7 @@ _TONES = {
         "redirected",  # an outside thread email sent to testers only (0.73.0)
         "ai_off",  # a declarations page attached, AI reading off (D199)
         "not_scanned",  # a declarations page waiting for its malware scan (D199)
+        "work_order",  # an inspection finding being fixed by a work order (D-INSPECT)
     },
     "warning": {
         "not_found",  # D-ASSISTANT: not in the documents

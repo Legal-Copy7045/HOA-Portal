@@ -327,6 +327,9 @@ NOTHING_WAITS = {
     "takes is emailed to the committee by operations.volunteering.send_reminders (D-VOLUNTEER)",
     "volunteer.run": "the committee's or board's own work on its activity; nothing waits for "
     "anyone else, and turns nobody covers are emailed to the board (D-VOLUNTEER)",
+    "inspection.record": "a facilities committee member's inspection: problems found wait "
+    "for the board on Inspections & upkeep and My items, urgent ones by email (D-INSPECT)",
+    "inspection.status": "reads the common areas' upkeep status on Our community (D-INSPECT)",
     "assistant.ask": "asking the help assistant answers at once; nothing waits for anyone "
     "(D-ASSISTANT)",
     "committee.mine": "reads one's own committees",

@@ -1,0 +1,5 @@
+# The walkthrough's layout failures (full check 2026-12-17), fixed. `match` runs over "<stage>:<check>".
+- feature: "Walkthrough layout fixes: Home neighbors addresses fit, free-text setup settings take the whole row, setup default note no longer overlaps, payment plan fields line up, 1099 Show and CSV together, a waiting ARC step's name wraps"
+  since: "walk layout 2026-12-18"
+  docs: docs/claude/ui-review.md
+  match: ["^unit:core/tests/test_walk_layout_20261218\\.py::"]

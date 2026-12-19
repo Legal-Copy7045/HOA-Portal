@@ -5,7 +5,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Our community</h1>
     <p class="subtitle"{% clarity_unmask %}>Neighbors, committees and what's going on.</p></div></div>
-  {% if not oc.coming and not oc.say and not oc.committees and not oc.neighbors and not oc.places and not oc.projects and not oc.news %}<p class="muted" data-testid="oc-empty"{% clarity_unmask %}>Nothing to show here yet. The board turns on the community pages in Settings.</p>{% endif %}
+  {% if not oc.coming and not oc.say and not oc.committees and not oc.neighbors and not oc.places and not oc.projects and not oc.upkeep and not oc.news %}<p class="muted" data-testid="oc-empty"{% clarity_unmask %}>Nothing to show here yet. The board turns on the community pages in Settings.</p>{% endif %}
   <div class="hub-grid our-community" data-testid="our-community">
   {% if oc.coming %}<section class="card hub-card" aria-labelledby="oc-coming-h" data-testid="oc-coming">
     <h2 id="oc-coming-h"{% clarity_unmask %}>Coming up</h2>
@@ -35,6 +35,11 @@
     {% if oc.places.rows %}<ul class="hub-rows">{% for p in oc.places.rows %}<li data-testid="oc-place"><span class="grow">{{ p.name }}</span>{% if oc.places.can_book %}<a class="btn secondary small" href="{{ oc.places.url }}" data-testid="oc-book">Book</a>{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="muted"{% clarity_unmask %}>Nothing can be booked right now.</p>{% endif %}
     <a class="see-all-link" href="{{ oc.places.url }}"{% clarity_unmask %}>Common area bookings {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.upkeep %}<section class="card hub-card" aria-labelledby="oc-upkeep-h" data-testid="oc-upkeep">
+    <h2 id="oc-upkeep-h"{% clarity_unmask %}>Common area upkeep</h2>
+    <ul class="hub-rows">{% for r in oc.upkeep.rows %}<li data-testid="oc-upkeep-row"><span class="grow"><strong>{{ r.places }}</strong><br><span class="small muted">{{ r.title }} · {% if r.last %}last inspected {{ r.last|date:"M j, Y" }}{% if r.rating %} ({{ r.rating }}){% endif %}{% else %}not inspected yet{% endif %}{% if r.next %} · next by {{ r.next|date:"M j" }}{% endif %}</span></span>{% if r.fixing %}<span class="status tone-warning">{{ r.fixing }} being fixed</span>{% endif %}</li>{% endfor %}</ul>
+    {% if oc.upkeep.ask_url %}<a class="see-all-link" href="{{ oc.upkeep.ask_url }}"{% clarity_unmask %}>Ask for the full records {% icon "arrow-right" %}</a>{% endif %}
   </section>{% endif %}
   {% if oc.projects %}<section class="card hub-card" aria-labelledby="oc-projects-h" data-testid="oc-projects">
     <h2 id="oc-projects-h"{% clarity_unmask %}>Community projects</h2>

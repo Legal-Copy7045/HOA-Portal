@@ -93,6 +93,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "ledger/books/tax.py:worksheet_paragraphs": (NOT_MAILED, "the board's tax worksheet"),
     "operations/work_order_send.py:work_order_pdf": (NOT_MAILED, "work orders go to vendors"),
     "operations/vendor_onboarding.py:vendor_file_pdf": (NOT_MAILED, "a vendor's file"),
+    "operations/inspection_pdf.py:records_pdf": (
+        NOT_MAILED,
+        "the board's inspection records, handed to the township on request",
+    ),
     "payments/receipts.py:receipt_pdf": (
         NOT_MAILED,
         "a payment receipt the payer downloads (emailed with the payment)",

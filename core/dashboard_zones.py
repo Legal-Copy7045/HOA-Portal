@@ -1126,6 +1126,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     from core.money import format_cents
     from core.my_items import payer_lot_ids
     from ledger.services import amount_due
+    from payments.autopay import shortfall as autopay_shortfall
     from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
 
@@ -1140,6 +1141,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         due = next((i for i in owe if i.lot_id == lot.pk), None)
         nxt = h.get("next")
         line = ""
+        warn = ""
         processing = False
         # The step under the card ("For you to do") carries the one pay
         # button (0.67.0, WP-HOME-004: the amount owed has one route).
@@ -1217,6 +1219,19 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                     else " Autopay doesn't pay special assessments: pay it with Pay now on My "
                     "account, or include special assessments in your monthly autopay there."
                 )
+        # Owner 2026-12-18 (D-AUTOPAY-SHORT): autopay never pays an open
+        # balance, so say plainly when it leaves money owed.
+        short = (
+            autopay_shortfall(lot.pk)
+            if balance > 0 and not processing and lot.pk not in looks
+            else None
+        )
+        if short:
+            warn = (
+                f"Autopay won't clear the {format_cents(short['left_cents'])} you owe now"
+                + (" (it's past due)" if due is not None and due.due and due.due < today else "")
+                + ". Pay it with Pay now."
+            )
         # The Your home card under More is gone (owner 2026-12-03); its open
         # requests line moved here, linked to My requests.
         n = h.get("requests") or 0
@@ -1231,6 +1246,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "lot": lot,
                 "headline": headline,
                 "line": line,
+                "warn": warn,
                 "tone": tone,
                 "pay_url": url or "",
                 "pay_label": "Pay now",

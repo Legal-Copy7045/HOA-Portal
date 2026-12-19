@@ -66,7 +66,8 @@ def test_menu_lengths(client, board):
     # Settings became its heading's own link; Committees joined Association).
     # 0.81.0: 33 (Our community).
     # 0.89.0: 32 (About the community is part of Our community).
-    assert len(_labels(menu(client, board))) == 32
+    # D-INSPECT: 33 (Inspections & upkeep under Property & vendors).
+    assert len(_labels(menu(client, board))) == 33
 
 
 def test_owner_violations_entry_is_named_violation_notices(client, board):

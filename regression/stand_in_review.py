@@ -12,12 +12,19 @@ real finding and records an outcome for every one; the record is committed and c
 "Stand-in review outcomes recorded" (.github/scripts/stand_in_check.py) holds the merge while a
 critical, high or medium finding has none. Only then is CodeRabbit asked to review the cleaned-up head.
 
-    python3 regression/stand_in_review.py brief [--base origin/main]
+    python3 regression/stand_in_review.py brief [--base origin/main] [--pass both|design|logic]
     python3 regression/stand_in_review.py record FINDINGS.json [...]      # into the branch's record
     python3 regression/stand_in_review.py outcome ID fixed|not-real|catch-up [--note ...] [--issue #N]
     python3 regression/stand_in_review.py check                           # what CI checks, locally
     python3 regression/stand_in_review.py wait N [--timeout 30]           # CodeRabbit's review done?
     python3 regression/stand_in_review.py status N                        # CodeRabbit: running, unanswered
+
+Two passes, two fresh reviewers side by side (D-STAND-IN-LOGIC, owner 2026-12-19: "tune yourself to be
+better at finding what CR is finding"): `brief.md`, the design pass above (permissions, scoping, security),
+and `brief-logic.md`, a line-level logic pass with a checklist built from what CodeRabbit found after our
+review on releases 0.142 and 0.143 (re-checks after a lock, stale forms, state filters in scheduled jobs,
+caps against settings, side effects a rollback leaves behind, seeded rows against keep_config and the
+masked copy, the regression suite's wiring). `record` takes both findings files.
 
 Findings files use the regression suite's findings schema (standard.FINDINGS_SCHEMA), so the
 release security review's own bugs/claims/exposure files (CI-014) can be recorded as they are
@@ -61,6 +68,73 @@ missing docs and anything the diff did not touch. Every finding names `file` and
 signed-in person can reach beyond their role, or money or a record goes wrong), medium (a real weakness that
 needs a condition), low (hardening), info. Reviewer name in the JSON: "stand-in". Ids: SIR-001 onward.
 """
+
+
+LOGIC_TASK = """Your task (stand-in review, LINE-LEVEL LOGIC PASS): another reviewer covers permissions, scoping and
+security design. You hunt the detailed logic slips that a line-by-line reviewer such as CodeRabbit finds after a
+design review: code that is allowed and well meant but does the wrong thing in a case the author did not test.
+Review ONLY what this branch changes, but read each changed function whole (`git diff -U40 {base}..HEAD -- FILE`),
+then grep for its callers, for every other reader and writer of each model, field, setting and status value it
+touches, and follow them into other apps, scripts, migrations and templates. Claims need the exact code path.
+
+Work through this checklist on every changed Python file and template (services and views first):
+1. Re-check after the lock. After select_for_update or a lock(), is every earlier check repeated on the locked
+   row: permission (the activity, committee or role may have changed), deadline or expiry, status (closed, done,
+   cancelled, ended, superseded), holder, version? Does a form submit the version or state the person SAW (terms
+   version, amount, choice), or does the service take whatever is newest at submit time?
+2. Concurrency. Count-then-insert limits (per day, per person, fair-share caps) with no lock on the counted thing;
+   two paths changing the same rows under different locks; lock order that differs between functions (a deadlock
+   is a 500 page); an observation fetched before the lock and written after a newer one (a stale poll result
+   replacing a terminal status); an early return on "unchanged" that skips a reconcile step another writer needs.
+3. Every state. For each status or enum the code branches on, is every value handled (paused is not on; closed
+   still has assigned work; skipped is not chosen; legacy rows with no status row; a person who lost
+   eligibility since)? Scheduled jobs and reminders: does the filter drop rows that still need the job, or keep
+   rows whose message promises an action the target view refuses?
+4. Boundaries. A setting's allowed range against hard-coded caps, cutoffs and windows elsewhere (a form accepts 31,
+   a job stops at 30); off-by-one in day counts; an earlier length or format check that blocks the new path; a
+   "never repeat" pick from a pool of one.
+5. Side effects a rollback leaves behind. Files written to storage, emails or texts sent, dedupe or notice rows
+   committed before delivery succeeds, session markers left set: what happens when a later step fails, or the
+   person abandons the flow and comes back another way?
+6. Data lifecycle across the repository. A migration that seeds rows against core/keep_config.py (append-only
+   rows refuse import) and infra/poc/reseed-demo.sh; core/maskcopy*.py masking a field this code matches on
+   (descriptions, external ids); demo data commands; ownership transfer and former owners; payment moves and
+   reversals that look like refunds.
+7. Request plumbing. A new view against accounts/middleware.py (MFA and setup routes it lets through); add_error
+   on an unbound form; a link or button shown to someone the target view refuses (403 or 404); a template that
+   shows a value contrary to its setting or to what was actually saved.
+8. What the words promise. Docstrings, help text, emails, docs/manual, docs/claude and .coderabbit.yaml path
+   instructions that describe this behavior: does the code do exactly that? A message that tells a person to do
+   something the code will refuse is a bug.
+9. The regression suite's wiring (low unless CI fails on it): a new regression/catalogue/*.yaml registered where
+   regression/scenarios/test_catalogue_guard.py looks (matrix.FUNCTIONS, catalogue_map.yaml); catalogue `match`
+   patterns that match the real test names; regression/manual.yaml steps a person can actually complete;
+   regression/scenarios/matrix.py mutation `equivalent` entries for grants that cannot change a result.
+10. Error paths. A deadlock, IntegrityError, DoesNotExist or provider error escaping as a 500; the first call of a
+   loop outside its try.
+
+Report every real slip, including lows (most of these are low or medium on the scale below; a slip that loses
+money, a record, a notice the law requires, or breaks a release script is medium or high). Skip style, naming,
+refactors and anything the diff did not touch. Every finding names `file` and `line`, says in `scenario` the exact
+steps that go wrong, and gives the fix in `recommendation`. Severity: critical (anyone can take data or money
+now), high (a signed-in person can reach beyond their role, or money or a record goes wrong), medium (a real
+weakness or wrong result that needs a condition), low (a slip with a small effect), info. Reviewer name in the
+JSON: "stand-in". Ids: SIR-501 onward (the design pass uses SIR-001 onward).
+"""
+
+# CodeRabbit's free plan skips a pull request with more than 100 changed files (0.142's 127 were skipped);
+# the owner 2026-12-19: release pull requests stay under 100 files.
+CODERABBIT_FILE_LIMIT = 100
+
+
+def too_big(count: int) -> str:
+    if count <= CODERABBIT_FILE_LIMIT:
+        return ""
+    return (
+        f"WARNING: {count} changed files, over CodeRabbit's {CODERABBIT_FILE_LIMIT}: it will skip this "
+        "pull request. A release folds fewer branches (owner 2026-12-19: release pull requests stay under "
+        f"{CODERABBIT_FILE_LIMIT} files; split it into more, smaller releases)."
+    )
 
 
 def _git(*args: str) -> str:
@@ -199,9 +273,8 @@ def cmd_brief(args) -> int:
         type=prof.get("type", "project"),
         schema=json.dumps(schema),
     )
-    text += "\n" + TASK
-    text += f"\nThe branch's changes: `git diff {base[:12]}..HEAD` ({len(changed)} files):\n"
-    text += "".join(f"- {f}\n" for f in changed[:400])
+    shared = f"\nThe branch's changes: `git diff {base[:12]}..HEAD` ({len(changed)} files):\n"
+    shared += "".join(f"- {f}\n" for f in changed[:400])
     claims = load_yaml(HERE / "claims.yaml", []) or []
     picked = [
         c
@@ -209,13 +282,13 @@ def cmd_brief(args) -> int:
         if any(fnmatch.fnmatch(f, g) for f in changed for g in c.get("code", ["*"]))
     ]
     if picked:
-        text += (
+        shared += (
             "\nSecurity claims whose code this changes (a broken one is a finding):\n"
             + "".join(f"- {c['id']}: {c['claim']}\n" for c in picked)
         )
     rec = _load(record_path())
     if rec.get("findings"):
-        text += (
+        shared += (
             "\nAn earlier round found the items below; read their outcome and the code now. Report a "
             "listed one again only if its fix is incomplete (same title, say why it remains), and any NEW "
             "problem:\n"
@@ -225,15 +298,31 @@ def cmd_brief(args) -> int:
             for f in rec["findings"]
         )
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "brief.md").write_text(text, encoding="utf-8")
+    written = []
+    for name, task, wanted in (
+        ("brief.md", TASK, args.pass_ in ("both", "design")),
+        (
+            "brief-logic.md",
+            LOGIC_TASK.replace("{base}", base[:12]),
+            args.pass_ in ("both", "logic"),
+        ),
+    ):
+        if wanted:
+            (OUT / name).write_text(text + "\n" + task + shared, encoding="utf-8")
+            written.append(str(OUT / name))
+        else:
+            (OUT / name).unlink(missing_ok=True)
     # The commit the reviewer is briefed on: record names it, not whatever HEAD is by then.
     (OUT / "brief.json").write_text(
         json.dumps({"commit": _git("rev-parse", "HEAD"), "base": base}), encoding="utf-8"
     )
     print(
-        f"brief: {OUT / 'brief.md'} ({len(changed)} files, base {base[:12]}); "
-        f"the reviewer writes {OUT / 'findings.json'}"
+        f"brief: {', '.join(written)} ({len(changed)} files, base {base[:12]}). One fresh reviewer per "
+        f"brief, side by side; they write {OUT / 'findings.json'} and {OUT / 'findings-logic.json'}."
     )
+    warning = too_big(len(changed))
+    if warning:
+        print(warning)
     return 0
 
 
@@ -320,6 +409,9 @@ def cmd_wait(args) -> int:
     """Wait for CodeRabbit's review of the head commit (its check run 'CodeRabbit' completes when its
     review and inline comments are posted), up to --timeout minutes; then report and go on."""
     rp = repo()
+    warning = too_big(int((_gh(f"repos/{rp}/pulls/{args.number}") or {}).get("changed_files") or 0))
+    if warning:
+        print(warning)
     deadline = time.monotonic() + args.timeout * 60
     while True:
         running, note = _coderabbit(rp, args.number)
@@ -345,6 +437,13 @@ def main(argv: list[str]) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("brief")
     b.add_argument("--base", default="origin/main")
+    b.add_argument(
+        "--pass",
+        dest="pass_",
+        choices=("both", "design", "logic"),
+        default="both",
+        help="both (default): the design brief and the line-level logic brief",
+    )
     r = sub.add_parser("record")
     r.add_argument("findings", nargs="+")
     r.add_argument("--reviewer", default="stand-in", help="or release-security-review")

@@ -74,6 +74,8 @@ NOT_SETTINGS = {
     "templates/core/system_status.html": "the audit chain's integrity findings",
     "templates/community/config_import.html": "what the portal already holds, not settings",
     "templates/operations/onboarding/public_form.html": "the vendor's own form fields",
+    "templates/operations/inspections/inspection.html": "checklist items still to answer or "
+    "photograph before filing, not settings",
 }
 
 
