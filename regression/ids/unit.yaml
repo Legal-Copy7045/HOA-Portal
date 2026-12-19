@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31836
+# highest issued: UNIT-32457
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20384,3 +20384,11 @@ UNIT-31833: "operations/tests/test_volunteering.py::test_holders_are_reminded_af
 UNIT-31834: "payments/tests/test_refund_receipt.py::test_a_stale_pending_report_never_covers_a_final_status"
 UNIT-31835: "payments/tests/test_refund_receipt.py::test_a_stale_completed_report_never_covers_a_failed_one"
 UNIT-31836: "operations/tests/test_volunteering.py::test_a_missed_turn_is_told_after_sign_up_closes"
+UNIT-32450: "community/tests/test_acorn_daft.py::test_every_where_is_line_names_the_dog_who_is_away_never_the_one_answering[duncan-Lilly]"
+UNIT-32451: "community/tests/test_acorn_daft.py::test_every_where_is_line_names_the_dog_who_is_away_never_the_one_answering[lilly-Duncan]"
+UNIT-32452: "community/tests/test_acorn_daft.py::test_the_page_and_its_answers_always_get_the_same_dog"
+UNIT-32453: "community/tests/test_acorn_daft.py::test_the_dog_still_changes_from_day_to_day_and_login_to_login"
+UNIT-32454: "community/tests/test_acorn_daft.py::test_the_dog_answering_speaks_about_itself_in_the_first_person"
+UNIT-32455: "community/tests/test_acorn_daft.py::test_a_stored_dog_from_before_never_overrides_the_dog_of_the_day"
+UNIT-32456: "community/tests/test_acorn_daft.py::test_asking_one_dog_about_the_other_being_good_answers_about_the_other"
+UNIT-32457: "community/tests/test_acorn_daft.py::test_a_carried_conversation_is_dropped_when_the_dog_changes"

@@ -419,8 +419,8 @@ Only the name, the drawing and a few playful lines change; answers, limits, what
 and what is kept are the same whoever is picked. Greetings for the day swap "I'm Acorn" for the
 helper's name; lines that only fit Acorn (`acorn_lines.ACORN_ONLY`: acorns, oaks, his cap and
 glasses) are never used by the others, who add their own busy lines and subtitles. The board sees
-"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up at
-random per visit (session `helper_visit`, kept for the day), the button and panel use that dog's
+"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up
+per login and day (`helpers._dog_of_the_day`: the same dog for every request that day, so the page and its answers never disagree; random when signed out; kept in session `helper_visit`; the carried conversation is dropped when the helper or dog changes), the button and panel use that dog's
 name, and the panel's subtitle says where the other is (`helper_art.json` `away`; on a day of
 remembrance plainly "<other> says hello too.").
 
@@ -445,7 +445,7 @@ for Send to the board (only the person's own carried conversation shows it), no 
 silly line (themselves: "Right here!"); other helpers leave it to the usual path. Never for a
 `serious` question; days of remembrance and the plain Help helper get `PLAIN` words (time and date
 still answered). Lines never state a community fact (tested for rule, fee and money words), are
-American English, and are not repeated back to back (session `acorn_daft_last`).
+American English, and are not repeated back to back (session `acorn_daft_last`). The dog answering speaks about itself in the first person and names only the other dog (owner 2026-12-19).
 
 "Can't answer" lines: `acorn_lines.NOT_FOUND` (12) and `OFF_TOPIC` (8), each helper's own in
 `acorn_lines.OWN` (the dogs' use `{other}`), `SERIOUS_NOT_FOUND` (3 plain wordings for money and
