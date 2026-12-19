@@ -3882,6 +3882,14 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 - Expected time: nothing on a green run; a failed-test retry adds about 1-3 minutes (one process, the kept test database); the record job about 20 seconds beside `ci-result`. Saves 30-60 minutes (a whole new CI run) whenever a release would have failed only from timing, about one release in three on 2026-12-18.
 - Trade-off accepted: a flow whose real bug only shows as a timeout can ship to the test site for a day; the nightly walk and the second-failure rule catch it.
 
+## D-ACORN-DAFT. Playful answers to daft questions and a wider mix of "can't answer" lines (owner, 2026-12-19)
+
+**Decision.** Owner: "can Acorn (or its personas) answer some daft questions? And when it can't answer a question, mix up its responses?"; "For Duncan or Lilly, they should be able to give a silly answer as to where the other one is." About twenty kinds of daft question ("What time is it?", "Where do you live?", "Tell me a joke", "Are you a robot?", "Who's a good boy?", "Where is Lilly?") get a playful line in the helper's own voice, the time and date from the community's clock. The "can't answer" lines grew from 4 to 12 (rulebook quiet) and 2 to 8 (off topic), each helper adds its own, the money and legal sentence has three plain wordings, and nobody sees the same line twice in a row.
+
+**Why this way.** Fixed lines matched on the whole question, answered on the server: no AI call, nothing sent anywhere, no question used, nothing recorded, and the answer is instant. Matching only whole, short questions keeps real ones ("What time is the annual meeting?") on the usual path.
+
+**Limits.** A daft question worded unusually still gets a "can't answer" line. The lines never state a rule, fee or date of the community and never joke about money, fines or legal matters (`assistant.serious` questions are never matched); days of remembrance and the plain Help helper answer plainly; "are you real?" says it is a computer helper.
+
 
 ## D-AMEND. Amendment ballots: one question per amendment, voted at a noticed owners' meeting, with an independent teller (owner, 2026-12-18)
 
