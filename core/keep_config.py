@@ -383,6 +383,11 @@ def _require_demo_allowed() -> None:
         raise KeepConfigError("Refusing: only on a demo deployment (SEED_DEMO_ALLOWED=true).")
 
 
+# Append-only tables a migration seeds a first row in (operations 0028 seeds volunteer
+# terms version 1): on import the seeded rows are matched by id, not refused.
+SEEDED_APPEND_ONLY = frozenset({"operations.VolunteerTerms"})
+
+
 def _models():
     return [(apps.get_model(label), group) for label, group in CONFIG_MODELS]
 
@@ -628,14 +633,29 @@ def import_data(data: dict) -> dict:
             table = by_label.get(model._meta.label)
             if table is None:
                 continue
+            seeded = set()
             if model._base_manager.exists():
-                if issubclass(model, AppendOnlyModel):
+                if model._meta.label in SEEDED_APPEND_ONLY:
+                    # Append-only rows a migration seeds (volunteer terms version 1):
+                    # the kept copy of a seeded row is the same row, so it is skipped;
+                    # every later kept version goes in. Anything else already there
+                    # is still refused.
+                    seeded = set(model._base_manager.values_list("pk", flat=True))
+                    kept = {r.get("pk") for r in table["rows"]}
+                    if not seeded <= kept:
+                        raise KeepConfigError(
+                            f"Refusing: {model._meta.label} already has records in this database."
+                        )
+                elif issubclass(model, AppendOnlyModel):
                     raise KeepConfigError(
                         f"Refusing: {model._meta.label} already has records in this database."
                     )
-                # A default row a migration made (one-row settings): the kept one wins.
-                model._base_manager.all().delete()
+                else:
+                    # A default row a migration made (one-row settings): the kept one wins.
+                    model._base_manager.all().delete()
             for obj in serializers.deserialize("python", table["rows"]):
+                if obj.object.pk in seeded:
+                    continue
                 obj.save(force_insert=True)
                 rows += 1
             imported.append(model)

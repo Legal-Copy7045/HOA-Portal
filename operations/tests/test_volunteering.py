@@ -419,6 +419,41 @@ def test_names_show_only_to_volunteers_who_accepted(activity, owner, neighbor, c
     assert "About volunteering" in page
 
 
+def test_an_offer_hides_the_askers_name_until_the_reader_accepted(
+    activity, owner, neighbor, client
+):
+    _ready(owner)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    swap = vol.ask_swap(turn, actor=owner)
+    with system_access("test"):
+        Person.objects.filter(user=owner).update(display_name="Quinn Volunteerlast")
+    client.force_login(neighbor)
+    page = client.get(reverse("volunteer_swap", args=[swap.pk])).content.decode()
+    assert "Quinn" not in page and "A neighbor" in page
+    _ready(neighbor)
+    page = client.get(reverse("volunteer_swap", args=[swap.pk])).content.decode()
+    assert "Quinn V." in page
+
+
+def test_a_signature_binds_to_the_terms_version_read(owner, chair, board):
+    old = vol.current_terms()
+    vol.adopt_terms(title="Volunteer terms", summary="Short", body="Version two", actor=board)
+    with pytest.raises(vol.VolunteerError, match="changed"):
+        vol.accept_terms(
+            typed_name="Pat Example", adult=True, agree=True, version=old.version, actor=owner
+        )
+    assert vol.accepted(owner) is None
+    vol.accept_terms(
+        typed_name="Pat Example",
+        adult=True,
+        agree=True,
+        version=vol.current_terms().version,
+        actor=owner,
+    )
+    assert vol.accepted(owner) is not None
+
+
 def test_the_board_side_is_for_the_committee_and_the_board(activity, owner, chair, board, client):
     client.force_login(owner)
     assert client.get(reverse("volunteer_manage", args=[activity.pk])).status_code in (403, 404)
@@ -543,6 +578,23 @@ def test_a_committee_member_must_name_their_committee(chair, client):
 
 
 # --- Reminders ----------------------------------------------------------------------------------
+
+
+def test_holders_are_reminded_after_sign_up_closes(
+    activity, owner, chair, django_capture_on_commit_callbacks
+):
+    _ready(owner)
+    turn = vol.turns(activity)[1]  # starts Jun 29
+    vol.take(turn, actor=owner)
+    vol.set_state(activity, state="closed", actor=chair)
+    mail.outbox.clear()
+    with (
+        time_machine.travel(_at(datetime.date(2026, 6, 22), 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(datetime.date(2026, 6, 22))
+    assert any(owner.email in m.to and "Your turn" in m.subject for m in mail.outbox)
+    assert not any("Nobody has" in m.subject for m in mail.outbox)
 
 
 def test_reminders_go_once(activity, owner, chair, django_capture_on_commit_callbacks):

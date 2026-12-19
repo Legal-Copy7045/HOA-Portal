@@ -253,7 +253,7 @@ def _person_accepted(pid: int) -> bool:
         return VolunteerTermsAcceptance.objects.filter(person_id=pid, terms=terms).exists()
 
 
-def accept_terms(*, typed_name: str, adult: bool, agree: bool, actor, request=None):
+def accept_terms(*, typed_name: str, adult: bool, agree: bool, actor, version=None, request=None):
     policy.require(actor, "volunteer.take_part")
     _refuse_read_only(actor)
     pid = person_id(actor)
@@ -262,6 +262,10 @@ def accept_terms(*, typed_name: str, adult: bool, agree: bool, actor, request=No
     terms = current_terms()
     if terms is None:
         raise VolunteerError("The volunteer terms are not set up yet. Ask the board.")
+    if version is not None and str(version) != str(terms.version):
+        # The board adopted newer terms while the form was open: a signature
+        # binds only to the terms the person read.
+        raise VolunteerError("The volunteer terms changed. Read the new terms and sign again.")
     if not agree:
         raise VolunteerError("Check the box to accept the terms.")
     if not adult:
@@ -360,7 +364,7 @@ def _clean_activity(values: dict, *, actor) -> dict:
         ("back_out_hours", 0, 720),
         ("swap_hours", 0, 720),
         ("open_alert_days", 0, 60),
-        ("late_days", 0, 60),
+        ("late_days", 0, 30),
     ):
         value = int(v.get(key) or 0)
         if not low <= value <= high:
@@ -1347,9 +1351,11 @@ def send_reminders(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     expire_swaps()
-    for activity in VolunteerActivity.objects.filter(state=ActivityState.OPEN).select_related(
-        "committee"
-    ):
+    # Closed sign-up still has its holders' turns to remind about; only open
+    # activities invite people to take an open turn.
+    for activity in VolunteerActivity.objects.filter(
+        state__in=(ActivityState.OPEN, ActivityState.CLOSED)
+    ).select_related("committee"):
         done = done_by_turn(activity)
         for turn in turns(activity):
             if turn.pk in done or turn.ends_on < today - datetime.timedelta(days=30):
@@ -1378,7 +1384,11 @@ def send_reminders(today=None) -> int:
                         link("volunteer_done", turn.pk),
                     )
                     sent += 1
-            elif 0 <= days_to <= activity.open_alert_days and _once(activity, turn, "open_soon"):
+            elif (
+                activity.state == ActivityState.OPEN
+                and 0 <= days_to <= activity.open_alert_days
+                and _once(activity, turn, "open_soon")
+            ):
                 _tell_backups_open(turn)
                 _send(
                     runner_emails(activity),
@@ -1390,13 +1400,11 @@ def send_reminders(today=None) -> int:
                 sent += 1
             late = (today - turn.ends_on).days
             if late >= activity.late_days and late >= 0 and _once(activity, turn, "not_done"):
-                if turn.holder_id is not None:
-                    _tell_backups_open(turn)
+                # An ended turn can't be taken, so the backup list isn't asked here.
                 _send(
                     runner_emails(activity),
                     f"Not marked done: {activity.title}, {_when(turn)}",
-                    "This turn has ended and isn't marked done. The backup list was asked. "
-                    "Check it and cover it if needed.",
+                    "This turn has ended and isn't marked done. Check it and cover it if needed.",
                     link("volunteer_manage", activity.pk),
                 )
                 sent += 1

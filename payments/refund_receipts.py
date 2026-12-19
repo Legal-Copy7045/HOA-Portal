@@ -78,6 +78,11 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
         last4 = last4 or (before.last4 if before else "")
         if before is not None and before.status == status and before.last4 == last4:
             return False
+        # A pending report never follows a final one: a poll that read the refund
+        # before it changed must not cover the newer status.
+        final = (RefundState.SUCCEEDED, RefundState.FAILED, RefundState.CANCELED)
+        if status == RefundState.PENDING and before is not None and before.status in final:
+            return False
         StripeRefundStatus.objects.create(event=event, status=status, last4=last4)
         failed_now = status in NOT_SENT and (before is None or before.status not in NOT_SENT)
         entry = recorded_entry(event) if failed_now else None

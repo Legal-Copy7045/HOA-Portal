@@ -302,3 +302,11 @@ def test_a_status_error_never_stops_the_refund_being_seen(client, w, monkeypatch
     with system_access("t"):
         assert StripeEvent.objects.filter(stripe_id="re_test000999").exists()
         assert PaymentAlert.objects.filter(kind=AlertKind.REFUND).exists()
+
+
+def test_a_stale_pending_report_never_covers_a_final_status(client, w):  # noqa: F811
+    payment, _ch_id, event = _refunded(client, w, amount=1_000, status="pending", method="bank")
+    with system_access("t"):
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.SUCCEEDED, "6789")
+        refund_receipts.note_status(payment, event.stripe_id, RefundState.PENDING, "6789")
+        assert refund_receipts.latest(event).status == RefundState.SUCCEEDED

@@ -162,6 +162,7 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 - The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.
 - **Report** a review you think breaks the guidelines; it stays visible until the board keeps or hides it.
 - Reviews are residents' own opinions, not the association's (the notice on every page).
+- At most 3 new reviews a day per person (board setting).
 
 ## Volunteering (D-VOLUNTEER)
 
@@ -174,7 +175,6 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 - **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
 - **Join the backup list** to be asked when a turn opens late or is missed.
 - Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before).
-- At most 3 new reviews a day per person (board setting).
 
 ## Help
 

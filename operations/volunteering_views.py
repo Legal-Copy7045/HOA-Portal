@@ -105,7 +105,7 @@ class ActivityForm(forms.Form):
     late_days = forms.IntegerField(
         label="Tell the committee when a turn isn't marked done (days after)",
         min_value=0,
-        max_value=60,
+        max_value=30,  # the reminder job looks back 30 days
         initial=2,
     )
     photo_required = forms.BooleanField(
@@ -212,6 +212,7 @@ def volunteer_terms(request):
                 typed_name=request.POST.get("typed_name", ""),
                 adult=request.POST.get("adult") == "1",
                 agree=request.POST.get("agree") == "1",
+                version=request.POST.get("version"),
                 actor=request.user,
                 request=request,
             )
@@ -410,7 +411,11 @@ def volunteer_swap(request, pk):
             "activity": activity,
             "asker": "You"
             if swap.asker_id == pid
-            else (swap.asker.display_name if board_side else svc.short_name(swap.asker)),
+            else (
+                swap.asker.display_name
+                if board_side
+                else (svc.short_name(swap.asker) if svc.accepted(user) else "A neighbor")
+            ),
             "is_asker": swap.asker_id == pid,
             "is_asked": swap.target_person_id is not None and swap.target_person_id == pid,
             "live": live,
