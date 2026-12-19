@@ -199,8 +199,13 @@ def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
     jobs = _workflow("ci.yml")["jobs"]
     widened = {n for n, j in jobs.items() if j.get("permissions")}
     assert widened == {"release", "flaky-record", "ci-result"}
-    # D-AIKIDO-LAST: ci-result reads the pull request's review conversations, nothing more.
-    assert jobs["ci-result"]["permissions"] == {"contents": "read", "pull-requests": "read"}
+    # D-AIKIDO-LAST: ci-result reads the pull request's review conversations; D-STAND-IN: and the
+    # head commit's checks (is CodeRabbit's review still running), nothing more.
+    assert jobs["ci-result"]["permissions"] == {
+        "contents": "read",
+        "pull-requests": "read",
+        "checks": "read",
+    }
     assert jobs["release"]["permissions"] == {"contents": "write"}
     # D-TIMING: the record of timing failures reads the run's warnings and writes issues only.
     assert jobs["flaky-record"]["permissions"] == {

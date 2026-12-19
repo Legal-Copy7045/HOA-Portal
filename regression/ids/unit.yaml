@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31239
+# highest issued: UNIT-31610
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20143,3 +20143,14 @@ UNIT-31248: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_da
 UNIT-31249: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[amendment_copy_make]"
 UNIT-31250: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[amendment_copy_file]"
 UNIT-31251: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[amendment_copy_make]"
+UNIT-31600: "core/tests/test_ci_stand_in.py::test_a_pull_request_that_changes_code_needs_the_review_and_docs_or_dependabot_do_not"
+UNIT-31601: "core/tests/test_ci_stand_in.py::test_every_medium_and_up_needs_an_outcome_and_lows_never_block"
+UNIT-31602: "core/tests/test_ci_stand_in.py::test_a_critical_or_high_finding_is_never_queued_for_catch_up"
+UNIT-31603: "core/tests/test_ci_stand_in.py::test_the_record_keeps_no_details_and_never_lists_a_finding_twice"
+UNIT-31604: "core/tests/test_ci_stand_in.py::test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes"
+UNIT-31605: "core/tests/test_ci_stand_in.py::test_coderabbit_conversations_wait_only_until_someone_answers"
+UNIT-31606: "core/tests/test_ci_stand_in.py::test_status_lists_coderabbit_conversations_nobody_answered"
+UNIT-31607: "core/tests/test_ci_stand_in.py::test_the_checks_and_the_procedure_are_wired"
+UNIT-31608: "core/tests/test_ci_stand_in.py::test_a_finding_reported_again_opens_again"
+UNIT-31609: "core/tests/test_ci_stand_in.py::test_the_review_must_be_of_this_branch_and_see_every_later_code_change"
+UNIT-31610: "core/tests/test_ci_stand_in.py::test_a_coderabbit_run_without_a_start_time_never_holds_and_only_we_answer"

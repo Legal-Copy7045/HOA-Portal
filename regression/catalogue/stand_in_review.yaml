@@ -1,0 +1,5 @@
+# D-STAND-IN (owner 2026-12-19): our own independent review in Aikido's place, ahead of CodeRabbit.
+# `match` runs over "<stage>:<check>".
+- feature: "Stand-in review: regression/stand_in_review.py writes an independent reviewer's brief on the branch's diff and keeps a committed record per branch (no details, never a finding twice) with each finding's outcome; ci-result's 'Stand-in review outcomes recorded' fails while a code-changing pull request has no record or a critical, high or medium finding has no outcome (critical and high never catch-up); 'Review conversations answered' holds unanswered Aikido and CodeRabbit conversations and waits up to 30 minutes while CodeRabbit's review of the head runs; stand_in_review.py wait/status read CodeRabbit"
+  since: "0.142"
+  match: ["^unit:core/tests/test_ci_stand_in\\.py::"]

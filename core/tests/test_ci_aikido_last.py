@@ -66,8 +66,8 @@ def test_comment_text_never_becomes_a_workflow_command():
 def test_ci_result_reads_the_conversations_on_pull_requests_only():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     job = ci["jobs"]["ci-result"]
-    assert job["permissions"] == {"contents": "read", "pull-requests": "read"}
-    step = next(s for s in job["steps"] if s.get("name") == "Aikido conversations answered")
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read", "checks": "read"}
+    step = next(s for s in job["steps"] if s.get("name") == "Review conversations answered")
     assert step["if"] == "github.event_name == 'pull_request'"
     assert "aikido_threads.py" in step["run"]
     assert step["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
@@ -79,11 +79,14 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
     assert set(on) == {
         "pull_request_review_comment",
         "pull_request_review",
+        "check_run",  # D-STAND-IN: CodeRabbit's review finishing
     }  # 0.140.0: pull_request_review_thread is no workflow trigger (GitHub refuses the file)
+    assert on["check_run"] == {"types": ["completed"]}
     assert wf["permissions"] == {"contents": "read"}  # every workflow (test_image_pins)
     job = wf["jobs"]["recheck"]
     assert job["permissions"] == {"actions": "write"}
     assert "!github.event.pull_request.draft" in job["if"]
+    assert "github.event.check_run.app.slug == 'coderabbitai'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
     run = job["steps"][0]["run"]
     assert 'select(.name == "ci-result")' in run and "/rerun" in run
