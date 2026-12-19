@@ -780,6 +780,11 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
         metadata={"lot_id": lot_id, "questions": len(picked)},
     )
     gov.tell_co_owners(ballot, lot_id=lot_id, actor=actor)
+    # The signed copy of the ballot as recorded, emailed and kept (owner
+    # 2026-12-19); never stands in the way of the vote.
+    from governance import amendment_copies
+
+    amendment_copies.after_cast(ballot, lot_id=lot_id, actor=actor, request=request)
     return len(picked)
 
 

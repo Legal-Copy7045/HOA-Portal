@@ -3904,3 +3904,11 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 - As amended: the next ballot's "today's text", the as-amended page and the help assistant all read the same `as_amended`. The assistant reads the amendment's own text rather than the scan of the stamped pages (often an image, and the words are already known exactly).
 - Counsel: whether Bylaws amendments should also be recorded (they are not part of the recorded Declaration today) stays on the counsel list.
 
+## D-AMEND-COPY. A signed copy of each online amendment ballot (owner, 2026-12-19)
+
+- Owner: "I'd like a signed form sent to the owner and kept as a copy - if it's small, why not."
+- Each online submission makes the ballot form filled in as recorded, sealed with the association's seal (D121) when it is set up, kept append-only and emailed to the owner who voted. 68 Pa.C.S. § 5310 asks for identity confirmation and a receipt available to the owner, not a digital signature: the seal goes further, so a missing or failing seal never stops the vote or the copy (it says "Not sealed").
+- One copy per submission rather than one per home: a home may answer some questions now and the rest later, and each submission's copy shows everything recorded so far.
+- Only the home's owners see a copy, never the board side as such: until the teller certifies, the board sees turnout only (D-AMEND), and a copy shows how the home voted. A buyer never sees the seller's copy or answers (as R2-001).
+- The email goes to the owner who voted only; co-owners already get the "your home has voted" note without the choice, and can download the copy.
+
