@@ -1,0 +1,408 @@
+{
+ "branch": "claude/project-thread-qai5x6",
+ "reviewed_commit": "d88caed7010791ad295d86240c567747feb9144c",
+ "reviewed_at": "2026-12-19 22:56 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Manager or auditor can mint a pay code and make a login for an owner, bypassing board-only invitations",
+   "file": "ledger/letters.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "pay codes only on statements going into a Paper mail mailing (pay_code flag), never downloads, notices, reprints or previews"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Anyone holding a statement can revoke the owner's pending invitation or printed letter",
+   "file": "accounts/home_signup.py",
+   "line": 710,
+   "outcome": "fixed",
+   "note": "pay-code sign-up never creates an invitation while one is pending, so it cannot cancel the owner's letter or email"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Pay-code sign-up limit is counted before the invitation can fail and is not atomic",
+   "file": "accounts/home_signup.py",
+   "line": 692,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A code issued while the home had no open account survives a sale",
+   "file": "payments/pay_codes.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "issue() refuses without an open account; a code with no account never works"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Claims CLM-001 and CLM-009 no longer describe the code",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A paper statement for a former owner's account carries a pay code that pays the buyer's account",
+   "file": "ledger/letters.py",
+   "line": 568,
+   "outcome": "fixed",
+   "note": "a code only for the account open today; a former owner's statement gets none"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Pay-code page asks for the full amount again while a bank payment is still processing (double payment, credit pushed onto the account)",
+   "file": "payments/pay_codes.py",
+   "line": 181,
+   "outcome": "fixed",
+   "history": [
+    "fixed: processing one-time bank payments come off the amount due; open-checkout race queued in #328"
+   ],
+   "note": "all_processing_cents: autopay debits processing come off too"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A failed pay-code bank payment is told to nobody",
+   "file": "payments/bank_status.py",
+   "line": 140,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Make my account turns every invitation refusal into 'Pick your name.' and still counts it against the day's limit",
+   "file": "payments/guest_views.py",
+   "line": 164,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Previews and every re-render of a mailed statement issue live pay codes",
+   "file": "ledger/letters.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "previews, downloads and reprints make no code (same fix as SIR-001)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Statement and pay page promise 'this statement's amount due' but the payment takes whatever is open at submit time",
+   "file": "payments/pay_codes.py",
+   "line": 208,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Daily sign-up limit and per-code start limit are count-then-insert without a lock",
+   "file": "accounts/home_signup.py",
+   "line": 689,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Practice run's 'Go to my dashboard' goes to the Invitations page",
+   "file": "templates/community/owner_setup/done.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "practice button now reads End the practice run"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Export drops the values of switched-off topics, so a round trip does not give the same guide back",
+   "file": "community/community_guide.py",
+   "line": 752,
+   "outcome": "catch-up",
+   "issue": "#328"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Previews and every re-render of a mailed statement issue live pay codes",
+   "file": "comms/paper_statements.py",
+   "line": 518,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: batch_pdf codes only when printing for mail by hand (_printing_for_mail); remaining service page counts in #329, harmless now that codes can't choose an address"
+   ],
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Pending-invitation check blocks the owner for 7 days on a sign-up anyone abandoned, and says an email was sent when none was",
+   "file": "accounts/home_signup.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "no-email path removed; pending email invitation now says one is waiting"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "high",
+   "title": "Manager or auditor can mint a pay code and make a login for an owner, bypassing board-only invitations",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "medium",
+   "title": "An abandoned pay-code paper sign-up blocks the owner for the letter's whole life and tells them a letter is on its way that is never mailed",
+   "file": "accounts/home_signup.py",
+   "line": 706,
+   "outcome": "fixed",
+   "note": "printed-letter sign-up from a code removed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "With a pending invitation the page says 'We sent an invitation to <address on file>' although nothing was sent and the pending one may be a letter or another address",
+   "file": "accounts/home_signup.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "message now says an invitation is already waiting"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Page-count estimates issue live pay codes for every home on each render",
+   "file": "comms/paper_statements.py",
+   "line": 513,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "finance.md still says statement_paragraphs(mailed=True) prints the pay code",
+   "file": "docs/claude/finance.md",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "finance.md, security.md, decisions.md updated"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "high",
+   "title": "SIR-001/SIR-505 fix is incomplete: every download of a statement batch from Paper mail mints live pay codes, so a manager or mail.print grantee can still make a login for a no-email owner",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "without_yes_or_no turns an outright prohibition into 'You need approval first: ...' and then adds the 'not my call' lead",
+   "file": "community/assistant.py",
+   "line": 1642,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A pay-code payment that clears after a sale is receipted to the buyer's owners though it sits on the seller's account",
+   "file": "payments/receipts.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "The pay-code docstring and feature text say 'never a name', but Make my account lists the home's owners by name to anyone holding a code",
+   "file": "payments/guest_views.py",
+   "line": 142,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Re-downloading a statement mailing's letters mints new working pay codes, letting the manager start an owner's sign-up",
+   "file": "comms/papermail_views.py",
+   "line": 486,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "CLM-001 in regression/claims.yaml does not list the new anonymous pay-code pages",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Make my account shows the home's owners' names, and which of them have no login, to anyone holding the code",
+   "file": "payments/guest_views.py",
+   "line": null,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "high",
+   "title": "Any board member or the manager can mint fresh live pay codes for every home at will by re-downloading a statement batch, then use \"Make my account\" to create an owner's login at an address they choos",
+   "file": "comms/paper_statements.py",
+   "line": 441,
+   "outcome": "fixed",
+   "note": "pay-code Make my account only emails an address on file (no-email sign-up removed); only the hand-mailed copy of a batch carries a code"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "New anonymous code-taking pages /pay/ and /pay/code/ are outside the Cloudflare rate-limit rule and the country challenge",
+   "file": "infra/cloudflare/policy.json",
+   "line": 54,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "\"Make my account\" shows a statement holder the owners' names and the first letter and domain of an owner's email on file, contrary to the feature's 'never a name' promise",
+   "file": "payments/guest_views.py",
+   "line": 175,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Owner with no email on file is told every owner already has an account, or to ask to be added",
+   "file": "templates/payments/guest/account.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "account page wording: no email on file -> ask the board for a sign-up letter"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Make my account emails an invitation to a bouncing address and then blocks the owner as 'already waiting'",
+   "file": "payments/pay_codes.py",
+   "line": 304,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Docs and the new test say downloads carry no code, but every download of an open hand-mail batch mints new codes",
+   "file": "payments/tests/test_pay_codes.py",
+   "line": 519,
+   "outcome": "fixed",
+   "note": "docs and test docstring say what is true: prints of an open hand-mail batch make codes"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "CHANGELOG 0.146.0, manual check MAN-1264 and the catalogue still say Make my account lists every owner without a login",
+   "file": "regression/manual.yaml",
+   "line": 2472,
+   "outcome": "fixed",
+   "note": "CHANGELOG, MAN-1264 and catalogue wording updated"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "'Not listed?' note tells an owner who already has a login to ask the board for a sign-up letter",
+   "file": "templates/payments/guest/account.html",
+   "line": 15,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "info",
+   "title": "Test name still says a statement mailing's download makes no live code, contrary to its corrected docstring",
+   "file": "payments/tests/test_pay_codes.py",
+   "line": 519,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "During a recorded future-dated sale the new receipt check drops the seller's own pay-code receipt, because the checkout's account is the buyer's not-yet-started account",
+   "file": "payments/receipts.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "checkout takes the code's own account (checked current by _usable)"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "After a real sale, a pay-code payment's receipt goes to nobody, although the payer's account has recipients (account_recipients) and the docs still promise the owners get it",
+   "file": "payments/receipts.py",
+   "line": 105,
+   "outcome": "catch-up",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "info",
+   "title": "pay_codes.start() still checks only the provider, not the board's Online payments switch",
+   "file": "payments/pay_codes.py",
+   "line": 211,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "info",
+   "title": "issue() still picks the 'open' account by closed_on null, so during a recorded future-dated sale the seller's mailed statement gets no pay code",
+   "file": "payments/pay_codes.py",
+   "line": 92,
+   "outcome": "catch-up",
+   "note": "pre-existing signed-in checkout/autopay code; future-dated sale edge",
+   "issue": "#331"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "medium",
+   "title": "Same slip as SIR-520 remains in signed-in checkout and autopay: the open-ended account (closed_on IS NULL) is taken instead of today's account, so during a recorded future-dated sale the seller's paym",
+   "file": "payments/checkout.py",
+   "line": 263,
+   "outcome": "catch-up",
+   "note": "pre-existing signed-in checkout/autopay code; future-dated sale edge",
+   "issue": "#331"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "issue() still picks the open-ended account, so a seller's mailed statement during a recorded future-dated sale silently gets no pay code",
+   "file": "payments/pay_codes.py",
+   "line": 92,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "SIR-520 is marked fixed with no test that pins the pay-code checkout to the code's own account",
+   "file": "payments/pay_codes.py",
+   "line": 239,
+   "outcome": "open"
+  }
+ ]
+}

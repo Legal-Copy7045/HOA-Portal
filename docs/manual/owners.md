@@ -52,6 +52,8 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 
 **Where:** My home → **My account**.
 
+**Paying without signing in** (when the board turns it on): each paper statement has its own **pay code** and QR code. Scan it, or choose **Just want to pay?** on the sign-in page and type the code: you see your home and the amount due and pay by bank, debit or credit. The code pays that statement's amount due and nothing else; each statement brings a new one. **Make my account** on that page emails an invitation to the address the board has for you; if the board has no email for you, ask the board for a sign-up letter.
+
 - **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). Your monthly statement comes the way you chose for notices, statements and letters on My profile: by email, or on paper by mail. **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, the association mails your statement. One choice covers everything: there is no separate statement setting. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
 - **Upcoming charges (next 90 days)** (0.88.0) lists every charge due in the next 90 days: the monthly charges, special assessment installments and payment plan installments, with due date and amount, in date order. Later installments are on the special assessment's card.
 - **Special assessment** cards (while the board has one levied): what it is for, your home's share, then one line such as **3 of 10 payments made · due monthly on the 7th · next $250.00 on Jan 7, 2027**; **Show the schedule** opens every installment with its status (0.88.0). A credit on your account is shown paying them in that order ("covered by credit"). With automatic payments on, each line says **paid by autopay** (the monthly charge, and special assessments when you included them) or **not paid by autopay** (a special assessment or payment plan installment), with a **Pay now** link and, on monthly auto-pay, a link to include special assessments. The dashboard's **Your next payment** line counts an installment due before or with the next monthly charge and says how much autopay pays.
@@ -169,12 +171,13 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 **Where:** Community → **Volunteer** (when the board switched it on). Owners, household members and tenants with a login volunteer; everyone with community pages sees the activities. The committee running an activity (and the board) use Property & vendors → **Volunteering**.
 
 - An activity (for example lawn care) is split into turns, usually a week each. Its title, subtitle and **What the job is** are written by the committee.
+- The **season** strip at the top shows every turn at a glance, one block each in date order: solid for done, pale for taken, an amber outline when offered for a swap, dashed red when nobody has it yet, red when it was missed; your current turn is ringed. Open a turn from the list below it. The strip shows no names.
 - Before your first turn you read the **volunteer terms** and accept them: check the box, confirm you are 18 or older and type your name. When the board adopts a new version, you accept it again before your next sign-up.
 - **Take this turn** on an open turn. You get a reminder a week before and the day before; **Add to my calendar** on your turn.
 - **Back out** until 48 hours before your turn starts; it opens again and the backup list is told. After that, **offer a swap** (to anyone, or a trade for someone's turn) until 24 hours before, or ask the committee. Nothing changes until someone accepts.
 - **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
 - **Join the backup list** to be asked when a turn opens late or is missed.
-- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before).
+- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before), unless the committee chose to hide names for that activity.
 
 ## Help
 

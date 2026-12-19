@@ -121,4 +121,7 @@ def signup_links() -> dict:
         letters = features.enabled("paper_invitations")
     except Exception:  # the sign-in page never fails on a switch
         letters = False
-    return {"invite_code": letters}
+    from payments import pay_codes
+
+    # D-PAY-CODE: "Just want to pay?" while statement pay codes work.
+    return {"invite_code": letters, "pay_code": pay_codes.enabled()}

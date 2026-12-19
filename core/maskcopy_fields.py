@@ -1232,6 +1232,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "method": K,
         "funding": K,
     },
+    # D-PAY-CODE: only the hash of a statement's pay code is kept.
+    "payments.StatementPayCode": {"token_hash": HASH},
     "payments.StripeEvent": {"kind": K, "stripe_id": REF},
     # D-REFUND-RECEIPT: Stripe's refund status, and the last four digits of
     # the card or bank it went back to (display details, masked like others).

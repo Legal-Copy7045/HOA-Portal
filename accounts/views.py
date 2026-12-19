@@ -24,7 +24,8 @@ INVALID = "accounts/invite_invalid.html"
 EMAIL_CODE_MINUTES = 15
 EMAIL_CODE_TRIES = 5
 EMAIL_CODE_SENDS = 3
-CODE_LIMITS = {"code_ip": 20, "email_ip": 10}
+# pay_code_ip: statement pay codes typed or scanned (D-PAY-CODE).
+CODE_LIMITS = {"code_ip": 20, "email_ip": 10, "pay_code_ip": 20}
 
 
 def _limited(kind: str, request) -> bool:

@@ -364,6 +364,47 @@ function missingIcons() {
   return main ? [...found] : [];
 }
 
+// --- overdraw: a drawing that spills onto a heading ----------------------------------------------
+// Report 2026-12-19 (owner setup, "You're all set!" with Duncan and Lilly): the helper portraits
+// grew to fill the card and the "You're all set!" heading sat on the bottom of the dogs. A
+// picture drawn in the page (an inline SVG, clipped by any box around it that hides overflow)
+// never covers a heading's text.
+function overdraw(args) {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const clip = (el, r) => {
+    let out = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflow === 'visible' && cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const c = p.getBoundingClientRect();
+      out = { left: Math.max(out.left, c.left), right: Math.min(out.right, c.right), top: Math.max(out.top, c.top), bottom: Math.min(out.bottom, c.bottom) };
+    }
+    return out;
+  };
+  const heads = [...main.querySelectorAll('h1, h2, h3, h4')].filter((h) => {
+    const cs = getComputedStyle(h);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && h.getBoundingClientRect().width > 0;
+  });
+  if (!heads.length) return found;
+  for (const svg of main.querySelectorAll('svg')) {
+    if (svg.closest('h1, h2, h3, h4') || svg.closest('details:not([open])')) continue;
+    const cs = getComputedStyle(svg);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const parts = [...svg.querySelectorAll('path, circle, ellipse, rect, polygon, polyline, line, use, image, text')];
+    for (const h of heads) {
+      const range = document.createRange();
+      range.selectNodeContents(h);
+      const text = range.getBoundingClientRect();
+      if (!(text.width > 0)) continue;
+      const over = parts.find((g) => { const r = clip(g, g.getBoundingClientRect()); return r.right > r.left && r.bottom > r.top && hit(r, text); });
+      if (over) found.push(`a drawing covers the heading "${h.textContent.replace(/\s+/g, ' ').trim().slice(0, 30)}"`);
+    }
+  }
+  return [...new Set(found)];
+}
+
 // Every rule in one call (the walkthrough and the flows run this). tightBelow lives in
 // walk_rules.js; it is run beside these with the stricter gap from 0.110.
 // --- apart: buttons side by side that touch -----------------------------------------------------
@@ -553,13 +594,14 @@ function allLayoutRules(args) {
     widths: run(widths),
     cutoff: run(cutOff),
     lopsided: run(lopsided),
+    overdraw: run(overdraw),
   };
 }
 
 // Node side: run every rule in a Playwright page in one round trip. The rules are sent as source
 // (they call each other, so one serialized function is not enough); CDP evaluation is not
 // subject to the page's CSP.
-const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, allLayoutRules]
+const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, overdraw, allLayoutRules]
   .map((f) => f.toString()).join('\n');
 async function runLayoutRules(page, args) {
   return page.evaluate(`(() => { ${RULES_SOURCE}\n return allLayoutRules(${JSON.stringify(args || {})}); })()`);
@@ -583,6 +625,7 @@ const RULE_CHECKS = [
   ['widths', 'cards stacked in one column share its width'],
   ['cutoff', 'no text is cut off inside a narrow box'],
   ['lopsided', 'no side column runs far longer than the page beside it'],
+  ['overdraw', 'no drawing covers a heading'],
 ];
 
-module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, allLayoutRules, runLayoutRules, RULES_SOURCE };
+module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, overdraw, allLayoutRules, runLayoutRules, RULES_SOURCE };

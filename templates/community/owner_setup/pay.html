@@ -5,10 +5,10 @@
   <h1>{% with_term "Paying your {term}" %}</h1>
   {% if covered %}
     <div class="wizard-covered" data-testid="household-covered">{% icon "check" %}<span><strong>{% if covered.who %}{{ covered.who }} already set up{% else %}Your household already has{% endif %} automatic payments, so you're covered.</strong>{% if covered.kind %} They're paid from a {{ covered.kind }}.{% endif %}</span></div>
-    <p class="small muted">Automatic payments are one per home. To make an extra payment, use <a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a> on My account.</p>
+    <p class="small muted">Automatic payments are one per home. To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.</p>
   {% elif can_autopay and cards %}
     <p>Pay automatically each month and never think about it again. Pick how:</p>
-    <form method="post" action="{% url 'autopay_start' lot.pk %}" data-testid="wizard-autopay">{% csrf_token %}
+    <form method="post" action="{% if practice %}{% url 'owner_setup_step' 'pay' %}{% else %}{% url 'autopay_start' lot.pk %}{% endif %}" data-testid="wizard-autopay">{% csrf_token %}{% if practice %}<input type="hidden" name="action" value="set_up">{% endif %}
       <input type="hidden" name="schedule" value="monthly">
       <input type="hidden" name="from_wizard" value="1">
       <div class="wizard-pay-cards">

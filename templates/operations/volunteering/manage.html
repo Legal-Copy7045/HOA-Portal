@@ -22,6 +22,9 @@
     <div class="stat {% if season.missed %}tone-danger{% endif %}"><div class="label">Missed or not marked</div><div class="value">{{ season.missed|length }}</div></div>
   </div>
 
+  {% if season.rows %}<section class="card"><div class="card-head"><h2>The season</h2><p class="small muted">{{ season.taken }} of {{ season.total }} taken{% if season.open_ahead %} · {{ season.open_ahead|length }} open{% endif %}</p></div>
+    {% include "operations/volunteering/_season_strip.html" %}</section>{% endif %}
+
   <div class="split">
     <div>
     <div class="table-card"><div class="table-wrap"><table class="stack-sm">
@@ -58,5 +61,5 @@
   {% endif %}
 
   <section class="card prose"><h2>What the job is</h2>{% if activity.subtitle %}<p>{{ activity.subtitle }}</p>{% endif %}{% if activity.job_points %}<ul>{% for p in activity.job_points %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}<p class="muted">Not written yet.</p>{% endif %}
-    <p class="small muted">Back out until {{ activity.back_out_hours }} hours before a turn · swap requests end {{ activity.swap_hours }} hours before · {% if activity.fair_share_max %}at most {{ activity.fair_share_max }} turns each{% if activity.fair_share_until %} until {{ activity.fair_share_until|date:"M j" }}{% endif %} · {% endif %}{% if activity.photo_required %}a photo to mark it done{% else %}no photo needed{% endif %}{% if activity.safety_net_days %} · the board is told after {{ activity.safety_net_days }} days with nothing done{% endif %}.</p></section>
+    <p class="small muted">Back out until {{ activity.back_out_hours }} hours before a turn · swap requests end {{ activity.swap_hours }} hours before · {% if activity.fair_share_max %}at most {{ activity.fair_share_max }} turns each{% if activity.fair_share_until %} until {{ activity.fair_share_until|date:"M j" }}{% endif %} · {% endif %}{% if activity.photo_required %}a photo to mark it done{% else %}no photo needed{% endif %} · {% if activity.show_names %}neighbors see first names{% else %}names hidden from neighbors{% endif %}{% if activity.safety_net_days %} · the board is told after {{ activity.safety_net_days }} days with nothing done{% endif %}.</p></section>
 {% endblock %}

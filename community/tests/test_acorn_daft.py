@@ -55,11 +55,11 @@ def _owner(helper=""):
 
 def _dog_req(dog: str):
     """A request where ``dog`` ("duncan" or "lilly") turned up today."""
-    from django.utils import timezone
-
-    me = _owner(helpers.PAIR)
-    session = {helpers.SESSION_KEY: {"day": timezone.localdate().isoformat(), "dog": dog}}
-    return _Req(me, session)
+    for _ in range(40):
+        me = _owner(helpers.PAIR)
+        if helpers.visit(_Req(me, {})).art == dog:
+            return _Req(me, {})
+    raise AssertionError("no login got " + dog)
 
 
 @pytest.mark.parametrize(
@@ -255,7 +255,7 @@ def test_every_daft_line_is_fun_and_never_a_community_fact():
                     assert "acorn" not in low and "{other}" not in line, line
     # Every kind has words for every helper with a character, and plain words too.
     for kind in acorn_daft.LINES:
-        assert acorn_daft.LINES[kind].get("*") or kind == "other", kind
+        assert acorn_daft.LINES[kind].get("*") or kind in ("other", "good_other"), kind
     assert acorn_daft.PLAIN_OTHER
 
 
@@ -340,3 +340,102 @@ def test_the_unseen_busy_line_never_writes_the_session():
     assert session == {}
     acorn_lines.line("not_found", None, _Req(None, session))
     assert acorn_lines.LAST_KEY in session
+
+
+# --- Owner report 2026-12-19: Duncan on duty answered "Duncan is hunting for the tennis ball. It's
+# under Duncan." (Lilly's line about Duncan).
+
+
+@pytest.mark.parametrize(("dog", "away"), [("duncan", "Lilly"), ("lilly", "Duncan")])
+def test_every_where_is_line_names_the_dog_who_is_away_never_the_one_answering(dog, away):
+    speaker = "Duncan" if dog == "duncan" else "Lilly"
+    for line in acorn_daft.LINES["other"][dog]:
+        assert away in line and speaker not in line, line
+    # Their other lines never call the away dog "me" or talk about the speaker as if away.
+    for kind, table in acorn_daft.LINES.items():
+        for line in table.get(dog, ()):
+            assert f"{speaker} is out" not in line and f"{speaker}?" not in line, (kind, line)
+
+
+def test_the_page_and_its_answers_always_get_the_same_dog():
+    """Two requests that start the day's visit together (the page and a question) used to pick
+    a dog each at random, and the last to save its session won."""
+    me = _owner(helpers.PAIR)
+    seen = set()
+    for _ in range(20):
+        page, question = _Req(me, {}), _Req(me, {})  # neither sees the other's session yet
+        dog = helpers.visit(page).art
+        assert helpers.visit(question).art == dog
+        seen.add(dog)
+    assert len(seen) == 1
+    # Asked where the other dog is, the answer always names the one away from the page.
+    other = helpers.visit(_Req(me, {})).other
+    for _ in range(20):
+        assert other in acorn_daft.answer(f"Where is {other}?", _Req(me, {}))
+
+
+def test_the_dog_still_changes_from_day_to_day_and_login_to_login():
+    first, second = _owner(helpers.PAIR), _owner(helpers.PAIR)
+    days = [f"2027-01-{d:02d}" for d in range(1, 29)]
+    dogs = ("duncan", "lilly")
+    assert {helpers._dog_of_the_day(first, d, dogs) for d in days} == set(dogs)
+    assert any(
+        helpers._dog_of_the_day(first, d, dogs) != helpers._dog_of_the_day(second, d, dogs)
+        for d in days
+    )
+
+
+def test_the_dog_answering_speaks_about_itself_in_the_first_person():
+    """Owner 2026-12-19: "If I'm asking one of the dogs something, it shouldn't reply about itself
+    in the 3rd person." The answering dog's own name appears only in "I'm <name>"."""
+    for dog, name in (("duncan", "Duncan"), ("lilly", "Lilly")):
+        for kind, table in acorn_daft.LINES.items():
+            for line in table.get(dog, ()):
+                assert name not in line.replace(f"I'm {name}", ""), (kind, line)
+    # The pair's shared lines name only the other dog, through {other}.
+    import json
+    from pathlib import Path
+
+    art = json.loads(Path(helpers.__file__).with_name("helper_art.json").read_text("utf-8"))
+    pair_lines = [*art["away"], art["quiet"]]
+    for own in acorn_lines.OWN[helpers.PAIR].values():
+        pair_lines += list(own)
+    for line in pair_lines:
+        assert "Duncan" not in line and "Lilly" not in line, line
+
+
+def test_a_stored_dog_from_before_never_overrides_the_dog_of_the_day():
+    me = _owner(helpers.PAIR)
+    today = helpers.visit(_Req(me, {})).art
+    other = "lilly" if today == "duncan" else "duncan"
+    from django.utils import timezone
+
+    stale = {helpers.SESSION_KEY: {"day": timezone.localdate().isoformat(), "dog": other}}
+    assert helpers.visit(_Req(me, stale)).art == today
+
+
+def test_asking_one_dog_about_the_other_being_good_answers_about_the_other():
+    me = _owner(helpers.PAIR)
+    v = helpers.visit(_Req(me, {}))
+    for _ in range(10):
+        line = acorn_daft.answer(f"Is {v.other} a good dog?", _Req(me, {}))
+        assert line in acorn_daft.LINES["good_other"][v.art] and v.other in line
+
+
+def test_a_carried_conversation_is_dropped_when_the_dog_changes(client, on):
+    from community import assistant_views
+
+    me = _owner(helpers.PAIR)
+    client.force_login(me)
+    with mock.patch("core.ai.answer_question") as never:
+        client.post(reverse("assistant_ask"), {"question": "Tell me a joke"})
+    never.assert_not_called()
+    session = client.session
+    assert session.get(assistant_views.CARRY_KEY)
+    today = helpers.visit(_Req(me, {})).art
+    other = "lilly" if today == "duncan" else "duncan"
+    with mock.patch("community.helpers._dog_of_the_day", return_value=other):
+        page = client.get(reverse("home"))
+    assert page.status_code == 200
+    assert "unhinged" not in page.content.decode()
+    assert not client.session.get(assistant_views.CARRY_KEY)

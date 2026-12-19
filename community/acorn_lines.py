@@ -10,6 +10,7 @@ time, so a page never needs a script to vary them."""
 
 from __future__ import annotations
 
+import re
 import secrets
 
 # Google (Gemini) busy, timing out or failing; the assistant switched off for a
@@ -595,3 +596,44 @@ DAYS = {
 def day(key: str) -> tuple[str, str, str]:
     """(greeting, subtitle, busy line) for a fun day; empty strings for the usual words."""
     return DAYS.get(key, ("", "", ""))
+
+
+# A "can I...?" whose answer is someone else's approval (D-ACORN-APPROVAL, owner 2026-12-19: "I'd
+# prefer it didn't say yes because people see that and will think it's permission", "or even a
+# funny answer like 'I love purple, but it's not for me to decide'"). Never a yes or a no: the
+# line says the helper doesn't decide, and the answer under it says who does.
+NOT_MY_CALL = (
+    "I'd love to say yes, but it's not my call!",
+    "Great idea, but it's not for me to decide.",
+    "Ooh, I like it! But that one isn't up to me.",
+    "Sounds lovely, but I don't get a say in that one!",
+    "Not my call, I'm afraid, but here's who decides.",
+)
+# When the question names a color: "I love purple, but it's not for me to decide."
+NOT_MY_CALL_COLOR = (
+    "I love {color}, but it's not for me to decide!",
+    "{Color}? Lovely! But it's not my call.",
+    "I'm a fan of {color}, but I don't get a say in that one.",
+)
+PLAIN_NOT_MY_CALL = ("That needs approval before you start.",)
+_COLORS = (  # private: "grey" is only matched, never said
+    "purple|red|blue|green|yellow|orange|pink|black|white|gray|grey|brown|teal|turquoise|"
+    "beige|tan|navy|lavender|lilac|violet|magenta|gold|silver|cream|maroon|burgundy|lime"
+)
+
+
+def not_my_call(question: str, helper=None, plain: bool = False) -> str:
+    """The playful lead over an approval-needed answer; plain words on a quiet day or for the
+    plain Help helper. A color named in the question is named back."""
+    if plain or (helper is not None and helper.key == "plain"):
+        return PLAIN_NOT_MY_CALL[0]
+    # Only a color the question paints with (stand-in SIR-506: "my red truck" is no paint job).
+    m = re.search(
+        rf"\b(?:paint|repaint|stain|color|colour)\w*\s+(?:[\w']+\s+){{0,4}}?({_COLORS})\b",
+        question or "",
+        re.I,
+    )
+    if m:
+        color = m.group(1).lower().replace("grey", "gray")
+        return secrets.choice(NOT_MY_CALL_COLOR).format(color=color, Color=color.capitalize())
+    return secrets.choice(NOT_MY_CALL)
