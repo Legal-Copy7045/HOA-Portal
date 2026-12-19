@@ -1,5 +1,5 @@
 """Inspections and upkeep, the second part (D-INSPECT, owner 2026-12-18):
-the rain watch (weather.gov, no key), costs by place and under a contract,
+the rain watch (Pirate Weather), costs by place and under a contract,
 the owners' short status on Our community, and Declaration § 3.3 through the
 violation process. The weather service is never called: its answers are
 made up here. Fictional data only.
@@ -20,6 +20,7 @@ from django.utils import timezone
 from community.models import CommonArea, GoverningRule, Role
 from community.tests.factories import LotFactory, make_member
 from compliance.models import Violation, ViolationCategory
+from core import weather
 from core.policy import SYSTEM
 from operations import inspections as svc
 from operations import rain_watch
@@ -38,17 +39,8 @@ FIXED_DAY = datetime.date(2027, 4, 20)
 TZ = timezone.get_default_timezone()
 
 
-def _at(day, hour, minute):
+def _at(day, hour, minute=0):
     return datetime.datetime(day.year, day.month, day.day, hour, minute, tzinfo=TZ)
-
-
-def _feature(when, mm):
-    return {
-        "properties": {
-            "timestamp": when.astimezone(datetime.UTC).isoformat(),
-            "precipitationLastHour": {"unitCode": "wmoUnit:mm", "value": mm},
-        }
-    }
 
 
 class _Answer(io.BytesIO):
@@ -59,22 +51,68 @@ class _Answer(io.BytesIO):
         return False
 
 
-def _service(features):
-    """A stand-in for api.weather.gov that records what it was asked."""
+def _past(rain: dict) -> dict:
+    """The historic service's answer for yesterday: hour by hour (each hour
+    by its start, UNIX time), inches of liquid precipitation."""
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    return {
+        "flags": {"units": "us"},
+        "hourly": {
+            "data": [
+                {
+                    "time": int(_at(yesterday, h).timestamp()),
+                    "liquidAccumulation": rain.get(h, 0.0),
+                    "precipIntensity": rain.get(h, 0.0),
+                }
+                for h in range(24)
+            ]
+        },
+    }
+
+
+def _now(today_in=0.0, **current) -> dict:
+    """The forecast service's current conditions, with today's rain so far."""
+    return {
+        "flags": {"units": "us"},
+        "currently": {
+            "icon": "rain",
+            "summary": "Rain",
+            "temperature": 51.3,
+            "windSpeed": 9.5,
+            "windGust": 21.0,
+            "precipIntensity": 0.05,
+            "currentDayLiquid": today_in,
+            **current,
+        },
+    }
+
+
+def _service(past, now=None):
+    """A stand-in for both Pirate Weather hosts that records what it was asked."""
     asked = []
+    now = now if now is not None else _now()
 
     class Opener:
         def open(self, request, timeout):
             asked.append(request)
-            return _Answer(json.dumps({"features": features}).encode())
+            host = request.full_url.split("/")[2]
+            return _Answer(json.dumps(past if host.startswith("timemachine") else now).encode())
 
-    return mock.patch.object(rain_watch, "_opener", return_value=Opener()), asked
+    return mock.patch.object(weather, "_opener", return_value=Opener()), asked
 
 
-def _set_station(value):
+@pytest.fixture(autouse=True)
+def _weather_key(settings):
+    from django.core.cache import cache
+
+    settings.PIRATE_WEATHER_API_KEY = "demo0weather0key0fictional"
+    cache.delete("weather:40.70,-79.80")
+
+
+def _set_location(value):
     from community import services as community
 
-    community.set_rule(key="inspection.rain_station", value=value, actor=SYSTEM)
+    community.set_rule(key="weather.location", value=value, actor=SYSTEM)
 
 
 @pytest.fixture
@@ -91,96 +129,280 @@ def w():
 # --- Adding up a day's rain ----------------------------------------------------------------
 
 
-def test_special_reports_never_count_the_same_rain_twice():
-    day = FIXED_DAY - datetime.timedelta(days=1)
-    obs = [
-        (_at(day, 9, 51), 5.0),  # routine: 09:51 back to 08:51
-        (_at(day, 10, 18), 4.0),  # special: part of the 10:51 hour
-        (_at(day, 10, 35), 9.0),  # special: more of it
-        (_at(day, 10, 51), 10.0),  # routine: the whole hour
-        (_at(day, 11, 51), 0.0),
-        (_at(day, 23, 51), 1.0),
+def test_only_hours_already_past_count_never_the_forecast():
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    hours = [
+        (_at(yesterday, 1), 0.5),  # 00:00-01:00 yesterday
+        (_at(FIXED_DAY, 0), 0.25),  # 23:00-24:00 yesterday (labelled by its end)
+        (_at(FIXED_DAY, 9), 0.4),  # this morning
+        (_at(FIXED_DAY, 15), 2.0),  # a forecast: later today
     ]
-    totals = rain_watch.daily_hundredths(obs)
-    # 5 + 10 + 0 + 1 = 16 mm = 0.63 in.
-    assert totals == {day: 63}
+    totals = rain_watch.daily_hundredths(hours, now=_at(FIXED_DAY, 12))
+    assert totals == {yesterday: 75, FIXED_DAY: 40}
 
 
 def test_the_rain_watch_opens_one_storm_inspection_and_tells_the_board(
     w, django_capture_on_commit_callbacks
 ):
-    _set_station("kpit")
+    _set_location("40.7012, -79.8049")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]  # 36 mm = 1.42 in
-    patcher, asked = _service(features)
+    past = _past(dict.fromkeys(range(1, 13), 0.12))  # 1.44 in
+    patcher, asked = _service(past)
     mail.outbox.clear()
     with patcher, django_capture_on_commit_callbacks(execute=True):
         assert rain_watch.check() == 1
-    assert asked and asked[0].full_url.startswith("https://api.weather.gov/stations/KPIT/")
+    urls = sorted(r.full_url for r in asked)
+    assert len(urls) == 2  # yesterday's hours, today's rain so far: nothing else
+    assert urls[0].startswith("https://api.pirateweather.net/forecast/key-in-header/40.70,-79.80?")
+    noon = int(_at(yesterday, 12).timestamp())
+    assert urls[1].startswith(
+        f"https://timemachine.pirateweather.net/forecast/key-in-header/40.70,-79.80,{noon}?"
+    )
+    # The key travels in the header, never in the address (so in no log).
+    for request in asked:
+        assert request.get_header("Apikey") == "demo0weather0key0fictional"
+        assert "demo0weather0key0fictional" not in request.full_url
+        assert "units=us" in request.full_url
     storm = Inspection.objects.get(reason=Reason.STORM)
-    assert storm.storm_on == yesterday and storm.rain_hundredths == 142
+    assert storm.storm_on == yesterday and storm.rain_hundredths == 144
     assert storm.round_due == yesterday + datetime.timedelta(days=2)
-    assert storm.started_by is None
-    assert RainReading.objects.get(station="KPIT", day=yesterday).hundredths == 142
-    assert any("Heavy rain" in m.subject for m in mail.outbox)
+    assert storm.started_by is None and "Pirate Weather" in storm.weather
+    assert RainReading.objects.get(station="40.70,-79.80", day=yesterday).hundredths == 144
+    heavy = [m for m in mail.outbox if "Heavy rain" in m.subject]
+    # No data credit in the email: it is on the Help page (owner 2026-12-19).
+    assert heavy and "Pirate Weather" not in heavy[0].body
     # Read again: the same storm is never opened twice.
-    patcher, _ = _service(features)
+    patcher, _ = _service(past)
     with patcher:
         assert rain_watch.check() == 0
     assert Inspection.objects.filter(reason=Reason.STORM).count() == 1
-    # A board member records it like any other.
     client_inspection = svc.inspections_for(w["board"]).get(pk=storm.pk)
     assert client_inspection == storm
 
 
-def test_light_rain_opens_nothing(w):
-    _set_station("KPIT")
+def test_heavy_rain_today_opens_its_inspection_the_same_day(w, django_capture_on_commit_callbacks):
+    _set_location("40.70, -79.80")
+    patcher, _ = _service(_past({}), _now(today_in=1.31))
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 1
+    storm = Inspection.objects.get(reason=Reason.STORM)
+    assert storm.storm_on == FIXED_DAY and storm.rain_hundredths == 131
+    assert RainReading.objects.get(day=FIXED_DAY).hundredths == 131
+
+
+def test_heavy_rain_prompts_the_board_with_the_due_date(w, django_capture_on_commit_callbacks):
+    """Steve 2026-12-19: "Prompt the board if a weather event requires the
+    inspection": an email with the due date, and My items until it is filed."""
+    _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    patcher, _ = _service([_feature(_at(yesterday, 8, 51), 25.4)])  # exactly 1.00 in: not over
-    with patcher:
-        assert rain_watch.check() == 0
-    assert not Inspection.objects.exists()
+    patcher, _ = _service(_past(dict.fromkeys(range(1, 9), 0.2)))  # 1.60 in
+    mail.outbox.clear()
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 1
+    due = yesterday + datetime.timedelta(days=2)
+    heavy = [m for m in mail.outbox if "Heavy rain" in m.subject]
+    assert heavy and f"{due:%B} {due.day}" in heavy[0].subject
+    assert w["board"].email in heavy[0].to
+    items = [i for i in svc.my_items(w["board"]) if i.area == "Inspections"]
+    assert any(i.due == due and "After-storm" in i.title for i in items)
+    storm = Inspection.objects.get(reason=Reason.STORM)
+    _answer = {i["key"]: {"result": "ok", "note": ""} for i in w["plan"].checklist}
+    svc.save_answers(storm, actor=w["board"], answers=_answer, rating="good")
+    svc.file_inspection(storm, actor=w["board"])
+    items = [i for i in svc.my_items(w["board"]) if i.area == "Inspections"]
+    assert not any("After-storm" in i.title for i in items)
 
 
-def test_no_station_means_no_call(w):
-    patcher, asked = _service([])
+def test_one_cached_read_serves_the_current_weather_too(w):
+    """core.weather: one lookup for the portal; the rain watch reads the
+    current weather fresh and leaves it 30 minutes for the helper."""
+    _set_location("40.70, -79.80")
+    patcher, asked = _service(_past({}), _now(icon="snow-night", summary="Snow  and\nwind"))
     with patcher:
+        rain_watch.check()
+        now = weather.reading()
+        again = weather.reading()
+    assert len(asked) == 2  # the rain watch's two reads; the helper's come from the cache
+    assert now["current"] == {
+        "temp_f": 51.3,
+        "wind_mph": 9.5,
+        "gusts_mph": 21.0,
+        "rain_in": 0.05,
+        "icon": "snow-night",
+        "summary": "Snow and wind",
+        "is_day": False,
+    }
+    assert now["today_in"] == 0.0
+    assert again["read_at"] == now["read_at"]
+
+
+def test_web_never_asks_the_weather_service_without_the_key(w, settings):
+    """D-KEYS: web cannot open the key; with nothing kept it shows no weather."""
+    _set_location("40.70, -79.80")
+    settings.PIRATE_WEATHER_API_KEY = ""
+    patcher, asked = _service(_past({}))
+    with patcher:
+        assert weather.reading() is None
         assert rain_watch.check() == 0
     assert asked == []
 
 
-def test_a_station_must_be_letters_or_digits(w):
-    with pytest.raises(ValueError):
-        _set_station("K/../x")
-    assert not GoverningRule.objects.filter(key="inspection.rain_station").exists()
-    with pytest.raises(rain_watch.RainWatchError):
-        rain_watch.observations("../x", timezone.now(), timezone.now())
+def test_a_strange_icon_or_long_summary_is_never_passed_on(w):
+    _set_location("40.70, -79.80")
+    odd = _now(icon="<script>", summary="x" * 500, temperature="hot", windSpeed=True)
+    patcher, _ = _service(_past({}), odd)
+    with patcher:
+        current = weather.reading(fresh=True)["current"]
+    assert current["icon"] == "" and current["is_day"] is None
+    assert len(current["summary"]) == 80
+    assert current["temp_f"] is None and current["wind_mph"] is None
+
+
+def test_light_rain_and_forecast_rain_open_nothing(w):
+    _set_location("40.70, -79.80")
+    # Exactly 1.00 in yesterday (not over), and hours not yet over today.
+    past = _past({8: 1.0})
+    patcher, _ = _service(past, _now(today_in=0.4))
+    with patcher:
+        assert rain_watch.check() == 0
+    assert not Inspection.objects.exists()
+    late = [(_at(FIXED_DAY, 23), 3.0)]
+    assert rain_watch.daily_hundredths(late, now=_at(FIXED_DAY, 7)) == {}
+
+
+def test_a_short_historic_answer_keeps_yesterdays_total_and_opens_nothing(w):
+    """Stand-in review SIR-001/501: an answer missing some of yesterday's hours
+    is not a reading: the evening's total stays and nothing opens."""
+    _set_location("40.70, -79.80")
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    RainReading.objects.create(station="40.70,-79.80", day=yesterday, hundredths=150)
+    short = _past({})
+    short["hourly"]["data"] = short["hourly"]["data"][:20]
+    for answer in (short, {"flags": {"units": "us"}}):
+        patcher, _ = _service(answer)
+        with patcher:
+            assert rain_watch.check() == 0
+        assert RainReading.objects.get(day=yesterday).hundredths == 150
+
+
+def test_one_host_failing_still_reads_the_other(w, django_capture_on_commit_callbacks):
+    """SIR-502: the historic host down still reads today's rain."""
+    import urllib.error
+
+    _set_location("40.70, -79.80")
+    now = json.dumps(_now(today_in=1.25)).encode()
+
+    class HalfDown:
+        def open(self, request, timeout):
+            if "timemachine" in request.full_url:
+                raise urllib.error.HTTPError(request.full_url, 503, "Busy", {}, None)
+            return _Answer(now)
+
+    with (
+        mock.patch.object(weather, "_opener", return_value=HalfDown()),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert rain_watch.check() == 1
+    assert Inspection.objects.get(reason=Reason.STORM).storm_on == FIXED_DAY
+
+
+def test_a_day_with_a_clock_change_needs_its_own_number_of_hours():
+    assert rain_watch._hours_in(datetime.date(2027, 3, 14)) == 23
+    assert rain_watch._hours_in(datetime.date(2027, 11, 7)) == 25
+    assert rain_watch._hours_in(datetime.date(2027, 4, 19)) == 24
+
+
+def test_no_location_means_no_call(w):
+    patcher, asked = _service(_past({}))
+    with patcher:
+        assert rain_watch.check() == 0
+        assert weather.reading() is None
+    assert asked == []
+
+
+def test_a_location_must_be_latitude_then_longitude(w):
+    for bad in ("KPIT", "40.7", "91, 10", "40.7, -190", "40.7; -79.8", "x, y"):
+        with pytest.raises(ValueError):
+            _set_location(bad)
+    assert not GoverningRule.objects.filter(key="weather.location").exists()
+    assert rain_watch.parse_location(" 40.70 , -79.80 ") == (40.7, -79.8)
+
+
+def test_the_old_station_setting_is_retired():
+    from community.rules import REGISTRY, RETIRED
+
+    assert "inspection.rain_station" in RETIRED
+    assert "inspection.rain_station" not in REGISTRY
 
 
 def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
-    _set_station("KPIT")
+    import urllib.error
+
+    _set_location("40.70, -79.80")
 
     class Broken:
         def open(self, request, timeout):
             return _Answer(b"<html>busy</html>")
 
     with (
-        mock.patch.object(rain_watch, "_opener", return_value=Broken()),
+        mock.patch.object(weather, "_opener", return_value=Broken()),
         pytest.raises(rain_watch.RainWatchError),
     ):
         rain_watch.check()
+    refused = {"message": "Forbidden"}
+    patcher, _ = _service(refused, refused)
+    with patcher, pytest.raises(rain_watch.RainWatchError):
+        rain_watch.check()
+
+    class Refused:
+        def open(self, request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+    with (
+        mock.patch.object(weather, "_opener", return_value=Refused()),
+        pytest.raises(rain_watch.RainWatchError, match="refused the key") as caught,
+    ):
+        rain_watch.check()
+    # The request, and so the key in its header, is not chained to the error.
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
     from operations import tasks
 
-    with mock.patch.object(rain_watch, "_opener", return_value=Broken()):
+    with mock.patch.object(weather, "_opener", return_value=Broken()):
         assert tasks.rain_watch(timestamp=0) == 0
 
 
-def test_the_overview_shows_the_rain_watch(client, w):
-    _set_station("KPIT")
-    RainReading.objects.create(station="KPIT", day=FIXED_DAY, hundredths=42)
+def test_the_overview_shows_the_rain_watch_without_a_credit(client, w, settings):
+    _set_location("40.70, -79.80")
+    RainReading.objects.create(station="40.70,-79.80", day=FIXED_DAY, hundredths=42)
     client.force_login(w["board"])
     page = client.get(reverse("inspections")).content.decode()
-    assert "Station KPIT" in page and "0.42 in" in page
+    assert "At 40.70, -79.80" in page and "0.42 in" in page
+    assert "Pirate Weather" not in page and "Waiting for the weather key" not in page
+    settings.PIRATE_WEATHER_API_KEY = ""
+    page = client.get(reverse("inspections")).content.decode()
+    assert "Waiting for the weather key" in page
+
+
+def test_the_weather_credit_is_on_the_help_page(client, w):
+    client.force_login(w["owner"])
+    assert "help-weather-credit" not in client.get(reverse("help")).content.decode()
+    _set_location("40.70, -79.80")
+    page = client.get(reverse("help")).content.decode()
+    assert "help-weather-credit" in page and "https://pirateweather.net/" in page
+
+
+def test_the_weather_key_is_the_workers_only_and_checked_for_shape():
+    from core import credential_checks, credentials
+
+    assert "PIRATE_WEATHER_API_KEY" in credentials.WORKER_ONLY
+    assert credentials.BY_KEY["weather"].fields[0].secret
+    assert "weather" in credential_checks.TESTERS
+    bad = {"PIRATE_WEATHER_API_KEY": "abc\r\nX-Evil: 1"}
+    assert any(
+        "Pirate Weather key" in p for p in credential_checks._d136_problems("weather", bad, bad)
+    )
+    good = {"PIRATE_WEATHER_API_KEY": "demo0weather0key0fictional"}
+    assert not credential_checks._d136_problems("weather", good, good)
 
 
 # --- Costs ----------------------------------------------------------------------------------
@@ -331,28 +553,20 @@ def test_the_manager_may_start_it_but_never_closes_the_finding(w):
         svc.close_finding(finding, actor=manager, note="Owner will fix")
 
 
-def test_rain_is_read_in_the_unit_the_service_names(w):
-    """SIR-005: metres scaled to millimetres; an unknown unit is skipped."""
-    when = _at(FIXED_DAY, 9, 51)
-    features = [
-        {"properties": {"timestamp": when.isoformat(), "precipitationLastHour": rain}}
-        for rain in (
-            {"unitCode": "wmoUnit:m", "value": 0.0254},
-            {"unitCode": "wmoUnit:in", "value": 1},
-            {"value": 2.0},
-        )
-    ]
-    patch, _asked = _service(features)
-    with patch:
-        got = rain_watch.observations("KPIT", when, when)
-    assert [round(mm, 1) for _when, mm in got] == [25.4, 2.0]
+def test_rain_in_another_unit_is_refused_not_guessed(w):
+    """SIR-005 (kept for Pirate Weather): the answer must be in US units."""
+    _set_location("40.70, -79.80")
+    answer = _past({})
+    answer["flags"]["units"] = "si"
+    patcher, _ = _service(answer, {**_now(), "flags": {"units": "si"}})
+    with patcher, pytest.raises(rain_watch.RainWatchError):
+        rain_watch.check()
 
 
 def test_a_discarded_storm_draft_is_not_opened_again(w, django_capture_on_commit_callbacks):
     """SIR-502: the board discarded it; the next reads leave that day alone."""
-    _set_station("kpit")
-    yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    _set_location("40.70, -79.80")
+    features = _past(dict.fromkeys(range(1, 13), 0.12))
     patcher, _ = _service(features)
     with patcher, django_capture_on_commit_callbacks(execute=True):
         assert rain_watch.check() == 1
@@ -370,13 +584,13 @@ def test_a_discarded_hand_logged_storm_never_stops_the_rain_watch(
     w, django_capture_on_commit_callbacks
 ):
     """SIR-601: only a draft the watch opened itself keeps it from that day."""
-    _set_station("kpit")
+    _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
     by_hand = svc.start_inspection(
         w["plan"], actor=w["board"], reason=Reason.STORM, storm_on=yesterday
     )
     svc.discard_inspection(by_hand, actor=w["board"])
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    features = _past(dict.fromkeys(range(1, 13), 0.12))
     patcher, _ = _service(features)
     mail.outbox.clear()
     with patcher, django_capture_on_commit_callbacks(execute=True):

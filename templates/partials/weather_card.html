@@ -1,0 +1,10 @@
+{# The weather right now (D-WEATHER-WIDGET, owner 2026-12-19: "Perhaps the desktop version shows the weather in the top right of the dashboard as a little widget?", "Looks good"). Read from the cache only (community.weather_now.widget), in the person's own units; hidden on a phone and when there is no recent reading. Clicking the card opens the weather page (D-WEATHER-PAGE, owner: "Maybe build a weather page if it's clicked on"). No credit on the card; the ? opens About the weather, which carries it (owner: "Do pirate weather and drop the credit on the main page ... put the credit on the help page"). #}
+<aside class="wx actions-row{% if wx.tone %} wx-{{ wx.tone }}{% endif %}" aria-label="Weather at the community" data-testid="weather-card" data-picture="{{ wx.picture }}">
+  {% include "partials/weather_icon.html" with pic=wx.picture cls="wxi" %}
+  <a class="wx-link" href="{% url 'weather_page' %}" data-testid="weather-page-link">
+    <div class="wx-top actions-row">{% if wx.temp %}<span class="wx-t" data-testid="weather-temp">{{ wx.temp }}</span>{% endif %}<span class="wx-c" data-testid="weather-words">{{ wx.words }}</span></div>
+    {% if wx.wind %}<div class="wx-w" data-testid="weather-wind">{{ wx.wind }}</div>{% endif %}
+    <div class="wx-f">{{ wx.updated }}</div>
+  </a>
+  <a class="wx-help" href="{% url 'weather_help' %}" aria-label="About the weather" title="About the weather" data-testid="weather-help-link">?</a>
+</aside>

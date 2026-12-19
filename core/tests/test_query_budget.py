@@ -138,7 +138,7 @@ BUDGETS = {
     # the home's special assessment installments (one query, B082) and My
     # items what a committee asked the home to bring (one query, b082); each
     # read once per page, not per row.
-    ("owner", "home"): 74,  # 0.56.0: 62, 0.57.0: 66 (D162)
+    ("owner", "home"): 75,  # 0.56.0: 62, 0.57.0: 66 (D162); +1 weather card (one cache read)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
     ("owner", "my_account"): 80,  # 0.55.0: 113, 0.56.0: 73
     # 0.107.0 (D-HOME-DOCS): +6, Documents for this home reads each source once
@@ -194,7 +194,8 @@ BUDGETS = {
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
     # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
     # D-AI-RETRY +1: the last failed AI call and why (System status, once).
-    ("sysadmin", "home"): 65,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
+    # D-WEATHER-WIDGET +1: the weather card (one cache read).
+    ("sysadmin", "home"): 66,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 34,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 34,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.

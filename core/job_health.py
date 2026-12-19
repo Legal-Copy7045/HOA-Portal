@@ -65,6 +65,7 @@ WORDS = {
     "scan_sweep": "Retrying malware scans of waiting files",
     "register_import_files": "Removing old register and home neighbors import files",
     "assistant_purge": "Deleting the help assistant's old questions",
+    "helper_weather": "Reading the weather for the dashboard and the helper's welcome",
     "assistant_learn_synonyms": "The help assistant learning words from unanswered questions",
     "read_signed_form": "Reading a scanned acknowledgment form",
     "read_governing_documents": "Reading the governing documents for the Setup guide",

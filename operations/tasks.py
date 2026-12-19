@@ -53,7 +53,7 @@ def inspection_reminders(timestamp: int) -> int:
 @schedule.local("10 7,19 * * *")  # community time
 @app.task(queue="email", queueing_lock="rain_watch")
 def rain_watch(timestamp: int) -> int:
-    """D-INSPECT: the day's rain at the weather station; after-storm inspections."""
+    """D-INSPECT: the day's rain at the community (Pirate Weather); after-storm inspections."""
     from core import environment, features
     from operations import rain_watch as watch
 

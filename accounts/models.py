@@ -62,6 +62,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     # A display choice, never a permission.
     helper = models.CharField(max_length=20, blank=True, default="", db_default="")
     helper_asked = models.BooleanField(default=False, db_default=False)
+    # Units for the weather (D-WEATHER-WIDGET, owner 2026-12-19: "give options in my profile
+    # for units of measure", "Make them independent, C shouldn't mean kph"): temperature and
+    # wind speed chosen separately; US units by default. A display choice, never a permission.
+    temp_unit = models.CharField(max_length=2, default="f", db_default="f")
+    wind_unit = models.CharField(max_length=4, default="mph", db_default="mph")
 
     objects = UserManager()
 
