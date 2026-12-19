@@ -11,6 +11,7 @@ follow-ups, and lists what still waits for an answer. ci-result's "Review conver
     python3 regression/stand_in_review.py brief [--base origin/main] [--pr N]
     python3 regression/stand_in_review.py post N FINDINGS.json [...] [--dry-run]
     python3 regression/stand_in_review.py status N
+    python3 regression/stand_in_review.py wait N [--timeout 30]   # until CodeRabbit's review is done
 
 A stand-in comment is one the repository owner's account posted (the threads post with it) whose body
 carries the marker below; a reply without the marker is our answer. Findings files use the regression
@@ -410,10 +411,57 @@ def cmd_post(args) -> int:
     return 0
 
 
+def coderabbit_open(comments: list[dict]) -> list[dict]:
+    """CodeRabbit's conversations nobody but CodeRabbit has written in (the merge check's rule)."""
+    roots: dict[int, list[dict]] = {}
+    for c in sorted(comments, key=lambda c: (c.get("created_at", ""), c["id"])):
+        roots.setdefault(c.get("in_reply_to_id") or c["id"], []).append(c)
+    out = []
+    for convo in roots.values():
+        people = {((c.get("user") or {}).get("login") or "").lower() for c in convo}
+        if people == {"coderabbitai[bot]"}:
+            out.append(convo[0])
+    return out
+
+
+def _coderabbit_check(rp: str, head: str):
+    from datetime import UTC, datetime
+
+    sys.path.insert(0, str(ROOT / ".github" / "scripts"))
+    import aikido_threads
+
+    runs = (_gh(f"repos/{rp}/commits/{head}/check-runs?per_page=100") or {}).get("check_runs", [])
+    return aikido_threads.coderabbit_running(runs, datetime.now(UTC))
+
+
+def cmd_wait(args) -> int:
+    """Wait for CodeRabbit's review of the head commit (its check run 'CodeRabbit' completes when its
+    review and inline comments are posted), up to --timeout minutes; then report and go on."""
+    import time
+
+    rp = repo()
+    deadline = time.monotonic() + args.timeout * 60
+    while True:
+        head = _gh(f"repos/{rp}/pulls/{args.number}")["head"]["sha"]
+        running, note = _coderabbit_check(rp, head)
+        if not running or time.monotonic() > deadline:
+            print(note if not running else f"{note} Gave up waiting after {args.timeout} minutes.")
+            return 0
+        time.sleep(60)
+
+
 def cmd_status(args) -> int:
     rp = repo()
-    convos = threads(_pages(f"repos/{rp}/pulls/{args.number}/comments"), rp.split("/")[0])
+    comments = _pages(f"repos/{rp}/pulls/{args.number}/comments")
+    convos = threads(comments, rp.split("/")[0])
     wait, again = waiting(convos), to_recheck(convos)
+    head = _gh(f"repos/{rp}/pulls/{args.number}")["head"]["sha"]
+    running, note = _coderabbit_check(rp, head)
+    rabbit = coderabbit_open(comments)
+    print(note)
+    print(f"CodeRabbit conversations nobody has answered: {len(rabbit)}.")
+    for c in rabbit:
+        print(f"- CODERABBIT {c.get('path')}:{c.get('line')} {c.get('html_url', '')}")
     print(
         f"Stand-in conversations on #{args.number}: {len(convos)}; waiting for our answer: {len(wait)}; "
         f"answered, waiting for the re-check: {len(again)}."
@@ -423,7 +471,7 @@ def cmd_status(args) -> int:
         print(f"- WAITING ({hold}) {t['path']}: {t['title']} {t['url']}")
     for t in again:
         print(f"- RE-CHECK {t['path']}: {t['title']} {t['url']}")
-    return 1 if wait else 0
+    return 1 if (wait or rabbit or running) else 0
 
 
 def main(argv: list[str]) -> int:
@@ -439,8 +487,12 @@ def main(argv: list[str]) -> int:
     po.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("status")
     s.add_argument("number", type=int)
+    w = sub.add_parser("wait")
+    w.add_argument("number", type=int)
+    w.add_argument("--timeout", type=int, default=30, help="minutes")
     args = p.parse_args(argv)
-    return {"brief": cmd_brief, "post": cmd_post, "status": cmd_status}[args.cmd](args)
+    cmds = {"brief": cmd_brief, "post": cmd_post, "status": cmd_status, "wait": cmd_wait}
+    return cmds[args.cmd](args)
 
 
 if __name__ == "__main__":

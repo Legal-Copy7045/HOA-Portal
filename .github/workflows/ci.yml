@@ -629,6 +629,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read  # the review-conversations step reads them
+      checks: read  # and whether CodeRabbit's review is still running on the head commit
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
@@ -651,4 +652,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/aikido_threads.py "$REPO" "$NUMBER"

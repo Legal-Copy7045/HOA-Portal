@@ -66,7 +66,7 @@ def test_comment_text_never_becomes_a_workflow_command():
 def test_ci_result_reads_the_conversations_on_pull_requests_only():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     job = ci["jobs"]["ci-result"]
-    assert job["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read", "checks": "read"}
     step = next(s for s in job["steps"] if s.get("name") == "Review conversations answered")
     assert step["if"] == "github.event_name == 'pull_request'"
     assert "aikido_threads.py" in step["run"]

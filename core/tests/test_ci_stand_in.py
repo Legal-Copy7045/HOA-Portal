@@ -183,8 +183,36 @@ def test_the_check_step_and_the_procedure_are_wired():
         if s.get("name") == "Review conversations answered"
     )
     assert '"$REPO"' in step["run"]  # the owner comes from the repository name
+    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     rabbit = yaml.safe_load((ROOT / ".coderabbit.yaml").read_text())
     assert rabbit["reviews"]["auto_review"]["drafts"] is True
     assert ".*" in rabbit["reviews"]["auto_review"]["base_branches"]
     dev = (ROOT / "docs" / "claude" / "development.md").read_text()
     assert "Stand-in review" in dev and "stand_in_review.py" in dev
+
+
+def _run(status, started="2026-12-19T05:00:00Z", app="coderabbitai", name="CodeRabbit"):
+    return {"name": name, "app": {"slug": app}, "status": status, "started_at": started}
+
+
+def test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes():
+    from datetime import UTC, datetime
+
+    ci = _ci()
+    now = datetime(2026, 12, 19, 5, 10, tzinfo=UTC)
+    assert ci.coderabbit_running([_run("in_progress")], now)[0] is True
+    assert ci.coderabbit_running([_run("completed")], now)[0] is False
+    assert ci.coderabbit_running([], now)[0] is False  # never asked for: nothing to wait for
+    late = datetime(2026, 12, 19, 5, 31, tzinfo=UTC)
+    held, note = ci.coderabbit_running([_run("in_progress")], late)
+    assert held is False and "not waited for" in note
+    # Another app's check named CodeRabbit is not CodeRabbit's.
+    assert ci.coderabbit_running([_run("in_progress", app="someone")], now)[0] is False
+
+
+def test_status_lists_coderabbit_conversations_nobody_answered():
+    m = _sir()
+    bot = "coderabbitai[bot]"
+    alone = _comment(1, "Minor: x", login=bot)
+    answered = [_comment(2, "Major: y", login=bot), _comment(3, "Fixed.", reply_to=2)]
+    assert [c["id"] for c in m.coderabbit_open([alone, *answered])] == [1]

@@ -203,7 +203,12 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   for public repositories; the owner installed its app 2026-12-19; `.coderabbit.yaml`) is handled the
   same way. CodeRabbit gives no automatic reviews to a repository with fewer than 10 stars, so the
   thread asks for each review with a pull request comment `@coderabbitai review` at step 1 (and after
-  the fix push); never tick its "Autofix" box (fixes go through our own push).
+  the fix push); never tick its "Autofix" box (fixes go through our own push). It is done when its
+  check run "CodeRabbit" on the head commit is completed (in progress until its review and inline
+  comments are posted; PR 286, 76 files: 13.5 minutes, 16 comments); `stand_in_review.py wait N`
+  waits for that (`--timeout`, 30 minutes by default, then notes it and goes on), and the merge check
+  fails while it runs, for up to 30 minutes after it started. Its labels map to ours: Critical and
+  Major hold the merge when genuine; Minor, Trivial and nitpicks are catch-up items after the first round.
 - **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
   then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
   because...") and answer those too, before the merge. `ci-result`'s step "Review conversations

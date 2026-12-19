@@ -25,12 +25,18 @@ import json
 import os
 import sys
 import urllib.request
+from datetime import UTC, datetime
 
 # The Aikido app's exact logins (GraphQL names an app without "[bot]"); 0.140.0 review
 # EXP-001: never a substring match, so a look-alike account can't speak for Aikido.
 BOTS = frozenset({"aikido-pr-checks", "aikido-pr-checks[bot]"})
 CODERABBIT = frozenset({"coderabbitai", "coderabbitai[bot]"})
 STAND_IN = "<!-- stand-in-review"
+# CodeRabbit's own check run on the head commit: in progress while its review runs, completed when
+# its review (with its inline comments) is posted. 13.5 minutes for 76 files on PR 286 (2026-12-19).
+CODERABBIT_CHECK = "CodeRabbit"
+CODERABBIT_APP = "coderabbitai"
+CODERABBIT_WAIT_MINUTES = 30  # longer than this: stuck, noted, no longer waited for
 # Aikido's own closing note in a conversation (it ignored or saw the issue fixed).
 CLOSING = (":white_check_mark:", "\u2705")
 
@@ -151,6 +157,43 @@ def _threads(repo: str, number: int, token: str) -> list[dict]:
         after = page["pageInfo"]["endCursor"]
 
 
+def coderabbit_running(runs: list[dict], now: datetime) -> tuple[bool, str]:
+    """(still running, note) from the head commit's check runs: a CodeRabbit review that was asked
+    for and has not finished holds the merge, up to CODERABBIT_WAIT_MINUTES after it started."""
+    mine = [
+        r
+        for r in runs
+        if r.get("name") == CODERABBIT_CHECK
+        and ((r.get("app") or {}).get("slug") or "").lower() == CODERABBIT_APP
+    ]
+    if not mine:
+        return False, "CodeRabbit: no review on this commit."
+    open_ = [r for r in mine if r.get("status") != "completed"]
+    if not open_:
+        return False, "CodeRabbit: review finished."
+    started = min(r.get("started_at") or "" for r in open_)
+    try:
+        age = (now - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds() / 60
+    except ValueError:
+        age = 0.0
+    if age > CODERABBIT_WAIT_MINUTES:
+        return False, f"CodeRabbit: review still running after {age:.0f} minutes; not waited for."
+    return True, f"CodeRabbit: review still running ({age:.0f} minutes); wait for its comments."
+
+
+def _check_runs(repo: str, sha: str, token: str) -> list[dict]:
+    req = urllib.request.Request(  # noqa: S310 - fixed https URL
+        f"https://api.github.com/repos/{repo}/commits/{sha}/check-runs?per_page=100",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "hoa-portal-aikido-threads",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 # noqa: S310
+        return json.load(resp).get("check_runs", [])
+
+
 def main(argv: list[str]) -> int:
     repo, number = argv[1], int(argv[2])
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
@@ -158,9 +201,15 @@ def main(argv: list[str]) -> int:
         print("No token: cannot read the review conversations.")
         return 1
     open_ = waiting(_threads(repo, number, token), repo.split("/", 1)[0])
+    sha = os.environ.get("HEAD_SHA", "")
+    running, note = (
+        coderabbit_running(_check_runs(repo, sha, token), datetime.now(UTC)) if sha else (False, "")
+    )
+    if note:
+        print(note)
     if not open_:
         print("Reviews: no conversation (Aikido, stand-in, CodeRabbit) is waiting for an answer.")
-        return 0
+        return 1 if running else 0
     print(f"Reviews: {len(open_)} conversation(s) wait for an answer:")
     for t in open_:
         where = f"{t['path']}:{t['line']}" if t["line"] else t["path"]
