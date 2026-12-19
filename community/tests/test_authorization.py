@@ -280,6 +280,7 @@ MEMBER_READS = {
     "survey.view",  # Surveys (M5); each survey's audience narrows it further
     "board_committees.view",  # Board and committees: names and offices only
     "community.overview",  # Our community (0.81.0): each card checks its own page
+    "inspection.status",  # D-INSPECT: the common areas' short upkeep status there
     "help.view",  # Owner help pages (D73)
     "rolemap.view_simple",  # Who can do what, simplified (D113)
     "meetings.archive",  # Published agendas and minutes (D124)
@@ -342,6 +343,9 @@ MEMBER_READS = {
                 # contributions, bank signers, duties and controls.
                 "investments.view",
                 "guide.auditor",  # D-GUIDES: the auditor's guide
+                # D-INSPECT: inspections and upkeep, read only.
+                "inspection.menu",
+                "inspection.view",
                 "capital_contribution.view",
                 "signers.view",
                 "controls.view",

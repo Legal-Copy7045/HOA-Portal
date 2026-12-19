@@ -173,6 +173,21 @@ class Command(BaseCommand):
         ops.WORK_ORDER.apply(wo, "assign", actor=b1)
         ops.WORK_ORDER.apply(wo, "complete", actor=b1, note="Outlet cleared (demo)")
         ops.create_work_order(title="Spring mulch for entrance beds", vendor=green, actor=b1)
+        # D-INSPECT: the stormwater plan from its template, with one filed
+        # inspection (everything OK) so the records and the next round show.
+        from operations import inspections as insp
+
+        plan = insp.save_plan(actor=b1, places=[pond], **insp.TEMPLATES["stormwater"])
+        visit = insp.start_inspection(plan, actor=b1, reason="extra")
+        insp.save_answers(
+            visit,
+            actor=b1,
+            answers={i["key"]: {"result": "ok", "note": ""} for i in plan.checklist},
+            weather="Dry, mild (demo)",
+            summary="All clear (demo).",
+            rating="good",
+        )
+        insp.file_inspection(visit, actor=b1)
 
         def invoice(vendor, number, cents, code, state):
             inv = ops.create_invoice(

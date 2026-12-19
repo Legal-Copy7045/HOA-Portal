@@ -1,0 +1,54 @@
+{
+ "branch": "claude/project-thread-j3a0r6",
+ "reviewed_commit": "f6a704c5deb972b5947c7fb803131aabfe69aff9",
+ "reviewed_at": "2026-12-19 13:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "InspectionPlan has a foreign key to Person but is not a scoped model, so the SEC-002 scoping guard is broken",
+   "file": "operations/inspection_models.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A filed after-storm inspection whose due date falls on a scheduled date silently answers that scheduled round",
+   "file": "operations/inspections.py",
+   "line": 230,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Every-N-months schedules drift to the 28th after a short month",
+   "file": "operations/inspections.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Rain watch and inspection reminders keep running and emailing when the Inspections feature is switched off",
+   "file": "operations/tasks.py",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Rain amount read without checking its unit code",
+   "file": "operations/rain_watch.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  }
+ ]
+}

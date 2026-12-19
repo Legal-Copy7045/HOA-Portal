@@ -128,6 +128,10 @@ pytestmark = pytest.mark.django_db
 # an owner's request for email or mail waits for another board member.
 # D-AMEND (0.141.0): +1 on every page of an owner or board member: My items
 # reads the open amendment ballots once (one row per ballot, never per question).
+# D-INSPECT (owner 2026-12-18): +1 on board pages (and the manager's agenda), My
+# items asks once whether any inspection plan is active; Our community +1 more
+# for its Common area upkeep card (one read of the plans' latest records).
+# Measured again on top of 0.137.0 (refund requests +1 on the same pages).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -233,7 +237,7 @@ BUDGETS = {
     (
         "manager",
         "board_agenda",
-    ): 113,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
+    ): 114,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
     ("manager", "work_orders"): 81,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     (
@@ -254,7 +258,7 @@ BUDGETS = {
     (
         "board",
         "our_community",
-    ): 204,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1
+    ): 206,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
     ("board", "board_and_committees"): 199,  # 187 measured with fixed data

@@ -1,0 +1,21 @@
+# Inspections and upkeep (D-INSPECT, owner 2026-12-18). `match` runs over "<stage>:<check>".
+- feature: "Inspections & upkeep: plans (inspection or maintenance) with fixed yearly dates, every N months or on demand, a reminder window, an after-rain trigger and a checklist; ready-made plans (stormwater per Declaration Exhibit C, pipe cleaning, street sweeping); scheduled, extra and logged-storm inspections; answers OK/Problem/N/A with notes, urgent flags and photos (re-encoded: no location or camera data; private, streamed after the same check); filing needs every answer, a note and a photo per problem and the overall result; the filed record is an append-only snapshot, later notes append-only; vendor or engineer reports added any time"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(the_stormwater|only_a_facilities|filing_needs|the_filed_record|photos_lose|a_photo_removed|a_storm_inspection|a_report_can|system_never|the_overview)"]
+- feature: "Inspections & upkeep, who: board and manager set up plans and record; the auditor reads; a facilities committee member (committee kind Facilities) records only their committee's plans, reaches them from My committees and My items, never another plan (404); owners and other committees never reach it; only the board closes a finding without work"
+  since: "0.135"
+  docs: docs/claude/authorization.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(owners_and_other|a_facilities_volunteer|the_auditor_reads|the_manager_records)", "^unit:core/tests/test_url_matrix\\.py::.*inspection"]
+- feature: "Inspections & upkeep, findings: each problem becomes a finding; a work order made from it (place, words, urgent priority) fixes it when completed and reopens it when cancelled; urgent findings emailed to the board on filing; reminders when a round enters its window, on the due day and weekly overdue (once a day); My items; the township records PDF (rounds, storms, deficiencies and corrective actions, each checklist, the problems' photos, costs only when asked), audited"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections\\.py::test_(a_findings_work_order|a_cancelled_work_order|an_urgent_finding|reminders_go_once|my_items_lists|the_records_pdf)"]
+- feature: "Inspections & upkeep, rain watch: the weather station setting (3 to 5 letters or digits, blank for none); twice a day weather.gov's observations for yesterday and today, special reports never counted twice, each day's total kept; a day over a plan's amount opens one after-storm inspection (by nobody, due rain_days later) and emails the board; light rain, no station, a bad answer open nothing; the overview shows the station and readings"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections_b\\.py::test_(special_reports|the_rain_watch|light_rain|no_station|a_station_must|a_bad_answer|the_overview_shows)"]
+- feature: "Inspections & upkeep, money and owners: costs from the findings' and places' work orders and a maintenance plan's contract (approved and paid only), spent by place; owners' short upkeep status on Our community (last inspected, result, being fixed, next due; no notes or photos); Declaration § 3.3 through the violation process (board or manager picks the home, category Stormwater facilities, the finding linked, never twice; the manager never closes the finding)"
+  since: "0.135"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_inspections_b\\.py::test_(costs_count|owners_see|an_owners_obstruction|the_manager_may)", "^scenarios:scenarios: inspections_d_inspect::"]

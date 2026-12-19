@@ -246,10 +246,12 @@ class PlanForm(forms.Form):
     count = forms.IntegerField(label="Number of installments", min_value=1, max_value=60, initial=6)
     first_due = _date(label="First installment due on")
     schedule = forms.CharField(
-        label="Or your own schedule: one installment per line, date and amount",
+        # Walk 2026-12-17: a label that wrapped put this box 22px below the note's beside it.
+        label="Or your own schedule",
         required=False,
         widget=forms.Textarea(attrs={"rows": 4, "placeholder": "2027-01-15 150.00"}),
-        help_text="Leave empty for equal monthly installments.",
+        help_text="One installment per line: its date and amount. Leave empty for equal "
+        "monthly installments.",
     )
     note = forms.CharField(
         label="Note for the board",

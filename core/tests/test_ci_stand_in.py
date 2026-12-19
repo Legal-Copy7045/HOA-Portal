@@ -261,3 +261,44 @@ def test_main_merges_go_live_on_every_pr_and_the_fixing_pr_is_not_held():
     assert c.closes("Closes #12, fixes #3 and Resolves #4; see #9") == {"#12", "#3", "#4"}
     src = (ROOT / ".github" / "scripts" / "stand_in_check.py").read_text()
     assert src.index("gate = phase_problems") < src.index("if not needs_review(pr_files")
+
+
+def test_the_brief_has_a_line_level_logic_pass(tmp_path, monkeypatch):
+    # D-STAND-IN-LOGIC (owner 2026-12-19): a second reviewer hunts what CodeRabbit found after ours.
+    m = _sir()
+    for item in (
+        "Re-check after the lock",
+        "version or state the person SAW",
+        "core/keep_config.py",
+        "core/maskcopy",
+        "accounts/middleware.py",
+        "test_catalogue_guard.py",
+        "rollback",
+        "SIR-501",
+    ):
+        assert item in m.LOGIC_TASK, item
+    monkeypatch.setattr(m, "OUT", tmp_path)
+    monkeypatch.setattr(m, "record_path", lambda: tmp_path / "none.json")
+    real = m._git
+
+    def fake(*args):
+        if args[:1] == ("status",):
+            return ""
+        if args[:1] == ("diff",):
+            return "operations/volunteering.py\npayments/refund_receipts.py"
+        return real(*args)
+
+    monkeypatch.setattr(m, "_git", fake)
+    m.main(["brief", "--base", "HEAD"])
+    design, logic = (tmp_path / "brief.md").read_text(), (tmp_path / "brief-logic.md").read_text()
+    assert "LINE-LEVEL LOGIC PASS" in logic and "LINE-LEVEL" not in design
+    for text in (design, logic):
+        assert "- operations/volunteering.py" in text and "{base}" not in text
+    m.main(["brief", "--base", "HEAD", "--pass", "design"])
+    assert not (tmp_path / "brief-logic.md").exists()
+
+
+def test_a_diff_over_100_files_warns():
+    m = _sir()
+    assert m.too_big(100) == ""
+    assert "CodeRabbit" in m.too_big(101) and "under 100" in m.too_big(127)

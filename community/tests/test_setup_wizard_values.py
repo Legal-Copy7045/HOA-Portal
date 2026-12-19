@@ -210,7 +210,12 @@ def test_the_add_fields_are_optional_in_the_browser_too(client, board):
     html = step(client, "common_areas")
     tag = re.search(r'<input[^>]*name="area-name"[^>]*>', html).group(0)
     assert "required" not in tag and 'placeholder="e.g. ' in tag
-    response = save(client, "common_areas", {"area-name": "", "area-kind": "amenity"})
+    response = save(
+        client,
+        "common_areas",
+        # The inspections box is ticked by default (the browser posts it).
+        {"area-name": "", "area-kind": "amenity", "feature__inspections": "on"},
+    )
     assert response.status_code == 302
     assert not CommonArea.objects.exists()
 
