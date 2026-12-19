@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-17ga3r",
- "reviewed_commit": "7097e4261aee7e7e22dc7ef49020a720d44ea93e",
- "reviewed_at": "2026-12-19 22:10 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "67f53f24ec28d0070583fa0669ebceb5f3c71770",
+ "reviewed_at": "2026-12-19 22:21 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -214,6 +214,73 @@
    "outcome": "catch-up",
    "note": "low: display or counting edge case, no data or money at risk",
    "issue": "#333"
+  },
+  {
+   "id": "SIR-020",
+   "severity": "low",
+   "title": "The blanket rename produced garbled text in the sysadmin Help guide and docs, and rewrote historical decision records",
+   "file": "docs/decisions.md",
+   "line": 632,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The Needs action count badge leaves out waiting decisions, key changes and the alerts the card lists",
+   "file": "core/sysadmin_views.py",
+   "line": 91,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The disaster recovery de-duplication keeps the vaguer item and drops the failed test's date and reason",
+   "file": "core/sysadmin_views.py",
+   "line": 77,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "One failed helper lookup also throws away the question's topic",
+   "file": "community/assistant.py",
+   "line": 1610,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "The topics card still promises example questions to a sysadmin who is no longer shown any",
+   "file": "templates/community/assistant/insights.html",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "The blanket rename produced garbled text in the sysadmin Help guide and docs, and rewrote historical decision records",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 292,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "info",
+   "title": "The two new helper insights tests are claimed by no catalogue feature",
+   "file": "regression/catalogue/helper_insights.yaml",
+   "line": 6,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
   }
  ]
 }

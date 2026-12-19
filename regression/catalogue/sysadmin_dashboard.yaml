@@ -1,18 +1,18 @@
 # System administration (D-SYSADMIN, owner 2026-12-18): one dashboard in place
 # of System status, Server tasks, Incidents and Error reports.
 - feature: "System administration: the sysadmin's one Server menu entry for System status, Server tasks, Incidents and Error reports; Needs action first, then figures, trend graphs, area cards and recent tasks; the old System status and Server tasks addresses redirect (the board's Server tasks to Task history)"
-  since: "0.138"
+  since: "0.148"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_sysadmin_dashboard\\.py::test_(the_sysadmin_menu|the_dashboard_leads|old_addresses)"]
 - feature: "Every server task sits on exactly one System administration area page, and each area keeps the permission of what it shows: health figures the sysadmin's (D9), backups, updates, secrets, the test box and the history readable by the board; owners and others refused; a task started on an area page comes back there, the board cannot start one"
-  since: "0.138"
+  since: "0.148"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_sysadmin_dashboard\\.py::test_(every_server_task|every_area_keeps|who_opens|a_task_started|a_status_action|the_board_cannot)", "^unit:core/tests/test_url_matrix\\.py::.*\\[(sysadmin_home|sysadmin_area)\\]"]
 - feature: "Task history: every server task 25 a page, filtered by area and state, anything else in the query ignored"
-  since: "0.138"
+  since: "0.148"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_sysadmin_dashboard\\.py::test_task_history"]
 - feature: "Trend graphs drawn on the server from what the portal keeps (disk and database, memory, email per day, errors and failed jobs, nightly backups, AI spend), each with the same in words; memory sampled once an hour and kept 30 days; a chart that fails is left out and the page still loads"
-  since: "0.138"
+  since: "0.148"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_sysadmin_dashboard\\.py::test_(memory_is_sampled|the_charts_draw|a_chart_that_fails|a_failing_check)"]

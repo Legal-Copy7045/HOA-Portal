@@ -1603,11 +1603,15 @@ def _record_question(text, audience, outcome, cited, *, actor=None, request=None
     from community.models import AssistantQuestion
     from community.rules import rule
 
+    # A count must never cost the answer (D-HELPER-INSIGHTS): each guarded alone.
     try:
         topic = assistant_insights.topic_of(text)
+    except Exception:
+        topic = assistant_insights.OTHER[0]
+    try:
         helper = assistant_insights.helper_for(actor, request) if actor is not None else ""
-    except Exception:  # a count must never cost the answer (D-HELPER-INSIGHTS)
-        topic, helper = assistant_insights.OTHER[0], ""
+    except Exception:
+        helper = ""
     # Helper insights (D-HELPER-INSIGHTS): counts only, one dimension at a
     # time, kept even when the board keeps no questions.
     assistant_insights.record_question(
