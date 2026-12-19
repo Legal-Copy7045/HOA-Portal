@@ -334,6 +334,22 @@ def deliver_notice(send) -> None:
     from comms import after_commit
     from comms.models import AfterCommitSend
 
+    # A retried notice (its done attempt never saved: this runs outside a transaction,
+    # catch-up #296) never posts a second letter to a home an earlier try already handed
+    # to a letters send (release 0.145 review SIR-504).
+    handed = {
+        int(x)
+        for ids in AfterCommitSend.objects.filter(
+            kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=send.target_type,
+            target_id=send.target_id,
+            created_at__gte=send.created_at,
+        ).values_list("lot_ids", flat=True)
+        for x in (ids or [])
+    }
+    failed = [lot for lot in failed if lot not in handed]
+    if not failed:
+        return
     after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
 
 

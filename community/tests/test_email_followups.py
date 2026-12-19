@@ -215,6 +215,22 @@ def test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send(
     assert paper_voting.lots_sent_letters(vote) == {lot.pk}
 
 
+def test_a_retried_notice_never_posts_a_second_letter(django_capture_on_commit_callbacks):
+    """Release 0.145 review SIR-504: the notice runs outside a transaction, so its letters send
+    is saved before its done attempt; a retry (that write lost) makes no second letters send."""
+    lot = _notice_owner()
+    vote, _board = _vote()
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.email_notices(vote)
+        notice = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_NOTICE)
+        paper_voting.deliver_notice(notice)  # the worker tries it again
+    letters = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS)
+    assert [s.lot_ids for s in letters] == [[lot.pk]]
+
+
 def test_send_records_and_attempts_are_append_only(django_capture_on_commit_callbacks):
     _notice_owner()
     vote, _board = _vote()
@@ -554,6 +570,9 @@ def test_a_held_home_hears_of_the_extension_once_its_notice_is_done(
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
     (held,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[lot.pk])
+    # Release 0.145 review SIR-502: made outside a transaction on the worker, the held send
+    # is left to the sweep, never tried (and failed) the moment it is made.
+    assert not held.attempts.exists()
     mailoutbox.clear()
     assert after_commit.run(held.pk) is False  # its notice is still being tried
     assert mailoutbox == []

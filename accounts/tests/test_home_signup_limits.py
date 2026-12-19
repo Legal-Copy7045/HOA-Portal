@@ -178,6 +178,10 @@ def test_a_taken_address_and_a_real_invitation_look_the_same_afterwards(
             made = home_signup.invite_co_owner(user, casey.pk, email=typed)
         (call,) = told.call_args_list  # the board hears of the typed address either way
         assert "\u2022\u2022\u2022@example.com" in call.args[1] and typed not in call.args[1]
+        # Release 0.145 review SIR-501: no invitation to revoke when the address was taken.
+        taken = typed.startswith("taken")
+        assert ("no invitation was made" in call.args[1]) is taken
+        assert ("revoke the invitation" in call.args[1]) is not taken
         if made is not None:
             from accounts import services
 

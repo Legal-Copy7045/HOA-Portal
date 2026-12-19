@@ -341,6 +341,7 @@ def deliver_extension(send) -> None:
             target=target,
             lot_ids=sorted(pending),
             earlier_at=old,
+            try_now=False,  # it waits for the notice: the sweep tries it (review SIR-502)
         )
         homes = {lot_id: found for lot_id, found in homes.items() if lot_id not in pending}
     if not homes:
@@ -375,7 +376,11 @@ def deliver_extension(send) -> None:
         from comms.models import AfterCommitSend
 
         after_commit.record(
-            AfterCommitSend.VOTE_EXTENSION, target=target, lot_ids=missed, earlier_at=old
+            AfterCommitSend.VOTE_EXTENSION,
+            target=target,
+            lot_ids=missed,
+            earlier_at=old,
+            try_now=False,  # the sweep tries again later, never the same second (SIR-502)
         )
     record_event(
         "vote.extension_emailed_without_login",

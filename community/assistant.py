@@ -224,13 +224,18 @@ NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
 _ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
 # Words after a number that make it a count, not a lot ("my home one of the lots",
 # "my house two doors down"; catch-up #308).
+# "of" counts only before "the lots", "us" and the like, never "of Hillcrest" or "of the plat"
+# (release 0.145 review SIR-503).
 _NOT_A_LOT_AFTER = (
-    r"of|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
+    r"of\s+(?:the|my|our|those|these|all)\s+(?:lots?|plots?|homes?|houses?|units?|ones?)|"
+    r"of\s+(?:us|them)|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
     r"cars?|stor(?:y|ies)|floors?|kids?|dogs?|cats?|people"
 )
 LOT_WORDS = re.compile(
     r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
-    rf"\s*{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b"
+    # Atomic: a list goes whole or not at all, so a count word after it never splits it
+    # ("lots 12 and 13 of ..." kept 13; release 0.145 review SIR-001).
+    rf"\s*(?>{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b)"
     rf"(?!\s+(?:{_NOT_A_LOT_AFTER})\b)",
     re.I,
 )

@@ -45,8 +45,14 @@ HANDLERS = {
 }
 
 
-def record(kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None) -> AfterCommitSend:
-    """Keep the send in the caller's transaction, and try it once that commits."""
+def record(
+    kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None, try_now: bool = True
+) -> AfterCommitSend:
+    """Keep the send in the caller's transaction, and try it once that commits.
+
+    ``try_now=False`` leaves the first try to the sweep: for a send made by a handler
+    running outside a transaction, whose immediate try would only fail (a send held for
+    another send) or repeat a refusal of a moment ago (release 0.145 review SIR-502)."""
     if kind not in HANDLERS:
         raise ValueError(f"unknown after-commit send {kind!r}")
     send = AfterCommitSend.objects.create(
@@ -58,7 +64,8 @@ def record(kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None) 
         earlier_at=earlier_at,
     )
     send_id = send.pk
-    transaction.on_commit(lambda: run(send_id))
+    if try_now:
+        transaction.on_commit(lambda: run(send_id))
     return send
 
 

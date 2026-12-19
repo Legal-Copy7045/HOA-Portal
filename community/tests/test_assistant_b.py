@@ -275,6 +275,10 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         ("lot twentytwo fence", ("twentytwo",)),
         ("the twelfth lot on the left", ("twelfth",)),
         ("twenty two Oak Lane has a shed", ("twenty", "Oak Lane")),
+        # Release 0.145 review SIR-001 / SIR-503: a count word after a list never splits it.
+        ("I own lots 12 and 13 of the north side", ("12", "13")),
+        ("lot twelve of Hillcrest", ("twelve",)),
+        ("lots twelve and thirteen of the plat", ("twelve", "thirteen")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:

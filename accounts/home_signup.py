@@ -371,7 +371,7 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             _mark_taken_try(user, person)
             # The board hears of it as of any typed address (masked), so it can
             # invite the owner itself (stand-in round 6 SIR-001).
-            _tell_board_of_typed_address(person, typed)
+            _tell_board_of_typed_address(person, typed, taken=True)
             return None
         invitation = _create_coowner_invitation(person, typed, request=request)
         _tell_board_of_typed_address(person, typed)
@@ -441,13 +441,25 @@ def _create_coowner_invitation(person, email: str, *, request=None) -> Invitatio
     return invitation
 
 
-def _tell_board_of_typed_address(person, typed: str) -> None:
+def _tell_board_of_typed_address(person, typed: str, *, taken: bool = False) -> None:
     """An owner typed the co-owner's address (none on record): the board is
     told at once, with the address masked, so a login set up at an address
     the co-owner doesn't hold is caught (catch-up #294 SIR-001; insider-only,
     D-OWNER-SETUP)."""
     from core.delayed import tell_board
 
+    if taken:
+        # No invitation was made: the address already has a login (release 0.145
+        # review SIR-501), so there is nothing to revoke.
+        tell_board(
+            "An owner tried to invite a co-owner at an address they typed",
+            f"An owner tried to invite {person.display_name}, who has no email on record, at "
+            f"{mask_email(typed)}. That address already has a login, so no invitation was "
+            "made. If it is the co-owner's, add it on their person page; if not, check with "
+            "the owner.",
+            reverse("person_detail", args=[person.pk]),
+        )
+        return
     tell_board(
         "An owner invited a co-owner at an address they typed",
         f"An owner invited {person.display_name}, who has no email on record, at "

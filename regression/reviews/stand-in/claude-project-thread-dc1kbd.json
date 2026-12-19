@@ -1,0 +1,54 @@
+{
+ "branch": "claude/project-thread-dc1kbd",
+ "reviewed_commit": "fd493cd6568d86080b4bf30d459597c5dd2b8aa5",
+ "reviewed_at": "2026-12-19 16:34 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "New LOT_WORDS scrub runs before LOT and leaves later lot numbers in a list followed by a count word, which reach the AI",
+   "file": "community/assistant.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "list matched atomically, so a count word after it never splits it; tests added"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A taken-address co-owner try tells the board to revoke an invitation that was never made",
+   "file": "accounts/home_signup.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "board told no invitation was made, nothing to revoke; test asserts wording (no audit row added: the owner's try is already counted and the board email is the record)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A held extension send fails its first try at once, by design, which uses up one of its three tries",
+   "file": "governance/window.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "held and missed extension sends are left to the sweep (record try_now=False); test asserts no immediate attempt"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A lot number in words followed by 'of' is sent to the AI unscrubbed ('lot twelve of Hillcrest')",
+   "file": "community/assistant.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "'of' counts only before 'the lots', 'us' and the like; tests added"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Running the voting notice outside a transaction lets a retry make a second batch of paper letters",
+   "file": "comms/after_commit.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "deliver_notice skips homes already handed to a letters send for this target since the notice was made; test added"
+  }
+ ]
+}

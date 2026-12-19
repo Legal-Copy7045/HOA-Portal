@@ -302,6 +302,8 @@ def test_a_diff_over_100_files_warns():
     m = _sir()
     assert m.too_big(100) == ""
     assert "CodeRabbit" in m.too_big(101) and "under 100" in m.too_big(127)
+
+
 def test_only_a_fixed_finding_explains_a_later_change_and_a_capped_compare_asks_again():
     # Catch-up #295 EXP-004.
     c = _check()
