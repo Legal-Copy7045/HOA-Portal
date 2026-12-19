@@ -606,6 +606,20 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
+    # Statement pay codes (D-PAY-CODE, owner 2026-12-19): an approved
+    # exception to "no anonymous page" for paying one home's amount due.
+    _f(
+        "statement_pay_codes",
+        "Pay codes on paper statements",
+        "Each paper statement carries a new 16-character pay code and a QR code. Anyone "
+        "holding the statement can pay that home's amount due online without signing in "
+        '("Just want to pay?" on the sign-in page): the page shows the home and the amount '
+        "only, never names or history, and offers bank, debit or credit as usual. Autopay "
+        "and saved banks still need an account, and the page offers to make one. A code "
+        "works for the days set under Online payments. Needs online payments.",
+        {"pay_code", "pay_code_open", "pay_guest", "pay_guest_return", "pay_guest_account"},
+        default=False,
+    ),
     # Phone sign-in codes (D164, owner 2026-12-01): an owner-only exception
     # to "strong authentication for everyone", off by default. The pages are
     # gated by the services (removing one's codes always works), so no URL

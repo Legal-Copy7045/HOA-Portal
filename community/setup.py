@@ -999,6 +999,7 @@ KEY_FEATURES: dict[str, tuple[str, ...]] = {
         for part in ("bp", "fixed_cents", "cap_cents")
     },
     "invitations.letter_days": ("paper_invitations",),
+    "statements.pay_code_days": ("statement_pay_codes",),
     # The year-end tax figures need the books; the 1099 rules do not.
     "tax.hoa_rate_bp": ("books",),
     "tax.nonqualifying_accounts": ("books",),

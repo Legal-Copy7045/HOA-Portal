@@ -509,3 +509,68 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
             reverse("person_detail", args=[person.pk]) if person else "",
         )
     return done
+
+
+# --- "Make my account" from a statement's pay code (D-PAY-CODE) -------------------------
+
+PAY_CODE_SIGNUPS_PER_DAY = 5
+
+
+class PayCodeSignup:
+    """What "Make my account" did: ``emailed`` (an invitation went to the
+    address on file, shown masked) or ``invitation`` + ``code_hash`` (no email
+    on file: the session continues as a printed letter's sign-up)."""
+
+    def __init__(self, *, emailed: str = "", invitation=None, code_hash: str = ""):
+        self.emailed, self.invitation, self.code_hash = emailed, invitation, code_hash
+
+
+def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=None):
+    """The owner picked their name on the pay page's "Make my account". Only
+    owners on record of the pay code's home with no login (``allowed_ids``).
+    A record email gets the usual emailed invitation (never shown in full);
+    no email: a printed-letter sign-up in this session, where the owner
+    confirms an address of their own (needs Printed invitation letters)."""
+    import secrets
+
+    from audit.models import AuditEvent
+    from community.models import Person
+    from core import features
+    from core.policy import SYSTEM
+
+    if int(person_id) not in {int(i) for i in allowed_ids}:
+        raise HomeSignupError("Pick your name from the list.")
+    since = timezone.now() - datetime.timedelta(days=1)
+    with system_access("pay code sign-ups today"):
+        started = AuditEvent.objects.filter(
+            action="pay_code.signup_started", occurred_at__gte=since, metadata__lot_id=lot_id
+        ).count()
+        person = Person.objects.get(pk=int(person_id))
+    if started >= PAY_CODE_SIGNUPS_PER_DAY:
+        raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
+    on_file = normalize_email_address(person.email or "")
+    if not on_file and not features.enabled("paper_invitations"):
+        raise HomeSignupError(
+            "We don't have an email address for you yet. Ask the board for a sign-up letter."
+        )
+    if not on_file and holds_more_than_the_home(person.pk, {int(lot_id)}):
+        # Whoever holds the statement would choose the address (release 0.142
+        # review EXP-001): never for a seat, office or role holder, or an owner
+        # of another home too; the board invites them itself.
+        raise HomeSignupError("The board will send your invitation. Ask the board for it.")
+    record_event(
+        "pay_code.signup_started",
+        request=request,
+        metadata={"lot_id": lot_id, "person_id": person.pk},
+    )
+    if on_file:
+        services.create_invitation(person=person, actor=SYSTEM, request=request)
+        return PayCodeSignup(emailed=mask_email(on_file))
+    invitation = services.create_invitation(
+        person=person, actor=SYSTEM, request=request, channel=InvitationChannel.PAPER
+    )
+    raw = secrets.token_urlsafe(32)
+    code_hash = services.token_hash(raw)
+    with system_access("pay code sign-up"):
+        Invitation.objects.filter(pk=invitation.pk).update(token_hash=code_hash)
+    return PayCodeSignup(invitation=invitation, code_hash=code_hash)

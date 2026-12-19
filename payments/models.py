@@ -33,6 +33,34 @@ class CheckoutState(models.TextChoices):
     UNREACHABLE = "unreachable", "Not found at Stripe"
 
 
+class StatementPayCode(ScopedModel):
+    """A pay code printed on a paper statement (D-PAY-CODE, owner 2026-12-19):
+    16 characters from the letters' alphabet (about 79 bits), only its SHA-256
+    kept. It lets anyone holding the statement pay that home's amount due
+    online without signing in, nothing else: no names, no history, no
+    autopay, no saved bank. A new code for every statement printed; each
+    works until ``expires_at`` (``statements.pay_code_days``)."""
+
+    scope_lot_path = "lot"
+    objects = ScopedQuerySet.as_manager()
+
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Statement pay code #{self.pk}"
+
+
 class PendingCheckout(ScopedModel):
     """A checkout started by a signed-in person, created before the
     redirect to Stripe. Everything Stripe later reports is compared with
@@ -46,8 +74,21 @@ class PendingCheckout(ScopedModel):
     account = models.ForeignKey(
         "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # Empty only for a payment made with a statement's pay code, without
+    # signing in (D-PAY-CODE, owner 2026-12-19): ``pay_code`` says which.
+    person = models.ForeignKey(
+        "community.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    pay_code = models.ForeignKey(
+        "payments.StatementPayCode",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="checkouts",
+    )
     method = models.CharField(max_length=8, choices=Method.choices)
     charge_ids = models.JSONField(default=list, blank=True)
     base_cents = models.BigIntegerField()
@@ -87,7 +128,22 @@ class PendingCheckout(ScopedModel):
                 & models.Q(surcharge_cents__gte=0)
                 & models.Q(total_cents=models.F("base_cents") + models.F("surcharge_cents")),
                 name="checkout_amounts_add_up",
-            )
+            ),
+            # Every checkout is a signed-in payer's, or a statement pay code's
+            # (never both, never neither); a pay-code payment saves no bank.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(user__isnull=False, person__isnull=False, pay_code__isnull=True)
+                    | models.Q(
+                        user__isnull=True,
+                        person__isnull=True,
+                        pay_code__isnull=False,
+                        save_bank=False,
+                        saved_bank__isnull=True,
+                    )
+                ),
+                name="checkout_payer_or_pay_code",
+            ),
         ]
 
     def __str__(self) -> str:
