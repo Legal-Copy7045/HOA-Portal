@@ -1364,6 +1364,7 @@
   "_not_voted_people": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; voted homes; homes not voted"}
   "_owner_people_count": {uses: 1, reason: "eligible owners"}
   "_voter_emails": {uses: 1, reason: "voters to notify"}
+  "deliver_extension": {uses: 1, reason: "voting extension: an after-commit send record names the vote or election (system task, ids only)"}
   "turnout": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election turnout; survey turnout"}
   "who_has_voted": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election participation; homes that voted"}
 "ledger/accounting.py":

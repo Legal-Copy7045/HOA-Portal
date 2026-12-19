@@ -150,6 +150,9 @@ DROPPED: frozenset[str] = frozenset(
         # swept again on the test box.
         "comms.AfterCommitSendAttempt",
         "comms.AfterCommitSend",
+        # Catch-up #290: production's board notices not sent yet must never go out from the
+        # test box; their words may name owners.
+        "comms.BoardNotice",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -189,6 +192,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.HeldPayload",
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
+    "comms.BoardNotice",
 )
 
 K = KEEP
