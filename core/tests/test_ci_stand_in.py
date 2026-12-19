@@ -72,9 +72,11 @@ def test_every_medium_and_up_needs_an_outcome_and_lows_never_block():
     rec["findings"][0].update(note="the view already filters by the actor's lots")
     assert c.problems(rec) == []
     rec["findings"][0].update(outcome="catch-up", note="")
-    assert "issue" in c.problems(rec)[0]
+    assert "issue" in c.problems(rec, "pre-production")[0]
     rec["findings"][0].update(issue="#312")
-    assert c.problems(rec) == []
+    assert "edge case" in c.problems(rec, "pre-production")[0]
+    rec["findings"][0].update(note="insider-only: needs a board login and a second tab")
+    assert c.problems(rec, "pre-production") == []
     low = {"status": "done", "findings": [dict(FINDING, severity="low", outcome="open")]}
     assert c.problems(low) == []
     assert c.problems({"status": "failed", "findings": []})
@@ -223,3 +225,30 @@ def test_a_coderabbit_run_without_a_start_time_never_holds_and_only_we_answer():
     bot = "coderabbitai"
     other = _thread((bot, "Issue"), (bot, "ok"), everyone=[bot, "someone-else", bot])
     assert ci.waiting([other], OWNER)
+
+
+def test_pre_production_lets_edge_case_mediums_wait_and_go_live_clears_them():
+    # Owner 2026-12-19: pre-production, edge-case security findings may be caught up after.
+    c = _check()
+    edge = dict(FINDING, outcome="catch-up", issue="#312", note="insider-only, unlikely race")
+    rec = {"status": "done", "findings": [edge]}
+    assert c.problems(rec, "pre-production") == []
+    assert "in production every medium is fixed" in c.problems(rec, "production")[0]
+    assert c.phase_problems("pre-production", "0.142.0\n", []) == []
+    assert "go-live release" in c.phase_problems("pre-production", "1.0.0\n", [])[0]
+    assert c.phase_problems("production", "1.0.0\n", []) == []
+    assert "#40, #41" in c.phase_problems("production", "1.0.0\n", ["#40", "#41"])[0]
+    assert c.phase_problems("whatever", "0.1.0", [])
+    assert (ROOT / "regression/reviews/stand-in/PHASE").read_text().strip() in c.PHASES
+
+
+def test_main_merges_go_live_on_every_pr_and_the_fixing_pr_is_not_held():
+    # Round 3 on PR 289: SIR-009 (main merged in), SIR-012 and SIR-013.
+    c = _check()
+    rec = {"findings": [dict(FINDING, outcome="fixed")]}
+    late = {"status": "ahead", "files": [{"filename": "votes/new.py"}]}
+    assert c.after_review(late, rec, pr_files=["finance/views.py"]) == []
+    assert c.after_review(late, rec, pr_files=["votes/new.py"])
+    assert c.closes("Closes #12, fixes #3 and Resolves #4; see #9") == {"#12", "#3", "#4"}
+    src = (ROOT / ".github" / "scripts" / "stand_in_check.py").read_text()
+    assert src.index("gate = phase_problems") < src.index("if not needs_review(pr_files")

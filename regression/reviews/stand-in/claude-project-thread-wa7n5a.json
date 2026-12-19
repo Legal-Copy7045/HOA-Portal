@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-wa7n5a",
- "reviewed_commit": "62a39e9bb4625dd7ea612ceeeaafc8e8ab268ffd",
- "reviewed_at": "2026-12-19 05:35 UTC",
+ "reviewed_commit": "c34242421dce8349e2e4c0ab2e4130f5da02a1a8",
+ "reviewed_at": "2026-12-19 05:48 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -82,9 +82,12 @@
    "severity": "low",
    "title": "Updating the branch from main after the review makes every main change count as unreviewed",
    "file": ".github/scripts/stand_in_check.py",
-   "line": 142,
+   "line": 103,
    "outcome": "fixed",
-   "note": "only files in the pull request's own list count as late changes"
+   "history": [
+    "fixed: only files in the pull request's own list count as late changes"
+   ],
+   "note": "after_review now filters by the pull request's own files (UNIT-31612)"
   },
   {
    "id": "SIR-010",
@@ -103,6 +106,24 @@
    "line": 292,
    "outcome": "fixed",
    "note": "status uses the CI rule: only the owner's reply answers"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "medium",
+   "title": "Go-live gate never runs on a pull request that changes no code, so a VERSION 1.0.0 bump or a PHASE flip passes unchecked",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "go-live gate runs before the no-code exit (UNIT-31612)"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "In production the pull request that fixes the last open security catch-up issue cannot pass while that issue is open",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "issues the PR body closes don't hold it (UNIT-31612)"
   }
  ]
 }

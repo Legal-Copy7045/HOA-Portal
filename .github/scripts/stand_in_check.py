@@ -24,6 +24,13 @@ import urllib.error
 import urllib.request
 
 RECORDS = "regression/reviews/stand-in"
+# The one switch (owner 2026-12-19, pre-production: "I'm ok with some edge case security issues to not
+# fail a CI if they get caught up after"): "pre-production" lets an edge-case medium (insider-only,
+# unlikely conditions, hardening) go to catch-up with its reason and issue; "production" (set on
+# go-live day with DEPLOYMENT_STAGE=production) fixes every medium first, and holds every merge while a
+# security catch-up issue is open. A 1.x VERSION (go-live with real owners) needs "production".
+PHASE_FILE = f"{RECORDS}/PHASE"
+PHASES = ("pre-production", "production")
 HOLDS = ("critical", "high", "medium")
 OUTCOMES = ("fixed", "not-real", "catch-up")
 # What counts as code: a pull request touching none of these (docs, records, requirements from
@@ -45,7 +52,7 @@ def needs_review(files: list[str], author: str) -> bool:
     return author not in BOTS and any(CODE.search(f) for f in files)
 
 
-def problems(record: dict) -> list[str]:
+def problems(record: dict, phase: str = "production") -> list[str]:
     """What still keeps the record from letting the merge through (empty: fine)."""
     out = []
     if record.get("status") != "done":
@@ -62,9 +69,43 @@ def problems(record: dict) -> list[str]:
             out.append(f"{name}: not-real needs the reason")
         elif outcome == "catch-up" and sev in ("critical", "high"):
             out.append(f"{name}: a {sev} finding is fixed before the merge, never queued")
+        elif outcome == "catch-up" and phase != "pre-production":
+            out.append(f"{name}: in production every medium is fixed before the merge")
         elif outcome == "catch-up" and not re.fullmatch(r"#\d+", issue):
             out.append(f"{name}: catch-up needs its issue (#N)")
+        elif outcome == "catch-up" and not note:
+            out.append(f"{name}: catch-up needs the reason it is an edge case (--note)")
     return out
+
+
+def phase_problems(phase: str, version: str, open_security_catchups: list[str]) -> list[str]:
+    """The go-live gate: a 1.x release needs the production phase, and production merges nothing
+    while a security catch-up issue is still open."""
+    out = []
+    if phase not in PHASES:
+        out.append(f"{PHASE_FILE} must say one of: {', '.join(PHASES)}")
+    try:
+        major = int(version.strip().split(".")[0])
+    except ValueError:
+        major = 0
+    if major >= 1 and phase != "production":
+        out.append(
+            f"VERSION {version.strip()} is a go-live release: set {PHASE_FILE} to production"
+        )
+    if phase == "production" and open_security_catchups:
+        out.append(
+            "production: clear the open security catch-up issues first: "
+            + ", ".join(open_security_catchups[:20])
+        )
+    return out
+
+
+def closes(body: str) -> set[str]:
+    """Issues a pull request body closes ("Closes #12", "fixes #3, resolves #4")."""
+    return {
+        f"#{n}"
+        for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", body)
+    }
 
 
 def after_review(compare: dict, record: dict, pr_files: list[str] | None = None) -> list[str]:
@@ -80,6 +121,8 @@ def after_review(compare: dict, record: dict, pr_files: list[str] | None = None)
         if CODE.search(f["filename"])
         and not TESTS.search(f["filename"])
         and f["filename"] not in named
+        # main merged into the branch after the review is no change of this pull request's (SIR-009)
+        and (pr_files is None or f["filename"] in pr_files)
     ]
     return [f"{name} changed after the review: review again (brief, record)" for name in late]
 
@@ -95,6 +138,16 @@ def _get(url: str, token: str):
     )
     with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 # noqa: S310
         return json.load(resp)
+
+
+def _text(repo: str, path: str, sha: str, token: str) -> str:
+    try:
+        got = _get(f"https://api.github.com/repos/{repo}/contents/{path}?ref={sha}", token)
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return ""
+        raise
+    return base64.b64decode(got["content"]).decode("utf-8", "replace")
 
 
 def _files(repo: str, number: int, token: str) -> list[str]:
@@ -123,9 +176,25 @@ def main(argv: list[str]) -> int:
         return 1
     pr = _get(f"https://api.github.com/repos/{repo}/pulls/{number}", token)
     pr_files = _files(repo, number, token)
+    # The go-live gate runs on every pull request, code or not (SIR-012: a VERSION-only 1.0.0 bump).
+    phase = _text(repo, PHASE_FILE, sha, token).strip() or "production"
+    version = _text(repo, "VERSION", sha, token)
+    security = []
+    if phase == "production":
+        open_ = _get(
+            f"https://api.github.com/repos/{repo}/issues?labels=catch-up,security&state=open&per_page=100",
+            token,
+        )
+        security = [f"#{i['number']}" for i in open_ if "pull_request" not in i]
+        # The pull request that closes an issue is not held by it (SIR-013).
+        security = [n for n in security if n not in closes(pr.get("body") or "")]
+    gate = phase_problems(phase, version, security)
+    print(f"Phase: {phase}.")
     if not needs_review(pr_files, (pr.get("user") or {}).get("login", "")):
         print("Stand-in review: this pull request changes no code; none needed.")
-        return 0
+        for line in gate:
+            print(_safe(f"- {line}"))
+        return 1 if gate else 0
     path = f"{RECORDS}/{slug(ref)}.json"
     try:
         got = _get(f"https://api.github.com/repos/{repo}/contents/{path}?ref={sha}", token)
@@ -136,7 +205,7 @@ def main(argv: list[str]) -> int:
         print("the reviewer, record) and commit the record with each finding's outcome.")
         return 1
     record = json.loads(base64.b64decode(got["content"]))
-    todo = problems(record)
+    todo = problems(record, phase) + gate
     reviewed = str(record.get("reviewed_commit", ""))
     if not re.fullmatch(r"[0-9a-f]{40}", reviewed):
         todo.append("the record names no reviewed commit")

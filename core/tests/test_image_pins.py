@@ -205,6 +205,7 @@ def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
         "contents": "read",
         "pull-requests": "read",
         "checks": "read",
+        "issues": "read",
     }
     assert jobs["release"]["permissions"] == {"contents": "write"}
     # D-TIMING: the record of timing failures reads the run's warnings and writes issues only.
