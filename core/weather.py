@@ -126,7 +126,10 @@ def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = N
         raise WeatherError("The weather service's answer could not be read.") from None
     if not isinstance(data, dict) or data.get("error") or data.get("message"):
         raise WeatherError("The weather service refused the request.")
-    units = (data.get("flags") or {}).get("units", "us")
+    flags = data.get("flags") or {}
+    if not isinstance(flags, dict):
+        raise WeatherError("The weather service's answer could not be read.")
+    units = flags.get("units", "us")
     if units != "us":
         raise WeatherError("The weather service answered in another unit.")
     return data
@@ -340,7 +343,10 @@ def past_hours(
         {"units": "us", "version": 2, "exclude": "currently,minutely,daily,alerts"},
         at=int(noon.timestamp()),
     )
-    block = (data.get("hourly") or {}).get("data") or []
+    hourly = data.get("hourly") or {}
+    if not isinstance(hourly, dict):
+        raise WeatherError("The weather service's answer could not be read.")
+    block = hourly.get("data") or []
     if not isinstance(block, list):
         raise WeatherError("The weather service's answer could not be read.")
     hours = []

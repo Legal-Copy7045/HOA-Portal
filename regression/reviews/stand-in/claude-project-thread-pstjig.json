@@ -1,0 +1,101 @@
+{
+ "branch": "claude/project-thread-pstjig",
+ "reviewed_commit": "8efbd0fac2ffba60db34ea678c064e39529b0721",
+ "reviewed_at": "2026-12-19 22:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "On the autumn clock-change day, yesterday's rain may never be recorded, so a storm on that day opens no inspection",
+   "file": "operations/rain_watch.py",
+   "line": 52,
+   "outcome": "catch-up",
+   "issue": "#332"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The weather page shows the rain watch's inspection plans even when the board has turned the Inspections feature off",
+   "file": "community/weather_page.py",
+   "line": 292,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A weather.read_minutes value of 16 to 19 hides the card, the weather page and the helper's remark for minutes in every half hour",
+   "file": "community/weather_now.py",
+   "line": 39,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The weather page's Rain watch card shows 'Passed today' and an Inspections link while the inspections feature is off",
+   "file": "community/weather_page.py",
+   "line": 300,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "About the weather tells people to change units on My profile, but the Units card is not drawn while the dashboard card is off",
+   "file": "community/profile_views.py",
+   "line": 535,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The 48-hour chart shades night by fixed hours 17:00-07:00, not by sunrise and sunset",
+   "file": "community/weather_page.py",
+   "line": 182,
+   "outcome": "catch-up",
+   "issue": "#332"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "unit.yaml has hand-split IDs for two parametrized tests and keeps a renamed test's old key",
+   "file": "regression/ids/unit.yaml",
+   "line": 20544,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "On the autumn clock change the historic answer may never cover 25 hours, so yesterday's rain after the evening read is never recorded",
+   "file": "operations/rain_watch.py",
+   "line": 52,
+   "outcome": "catch-up",
+   "issue": "#332"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A wrongly shaped 'hourly' or 'flags' block escapes as AttributeError, not WeatherError",
+   "file": "core/weather.py",
+   "line": 343,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "The 30-minute 'weather:<place>' cache that rain_watch's docstring says feeds the helper is read by nothing",
+   "file": "operations/rain_watch.py",
+   "line": 40,
+   "outcome": "catch-up",
+   "issue": "#332"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "Rain only in the 61st minute draws an empty Next hour chart with no 'dry' message",
+   "file": "community/weather_page.py",
+   "line": 139,
+   "outcome": "fixed"
+  }
+ ]
+}

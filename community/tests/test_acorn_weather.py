@@ -198,6 +198,28 @@ def test_how_often_the_weather_is_read_is_a_board_setting():
     assert weather_now.stale_minutes() == 180
 
 
+@pytest.mark.parametrize(
+    ("setting", "effective", "stale"),
+    [
+        ("15", 15, 25),
+        ("16", 30, 45),
+        ("17", 30, 45),
+        ("19", 30, 45),
+        ("20", 30, 45),
+        ("30", 30, 45),
+        ("31", 45, 67),
+    ],
+    ids=["15", "16", "17", "19", "20", "30", "31"],
+)
+def test_a_reading_stays_shown_until_the_worker_reads_again(setting, effective, stale):
+    """Release review SIR-501: the worker wakes every 15 minutes, so staleness follows the
+    interval it actually keeps, never hiding the weather between two reads."""
+    _set(weather_now.MINUTES_SETTING, setting)
+    assert weather_now.effective_minutes() == effective
+    assert weather_now.stale_minutes() == stale
+    assert weather_now.stale_minutes() > weather_now.effective_minutes()
+
+
 def test_only_weather_happening_now_is_mentioned():
     _keep(SNOW, minutes_ago=24)
     assert acorn_weather.line(None)

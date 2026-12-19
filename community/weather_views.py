@@ -18,7 +18,7 @@ def weather_help(request):
         request,
         "community/weather_help.html",
         {
-            "every": weather_now.every_minutes(),
+            "every": weather_now.effective_minutes(),
             "dashboard_on": weather_now.dashboard_on(),
             "located": weather.location() is not None,
             "helper_remark": features.enabled("help_assistant", request) and acorn_weather.on(),
@@ -41,5 +41,5 @@ def weather_page(request):
     if not weather_now.dashboard_on():
         raise Http404
     context = wp.page(request.user)
-    context["every"] = weather_now.every_minutes()
+    context["every"] = weather_now.effective_minutes()
     return render(request, "community/weather_page.html", context)

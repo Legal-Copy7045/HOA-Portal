@@ -251,3 +251,24 @@ def test_about_the_weather_explains_source_refresh_units_and_credit(client):
 def test_about_the_weather_needs_a_sign_in(client):
     response = client.get(reverse("weather_help"))
     assert response.status_code == 302
+
+
+def test_about_the_weather_offers_units_only_while_the_card_shows(client):
+    """Release review SIR-503: My profile draws the Units card only while the dashboard card
+    is on, so About the weather doesn't send people looking for it otherwise."""
+    client.force_login(_owner())
+    _set(weather_now.DASHBOARD_SETTING, "false")
+    page = html.unescape(client.get(reverse("weather_help")).content.decode())
+    assert 'data-testid="weather-help-units"' not in page
+    assert f"{reverse('my_profile')}#units" not in page
+    _set(weather_now.DASHBOARD_SETTING, "true")
+    page = html.unescape(client.get(reverse("weather_help")).content.decode())
+    assert 'data-testid="weather-help-units"' in page
+
+
+def test_about_the_weather_names_the_interval_the_worker_keeps(client):
+    """Release review SIR-501: the worker wakes every 15 minutes, so 17 reads every 30."""
+    client.force_login(_owner())
+    _set(weather_now.MINUTES_SETTING, "17")
+    page = html.unescape(client.get(reverse("weather_help")).content.decode())
+    assert "every 30 minutes" in page

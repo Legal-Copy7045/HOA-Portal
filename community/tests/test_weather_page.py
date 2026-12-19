@@ -298,6 +298,27 @@ def test_a_dry_hour_says_so(client):
     assert 'data-testid="weather-alert"' not in page
 
 
+def test_rain_only_after_the_hour_is_a_dry_hour():
+    """Release review SIR-509: the chart draws 60 minutes, so rain in the 61st alone is dry."""
+    rows = [{"in_hr": 0.0} for _ in range(60)] + [{"in_hr": 0.3}]
+    assert wp._minutes(rows) == {"bars": [], "dry": True}
+
+
+@pytest.mark.parametrize("field", ["flags", "hourly"])
+def test_a_wrongly_shaped_block_is_a_weather_error(field):
+    """Release review SIR-507: a list where a block belongs is refused as a WeatherError,
+    never an AttributeError the rain watch and the key tester don't catch."""
+    _set("weather.location", LOC)
+    data = _payload()
+    data[field] = ["not a block"]
+    patch, _asked = _service(data)
+    with patch, pytest.raises(weather.WeatherError):
+        if field == "flags":
+            weather.reading(fresh=True)
+        else:
+            weather.past_hours(timezone.localdate() - _dt.timedelta(days=1))
+
+
 def test_odd_values_from_the_service_are_dropped():
     data = _payload()
     data["currently"]["humidity"] = "lots"
@@ -326,6 +347,13 @@ def test_the_board_sees_the_rain_watch_owners_do_not(client):
     assert reverse("inspections") in board_page
     client.logout()
     assert 'data-testid="weather-rain-watch"' not in _page(client, _owner())
+    # Release review SIR-502: nothing about inspections while the board has them off.
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("inspections", False, actor=SYSTEM)
+    client.logout()
+    assert 'data-testid="weather-rain-watch"' not in _page(client, board)
 
 
 @pytest.mark.parametrize(

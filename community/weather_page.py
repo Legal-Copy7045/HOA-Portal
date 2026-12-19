@@ -134,13 +134,14 @@ def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -
 
 def _minutes(rows: list[dict]) -> dict | None:
     """The next hour as bars (an svg: inline styles are refused by the site's CSP)."""
+    rows = rows[:60]
     if not rows:
         return None
     top = max((r["in_hr"] for r in rows), default=0)
     if top <= 0:
         return {"bars": [], "dry": True}
     bars = []
-    for i, r in enumerate(rows[:60]):
+    for i, r in enumerate(rows):
         h = round(r["in_hr"] / top * 56, 1)
         if h > 0:
             bars.append({"x": i * 10 + 1, "y": round(60 - h, 1), "h": h})
@@ -294,10 +295,10 @@ def rain_watch(user, today_in) -> dict | None:
     see inspections (or when there's no plan with a rain amount)."""
     from django.utils import timezone
 
-    from core import policy
+    from core import features, policy
     from operations import inspections
 
-    if not policy.can(user, "inspection.view"):
+    if not features.enabled("inspections") or not policy.can(user, "inspection.view"):
         return None
     plans = [
         p for p in inspections.plans_for(user).order_by("title") if p.active and p.rain_hundredths

@@ -10,8 +10,10 @@
     <h2>How often it's updated</h2>
     <p data-testid="weather-help-every">The portal reads the weather every {{ every }} minutes. If it hasn't heard from the weather service for a while, the card is hidden rather than showing old weather. The time on the card says when it was last read.</p>
 
+    {% if dashboard_on %}
     <h2>Your units</h2>
     <p data-testid="weather-help-units">You see temperatures in {{ temp_unit }} and wind in {{ wind_unit }}. You can change each one on its own on <a href="{% url 'my_profile' %}#units">My profile</a>.</p>
+    {% endif %}
 
     <h2>Snow, storms and strong wind</h2>
     <p>When there's a thunderstorm or the wind is very strong, the card is highlighted.{% if helper_remark %} When it's snowing, stormy or very windy, the helper might mention it when you open it. The weather is never sent to the AI.{% endif %} The card is for information only, not a weather warning: for warnings, follow the National Weather Service.</p>

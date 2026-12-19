@@ -36,10 +36,16 @@ def every_minutes() -> int:
     return min(max(value, TICK_MINUTES), 360)
 
 
+def effective_minutes() -> int:
+    """The interval the worker actually keeps: it wakes every TICK_MINUTES, so a board
+    setting of 17 reads every 30 minutes."""
+    return -(-every_minutes() // TICK_MINUTES) * TICK_MINUTES
+
+
 def stale_minutes() -> int:
-    """A reading older than this is not shown or mentioned: one and a half intervals, at
-    least 25 minutes."""
-    return max(25, every_minutes() * 3 // 2)
+    """A reading older than this is not shown or mentioned: one and a half of the interval
+    the worker actually keeps, at least 25 minutes."""
+    return max(25, effective_minutes() * 3 // 2)
 
 
 def dashboard_on() -> bool:
