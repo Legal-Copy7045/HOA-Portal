@@ -175,6 +175,7 @@ LOW_WORDS = (
     "cards stacked in one column share its width",
     "no text is cut off inside a narrow box",
     "no side column runs far longer than the page beside it",
+    "no drawing covers a heading",
     "flow layout: ",
     "dark phone: ",
 )
