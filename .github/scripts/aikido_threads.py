@@ -157,6 +157,12 @@ def coderabbit_running(runs: list[dict], now: datetime) -> tuple[bool, str]:
         return False, "CodeRabbit: no review on this commit."
     open_ = [r for r in mine if r.get("status") != "completed"]
     if not open_:
+        if all(r.get("conclusion") == "skipped" for r in mine):
+            # Its free limit (about one review an hour here) or no request: ask again when it resets.
+            return (
+                False,
+                "CodeRabbit: review skipped (limit reached or not asked); ask again later.",
+            )
         return False, "CodeRabbit: review finished."
     starts = [r.get("started_at") for r in open_ if r.get("started_at")]
     try:

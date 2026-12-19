@@ -120,6 +120,8 @@ def test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes():
     now = datetime(2026, 12, 19, 5, 10, tzinfo=UTC)
     assert ci.coderabbit_running([run("in_progress")], now)[0] is True
     assert ci.coderabbit_running([run("completed")], now)[0] is False
+    skipped = dict(run("completed"), conclusion="skipped")  # its free review limit (PR 289)
+    assert "skipped" in ci.coderabbit_running([skipped], now)[1]
     assert ci.coderabbit_running([], now)[0] is False  # never asked for: nothing to wait for
     late = datetime(2026, 12, 19, 5, 31, tzinfo=UTC)
     held, note = ci.coderabbit_running([run("in_progress")], late)

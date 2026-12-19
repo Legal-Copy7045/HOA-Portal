@@ -194,7 +194,9 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
      gives no automatic reviews to a repository with fewer than 10 stars, so comment `@coderabbitai review`
      on the pull request after that push, and `stand_in_review.py wait N` (its check run "CodeRabbit" on the
      head commit completes when its review and inline comments are posted; PR 286, 76 files: 13.5 minutes,
-     16 comments; `--timeout` 30 minutes, then noted and not waited for). Answer every CodeRabbit
+     16 comments; `--timeout` 30 minutes, then noted and not waited for). Its free limit is about one review an
+     hour for this repository: a review it skips for the limit (its check run "skipped", with the minutes to wait in
+     its summary comment) is asked for again once the limit resets; the merge never waits on a skipped one. Answer every CodeRabbit
      conversation the Aikido way: fix every real one in one push, reply with the fix or the reason. Its
      Critical and Major hold the merge when genuine; Minor, Trivial and nitpicks after this first round get
      "queued for catch-up" and an issue. Never tick its "Autofix" box. One more `@coderabbitai review` only
