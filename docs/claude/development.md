@@ -176,9 +176,10 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   answered" (`.github/scripts/aikido_threads.py`, GraphQL with the job's token, pull requests only)
   fails while a conversation Aikido started is not resolved and ends with Aikido (its own closing note,
   "we ignored this issue" or a check mark, counts as closed); `.github/workflows/aikido-recheck.yml`
-  re-runs only the job `ci-result` of the latest finished CI run whenever a review comment, review or
-  conversation changes on a ready same-repository pull request (about 10 seconds; drafts and forks
-  nothing), so answering turns it green again without re-running the suite.
+  re-runs only the job `ci-result` of the latest finished CI run whenever a review comment or review
+  changes on a ready same-repository pull request (about 10 seconds; drafts and forks nothing), so
+  answering turns it green again without re-running the suite. Resolving a conversation alone starts
+  nothing (GitHub has no workflow trigger for it): reply, or the next CI run reads it.
 - **Catch-up items are GitHub issues** (owner 2026-12-18). Every "queued for the catch-up release"
   reply (Aikido, a review, a walk) opens an issue labelled `catch-up` that links the comment where it
   was promised, and the reply names the issue. Each catch-up release closes the ones it fixes (`Closes

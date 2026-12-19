@@ -3834,7 +3834,7 @@ The covenants' title for the charge ("Common Facility Assessment") was set as th
 
 **Why.** A sweep on 2026-12-18 of every Aikido conversation on pull requests 186 to 243 found Aikido follow-ups ("Partially fixed... This issue remains because...") left unanswered after the first reply, and two fixes promised to Aikido as "queued for the catch-up release" (PR 213, PR 225) that were never built, because the catch-up list was a note nobody had to close. The owner said yes to both changes, told a merge check costs under a minute per release.
 
-**How.** `ci-result` reads the pull request's review conversations (`.github/scripts/aikido_threads.py`) and fails while one Aikido started is unresolved and ends with Aikido other than its closing note; `aikido-recheck.yml` re-runs only `ci-result` when a comment, review or conversation changes, since Aikido often writes after CI has finished. Every catch-up promise opens an issue labelled `catch-up`; catch-up releases close them and the weekday release check lists the open ones (`docs/claude/development.md`).
+**How.** `ci-result` reads the pull request's review conversations (`.github/scripts/aikido_threads.py`) and fails while one Aikido started is unresolved and ends with Aikido other than its closing note; `aikido-recheck.yml` re-runs only `ci-result` when a review comment or review changes (resolving a conversation is no workflow trigger), since Aikido often writes after CI has finished. Every catch-up promise opens an issue labelled `catch-up`; catch-up releases close them and the weekday release check lists the open ones (`docs/claude/development.md`).
 
 ## D-SENDREC. Sends after a commit are kept until they are done; no-login follow-ups (2026-12-18; 0.134.0 review and Aikido PR 224)
 

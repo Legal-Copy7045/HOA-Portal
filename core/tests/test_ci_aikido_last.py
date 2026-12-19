@@ -79,8 +79,7 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
     assert set(on) == {
         "pull_request_review_comment",
         "pull_request_review",
-        "pull_request_review_thread",
-    }
+    }  # 0.140.0: pull_request_review_thread is no workflow trigger (GitHub refuses the file)
     assert wf["permissions"] == {"contents": "read"}  # every workflow (test_image_pins)
     job = wf["jobs"]["recheck"]
     assert job["permissions"] == {"actions": "write"}

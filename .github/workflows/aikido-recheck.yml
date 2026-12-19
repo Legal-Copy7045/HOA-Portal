@@ -2,17 +2,17 @@ name: Aikido recheck
 
 # D-AIKIDO-LAST (owner 2026-12-18): ci-result fails while a conversation Aikido started ends with Aikido
 # (a new finding, or "Partially fixed... This issue remains" after our reply). Aikido often writes after
-# CI has finished, so whenever a review comment or conversation changes on a ready pull request, this
+# CI has finished, so whenever a review comment or review changes on a ready pull request, this
 # re-runs the job ci-result of the pull request's latest finished CI run, which reads the conversations
 # again. Nothing else is re-run: the other jobs' results are kept. A run in progress is left alone (its
 # ci-result reads them at its end). Drafts and forks: nothing. About 10 seconds, GITHUB_TOKEN only.
+# Resolving a conversation alone is no workflow event (GitHub has no pull_request_review_thread
+# trigger; 0.140.0): answer it with a reply, or the next CI run reads it.
 on:
   pull_request_review_comment:
     types: [created, edited, deleted]
   pull_request_review:
     types: [submitted, dismissed]
-  pull_request_review_thread:
-    types: [resolved, unresolved]
 
 permissions:
   contents: read
