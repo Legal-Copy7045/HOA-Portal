@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-qai5x6",
- "reviewed_commit": "b4687b7f11906ab528f965890de05a04f0b3ba41",
- "reviewed_at": "2026-12-19 20:19 UTC",
+ "reviewed_commit": "e80471348c59971533fbac8cbf00a9e916096719",
+ "reviewed_at": "2026-12-19 20:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -325,6 +325,22 @@
    "line": 2472,
    "outcome": "fixed",
    "note": "CHANGELOG, MAN-1264 and catalogue wording updated"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "'Not listed?' note tells an owner who already has a login to ask the board for a sign-up letter",
+   "file": "templates/payments/guest/account.html",
+   "line": 15,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "info",
+   "title": "Test name still says a statement mailing's download makes no live code, contrary to its corrected docstring",
+   "file": "payments/tests/test_pay_codes.py",
+   "line": 519,
+   "outcome": "open"
   }
  ]
 }
