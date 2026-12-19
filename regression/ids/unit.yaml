@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-32561
+# highest issued: UNIT-32562
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20193,6 +20193,7 @@ UNIT-32558: "accounts/tests/test_home_signup_limits.py::test_a_not_me_link_that_
 UNIT-32559: "accounts/tests/test_home_signup_limits.py::test_a_later_set_up_emails_not_me_link_is_reported_again"
 UNIT-32560: "governance/tests/test_amendment_copies.py::test_a_proxy_holders_copy_never_says_before_your_ownership"
 UNIT-32561: "community/tests/test_email_followups.py::test_a_held_home_hears_of_the_extension_once_its_notice_is_done"
+UNIT-32562: "community/tests/test_email_followups.py::test_a_retried_extension_never_holds_or_emails_a_held_home_twice"
 UNIT-31240: "governance/tests/test_amendment_copies.py::test_an_online_vote_makes_a_copy_kept_and_emailed_to_the_voter"
 UNIT-31241: "governance/tests/test_amendment_copies.py::test_with_the_seal_set_up_the_copy_is_sealed"
 UNIT-31242: "governance/tests/test_amendment_copies.py::test_only_the_homes_owners_open_a_copy"

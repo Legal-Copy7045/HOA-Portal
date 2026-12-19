@@ -326,6 +326,12 @@ def deliver_extension(send) -> None:
     pending = paper_voting.lots_notice_pending(target) & set(homes)
     if pending and only:
         raise RuntimeError("the voting extension waits for the opening notice")
+    if not only:
+        # A retried main send never emails, nor holds again, a home it already
+        # handed to a send of its own (stand-in review SIR-007).
+        handed = _handed_on(send, target)
+        homes = {lot_id: found for lot_id, found in homes.items() if lot_id not in handed}
+        pending -= handed
     if pending:
         from comms import after_commit
         from comms.models import AfterCommitSend
@@ -377,6 +383,21 @@ def deliver_extension(send) -> None:
         target=target,
         metadata={"kind": _kind(target), "recipients": sent},
     )
+
+
+def _handed_on(send, target) -> set[int]:
+    """Homes an extension send already gave to sends of their own (held for
+    their notice, or missed): those made for the same target since it was."""
+    from comms.models import AfterCommitSend
+
+    rows = AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.VOTE_EXTENSION,
+        target_type=target._meta.label_lower,
+        target_id=target.pk,
+        earlier_at=send.earlier_at,
+        created_at__gte=send.created_at,
+    ).exclude(pk=send.pk)
+    return {int(x) for ids in rows.values_list("lot_ids", flat=True) for x in (ids or [])}
 
 
 def _extension_text(target, *, old, new, reason, contact) -> tuple[str, str]:

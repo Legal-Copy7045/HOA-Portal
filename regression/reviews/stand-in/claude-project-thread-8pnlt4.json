@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "5c1e7bf6275b63f3ab1eeb555dfd67811deed036",
- "reviewed_at": "2026-12-19 11:08 UTC",
+ "reviewed_commit": "8962159c59437d7c5ae582bdfab147f98e51a053",
+ "reviewed_at": "2026-12-19 11:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -38,9 +38,12 @@
    "severity": "low",
    "title": "Co-owner invite still shows whether a typed address has a login (refusal vs. 'Invitation sent')",
    "file": "accounts/home_signup.py",
-   "line": 331,
+   "line": 328,
    "outcome": "catch-up",
-   "note": "insider-only, limited to 10 tries a day and the board is told",
+   "history": [
+    "catch-up: insider-only, limited to 10 tries a day and the board is told"
+   ],
+   "note": "insider-only, 10 tries a day, board told; the wizard's Invited badge still hints",
    "issue": "#310"
   },
   {
@@ -61,6 +64,15 @@
    "line": 245,
    "outcome": "fixed",
    "note": "non-owner wording; test added"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A retried voting-extension send emails the homes whose notice was pending again (duplicate extension emails)",
+   "file": "governance/window.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "retried main send skips homes handed on; test added"
   }
  ]
 }

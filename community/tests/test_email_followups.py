@@ -563,6 +563,44 @@ def test_a_held_home_hears_of_the_extension_once_its_notice_is_done(
     assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
 
 
+def test_a_retried_extension_never_holds_or_emails_a_held_home_twice(
+    mailoutbox, django_capture_on_commit_callbacks, monkeypatch
+):
+    """Stand-in review SIR-007: the main extension send fails (mail down) after holding a
+    home for its notice; its retry neither holds that home again nor emails it."""
+    held_lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    other = LotFactory()
+    _owner(other, "Robin Madeup", "robin.m@example.com", consent=True)
+    from governance import paper_voting
+
+    monkeypatch.setattr(paper_voting, "lots_notice_pending", lambda target: {held_lot.pk})
+    import django.core.mail as dj_mail
+
+    real = dj_mail.send_mail
+
+    def down(*args, **kwargs):
+        raise OSError("mail down")
+
+    monkeypatch.setattr("django.core.mail.send_mail", down)
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[])
+    # As on the worker, the handler runs outside a transaction: what it records stays
+    # although it fails (called directly here).
+    with pytest.raises(RuntimeError):
+        window.deliver_extension(main)  # mail still down
+    monkeypatch.setattr("django.core.mail.send_mail", real)
+    mailoutbox.clear()
+    monkeypatch.setattr(paper_voting, "lots_notice_pending", lambda target: set())
+    window.deliver_extension(main)
+    held = AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[held_lot.pk]
+    )
+    assert held.count() == 1
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+
+
 def test_a_masked_test_copy_never_carries_productions_sends():
     """Aikido PR 233: production's pending sends are never swept on the test box."""
     from core import maskcopy_fields
