@@ -704,3 +704,57 @@ def test_the_season_strip_shows_each_turn_on_both_pages(activity, owner, neighbo
         assert "Missed</li>" in html  # the key
         # The strip names nobody: each block says only the dates and the state.
         assert "Pat Example" not in strip and _person(neighbor).display_name not in strip
+
+
+# --- Names shown or hidden (D-VOLUNTEER-NAMES) --------------------------------------------------
+
+
+def test_the_committee_hides_names_from_neighbors(activity, owner, neighbor, chair, board, client):
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    swap = vol.ask_swap(turn, actor=owner)
+    with system_access("test"):
+        Person.objects.filter(user=owner).update(display_name="Quinn Volunteerlast")
+    values = {k: getattr(activity, k) for k in vol.ACTIVITY_FIELDS}
+    activity = vol.edit_activity(activity, values={**values, "show_names": False}, actor=chair)
+    assert activity.show_names is False
+    event = AuditEvent.objects.filter(action="volunteer.activity_changed").latest("id")
+    assert "show_names" in event.metadata["fields"]
+    client.force_login(neighbor)
+    for url in (
+        reverse("volunteer_activity", args=[activity.pk]),
+        reverse("volunteer_swap", args=[swap.pk]),
+        reverse("volunteer_turn", args=[turn.pk]),
+    ):
+        page = client.get(url).content.decode()
+        assert "Quinn" not in page, url
+    # The committee and the board still see full names; the holder sees "You".
+    for user in (chair, board):
+        client.force_login(user)
+        page = client.get(reverse("volunteer_manage", args=[activity.pk])).content.decode()
+        assert "Quinn Volunteerlast" in page
+    # Turned back on, neighbors who accepted see the short name again.
+    vol.edit_activity(activity, values={**values, "show_names": True}, actor=chair)
+    client.force_login(neighbor)
+    page = client.get(reverse("volunteer_activity", args=[activity.pk])).content.decode()
+    assert "Quinn V." in page
+
+
+def test_names_are_shown_unless_the_committee_says_otherwise(chair, grounds):
+    a = vol.create_activity(values=_values(grounds), actor=chair)
+    assert a.show_names is True
+
+
+def test_only_the_runners_change_whether_names_show(activity, owner, board, grounds):
+    values = {k: getattr(activity, k) for k in vol.ACTIVITY_FIELDS}
+    with pytest.raises(PermissionDenied):
+        vol.edit_activity(activity, values={**values, "show_names": False}, actor=owner)
+    activity.refresh_from_db()
+    assert activity.show_names is True
+
+
+def test_the_form_offers_the_names_setting(chair, activity, client):
+    client.force_login(chair)
+    page = client.get(reverse("volunteer_edit", args=[activity.pk])).content.decode()
+    assert "Show volunteers&#x27; names to neighbors" in page or "Show volunteers' names" in page

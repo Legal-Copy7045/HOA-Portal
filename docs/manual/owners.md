@@ -175,7 +175,7 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 - **Back out** until 48 hours before your turn starts; it opens again and the backup list is told. After that, **offer a swap** (to anyone, or a trade for someone's turn) until 24 hours before, or ask the committee. Nothing changes until someone accepts.
 - **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
 - **Join the backup list** to be asked when a turn opens late or is missed.
-- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before).
+- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before), unless the committee chose to hide names for that activity.
 
 ## Help
 

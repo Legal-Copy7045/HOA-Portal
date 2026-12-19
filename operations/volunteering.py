@@ -333,6 +333,7 @@ ACTIVITY_FIELDS = (
     "open_alert_days",
     "late_days",
     "photo_required",
+    "show_names",
     "safety_net_days",
 )
 FIXED_ONCE_OPEN = ("season_start", "season_end", "turn_days")
@@ -375,6 +376,7 @@ def _clean_activity(values: dict, *, actor) -> dict:
     if v.get("safety_net_days") is not None and not 1 <= int(v["safety_net_days"]) <= 365:
         raise VolunteerError("Tell the board after 1 to 365 days without the job done.")
     v["photo_required"] = bool(v.get("photo_required"))
+    v["show_names"] = bool(v.get("show_names", True))  # missing: the default, shown
     return {k: v.get(k) for k in ACTIVITY_FIELDS}
 
 
@@ -533,7 +535,7 @@ def season_view(activity, user) -> dict:
     offers = waiting_offers(activity)
     pid = person_id(user)
     board_side = sees_board_side(user, activity)
-    names = board_side or (pid is not None and _person_accepted(pid))
+    names = board_side or (activity.show_names and pid is not None and _person_accepted(pid))
     out = []
     for t in rows:
         state = turn_state(t, done=done.get(t.pk), offer=offers.get(t.pk), today=today)
