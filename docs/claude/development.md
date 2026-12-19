@@ -184,6 +184,24 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   was promised, and the reply names the issue. Each catch-up release closes the ones it fixes (`Closes
   #N` in its pull request) and lists any it leaves open with the reason; the weekday release check
   lists the open ones. An item already fixed is closed with the commit or pull request.
+
+- **Timing failures don't block** (D-TIMING, owner 2026-12-19: "these little issues need to just be
+  bypassed and then picked up in the next run, if they fail a second time, put into a cleanup PR. ... a
+  page not loading fully for a test, a timing issue isn't a reason to start a whole test run again").
+  A failure that comes only from timing (a page not finished loading, a navigation interrupted, a
+  browser timeout, a race, a test that fails in the whole run and passes alone) never holds a release
+  and never starts a new run. Real portal errors (any HTTP 5xx, a request error in the walk's server
+  logs, a test that fails again alone, a collection error) and security findings still block. In CI:
+  failed tests run once more alone (`regression/flaky.py retry-tests`, at most 10; passing then passes
+  the step); a flow whose failure reads as timing (`walk_baseline.TIMING`, or its retry alone failed at
+  another step; not `run.NOT_REPEATABLE` flows) does not stop the walk gate; both are named in one
+  `Timing failure (not blocking)` warning, and job `flaky-record` keeps one GitHub issue per check,
+  labelled `flaky`: the first failure opens it, the second (issue still open) adds `catch-up`, so the
+  next catch-up release fixes the cause; close the issue when the fix ships. Until that CI change is on
+  `main`, a release thread whose only red is a timing failure does not push or rerun anything: it
+  rereads the failing job's log to confirm (no HTTP 5xx, no test failing twice, every other job green),
+  opens or updates the `flaky` issue by hand (a second failure adds `catch-up`), and asks the owner in
+  one line to merge with his admin bypass, naming the check and why it is timing.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.
