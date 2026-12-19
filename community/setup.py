@@ -93,6 +93,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "requests",
             "common_areas",
             "vendor_reviews",
+            "volunteering",
             "help_assistant",
             "community_guide",
             "records",
@@ -643,6 +644,20 @@ STEPS: list[Step] = [
             ("Merge vendors", "vendor_review_merge", "vendor_review.merge"),
         ),
         requires=("vendor_reviews",),
+    ),
+    Step(
+        "volunteering",
+        "Volunteering",
+        "Whether neighbors may share jobs by taking turns, such as mowing the common land (off "
+        "until you switch it on). A committee writes each activity and covers any turn nobody "
+        "takes; volunteers accept the volunteer terms first. Have the association's attorney "
+        "and insurer review the terms before the first season.",
+        features=("volunteering",),
+        links=(
+            ("Volunteering", "volunteer_board", "volunteer.view_all"),
+            ("Volunteer terms", "volunteer_terms_adopt", "volunteer.terms_adopt"),
+        ),
+        requires=("volunteering",),
     ),
     Step(
         "help_assistant",

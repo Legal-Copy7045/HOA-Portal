@@ -21,9 +21,16 @@ def email_announcement(announcement_id: int) -> int:
     announcement = Announcement.objects.get(pk=announcement_id)
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
     prefix = "URGENT: " if announcement.urgent else ""
+    volunteer = ""
+    if announcement.volunteer_activity_id:
+        # D-VOLUNTEER: volunteering needs a login (owner 2026-12-18).
+        volunteer = (
+            "To pick a turn, sign in and choose Volunteer. Volunteering needs a login: "
+            "if you don't have one, reply to this email to ask the board for one.\n\n"
+        )
     body = (
         f"{settings.SITE_NAME} has a new announcement:\n\n"
-        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n-- \n"
+        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n{volunteer}-- \n"
         f"{settings.SITE_NAME}"
     )
     sent = 0

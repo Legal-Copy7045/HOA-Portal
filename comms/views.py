@@ -56,6 +56,14 @@ class AnnouncementForm(forms.Form):
         "addresses, amounts or anything about one home. The text links to this announcement.",
     )
 
+    # D-VOLUNTEER: link to an open volunteer activity (feature "volunteering" on).
+    volunteer_activity = forms.ChoiceField(
+        label="Link to a volunteer activity (optional)",
+        required=False,
+        help_text="The announcement shows a Pick a turn button, and its email says that "
+        "volunteering needs a login.",
+    )
+
     def __init__(
         self,
         *args,
@@ -63,9 +71,17 @@ class AnnouncementForm(forms.Form):
         opted_in: int = 0,
         can_mail: bool = False,
         can_prelaunch: bool = False,
+        activities=(),
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        self.activities = list(activities)
+        if self.activities:
+            self.fields["volunteer_activity"].choices = [("", "None")] + [
+                (str(a.pk), a.title) for a in self.activities
+            ]
+        else:
+            del self.fields["volunteer_activity"]
         if not can_mail:
             del self.fields["also_mail"]
         if not (can_mail and can_prelaunch):
@@ -82,6 +98,10 @@ class AnnouncementForm(forms.Form):
         from comms import sms
 
         data = super().clean()
+        pk = data.get("volunteer_activity") or ""
+        data["volunteer_activity"] = next(
+            (a for a in getattr(self, "activities", []) if str(a.pk) == pk), None
+        )
         if data.get("also_mail"):
             if data.get("audience") != Audience.MEMBERS:
                 self.add_error("also_mail", "Only an announcement to members is mailed.")
@@ -164,12 +184,26 @@ def announcements(request):
     can_mail = policy.can(request.user, "owner_comms.draft")
     from comms import mailhold
 
+    activities = _volunteer_activities(request)
+    initial = {}
+    chosen = request.GET.get("volunteer", "")
+    if request.method == "GET" and chosen:
+        activity = next((a for a in activities if str(a.pk) == chosen), None)
+        if activity is not None:
+            initial = {
+                "volunteer_activity": str(activity.pk),
+                "title": f"Volunteers wanted: {activity.title}"[:200],
+                "body": (activity.subtitle + "\n\n" if activity.subtitle else "")
+                + "Pick a turn on the Volunteer page. You can back out or swap later.",
+            }
     form = AnnouncementForm(
         request.POST or None,
         can_text=can_text,
         opted_in=opted_in,
         can_mail=can_mail,
         can_prelaunch=mailhold.active(),
+        activities=activities,
+        initial=initial,
     )
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
@@ -178,6 +212,16 @@ def announcements(request):
             send_text = data.pop("send_text", False)
             text = data.pop("text_message", "")
             prelaunch = data.pop("prelaunch", False)
+            volunteer_activity = data.pop("volunteer_activity", None)
+            if volunteer_activity is not None and (data.get("also_mail") or prelaunch):
+                # On paper there is no button: say where to go (owner 2026-12-18:
+                # volunteering needs a login; ask the board for one).
+                data["body"] = (
+                    data["body"].rstrip() + "\n\nTo volunteer, sign in to the portal and choose "
+                    "Volunteer. If you don't have a login yet, contact the board to ask for one."
+                )
+            elif volunteer_activity is not None:
+                data["volunteer_activity"] = volunteer_activity
             if data.pop("also_mail", False) or prelaunch:
                 try:
                     comm = services.draft_mailed_announcement(
@@ -210,6 +254,17 @@ def announcements(request):
     return _announcements_page(request, form)
 
 
+def _volunteer_activities(request):
+    """Open volunteer activities an announcement may link to (feature on)."""
+    from core import features
+
+    if not features.enabled("volunteering", request):
+        return []
+    from operations.volunteering import linkable_activities
+
+    return linkable_activities()
+
+
 def _announcements_page(request, form):
     items = Announcement.objects.for_user(request.user)[:100]
     read = set(
@@ -226,7 +281,7 @@ def _announcements_page(request, form):
             "now": now,
             "form": form,
             "can_publish": policy.can(request.user, "announcement.publish"),
-            "open_form": bool(form.errors),
+            "open_form": bool(form.errors) or bool(request.GET.get("volunteer")),
         },
     )
 
@@ -261,7 +316,13 @@ def _send_text(request, announcement, text: str) -> None:
 def announcement_detail(request, pk):
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     services.mark_read(announcement, request.user)
-    return render(request, "comms/announcement_detail.html", {"a": announcement})
+    from core import features
+
+    return render(
+        request,
+        "comms/announcement_detail.html",
+        {"a": announcement, "volunteer_on": features.enabled("volunteering", request)},
+    )
 
 
 @login_required

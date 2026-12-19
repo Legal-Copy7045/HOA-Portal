@@ -26,7 +26,7 @@ Owners, household members and view-only contacts see the menu grouped by what pe
 | My home | My home, My account, My requests, Home change requests (ARC), Violation notices, My history |
 | Votes & meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| Community (collapsed) | Our community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | Our community, My committees (committee members), Community projects, Common area bookings, Vendor reviews, Volunteer |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
@@ -105,6 +105,7 @@ These are under Votes & meetings, Documents and Community in the owners' menu (C
 | Our community | One page of what is going on (0.81.0), with Board and committees and the Neighbor directory (0.89.0: it replaced About the community, whose old address opens it). See [Our community](#our-community) below. The FAQ is a tile on Help. |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
+| Volunteer | See below. |
 
 ## Our community
 
@@ -161,6 +162,18 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 - The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.
 - **Report** a review you think breaks the guidelines; it stays visible until the board keeps or hides it.
 - Reviews are residents' own opinions, not the association's (the notice on every page).
+
+## Volunteering (D-VOLUNTEER)
+
+**Where:** Community → **Volunteer** (when the board switched it on). Owners, household members and tenants with a login volunteer; everyone with community pages sees the activities. The committee running an activity (and the board) use Property & vendors → **Volunteering**.
+
+- An activity (for example lawn care) is split into turns, usually a week each. Its title, subtitle and **What the job is** are written by the committee.
+- Before your first turn you read the **volunteer terms** and accept them: check the box, confirm you are 18 or older and type your name. When the board adopts a new version, you accept it again before your next sign-up.
+- **Take this turn** on an open turn. You get a reminder a week before and the day before; **Add to my calendar** on your turn.
+- **Back out** until 48 hours before your turn starts; it opens again and the backup list is told. After that, **offer a swap** (to anyone, or a trade for someone's turn) until 24 hours before, or ask the committee. Nothing changes until someone accepts.
+- **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
+- **Join the backup list** to be asked when a turn opens late or is missed.
+- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before).
 - At most 3 new reviews a day per person (board setting).
 
 ## Help

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}Volunteer terms · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer' %}">Volunteer</a></div>
+  <div class="page-head"><div><h1>Volunteer terms</h1><p class="subtitle">{{ terms.title }} · version {{ terms.version }}, adopted {{ terms.adopted_at|date:"M j, Y" }}</p></div></div>
+  {% volunteer_notice %}
+  <div class="split">
+    <section class="card prose"><h2>The terms in full</h2><div class="terms-text">{{ terms.body|linebreaks }}</div></section>
+    <aside>
+      <section class="card prose"><h2>In short</h2>{{ terms.summary|linebreaks }}</section>
+      {% if accepted %}<section class="card"><h2>You accepted these terms</h2><p>On {{ accepted.at|date:"M j, Y" }}, signed “{{ accepted.typed_name }}”.</p><a class="btn" href="{% if next %}{{ next }}{% else %}{% url 'volunteer' %}{% endif %}">Pick a turn</a></section>
+      {% elif can_take_part %}<section class="card"><h2>Accept and sign</h2>
+        <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+          <label class="check"><input type="checkbox" name="agree" value="1" required> I have read the volunteer terms. I accept the risks, release the association and agree to indemnify it as they say.</label>
+          <label class="check"><input type="checkbox" name="adult" value="1" required> I am 18 or older.</label>
+          <label for="typed_name">Type your full name as your signature</label>
+          <input type="text" name="typed_name" id="typed_name" maxlength="120" autocomplete="name" required>
+          <div class="form-actions"><button type="submit">Accept and sign</button></div>
+        </form></section>
+      {% else %}<section class="card"><p>Owners, household members and tenants with a login can volunteer.</p></section>{% endif %}
+    </aside>
+  </div>
+{% endblock %}

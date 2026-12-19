@@ -2465,6 +2465,48 @@ FUNCTIONS += (
         ),
     ),
 )
+# D-VOLUNTEER (owner 2026-12-18): volunteering (test_volunteering.py).
+FUNCTIONS += (
+    F(
+        "volunteer.take_turn",
+        "Community",
+        "Volunteering: owners, household members and tenants accept the volunteer terms and "
+        "take a turn; the manager, the auditor, the sysadmin, view-only contacts and former "
+        "owners are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "committee_chair",
+            "other_committee",
+            "sole_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+    F(
+        "volunteer.run",
+        "Community",
+        "Volunteering: the activity's committee and the board assign a turn; another "
+        "committee, owners, the manager and the auditor are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
+)
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
@@ -5876,4 +5918,19 @@ DECISIONS["owners.setup_wizard"] = D(
     "(sole_no_login, paper_no_login, household_no_login, vendor) or no second factor yet "
     "(unenrolled) opens no page; anonymous is sent to sign in",
     ("owner_setup.use",),
+)
+# D-VOLUNTEER (owner 2026-12-18): volunteering.
+DECISIONS["volunteer.take_turn"] = D(
+    ("manager", "auditor", "sysadmin", "view_only", "former_owner", "anonymous"),
+    "Every other owner and committee member holds the same volunteer.take_part as "
+    "sole_owner; no login of their own (sole_no_login, paper_no_login, household_no_login, "
+    "vendor, unenrolled) is sent to sign in like anonymous (volunteering needs a login)",
+    ("volunteer.take_part",),
+)
+DECISIONS["volunteer.run"] = D(
+    ("manager", "auditor", "other_committee", "sole_owner", "anonymous"),
+    "Every other owner, household member and the sysadmin hold no volunteer.run (refused like "
+    "sole_owner or with no community pages); no login of their own is sent to sign in like "
+    "anonymous",
+    ("volunteer.run", "volunteer.view_all"),
 )

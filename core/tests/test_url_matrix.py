@@ -257,6 +257,10 @@ MEMBER_PAGES = {
     "vendor_review_write",
     "vendor_review_mine",
     "vendor_review_suggest",
+    # D-VOLUNTEER: the list of activities with the login's own turns and swap
+    # requests, and the volunteer terms (the login's own acceptance only).
+    "volunteer",
+    "volunteer_terms",
     # D-ASSISTANT: the help assistant's page (answers come from public text
     # and the signed-in person's own records only: community/tests/test_assistant*.py).
     "assistant",
@@ -300,6 +304,12 @@ COMMUNITY_DETAIL = {
     # Amendment voting release 3: a governing document as amended (the
     # adopted text with the owners' amendments in effect; community-wide).
     "amendment_as_amended": ("GET", None),
+    # D-VOLUNTEER: an open activity and its turns are community-wide (who holds
+    # a turn shows as "Taken" until the reader accepted the volunteer terms).
+    "volunteer_activity": ("GET", "volunteer_activity"),
+    "volunteer_turn": ("GET", "turn_open"),
+    "volunteer_take": ("POST", "turn_open"),
+    "volunteer_backup": ("POST", "volunteer_activity"),
 }
 
 # Read marks on resolutions (0.60.0): a public resolution any member may
@@ -643,6 +653,24 @@ PROTECTED = {
     # D140: another resident's review cannot be changed or withdrawn; the board's
     # pages (moderation, deciding, merging, trades, details) are not for owners.
     "vendor_review_edit": ("GET", "review_b"),
+    # D-VOLUNTEER: another volunteer's turn, swap, done record and photos; the
+    # committee's and board's pages (operations/tests/test_volunteering.py).
+    "volunteer_done": ("POST", "turn_b"),
+    "volunteer_back_out": ("POST", "turn_b"),
+    "volunteer_swap_ask": ("POST", "turn_b"),
+    "volunteer_turn_ics": ("GET", "turn_b"),
+    "volunteer_swap": ("GET", "swap_b"),
+    "volunteer_swap_answer": ("POST", "swap_b"),
+    "volunteer_offer_take": ("POST", "swap_b"),
+    "volunteer_swap_withdraw": ("POST", "swap_b"),
+    "volunteer_photo": ("GET", "done_b"),
+    "volunteer_board": ("GET", None),
+    "volunteer_new": ("GET", None),
+    "volunteer_terms_adopt": ("GET", None),
+    "volunteer_manage": ("GET", "volunteer_activity"),
+    "volunteer_edit": ("GET", "volunteer_activity"),
+    "volunteer_state": ("POST", "volunteer_activity"),
+    "volunteer_assign": ("POST", "turn_b"),
     "vendor_review_photo": ("GET", "photo_b"),
     "vendor_review_photo_add": ("POST", "review_b"),
     "vendor_review_photo_remove": ("POST", "photo_b"),
@@ -1399,6 +1427,7 @@ def build_world():
             "petty_cash",
             "vendor_onboarding",
             "vendor_reviews",  # D140
+            "volunteering",  # D-VOLUNTEER
             "help_assistant",  # D-ASSISTANT
             "paper_invitations",  # 0.55
             "inbox",  # association inbox, 0.70.0
@@ -1997,6 +2026,7 @@ def build_world():
         "request_b_file": request_b_file.pk,
         "committee_b": committee_b.pk,
         **_social_targets(board, owner_b, person_b),
+        **_volunteer_targets(board, owner_b, person_b),
         "topic_b": topic_b.pk,
         "task_b": task_b.pk,
         "membership_b": membership_b.pk,
@@ -2181,6 +2211,64 @@ def _shortening_for(row, board):
         identity_note="Met in person",
         expires_at=timezone.now() + timedelta(hours=24),
     )
+
+
+def _volunteer_targets(board, owner_b, person_b) -> dict:
+    """Volunteering (D-VOLUNTEER): Lot B's grounds committee runs an open
+    activity; owner B holds a turn marked done with a photo and a withdrawn
+    swap offer; another turn is open."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from documents.attachments import attachments_for
+    from governance import services as gov
+    from operations import volunteering as vol
+
+    grounds_b = gov.create_committee(name="Lot B grounds committee", actor=board)
+    gov.appoint_committee_member(grounds_b, person=person_b, actor=board)
+    today = timezone.localdate()
+    values = {
+        "title": "Lawn care",
+        "subtitle": "One week each",
+        "job_text": "Mow the common lawn",
+        "places": "Common lawn, Basin floor",
+        "committee": grounds_b,
+        "season_start": today,
+        "season_end": today + timedelta(days=62),
+        "turn_days": 7,
+        "back_out_hours": 48,
+        "swap_hours": 24,
+        "open_alert_days": 4,
+        "late_days": 2,
+        "photo_required": True,
+    }
+    activity = vol.create_activity(values=values, actor=board)
+    vol.set_state(activity, state="open", actor=board)
+    vol.create_activity(values={**values, "title": "Lot B draft activity"}, actor=board)
+    vol.accept_terms(typed_name="Owner Bravo", adult=True, agree=True, actor=owner_b)
+    turns = vol.turns(activity)
+    turn_b, turn_b2, turn_open = turns[0], turns[3], turns[5]
+    vol.take(turn_b, actor=owner_b)
+    vol.take(turn_b2, actor=owner_b)
+    swap_b = vol.ask_swap(turn_b2, actor=owner_b)
+    vol.withdraw_swap(swap_b, actor=owner_b)
+    jpeg = io.BytesIO()
+    Image.new("RGB", (64, 48), (40, 140, 60)).save(jpeg, "JPEG")
+    done_b = vol.mark_done(
+        turn_b,
+        done_on=today,
+        covered=["Common lawn"],
+        photos=[SimpleUploadedFile("cut.jpg", jpeg.getvalue(), content_type="image/jpeg")],
+        actor=owner_b,
+    )
+    return {
+        "volunteer_activity": activity.pk,
+        "turn_b": turn_b.pk,
+        "turn_open": turn_open.pk,
+        "swap_b": swap_b.pk,
+        "done_b": done_b.pk,
+        "done_b_file": attachments_for(done_b).first().pk,
+    }
 
 
 def _url(name, key, targets):
@@ -2395,6 +2483,8 @@ def _url(name, key, targets):
         kwargs["action"] = "approve"
     elif name == "vendor_review_action":
         kwargs["action"] = "withdraw"
+    elif name == "volunteer_photo":
+        kwargs["file_id"] = targets["done_b_file"]
     elif name == "inbox_attachment":
         kwargs = {"pk": 1, "file_id": 1}
     elif name == "inbox_address_decide":

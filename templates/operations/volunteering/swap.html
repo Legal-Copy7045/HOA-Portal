@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}Swap request · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer' %}">Volunteer</a> / <a href="{% url 'volunteer_activity' activity.pk %}">{{ activity.title }}</a></div>
+  <div class="page-head"><div><h1>{% if swap.target_turn_id %}Swap request{% else %}Turn offered for a swap{% endif %}</h1>
+    <p class="subtitle">{% status swap.state swap.get_state_display %}{% if live %} · ends {{ swap.ends_at|date:"D M j, g:i A" }}{% endif %}</p></div></div>
+  {% volunteer_notice %}
+  <section class="card">
+    {% if swap.target_turn_id %}<p>{{ asker }} {% if is_asker %}asked{% else %}asks{% endif %} to give {{ swap.turn.starts_on|date:"M j" }}{% if swap.turn.ends_on != swap.turn.starts_on %} to {{ swap.turn.ends_on|date:"M j" }}{% endif %} for {{ swap.target_turn.starts_on|date:"M j" }}{% if swap.target_turn.ends_on != swap.target_turn.starts_on %} to {{ swap.target_turn.ends_on|date:"M j" }}{% endif %}{% if is_asked %} (yours){% endif %}.</p>
+    {% else %}<p>{{ asker }} {% if is_asker %}offered{% else %}offers{% endif %} {{ swap.turn.starts_on|date:"M j" }}{% if swap.turn.ends_on != swap.turn.starts_on %} to {{ swap.turn.ends_on|date:"M j" }}{% endif %} to anyone. Whoever takes it gets the turn.</p>{% endif %}
+    {% if swap.note %}<p class="small">Note: {{ swap.note }}</p>{% endif %}
+    {% if live %}
+      {% if is_asked %}<form method="post" action="{% url 'volunteer_swap_answer' swap.pk %}" class="actions">{% csrf_token %}<button type="submit" name="answer" value="accept">Accept the swap</button><button type="submit" name="answer" value="decline" class="secondary">Decline</button></form>{% endif %}
+      {% if can_take_offer %}<form method="post" action="{% url 'volunteer_offer_take' swap.pk %}">{% csrf_token %}<button type="submit">Take this turn</button></form>{% endif %}
+      {% if is_asker %}<form method="post" action="{% url 'volunteer_swap_withdraw' swap.pk %}">{% csrf_token %}<button type="submit" class="secondary">Withdraw the request</button></form>{% endif %}
+    {% endif %}
+    <p class="small muted">Nothing changes until someone accepts.</p>
+  </section>
+{% endblock %}
