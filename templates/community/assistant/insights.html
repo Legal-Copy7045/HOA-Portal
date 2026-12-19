@@ -35,7 +35,7 @@
 
   <h2 id="helpers">Helpers</h2>
   <div class="grid grid-2">
-    <section class="card" data-testid="hi-helpers"><p class="small muted">Answers are the same whichever helper someone picks.{% if not choices %} Everyone has Acorn until the choosable helpers arrive.{% endif %}</p>
+    <section class="card" data-testid="hi-helpers"><p class="small muted">Answers are the same whichever helper someone picks.</p>
       <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Helper</th>{% if choices %}<th class="num">People</th>{% endif %}<th class="num">Questions</th><th class="num">Helpful</th></tr></thead>
         <tbody>{% for h in helpers %}<tr data-testid="hi-helper-{{ h.key }}"><td class="cell-title">{{ h.name }}{% if h.default %} <span class="badge">Default</span>{% endif %}{% if choices %}<svg class="hi-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="hi-track" width="100" height="6" rx="3"/><rect class="hi-c1" width="{{ h.people_width }}" height="6" rx="3"/></svg>{% endif %}</td>{% if choices %}<td class="num" data-label="People">{{ h.people_shown }}</td>{% endif %}<td class="num" data-label="Questions">{{ h.questions }}</td><td class="num" data-label="Helpful">{% if h.helpful is not None %}{{ h.helpful }}%{% else %}–{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
     <section class="card" data-testid="hi-picking"><h2>Picking a friend</h2>

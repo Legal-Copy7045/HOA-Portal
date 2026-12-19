@@ -273,15 +273,30 @@ def test_fewer_than_three_people_are_never_counted_exactly():
     assert insights.people_shown(3) == "3"
 
 
-def test_people_per_helper_come_from_the_logins_choices_once_they_exist(admin):
-    # Until the choosable helpers arrive (D-PERSONAS) there is no choice to count.
-    from django.contrib.auth import get_user_model
+def test_people_per_helper_come_from_the_logins_choices_once_they_exist(client, admin):
+    # D-PERSONAS: each login's own pick ("" = the community's default) and the
+    # first-use question's answers; groups of one or two shown as "fewer than 3".
+    from accounts.models import User
 
-    if "helper" in {f.name for f in get_user_model()._meta.get_fields()}:
-        pytest.skip("the choosable helpers are in: tested with them")
+    picked = [make_member(lots=[LotFactory(street_address=f"{n} Delta Court")]) for n in (1, 2, 3)]
+    User.objects.filter(pk__in=[m.pk for m in picked]).update(helper="marina", helper_asked=True)
+    kept = make_member(lots=[LotFactory(street_address="4 Delta Court")])
+    User.objects.filter(pk=kept.pk).update(helper="", helper_asked=True)
     data = insights.insights(admin, 30)
-    assert data["choices"] is None
-    assert [h["key"] for h in data["helpers"]] == ["acorn"]
+    by_key = {h["key"]: h for h in data["helpers"]}
+    assert data["choices"]["default"] == "acorn" and by_key["acorn"]["default"]
+    assert by_key["marina"]["people"] == 3 and by_key["marina"]["people_shown"] == "3"
+    assert by_key["acorn"]["people"] == User.objects.filter(is_active=True).exclude(
+        helper="marina"
+    ).count()
+    funnel = data["choices"]["funnel"]
+    assert funnel["asked"] == 4 and funnel["picked"] == 3 and funnel["kept"] == 1
+    assert funnel["not_yet"] == User.objects.filter(is_active=True, helper_asked=False).count()
+    assert insights.people_shown(2) == "fewer than 3" and insights.people_shown(0) == "0"
+    client.force_login(admin)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert 'data-testid="hi-helper-marina"' in html and "Picked another" in html
+    assert "until the choosable helpers arrive" not in html
 
 
 def test_the_page_never_names_who_asked(client, admin, on, owner):

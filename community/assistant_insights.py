@@ -178,12 +178,9 @@ def page_of(request) -> str:
 
 def helper_for(user, request=None) -> str:
     """The helper this login talks to: its own choice or the community's
-    default. Only Acorn until the choosable helpers arrive (D-PERSONAS),
-    whose ``community.helpers`` this then reads."""
-    try:
-        from community import helpers  # type: ignore[attr-defined]
-    except ImportError:
-        return "acorn"
+    default (D-PERSONAS, ``community.helpers``)."""
+    from community import helpers
+
     return str(helpers.chosen(user).key)
 
 
@@ -307,45 +304,34 @@ def people_shown(n: int) -> str:
 
 
 def _helpers_known() -> list[tuple[str, str]]:
-    """Every helper there is, as (key, name): the choosable helpers when they
-    exist (D-PERSONAS), else Acorn alone."""
-    try:
-        from community import helpers  # type: ignore[attr-defined]
-    except ImportError:
-        return [("acorn", "Acorn")]
+    """Every helper there is, as (key, name): the choosable helpers (D-PERSONAS)."""
+    from community import helpers
+
     return [(str(h.key), str(h.name)) for h in helpers.HELPERS.values()]
 
 
-def _choices() -> dict | None:
-    """Logins by chosen helper, and the first-use question's answers, when
-    the choosable helpers are in (``accounts.User.helper``); else None."""
+def _choices() -> dict:
+    """Logins by chosen helper (``accounts.User.helper``, "" = the community's
+    default) and the first-use question's answers (``helper_asked``)."""
     from django.contrib.auth import get_user_model
 
-    user_model = get_user_model()
-    fields = {f.name for f in user_model._meta.get_fields()}
-    if "helper" not in fields:
-        return None
-    try:
-        from community import helpers  # type: ignore[attr-defined]
+    from community import helpers
 
-        default = str(helpers.community_default().key)
-    except (ImportError, AttributeError):
-        default = "acorn"
+    user_model = get_user_model()
+    default = str(helpers.community_default().key)
     logins = user_model.objects.filter(is_active=True)
     by_helper: dict[str, int] = {}
     for row in logins.values("helper").annotate(n=Count("id")):
         key = row["helper"] or default
         by_helper[key] = by_helper.get(key, 0) + row["n"]
-    out: dict = {"by_helper": by_helper, "default": default, "funnel": None}
-    if "helper_asked" in fields:
-        asked = logins.filter(helper_asked=True)
-        out["funnel"] = {
-            "asked": asked.count(),
-            "picked": asked.exclude(helper="").count(),
-            "kept": asked.filter(helper="").count(),
-            "not_yet": logins.filter(helper_asked=False).count(),
-        }
-    return out
+    asked = logins.filter(helper_asked=True)
+    funnel = {
+        "asked": asked.count(),
+        "picked": asked.exclude(helper="").count(),
+        "kept": asked.filter(helper="").count(),
+        "not_yet": logins.filter(helper_asked=False).count(),
+    }
+    return {"by_helper": by_helper, "default": default, "funnel": funnel}
 
 
 def _bars_svg(series: list[tuple[str, list[tuple[str, int]]]], colors: dict[str, str], labels):
