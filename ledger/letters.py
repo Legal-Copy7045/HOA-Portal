@@ -232,6 +232,33 @@ def _pay_online(lot: Lot):
     )
 
 
+def _pay_code_block(lot: Lot, account: int | None = None):
+    """A mailed statement's pay code and QR code (D-PAY-CODE, feature
+    ``statement_pay_codes``): a new code for every statement printed; it pays
+    this home's amount due without signing in. None while the feature is off."""
+    from payments import pay_codes
+
+    if not pay_codes.enabled():
+        return None
+    from accounts.rollout import format_code
+    from core.qr import matrix
+    from payments.services import ONLINE_METHODS, fee_summary
+
+    raw = pay_codes.issue(lot, account=account)
+    if not raw:
+        return None
+    return pdf.QrBlock(
+        matrix(pay_codes.open_url(raw)),
+        caption=(
+            "**Pay online: no sign-in needed**",
+            f"Scan the code, or go to {pdf.plain(pay_codes.entry_url())} and type "
+            f"**{format_code(raw)}**.",
+            f"Pay {ONLINE_METHODS}. {fee_summary()}",
+            "The code pays this statement's amount due and nothing else. Keep it private.",
+        ),
+    )
+
+
 def _checks_accepted() -> bool:
     from payments.services import checks_accepted
 
@@ -275,6 +302,7 @@ def statement_paragraphs(
     account: int | None = None,
     mode: str = OWNER_STATEMENT,
     paper_fee: tuple = (),
+    pay_code: bool = False,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -538,7 +566,17 @@ def statement_paragraphs(
         profile.legal_name
     ]
     paras.append(("subheading", "How to pay"))
-    qr = _pay_online(lot)
+    # D-PAY-CODE: a printed statement carries its own new pay code (pay
+    # without signing in) while the feature is on.
+    # Only a statement going into a mailing (``pay_code``, release 0.146 review
+    # SIR-001/SIR-505): never a download, preview, notice or reprint, so
+    # nobody can make a working code at will. Only for the account open today
+    # (SIR-501: a former owner's statement must never pay the buyer's account).
+    qr = (
+        _pay_code_block(lot, account)
+        if mailed and pay_code and account == current_account_id(lot.pk)
+        else None
+    ) or _pay_online(lot)
     online = qr is not None or online_payments_enabled()
     # The tear-off slip's head follows online payments (friendly wording 0.86.0);
     # kept here because `online` is reused for the activity table below.

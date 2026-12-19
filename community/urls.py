@@ -279,11 +279,17 @@ urlpatterns = [
         guide_views.community_guide_import,
         name="community_guide_import",
     ),
+    path(
+        "help/community/manage/export/",
+        guide_views.community_guide_export,
+        name="community_guide_export",
+    ),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),
     # The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): full screen, skippable.
     path("welcome/setup/", owner_setup_views.owner_setup, name="owner_setup"),
+    path("welcome/setup/try/", owner_setup_views.owner_setup_try, name="owner_setup_try"),
     path("welcome/setup/<slug:step>/", owner_setup_views.owner_setup_step, name="owner_setup_step"),
     path("help/acorn/welcome/hide/", help_views.acorn_welcome_hide, name="acorn_welcome_hide"),
     path("lots/", views.lot_list, name="lot_list"),

@@ -428,6 +428,9 @@ def batch_pdf(
         letters = [x for x in letters if x["index"] in only]
     if first_only:
         letters = letters[:1]
+    from comms.papermail import _printing_for_mail
+
+    final = not first_only and _printing_for_mail(mailing, only)
     opening_on = _opening_on(mailing)
     statements = []
     for letter in letters:
@@ -437,6 +440,10 @@ def batch_pdf(
             address=letter["address"],
             account=letter_account(mailing, letter),
             paper_fee=paper_fee.letter_words(mailing, letter),
+            # Only the copy mailed by hand carries a live pay code (SIR-505):
+            # never the preview, a download after the mailing is closed or
+            # handed to the print-and-mail service.
+            pay_code=final,
             **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
@@ -508,6 +515,7 @@ def statement_part(mailing: Mailing, letter: dict):
         address=letter["address"],
         account=letter_account(mailing, letter),
         paper_fee=paper_fee.letter_words(mailing, letter),
+        pay_code=True,
         **({"opening_on": opening_on} if opening_on else {}),
     )
     return ("flow", paras, _margin())

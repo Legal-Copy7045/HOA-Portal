@@ -3849,6 +3849,7 @@ def paper_statement_paragraphs(
     opening_on: datetime.date | None = None,
     account: int | None = None,
     paper_fee: tuple = (),
+    pay_code: bool = False,
 ) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
@@ -3867,9 +3868,15 @@ def paper_statement_paragraphs(
             mailed=True,
             account=account,
             paper_fee=paper_fee,
+            pay_code=pay_code,
         )
     return letters.statement_paragraphs(
-        lot, recipient=(names, address), mailed=True, account=account, paper_fee=paper_fee
+        lot,
+        recipient=(names, address),
+        mailed=True,
+        account=account,
+        paper_fee=paper_fee,
+        pay_code=pay_code,
     )
 
 

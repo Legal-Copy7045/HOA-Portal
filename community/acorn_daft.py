@@ -188,8 +188,8 @@ LINES: dict[str, dict[str, tuple[str, ...]]] = {
         "hazel": ("It's {time}. I keep a clock with my nut stash.",),
         "mittens": ("It's {time}. Close enough to dinner time, if you ask me.",),
         "porch": ("It's {time}. The porch light knows when to come on.",),
-        "duncan": ("It's {time}. Duncan's tummy says it's nearly treat time.",),
-        "lilly": ("It's {time}. Lilly's tummy says it's nearly treat time.",),
+        "duncan": ("It's {time}. My tummy says it's nearly treat time.",),
+        "lilly": ("It's {time}. My tummy says it's nearly treat time.",),
     },
     "date": {
         "*": (
@@ -396,14 +396,25 @@ LINES: dict[str, dict[str, tuple[str, ...]]] = {
             "I'm a good helper, at least!",
         ),
         "duncan": (
-            "Me! It's me! Duncan is the good one!",
-            "Duncan is very good, yes indeed. Treat, please?",
+            "Me! It's me! I'm the good one!",
+            "I'm very good, yes indeed. Treat, please?",
             "*tail wags so hard the whole body wiggles*",
         ),
         "lilly": (
-            "Me! Lilly is the good one, and yes, the very best.",
-            "Lilly is very good. Ask anyone. Except Duncan.",
+            "Me! I'm the good one, and yes, the very best.",
+            "I'm very good. Ask anyone. Except Duncan.",
             "*snaggletooth smile*",
+        ),
+    },
+    # "Is Lilly a good girl?" asked of Duncan (and the other way round): about the other dog.
+    "good_other": {
+        "duncan": (
+            "Lilly? The very best. Don't tell Lilly I said so.",
+            "Lilly is a very good dog. Almost as good as me.",
+        ),
+        "lilly": (
+            "Duncan? Very good. Mostly. There was the slipper incident.",
+            "Duncan is a very good dog. Second best, after me.",
         ),
     },
     "name": {
@@ -496,6 +507,10 @@ def answer(question: str, request) -> str | None:
             return "Right here! What can I help you with?"
         if quiet:
             return helpers.away_line(visit, quiet=True)
+    if kind == "good_boy" and visit.other:
+        named = re.search(r"\b(duncan|lilly)\b", found[1].group(0))
+        if named and named.group(1) != visit.art:
+            kind = "good_other"  # "Is Lilly a good girl?" asked of Duncan: about Lilly
     time_words, day_words = _clock(request)
     if visit.key == "plain" or quiet:
         options = PLAIN.get(kind, (PLAIN_OTHER,))

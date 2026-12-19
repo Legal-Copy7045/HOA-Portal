@@ -272,6 +272,106 @@ def test_import_fills_blank_topics_only(board):
     assert again["filled"] == again["added"] == 0
 
 
+# --- Exporting (owner 2026-12-19: "add an export of the answers as well") --------------------
+
+
+def _fill_for_export(board):
+    _trash(board, note="Bins out by 6 AM.")
+    cg.save_answer(
+        None,
+        question="Who plows the streets?",
+        answer="The township plows them.",
+        wordings="who plows\nsnow plow",
+        runner="Lakeview Township",
+        actor=board,
+    )
+    cg.switch("fireworks", off=True, actor=board)
+    cg.save_topic("water", values={"company_or_authority": "Lakeview Water"}, actor=board)
+    cg.switch("water", off=True, actor=board)  # switched off after filling: off, not a topic
+
+
+def test_export_holds_every_answer_in_the_import_format(board):
+    _fill_for_export(board)
+    gone = cg.save_answer(None, question="Old question?", answer="Old answer.", actor=board)
+    cg.remove_answer(gone.key, actor=board)
+    data = cg.export_answers(actor=board)
+    assert set(data) == {"topics", "answers", "switch_off"}
+    trash = data["topics"]["trash_day"]
+    assert trash["values"] == {"Pickup day": "Tuesday", "Hauler": "Hillcrest Disposal"}
+    assert trash["runner"] == "Lakeview Township"
+    assert trash["link"] == "https://hillcrest.example"
+    assert trash["note"] == "Bins out by 6 AM."
+    assert trash["checked_on"] == timezone.localdate().isoformat()
+    assert list(data["topics"]) == ["trash_day"]  # blank and switched-off topics are left out
+    assert [a["question"] for a in data["answers"]] == ["Who plows the streets?"]
+    assert data["answers"][0]["wordings"] == ["who plows", "snow plow"]
+    assert data["switch_off"] == ["fireworks", "water"]
+    event = AuditEvent.objects.filter(action="community_guide.exported").get()
+    assert event.metadata == {"topics": 1, "answers": 1, "off": 2}
+
+
+def test_an_export_imported_into_an_empty_guide_gives_the_same_guide(board):
+    with transaction.atomic():
+        _fill_for_export(board)
+        first = cg.export_answers(actor=board)
+        transaction.set_rollback(True)
+    assert not GuideEntry.objects.exists()
+    done = cg.import_answers(json.dumps(first).encode(), actor=board)
+    assert done == {"filled": 1, "kept": 0, "added": 1, "off": 2, "skipped": 0}
+    assert cg.export_answers(actor=board) == first
+    # Importing it again over the same guide changes nothing.
+    again = cg.import_answers(json.dumps(first).encode(), actor=board)
+    assert again["filled"] == again["added"] == again["off"] == 0
+
+
+def test_only_the_board_exports(owner):
+    with pytest.raises(policy.PermissionDenied):
+        cg.export_answers(actor=owner)
+
+
+def test_board_downloads_the_export_and_owners_cannot(client, board, owner):
+    _trash(board)
+    client.force_login(owner)
+    assert client.get(reverse("community_guide_export")).status_code == 403
+    client.force_login(board)
+    manage = client.get(reverse("community_guide_manage")).content.decode()
+    assert 'data-testid="guide-export-link"' in manage
+    response = client.get(reverse("community_guide_export"))
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("application/json")
+    assert response["Content-Disposition"].startswith('attachment; filename="community-guide-')
+    assert response["Cache-Control"] == "no-store"
+    data = json.loads(response.content)
+    assert data["topics"]["trash_day"]["values"]["Pickup day"] == "Tuesday"
+    assert client.post(reverse("community_guide_export")).status_code == 405
+
+
+def test_a_refused_import_names_the_topic_and_field_and_keeps_the_paste(client, board):
+    steps = "x" * (cg.MAX_VALUE + 32)
+    data = {
+        "topics": {
+            "trash_day": {"values": {"Pickup day": "Tuesday"}},
+            "new_owner": {"values": {"Steps": steps}},
+        }
+    }
+    with pytest.raises(cg.GuideError) as err:
+        cg.import_answers(json.dumps(data).encode(), actor=board)
+    message = str(err.value)
+    assert "(new_owner), Steps: 332 characters" in message
+    assert "Nothing was imported" in message or "nothing was imported" in message
+    assert not GuideEntry.objects.exists()  # all or nothing
+    long_answer = {"answers": [{"question": "Who plows?", "answer": "y" * (cg.MAX_NOTE + 1)}]}
+    with pytest.raises(cg.GuideError, match='Answer "Who plows\\?"'):
+        cg.import_answers(json.dumps(long_answer).encode(), actor=board)
+    client.force_login(board)
+    pasted = json.dumps(data)
+    response = client.post(reverse("community_guide_import"), {"answers": pasted})
+    assert response.status_code == 400
+    page = response.content.decode()
+    assert "Steps: 332 characters" in page
+    assert "x" * cg.MAX_VALUE in page  # the paste is still in the box to fix
+
+
 def test_import_refuses_what_isnt_a_guide_file(board):
     for raw in (b"not json", b"[1, 2]", b"x" * (cg.MAX_IMPORT_BYTES + 1)):
         with pytest.raises(cg.GuideError):
@@ -389,6 +489,11 @@ def test_board_imports_from_the_page(client, board):
 def test_feature_off_closes_every_page(client, board):
     _off()
     client.force_login(board)
-    for name in ("community_guide", "community_guide_manage", "community_guide_import"):
+    for name in (
+        "community_guide",
+        "community_guide_manage",
+        "community_guide_import",
+        "community_guide_export",
+    ):
         assert client.get(reverse(name)).status_code == 404
     assert b"help-tile-community-guide" not in client.get(reverse("help")).content

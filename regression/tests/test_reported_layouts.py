@@ -76,6 +76,21 @@ _BRING_OTHERS = (
     ' home</td><td class="acts"><a href="#c">Change</a></td></tr></tbody></table>'
 )
 
+# The "You're all set!" helper (0.146): a two-dog drawing that spills past its 64x64 view box
+# like the bulldogs' shoulders do, as the step drew it, then in the sized portraits.
+_DOG = '<path d="M4 10h56v56H4z"/><circle cx="32" cy="64" r="30"/>'
+_HERO_OLD = (
+    '<div class="wizard-hero">'
+    + f'<svg class="acorn-m helper-m" viewBox="0 0 64 64" width="72" height="72">{_DOG}</svg>' * 2
+    + "</div>"
+)
+_HERO_NEW = (
+    '<div class="wizard-hero">'
+    + f'<span class="acorn-port"><svg class="acorn-m helper-m" viewBox="0 0 64 64">{_DOG}</svg></span>'
+    * 2
+    + "</div>"
+)
+
 # (key, report, rule that catches it, width, markup as reported, extra CSS as it was, fixed markup or None)
 REPORTS = [
     (
@@ -356,6 +371,24 @@ REPORTS = [
         'Assessments charged and collected</th><td class="value"><span class="muted">Not in the'
         " imported history (it has no home-by-home figures)</span></td></tr></tbody></table></section>",
     ),
+    (
+        "wizard-done-helper-art",
+        "2026-12-19 owner setup, You're all set!: the Duncan and Lilly portraits filled the card and the heading sat on the dogs",
+        "overdraw",
+        1280,
+        '<div style="width:560px">' + _HERO_OLD + "<h1>You're all set!</h1><p>Your home</p></div>",
+        "",
+        '<div style="width:560px">' + _HERO_NEW + "<h1>You're all set!</h1><p>Your home</p></div>",
+    ),
+    (
+        "wizard-done-helper-art-phone",
+        "2026-12-19 owner setup, You're all set! on a phone: the same portraits over the heading",
+        "overdraw",
+        390,
+        '<div style="width:340px">' + _HERO_OLD + "<h1>You're all set!</h1><p>Your home</p></div>",
+        "",
+        '<div style="width:340px">' + _HERO_NEW + "<h1>You're all set!</h1><p>Your home</p></div>",
+    ),
 ]
 
 
@@ -431,6 +464,7 @@ def test_every_report_names_its_date_and_rule():
         "widths",
         "cutoff",
         "lopsided",
+        "overdraw",
     }
     for key, report, rule, *_ in REPORTS:
         assert report[:10].count("-") == 2, key

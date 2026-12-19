@@ -35,7 +35,7 @@
       <p>{{ counts.answered }} of {{ counts.topics }} ready-made topics answered, {{ counts.off }} switched off as not for this community, {{ counts.blank }} still blank{% if counts.qa %}, and {{ counts.qa }} of the board's own question{{ counts.qa|pluralize }}{% endif %}. A blank topic makes Acorn say he doesn't know yet.</p>
       <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Section</th><th>Answered</th><th>Switched off</th><th></th></tr></thead>
         <tbody>{% for s in sections %}<tr><td data-label="Section">{{ s.section.title }}</td><td data-label="Answered">{{ s.answered }} of {{ s.total }}</td><td data-label="Switched off">{{ s.off }}</td><td><a href="?tab=all#s-{{ s.section.key }}">Open</a></td></tr>{% endfor %}</tbody></table></div>
-      <p class="small"><a href="{% url 'community_guide_import' %}" data-testid="guide-import-link">Import a file of answers</a> (fills blank topics only; nothing the board wrote is replaced).</p>
+      <p class="small"><a href="{% url 'community_guide_import' %}" data-testid="guide-import-link">Import a file of answers</a> (fills blank topics only; nothing the board wrote is replaced) · <a href="{% url 'community_guide_export' %}" data-testid="guide-export-link">Export the answers</a> (a file in the same format, to keep or to load into another portal).</p>
     </section>
 
   {% elif tab == "all" %}

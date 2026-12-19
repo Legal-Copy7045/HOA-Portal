@@ -841,6 +841,9 @@ _SPECS = [
     _spec("community_guide.removed", "Community guide board answer taken down", "key"),
     _spec("community_guide.imported", "Community guide answers imported", "filled", "added", "off"),
     _spec(
+        "community_guide.exported", "Community guide answers exported", "topics", "answers", "off"
+    ),
+    _spec(
         "ledger.late_fees_posted", "Late fees posted", "period", "lots", "amount_cents", "automatic"
     ),
     _spec("seat.proposed", "Board seat proposed", "person_id", "seat_type"),
@@ -2795,6 +2798,15 @@ _SPECS = [
         "method",
         "amount_cents",
         "save_bank",
+        "pay_code",
+    ),
+    # D-PAY-CODE: a statement's pay code (ids only, never the code).
+    _spec("pay_code.issued", "A paper statement got a new pay code", "lot_id", "days"),
+    _spec(
+        "pay_code.signup_started",
+        "Make my account started from a statement pay code",
+        "lot_id",
+        "person_id",
     ),
     _spec(
         "payments.recorded",

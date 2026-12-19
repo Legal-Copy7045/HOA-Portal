@@ -655,16 +655,31 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                 # BUG-003: nothing usable for this topic: skip it, don't fail the whole import.
                 done["skipped"] += 1
                 continue
-            save_topic(
-                topic.key,
-                values=values,
-                note=str(spec.get("note") or ""),
-                runner=str(spec.get("runner") or ""),
-                link=str(spec.get("link") or ""),
-                check_months=spec.get("check_months") or topic.check_months,
-                actor=actor,
-                request=request,
-            )
+            # Owner 2026-12-19: a refused import names the topic and the field, with its length,
+            # so the board can find it in the file (nothing is imported until it is fixed).
+            for f in topic.fields:
+                size = len(values.get(f.key, "").replace("\r\n", "\n").strip())
+                if size > MAX_VALUE:
+                    raise GuideError(
+                        f'"{topic.title}" ({topic.key}), {f.label}: {size:,} characters, over '
+                        f"the {MAX_VALUE:,} limit. Shorten it in the file and import again; "
+                        "nothing was imported."
+                    )
+            try:
+                save_topic(
+                    topic.key,
+                    values=values,
+                    note=str(spec.get("note") or ""),
+                    runner=str(spec.get("runner") or ""),
+                    link=str(spec.get("link") or ""),
+                    check_months=spec.get("check_months") or topic.check_months,
+                    actor=actor,
+                    request=request,
+                )
+            except GuideError as exc:
+                raise GuideError(
+                    f'"{topic.title}" ({topic.key}): {exc} Nothing was imported.'
+                ) from None
             done["filled"] += 1
         # BUG-002: a removed answer may come back; a question repeated in the file is added once.
         existing = {
@@ -683,18 +698,22 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
             wordings = spec.get("wordings") or ""
             if isinstance(wordings, list):
                 wordings = "\n".join(str(w) for w in wordings)
-            save_answer(
-                None,
-                question=question,
-                answer=str(spec.get("answer") or ""),
-                section=str(spec.get("section") or "qa"),
-                wordings=str(wordings),
-                runner=str(spec.get("runner") or ""),
-                link=str(spec.get("link") or ""),
-                check_months=spec.get("check_months") or 12,
-                actor=actor,
-                request=request,
-            )
+            try:
+                save_answer(
+                    None,
+                    question=question,
+                    answer=str(spec.get("answer") or ""),
+                    section=str(spec.get("section") or "qa"),
+                    wordings=str(wordings),
+                    runner=str(spec.get("runner") or ""),
+                    link=str(spec.get("link") or ""),
+                    check_months=spec.get("check_months") or 12,
+                    actor=actor,
+                    request=request,
+                )
+            except GuideError as exc:
+                name = question.strip()[:60] or "(no question)"
+                raise GuideError(f'Answer "{name}": {exc} Nothing was imported.') from None
             existing.add(question.strip().lower())
             done["added"] += 1
         now = current()  # a topic filled above is never switched off
@@ -717,6 +736,65 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
         metadata={k: done[k] for k in ("filled", "added", "off")},
     )
     return done
+
+
+def export_answers(*, actor, request=None) -> dict:
+    """The guide as a file of answers, in the format ``import_answers`` reads (owner
+    2026-12-19: "add an export of the answers as well"): every filled topic with its values
+    under the field labels, the board's own questions and answers, and the topics switched
+    off. Importing it into an empty guide gives the same guide back; ``checked_on`` is there
+    for the reader (an import counts as checked on the day it is imported)."""
+    policy.require(actor, EDIT)
+    now = current()
+    out_topics: dict = {}
+    for topic in topics():
+        entry = now.get(topic.key)
+        if not filled(entry):
+            continue
+        values = {
+            f.label: str(entry.values.get(f.key, ""))
+            for f in topic.fields
+            if str(entry.values.get(f.key, "")).strip()
+        }
+        spec = {"values": values}
+        for name in ("note", "runner", "link"):
+            if getattr(entry, name):
+                spec[name] = getattr(entry, name)
+        spec["check_months"] = entry.check_months
+        if entry.checked_on:
+            spec["checked_on"] = entry.checked_on.isoformat()
+        out_topics[topic.key] = spec
+    answers = []
+    for entry in sorted(
+        (e for e in now.values() if e.key.startswith(QA_PREFIX) and filled(e)),
+        key=lambda e: int(e.key[len(QA_PREFIX) :]) if e.key[len(QA_PREFIX) :].isdigit() else 0,
+    ):
+        spec = {
+            "question": entry.question,
+            "answer": entry.note,
+            "section": entry.section,
+            "wordings": [w for w in (entry.wordings or "").splitlines() if w.strip()],
+        }
+        for name in ("runner", "link"):
+            if getattr(entry, name):
+                spec[name] = getattr(entry, name)
+        spec["check_months"] = entry.check_months
+        if entry.checked_on:
+            spec["checked_on"] = entry.checked_on.isoformat()
+        answers.append(spec)
+    switched_off = sorted(
+        k for k, e in now.items() if not k.startswith(QA_PREFIX) and e.switched_off
+    )
+    data = {"topics": out_topics, "answers": answers, "switch_off": switched_off}
+    from audit.services import record_event
+
+    record_event(
+        "community_guide.exported",
+        actor=None if actor is policy.SYSTEM else actor,
+        request=request,
+        metadata={"topics": len(out_topics), "answers": len(answers), "off": len(switched_off)},
+    )
+    return data
 
 
 # --- Questions Acorn couldn't answer ----------------------------------------------------------

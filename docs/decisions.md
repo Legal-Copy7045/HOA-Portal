@@ -3892,6 +3892,14 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 - Expected time: nothing on a green run; a failed-test retry adds about 1-3 minutes (one process, the kept test database); the record job about 20 seconds beside `ci-result`. Saves 30-60 minutes (a whole new CI run) whenever a release would have failed only from timing, about one release in three on 2026-12-18.
 - Trade-off accepted: a flow whose real bug only shows as a timeout can ship to the test site for a day; the nightly walk and the second-failure rule catch it.
 
+## D-ACORN-APPROVAL. Answers that need approval never say yes; "Start an ARC" and "Your open ARCs" (owner, 2026-12-19)
+
+**Decision.** Owner: "I asked can you paint your shed purple and it said 'yes you can providing you get approval', I'd prefer it didn't say 'yes' because people see that and will think it's permission and miss the rest of the reply"; "Or even a funny answer like 'I love purple, but it's not for me to decide - open an ARC with the board for approval'"; the buttons should read "your open ARCs" and "start an ARC". An answer that rests on someone's approval says what approval is needed, never yes or no; over it the helper says, in its own voice, that it isn't its call. The next-step button is "Start an ARC" (opens the new-request form) and the folded follow-on lists only the person's open ARCs.
+
+**Why this way.** The AI is told, and the portal also strips an opening yes/no from any answer that names an approval, so a model that ignores the instruction still can't show a bare yes. The playful line is chosen by the portal from fixed lines, so it never states a rule and never needs the AI's support check.
+
+**Limits.** An approval answer worded in an unusual way keeps its words after the yes/no is taken off ("Sheds need the Committee's approval first."). The lead shows only for questions that ask leave ("can I", "am I allowed").
+
 ## D-ACORN-DAFT. Playful answers to daft questions and a wider mix of "can't answer" lines (owner, 2026-12-19)
 
 **Decision.** Owner: "can Acorn (or its personas) answer some daft questions? And when it can't answer a question, mix up its responses?"; "For Duncan or Lilly, they should be able to give a silly answer as to where the other one is." About twenty kinds of daft question ("What time is it?", "Where do you live?", "Tell me a joke", "Are you a robot?", "Who's a good boy?", "Where is Lilly?") get a playful line in the helper's own voice, the time and date from the community's clock. The "can't answer" lines grew from 4 to 12 (rulebook quiet) and 2 to 8 (off topic), each helper adds its own, the money and legal sentence has three plain wordings, and nobody sees the same line twice in a row.
@@ -3899,6 +3907,8 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 **Why this way.** Fixed lines matched on the whole question, answered on the server: no AI call, nothing sent anywhere, no question used, nothing recorded, and the answer is instant. Matching only whole, short questions keeps real ones ("What time is the annual meeting?") on the usual path.
 
 **Limits.** A daft question worded unusually still gets a "can't answer" line. The lines never state a rule, fee or date of the community and never joke about money, fines or legal matters (`assistant.serious` questions are never matched); days of remembrance and the plain Help helper answer plainly; "are you real?" says it is a computer helper.
+
+**Follow-up (owner 2026-12-19).** "If I'm asking one of the dogs something, it shouldn't reply about itself in the 3rd person": the answering dog says I, me and my and names only the other dog. The dog is now fixed per login and day (a hash of the login and the date), because two requests that started a visit together each picked one at random and the page could show Duncan while the answers came from Lilly.
 
 
 ## D-AMEND. Amendment ballots: one question per amendment, voted at a noticed owners' meeting, with an independent teller (owner, 2026-12-18)
@@ -3945,8 +3955,19 @@ The owner asked for "a lightweight full screen wizard for HOs to set up their ac
 - **Co-owner invitations by email only.** In the wizard an owner on the deed invites another owner of the same home with no login: to the email on record when there is one (security review A1 holds: a typed address is ignored then), otherwise to an address the owner types (`channel=coowner`; the owner's deliberate exception to "only the board invites"), which becomes the record's email only when the invitee opens the link and signs up; the board is told. Five a day per owner. A co-owner not on record is a request to the board, never an invitation.
 - **"Your account was set up"** goes to every new login (and to a different address the record had) with a "This wasn't me" link (signed, 30 days, dies when the login is signed out everywhere): its GET only explains; the POST suspends a homeowner-side login at once (reason compromised, `by` none) and tells the board; a board or staff login is reported, not locked.
 - **The wizard** (`community.owner_setup`, `/welcome/setup/`, owners on the deed, permission `owner_setup.use`): right after sign-in setup, full screen, every step skippable: your home and co-owners; how we reach you (the D44 choice; urgent texts only while texts are on AND a provider is connected); paying (the auto-pay cost cards; "you're covered" when the household already pays automatically, never a second set-up); your helper (once the helpers, D-HELPERS, are in); then "You're all set" showing the chosen helper. Progress is times only (`OwnerSetupProgress`); the board's Owner setup table on Roll-out shows steps done, never choices; one reminder email a week after an owner stops.
-- **Still to come (next pull request):** the statement pay code and the pay page without sign-in.
+- The statement pay code and the pay page without sign-in: D-PAY-CODE.
 
+## D-PAY-CODE. Pay codes on paper statements: pay a home's amount due without signing in (owner, 2026-12-19)
+
+The owner chose (on the owner setup prototype, 2026-12-19): paper statements carry a pay code and QR code for a one-time payment without a login, "1 but nudges them to an account"; "a page to enter the payment code"; the code "just as unguessable" as the invitation code; "Make my account" knows the home and goes to "Which owner are you?". This is a deliberate exception to "no anonymous page except the sign-in steps", kept as narrow as the vendor form (D79):
+
+- Feature `statement_pay_codes`, off by default, and only while online payments can take money. Rule `statements.pay_code_days` (default 60, 14 to 120).
+- Every statement printed to mail gets a **new** 16-character code (the printed letters' alphabet, about 79 bits; only its SHA-256 kept, `payments.StatementPayCode`). Older codes keep working until they run out, so a reprint never breaks the copy in the mail; a sale ends them (the code belongs to the account it was printed for).
+- The QR opens `pay_code_open`, which swaps the code for a 30-minute session marker and drops it from the address bar; typing it is `pay_code` ("Just want to pay?" on the sign-in page). Both rate limited per client; one answer for every bad code.
+- The page shows the home's street address and the amount due, nothing else (no names, account number, activity). The amount is every open charge of today's account (no typed amount: a code can't put credit on an account). Bank, debit or credit with the usual surcharge rule, through the same hosted checkout; the supplier is never named. Five starts an hour per code. The checkout has no user or person and points at the code (a database constraint: one or the other, never a saved bank or autopay). The receipt goes to the home's owners who chose email.
+- **Make my account**: the home's owners on record with no login and an email on file get the usual emailed invitation to that address (shown masked), never while one is pending. Five a day per home.
+- Release 0.146 review (SIR-001, EXP-001, BUG-001, SEC-001): the board and the manager print statements, so whoever holds a code must never choose an owner's address. The builder's printed-letter sign-up for an owner with no email on file was taken out (that owner asks the board for a letter), and only the copy to be mailed carries a code (a Paper mail statement batch printed while it is still to be mailed by hand, or the print-and-mail service's copy; never a lot statement download, the batch preview, a closed batch, a notice, a reprint or a former owner's account; combined mailings' renders are catch-up #329).
+- Audit: `pay_code.issued`, `payments.checkout_started` with `pay_code`, `pay_code.signup_started`; ids only, never a code.
 
 ## D-VOLUNTEER. Volunteering: neighbors take turns at a shared job, run by a committee (owner, 2026-12-18)
 
@@ -3976,3 +3997,15 @@ The owner asked for "a lightweight full screen wizard for HOs to set up their ac
 **What.** `/ops/helper/` (`system.helper_insights`, sysadmins only; refused in demo mode as every `system.*` action): Worth a look first, six figures, questions per day, how it answered, helpers (questions and helpful rate; people per helper and the first-use answers from the choosable helpers, D-PERSONAS, once they are in), the top 10 topics, a weekday-by-hour grid, owners or board, phone or computer, the page asked from, the model that answered and the monthly cost against the AI limit. System administration gets a Helper insights card.
 
 **Privacy.** Counts only (`AssistantTally`): one dimension per row, never text or who asked, so an hour is never tied to a topic and the question row stays the day only (SEC-002). Topics come from a fixed word list, never the AI. Groups of one or two people show as "fewer than 3". Counts are kept two years and kept even when the board keeps no questions (a count holds nothing of the question). Example questions are the already scrubbed kept questions and go with them.
+
+## D-VOLUNTEER-STRIP. The season strip on the volunteering pages (owner, 2026-12-19)
+
+**Owner's request** (Steve, 2026-12-19): "I thought the volunteering page had a timeline view, did that disappear or not get built?" The mockup's season row was left out of 0.143.0.
+
+**How**: the owner's activity page and the committee view show every turn of the season as one block in order (`templates/operations/volunteering/_season_strip.html`), labeled by month, with a key; the blocks are not links (the list below links every turn, and 44px tap targets for a season of turns would not fit a phone). Five looks (`operations/volunteering.STRIP`): done (solid), taken (pale, also this turn), offered for a swap (amber outline), open (dashed red), missed or not marked done (red fill); the current turn is ringed. Each look differs by its border as well as its color and each block carries its dates and state as text for screen readers, so it reads in black and white. The strip names nobody: names stay in the list below under the D-VOLUNTEER rules.
+
+## D-VOLUNTEER-NAMES. The committee chooses whether neighbors see volunteers' names (owner, 2026-12-19)
+
+**Owner's request** (Steve, 2026-12-19): "put a setting in for the board/committee on whether names are shown or not."
+
+**How**: `VolunteerActivity.show_names` (operations 0030, default on, the D-VOLUNTEER behavior): on, neighbors who accepted the terms see a first name and last initial on the activity, turn and swap pages; off, they see "Taken" and "A neighbor". The people running the activity (its committee and the board, plus the manager and auditor on the board side) always see full names. Set on the activity's form ("Show volunteers' names to neighbors") by whoever runs it; the change is audited like any other activity field. The season strip names nobody either way.

@@ -450,8 +450,8 @@ Only the name, the drawing and a few playful lines change; answers, limits, what
 and what is kept are the same whoever is picked. Greetings for the day swap "I'm Acorn" for the
 helper's name; lines that only fit Acorn (`acorn_lines.ACORN_ONLY`: acorns, oaks, his cap and
 glasses) are never used by the others, who add their own busy lines and subtitles. The board sees
-"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up at
-random per visit (session `helper_visit`, kept for the day), the button and panel use that dog's
+"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up
+per login and day (`helpers._dog_of_the_day`: the same dog for every request that day, so the page and its answers never disagree; random when signed out; kept in session `helper_visit`; the carried conversation is dropped when the helper or dog changes), the button and panel use that dog's
 name, and the panel's subtitle says where the other is (`helper_art.json` `away`; on a day of
 remembrance plainly "<other> says hello too.").
 
@@ -476,7 +476,7 @@ for Send to the board (only the person's own carried conversation shows it), no 
 silly line (themselves: "Right here!"); other helpers leave it to the usual path. Never for a
 `serious` question; days of remembrance and the plain Help helper get `PLAIN` words (time and date
 still answered). Lines never state a community fact (tested for rule, fee and money words), are
-American English, and are not repeated back to back (session `acorn_daft_last`).
+American English, and are not repeated back to back (session `acorn_daft_last`). The dog answering speaks about itself in the first person and names only the other dog (owner 2026-12-19).
 
 "Can't answer" lines: `acorn_lines.NOT_FOUND` (12) and `OFF_TOPIC` (8), each helper's own in
 `acorn_lines.OWN` (the dogs' use `{other}`), `SERIOUS_NOT_FOUND` (3 plain wordings for money and
@@ -484,6 +484,27 @@ legal questions). `acorn_lines.line(kind, helper, request, other)` never repeats
 that kind for the person (session `acorn_last_line`, only for lines shown as answers, so a page
 load never writes the session); `options()` lists every line a helper may say. The plain Help
 helper and days of remembrance get `PLAIN_CANT`'s plain words.
+
+## Approval answers never say yes (D-ACORN-APPROVAL)
+
+Owner 2026-12-19 ("can I paint my shed purple?" got "Yes, you can, as long as you get approval":
+"people see that and will think it's permission"). The AI is told never to open with yes or no
+when the answer rests on someone's approval, and to say what approval is needed and from whom.
+`assistant.without_yes_or_no` makes sure: a summary naming approval, permission, consent or a
+permit loses an opening yes/no ("Yes, you can, as long as you get approval from X" and "No, not
+without X's approval" become "You need approval from X", "You need X's approval"). Over such an
+answer to a "can I...?" question, `Answer.lead` holds the helper's own line from
+`acorn_lines.not_my_call` ("I love purple, but it's not for me to decide!": a color named in the
+question is named back; plain "That needs approval before you start." on days of remembrance and
+for the plain Help helper), picked by the portal, never the AI. Buttons: the ARC next step is
+"Start an ARC" (the new-request form on Architectural requests); the folded follow-on under a
+general ARC question is "Your open ARCs" (`assistant_mine.answer("my_open_arc")`: only the
+person's own open requests, "See all your ARCs"); asking about one's own ARCs directly still lists
+them all. Board lists keep "Open Architectural requests".
+
+`ARTICLE`, `PART` and `CHAPTER` headings all end the section before them (`split_sections`,
+`SPLIT_VERSION` 5): a Rules quote had carried a lighting clause into "PART 4 - ARCHITECTURAL
+REVIEW PROCEDURE", and the AI cited it for the Part's opening words.
 
 ## The Community guide (D-COMMUNITY-GUIDE)
 
@@ -493,7 +514,7 @@ keeps a guide of everyday facts and Acorn reads it. "Allow the board to add a qu
 answer if we're seeing a trend in Acorn." Optional feature `community_guide` (on by default).
 
 Code: `community/guide_catalogue.py` (the ready-made topics), `community/community_guide.py`
-(reading, saving, Acorn's passages, unanswered groups, import), `community/guide_views.py`,
+(reading, saving, Acorn's passages, unanswered groups, import, export), `community/guide_views.py`,
 `templates/community/community_guide/`, model `GuideEntry` (`community/models_guide.py`).
 
 ### Topics
@@ -518,7 +539,7 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
   use their catalogue key; the board's own questions are `qa-<n>`.
 - `community_guide.view`: everyone who reads Help. `community_guide.edit`: the board; any one
   board member saves (owner's recommended choice 2026-12-18: information, not a decision).
-- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported`, the key and
+- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported` / `exported`, the key and
   counts only, never the text.
 
 ### Pages
@@ -528,7 +549,12 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
 - The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
   couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
   answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
-  200 KB at most, fills blank topics only and adds board answers once).
+  200 KB at most, fills blank topics only and adds board answers once; all or nothing: a refusal
+  names the topic or answer and the field, with its length, and keeps the paste in the box). Export
+  (owner 2026-12-19, `/help/community/manage/export/`, `community_guide.edit`, GET, a download with
+  `no-store`): filled topics by field label, live board answers, switched-off topics, in the import's
+  format; importing it into an empty guide gives the same export back (tested); audited
+  `community_guide.exported` with counts only.
 
 ### Acorn
 
