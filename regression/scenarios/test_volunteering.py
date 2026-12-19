@@ -156,4 +156,7 @@ def test_a_visitor_cannot_reach_the_committee_side(world, as_, activity):
         client.get(reverse("volunteer_board")),
         client.get(reverse("volunteer_manage", args=[activity.pk])),
     ):
-        assert response.status_code == 302 and "login" in response["Location"]
+        assert response.status_code == 302
+        # The visitor is sent to sign in and sees nothing of the committee side.
+        assert "login" in response["Location"]
+        assert activity.title not in response.content.decode()

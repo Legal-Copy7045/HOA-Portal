@@ -40,8 +40,8 @@ def test_every_step_is_in_exactly_one_section():
     assert len(listed) == len(set(listed)), "a step is in two sections"
     work = [s.key for s in setup.STEPS if s.kind != setup.REVIEW]
     assert sorted(listed) == sorted(work), "a step is in no section (or a section names a stranger)"
-    # B4 (0.104.0): two steps split into seven; D-ASSISTANT +1; D-COMMUNITY-GUIDE +1
-    assert len(work) == 43
+    # B4 (0.104.0): two steps split into seven; D-ASSISTANT +1; D-COMMUNITY-GUIDE +1; D-VOLUNTEER +1
+    assert len(work) == 44
 
 
 def test_sections_are_in_the_owners_order_with_plain_titles():

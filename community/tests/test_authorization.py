@@ -287,6 +287,7 @@ MEMBER_READS = {
     "vendor_review.view",  # Community vendor reviews (D140): read and report
     "vendor_review.report",
     "community_guide.view",  # D-COMMUNITY-GUIDE: Help, Community guide (everyday facts)
+    "volunteer.view",  # D-VOLUNTEER: the activities (optional feature)
 }
 
 
@@ -313,6 +314,7 @@ MEMBER_READS = {
                 "account.request_change",
                 "coowner.invite",  # D-OWNER-SETUP: invite the other owner of their home
                 "owner_setup.use",  # D-OWNER-SETUP: the setup steps after sign-up
+                "volunteer.take_part",  # D-VOLUNTEER: take a turn, swap, sign the terms
                 "budget.view_owner",
                 "sms.opt_in",
                 "reservation.request",
@@ -399,6 +401,8 @@ MEMBER_READS = {
                 # 0.109.0: the Activity log and Sends and deliveries (read only).
                 "audit.view_activity",
                 "comms.view_deliveries",
+                # D-VOLUNTEER: the board side of volunteering (read only).
+                "volunteer.view_all",
             },
         ),
         (
