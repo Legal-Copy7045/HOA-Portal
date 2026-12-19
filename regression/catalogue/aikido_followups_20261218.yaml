@@ -1,0 +1,11 @@
+# Fixes Aikido was promised as "queued for the catch-up" and that were never built (sweep of every
+# Aikido conversation, 2026-12-18). `match` runs over "<stage>:<check>".
+- feature: "Learning synonyms counts only questions still inside assistant.keep_days: a question past its keeping time that the daily purge hasn't removed yet never helps a word go to the AI (Aikido PR 213)"
+  since: "0.139"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_a_question_past_its_keeping_time_never_qualifies_a_word"]
+- feature: "A member's expense claim is named as owed to a board or committee member, never as a vendor's bill: the vendor statement ('Expense claim owed to a board or committee member', 'Repayment to a member'), the year-end package's invoices.csv (Kind column) and its approval trail ('Member repayment') (Aikido PR 225)"
+  since: "0.139"
+  match: ["^unit:ledger/tests/test_startup_costs\\.py::test_member_claims_are_named_as_owed_to_members_not_vendor_bills"]
+- feature: "The owners' refund email is sent only once the refund is recorded (after the transaction commits), never from inside it (0.137.0 review, catch-up issue 249)"
+  since: "0.139"
+  match: ["^unit:payments/tests/test_refund_requests\\.py::test_the_refund_email_waits_for_the_recording_to_commit"]

@@ -1418,7 +1418,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     with system_access("courtesy reminders"):
         for lot in Lot.objects.order_by("number"):
             owed = past_due(lot.pk, today, account=CURRENT)
-            # Opening balances in the go-live grace period get no reminder.
+            # Balances the go-live grace period holds get no reminder.
             if owed > 0 and go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
                 continue
             if owed <= 0 or CourtesyReminder.objects.filter(lot=lot, period=period).exists():
@@ -1525,10 +1525,9 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
         from ledger import go_live
 
         if go_live.past_due_not_held(case.lot_id, account=CURRENT) <= 0:
-            w = go_live.window()
             raise AccountingError(
-                "Only the opening balance is past due, and the go-live grace period holds it "
-                f"until {w[1]:%B} {w[1].day}, {w[1].year}: no new notice until then."
+                f"Nothing past due is due a notice: {go_live.notice_words()}. "
+                "No new notice until then."
             )
         data = letters.notice_pdf(case.lot, kind)
         # A copy by email to the owners who accepted email notice (D153)

@@ -546,7 +546,8 @@ def _arc_adopted(req, resolution, actor, request) -> str:
 
     decision = latest_decision(item)
     with_users = (
-        BoardVote.objects.filter(decision=decision, choice=VoteChoice.APPROVE)
+        BoardVote.objects.unscoped("arc adopted: board votes")
+        .filter(decision=decision, choice=VoteChoice.APPROVE)
         .exclude(person__user__isnull=True)
         .values_list("person__user_id", flat=True)
     )

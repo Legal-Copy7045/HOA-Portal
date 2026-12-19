@@ -365,25 +365,25 @@ def test_im_here_after_sign_in_once_per_person_and_refused_after_the_end(w):
     assert "data-submit-on-load" in owner.get(url).content.decode()
     owner.post(url, {"code": code})
     owner.post(url, {"code": code})
-    arrivals = MeetingArrival.objects.filter(meeting=m)
+    arrivals = MeetingArrival.objects.unscoped("test").filter(meeting=m)
     assert arrivals.count() == 1 and arrivals.get().how == "qr"
     assert arrivals.get().person_id == w["owner"].person.pk
     # A code from another meeting is refused.
     other = _meeting(b[0], title="Other meeting")
     _client(w["owner2"]).post(url, {"code": checkin.current_code(other)})
-    assert not MeetingArrival.objects.filter(person=w["owner2"].person).exists()
+    assert not MeetingArrival.objects.unscoped("test").filter(person=w["owner2"].person).exists()
     # The chair adds a walk-in by hand.
     _post(c[0], m, "walk_in", person=w["owner2"].person.pk)
-    walk = MeetingArrival.objects.get(person=w["owner2"].person)
+    walk = MeetingArrival.objects.unscoped("test").get(person=w["owner2"].person)
     assert walk.how == "walk_in" and walk.added_by_id == b[0].pk
     # Not the chair: refused.
     _post(c[1], m, "walk_in", person=w["manager"].person.pk)
-    assert not MeetingArrival.objects.filter(person=w["manager"].person).exists()
+    assert not MeetingArrival.objects.unscoped("test").filter(person=w["manager"].person).exists()
     # After the end: refused.
     _post(c[0], m, "end")
     late = _client(w["manager"])
     late.post(url, {"code": code})
-    assert not MeetingArrival.objects.filter(person=w["manager"].person).exists()
+    assert not MeetingArrival.objects.unscoped("test").filter(person=w["manager"].person).exists()
     with pytest.raises(checkin.CheckInError):
         checkin.arrive(m, checkin.current_code(m), actor=w["manager"])
     audit = AuditEvent.objects.filter(action="meeting.arrived")
@@ -513,9 +513,9 @@ def test_minutes_are_assembled_edited_approved_on_each_device_and_published(
     assert minutes.mode == "now" and minutes.sha256
     # An approval of an older text is refused.
     c[1].post(review, {"action": "approve", "sha": "0" * 64})
-    assert not LiveMinutesApproval.objects.exists()
+    assert not LiveMinutesApproval.objects.unscoped("test").exists()
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})
-    assert LiveMinutesApproval.objects.count() == 1
+    assert LiveMinutesApproval.objects.unscoped("test").count() == 1
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         c[2].post(review, {"action": "approve", "sha": minutes.sha256})
@@ -581,7 +581,7 @@ def test_approve_at_the_next_meeting_files_a_board_only_draft(w):
     assert not any(t.startswith("Approve the minutes of") for t in titles)
     review = reverse("live_minutes", args=[m.pk])
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})
-    assert not LiveMinutesApproval.objects.exists()
+    assert not LiveMinutesApproval.objects.unscoped("test").exists()
     assert "approved at the next meeting" in c[1].get(review).content.decode()
     from governance import services as governance
 
@@ -611,7 +611,7 @@ def test_approve_at_the_next_meeting_files_a_board_only_draft(w):
     titles = [i.title for i in my_items.items_for(w["board"][1])]
     assert any(t.startswith("Approve the minutes of") for t in titles)
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})
-    assert LiveMinutesApproval.objects.count() == 1
+    assert LiveMinutesApproval.objects.unscoped("test").count() == 1
 
 
 # --- Action items --------------------------------------------------------------------------------
@@ -686,7 +686,7 @@ def test_arrivals_approvals_and_phases_are_append_only(w):
         {"action": "approve", "sha": LiveMinutes.objects.get(meeting=m).sha256},
     )
     for model in (MeetingArrival, LiveMinutesApproval, LivePhase):
-        row = model.objects.first()
+        row = model._base_manager.first()
         with pytest.raises(AppendOnlyError):
             row.save()
         with pytest.raises(AppendOnlyError):

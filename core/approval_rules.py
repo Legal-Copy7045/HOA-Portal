@@ -934,6 +934,22 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="owner 2026-12-07, D111",
     ),
     _entry(
+        "owner_comms.prelaunch",
+        A_COMMS,
+        "Send an announcement past the pre-launch message hold",
+        "One person, or a mistake, reaching every owner before the portal opens.",
+        approvers=TWO,
+        allowed=(TWO,),
+        setup=None,
+        escalate=False,
+        fresh=None,
+        decision="D-PRELAUNCH",
+        note='Owner 2026-12-18: "it has to be a nuclear button though - 2 approvals before '
+        'anything goes out". Fixed: two board members other than the writer, each with a '
+        "fresh check (always asked, not a setting); no setup-mode, sole-board-member or "
+        "after-N-days fallback. Nothing here can be loosened.",
+    ),
+    _entry(
         "inbox.purge",
         A_COMMS,
         "Purge stored original emails",

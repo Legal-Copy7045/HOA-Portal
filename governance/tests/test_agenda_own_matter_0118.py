@@ -93,7 +93,7 @@ def test_a_member_who_becomes_a_party_during_the_consent_cannot_sign(board):
     with pytest.raises(agenda.AgendaError, match="own matter"):
         agenda.sign(decision, approve=True, fresh=True, actor=board[1])
     assert _refusals() == before + 1
-    assert not BoardVote.objects.filter(decision=decision, person=me).exists()
+    assert not BoardVote.objects.unscoped("test").filter(decision=decision, person=me).exists()
 
 
 def test_a_stale_edit_or_send_after_a_consent_was_sent_is_refused(board):

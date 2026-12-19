@@ -208,7 +208,9 @@ def recorded() -> dict:
     for every home with a neighbor recorded. One query."""
     out: dict[int, dict] = {}
     with system_access("neighbors import: recorded"):
-        rows = LotNeighbor.objects.values_list("lot__number", "neighbor__number", "side")
+        rows = LotNeighbor.objects.unscoped("recorded: neighbors").values_list(
+            "lot__number", "neighbor__number", "side"
+        )
         for lot, neighbor, side in rows:
             sides = out.setdefault(lot, {"left": None, "right": None, "other": set()})
             if side in ("left", "right"):

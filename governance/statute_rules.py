@@ -103,7 +103,9 @@ def _local_day(value: datetime.datetime) -> str:
 
 
 def _standing(election: Election):
-    return Candidate.objects.filter(election=election, accepted=True, withdrawn=False)
+    return Candidate.objects.unscoped("standing: candidates").filter(
+        election=election, accepted=True, withdrawn=False
+    )
 
 
 def contested(election: Election) -> bool:
@@ -367,7 +369,12 @@ def check_amendment_vote(vote: Vote, closes_at: datetime.datetime | None) -> Non
 
 def reviewer(vote: Vote) -> AmendmentReviewer | None:
     with system_access("amendment reviewer"):
-        return AmendmentReviewer.objects.filter(vote=vote).select_related("person").first()
+        return (
+            AmendmentReviewer.objects.unscoped("reviewer: amendment reviewers")
+            .filter(vote=vote)
+            .select_related("person")
+            .first()
+        )
 
 
 def certificate(vote: Vote) -> AmendmentReviewCertificate | None:
@@ -405,7 +412,9 @@ def name_reviewer(vote: Vote, *, person, actor, request=None) -> AmendmentReview
         raise StatuteError("Choose a current owner who is neither on the board nor the manager.")
     try:
         with transaction.atomic():
-            row = AmendmentReviewer.objects.create(vote=vote, person=person, named_by=actor)
+            row = AmendmentReviewer.objects.unscoped("name reviewer: amendment reviewers").create(
+                vote=vote, person=person, named_by=actor
+            )
     except IntegrityError as exc:
         raise StatuteError("This vote already has its reviewer.") from exc
     record_event("vote.reviewer_named", actor=actor, request=request, target=vote, metadata={})
@@ -498,7 +507,7 @@ def amendment_context(vote: Vote, user) -> dict:
     online = None
     if closed and cert is None and (is_reviewer or manage):
         with system_access("absentee count"):
-            online = Ballot.objects.filter(vote=vote).count()
+            online = Ballot.objects.unscoped("amendment context: ballots").filter(vote=vote).count()
     return {
         "amendment": {
             "citation": AMENDMENT_CITATION,

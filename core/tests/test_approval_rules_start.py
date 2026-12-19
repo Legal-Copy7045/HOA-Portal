@@ -148,6 +148,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "assistant.turn_on",  # D-ASSISTANT (2026-12-17): a second board member turns it on
         "community.delivery_request",  # D-NOLOGIN, owner 2026-12-17
         "payments.refund_request",  # D-REFUND-REQUEST, owner 2026-12-17
+        "owner_comms.prelaunch",  # D-PRELAUNCH, owner 2026-12-18
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 

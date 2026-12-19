@@ -2024,7 +2024,7 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .bank-processing a, .bank-processing-note a { display: inline-flex; align-items: center; min-height: 44px; }
 /* My account reads as sections (owner, 390 px screenshot, 2026-11-30): each section heading the
    same size with a light divider above; the balance label lines up with its amount on phones;
-   stacked statement rows line up with the card's edge; receipts stack; every link a 44 px target. */
+   stacked statement rows line up with the card's edge; a payment line's receipt icon (a 44 px target); every link a 44 px target. */
 .account-card > h3, .account-card .make-payment > h3 { font-size: 1rem; margin: 1.5rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line-2); }
 .account-card .make-payment { margin-top: 0; }
 .account-card .autopay-line .status { display: inline-block; vertical-align: baseline; }
@@ -2032,13 +2032,14 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .account-card .autopay-line { line-height: 1.6; }
 .account-card .pay-by-check > p:first-child { font-size: .87rem; }
 .account-card .pay-by-check strong { font-weight: 600; }
-.online-receipts > li { flex-wrap: wrap; align-items: flex-start; gap: .25rem .75rem; }
-.online-receipts .receipt-link, .account-card .remit-setting, .account-card [data-testid="account-people-link"] a { display: inline-flex; align-items: center; min-height: 44px; }
-.online-receipts .receipt-link { gap: .3rem; white-space: nowrap; }
+.account-card .receipt-link, .account-card .remit-setting, .account-card [data-testid="account-people-link"] a { display: inline-flex; align-items: center; min-height: 44px; }
+.account-card .receipt-link { white-space: nowrap; }
+.account-card .statement .receipt-link { justify-content: center; min-width: 44px; min-height: 44px; margin: -.7rem 0 -.7rem .15rem; vertical-align: middle; border-radius: 8px; }
+.account-card .statement .receipt-link .icon { width: 1.15rem; height: 1.15rem; }
+@media (hover: hover) { .account-card .statement .receipt-link:hover { background: var(--line-2); } }
 @media (max-width: 640px) {
   .account-card .card-head .balance { text-align: left; }
   .account-card table.stack-sm tr { padding-left: 0; padding-right: 0; }
-  .online-receipts .receipt-link { flex: 1 1 100%; }
 }
 
 /* People (Board -> People): homes and role chips. Owner is the quiet default;

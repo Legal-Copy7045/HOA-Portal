@@ -165,7 +165,7 @@ def test_i_m_here_takes_the_session_sign_in_while_the_meeting_is_live(w):
     signed_in_earlier = _client(b[1], age=2 * 3600)  # well past the 5-15 minute window
     r = _post(signed_in_earlier, m, "check_in")
     assert r.status_code == 302 and "reauthenticate" not in r["Location"]
-    checkin = MeetingCheckIn.objects.get(meeting=m, person=b[1].person)
+    checkin = MeetingCheckIn.objects.unscoped("test").get(meeting=m, person=b[1].person)
     assert checkin.fresh_method == "totp"
     assert checkin.basis == live_meeting.LIVE_SESSION  # 0.106.0 review EXP-006
     event = AuditEvent.objects.filter(action="meeting.checked_in").latest("pk")
@@ -178,7 +178,7 @@ def test_a_password_only_session_is_still_asked(w):
     _post(_client(b[0]), m, "start")
     r = _post(_client(b[1], age=None), m, "check_in")
     assert r.status_code == 302 and "reauthenticate" in r["Location"]
-    assert not MeetingCheckIn.objects.filter(person=b[1].person).exists()
+    assert not MeetingCheckIn.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def test_a_sign_in_older_than_twelve_hours_is_asked_again(w):
@@ -187,7 +187,7 @@ def test_a_sign_in_older_than_twelve_hours_is_asked_again(w):
     _post(_client(b[0]), m, "start")
     r = _post(_client(b[1], age=13 * 3600), m, "check_in")
     assert r.status_code == 302 and "reauthenticate" in r["Location"]
-    assert not MeetingCheckIn.objects.filter(person=b[1].person).exists()
+    assert not MeetingCheckIn.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def test_past_the_live_window_the_fresh_check_applies_again(w):
@@ -204,7 +204,7 @@ def test_past_the_live_window_the_fresh_check_applies_again(w):
     assert r.status_code == 302 and "reauthenticate" in r["Location"]
     # A fresh check still works as before.
     r = _post(_client(b[1]), m, "check_in")
-    assert MeetingCheckIn.objects.filter(person=b[1].person).exists()
+    assert MeetingCheckIn.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def test_only_that_meeting_while_it_runs(w):
@@ -415,7 +415,7 @@ def test_a_check_in_on_the_session_sign_in_ends_with_the_live_window(w):
         started_at=timezone.now() - datetime.timedelta(hours=5)
     )
     _post(_client(b[1], age=3600), m, "check_in")
-    row = MeetingCheckIn.objects.get(person=b[1].person)
+    row = MeetingCheckIn.objects.unscoped("test").get(person=b[1].person)
     live = LiveMeeting.objects.get(meeting=m)
     assert row.expires_at <= live.started_at + datetime.timedelta(
         hours=live_meeting.LIVE_WINDOW_HOURS
@@ -471,7 +471,7 @@ def test_removing_the_passkey_ends_its_live_meeting_sign_in(w):
     assert not live_meeting.live_session_covers(m, _request(c, b[1]))
     r = _post(c, m, "check_in")
     assert r.status_code == 302 and "reauthenticate" in r["Location"]
-    assert not MeetingCheckIn.objects.filter(person=b[1].person).exists()
+    assert not MeetingCheckIn.objects.unscoped("test").filter(person=b[1].person).exists()
 
 
 def test_removing_the_passkey_ends_its_fresh_check_and_a_remaining_one_still_counts(w):
@@ -501,7 +501,7 @@ def test_a_check_in_past_the_live_window_records_a_fresh_basis(w):
         - datetime.timedelta(hours=live_meeting.LIVE_WINDOW_HOURS, minutes=1)
     )
     _post(_client(b[1]), m, "check_in")  # a check just now
-    checkin = MeetingCheckIn.objects.get(meeting=m, person=b[1].person)
+    checkin = MeetingCheckIn.objects.unscoped("test").get(meeting=m, person=b[1].person)
     assert checkin.basis == live_meeting.FRESH
 
 

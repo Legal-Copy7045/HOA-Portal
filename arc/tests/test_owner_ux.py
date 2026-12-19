@@ -24,7 +24,7 @@ def png(name="photo.png"):
 
 @pytest.fixture
 def w():
-    lot, other_lot = LotFactory(street_address="12 Oak Creek Drive"), LotFactory()
+    lot, other_lot = LotFactory(street_address="12 Fictional Court"), LotFactory()
     ArcProjectType.objects.update_or_create(
         name="Fence", defaults={"guidance": "Plot plan, height, material and color."}
     )

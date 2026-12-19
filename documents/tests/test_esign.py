@@ -130,7 +130,9 @@ def send(board, doc, signers, **kw):
 
 
 def sign_via_page(client, user, envelope):
-    slot = SignerSlot.objects.get(envelope=envelope, user=user, replaced_by__isnull=True)
+    slot = SignerSlot.objects.unscoped("test").get(
+        envelope=envelope, user=user, replaced_by__isnull=True
+    )
     fresh(client, user)
     return client.post(
         reverse("signature_sign", args=[slot.pk]),
@@ -178,7 +180,10 @@ def test_parallel_flow_produces_the_signed_pdf_with_certificate_and_footers(
         envelope = send(board, library_doc, [signer1, signer2])
     assert {m.to[0] for m in mail.outbox} == {signer1.email, signer2.email}
     assert all(m.subject.startswith("[Board] ") for m in mail.outbox)
-    assert reverse("signature_sign", args=[envelope.slots.first().pk]) in mail.outbox[0].body
+    assert (
+        reverse("signature_sign", args=[envelope.slots.unscoped("test").first().pk])
+        in mail.outbox[0].body
+    )
     assert envelope.original_sha256 == library_doc.current_version.sha256
     assert envelope.original_pages == 2
     mail.outbox.clear()
@@ -224,7 +229,7 @@ def test_sequential_order_asks_the_next_signer_only_after_the_previous_signs(
         envelope = send(board, library_doc, [signer1, signer2], order="sequential")
     assert [m.to[0] for m in mail.outbox] == [signer1.email]
     mail.outbox.clear()
-    slot2 = SignerSlot.objects.get(envelope=envelope, user=signer2)
+    slot2 = SignerSlot.objects.unscoped("test").get(envelope=envelope, user=signer2)
     fresh(client, signer2)
     client.post(
         reverse("signature_sign", args=[slot2.pk]),
@@ -262,7 +267,7 @@ def test_offices_resolve_from_todays_holdings_with_warnings(board, signer1, libr
     envelope = esign.send(
         actor=board, title="T", kind="general", lines=lines, document=library_doc, send_anyway=True
     )
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     assert slot.office == "treasurer" and slot.chosen_as == "office"
 
 
@@ -298,7 +303,7 @@ def test_signing_records_the_fresh_method_or_the_signed_in_session(
     method, else "Signed-in session". A password-only, emailed-code, old or
     recovery-code entry is never recorded as a second factor."""
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     url = reverse("signature_sign", args=[slot.pk])
     post = {
         "action": "sign",
@@ -325,7 +330,7 @@ def test_signing_records_the_fresh_method_or_the_signed_in_session(
 
 def test_a_fresh_check_is_recorded_as_the_method(client, board, signer1, library_doc):
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     fresh(client, signer1)
     client.post(
         reverse("signature_sign", args=[slot.pk]),
@@ -342,7 +347,7 @@ def test_a_fresh_check_is_recorded_as_the_method(client, board, signer1, library
 def test_a_passkey_is_recorded_as_the_method(board, signer1, library_doc):
     envelope = send(board, library_doc, [signer1])
     event = esign.sign(
-        envelope.slots.get(),
+        envelope.slots.unscoped("test").get(),
         actor=signer1,
         typed_name=name_of(signer1),
         consent=True,
@@ -360,7 +365,7 @@ def test_a_phone_code_session_never_signs(rf, monkeypatch, board, signer1, libra
 
     monkeypatch.setattr(new_methods, "phone_session", lambda request, user: True)
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     request = rf.post("/")
     request.user = signer1
     request.session = {}
@@ -379,7 +384,7 @@ def test_a_phone_code_session_never_signs(rf, monkeypatch, board, signer1, libra
 
 def test_name_consent_and_fingerprint_are_checked(board, signer1, library_doc):
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     good = {
         "actor": signer1,
         "typed_name": name_of(signer1),
@@ -401,7 +406,7 @@ def test_name_consent_and_fingerprint_are_checked(board, signer1, library_doc):
 
 def test_nobody_signs_for_someone_else(client, board, signer1, signer2, library_doc):
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     for other in (board, signer2):
         with pytest.raises(PermissionDenied):
             esign.sign(
@@ -443,7 +448,7 @@ def test_decline_then_replace_keeps_prior_signatures(
     third = make_member(board=True)
     envelope = send(board, library_doc, [signer1, signer2])
     sign_via_page(client, signer1, envelope)
-    slot2 = SignerSlot.objects.get(envelope=envelope, user=signer2)
+    slot2 = SignerSlot.objects.unscoped("test").get(envelope=envelope, user=signer2)
     with django_capture_on_commit_callbacks(execute=True):
         esign.decline(slot2, actor=signer2, reason="I was not at that meeting")
     assert esign.state(envelope).status == esign.DECLINED
@@ -461,7 +466,7 @@ def test_decline_then_replace_keeps_prior_signatures(
     st = esign.state(envelope)
     assert st.status == esign.OPEN
     assert esign.SIGNED in [s.status for s in st.slots]  # signer1's signature stands
-    slot1 = SignerSlot.objects.get(envelope=envelope, user=signer1)
+    slot1 = SignerSlot.objects.unscoped("test").get(envelope=envelope, user=signer1)
     with pytest.raises(esign.EsignError, match="never taken back"):
         esign.replace_signer(slot1, actor=board, person=person_of(third), reason="x")
     sign_via_page(client, third, envelope)
@@ -486,7 +491,7 @@ def test_replace_with_the_new_office_holder(board, signer1, signer2, library_doc
         lines=[("office", "treasurer")],
         document=library_doc,
     )
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     with system_access("test"):
         holding = person_of(signer1).offices.get()
     community.end_office(holding=holding, end_date=timezone.localdate(), actor=SYSTEM)
@@ -581,7 +586,7 @@ def test_records_are_append_only_at_every_layer(
     sign_via_page(client, signer1, envelope)
     rows = [
         envelope,
-        envelope.slots.get(),
+        envelope.slots.unscoped("test").get(),
         SignatureEvent.objects.filter(envelope=envelope).first(),
         SignedDocument.objects.get(envelope=envelope),
     ]
@@ -810,7 +815,7 @@ def test_new_board_members_get_the_standing_acknowledgements_once(
             actor=SYSTEM,
         )
     envelope = SignatureEnvelope.objects.get(seat=seat, standing=item)
-    assert envelope.slots.get().user == newcomer
+    assert envelope.slots.unscoped("test").get().user == newcomer
     assert envelope.due_on == timezone.localdate() + datetime.timedelta(days=30)
     assert any(m.to == [newcomer.email] for m in mail.outbox)
     assert esign.standing_sweep() == 0  # never twice
@@ -854,7 +859,7 @@ def test_owners_and_the_manager_get_404_and_signers_only_their_slot(
     sign_via_page(client, signer1, envelope)
     owner = make_member(lots=[LotFactory(street_address="7 Owner Way")])
     manager = make_member(roles=[Role.MANAGER])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     urls = [
         ("get", reverse("signatures")),
         ("get", reverse("signature_new")),
@@ -984,7 +989,7 @@ def test_the_signing_as_line_is_shown_recorded_and_on_the_certificate(
         person=person_of(signer1), office=Office.TREASURER, start_date=days_ago(3), actor=SYSTEM
     )
     envelope = send(board, library_doc, [signer1, signer2])
-    slot1 = SignerSlot.objects.get(envelope=envelope, user=signer1)
+    slot1 = SignerSlot.objects.unscoped("test").get(envelope=envelope, user=signer1)
     fresh(client, signer1)
     page = client.get(reverse("signature_sign", args=[slot1.pk])).content.decode()
     assert f"You are signing as: <strong>Treasurer, {assoc}</strong>" in page
@@ -1057,7 +1062,7 @@ def test_someone_elses_signing_link_says_so_and_lists_your_own(client, board, si
     # gave a bare "Page not found". Still a 404 and nothing about that slot,
     # but it says why and lists the person's own waiting signatures.
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     other = make_member(board=True)
     client.force_login(other)
     response = client.get(reverse("signature_sign", args=[slot.pk]))
@@ -1075,7 +1080,7 @@ def test_someone_elses_signing_link_says_so_and_lists_your_own(client, board, si
 def test_the_signer_sees_the_document_without_a_fresh_check(client, board, signer1, library_doc):
     # D168 (owner, 2026-12-01) replaced 0.52.0's check before the page.
     envelope = send(board, library_doc, [signer1])
-    slot = envelope.slots.get()
+    slot = envelope.slots.unscoped("test").get()
     client.force_login(signer1)
     assert client.get(reverse("signature_sign", args=[slot.pk])).status_code == 200
     assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 200

@@ -170,7 +170,7 @@ def test_members_add_and_close_their_tasks(client, w):
     client.post(
         reverse("committee_action", args=[w["social"].pk, "task"]), {"title": "Book the pavilion"}
     )
-    task = BoardTask.objects.get(title="Book the pavilion")
+    task = BoardTask.objects.unscoped("test").get(title="Book the pavilion")
     assert task.committee_id == w["social"].pk
     client.post(reverse("committee_task_close", args=[w["social"].pk, task.pk]), {"status": "done"})
     task.refresh_from_db()

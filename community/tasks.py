@@ -45,6 +45,10 @@ NOTICES = {
     "mail_hold_on": "The pre-launch message hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch message hold under Settings to see it.",
+    "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
+    "two board members approved one announcement, which is now emailed to the owners with an "
+    "email address on file and queued on paper for the rest. Everything else stays held. Open "
+    "Owner notices under Paper mail to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '
     "Open Community settings to see it.",
     "test_phone_changed": "The test phone of this test system (Server tasks, Testers) was "
@@ -124,6 +128,10 @@ NEXT = {
         "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "prelaunch_sent": (
+        "owner_communications",
+        "nothing, if you expected it; if not, talk to the board right away.",
+    ),
     "prorate_changed": ("community_settings", "nothing, if you expected it."),
     "household_private_changed": ("community_settings", "nothing, if you expected it."),
     "test_phone_changed": ("my_items", "nothing, if you expected it."),
@@ -147,6 +155,8 @@ URGENT_KINDS = frozenset(
         # D173: never held in a digest; the change is about mail itself.
         "mail_hold_off",
         "mail_hold_on",
+        # D-PRELAUNCH: an announcement went past the hold.
+        "prelaunch_sent",
     }
 )
 
@@ -172,6 +182,7 @@ SUBJECTS = {
     "clarity_masking_changed": "Microsoft Clarity masking setting changed",
     "mail_hold_off": "Mail to the community opened (pre-launch message hold off)",
     "mail_hold_on": "Pre-launch message hold switched back on",
+    "prelaunch_sent": "Pre-launch announcement sent to owners",
 }
 
 

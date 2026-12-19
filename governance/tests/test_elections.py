@@ -80,7 +80,7 @@ def test_one_ballot_per_lot_and_choices_are_unlinked(w):
         )
     fields = {f.name for f in ElectionChoice._meta.get_fields()}
     assert fields == {"id", "election", "candidate"}
-    assert ElectionParticipation.objects.filter(election=election).count() == 1
+    assert ElectionParticipation.objects.unscoped("test").filter(election=election).count() == 1
 
 
 def test_too_many_choices_are_refused(w):
@@ -101,7 +101,7 @@ def test_proxy_holder_votes_for_the_lot_and_counts_for_quorum(w):
     assert {row["lot"].pk: row["by_proxy"] for row in choices}[lot_d.pk] is True
     cand = elections.ballot_candidates(election).get()
     elections.cast_election_ballot(election, lot_id=lot_d.pk, candidate_ids=[cand.pk], actor=c)
-    assert ElectionParticipation.objects.get(lot=lot_d).by_proxy is True
+    assert ElectionParticipation.objects.unscoped("test").get(lot=lot_d).by_proxy is True
     gov.record_attendance(w["meeting"], _person(c), actor=w["board"])
     q = elections.quorum_status(w["meeting"])
     assert q["in_person"] == 1 and q["by_proxy"] == 1 and q["represented"] == 2
@@ -222,7 +222,7 @@ def test_ballot_is_fixed_once_voting_opens(w):
     from governance.models import Candidate
 
     with pytest.raises((InternalError, IntegrityError, ProgrammingError)), transaction.atomic():
-        Candidate.objects.filter(pk=cand_a.pk).update(withdrawn=True)
+        Candidate.objects.unscoped("test").filter(pk=cand_a.pk).update(withdrawn=True)
 
 
 def test_withdrawal_during_nominations_is_audited(w):
@@ -273,7 +273,7 @@ def test_a_proxy_holder_who_sells_can_no_longer_vote_with_it(client, w):
             election, lot_id=lot_d.pk, candidate_ids=[candidate.pk], actor=c
         )
     with system_access("t"):
-        assert not ElectionParticipation.objects.filter(election=election).exists()
+        assert not ElectionParticipation.objects.unscoped("test").filter(election=election).exists()
 
 
 def test_a_buyer_is_not_told_the_sellers_election_ballot_was_theirs(client, w):
@@ -342,7 +342,7 @@ def test_nomination_list_names_the_owners_with_their_home(client, w):
     client.post(reverse("election_action", args=[w["e"].pk, "nominate"]), {"person": _person(b).pk})
     from governance.models import Candidate
 
-    assert Candidate.objects.filter(election=w["e"], person=_person(b)).exists()
+    assert Candidate.objects.unscoped("test").filter(election=w["e"], person=_person(b)).exists()
 
 
 def test_only_a_current_owner_can_be_named_as_nominee(client, w):
@@ -392,7 +392,9 @@ def test_written_consent_signatures_keep_the_office_or_director(client, w):
     consent = elections.propose_consent(title="Buy salt", text="Buy 2 tons.", actor=w["board"])
     elections.sign_consent(consent, approve=True, actor=w["board"])
     elections.sign_consent(consent, approve=True, actor=w["board2"])
-    rows = {s.person_id: s for s in ConsentSignature.objects.filter(consent=consent)}
+    rows = {
+        s.person_id: s for s in ConsentSignature.objects.unscoped("test").filter(consent=consent)
+    }
     president = rows[_person(w["board"]).pk]
     director = rows[_person(w["board2"]).pk]
     assert president.signing_as == f"President, {assoc}"

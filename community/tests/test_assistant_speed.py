@@ -131,14 +131,25 @@ def _call(replies, *, thinking="least", model="gemini-flash-lite-latest"):
     return result, sent
 
 
-def test_the_setting_goes_to_google_and_the_busy_fallback_gets_a_budget():
+def test_the_setting_goes_to_google_and_the_first_busy_fallback_gets_a_level():
     result, sent = _call([_error(503)] * 3 + [OK])
     assert result == {"found": False}
     first, last = sent[0][1]["generationConfig"], sent[-1][1]["generationConfig"]
     assert first["thinkingConfig"] == {"thinkingLevel": "minimal"}
-    assert ai.BUSY_FALLBACK_MODEL in sent[-1][0]
-    assert last["thinkingConfig"] == {"thinkingBudget": 0}
+    assert "gemini-3.1-flash-lite" in sent[-1][0]
+    assert last["thinkingConfig"] == {"thinkingLevel": "minimal"}
     assert first["maxOutputTokens"] == ai.ASSISTANT_MAX_OUTPUT
+
+
+def test_each_busy_fallback_gets_its_own_thinking_form():
+    """3.1 Flash-Lite takes a level; 2.5 Flash-Lite takes a budget."""
+    result, sent = _call([_error(503)] * 4 + [OK])
+    assert result == {"found": False}
+    by_model = [(url, body["generationConfig"]["thinkingConfig"]) for url, body in sent]
+    assert "gemini-3.1-flash-lite" in by_model[3][0]
+    assert by_model[3][1] == {"thinkingLevel": "minimal"}
+    assert "gemini-2.5-flash-lite" in by_model[4][0]
+    assert by_model[4][1] == {"thinkingBudget": 0}
 
 
 def test_googles_default_sends_no_thinking_setting_and_more_thinking_gets_more_room():

@@ -263,16 +263,22 @@ def _reversed(arrival) -> bool:
 
 
 def _record(meeting, person, how, actor, request) -> tuple[MeetingArrival, bool]:
-    existing = MeetingArrival.objects.filter(meeting=meeting, person=person).first()
+    existing = (
+        MeetingArrival.objects.unscoped("record: arrivals")
+        .filter(meeting=meeting, person=person)
+        .first()
+    )
     if existing is not None:
         return existing, False
     try:
         with transaction.atomic():
-            arrival = MeetingArrival.objects.create(
+            arrival = MeetingArrival.objects.unscoped("record: arrivals").create(
                 meeting=meeting, person=person, how=how, added_by=actor
             )
     except IntegrityError:
-        return MeetingArrival.objects.get(meeting=meeting, person=person), False
+        return MeetingArrival.objects.unscoped("record: arrivals").get(
+            meeting=meeting, person=person
+        ), False
     record_event(
         "meeting.arrived",
         actor=actor,
@@ -326,7 +332,11 @@ def walk_in_choices(meeting) -> list[dict]:
     from community.models import Ownership
     from governance import agenda
 
-    came = set(MeetingArrival.objects.filter(meeting=meeting).values_list("person_id", flat=True))
+    came = set(
+        MeetingArrival.objects.unscoped("walk in choices: arrivals")
+        .filter(meeting=meeting)
+        .values_list("person_id", flat=True)
+    )
     with system_access("check-in: walk-in choices"):
         if meeting.kind == MeetingKind.COMMITTEE:
             qr = MeetingQR.objects.filter(meeting=meeting).first()
@@ -386,7 +396,9 @@ def set_committee_code(meeting, committee_id, *, on: bool, actor, request=None) 
 
 def _counted(meeting):
     """The meeting's arrivals not marked "Not present" (E-3)."""
-    return MeetingArrival.objects.filter(meeting=meeting, reversal__isnull=True)
+    return MeetingArrival.objects.unscoped("counted: arrivals").filter(
+        meeting=meeting, reversal__isnull=True
+    )
 
 
 def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
@@ -527,9 +539,11 @@ def attendance(meeting) -> list[dict]:
         rows[r["person_id"]] = {**r, "how_words": how}
     live = LiveMeeting.objects.filter(meeting=meeting).first()
     if live is not None:
-        check_ins = MeetingCheckIn.objects.filter(
-            meeting=meeting, checked_in_at__gte=live.started_at
-        ).order_by("checked_in_at", "pk")
+        check_ins = (
+            MeetingCheckIn.objects.unscoped("attendance: check-ins")
+            .filter(meeting=meeting, checked_in_at__gte=live.started_at)
+            .order_by("checked_in_at", "pk")
+        )
         extra = [c for c in check_ins if c.person_id not in rows]
         with system_access("attendance: names of board members who checked in"):
             names = dict(
@@ -562,9 +576,11 @@ def attendance(meeting) -> list[dict]:
     more = attendance_log.present_ids(meeting) - set(rows)
     if more:
         firsts: dict[int, AttendanceEvent] = {}
-        for e in AttendanceEvent.objects.filter(
-            meeting=meeting, person_id__in=more, kind=AttendanceKind.JOINED
-        ).order_by("at", "pk"):
+        for e in (
+            AttendanceEvent.objects.unscoped("attendance: attendance events")
+            .filter(meeting=meeting, person_id__in=more, kind=AttendanceKind.JOINED)
+            .order_by("at", "pk")
+        ):
             firsts.setdefault(e.person_id, e)
         with system_access("attendance: names of who joined online or had the page open"):
             names = dict(
@@ -627,7 +643,11 @@ def my_arrival(meeting, user) -> MeetingArrival | None:
     me = _person(user)
     if me is None:
         return None
-    return MeetingArrival.objects.filter(meeting=meeting, person=me).first()
+    return (
+        MeetingArrival.objects.unscoped("my arrival: arrivals")
+        .filter(meeting=meeting, person=me)
+        .first()
+    )
 
 
 def qr_svg(url: str) -> str:

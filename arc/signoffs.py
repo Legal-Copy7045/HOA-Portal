@@ -87,7 +87,12 @@ def _hash(token: str) -> str:
 def neighbors_of(lot: Lot) -> list[Lot]:
     """Left, right, then other affected lots, as the board recorded them."""
     with system_access("neighbors of lot"):
-        rows = list(LotNeighbor.objects.filter(lot=lot).select_related("neighbor").order_by("side"))
+        rows = list(
+            LotNeighbor.objects.unscoped("neighbors of: neighbors")
+            .filter(lot=lot)
+            .select_related("neighbor")
+            .order_by("side")
+        )
     order = {"left": 0, "right": 1, "other": 2}
     rows.sort(key=lambda r: (order.get(r.side, 3), r.neighbor.number))
     return [r.neighbor for r in rows]
@@ -96,7 +101,11 @@ def neighbors_of(lot: Lot) -> list[Lot]:
 def neighbor_sides(lot: Lot) -> dict:
     """{"left": Lot|None, "right": Lot|None, "other": [Lot, ...]} for one lot."""
     with system_access("neighbor sides"):
-        rows = list(LotNeighbor.objects.filter(lot=lot).select_related("neighbor"))
+        rows = list(
+            LotNeighbor.objects.unscoped("neighbor sides: neighbors")
+            .filter(lot=lot)
+            .select_related("neighbor")
+        )
     out = {"left": None, "right": None, "other": []}
     for r in rows:
         if r.side in ("left", "right"):
@@ -126,9 +135,11 @@ def set_neighbors(
         seen.add(neighbor.pk)
         wanted.append((side, neighbor))
     with transaction.atomic(), system_access("set neighbors"):
-        LotNeighbor.objects.filter(lot=lot).delete()
+        LotNeighbor.objects.unscoped("set neighbors: neighbors").filter(lot=lot).delete()
         for side, neighbor in wanted:
-            LotNeighbor.objects.create(lot=lot, neighbor=neighbor, side=side)
+            LotNeighbor.objects.unscoped("set neighbors: neighbors").create(
+                lot=lot, neighbor=neighbor, side=side
+            )
     record_event(
         "arc.neighbors_set",
         actor=actor,
@@ -401,7 +412,9 @@ def withdraw_removed_affected(req: ArcRequest, lot_ids, *, actor, request=None) 
         return 0
     with system_access("plan neighbors"):
         plan = set(
-            LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
+            LotNeighbor.objects.unscoped("withdraw removed affected: neighbors")
+            .filter(lot_id=req.lot_id)
+            .values_list("neighbor_id", flat=True)
         )
     wanted = [n for n in lot_ids if n not in plan]
     count = _withdraw_waiting(
@@ -815,9 +828,8 @@ def asked_because(signoff: SignoffRequest) -> str:
     if signoff.lot_id:
         with system_access("neighbor side"):
             side = (
-                LotNeighbor.objects.filter(
-                    lot_id=signoff.arc_request.lot_id, neighbor_id=signoff.lot_id
-                )
+                LotNeighbor.objects.unscoped("asked because: neighbors")
+                .filter(lot_id=signoff.arc_request.lot_id, neighbor_id=signoff.lot_id)
                 .values_list("side", flat=True)
                 .first()
             )
@@ -962,7 +974,7 @@ def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
             .prefetch_related("responses")
         )
         sides = {}
-        for n in LotNeighbor.objects.filter(lot=req.lot):
+        for n in LotNeighbor.objects.unscoped("signoff form pdf: neighbors").filter(lot=req.lot):
             sides[n.neighbor_id] = n.side
     names = owner_names([r.lot_id for r in rows if r.lot_id])
     order = {"left": 0, "right": 1}
@@ -1039,7 +1051,10 @@ def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = Tr
     profile = CommunityProfile.get()
     with system_access("blank application form"):
         lot = ref.lot
-        sides = {n.neighbor_id: n.side for n in LotNeighbor.objects.filter(lot=lot)}
+        sides = {
+            n.neighbor_id: n.side
+            for n in LotNeighbor.objects.unscoped("application form pdf: neighbors").filter(lot=lot)
+        }
     names = owner_names(list(sides)) if neighbor_names else {}
     neighbors = []
     with system_access("blank application neighbors"):

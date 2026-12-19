@@ -90,9 +90,11 @@ def is_candidate(actor, election: Election) -> bool:
     if me is None:
         return False
     with system_access("candidate check"):
-        return Candidate.objects.filter(
-            election_id=election.pk, person=me, withdrawn=False
-        ).exists()
+        return (
+            Candidate.objects.unscoped("is candidate: candidates")
+            .filter(election_id=election.pk, person=me, withdrawn=False)
+            .exists()
+        )
 
 
 def refuse_candidate(
@@ -229,7 +231,7 @@ def nominate(election: Election, *, person: Person, statement: str = "", actor, 
         raise ElectionError("Only current owners can stand for the board.")
     me = _person(actor)
     try:
-        candidate = Candidate.objects.create(
+        candidate = Candidate.objects.unscoped("nominate: candidates").create(
             election=election,
             person=person,
             statement=(statement or "").strip()[:3000],
@@ -278,11 +280,17 @@ def accept_nomination(candidate: Candidate, *, actor, statement: str | None = No
         locked = Election.objects.select_for_update().get(pk=candidate.election_id)
         if locked.state != ElectionState.NOMINATIONS:
             raise ElectionError("Nominations are closed: the ballot is fixed.")
-        row = Candidate.objects.select_for_update().get(pk=candidate.pk)
+        row = (
+            Candidate.objects.unscoped("accept nomination: candidates")
+            .select_for_update()
+            .get(pk=candidate.pk)
+        )
         if row.withdrawn:
             raise ElectionError("This nomination was declined or withdrawn.")
         was_accepted = row.accepted
-        Candidate.objects.filter(pk=candidate.pk).update(**fields)
+        Candidate.objects.unscoped("accept nomination: candidates").filter(pk=candidate.pk).update(
+            **fields
+        )
     record_event(
         "election.candidate_accepted",
         actor=actor,
@@ -312,10 +320,16 @@ def withdraw_candidate(candidate: Candidate, *, actor, request=None):
                 "Voting has opened, so the ballot can no longer change. A candidate who "
                 "will not serve can decline the seat after the count."
             )
-        row = Candidate.objects.select_for_update().get(pk=candidate.pk)
+        row = (
+            Candidate.objects.unscoped("withdraw candidate: candidates")
+            .select_for_update()
+            .get(pk=candidate.pk)
+        )
         if row.withdrawn:
             return
-        Candidate.objects.filter(pk=candidate.pk).update(withdrawn=True)
+        Candidate.objects.unscoped("withdraw candidate: candidates").filter(pk=candidate.pk).update(
+            withdrawn=True
+        )
     outcome = WITHDRAWN if row.accepted else DECLINED
     record_event(
         "election.candidate_withdrawn" if row.accepted else "election.candidate_declined",
@@ -484,9 +498,9 @@ def _email_new_close(election: Election, *, old) -> int:
 
     with system_access("live nominees"):
         user_ids = list(
-            Candidate.objects.filter(election=election, withdrawn=False).values_list(
-                "person__user_id", flat=True
-            )
+            Candidate.objects.unscoped("email new close: candidates")
+            .filter(election=election, withdrawn=False)
+            .values_list("person__user_id", flat=True)
         )
     told = 0
     for user_id in user_ids:
@@ -548,7 +562,8 @@ def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
     from django.db.models import Q
 
     claimed = (
-        Candidate.objects.filter(pk=candidate.pk, accepted=False, withdrawn=False)
+        Candidate.objects.unscoped("remind nominee: candidates")
+        .filter(pk=candidate.pk, accepted=False, withdrawn=False)
         .filter(Q(reminded_at__isnull=True) | Q(reminded_at__lte=now - REMINDER_GAP))
         .update(reminded_at=now)
     )
@@ -572,7 +587,8 @@ def open_nominations_for(person_id) -> list[Candidate]:
         return []
     with system_access("my open nominations"):
         return list(
-            Candidate.objects.filter(
+            Candidate.objects.unscoped("open nominations for: candidates")
+            .filter(
                 person_id=person_id,
                 accepted=False,
                 withdrawn=False,
@@ -585,13 +601,19 @@ def open_nominations_for(person_id) -> list[Candidate]:
 
 def unaccepted_count(election: Election) -> int:
     with system_access("unaccepted nominees"):
-        return Candidate.objects.filter(election=election, accepted=False, withdrawn=False).count()
+        return (
+            Candidate.objects.unscoped("unaccepted count: candidates")
+            .filter(election=election, accepted=False, withdrawn=False)
+            .count()
+        )
 
 
 def ballot_candidates(election: Election):
-    return Candidate.objects.filter(
-        election=election, accepted=True, withdrawn=False
-    ).select_related("person")
+    return (
+        Candidate.objects.unscoped("ballot candidates: candidates")
+        .filter(election=election, accepted=True, withdrawn=False)
+        .select_related("person")
+    )
 
 
 def open_voting(
@@ -721,7 +743,9 @@ def lots_actor_may_vote_for(election: Election, actor) -> list[dict]:
                 out.setdefault(lot_id, True)
     with system_access("voted lots"):
         voted = set(
-            ElectionParticipation.objects.filter(election=election).values_list("lot_id", flat=True)
+            ElectionParticipation.objects.unscoped("lots actor may vote for: election turnout")
+            .filter(election=election)
+            .values_list("lot_id", flat=True)
         )
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in=list(out))}
     return [
@@ -743,7 +767,8 @@ def my_lots_participation(election: Election, user) -> tuple[list, list]:
     mine, earlier = [], []
     with system_access("my lots' election participation"):
         rows = (
-            ElectionParticipation.objects.filter(election=election, lot_id__in=roles.owned_lot_ids)
+            ElectionParticipation.objects.unscoped("my lots participation: election turnout")
+            .filter(election=election, lot_id__in=roles.owned_lot_ids)
             .select_related("lot")
             .order_by("lot__number")
         )
@@ -781,9 +806,9 @@ def cast_election_ballot(
             raise ElectionError("Choose from the candidates on the ballot.")
         try:
             with transaction.atomic():
-                ElectionParticipation.objects.create(
-                    election=locked, lot_id=lot_id, cast_by=actor, by_proxy=allowed[lot_id]
-                )
+                ElectionParticipation.objects.unscoped(
+                    "cast election ballot: election turnout"
+                ).create(election=locked, lot_id=lot_id, cast_by=actor, by_proxy=allowed[lot_id])
         except IntegrityError as exc:
             raise ElectionError("A ballot was already cast for this home.") from exc
         # Into the mixing pool, unlinked from the participation row; written
@@ -829,7 +854,11 @@ def tally(election: Election) -> dict:
         r["elected"] = i < seats and r["votes"] > 0 and not (tie_for_last and r["votes"] == cutoff)
         r["tied"] = tie_for_last and r["votes"] == cutoff
     with system_access("turnout"):
-        ballots = ElectionParticipation.objects.filter(election=election).count()
+        ballots = (
+            ElectionParticipation.objects.unscoped("tally: election turnout")
+            .filter(election=election)
+            .count()
+        )
     return {"rows": rows, "ballots": ballots, "tie_for_last": tie_for_last, "pending": pending}
 
 
@@ -971,9 +1000,9 @@ def quorum_status(meeting: Meeting) -> dict:
 
     with system_access("quorum"):
         present = set(
-            Attendance.objects.filter(meeting=meeting, present=True).values_list(
-                "person_id", flat=True
-            )
+            Attendance.objects.unscoped("quorum status: attendance")
+            .filter(meeting=meeting, present=True)
+            .values_list("person_id", flat=True)
         )
         # QR check-in (0.90.0, D196): owners who checked in are present.
         from governance.checkin import arrived_person_ids
@@ -1035,7 +1064,7 @@ def propose_consent(*, title: str, text: str, citation: str = "", actor, request
     if not title or not (text or "").strip():
         raise ElectionError("A resolution needs a title and its text.")
     with transaction.atomic(), system_access("consent signers"):
-        consent = ConsentRequest.objects.create(
+        consent = ConsentRequest.objects.unscoped("propose consent: written consents").create(
             title=title, text=text.strip(), citation=single_line(citation)[:200], created_by=actor
         )
         consent.signers.set(
@@ -1058,7 +1087,11 @@ def sign_consent(consent: ConsentRequest, *, approve: bool, actor, request=None)
     require(actor, "resolution.record")
     me = _person(actor)
     with transaction.atomic(), system_access("consent signers"):
-        locked = ConsentRequest.objects.select_for_update().get(pk=consent.pk)
+        locked = (
+            ConsentRequest.objects.unscoped("sign consent: written consents")
+            .select_for_update()
+            .get(pk=consent.pk)
+        )
         if locked.state != ConsentState.OPEN:
             raise ElectionError("This consent is no longer open.")
         if me is None or not locked.signers.filter(pk=me.pk).exists():
@@ -1066,7 +1099,7 @@ def sign_consent(consent: ConsentRequest, *, approve: bool, actor, request=None)
         try:
             with transaction.atomic():
                 signed_as = capacity.board_member(me) or capacity.director()
-                ConsentSignature.objects.create(
+                ConsentSignature.objects.unscoped("sign consent: consent signatures").create(
                     consent=locked,
                     person=me,
                     signed_by=actor,
@@ -1076,8 +1109,13 @@ def sign_consent(consent: ConsentRequest, *, approve: bool, actor, request=None)
         except IntegrityError as exc:
             raise ElectionError("You have already signed.") from exc
         if not approve:
-            ConsentRequest.objects.filter(pk=locked.pk).update(state=ConsentState.FAILED)
-        elif locked.signatures.filter(approve=True).count() == locked.signers.count():
+            ConsentRequest.objects.unscoped("sign consent: written consents").filter(
+                pk=locked.pk
+            ).update(state=ConsentState.FAILED)
+        elif (
+            locked.signatures.unscoped("consent count").filter(approve=True).count()
+            == locked.signers.count()
+        ):
             from governance.services import record_resolution
 
             resolution = record_resolution(
@@ -1093,9 +1131,9 @@ def sign_consent(consent: ConsentRequest, *, approve: bool, actor, request=None)
                 actor=actor,
                 request=request,
             )
-            ConsentRequest.objects.filter(pk=locked.pk).update(
-                state=ConsentState.ADOPTED, resolution=resolution
-            )
+            ConsentRequest.objects.unscoped("sign consent: written consents").filter(
+                pk=locked.pk
+            ).update(state=ConsentState.ADOPTED, resolution=resolution)
     record_event(
         "consent.signed",
         actor=actor,
@@ -1111,8 +1149,10 @@ def withdraw_consent(consent: ConsentRequest, *, actor, request=None) -> None:
     """Any board member may withdraw an open consent (e.g. a signer left the
     board, so it can never become unanimous)."""
     require(actor, "resolution.record")
-    updated = ConsentRequest.objects.filter(pk=consent.pk, state=ConsentState.OPEN).update(
-        state=ConsentState.WITHDRAWN
+    updated = (
+        ConsentRequest.objects.unscoped("withdraw consent: written consents")
+        .filter(pk=consent.pk, state=ConsentState.OPEN)
+        .update(state=ConsentState.WITHDRAWN)
     )
     if updated:
         record_event("consent.withdrawn", actor=actor, request=request, target=consent)
@@ -1130,7 +1170,8 @@ def consents_awaiting(user) -> list:
 
     with system_access("consents awaiting a signer"):
         return list(
-            ConsentRequest.objects.filter(state=ConsentState.OPEN, signers=me)
+            ConsentRequest.objects.unscoped("consents awaiting: written consents")
+            .filter(state=ConsentState.OPEN, signers=me)
             .exclude(signatures__person=me)
             .order_by("created_at", "pk")
         )

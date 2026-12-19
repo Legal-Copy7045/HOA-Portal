@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
 
@@ -176,7 +176,10 @@ class Meeting(models.Model):
         return self.ends_at or self.starts_at + DEFAULT_MEETING_LENGTH
 
 
-class Attendance(models.Model):
+class Attendance(ScopedModel):
+    scope_person_path = "person"
+    objects = ScopedQuerySet.as_manager()
+
     meeting = models.ForeignKey(Meeting, on_delete=models.PROTECT, related_name="attendance")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     present = models.BooleanField(default=True)
@@ -505,12 +508,15 @@ class VoteOption(models.Model):
         return self.label
 
 
-class Ballot(AppendOnlyModel):
+class Ballot(ScopedAppendOnlyModel):
     """One cast ballot. Never changed. Formal: one per lot; informal: one per person.
 
     On a secret vote the ballot records only that this person/lot voted
     (``option`` is empty); the choice is a separate, unlinkable
     ``SecretChoice`` row (decision D21)."""
+
+    scope_lot_path = "lot"
+    scope_person_path = "person"
 
     vote = models.ForeignKey(Vote, on_delete=models.PROTECT, related_name="ballots")
     option = models.ForeignKey(
@@ -822,7 +828,10 @@ class Election(models.Model):
         raise PermissionError("Elections are kept.")
 
 
-class Candidate(models.Model):
+class Candidate(ScopedModel):
+    scope_person_path = "person"
+    objects = ScopedQuerySet.as_manager()
+
     election = models.ForeignKey(Election, on_delete=models.PROTECT, related_name="candidates")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     statement = models.TextField(blank=True)
@@ -846,8 +855,10 @@ class Candidate(models.Model):
         return f"candidate #{self.pk}"
 
 
-class ElectionParticipation(AppendOnlyModel):
+class ElectionParticipation(ScopedAppendOnlyModel):
     """That a lot voted (and who cast it, in person or by proxy). No choices."""
+
+    scope_lot_path = "lot"
 
     election = models.ForeignKey(Election, on_delete=models.PROTECT, related_name="+")
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
@@ -936,9 +947,12 @@ class ConsentState(models.TextChoices):
     WITHDRAWN = "withdrawn", "Withdrawn"
 
 
-class ConsentRequest(models.Model):
+class ConsentRequest(ScopedModel):
     """A board resolution by unanimous written consent, without a meeting.
     Every board member serving when it is proposed must approve."""
+
+    scope_person_path = "signers"
+    objects = ScopedQuerySet.as_manager()
 
     title = models.CharField(max_length=200)
     text = models.TextField()
@@ -963,9 +977,11 @@ class ConsentRequest(models.Model):
         raise PermissionError("Consent requests are kept.")
 
 
-class ConsentSignature(AppendOnlyModel, SigningCapacityFields):
+class ConsentSignature(ScopedAppendOnlyModel, SigningCapacityFields):
     """D142: keeps the capacity the board member signed in (the office held
     that day, or "Director"), fixed at signing."""
+
+    scope_person_path = "person"
 
     consent = models.ForeignKey(ConsentRequest, on_delete=models.PROTECT, related_name="signatures")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")

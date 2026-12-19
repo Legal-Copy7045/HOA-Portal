@@ -199,7 +199,7 @@ def test_round_trip_keeps_keys_byte_identical_and_settings(world):
     data = json.loads(keep_config.dumps(keep_config.export_data()))
     config = [label for label, _ in keep_config.CONFIG_MODELS]
     _wipe(config, users=[world["demo"].pk])
-    assert not CredentialValue.objects.exists() and not Tester.objects.exists()
+    assert not CredentialValue.objects.exists() and not Tester.objects.unscoped("test").exists()
     credentials.forget()
 
     result = keep_config.import_data(data)
@@ -209,7 +209,7 @@ def test_round_trip_keeps_keys_byte_identical_and_settings(world):
     assert credentials.pin("stripe") == ACCOUNT
     assert credentials.is_set("STRIPE_SECRET_KEY")
     assert credentials.overview(credentials.BY_KEY["stripe"]) is not None
-    assert Tester.objects.get().email == "tester.one@portal-test.invalid"
+    assert Tester.objects.unscoped("test").get().email == "tester.one@portal-test.invalid"
     assert dict(FeatureSetting.objects.values_list("key", "enabled")) == {
         "reservations": False,
         "bank_feeds": True,
@@ -545,5 +545,5 @@ def test_a_tester_added_from_people_is_kept_without_the_person(world):
     assert all(r["fields"]["person"] is None for r in rows)
     _wipe([label for label, _ in keep_config.CONFIG_MODELS], users=[world["demo"].pk])
     keep_config.import_data(data)
-    kept = Tester.objects.get(email="from.people@portal-test.invalid")
+    kept = Tester.objects.unscoped("test").get(email="from.people@portal-test.invalid")
     assert kept.from_people and kept.person_id is None

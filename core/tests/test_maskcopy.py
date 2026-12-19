@@ -343,7 +343,7 @@ def test_secret_ballots_are_untouched_and_the_sealed_pool_is_dropped(settings):
     with system_access("test"):
         assert PendingSecretChoice.objects.filter(vote=still_open).exists()
     choices, ballots = snapshot()
-    assert len(choices) == 4 and Ballot.objects.filter(vote=closed).count() == 4
+    assert len(choices) == 4 and Ballot.objects.unscoped("test").filter(vote=closed).count() == 4
     maskcopy.mask("default")
     assert snapshot() == (choices, ballots)
     with system_access("test"):

@@ -111,6 +111,9 @@ variants:
   payments.refund_request:
     persona: "board member"
     variant: "Approve a refund of an online payment: set Who approves to 'one board member'; the one who asked completes it alone, recorded, and gets the Stripe steps."
+  owner_comms.prelaunch:
+    persona: "board member"
+    variant: "Send an announcement past the pre-launch message hold: nothing can be changed (fixed at two board members, each with a fresh check); the page shows the row with no other choice, the writer is refused, and one approval sends nothing."
   vendor.activate:
     persona: "board member"
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."

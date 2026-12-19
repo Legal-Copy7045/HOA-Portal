@@ -143,7 +143,9 @@ def test_confirming_creates_meetings_and_deadlines_once_and_sends_nothing(w, con
         datetime.datetime(2027, 4, 13, 19)
     )
     assert annual.notice_sent_at is None
-    item = ComplianceItem.objects.get(title__startswith="Send every owner the adopted")
+    item = ComplianceItem.objects.unscoped("test").get(
+        title__startswith="Send every owner the adopted"
+    )
     assert item.due_on == datetime.date(2027, 11, 19) and item.recurrence == "once"
     assert "§ 5303(b)" in item.citation
     assert BaseCalendarEntry.objects.filter(fiscal_year=FY).count() == 13 + expected
@@ -196,7 +198,9 @@ def test_moved_meetings_keep_the_acts_timing(w, configured):
     )
     annual = Meeting.objects.get(kind=MeetingKind.ANNUAL)
     assert timezone.localtime(annual.starts_at).date() == datetime.date(2027, 4, 24)
-    notice = ComplianceItem.objects.get(title__startswith="Send every owner the notice")
+    notice = ComplianceItem.objects.unscoped("test").get(
+        title__startswith="Send every owner the notice"
+    )
     assert notice.due_on == datetime.date(2027, 4, 14)  # follows the moved meeting
 
 

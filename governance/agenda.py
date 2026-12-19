@@ -1619,10 +1619,14 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
             raise AgendaError("Only the board members asked can sign.")
         if me.pk not in {p.pk for p in serving_people()}:
             raise AgendaError("Only serving board members can sign.")
-        if BoardVote.objects.filter(decision=decision, person=me).exists():
+        if (
+            BoardVote.objects.unscoped("sign: board votes")
+            .filter(decision=decision, person=me)
+            .exists()
+        ):
             raise AgendaError("You have already signed.")
         choice = VoteChoice.APPROVE if approve else VoteChoice.OBJECT
-        BoardVote.objects.create(
+        BoardVote.objects.unscoped("sign: board votes").create(
             decision=decision,
             person=me,
             choice=choice,
@@ -1646,7 +1650,7 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
 
 
 def tally(decision) -> dict:
-    votes = list(BoardVote.objects.filter(decision=decision))
+    votes = list(BoardVote.objects.unscoped("tally: board votes").filter(decision=decision))
     count = {c: sum(1 for v in votes if v.choice == c) for c in VoteChoice.values}
     return {
         "votes": votes,
@@ -1694,7 +1698,11 @@ def send_reminders(now=None) -> int:
         closes_at__lte=now + datetime.timedelta(hours=REMINDER_HOURS),
         reminder__isnull=True,
     ):
-        voted = set(BoardVote.objects.filter(decision=decision).values_list("person_id", flat=True))
+        voted = set(
+            BoardVote.objects.unscoped("send reminders: board votes")
+            .filter(decision=decision)
+            .values_list("person_id", flat=True)
+        )
         waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
@@ -1826,7 +1834,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             documents=_doc_hashes(item),
             sent_by=actor,
         )
-        BoardVote.objects.bulk_create(
+        BoardVote.objects.unscoped("record meeting votes: board votes").bulk_create(
             BoardVote(decision=decision, person_id=pk, choice=c, how="recorded", recorded_by=actor)
             for pk, c in choices.items()
         )
@@ -2148,7 +2156,12 @@ def awaiting_signature(user) -> list:
     for d in BoardDecision.objects.filter(
         path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
     ).select_related("item"):
-        if me.pk in d.eligible and not BoardVote.objects.filter(decision=d, person=me).exists():
+        if (
+            me.pk in d.eligible
+            and not BoardVote.objects.unscoped("awaiting signature: board votes")
+            .filter(decision=d, person=me)
+            .exists()
+        ):
             out.append(d)
     return out
 
@@ -2372,9 +2385,9 @@ def _vote_rows(decision) -> list[dict]:
     # Guided meeting (D-LIVE): votes the chair recorded for a member present
     # by phone are marked so in the minutes.
     by_phone = set(
-        LiveBallot.objects.filter(decision=decision, how="recorded").values_list(
-            "person_id", flat=True
-        )
+        LiveBallot.objects.unscoped("vote rows: live ballots")
+        .filter(decision=decision, how="recorded")
+        .values_list("person_id", flat=True)
     )
     rows = [
         {
@@ -2382,7 +2395,9 @@ def _vote_rows(decision) -> list[dict]:
             "choice": v.get_choice_display()
             + (" (by phone, recorded by the chair)" if v.person_id in by_phone else ""),
         }
-        for v in BoardVote.objects.filter(decision=decision).order_by("pk")
+        for v in BoardVote.objects.unscoped("vote rows: board votes")
+        .filter(decision=decision)
+        .order_by("pk")
     ]
     rows += [
         {"name": names.get(pk, ""), "choice": "Abstained (own matter)"} for pk in decision.excluded

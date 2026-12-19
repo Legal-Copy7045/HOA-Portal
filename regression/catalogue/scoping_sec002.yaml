@@ -1,0 +1,9 @@
+# SEC-002 (D-SEC002, 2026-12-18): every home and person record is scoped, and a
+# passkey or app vouched for by an unconfirmed one inherits its mark (option A).
+# `match` runs over "<stage>:<check>".
+- feature: "Every model with a foreign key to a home, person or ownership account is scoped (an unscoped read raises; owners see their own rows, the board all); history tables of scoped models are read only where listed"
+  since: "0.139"
+  match: ["^unit:core/tests/test_scoping_every_model\\.py::"]
+- feature: "A passkey or app added while signed in only with an unconfirmed one (added after a phone-code start) inherits the not-confirmed mark with no wait: homeowners see no change, and it never lifts the elevation guard until a second board member confirms it"
+  since: "0.139"
+  match: ["^unit:accounts/tests/test_vouched_methods_sec002\\.py::"]

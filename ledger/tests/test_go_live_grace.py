@@ -309,3 +309,150 @@ def test_statement_email_carries_the_line(held_today):
         pay_url="",
     )
     assert "No late fees on your opening balance until" in body
+
+
+# --- Covering every charge (golive.grace_all_charges, owner 2026-12-18) -------------------
+
+
+def _all(value="true"):
+    _rule("golive.grace_all_charges", value)
+
+
+def test_covering_every_charge_needs_the_board_resolution(w):
+    with pytest.raises(CommunityError, match="citation"):
+        community.set_rule(key="golive.grace_all_charges", value="true", actor=w["board"])
+    from community.models import Role
+
+    with pytest.raises(PermissionDenied):
+        community.set_rule(
+            key="golive.grace_all_charges",
+            value="true",
+            citation=CITE,
+            actor=make_member(roles=[Role.MANAGER]),
+        )
+    assert not go_live.covers_all()
+    community.set_rule(
+        key="golive.grace_all_charges", value="true", citation=CITE, actor=w["board"]
+    )
+    assert go_live.covers_all()
+    event = AuditEvent.objects.filter(action="community.rule_changed").latest("id")
+    assert event.metadata == {"key": "golive.grace_all_charges", "has_citation": True}
+
+
+def test_it_is_on_the_collections_step_too(w):
+    from community import setup
+
+    assert "golive.grace_all_charges" in [s.key for s in setup.rules_for("collections")]
+
+
+def test_every_charge_is_held_while_it_runs(w):
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    assert go_live.held_before(D(2026, 10, 15)) == D(2026, 12, 1)
+    assert go_live.is_held(D(2026, 11, 1), D(2026, 11, 20))
+    assert go_live.held_before(D(2026, 12, 1)) is None
+    _all("false")
+    assert go_live.held_before(D(2026, 10, 15)) == D(2026, 10, 1)
+
+
+def test_no_late_fee_for_months_that_fall_late_inside_it(w):
+    for month in (10, 11, 12):
+        services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+    lots = {w["held"], w["fresh"]}
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    # October's and November's dues fell late inside the period: no late fee,
+    # not on the day and not after it ends.
+    assert services.late_fee_candidates(year=2026, month=10, on=D(2026, 10, 20)) == []
+    assert services.late_fee_candidates(year=2026, month=11, on=D(2026, 11, 20)) == []
+    assert services.late_fee_candidates(year=2026, month=10, on=D(2026, 12, 20)) == []
+    assert services.post_late_fees(year=2026, month=11, actor=w["board"], on=D(2026, 12, 2)) == 0
+    # December's dues fall late after it: the normal rules.
+    assert _late(12, D(2026, 12, 20)) == lots
+    # Only opening balances held: October's dues get their fee as before.
+    _all("false")
+    assert _late(10, D(2026, 10, 20)) == lots
+
+
+def test_special_assessment_installments_inside_it_get_no_late_fee(w):
+    from ledger import special_assessments as sa
+
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    entry = _charge(w["held"], 10000, D(2026, 10, 1), "Installment")
+    assert go_live.late_fee_waived(entry.posted_on, D(2026, 10, 17), D(2026, 12, 20))
+    assert not go_live.late_fee_waived(D(2026, 12, 1), D(2026, 12, 17), D(2026, 12, 20))
+    assert sa.late_fee_candidates(D(2026, 10, 20)) == []
+
+
+def test_no_interest_on_new_charges_while_it_runs(w):
+    features.set_feature("overdue_interest", True, actor=SYSTEM)
+    _rule("interest.annual_rate_bp", "1200", "Declaration §9.2 (test)")
+    _rule("interest.grace_days", "0")
+    for month in (9, 10):
+        services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+    policy = interest.current_policy()
+    lot = w["held"]
+    on = D(2026, 11, 15)
+    account = account_on(lot.pk, on)
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    assert interest.principal_for(lot.pk, account, on, policy) == 0
+    assert interest.principal_for(lot.pk, account, D(2026, 12, 15), policy) == 9000
+
+
+@pytest.fixture
+def all_today(w):
+    """A grace period covering every charge, running today, with a charge
+    posted inside it and now past due."""
+    _rule("collections.first_notice_days", "1", "Collection policy (test)")
+    _grace(TODAY - datetime.timedelta(days=10), TODAY + datetime.timedelta(days=50))
+    _all()
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=5), "Gate repair share")
+    return w
+
+
+def test_new_charges_get_no_reminder_step_or_notice(all_today):
+    w = all_today
+    t = collection_policy.timeline(w["held"])
+    assert t.paused and not t.next_key
+    assert t.status.startswith("Paused: go-live grace period until")
+    with pytest.raises(collection_policy.CollectionPolicyError, match="every balance"):
+        collection_policy.send_reminder(w["held"], actor=w["board"])
+    case = services.open_case(lot=w["held"], actor=w["board"])
+    with pytest.raises(accounting.AccountingError, match="every balance"):
+        accounting.generate_case_letter(case, actor=w["board"])
+    _rule("collections.courtesy_reminder_day", "1")
+    mail.outbox.clear()
+    assert accounting.send_courtesy_reminders(today=TODAY) == 0
+    assert not CourtesyReminder.objects.unscoped("t").exists()
+
+
+def test_every_owner_sees_the_line(all_today, client):
+    w = all_today
+    end = TODAY + datetime.timedelta(days=50)
+    words = f"No late fees until {end:%B} {end.day}, {end.year}"
+    for who, lot in ((w["owner"], w["held"]), (w["owner_b"], w["fresh"])):
+        client.force_login(who)
+        page = client.get(reverse("my_account")).content.decode()
+        assert 'data-testid="grace-line"' in page and words in page
+        assert words in _text(letters.statement_paragraphs(lot)[0])
+    assert "opening balance" not in go_live.owner_line(w["held"].pk)
+
+
+def test_after_the_last_day_the_normal_rules_return(all_today):
+    w = all_today
+    _grace(TODAY - datetime.timedelta(days=40), TODAY - datetime.timedelta(days=1))
+    assert go_live.owner_line(w["held"].pk) == ""
+    t = collection_policy.timeline(w["held"])
+    assert t.next_key == collection_policy.FIRST
+
+
+def test_a_charge_posted_today_is_not_counted_as_held_past_due(w):
+    """0.139.0 review BUG-003: with every charge held, the collections figure
+    counts only charges already past due, not today's dues."""
+    _grace(D(2026, 10, 1), D(2026, 11, 30))
+    _all()
+    _charge(w["held"], 4500, D(2026, 11, 1), "November dues")
+    assert go_live.held_cents(w["held"].pk, D(2026, 11, 1)) == 0
+    assert go_live.held_cents(w["held"].pk, D(2026, 11, 2)) == 4500

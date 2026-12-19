@@ -144,6 +144,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.139.0 | SEC-002 scoping of the last home and person records (D-SEC002), receipt icon on each online payment line, go-live grace for every charge (`golive.grace_all_charges`), pre-launch send with two approvals (D-PRELAUNCH), fluffier Santa hat, Gemini busy fallback chain, catch-up #255/#256. | PRs 237, 244, 269, 271, 272, 273, 274 |
 | 0.137.0 | Refund requests for online payments (D-REFUND-REQUEST), everyday name for the monthly charge (D-EVERYDAY-TERM), quicker Acorn (PR 230), CI images through Google's mirror (D-MIRROR). | PRs 202, 229, 230, 231 |
 | 0.136.0 | Acorn's personal touch (D-ACORN-WELCOME, D-ASSISTANT-CONTEXT): personal rotating welcome, answers that fit the question, payment method/statement delivery/my home answers, word-for-word quotes, iPhone keyboard fix. | PR 226 |
 | 0.135.0 | Board members' startup costs (D-ADVANCES): claims paid before the bank account, owed under 2150 until repaid, owed-to-members list. | PR 198 |

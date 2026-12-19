@@ -211,6 +211,13 @@ def vendor_statement(vendor, *, since: datetime.date | None = None) -> dict:
     from operations.models import Invoice, InvoicePayment
 
     invoices = list(Invoice.objects.filter(vendor=vendor).order_by("invoice_date", "id"))
+    # A member's approved expense claim is owed to them under 2150, not a
+    # vendor's bill: the statement says so (Aikido PR 225, D-ADVANCES).
+    claims = set(
+        Invoice.objects.filter(vendor=vendor, reimbursement__isnull=False).values_list(
+            "pk", flat=True
+        )
+    )
     payments = list(
         InvoicePayment.objects.filter(invoice__vendor=vendor)
         .select_related("invoice")
@@ -234,10 +241,11 @@ def vendor_statement(vendor, *, since: datetime.date | None = None) -> dict:
     for on, _order, _pk, kind, obj in events:
         if kind == "payment":
             balance -= obj.amount_cents
+            what = "Repayment to a member" if obj.invoice_id in claims else "Payment"
             text = (
-                f"Payment ({obj.get_method_display()})"
+                f"{what} ({obj.get_method_display()})"
                 if obj.amount_cents > 0
-                else f"Payment reversed ({obj.get_method_display()})"
+                else f"{what} reversed ({obj.get_method_display()})"
             )
             line = StatementLine(
                 on,
@@ -255,10 +263,15 @@ def vendor_statement(vendor, *, since: datetime.date | None = None) -> dict:
                 balance += obj.amount_cents
             elif kind == "pending":
                 pending_total += obj.amount_cents
+            noun = (
+                "Expense claim owed to a board or committee member"
+                if obj.pk in claims
+                else "Invoice"
+            )
             label = {
-                "invoice": "Invoice",
-                "pending": "Invoice waiting for approval (not yet owed)",
-                "voided": "Invoice " + ("rejected" if obj.state == "rejected" else "voided"),
+                "invoice": noun,
+                "pending": f"{noun} waiting for approval (not yet owed)",
+                "voided": f"{noun} " + ("rejected" if obj.state == "rejected" else "voided"),
             }[kind]
             line = StatementLine(
                 on,

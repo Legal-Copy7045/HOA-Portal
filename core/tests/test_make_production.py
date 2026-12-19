@@ -273,7 +273,7 @@ def test_after_the_switch_testers_are_cleared_and_audited(poc, admin):
     poc.DEPLOYMENT_STAGE = "production"  # the recreated web container
     with mock.patch.object(host_tasks, "notify_finished"):
         host_tasks.record_finished()
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
     event = AuditEvent.objects.get(action="system.production_switched")
     assert event.metadata["testers_removed"] == 1 and event.target_id == str(task.pk)
 
@@ -283,7 +283,7 @@ def test_a_failed_switch_keeps_the_testers(poc, admin):
     _finished(admin, HostTask.State.FAILED)
     with mock.patch.object(host_tasks, "notify_finished"):
         host_tasks.record_finished()
-    assert Tester.objects.count() == 1
+    assert Tester.objects.unscoped("test").count() == 1
     assert not AuditEvent.objects.filter(action="system.production_switched").exists()
 
 

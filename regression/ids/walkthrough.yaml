@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-42658
+# highest issued: WALK-42670
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -36352,8 +36352,20 @@ WALK-42655: "flow layout: Owner vote opened from a meeting: ballots by owners, t
 WALK-42656: "dark phone: president (live_meeting) /meetings/{id}/present/ color contrast"
 WALK-42657: "dark phone: owner2 (live_meeting) /meetings/{id}/here/29959607.e0baac6d7c83d9601785a2cdab48ac1ed945695d/ color contrast"
 WALK-42658: "dark phone: secretary (owner_vote) / color contrast"
+WALK-42659: "flow layout: Statements by mail in test mode"
 WALK-4266: "board: /finance/disbursements/check-printing/ opens a page (HTTP 200, not only a redirect)"
+WALK-42660: "dark phone: manager (statements_mail) / color contrast"
+WALK-42661: "dark phone: owner4 (statements_mail) / color contrast"
+WALK-42662: "flow layout: Approval rule: one board member nominates a sysadmin, a second approves"
+WALK-42663: "flow layout: No manager serving: the board does the manager's part of a records request"
+WALK-42664: "dark phone: president (approval_rule) / color contrast"
+WALK-42665: "dark phone: president (approval_rule) /board/decisions/ color contrast"
+WALK-42666: "dark phone: secretary (approval_rule) / color contrast"
+WALK-42667: "dark phone: secretary (approval_rule) /board/decisions/ color contrast"
+WALK-42668: "dark phone: owner2 (no_manager) / color contrast"
+WALK-42669: "dark phone: owner2 (no_manager) /records-requests/ color contrast"
 WALK-4267: "board desktop: /meetings/{id}/packets/{id}/zip/ has no sideways scroll"
+WALK-42670: "dark phone: owner2 (no_manager) /records-requests/{id}/ color contrast"
 WALK-4268: "board desktop: /meetings/{id}/packets/{id}/zip/ nothing runs off screen or out of its box"
 WALK-4269: "board desktop: /meetings/{id}/packets/{id}/zip/ has no console or CSP errors"
 WALK-427: "authorized desktop: /resale/ has no console or CSP errors"

@@ -24,7 +24,7 @@ from django.db import models
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 from core.capacity import SigningCapacityFields
 
 
@@ -104,7 +104,9 @@ class SignatureEnvelope(AppendOnlyModel):
         return f"Signing {self.ref}"
 
 
-class SignerSlot(AppendOnlyModel):
+class SignerSlot(ScopedAppendOnlyModel):
+    scope_person_path = "person"
+
     envelope = models.ForeignKey(SignatureEnvelope, on_delete=models.PROTECT, related_name="slots")
     position = models.PositiveSmallIntegerField()
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")

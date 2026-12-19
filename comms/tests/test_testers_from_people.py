@@ -65,7 +65,7 @@ def test_a_board_member_adds_a_person_with_email_name_and_mobile_from_their_reco
     # Whatever the browser sends besides the person is ignored.
     response = _add(client, person, email="evil@example.com", phone="610-555-0999")
     assert response.status_code == 302
-    row = Tester.objects.get()
+    row = Tester.objects.unscoped("test").get()
     # The login's email wins over the record's; the mobile for texts; the name shown.
     assert (row.email, row.phone, row.label) == (
         "erin.login@example.com",
@@ -88,7 +88,7 @@ def test_a_person_without_a_login_or_mobile_is_added_from_their_record_without_t
 ):
     person = PersonFactory(display_name="Finn Field", email="finn@example.com")
     response = _add(client, person)
-    row = Tester.objects.get()
+    row = Tester.objects.unscoped("test").get()
     assert (row.email, row.phone, row.label) == ("finn@example.com", "", "Finn Field")
     messages = [str(m) for m in response.wsgi_request._messages]
     assert any("no cell number" in m for m in messages)
@@ -100,7 +100,7 @@ def test_a_person_without_any_email_is_refused_cleanly(client, test_system, boar
     assert "Add an email address to their record before adding them as a tester" in page
     response = _add(client, person)
     assert response.status_code == 302
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
     assert any("no email address" in str(m) for m in response.wsgi_request._messages)
 
 
@@ -108,7 +108,7 @@ def test_someone_already_listed_gets_a_friendly_message(client, test_system, boa
     person = PersonFactory(email="gail@example.com")
     Tester.objects.create(email="GAIL@example.com")
     response = _add(client, person)
-    assert Tester.objects.count() == 1
+    assert Tester.objects.unscoped("test").count() == 1
     assert any("already on the Testers list" in str(m) for m in response.wsgi_request._messages)
     assert not AuditEvent.objects.filter(action="testers.added").exists()
 
@@ -117,7 +117,7 @@ def test_the_list_limit_holds(client, test_system, board, monkeypatch):
     monkeypatch.setattr(testmail, "MAX_TESTERS", 1)
     Tester.objects.create(email="one@example.com")
     response = _add(client, PersonFactory())
-    assert Tester.objects.count() == 1
+    assert Tester.objects.unscoped("test").count() == 1
     assert any("at most 1" in str(m) for m in response.wsgi_request._messages)
 
 
@@ -140,10 +140,10 @@ def test_only_the_board_may_add_from_people(client, test_system, who):
     client.force_login(users[who]())
     person = PersonFactory(email="target@example.com")
     assert _add(client, person).status_code in (403, 404)
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
     with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or a TesterError
         testmail.add_person(actor=users[who](), request=None, person_id=person.pk)
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
 
 
 def test_an_owner_cannot_add_a_co_owner_or_themselves(client, test_system):
@@ -153,7 +153,7 @@ def test_an_owner_cannot_add_a_co_owner_or_themselves(client, test_system):
     client.force_login(owner)
     for person in (owner.person, co_owner.person):
         assert _add(client, person).status_code in (403, 404)
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
 
 
 def test_production_is_404_and_the_person_page_shows_nothing(client, settings, board):
@@ -164,13 +164,13 @@ def test_production_is_404_and_the_person_page_shows_nothing(client, settings, b
     assert 'data-testid="person-tester"' not in page
     with pytest.raises(testmail.TesterError, match="only on test systems"):
         testmail.add_person(actor=board, request=None, person_id=person.pk)
-    assert not Tester.objects.exists()
+    assert not Tester.objects.unscoped("test").exists()
 
 
 def test_a_board_member_may_add_themselves(client, test_system, board):
     """Testers is a list setting, not anyone's matter: no own-matter rule applies."""
     _add(client, board.person)
-    assert Tester.objects.get().email == "dana.board@example.com"
+    assert Tester.objects.unscoped("test").get().email == "dana.board@example.com"
 
 
 def test_the_permission_is_a_board_action_the_board_may_narrow(test_system):
@@ -197,7 +197,7 @@ def test_the_sysadmin_page_never_shows_a_board_added_persons_email_or_mobile(
         person.save()
     _mobile(person, "+16105550177")
     _add(client, person)
-    row = Tester.objects.get()
+    row = Tester.objects.unscoped("test").get()
     assert row.from_people and row.person_id == person.pk
     # The board member sees what they already may see on the person page.
     page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
@@ -215,7 +215,7 @@ def test_the_sysadmin_page_never_shows_a_board_added_persons_email_or_mobile(
     assert "typed.tester@example.com" in page and "+16105550144" in page
     # Remove still works by id.
     client.post(reverse("testers"), {"action": "remove", "tester": str(row.pk)})
-    assert not Tester.objects.filter(pk=row.pk).exists()
+    assert not Tester.objects.unscoped("test").filter(pk=row.pk).exists()
 
 
 def test_a_typed_row_is_not_marked_as_from_people(test_system):

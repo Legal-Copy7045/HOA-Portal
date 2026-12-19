@@ -129,7 +129,7 @@ def _consent(user, **fields):
 def test_a_held_email_is_kept_sealed_with_its_content(production, people):
     _send("owner.a@example.com", subject="Your ARC decision", html="<p>Body</p>")
     held = HeldMessage.objects.get()
-    payload = HeldPayload.objects.get(held=held)
+    payload = HeldPayload.objects.unscoped("test").get(held=held)
     assert payload.kept and payload.person_id == people["owner"].person.pk
     assert payload.source == "arc_decision:7"
     # Never in the clear: neither the address nor the subject is in the row.
@@ -146,7 +146,7 @@ def test_a_held_email_is_kept_sealed_with_its_content(production, people):
 
 def test_web_cannot_open_the_kept_content(production, people, settings):
     _send("owner.a@example.com")
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     settings.CREDENTIALS_KEK = ""  # web holds no root key (D-KEYS)
     with pytest.raises(Exception):  # noqa: B017 - credentials.Unreadable
         mailhold_release.open_body(payload)
@@ -156,7 +156,7 @@ def test_web_cannot_open_the_kept_content(production, people, settings):
 def test_one_payload_per_held_recipient(production, people):
     _send("owner.a@example.com", "owner.b@example.com", "board.one@example.com")
     assert HeldMessage.objects.count() == 2
-    payloads = HeldPayload.objects.all()
+    payloads = HeldPayload.objects.unscoped("test").all()
     assert sorted(mailhold_release.open_body(p)["to"] for p in payloads) == [
         "owner.a@example.com",
         "owner.b@example.com",
@@ -166,14 +166,14 @@ def test_one_payload_per_held_recipient(production, people):
 def test_sign_in_mail_is_counted_but_never_kept(production, people):
     with core_email.signin_mail():
         EmailMessage("Your sign-in code", "123456", None, ["owner.a@example.com"]).send()
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert not payload.kept and payload.reason == "signin"
     assert bytes(payload.body) == b"" and bytes(payload.summary) == b""
 
 
 def test_a_phone_code_is_never_kept(production, people):
     assert mailhold.holds_code(people["owner"])
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert (payload.held.channel, payload.kept, payload.reason) == ("code", False, "signin")
 
 
@@ -181,7 +181,7 @@ def test_nothing_is_kept_without_the_servers_keys(production, people, settings):
     settings.CREDENTIALS_PUBLIC_KEY = ""
     settings.CREDENTIALS_KEK = ""
     _send("owner.a@example.com")
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert not payload.kept and payload.reason == "keys"
     assert bytes(payload.body) == b""
 
@@ -191,7 +191,7 @@ def test_a_held_text_is_kept(production, people):
     with mock.patch.object(sms, "provider", wraps=sms.provider):
         out = mailhold.wrap_sms(sms.SmsProvider())
         assert out.send("+12155550123", "Water off Tuesday").ok is False
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert payload.person_id == people["owner"].person.pk
     assert mailhold_release.open_body(payload) == {
         "v": 1,
@@ -204,14 +204,14 @@ def test_a_confirmation_code_text_is_never_kept(production, people):
     out = mailhold.wrap_sms(sms.SmsProvider())
     with mailhold.for_login(people["owner"]):
         out.send("+12155550199", "your code is 123456")
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert not payload.kept and payload.reason == "signin"
 
 
 def test_a_held_push_is_kept_per_login(production, people):
     ids = [people["owner"].pk, people["board"].pk]
     assert mailhold.hold_push(ids, path="/news/", title="News") == [people["board"].pk]
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert payload.user_id == people["owner"].pk
     assert mailhold_release.open_body(payload)["path"] == "/news/"
 
@@ -222,7 +222,7 @@ def test_held_live_paper_keeps_its_mailing(production, people):
         pytest.raises(mailhold.MailHoldError),
     ):
         mailhold.refuse_paper(live=True, service="postgrid")
-    payload = HeldPayload.objects.get()
+    payload = HeldPayload.objects.unscoped("test").get()
     assert payload.source == "mailing:42"
     assert mailhold_release.open_body(payload) == {
         "v": 1,
@@ -260,7 +260,7 @@ def test_send_none_discards_everything_and_clears_payloads(production, people):
     assert MailHold.get().on is False
     assert release.chosen == 0 and release.discarded == 2
     assert set(_outcomes().values()) == {("discarded", "not_chosen")}
-    assert HeldPayload.objects.count() == 0
+    assert HeldPayload.objects.unscoped("test").count() == 0
     assert HeldMessage.objects.count() == 2  # the count rows stay
     assert mail.outbox == []
 
@@ -279,7 +279,7 @@ def test_send_all_sends_each_after_the_recheck(production, people):
         sent.attachments
     )
     assert set(_outcomes().values()) == {("released", "")}
-    assert HeldPayload.objects.count() == 0
+    assert HeldPayload.objects.unscoped("test").count() == 0
     told.assert_called_once()
     body = told.call_args.kwargs["body"]
     assert "sent: 2" in body and "owner.a@example.com" not in body
@@ -575,7 +575,7 @@ def test_a_message_held_after_the_review_means_reviewing_again(
     assert "More messages arrived: review again." in response.content.decode()
     assert MailHold.get().on is True
     assert not HeldRelease.objects.exists() and not HeldOutcome.objects.exists()
-    assert HeldPayload.objects.count() == 2
+    assert HeldPayload.objects.unscoped("test").count() == 2
     queued.assert_not_called()
     assert not AuditEvent.objects.filter(action="comms.held_mail_decided").exists()
 
@@ -657,8 +657,8 @@ def test_a_message_held_over_sixty_days_expires_and_a_younger_one_is_kept(produc
     outcome = HeldOutcome.objects.get(held=old)
     assert (outcome.outcome, outcome.reason) == ("expired", "age")
     assert outcome.release_id is None and outcome.decided_by_id is None
-    assert not HeldPayload.objects.filter(held=old).exists()  # the content is gone
-    assert HeldPayload.objects.filter(held=young).exists()
+    assert not HeldPayload.objects.unscoped("test").filter(held=old).exists()  # the content is gone
+    assert HeldPayload.objects.unscoped("test").filter(held=young).exists()
     assert not HeldOutcome.objects.filter(held=young).exists()
     assert HeldMessage.objects.count() == 2  # the count rows stay
     assert MailHold.get().on is True  # the hold itself is untouched

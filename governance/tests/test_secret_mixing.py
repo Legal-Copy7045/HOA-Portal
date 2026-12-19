@@ -96,7 +96,7 @@ def test_a_pooled_choice_has_no_person_lot_ballot_or_time(board):
     _cast(vote, voters, options, [0])
     row = PendingSecretChoice.objects.get(vote=vote)
     assert sealing.unseal("vote", vote.pk, row.sealed) == {"option": options[0].pk}
-    ballot = Ballot.objects.get(vote=vote)
+    ballot = Ballot.objects.unscoped("test").get(vote=vote)
     assert ballot.option_id is None
     with connection.cursor() as cursor:
         cursor.execute(
@@ -243,7 +243,7 @@ def test_double_voting_is_still_refused_and_adds_nothing_to_the_pool(board):
     with pytest.raises(services.GovernanceError):
         services.cast_ballot(vote, option_id=options[1].pk, lot_id=lot.pk, actor=user)
     assert PendingSecretChoice.objects.filter(vote=vote).count() == 1
-    assert Ballot.objects.filter(vote=vote).count() == 1
+    assert Ballot.objects.unscoped("test").filter(vote=vote).count() == 1
 
 
 def test_eligibility_is_unchanged_and_refusals_pool_nothing(board):
@@ -300,7 +300,7 @@ def _election(board, voters, picks_by_voter, seats=2):
 def test_election_ballots_are_pooled_and_counted_at_close(board):
     voters = _owners(3)
     election, cands = _election(board, voters, [[0, 1], [0], [2]])
-    assert ElectionParticipation.objects.filter(election=election).count() == 3
+    assert ElectionParticipation.objects.unscoped("test").filter(election=election).count() == 3
     assert ElectionChoice.objects.filter(election=election).count() == 0
     assert PendingSecretChoice.objects.filter(election=election).count() == 3
     lot, user = voters[0]

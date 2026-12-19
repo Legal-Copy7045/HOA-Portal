@@ -987,13 +987,17 @@ def ensure_deadlines(*, actor, fiscal_year: int | None = None, request=None) -> 
     fy = fiscal_year if fiscal_year is not None else periods.fiscal_year_of(today) - 1
     added = 0
     for title, category, when, citation, notes in DEADLINES:
-        if ComplianceItem.objects.filter(title=title).exists():
+        if (
+            ComplianceItem.objects.unscoped("ensure deadlines: compliance items")
+            .filter(title=title)
+            .exists()
+        ):
             continue
         if (
             category == "corporate"
-            and ComplianceItem.objects.filter(
-                category="corporate", title__icontains="annual report"
-            ).exists()
+            and ComplianceItem.objects.unscoped("ensure deadlines: compliance items")
+            .filter(category="corporate", title__icontains="annual report")
+            .exists()
         ):
             continue
         if when is None:
@@ -1013,7 +1017,9 @@ def ensure_deadlines(*, actor, fiscal_year: int | None = None, request=None) -> 
             "active": True,
         }
         if actor is SYSTEM:  # the year close: audited below as one event
-            ComplianceItem.objects.create(**fields, anchor_day=due.day)
+            ComplianceItem.objects.unscoped("ensure deadlines: compliance items").create(
+                **fields, anchor_day=due.day
+            )
         else:
             save_compliance_item(actor=actor, request=request, **fields)
         added += 1
@@ -1030,7 +1036,9 @@ def deadline_rows() -> list[list[str]]:
 
     return [
         [i.title, i.due_on.isoformat(), i.get_recurrence_display(), i.citation]
-        for i in ComplianceItem.objects.filter(active=True, category__in=["tax", "corporate"])
+        for i in ComplianceItem.objects.unscoped("deadline rows: compliance items").filter(
+            active=True, category__in=["tax", "corporate"]
+        )
     ]
 
 

@@ -171,6 +171,7 @@ def draft_mailed_announcement(
     audience: str = Audience.MEMBERS,
     urgent: bool = False,
     expires_at=None,
+    prelaunch: bool = False,
     actor,
     request=None,
 ):
@@ -180,10 +181,20 @@ def draft_mailed_announcement(
     and each home gets the same title and text by its chosen method (owner
     2026-12-07): the full text by email, with a link to its page, or a
     paper letter (``comms.owner_comms``). Its page offers the letter as a
-    PDF; the email has no attachment."""
-    from comms import owner_comms
+    PDF; the email has no attachment.
+
+    ``prelaunch`` (D-PRELAUNCH, owner 2026-12-18): only while the pre-launch
+    message hold is on; two board members other than the writer approve it,
+    each with a fresh check, and it then goes past the hold by email to every
+    owner with an address on file and on paper to the rest."""
+    from comms import mailhold, owner_comms
 
     require(actor, "announcement.publish")
+    if prelaunch and not mailhold.active():
+        raise CommsError(
+            "A pre-launch send is only for while the pre-launch message hold is on; "
+            "send it as a usual announcement."
+        )
     if audience != Audience.MEMBERS:
         raise CommsError("Only an announcement to members is mailed.")
     if not single_line(title) or not body.strip():
@@ -197,6 +208,7 @@ def draft_mailed_announcement(
             options={
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",
+                **({"prelaunch": True} if prelaunch else {}),
             },
             actor=actor,
             request=request,

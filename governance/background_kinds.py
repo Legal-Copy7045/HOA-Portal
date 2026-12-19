@@ -16,7 +16,11 @@ def letter_draft(run, progress):
     from governance import presidents_letter as service
     from governance.models import PresidentsLetter
 
-    letter = PresidentsLetter.objects.filter(pk=run.params.get("letter_id")).first()
+    letter = (
+        PresidentsLetter.objects.unscoped("letter draft: board letters")
+        .filter(pk=run.params.get("letter_id"))
+        .first()
+    )
     if letter is None:
         raise background.RunError("The letter is no longer there.")
     progress.waiting("Gemini")

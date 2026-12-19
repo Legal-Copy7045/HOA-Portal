@@ -229,7 +229,7 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
 
     assert ledger_services.budget_notice_status(budget, "adopted")["state"] == "waiting"
     assert not AuditEvent.objects.filter(action="budget.notice_sent").exists()
-    votes = BoardVote.objects.filter(decision=decision)
+    votes = BoardVote.objects.unscoped("test").filter(decision=decision)
     assert votes.count() == 3 and all(v.fresh_check and v.how == "signed" for v in votes)
 
 
@@ -377,7 +377,7 @@ def test_a_signature_needs_a_serving_member_and_no_fresh_check(board, owner):
     with pytest.raises(PermissionDenied):
         agenda.sign(decision, approve=True, fresh=True, actor=owner)
     agenda.sign(decision, approve=True, fresh=False, actor=board[0])
-    assert BoardVote.objects.get(person__user=board[0]).fresh_check is False
+    assert BoardVote.objects.unscoped("test").get(person__user=board[0]).fresh_check is False
     with pytest.raises(agenda.AgendaError, match="already"):
         agenda.sign(decision, approve=True, fresh=True, actor=board[0])
 
@@ -391,13 +391,13 @@ def test_the_sign_page_needs_no_fresh_check(client, board):
     url = reverse("agenda_sign", args=[item.pk])
     response = client.post(url, {"choice": "approve"})
     assert response.status_code == 302 and "reauthenticate" not in response["Location"]
-    assert BoardVote.objects.filter(how="signed", fresh_check=False).count() == 1
+    assert BoardVote.objects.unscoped("test").filter(how="signed", fresh_check=False).count() == 1
     assert AuditEvent.objects.filter(action="agenda.vote_signed").exists()
     # A fresh check, when there is one, is recorded on the vote.
     client.force_login(board[2])
     _fresh(client)
     client.post(url, {"choice": "approve"})
-    assert BoardVote.objects.filter(how="signed", fresh_check=True).count() == 1
+    assert BoardVote.objects.unscoped("test").filter(how="signed", fresh_check=True).count() == 1
 
 
 # --- Own matters -----------------------------------------------------------------------------
@@ -448,7 +448,7 @@ def test_own_home_abstains_and_is_not_counted(board):
     assert row.actor_id == board[2].pk and row.outcome == "denied"
     assert row.metadata["area"] == "agenda" and row.metadata["action"] == "sign"
     assert "Alpha" not in str(row.metadata)
-    assert not BoardVote.objects.filter(decision=decision, person=me).exists()
+    assert not BoardVote.objects.unscoped("test").filter(decision=decision, person=me).exists()
     _sign_all(decision, board[:2])
     item.refresh_from_db()
     case.refresh_from_db()
@@ -469,11 +469,11 @@ def test_votes_and_results_are_append_only(board):
     )
     decision = agenda.send(item, path="consent", actor=board[0])
     _sign_all(decision, board)
-    vote = BoardVote.objects.first()
+    vote = BoardVote.objects.unscoped("test").first()
     with pytest.raises(AppendOnlyError):
         vote.save()
     with pytest.raises(AppendOnlyError):
-        BoardVote.objects.all().delete()
+        BoardVote.objects.unscoped("test").all().delete()
     with pytest.raises(AppendOnlyError):
         BoardDecisionResult.objects.all().update(approvals=0)
     with pytest.raises(PermissionError):

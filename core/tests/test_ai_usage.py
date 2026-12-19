@@ -383,23 +383,76 @@ def test_a_busy_model_is_tried_again_and_the_answer_counts_once():
 def test_a_latest_alias_that_stays_busy_falls_back_to_the_pinned_model():
     result, urls, _waits = _ask_with([_busy(), _busy(), _busy(), _ok_payload()])
     assert result == {"found": False}
-    assert ai.BUSY_FALLBACK_MODEL in urls[-1] and "latest" in urls[0]
-    assert AIUsage.objects.get().model == ai.BUSY_FALLBACK_MODEL
+    assert "models/gemini-3.1-flash-lite:" in urls[-1] and "latest" in urls[0]
+    assert AIUsage.objects.get().model == "gemini-3.1-flash-lite"
+
+
+def test_a_latest_alias_falls_back_to_3_1_then_2_5_in_that_order():
+    """Owner 2026-12-18: the configured model, then 3.1 Flash-Lite, then 2.5
+    Flash-Lite, each only when the one before is busy."""
+    assert ai.BUSY_FALLBACK_MODELS == ("gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
+    result, urls, _waits = _ask_with([_busy()] * 4 + [_ok_payload()])
+    assert result == {"found": False} and len(urls) == 5
+    assert all("latest" in u for u in urls[:3])
+    assert "models/gemini-3.1-flash-lite:" in urls[3]
+    assert "models/gemini-2.5-flash-lite:" in urls[4]
+    row = AIUsage.objects.get()
+    assert row.ok and row.model == "gemini-2.5-flash-lite"  # the usage row names the fallback
+
+
+def test_a_latest_alias_busy_on_every_model_stops_after_2_5():
+    result, urls, _waits = _ask_with([_busy()] * 5)
+    assert result is None and len(urls) == 5
+    assert "models/gemini-2.5-flash-lite:" in urls[-1]
+    row = AIUsage.objects.get()
+    assert (row.ok, row.reason) == (False, "http_503")
+
+
+def test_a_latest_alias_whose_fallback_refuses_does_not_go_on_to_2_5():
+    """Only busy replies move down the chain: a refusal (here 404) stops it."""
+    refused = ai.urllib.error.HTTPError("https://example.invalid", 404, "gone", {}, None)
+    result, urls, _waits = _ask_with([_busy()] * 3 + [refused, _ok_payload()])
+    assert result is None and len(urls) == 4
+    assert "models/gemini-3.1-flash-lite:" in urls[-1]
+
+
+def test_a_latest_alias_that_answers_first_time_uses_no_fallback():
+    result, urls, _waits = _ask_with([_ok_payload()])
+    assert result == {"found": False} and len(urls) == 1
+    assert AIUsage.objects.get().model == "gemini-flash-lite-latest"
+
+
+def test_a_price_for_each_flash_lite_in_the_chain():
+    """Paid prices per million tokens (input, output), checked 2026-12-18."""
+    assert ai_usage.price("gemini-3.1-flash-lite") == (0.25, 1.50)
+    assert ai_usage.price("gemini-2.5-flash-lite") == (0.10, 0.40)
+    assert ai_usage.price("gemini-flash-lite-latest") == (0.30, 2.50)
+    assert ai_usage.price("gemini-3.5-flash-lite") == (0.30, 2.50)
+    parts = [part for part, _value in ai_usage.PRICES]
+    assert parts.index("3.1-flash-lite") < parts.index("flash-lite")
+    assert ai_usage.cost_micros("gemini-3.1-flash-lite", 1_000_000, 1_000_000) == 1_750_000
 
 
 def test_a_failure_after_the_fallback_is_recorded_under_the_fallback_model():
     """0.131.0 review EXP-004: the row names the model that failed last."""
-    result, urls, _waits = _ask_with([_busy(), _busy(), _busy(), TimeoutError("timed out")])
-    assert result is None and ai.BUSY_FALLBACK_MODEL in urls[-1]
+    last = ai.BUSY_FALLBACK_MODELS[-1]
+    result, urls, _waits = _ask_with([_busy()] * 4 + [TimeoutError("timed out")])
+    assert result is None and last in urls[-1]
     row = AIUsage.objects.get()
-    assert (row.model, row.ok, row.reason) == (ai.BUSY_FALLBACK_MODEL, False, "timeout")
+    assert (row.model, row.ok, row.reason) == (last, False, "timeout")
+    # A timeout on the first fallback stops there, recorded under that model.
+    AIUsage.objects.all().delete()
+    first = ai.BUSY_FALLBACK_MODELS[0]
+    result, urls, _waits = _ask_with([_busy()] * 3 + [TimeoutError("timed out")])
+    assert result is None and first in urls[-1] and len(urls) == 4
+    assert AIUsage.objects.get().model == first
 
 
 def test_a_busy_fallback_is_recorded_under_the_fallback_model():
-    result, urls, _waits = _ask_with([_busy()] * 4)
-    assert result is None and len(urls) == 4
+    result, urls, _waits = _ask_with([_busy()] * 5)
+    assert result is None and len(urls) == 5
     row = AIUsage.objects.get()
-    assert (row.model, row.reason) == (ai.BUSY_FALLBACK_MODEL, "http_503")
+    assert (row.model, row.reason) == (ai.BUSY_FALLBACK_MODELS[-1], "http_503")
 
 
 def test_still_busy_after_every_try_is_recorded_and_hides_the_button_briefly():

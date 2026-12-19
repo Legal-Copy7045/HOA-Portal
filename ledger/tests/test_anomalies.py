@@ -461,7 +461,7 @@ def test_board_dismisses_with_a_reason_as_a_new_record(w):
 def test_opening_a_task(w):
     f = _finding(w)
     d = anomalies.decide(f, outcome="task", reason="Ask the vendor", actor=w["board"])
-    assert d.task and BoardTask.objects.get().title.startswith("Look into:")
+    assert d.task and BoardTask.objects.unscoped("test").get().title.startswith("Look into:")
 
 
 def test_manager_and_auditor_see_but_never_decide(client, w):

@@ -124,7 +124,11 @@ def _violation(item, ctx):
         out.append(("normal", "Reported; no step taken yet."))
     out += [("normal", ""), ("normal", "**The owner's response**")]
     with system_access("packet: the owner's responses"):
-        responses = list(OwnerResponse.objects.filter(violation=v).order_by("created_at", "pk"))
+        responses = list(
+            OwnerResponse.objects.unscoped("violation: owner responses")
+            .filter(violation=v)
+            .order_by("created_at", "pk")
+        )
     for r in responses[:MAX_ROWS]:
         out.append(("normal", pdf.plain(f"{_local(r.created_at)}: {r.text.strip()[:1500]}")))
     if not responses:

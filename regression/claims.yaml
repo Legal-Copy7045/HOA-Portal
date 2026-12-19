@@ -10,7 +10,7 @@
   where: [CLAUDE.md, docs/claude/authorization.md]
   code: ["core/scoping.py", "core/mixins.py", "*/views.py", "*/*_views.py", "core/tests/test_url_matrix.py"]
 - id: CLM-003
-  claim: Unscoped queries on lot/person models raise UnscopedQueryError; services use .unscoped(reason) or system_access(reason).
+  claim: Unscoped queries on lot/person models raise UnscopedQueryError; services use .unscoped(reason) or system_access(reason). Every model with a foreign key to a home, person or ownership account is scoped (a guard test, D-SEC002); history tables of scoped models are read only where that test lists.
   where: [docs/claude/authorization.md]
   code: ["core/scoping.py", "*/models.py", "*/services.py"]
 - id: CLM-004
@@ -22,7 +22,7 @@
   where: [docs/claude/security.md]
   code: ["accounts/*.py", "accounts/tests/test_enrollment_review.py"]
 - id: CLM-006
-  claim: A fresh passkey or authenticator check (never a password, an emailed code or a recovery code) is asked again only for destructive or security-root actions, on one clock (the security level's window); ordinary approvals, signing, publishing, voting, auto-pay and routine server tasks need only the signed-in session, and casting a vote needs no re-authentication (D168 withdrew D24's).
+  claim: A fresh passkey or authenticator check (never a password, an emailed code or a recovery code) is asked again only for destructive or security-root actions, on one clock (the security level's window); ordinary approvals, signing, publishing, voting, auto-pay and routine server tasks need only the signed-in session (except the two approvals of a pre-launch send past the message hold, D-PRELAUNCH), and casting a vote needs no re-authentication (D168 withdrew D24's).
   where: [docs/claude/security.md, docs/decisions.md D168 D24]
   code: ["accounts/*.py", "governance/*.py", "core/fresh_mfa.py", "core/role_map.py", "core/tests/test_fresh_registry.py"]
 - id: CLM-007
@@ -198,7 +198,7 @@
   where: [docs/decisions.md D136, docs/claude/security.md, docs/claude/deployment.md]
   code: ["core/browser_ops.py", "core/agent_seal.py", "core/kek_rotation.py", "core/recovery_kit.py", "infra/poc/host-tasks.sh", "infra/poc/server-secrets.sh", "infra/poc/server_secrets.py"]
 - id: CLM-050
-  claim: The elevation guard (D164) - a person who uses phone codes and is given a privileged role (board seat, office, ARC reviewer, manager, auditor, sysadmin) holds none of its powers, setup mode included, until a passkey or app of theirs that may lift it was used in the session (outside a request, has a recorded use); their role mail becomes one content-free notice a day. A passkey or app added from a session whose second factor was a phone code waits 24 hours (it cannot sign in, never counts as a second factor or for fresh checks), the person is told at once by every email on file and a text to the sign-in phone with a way to cancel it, and for anyone holding or held back from a privileged role it lifts the guard only once a second board member (never the person, own-matter recusal, fresh second factor) confirms it (owner 2026-12-01). Changing the sign-in phone, or a phone-code user's emails, needs a fresh check (a new code to the current number, or the passkey or app) and tells the old phone and every email on file.
+  claim: The elevation guard (D164) - a person who uses phone codes and is given a privileged role (board seat, office, ARC reviewer, manager, auditor, sysadmin) holds none of its powers, setup mode included, until a passkey or app of theirs that may lift it was used in the session (outside a request, has a recorded use); their role mail becomes one content-free notice a day. A passkey or app added from a session whose second factor was a phone code waits 24 hours (it cannot sign in, never counts as a second factor or for fresh checks), the person is told at once by every email on file and a text to the sign-in phone with a way to cancel it, and for anyone holding or held back from a privileged role it lifts the guard only once a second board member (never the person, own-matter recusal, fresh second factor) confirms it (owner 2026-12-01); a passkey or app added while signed in only with such an unconfirmed method inherits its not-confirmed mark with no wait (D-SEC002, option A). Changing the sign-in phone, or a phone-code user's emails, needs a fresh check (a new code to the current number, or the passkey or app) and tells the old phone and every email on file.
   where: [docs/claude/security.md, docs/decisions.md D164]
   code: ["core/elevation.py", "core/policy.py", "accounts/new_methods.py", "accounts/phone_signin.py", "accounts/phone_stage.py", "accounts/phone_views.py", "accounts/auth.py", "core/fresh_mfa.py", "community/services.py"]
 - id: CLM-051

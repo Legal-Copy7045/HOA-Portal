@@ -761,7 +761,7 @@ def _open_election(sc, am):
         from governance import elections
 
         e = _get("governance.Election", sc.notes[f"election{am}"])
-        candidates = {c.person_id for c in e.candidates.all()}
+        candidates = {c.person_id for c in e.candidates.unscoped("simulation").all()}
         actor = next(u for u in sc.world.board if u.person.pk not in candidates)
         elections.open_voting(
             e, opens_at=_now(), closes_at=_now() + D(days=12, hours=2), actor=actor
@@ -801,7 +801,9 @@ def _certify(sc, am):
 
         e = _get("governance.Election", sc.notes[f"election{am}"])
         candidates = (
-            {c.person_id for c in e.candidates.all()} if hasattr(e, "candidates") else set()
+            {c.person_id for c in e.candidates.unscoped("simulation").all()}
+            if hasattr(e, "candidates")
+            else set()
         )
         actor = next(
             (u for u in sc.world.board if u.person.pk not in candidates), sc.world.board[0]

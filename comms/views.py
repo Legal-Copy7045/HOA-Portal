@@ -33,6 +33,17 @@ class AnnouncementForm(forms.Form):
         help_text="A board member other than you approves it first; then it is published and "
         "owners who get paper letters are mailed the same text.",
     )
+    # D-PRELAUNCH (owner 2026-12-18): while the pre-launch message hold is
+    # on, the board may send this one announcement past it; two board members
+    # other than the writer approve it first, each with a fresh check.
+    prelaunch = forms.BooleanField(
+        label="Send now, before launch (pre-launch send)",
+        required=False,
+        help_text="The pre-launch message hold is on. Checked, this goes past it once two board "
+        "members other than you approve it, each with a fresh passkey or app check: by email "
+        "to every owner with an email address on file, by paper letter to the rest. "
+        "Everything else stays held.",
+    )
     # Urgent texts (streamlining): only when the "sms" feature is on and the
     # person may send them (sms.send_urgent); otherwise the fields are removed.
     send_text = forms.BooleanField(required=False)
@@ -46,11 +57,19 @@ class AnnouncementForm(forms.Form):
     )
 
     def __init__(
-        self, *args, can_text: bool = False, opted_in: int = 0, can_mail: bool = False, **kwargs
+        self,
+        *args,
+        can_text: bool = False,
+        opted_in: int = 0,
+        can_mail: bool = False,
+        can_prelaunch: bool = False,
+        **kwargs,
     ):
         super().__init__(*args, **kwargs)
         if not can_mail:
             del self.fields["also_mail"]
+        if not (can_mail and can_prelaunch):
+            del self.fields["prelaunch"]
         self.can_text = can_text
         self.opted_in = opted_in
         if can_text:
@@ -143,8 +162,14 @@ def announcements(request):
 
         opted_in = len(sms_recipients())
     can_mail = policy.can(request.user, "owner_comms.draft")
+    from comms import mailhold
+
     form = AnnouncementForm(
-        request.POST or None, can_text=can_text, opted_in=opted_in, can_mail=can_mail
+        request.POST or None,
+        can_text=can_text,
+        opted_in=opted_in,
+        can_mail=can_mail,
+        can_prelaunch=mailhold.active(),
     )
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
@@ -152,17 +177,21 @@ def announcements(request):
             data = dict(form.cleaned_data)
             send_text = data.pop("send_text", False)
             text = data.pop("text_message", "")
-            if data.pop("also_mail", False):
+            prelaunch = data.pop("prelaunch", False)
+            if data.pop("also_mail", False) or prelaunch:
                 try:
                     comm = services.draft_mailed_announcement(
-                        actor=request.user, request=request, **data
+                        actor=request.user, request=request, prelaunch=prelaunch, **data
                     )
                 except services.CommsError as exc:
                     form.add_error(None, str(exc))
                 else:
                     messages.success(
                         request,
-                        "Drafted. A board member other than you approves it; then it is "
+                        "Drafted as a pre-launch send. Two board members other than you approve "
+                        "it, each with a fresh check; nothing goes out before that."
+                        if prelaunch
+                        else "Drafted. A board member other than you approves it; then it is "
                         "published and mailed to the homes that get paper.",
                     )
                     return redirect("owner_communication", pk=comm.pk)

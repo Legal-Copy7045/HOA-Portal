@@ -54,8 +54,12 @@ def tasks(request):
         {
             "tab": "tasks",
             "deadlines_on": deadlines_on,
-            "open": BoardTask.objects.filter(status=TaskStatus.OPEN).select_related("assignee"),
-            "closed": BoardTask.objects.exclude(status=TaskStatus.OPEN)[:50],
+            "open": BoardTask.objects.unscoped("tasks: board tasks")
+            .filter(status=TaskStatus.OPEN)
+            .select_related("assignee"),
+            "closed": BoardTask.objects.unscoped("tasks: board tasks").exclude(
+                status=TaskStatus.OPEN
+            )[:50],
             "form": form,
         },
     )
@@ -65,7 +69,7 @@ def tasks(request):
 @require_POST
 def task_close(request, pk, status):
     policy.require(request.user, "task.manage")
-    task = get_object_or_404(BoardTask, pk=pk)
+    task = get_object_or_404(BoardTask.objects.unscoped("task close: board tasks"), pk=pk)
     try:
         services.close_task(task, status=status, actor=request.user, request=request)
     except services.OperationsError as exc:
@@ -105,7 +109,10 @@ def _deadlines(request):
                 n = services.add_starter_items(actor=request.user)
                 messages.success(request, f"{n} suggested item(s) added: set their real dates.")
             elif action == "done":
-                item = get_object_or_404(ComplianceItem, pk=request.POST.get("item"))
+                item = get_object_or_404(
+                    ComplianceItem.objects.unscoped("deadlines: compliance items"),
+                    pk=request.POST.get("item"),
+                )
                 seen = request.POST.get("due_on")
                 services.complete_compliance_item(
                     item,
@@ -117,7 +124,10 @@ def _deadlines(request):
             else:
                 item = None
                 if request.POST.get("item"):
-                    item = get_object_or_404(ComplianceItem, pk=request.POST["item"])
+                    item = get_object_or_404(
+                        ComplianceItem.objects.unscoped("deadlines: compliance items"),
+                        pk=request.POST["item"],
+                    )
                 responsible = None
                 if request.POST.get("responsible"):
                     responsible = get_object_or_404(
@@ -154,8 +164,12 @@ def _deadlines(request):
         {
             "tab": "deadlines",
             "deadlines_on": True,
-            "items": ComplianceItem.objects.filter(active=True).select_related("responsible"),
-            "done": ComplianceItem.objects.filter(active=False).order_by("-last_done_on")[:20],
+            "items": ComplianceItem.objects.unscoped("deadlines: compliance items")
+            .filter(active=True)
+            .select_related("responsible"),
+            "done": ComplianceItem.objects.unscoped("deadlines: compliance items")
+            .filter(active=False)
+            .order_by("-last_done_on")[:20],
             "soon": {i.pk for i in services.due_soon(today)},
             "today": today,
             "categories": ComplianceCategory.choices,

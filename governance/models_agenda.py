@@ -20,7 +20,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -247,7 +247,9 @@ class VoteChoice(models.TextChoices):
     NOT_VOTING = "novote", "Present, did not vote"
 
 
-class BoardVote(AppendOnlyModel):
+class BoardVote(ScopedAppendOnlyModel):
+    scope_person_path = "person"
+
     decision = models.ForeignKey(BoardDecision, on_delete=models.PROTECT, related_name="votes")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     choice = models.CharField(max_length=8, choices=VoteChoice.choices)

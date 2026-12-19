@@ -504,8 +504,10 @@ def eligible_for_1099(vendor) -> bool | None:
 
 def conflicted_person_ids(vendor_id: int) -> set[int]:
     latest: dict[int, bool] = {}
-    for person_id, removed in VendorConflict.objects.filter(vendor_id=vendor_id).values_list(
-        "person_id", "removed"
+    for person_id, removed in (
+        VendorConflict.objects.unscoped("conflicted person ids: vendor conflicts")
+        .filter(vendor_id=vendor_id)
+        .values_list("person_id", "removed")
     ):
         latest[person_id] = removed
     return {p for p, removed in latest.items() if not removed}
@@ -1718,7 +1720,7 @@ def link_conflict(vendor, person, *, note: str = "", removed: bool = False, acto
         _refuse_conflict_removal(actor, vendor, person, request)
         if not (note or "").strip():
             raise OnboardingError("Say why the conflict link no longer applies.")
-    row = VendorConflict.objects.create(
+    row = VendorConflict.objects.unscoped("link conflict: vendor conflicts").create(
         vendor=vendor, person=person, removed=removed, note=(note or "")[:200], recorded_by=actor
     )
     record_event(

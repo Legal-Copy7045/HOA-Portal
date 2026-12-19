@@ -161,7 +161,9 @@ def respond(violation: Violation, *, text: str, actor, request=None) -> OwnerRes
         VIOLATION.apply(violation, "respond", actor=actor, request=request)
         with system_access("owner response"):
             person = Person.objects.get(user=actor)
-        return OwnerResponse.objects.create(violation=violation, person=person, text=text.strip())
+        return OwnerResponse.objects.unscoped("respond: owner responses").create(
+            violation=violation, person=person, text=text.strip()
+        )
 
 
 OWNER_OPEN_STATES = (S.NOTICED, S.RESPONDED, S.HEARING)

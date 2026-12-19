@@ -105,8 +105,16 @@ def _vote_line(decision, result) -> list[str]:
     names = _names(list(decision.eligible) + list(decision.excluded))
     by_choice: dict[str, list[str]] = {"For": [], "Against": [], "Abstain": []}
     other: list[str] = []
-    by_phone = set(decision.live_ballots.filter(how="recorded").values_list("person_id", flat=True))
-    for v in BoardVote.objects.filter(decision=decision).order_by("pk"):
+    by_phone = set(
+        decision.live_ballots.unscoped("minutes vote line")
+        .filter(how="recorded")
+        .values_list("person_id", flat=True)
+    )
+    for v in (
+        BoardVote.objects.unscoped("vote line: board votes")
+        .filter(decision=decision)
+        .order_by("pk")
+    ):
         name = names.get(v.person_id, "") + (" (by phone)" if v.person_id in by_phone else "")
         word = live.CHOICES.get(v.choice)
         if word:
@@ -540,7 +548,9 @@ def _approvers(minutes) -> set[int]:
     serving = {p.pk for p in agenda.serving_people()}
     return {
         a.person_id
-        for a in LiveMinutesApproval.objects.filter(minutes=minutes, sha256=minutes.sha256)
+        for a in LiveMinutesApproval.objects.unscoped("approvers: minutes approvals").filter(
+            minutes=minutes, sha256=minutes.sha256
+        )
         if a.person_id in serving
     }
 
@@ -623,7 +633,7 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
         hold = approval_hold(meeting, minutes)
         if hold:
             raise MinutesError(hold)
-        approval = LiveMinutesApproval.objects.create(
+        approval = LiveMinutesApproval.objects.unscoped("approve: minutes approvals").create(
             minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor
         )
         record_event(
@@ -1131,7 +1141,8 @@ def review_context(meeting, user) -> dict:
     stale = 0
     if minutes is not None and minutes.sha256:
         stale = (
-            LiveMinutesApproval.objects.filter(minutes=minutes)
+            LiveMinutesApproval.objects.unscoped("review context: minutes approvals")
+            .filter(minutes=minutes)
             .exclude(sha256=minutes.sha256)
             .values("person_id")
             .distinct()

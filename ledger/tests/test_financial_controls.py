@@ -105,7 +105,7 @@ def test_signers_are_board_members_added_and_removed_by_resolution(c):
     with pytest.raises(AppendOnlyError):
         added.save()
     with pytest.raises(AppendOnlyError):
-        BankSignerEvent.objects.filter(pk=added.pk).delete()
+        BankSignerEvent.objects.unscoped("test").filter(pk=added.pk).delete()
     # Audit: ids and dates only, never names.
     events = AuditEvent.objects.filter(action__startswith="signers.")
     assert {e.action for e in events} == {"signers.added", "signers.removed"}
@@ -244,7 +244,7 @@ def test_vendor_checks_at_the_rule_need_two_signers(c):
         signers=[board, str(board2)],
         actor=c["manager"],
     )
-    rows = CheckSignature.objects.filter(check_kind="vendor", check_id=check.pk)
+    rows = CheckSignature.objects.unscoped("test").filter(check_kind="vendor", check_id=check.pk)
     assert {r.person_id for r in rows} == {board, board2}
     assert all(r.two_required and "2026-07" in r.rule_citation for r in rows)
     assert signers.signed_by("vendor", [check.pk])[check.pk]
@@ -297,7 +297,12 @@ def test_refund_checks_at_the_rule_need_two_signers(w):  # noqa: F811
     (check,) = disb.issue_checks(
         batch, first_number="2001", issued_on=TODAY, signers=ids, actor=w["manager"]
     )
-    assert CheckSignature.objects.filter(check_kind="disbursement", check_id=check.pk).count() == 2
+    assert (
+        CheckSignature.objects.unscoped("test")
+        .filter(check_kind="disbursement", check_id=check.pk)
+        .count()
+        == 2
+    )
 
 
 # --- Assessment increase cap ------------------------------------------------------------------

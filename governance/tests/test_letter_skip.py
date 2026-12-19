@@ -189,7 +189,7 @@ def test_owners_and_the_manager_cannot_skip_by_post(client, w):
         )
         assert r1.status_code in (403, 404) and r2.status_code in (403, 404)
     assert not LetterSkip.objects.exists()
-    assert PresidentsLetter.objects.get().state == LetterState.FACTS
+    assert PresidentsLetter.objects.unscoped("test").get().state == LetterState.FACTS
 
 
 def test_a_skip_that_lands_mid_step_stops_the_step(w, monkeypatch):
@@ -234,7 +234,7 @@ def test_a_skip_that_lands_mid_step_stops_the_step(w, monkeypatch):
         service.sign_and_publish(letter, actor=w["pres"])
     from governance.models_letter import PublishedLetter
 
-    assert not PublishedLetter.objects.exists()
+    assert not PublishedLetter.objects.unscoped("test").exists()
 
 
 def test_a_skipped_letter_page_names_no_next_step(client, w):
@@ -273,4 +273,4 @@ def test_a_skip_recorded_while_the_facts_are_computed_stops_the_start(w, monkeyp
     monkeypatch.setattr(letter_facts, "build", build_then_skip)
     with pytest.raises(service.LetterError, match="chose not to send"):
         service.start(FY, actor=w["pres"])
-    assert not PresidentsLetter.objects.exists()
+    assert not PresidentsLetter.objects.unscoped("test").exists()
