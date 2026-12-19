@@ -81,7 +81,7 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
         "pull_request_review",
         "pull_request_review_thread",
     }
-    assert wf["permissions"] == {}
+    assert wf["permissions"] == {"contents": "read"}  # every workflow (test_image_pins)
     job = wf["jobs"]["recheck"]
     assert job["permissions"] == {"actions": "write"}
     assert "!github.event.pull_request.draft" in job["if"]

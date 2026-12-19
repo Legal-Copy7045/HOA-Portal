@@ -94,7 +94,11 @@ def _threads(repo: str, number: int, token: str) -> list[dict]:
         req = urllib.request.Request(  # noqa: S310 - fixed https URL
             "https://api.github.com/graphql",
             data=data,
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "User-Agent": "hoa-portal-aikido-threads",
+            },
         )
         with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 # noqa: S310
             body = json.load(resp)

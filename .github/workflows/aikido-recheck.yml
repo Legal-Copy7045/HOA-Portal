@@ -14,7 +14,8 @@ on:
   pull_request_review_thread:
     types: [resolved, unresolved]
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: aikido-recheck-${{ github.event.pull_request.number }}
@@ -26,7 +27,7 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 180  # owner 2026-12-04: no job limit under 3 hours; the step takes ~10 s
     permissions:
       actions: write  # re-run the job ci-result
     steps:
