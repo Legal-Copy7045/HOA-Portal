@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dc1kbd",
- "reviewed_commit": "fd493cd6568d86080b4bf30d459597c5dd2b8aa5",
- "reviewed_at": "2026-12-19 16:34 UTC",
+ "reviewed_commit": "b00ab9ad653b226f4b1c19d730063521c38b61b4",
+ "reviewed_at": "2026-12-19 16:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -49,6 +49,42 @@
    "line": 75,
    "outcome": "fixed",
    "note": "deliver_notice skips homes already handed to a letters send for this target since the notice was made; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "SIR-001 fix incomplete: the atomic LOT_WORDS list now drops a whole word-number list when a count word follows, so a lot number written in words reaches the AI",
+   "file": "community/assistant.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "count word spares only the last number of a list (_lot_words); round-2 cases tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The atomic LOT_WORDS list now spares a whole word-written lot list when a count phrase follows a later number, so lot numbers the old scrub removed reach the AI",
+   "file": "community/assistant.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "same fix as SIR-002; the five cases are in test_scrub_removes_lot_and_house_numbers_written_as_words"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The taken-address board notice tells the board to add the address to the co-owner's record, which it cannot see, and an invitation to that address is then refused",
+   "file": "accounts/home_signup.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "message names the home and says to check with its owners which address the co-owner uses"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The 'missed homes' extension send's try_now=False has no test; only the held send is asserted",
+   "file": "governance/window.py",
+   "line": 383,
+   "outcome": "fixed",
+   "note": "test_one_refused_extension_address_never_stops_the_other_homes asserts no immediate attempt"
   }
  ]
 }
