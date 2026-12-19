@@ -144,6 +144,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.143.0 | Volunteering, off by default (D-VOLUNTEER), refund receipts with refund status and failed-refund board item (D-REFUND-RECEIPT), Acorn and helpers answer daft questions with varied can't-answer lines (D-ACORN-DAFT). | PRs 234, 291, 293 |
 | 0.142.0 | Owner setup wizard with passwordless sign-up, one letter per home, co-owner invites and "This wasn't me" (D-OWNER-SETUP), signed copy of each online amendment ballot (D-AMEND-COPY), 0 = no per-person question limit + setup default-box overlap fix, our own review in Aikido's place (D-STAND-IN). | PRs 286, 287, 288, 289 |
 | 0.141.0 | Amendment voting: per-amendment ballots with redline (D-AMEND), paper ballots, QR photo page and independent teller (D-AMEND-PAPER), recording and documents as amended (D-AMEND-RECORD). | PRs 232, 239, 245 |
 | 0.140.0 | Choosable helpers (D-HELPERS), the Community guide (D-COMMUNITY-GUIDE), tunable AI checks (D-AI-CHECKS), actions first on every page + Recent online transactions, email follow-ups (D-SENDREC, catch-up #250-#254), Aikido last-word merge check (D-AIKIDO-LAST), timing failures don't block (D-TIMING). | PRs 233, 246, 262, 278, 279, 281, 284 |

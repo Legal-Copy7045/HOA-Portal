@@ -547,3 +547,20 @@ def test_a_tester_added_from_people_is_kept_without_the_person(world):
     keep_config.import_data(data)
     kept = Tester.objects.unscoped("test").get(email="from.people@portal-test.invalid")
     assert kept.from_people and kept.person_id is None
+
+
+def test_import_after_migrations_reseeded_the_volunteer_terms(world):
+    """A reseed migrates first (operations 0028 seeds terms version 1), then imports."""
+    from operations.volunteering_models import VolunteerTerms
+
+    with system_access("test"):
+        seed = VolunteerTerms.objects.order_by("version").first()
+        values = {f.attname: getattr(seed, f.attname) for f in VolunteerTerms._meta.concrete_fields}
+    data = json.loads(keep_config.dumps(keep_config.export_data()))
+    config = [label for label, _ in keep_config.CONFIG_MODELS]
+    _wipe(config, users=[world["demo"].pk])
+    with system_access("test"):
+        VolunteerTerms.objects.create(**values)  # what the migration does on a new database
+    keep_config.import_data(data)
+    with system_access("test"):
+        assert list(VolunteerTerms.objects.values_list("version", flat=True)) == [1]

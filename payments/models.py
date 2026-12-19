@@ -167,6 +167,48 @@ class StripeEvent(ScopedAppendOnlyModel):
     def __str__(self) -> str:
         return f"{self.kind} {self.stripe_id}"
 
+    @property
+    def receipt_number(self) -> str:
+        """A refund's short number on its receipt ("RF-00012"), never
+        Stripe's id (D-REFUND-RECEIPT)."""
+        return f"RF-{self.pk:05d}"
+
+
+class RefundState(models.TextChoices):
+    """Where a refund is, as Stripe last reported it (D-REFUND-RECEIPT)."""
+
+    PENDING = "pending", "Pending"
+    SUCCEEDED = "succeeded", "Completed"
+    FAILED = "failed", "Did not go through"
+    CANCELED = "canceled", "Canceled"
+
+
+class StripeRefundStatus(ScopedAppendOnlyModel):
+    """A refund's status each time Stripe reports a new one (pending, then
+    succeeded, or failed), for the owner's refund receipt
+    (D-REFUND-RECEIPT). Append-only: the refund's status is its latest row.
+    Only the display details Stripe returns for where the money went (card
+    or bank account, last four digits), never a number."""
+
+    scope_lot_path = "event__payment__lot"
+
+    event = models.ForeignKey(StripeEvent, on_delete=models.PROTECT, related_name="statuses")
+    status = models.CharField(max_length=10, choices=RefundState.choices)
+    last4 = models.CharField(max_length=4, blank=True)
+    seen_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["seen_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(last4__regex=r"^([0-9]{4})?$"),
+                name="stripe_refund_status_last4_digits",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"refund {self.status}"
+
 
 class AlertKind(models.TextChoices):
     MISMATCH = "mismatch", "Payment did not match its checkout"
@@ -174,6 +216,9 @@ class AlertKind(models.TextChoices):
     REFUND = "refund", "Refund to record"
     DISPUTE = "dispute", "Dispute to answer"
     SURCHARGE_REFUND = "surcharge", "Refund a surcharge"
+    # A refund recorded on an account that Stripe later reports failed or
+    # canceled (D-REFUND-RECEIPT): the money never went back.
+    REFUND_FAILED = "refundfail", "Refund did not go through"
     RECONCILIATION = "reconcile", "Stripe records do not match"
     FORMER_OWNER = "former", "Payment from a former owner"
     # Autopay held back (payments.autopay): before D47 an amount over the

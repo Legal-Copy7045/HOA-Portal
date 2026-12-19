@@ -164,6 +164,7 @@ def test_acorn_has_a_few_friendly_lines_for_each_case_each_with_a_next_step():
         "limit_day",
         "limit_month",
         "off_topic",
+        "serious",  # D-ACORN-DAFT: plain words, a few of them
     }
     for kind, lines in acorn_lines.SETS.items():
         assert len(lines) >= 2 and len(set(lines)) == len(lines), kind
@@ -190,13 +191,13 @@ def test_documents_silent_and_off_topic_questions_get_their_own_lines(client, on
         silent = client.post(reverse("assistant_ask"), {"question": "How tall can a fence be?"})
     html = silent.content.decode()
     assert 'data-testid="assistant-not-found"' in html
-    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.options("not_found"))
     with mock.patch("core.ai.answer_question") as never:
         away = client.post(reverse("assistant_ask"), {"question": "Zzyzx qwerty plover?"})
     never.assert_not_called()
     html = away.content.decode()
     assert 'data-testid="assistant-off-topic"' in html
-    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.options("off_topic"))
 
 
 def test_used_up_questions_get_a_friendly_line_with_the_count(on, owner):
@@ -223,9 +224,9 @@ def test_money_fine_and_legal_questions_get_a_plain_sentence_not_a_joke(client, 
             {"question": "Can the association put a lien on a fence fine?"},
         )
     html = reply.content.decode()
-    assert "The board can give you a proper answer." in html
-    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.NOT_FOUND)
-    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.OFF_TOPIC)
+    assert any(line.replace("'", "&#x27;") in html for line in acorn_lines.SERIOUS_NOT_FOUND)
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.options("not_found"))
+    assert not any(line.replace("'", "&#x27;") in html for line in acorn_lines.options("off_topic"))
 
 
 def test_try_again_shows_only_when_the_ai_is_briefly_down():

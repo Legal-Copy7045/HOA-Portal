@@ -1236,6 +1236,16 @@ def _recorded_refunds(payment: LedgerEntry):
     )
 
 
+ONLINE_REFUND_PREFIX = "Refund at Stripe "
+
+
+def online_refund_description(refund_id: str) -> str:
+    """The stored description of an online refund's entry: it names the
+    Stripe refund, which is how its receipt finds it (D-REFUND-RECEIPT).
+    Owners never see it (``payments.services.owner_payment_text``)."""
+    return f"{ONLINE_REFUND_PREFIX}{refund_id}"[:200]
+
+
 @internal("ledger service")
 def record_online_refund(
     *, payment: LedgerEntry, amount_cents: int, refund_id: str, actor, request=None
@@ -1251,7 +1261,7 @@ def record_online_refund(
     _refuse_own_account(actor, payment.account_id, "record_refund", request)
     if payment.kind != EntryKind.PAYMENT or not payment.reference or amount_cents <= 0:
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
-    description = f"Refund at Stripe {refund_id}"[:200]
+    description = online_refund_description(refund_id)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(LedgerEntry, payment.pk)

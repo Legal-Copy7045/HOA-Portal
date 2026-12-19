@@ -53,7 +53,9 @@ def acorn_line(context, kind):
     fun day his "busy" line is the day's own (community.acorn_looks, D-ACORN-LOOKS)."""
     from community import acorn_lines, acorn_looks, helpers
 
-    helper = helpers.visit(context.get("request")).helper
+    request = context.get("request")
+    v = helpers.visit(request)
+    helper = v.helper
     if kind == "unavailable":
         return acorn_lines.unavailable(helper)
     if kind.startswith("source:"):
@@ -63,10 +65,11 @@ def acorn_line(context, kind):
     if kind.startswith("found:"):
         return acorn_lines.found(kind.split(":", 1)[1])
     if kind == "busy":
-        seasonal = acorn_looks.busy_line(context.get("request"))
+        seasonal = acorn_looks.busy_line(request)
         if seasonal:
             return seasonal
-    return acorn_lines.line(kind, helper)
+    quiet = kind in acorn_lines.PLAIN_CANT and acorn_looks.today(request).occasion.quiet
+    return acorn_lines.line(kind, helper, request, v.other, plain=quiet)
 
 
 @register.simple_tag(takes_context=True)

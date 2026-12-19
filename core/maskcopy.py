@@ -517,6 +517,10 @@ class Report:
         ]
 
 
+# "Refund at Stripe re_..." (ledger.services.online_refund_description).
+_ONLINE_REFUND = re.compile(r"^(Refund at Stripe )(re_[A-Za-z0-9]{1,190})$")
+
+
 class _Masker:
     def __init__(self, alias: str, salt: bytes):
         self.alias = alias
@@ -529,6 +533,12 @@ class _Masker:
     # keyed hashes under the copy's salt
     def mac(self, value: str, label: str = "") -> str:
         return hmac.new(self.salt, f"{label}\x00{value}".encode(), hashlib.sha256).hexdigest()
+
+    def _ref(self, raw: str) -> str:
+        """A reference (Stripe id, check code) masked keeping its prefix: the
+        same value gives the same masked id everywhere in one copy."""
+        m = re.match(r"^([A-Za-z]{1,8}_)", raw)
+        return (m.group(1) if m else "") + "masked" + self.mac(raw, "ref")[:20]
 
     def plan(self):
         for model in apps.get_models():
@@ -620,10 +630,13 @@ class _Masker:
             fake = self.maps["street"].get(_key("street", street), "") if street else ""
             out = f"{number} {fake}".strip() if number else fake
         elif cat == F.TEXT:
-            out = placeholder(raw)
+            refund = _ONLINE_REFUND.match(raw)
+            # An online refund's system-written description names its Stripe refund,
+            # which is how its receipt finds it (D-REFUND-RECEIPT): it gets the same
+            # masked id as StripeEvent.stripe_id, never the real one.
+            out = refund.group(1) + self._ref(refund.group(2)) if refund else placeholder(raw)
         elif cat == F.REF:
-            m = re.match(r"^([A-Za-z]{1,8}_)", raw)
-            out = (m.group(1) if m else "") + "masked" + self.mac(raw, "ref")[:20]
+            out = self._ref(raw)
         elif cat == F.HASH:
             out = re.sub(
                 r"[0-9a-fA-F]{16,}|[A-Za-z0-9_-]{20,}",

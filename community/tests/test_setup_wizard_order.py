@@ -79,6 +79,7 @@ ORDER = [
     "requests",
     "common_areas",
     "vendor_reviews",
+    "volunteering",  # D-VOLUNTEER
     "help_assistant",  # D-ASSISTANT
     "community_guide",  # D-COMMUNITY-GUIDE
     "records",

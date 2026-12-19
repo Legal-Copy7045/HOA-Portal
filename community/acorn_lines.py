@@ -27,6 +27,16 @@ NOT_FOUND = (
     "I've searched every shelf and come up empty-handed. Let's ask the board.",
     "Good question, and too tough a nut for me to crack. Send it to the board?",
     "The rulebook is quiet on that one. The board can give you a real answer.",
+    # More, so the same words rarely come twice (D-ACORN-DAFT, owner 2026-12-19: "when it can't
+    # answer a question, mix up its responses").
+    "I flipped through everything and found zip. The board's your best bet on this one.",
+    "Nope, nothing on that in my pile of pages. The board will know.",
+    "Well, that's a stumper! The board can sort that one out for you.",
+    "I came up short on that one. Want to send it to the board?",
+    "Not a peep about that in the documents or the guides. The board can help.",
+    "I'd love to tell you, but my pages don't cover it. Let's ask the board.",
+    "That's outside everything I've read. The board can give you a straight answer.",
+    "Hmm, I've got nothing. Better to hear it from the board than a guess from me.",
 )
 # The person's questions for today are used up.
 LIMIT_DAY = (
@@ -43,6 +53,23 @@ LIMIT_MONTH = (
 OFF_TOPIC = (
     "I only know Oak Creek's rules and the portal, so I can't help with that one.",
     "Ha! That's beyond my branch. Try me on fences, fees or the portal.",
+    "Ooh, that's a new one! I stick to the community's rules and the portal, though.",
+    "You've stumped me there. Rules, your home or the portal are more my thing.",
+    "I'd only be guessing, and I don't like guessing. Ask me about the rules or the portal?",
+    "That's a bit outside my bookshelf. Try me on the rules, your home or the portal.",
+    "Great question, wrong helper! I know the community's rules and the portal inside out.",
+    "If it's not in the rules or the portal, it's not in my head. Try me on those!",
+)
+
+# A question about money owed, fines or legal matters that the documents don't settle: plain
+# words, never a joke (owner 2026-12-18; 0.131.0 review BUG-002), but not the same sentence
+# every time.
+SERIOUS_NOT_FOUND = (
+    "I couldn't find that in the Help guide or the community's documents. The board can give "
+    "you a proper answer.",
+    "The Help guide and the community's documents don't answer that. Please ask the board.",
+    "I didn't find an answer to that in the documents or the Help guide. The board can help "
+    "with it.",
 )
 
 # The AI can't be used for longer (the month's AI allowance used up, no key):
@@ -281,6 +308,7 @@ SETS = {
     "limit_day": LIMIT_DAY,
     "limit_month": LIMIT_MONTH,
     "off_topic": OFF_TOPIC,
+    "serious": SERIOUS_NOT_FOUND,
 }
 
 
@@ -311,15 +339,111 @@ def _fits(options, helper):
     return tuple(x for x in options if x not in ACORN_ONLY)
 
 
-def line(kind: str, helper=None) -> str:
-    """One of the helper's lines for ``kind`` (a key of SETS), a different pick each time.
-    ``helper``: a community.helpers.Helper; None or Acorn gets all of Acorn's lines."""
-    if helper is None or helper.key == "acorn":
-        return secrets.choice(SETS[kind])
-    options = list(_fits(SETS[kind], helper))
-    if kind == "busy":
-        options += list(helper.busy)
-    return secrets.choice(options)
+# Each helper's own "not found" and "off topic" lines (D-ACORN-DAFT), added to the shared ones.
+# Duncan and Lilly share theirs (``{other}`` is the one who didn't come).
+OWN = {
+    "acorn": {
+        "not_found": (
+            "I've shaken every branch and nothing fell out. The board will know.",
+            "Not in any of my books, and I've read them all twice. Try the board?",
+        ),
+        "off_topic": (
+            "That's one for a bigger tree than me. I'm all about the rules and the portal.",
+        ),
+    },
+    "marina": {
+        "not_found": ("I've fished the whole creek and come up empty. The board will know.",),
+        "off_topic": ("That's in deeper water than I swim. Try me on the rules or the portal!",),
+    },
+    "oakley": {
+        "not_found": ("I've hooted through every page. Nothing! The board can help.",),
+        "off_topic": ("Even a wise old owl has limits. Rules and the portal are my specialty.",),
+    },
+    "benny": {
+        "not_found": ("No blueprint for that one in my files. Let's ask the board.",),
+        "off_topic": ("That's not in my toolbox. Try me on the rules or the portal!",),
+    },
+    "rusty": {
+        "not_found": ("I followed every trail and it went cold. The board will know.",),
+        "off_topic": ("That's off my trail. I know the rules and the portal best.",),
+    },
+    "hazel": {
+        "not_found": ("I dug through my whole stash and couldn't find it. Ask the board?",),
+        "off_topic": (
+            "Not filed anywhere in my tree, I'm afraid. Try me on the rules or the portal!",
+        ),
+    },
+    "duncan_lilly": {
+        "not_found": (
+            "I sniffed every page. Nothing! Even {other} couldn't find it. The board will know.",
+            "I dug and dug, but no bone there. The board can help.",
+        ),
+        "off_topic": (
+            "*head tilt* That's a new one. I only know the rules and the portal. And treats.",
+            "Ruff question! I'm better with the rules and the portal.",
+        ),
+    },
+    "mittens": {
+        "not_found": ("I poked my nose in every drawer. Nothing. Ask the board?",),
+        "off_topic": (
+            "Curious question, but not one for this cat. Rules and the portal are my thing.",
+        ),
+    },
+    "porch": {
+        "not_found": ("I've checked every room in the house. Not there. The board will know.",),
+        "off_topic": ("That's not under my roof. Try me on the rules or the portal!",),
+    },
+}
+# The plain Help helper and days of remembrance: plain words when there's no answer.
+PLAIN_CANT = {
+    "not_found": (
+        "That isn't in the Help guide or the community's documents. The board can answer it.",
+        "I couldn't find that in the Help guide or the community's documents. Please ask the "
+        "board.",
+    ),
+    "off_topic": (
+        "I can only help with the community's rules and the portal.",
+        "That's outside the community's rules and the portal, so I can't help with it.",
+    ),
+}
+LAST_KEY = "acorn_last_line"
+# Only lines shown as an answer are remembered: the "busy" line sits unseen in every page's
+# panel, so remembering it would write the session on every page (D-ACORN-DAFT review).
+REMEMBER = frozenset({"not_found", "off_topic", "serious"})
+
+
+def options(kind: str, helper=None, other: str = "", plain: bool = False) -> list[str]:
+    """Every line the helper may say for ``kind``: the shared ones that fit, their own "busy"
+    lines and their own lines from OWN (``{other}`` filled in, or left out without a name).
+    ``plain`` (a day of remembrance) or the plain Help helper: plain words where there are some."""
+    key = "acorn" if helper is None else helper.key
+    if kind in PLAIN_CANT and (plain or key == "plain"):
+        return list(PLAIN_CANT[kind])
+    found = list(_fits(SETS[kind], helper))
+    if kind == "busy" and helper is not None and key != "acorn":
+        found += list(helper.busy)
+    for own in OWN.get(key, {}).get(kind, ()):
+        if "{other}" not in own:
+            found.append(own)
+        elif other:
+            found.append(own.format(other=other))
+    return found
+
+
+def line(kind: str, helper=None, request=None, other: str = "", plain: bool = False) -> str:
+    """One of the helper's lines for ``kind`` (a key of SETS), a different pick each time and
+    never the one this person saw last time for ``kind`` (kept in their own session).
+    ``helper``: a community.helpers.Helper; None or Acorn gets all of Acorn's lines.
+    ``other``: for Duncan and Lilly, the bulldog who didn't come."""
+    choices = options(kind, helper, other, plain)
+    session = getattr(request, "session", None) if kind in REMEMBER else None
+    last = session.get(LAST_KEY) if session is not None else None
+    last = last if isinstance(last, dict) else {}
+    fresh = [o for o in choices if o != last.get(kind)] or choices
+    choice = secrets.choice(fresh)
+    if session is not None:
+        session[LAST_KEY] = {**last, kind: choice}
+    return choice
 
 
 def unavailable(helper=None) -> str:

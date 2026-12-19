@@ -735,6 +735,22 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
     "operations.VendorTerms": {"text": K, "citation": K},
     "operations.VendorFileDisposal": {"step": K, "reason": TEXT},
+    # Volunteering (D-VOLUNTEER): the committee's own words can name people; the terms
+    # are the association's adopted text; the typed signature is a name.
+    "operations.VolunteerActivity": {
+        "title": TEXT,
+        "subtitle": TEXT,
+        "job_text": TEXT,
+        "places": TEXT,
+        "kind": K,
+        "state": K,
+    },
+    "operations.VolunteerTurnChange": {"action": K, "note": TEXT},
+    "operations.VolunteerSwap": {"note": TEXT, "state": K},
+    "operations.VolunteerDone": {"covered": TEXT, "height": K, "note": TEXT},
+    "operations.VolunteerTerms": {"title": K, "summary": K, "body": K},
+    "operations.VolunteerTermsAcceptance": {"typed_name": NAME},
+    "operations.VolunteerNotice": {"kind": K},
     # --- documents -----------------------------------------------------------------------
     "documents.Folder": {"name": K, "visibility": K},
     "documents.Document": {
@@ -1179,6 +1195,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "funding": K,
     },
     "payments.StripeEvent": {"kind": K, "stripe_id": REF},
+    # D-REFUND-RECEIPT: Stripe's refund status, and the last four digits of
+    # the card or bank it went back to (display details, masked like others).
+    "payments.StripeRefundStatus": {"status": K, "last4": LAST4},
     "payments.PaymentAlert": {
         "kind": K,
         "key": REF,

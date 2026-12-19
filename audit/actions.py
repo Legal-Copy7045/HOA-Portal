@@ -2439,6 +2439,55 @@ _SPECS = [
     _spec(
         "vendor_review.trade_saved", "Vendor trade added, renamed or retired", "trade_id", "active"
     ),
+    # Volunteering (D-VOLUNTEER, owner 2026-12-18). Ids, dates and counts only: never a name,
+    # a typed signature, a note or a photo.
+    _spec("volunteer.terms_accepted", "Volunteer terms accepted", "terms_version"),
+    _spec("volunteer.terms_adopted", "New version of the volunteer terms", "terms_version"),
+    _spec(
+        "volunteer.activity_created", "Volunteer activity created", "activity_id", "committee_id"
+    ),
+    _spec("volunteer.activity_changed", "Volunteer activity changed", "activity_id", "fields"),
+    _spec(
+        "volunteer.activity_state",
+        "Volunteer activity opened or closed",
+        "activity_id",
+        "state",
+        "previous",
+        "turns_made",
+    ),
+    _spec("volunteer.turn_taken", "Volunteer took a turn", "activity_id", "turn_id"),
+    _spec("volunteer.turn_backed_out", "Volunteer backed out of a turn", "activity_id", "turn_id"),
+    _spec(
+        "volunteer.turn_assigned",
+        "Committee assigned or cleared a volunteer turn",
+        "activity_id",
+        "turn_id",
+        "cleared",
+    ),
+    _spec(
+        "volunteer.swap_asked",
+        "Volunteer asked to swap a turn",
+        "activity_id",
+        "turn_id",
+        "swap_id",
+        "target_turn_id",
+    ),
+    _spec("volunteer.swap_answered", "Volunteer answered a swap request", "swap_id", "accepted"),
+    _spec(
+        "volunteer.offer_taken", "Volunteer took a turn offered for a swap", "swap_id", "turn_id"
+    ),
+    _spec("volunteer.swap_withdrawn", "Volunteer withdrew a swap request", "swap_id"),
+    _spec(
+        "volunteer.turn_done",
+        "Volunteer turn marked done",
+        "activity_id",
+        "turn_id",
+        "covered_by_committee",
+        "photos",
+        "height",
+    ),
+    _spec("volunteer.backup_joined", "Joined a volunteer backup list", "activity_id"),
+    _spec("volunteer.backup_left", "Left a volunteer backup list", "activity_id"),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
     # Sign-in methods list (owner 2026-12-07): method types and counts per
     # login, downloaded as CSV by the board; how many rows only.
@@ -2824,6 +2873,14 @@ _SPECS = [
         "payments.test_reset_recorded", "Test data reset noted for Stripe (test mode)", "reset_id"
     ),
     _spec("payments.receipt_downloaded", "Payment receipt downloaded", "checkout_id"),
+    _spec("payments.refund_receipt_downloaded", "Refund receipt downloaded", "event_id"),
+    _spec(
+        "payments.refund_failed",
+        "A refund recorded on an account did not go through at Stripe",
+        "event_id",
+        "status",
+        "amount_cents",
+    ),
     # Automatic payments (D46). Ids, codes and amounts only: never a
     # card brand, bank name or last four digits.
     _spec(

@@ -17,6 +17,25 @@ def compliance_reminders(timestamp: int) -> int:
     return send_compliance_reminders()
 
 
+# --- Volunteering (D-VOLUNTEER) ---------------------------------------------------------------
+
+
+@schedule.local("7 8 * * *")  # community time
+@app.task(queue="email", queueing_lock="volunteer_reminders")
+def volunteer_reminders(timestamp: int) -> int:
+    """Turn reminders, open-turn and not-done alerts to the committee, the
+    board's safety net, and swap requests that ran out. Nothing while the
+    feature is off."""
+    from core import environment, features
+    from operations.volunteering import send_reminders
+
+    if environment.paused("volunteer_reminders"):  # the test box (D132)
+        return 0
+    if not features.enabled("volunteering"):
+        return 0
+    return send_reminders()
+
+
 # --- Vendor onboarding (D79) -------------------------------------------------------------
 
 
