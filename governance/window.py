@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import logging
 
 from django.conf import settings
 from django.db import transaction
@@ -51,6 +52,8 @@ from governance.models import (
     VoteKind,
     VoteStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 REMINDER_HOURS = 48
 DEFAULT_MIN_DAYS = 7
@@ -309,29 +312,52 @@ def deliver_extension(send) -> None:
     # failed) is not emailed now either; release 0.140.0 BUG-005: nor a home
     # whose opening notice email is still being tried.
     skip = paper_voting.lots_sent_letters(target) | paper_voting.lots_notice_pending(target)
-    addresses = sorted(
-        {
-            a
-            for lot_id, found in paper_voting.notice_email_targets().items()
-            if lot_id not in skip
-            for a in found
-            if a not in login_emails
-        }
-    )
-    if not addresses:
+    only = set(send.lot_ids or [])  # a later send for the homes an earlier one missed
+    homes = {
+        lot_id: sorted({a for a in found if a not in login_emails})
+        for lot_id, found in paper_voting.notice_email_targets().items()
+        if lot_id not in skip and (not only or lot_id in only)
+    }
+    homes = {lot_id: found for lot_id, found in homes.items() if found}
+    if not homes:
         return
     from community.models import CommunityProfile
 
     contact = CommunityProfile.get().letter_contact or "the association's management office"
     subject, body = _extension_text(target, old=old, new=new, reason=reason, contact=contact)
+    # Each address on its own (review SIR-002): one the mail service refuses never stops the
+    # others. A home none of whose addresses took it is tried again in a send of its own, so
+    # the homes reached are never emailed twice; when no home was reached, this send is tried
+    # again (the mail service itself is failing).
+    sent, missed = 0, []
     with mail_kind(NOTICE):
-        for address in addresses:
-            send_mail(subject, body, None, [address], fail_silently=False)
+        for lot_id, addresses in sorted(homes.items()):
+            reached = False
+            for address in addresses:
+                try:
+                    send_mail(subject, body, None, [address], fail_silently=False)
+                except Exception as exc:
+                    logger.warning(
+                        "vote.extension_email_failed", extra={"exc_type": type(exc).__name__}
+                    )
+                    continue
+                reached, sent = True, sent + 1
+            if not reached:
+                missed.append(lot_id)
+    if not sent:
+        raise RuntimeError("the voting extension email reached no home")
+    if missed:
+        from comms import after_commit
+        from comms.models import AfterCommitSend
+
+        after_commit.record(
+            AfterCommitSend.VOTE_EXTENSION, target=target, lot_ids=missed, earlier_at=old
+        )
     record_event(
         "vote.extension_emailed_without_login",
         actor=None,
         target=target,
-        metadata={"kind": _kind(target), "recipients": len(addresses)},
+        metadata={"kind": _kind(target), "recipients": sent},
     )
 
 

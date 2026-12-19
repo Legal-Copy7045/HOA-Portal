@@ -270,6 +270,11 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         ("my house number nine needs paint", ("nine",)),
         ("Is Lot Seventeen behind on dues?", ("Seventeen",)),
         ("acct is thirty three", ("thirty",)),
+        # Release review SIR-008.
+        ("lot 12 and thirteen share a fence", ("12", "thirteen")),
+        ("lot twentytwo fence", ("twentytwo",)),
+        ("the twelfth lot on the left", ("twelfth",)),
+        ("twenty two Oak Lane has a shed", ("twenty", "Oak Lane")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:

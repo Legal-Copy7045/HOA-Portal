@@ -2665,22 +2665,28 @@ class BoardNotice(models.Model):
     ``core.delayed.tell_board`` used to send at commit and only log a failure. Made in the
     caller's transaction, tried right after the commit and again by
     ``comms.tasks.after_commit_sends`` until it goes or ``comms.board_notice.MAX_TRIES``
-    tries have failed (``comms/board_notice.py``). An outbox, not a record: the words are
-    cleared once it has gone or been given up on (like ``BoardDigestItem``, deleted once its
+    tries have failed (``comms/board_notice.py``). An outbox, not a record: the words and
+    addresses are cleared once it has gone or been given up on, and the row deleted 30 days
+    later (like ``BoardDigestItem``, deleted once its
     digest has gone); what the notice is about stays in its own records and the audit log."""
 
-    subject = models.CharField(max_length=200)
+    subject = models.CharField(max_length=200, blank=True)
     body = models.TextField(blank=True)
     link = models.CharField(max_length=500, blank=True)
     area = models.CharField(max_length=60, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     tries = models.PositiveSmallIntegerField(default=0)
+    # The board addresses still to send to once the first try has held the digest copies
+    # (null: not started); a retry sends only to these (review SIR-001).
+    pending_to = models.JSONField(null=True, blank=True)
+    next_try_at = models.DateTimeField(default=timezone.now)
+    claimed_until = models.DateTimeField(null=True, blank=True)  # a try in progress
     sent_at = models.DateTimeField(null=True, blank=True)
     given_up_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["created_at", "pk"]
-        indexes = [models.Index(fields=["sent_at", "given_up_at", "created_at"])]
+        indexes = [models.Index(fields=["sent_at", "given_up_at", "next_try_at"])]
 
     def __str__(self) -> str:
         return f"Board notice #{self.pk}"

@@ -197,10 +197,23 @@ LONG_NUMBER = re.compile(r"\b\d{5,}\b")
 _DIGITS = "one|two|three|four|five|six|seven|eight|nine"
 _TEENS = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
 _TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
-NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]+(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+_ORDINALS = (
+    "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
+    "thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|"
+    "thirtieth|fortieth"
+)
+# "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
+NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+# A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
+_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
 LOT_WORDS = re.compile(
     r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
-    rf"\s*{NUMBER_WORD}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{NUMBER_WORD})*\b",
+    rf"\s*{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b",
+    re.I,
+)
+# "the twelfth lot", "the second house on the left" (review SIR-008).
+ORDINAL_LOT = re.compile(
+    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
     re.I,
 )
 LABELLED_NUMBER_WORDS = re.compile(
@@ -312,6 +325,13 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
+    text = re.sub(
+        rf"\b{NUMBER_WORD}\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     for name in names:
         text = re.sub(rf"\b{re.escape(name)}\b", REMOVED, text, flags=re.I)
     for word in words + [s for s in streets if " " not in s]:
@@ -321,10 +341,11 @@ def scrub(text: str, register=None) -> str:
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
+    text = LOT_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
-    text = LOT_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = ORDINAL_LOT.sub(lambda m: f"{REMOVED}{m.group(1)}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 

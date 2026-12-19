@@ -9,9 +9,9 @@
 - feature: "While the AI can't be used (no key, the month's allowance used, the provider down) Acorn stays with his question box and gives the answers the portal gives alone (balance, statement, payment method, my home), saying so (catch-up #248)"
   since: "0.142"
   match: ["^unit:community/tests/test_assistant\\.py::test_only_portal_answers_", "^unit:community/tests/test_assistant\\.py::test_floating_button_on_pages_while_on_and_usable"]
-- feature: "Board notices (core.delayed.tell_board) are kept until they have gone: made in the action's transaction, tried after the commit and by the 15-minute sweep, 5 tries within 2 days, the digest held once, the words cleared once sent or given up on, the last failure audited with ids only (catch-up #290)"
+- feature: "Board notices (core.delayed.tell_board) are kept until they have gone: made in the action's transaction, tried after the commit and by the 15-minute sweep, 8 tries with doubling waits within 2 days, claimed per try and sent outside the transaction one address at a time, a retry only to the addresses that failed, the digest held once, the words cleared once sent or given up on and the row deleted after 30 days, the last failure audited with ids only (catch-up #290)"
   since: "0.142"
   match: ["^unit:comms/tests/test_board_notice\\.py::"]
-- feature: "The voting extension email to owners without a login is an after-commit send kept until done, made with the extension; homes whose opening notice email is still being tried are not emailed the extension first (catch-up #283)"
+- feature: "The voting extension email to owners without a login is an after-commit send kept until done, made with the extension; homes whose opening notice email is still being tried are not emailed the extension first; each address on its own, a home it missed tried again in a send of its own (catch-up #283)"
   since: "0.142"
-  match: ["^unit:community/tests/test_email_followups\\.py::test_the_extension_email_is_kept", "^unit:community/tests/test_email_followups\\.py::test_a_home_still_getting_its_opening_notice"]
+  match: ["^unit:community/tests/test_email_followups\\.py::test_one_refused_extension_address", "^unit:community/tests/test_email_followups\\.py::test_the_extension_email_is_kept", "^unit:community/tests/test_email_followups\\.py::test_a_home_still_getting_its_opening_notice"]

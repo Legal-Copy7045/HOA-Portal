@@ -1578,7 +1578,9 @@ def note_mode_flip(request, mode: str) -> None:
     """The person chose ``mode`` on the switch: count it when it differs from the mode
     the page was drawn in. Presentation only (D116)."""
     try:
-        if current_mode(request) == mode:
+        # Either the mode drawn or the one remembered differs (review SIR-007: a committee
+        # member's dashboard is drawn in Homeowner Mode without being remembered).
+        if current_mode(request) == mode and _stored_mode(request) == mode:
             return
         session = request.session
         session[MODE_FLIPS_SESSION_KEY] = int(session.get(MODE_FLIPS_SESSION_KEY, 0) or 0) + 1

@@ -5,14 +5,19 @@ happened (an approval waiting, a login suspended, a setting changed). It used to
 after-commit callback and only log a failure, so a mail service that was down, or a worker
 that died after the commit, lost the email. Now the notice is a ``comms.BoardNotice`` row
 made in the caller's transaction (it disappears with a rolled-back one), tried once the
-transaction commits (``record``) and, until it goes, again every 15 minutes by
-``comms.tasks.after_commit_sends`` (``sweep``), at most ``MAX_TRIES`` times within
-``KEEP_TRYING``. One try at a time per notice (a row lock, skipped when another worker holds
-it). The digest hold and the sends share the try's transaction, so a failed try leaves no
-digest item behind and a retry never holds it twice; an address that already got the email
-before a later address failed can get it again on the retry (a second email beats none).
-When the last try fails, the failure is logged and audited (``comms.board_notice_failed``,
-ids only). Once it has gone or been given up on, its words are cleared.
+transaction commits (``record``) and, until it goes, again by ``comms.tasks.after_commit_sends``
+every 15 minutes (``sweep``), with a growing wait between tries (10, 20, 40 minutes...,
+``MAX_TRIES`` tries, about a day in all; ``KEEP_TRYING`` at most).
+
+A try claims the row (a short row-locked transaction sets ``claimed_until``, so two workers
+never send the same notice), then sends outside any transaction, so the mail service's own
+delivery records are kept whatever happens next (review SIR-003). The first try holds the
+digest copies for members who chose a digest and keeps the remaining addresses in
+``pending_to``; each address is sent on its own, and a retry sends only to the addresses that
+failed, so one address the mail service refuses never stops the others or repeats their
+email (review SIR-001). When the last try fails, the failure is logged and audited
+(``comms.board_notice_failed``, ids only). Once it has gone or been given up on, its words and
+addresses are cleared, and the row is deleted 30 days later (review SIR-005).
 """
 
 from __future__ import annotations
@@ -27,70 +32,123 @@ from comms.models import BoardNotice
 
 logger = logging.getLogger(__name__)
 
-MAX_TRIES = 5
-RETRY_AFTER = datetime.timedelta(minutes=10)  # the sweep leaves a fresh notice to its first try
+MAX_TRIES = 8
+FIRST_WAIT = datetime.timedelta(minutes=10)  # then doubled after each failed try
+CLAIM = datetime.timedelta(minutes=10)  # a try that died is taken up again after this
 KEEP_TRYING = datetime.timedelta(days=2)
+KEEP_ROWS = datetime.timedelta(days=30)
 
 
 def record(subject: str, body: str, *, link: str = "", area: str = "Approvals") -> BoardNotice:
     """Keep the notice in the caller's transaction, and try it once that commits."""
     notice = BoardNotice.objects.create(
-        subject=subject[:200], body=body, link=link[:500], area=(area or "")[:60]
+        subject=subject[:200],
+        body=body,
+        link=link[:500],
+        area=(area or "")[:60],
+        next_try_at=timezone.now() + FIRST_WAIT,
     )
     notice_id = notice.pk
-    transaction.on_commit(lambda: run(notice_id))
+    transaction.on_commit(lambda: run(notice_id, first=True))
     return notice
 
 
-def _send(notice: BoardNotice) -> None:
-    from comms.notify import mail_board
+def _open():
+    return BoardNotice.objects.filter(sent_at__isnull=True, given_up_at__isnull=True)
+
+
+def _claim(notice_id: int, now, *, first: bool) -> BoardNotice | None:
+    """Take the notice for one try, or None (done, someone else's try, or not due)."""
+    from django.db.models import Q
+
+    with transaction.atomic():
+        rows = _open().select_for_update(skip_locked=True).filter(pk=notice_id)
+        rows = rows.filter(Q(claimed_until__isnull=True) | Q(claimed_until__lt=now))
+        if not first:
+            rows = rows.filter(next_try_at__lte=now)
+        notice = rows.first()
+        if notice is None:
+            return None
+        notice.tries += 1
+        BoardNotice.objects.filter(pk=notice.pk).update(
+            tries=notice.tries, claimed_until=now + CLAIM
+        )
+    return notice
+
+
+def _addresses(notice: BoardNotice) -> list[str]:
+    """The addresses this try sends to: on the first try every board member's, less those
+    who chose a digest (their copy is held now, once); afterwards those still to send to."""
+    if notice.pending_to is not None:
+        return [a for a in notice.pending_to if isinstance(a, str)]
+    from comms.notify import hold_for_board_digest
     from community.services import board_emails
 
-    mail_board(
-        board_emails(),
-        subject=notice.subject,
-        body=notice.body,
-        area=notice.area,
-        fail_silently=False,
+    emails = {e for e in board_emails() if e}
+    emails -= hold_for_board_digest(
+        emails, subject=notice.subject, body=notice.body, area=notice.area
     )
+    to = sorted(emails)
+    BoardNotice.objects.filter(pk=notice.pk).update(pending_to=to)
+    return to
 
 
-def run(notice_id: int, now=None) -> bool:
-    """One try; True when this try sent it. Never raises."""
+def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
+    """Send to each address on its own; the addresses that failed."""
+    from django.core.mail import send_mail
+
+    from comms.notify import board_subject
+    from core.email import BOARD, mail_kind
+
+    failed = []
+    with mail_kind(BOARD):
+        for address in addresses:
+            try:
+                send_mail(
+                    board_subject(notice.subject), notice.body, None, [address], fail_silently=False
+                )
+            except Exception as exc:
+                logger.warning(
+                    "comms.board_notice_address_failed", extra={"exc_type": type(exc).__name__}
+                )
+                failed.append(address)
+    return failed
+
+
+CLEARED = {"subject": "", "body": "", "link": "", "pending_to": None, "claimed_until": None}
+
+
+def run(notice_id: int, now=None, *, first: bool = False) -> bool:
+    """One try; True when the notice has now gone to every address. Never raises."""
     now = now or timezone.now()
     try:
-        with transaction.atomic():
-            notice = (
-                BoardNotice.objects.select_for_update(skip_locked=True)
-                .filter(pk=notice_id, sent_at__isnull=True, given_up_at__isnull=True)
-                .first()
-            )
-            if notice is None:
-                return False
-            _send(notice)
-            BoardNotice.objects.filter(pk=notice.pk).update(
-                sent_at=now, tries=notice.tries + 1, body="", link=""
-            )
-        return True
-    except Exception as exc:
+        notice = _claim(notice_id, now, first=first)
+    except Exception:
+        logger.exception("comms.board_notice_not_claimed")
+        return False
+    if notice is None:
+        return False
+    try:
+        failed = _send_each(notice, _addresses(notice))
+    except Exception as exc:  # board_emails or the digest hold failed: all still to do
         logger.warning("comms.board_notice_try_failed", extra={"exc_type": type(exc).__name__})
+        failed = None
     try:
         with transaction.atomic():
-            notice = (
-                BoardNotice.objects.select_for_update(skip_locked=True)
-                .filter(pk=notice_id, sent_at__isnull=True, given_up_at__isnull=True)
-                .first()
-            )
-            if notice is None:
+            if failed == []:
+                BoardNotice.objects.filter(pk=notice.pk).update(sent_at=timezone.now(), **CLEARED)
+                return True
+            if notice.tries >= MAX_TRIES:
+                BoardNotice.objects.filter(pk=notice.pk).update(given_up_at=now, **CLEARED)
+                _given_up(notice, notice.tries)
                 return False
-            tries = notice.tries + 1
-            if tries < MAX_TRIES:
-                BoardNotice.objects.filter(pk=notice.pk).update(tries=tries)
-                return False
-            BoardNotice.objects.filter(pk=notice.pk).update(
-                tries=tries, given_up_at=now, body="", link=""
-            )
-            _given_up(notice, tries)
+            changes = {
+                "claimed_until": None,
+                "next_try_at": now + FIRST_WAIT * 2 ** (notice.tries - 1),
+            }
+            if failed is not None:
+                changes["pending_to"] = failed
+            BoardNotice.objects.filter(pk=notice.pk).update(**changes)
     except Exception:
         logger.exception("comms.board_notice_not_recorded")
     return False
@@ -110,41 +168,36 @@ def _given_up(notice: BoardNotice, tries: int) -> None:
 
 
 def pending(now=None):
-    """Notices not sent or given up on, older than ``RETRY_AFTER`` and newer than
-    ``KEEP_TRYING``."""
+    """Notices not sent or given up on whose next try is due, newer than ``KEEP_TRYING``."""
     now = now or timezone.now()
-    return BoardNotice.objects.filter(
-        sent_at__isnull=True,
-        given_up_at__isnull=True,
-        created_at__lte=now - RETRY_AFTER,
-        created_at__gte=now - KEEP_TRYING,
-    ).order_by("created_at", "pk")
+    return (
+        _open()
+        .filter(next_try_at__lte=now, created_at__gte=now - KEEP_TRYING)
+        .order_by("next_try_at", "pk")
+    )
 
 
 def expire(now=None) -> int:
     """Give up on notices older than ``KEEP_TRYING`` that never went (a worker down for
-    days): their words are cleared and the failure audited."""
+    days), and delete finished rows older than ``KEEP_ROWS``."""
     now = now or timezone.now()
     gone = 0
-    for notice_id in BoardNotice.objects.filter(
-        sent_at__isnull=True, given_up_at__isnull=True, created_at__lt=now - KEEP_TRYING
-    ).values_list("pk", flat=True):
+    for notice_id in _open().filter(created_at__lt=now - KEEP_TRYING).values_list("pk", flat=True):
         with transaction.atomic():
-            notice = (
-                BoardNotice.objects.select_for_update(skip_locked=True)
-                .filter(pk=notice_id, sent_at__isnull=True, given_up_at__isnull=True)
-                .first()
-            )
+            notice = _open().select_for_update(skip_locked=True).filter(pk=notice_id).first()
             if notice is None:
                 continue
-            BoardNotice.objects.filter(pk=notice.pk).update(given_up_at=now, body="", link="")
+            BoardNotice.objects.filter(pk=notice.pk).update(given_up_at=now, **CLEARED)
             _given_up(notice, notice.tries)
             gone += 1
+    BoardNotice.objects.filter(created_at__lt=now - KEEP_ROWS).exclude(
+        sent_at__isnull=True, given_up_at__isnull=True
+    ).delete()
     return gone
 
 
 def sweep(now=None) -> int:
-    """Try every pending notice again; how many went."""
-    sent = sum(1 for notice_id in pending(now).values_list("pk", flat=True) if run(notice_id))
+    """Try every due notice again; how many went."""
+    sent = sum(1 for notice_id in pending(now).values_list("pk", flat=True) if run(notice_id, now))
     expire(now)
     return sent

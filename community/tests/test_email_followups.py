@@ -495,6 +495,37 @@ def test_the_extension_email_is_kept_and_tried_again_until_it_goes(
     assert "Snow day" in casey and "it was" in casey
 
 
+def test_one_refused_extension_address_never_stops_the_other_homes(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Release review SIR-002: each address on its own; a home none of whose addresses took
+    it is tried again in a send of its own, so the homes reached are never emailed twice."""
+    from django.core.mail import send_mail as real
+
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    _owner(LotFactory(), "Pat Madeup", "pat.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    mailoutbox.clear()
+
+    def refuse_pat(subject, body, sender, to, **kw):
+        if to == ["pat.m@example.com"]:
+            raise OSError("refused")
+        return real(subject, body, sender, to, **kw)
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=refuse_pat),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+    again = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION).order_by("pk")
+    assert again.count() == 2 and again.last().lot_ids and again.last().earlier_at
+    mailoutbox.clear()
+    after_commit.sweep(now=timezone.now() + datetime.timedelta(minutes=11))
+    assert [m.to[0] for m in mailoutbox] == ["pat.m@example.com"]
+
+
 def test_a_home_still_getting_its_opening_notice_is_not_emailed_the_extension_first(
     mailoutbox, django_capture_on_commit_callbacks
 ):
