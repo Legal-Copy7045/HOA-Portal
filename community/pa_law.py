@@ -1587,6 +1587,11 @@ GROUP_NOTES["Help assistant"] = (
     "These are internal limits on how many questions a person may ask and how long the "
     "nameless questions are kept."
 )
+GUIDES["guide.state_pack"] = Guide(
+    BOARD,
+    "The Act says nothing about it; it only adds the state's own topics to the Community guide.",
+    "Pennsylvania: board decision recorded in the minutes.",
+)
 GUIDES["assistant.per_day"] = Guide(
     BOARD,
     "The Act says nothing about it; an internal limit that keeps the AI bill small.",

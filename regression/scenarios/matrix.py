@@ -5742,6 +5742,26 @@ DECISIONS["help.assistant"] = D(
 )
 
 
+# D-COMMUNITY-GUIDE (owner 2026-12-18): the Community guide.
+DECISIONS["help.community_guide"] = D(
+    (
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "view_only",
+        "former_owner",
+        "anonymous",
+    ),
+    "Every other owner, household member and committee member reads the guide like "
+    "sole_owner (community_guide.view); every board office edits like president "
+    "(community_guide.edit); no login of their own is sent to sign in like anonymous",
+    ("community_guide.view", "community_guide.edit"),
+)
+
+
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role.
 DECISIONS["help.guides"] = D(
     (

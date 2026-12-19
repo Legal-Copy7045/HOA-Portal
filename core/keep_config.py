@@ -195,7 +195,7 @@ _RESET = {
     "audit": "AuditEvent AuditEventNetwork WorkerJob WorkerDay",
     "community": """
         Lot Person Account Ownership BoardSeat OfficeHolding RoleAssignment SysadminNomination
-        AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym
+        AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym GuideEntry
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
         PersonNameChange BoardSeatNomination ReservationSettings Reservation RetentionRun
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource

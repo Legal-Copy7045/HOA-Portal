@@ -54,13 +54,12 @@ def test_each_persona_reads_or_edits_or_is_refused(world, as_, who, filled):
         reverse("community_guide_edit", args=["water"]),
         {"action": "save", "v_company_or_authority": "Lakeview Water"},
     )
-    rows = GuideEntry.objects.filter(key="water").count()
     if who in EDITORS:
         assert manage.status_code == 200 and saved.status_code == 302, who
-        assert rows == 1
+        assert GuideEntry.objects.filter(key="water").count() == 1
     else:
         assert manage.status_code == 403 and saved.status_code == 403, who
-        assert rows == 0
+        assert not GuideEntry.objects.filter(key="water").exists(), who
 
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")

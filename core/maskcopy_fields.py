@@ -1283,6 +1283,17 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "community.AssistantQuestion": {"audience": K, "text": TEXT, "outcome": K, "sources": TEXT},
     "community.AssistantSynonym": {"word": TEXT, "terms": TEXT},
+    # D-COMMUNITY-GUIDE: offices and businesses only, never a neighbor; free text masked anyway.
+    "community.GuideEntry": {
+        "key": K,
+        "section": K,
+        "question": TEXT,
+        "wordings": TEXT,
+        "values": TEXT,
+        "note": TEXT,
+        "runner": TEXT,
+        "link": K,
+    },
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
     "core.ApprovalRuleUse": {
