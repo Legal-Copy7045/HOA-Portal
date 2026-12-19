@@ -80,7 +80,9 @@ WORDS = {
     "sweep_secret_choices": "Recording secret ballots (hourly sweep)",  # nosec B105
     "close_due_votes": "Closing votes at their deadline",
     "vote_deadline_reminders": "Voting deadline reminders",
-    "after_commit_sends": "Retrying voting notices and statement letters a send missed",
+    "after_commit_sends": (
+        "Retrying voting notices, statement letters and board notices a send missed"
+    ),
     "usps_tracking": "Reading USPS mail scans",
     "rewrap_credentials": "Giving the web server its copies of the saved keys it needs",
     "test_saved_credentials": "Testing a saved key only the background worker opens",

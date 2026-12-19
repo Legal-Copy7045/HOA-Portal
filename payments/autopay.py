@@ -473,6 +473,28 @@ def start_setup(
 ) -> str:
     """Create the AutopaySetup and the Stripe session; returns the hosted
     page to send the payer to."""
+    url, _setup_id = start_setup_with_id(
+        user,
+        lot,
+        method_type=method_type,
+        schedule=schedule,
+        annual_month=annual_month,
+        request=request,
+    )
+    return url
+
+
+def start_setup_with_id(
+    user,
+    lot,
+    *,
+    method_type: str,
+    schedule: str = MONTHLY,
+    annual_month=None,
+    request=None,
+) -> tuple[str, int]:
+    """``start_setup``, also giving the new set-up's id (the owner setup
+    wizard binds its return to it; catch-up #298)."""
     from community.services import _refuse_read_only
 
     _refuse_read_only(user)
@@ -543,7 +565,7 @@ def start_setup(
             "schedule": schedule,
         },
     )
-    return url
+    return url, setup.pk
 
 
 def _set_setup_state(setup: AutopaySetup, state_: str, **extra) -> None:

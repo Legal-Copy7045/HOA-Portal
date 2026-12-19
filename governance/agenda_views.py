@@ -431,6 +431,10 @@ def agenda_item(request, pk):
             "open_consent": open_consent,
             "tally": tally,
             "can_sign": can_sign,
+            # Catch-up #304: a signer who can no longer sign (now a party, or off the board).
+            "consent_stuck": agenda.unreachable_signers(open_consent)
+            if open_consent is not None and agenda.consent_unreachable(open_consent)
+            else [],
             "can_prepare": policy.can(user, "agenda.prepare"),
             "can_send": policy.can(user, "agenda.send") and not own.get("own_matter"),
             "can_decide": policy.can(user, "agenda.decide") and not own.get("own_matter"),
@@ -549,6 +553,12 @@ def _item_action(request, item):
         )
     elif action == "withdraw":
         _ok(request, lambda: agenda.withdraw_item(item, actor=user, request=request), "Withdrawn.")
+    elif action == "consent_to_meeting":
+        _ok(
+            request,
+            lambda: agenda.consent_to_meeting(item, actor=user, request=request),
+            "The written consent is closed: the item shows where it goes next.",
+        )
     elif action == "remove_meeting":
         _ok(
             request,

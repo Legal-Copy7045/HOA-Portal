@@ -163,14 +163,17 @@ def over(used: dict, lim: dict) -> bool:
 
 
 def state(user, request=None) -> str:
-    """What the button shows: "" (hidden), "ready" or "used_up" (Back
-    tomorrow / next month)."""
+    """What the button shows: "" (hidden), "ready", "used_up" (Back
+    tomorrow / next month) or "portal_only": the AI can't be used just now
+    (no key, the month's allowance used, the provider down), so only the
+    answers the portal gives alone are offered (balance, statement, payment
+    method, my home; catch-up #248, Aikido on PR 235)."""
     from core import ai_usage, features
 
     if not features.enabled(FEATURE, request) or not policy.can(user, PERMISSION):
         return ""
     if not ai_usage.usable():
-        return ""
+        return "portal_only"
     if over(uses(user), limits()):
         return "used_up"
     return "ready"
@@ -205,11 +208,80 @@ LABELLED_NUMBER = re.compile(
     r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
 )
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
+# The same lot, house and labelled numbers written as words ("lot twelve", "number
+# twenty-two", "lots forty one and forty two"; 0.132.0 handover, catch-up #292).
+_DIGITS = "one|two|three|four|five|six|seven|eight|nine"
+_TEENS = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+_ORDINALS = (
+    "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
+    "thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|"
+    "thirtieth|fortieth"
+)
+# "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
+NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+# A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
+_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
+# Words after a number that make it a count, not a lot ("my home one of the lots",
+# "my house two doors down"; catch-up #308).
+# "of" counts only before "the lots", "us" and the like, never "of Hillcrest" or "of the plat"
+# (release 0.145 review SIR-503).
+_NOT_A_LOT_AFTER = (
+    r"of\s+(?:the|my|our|those|these|all)\s+(?:lots?|plots?|homes?|houses?|units?|ones?)|"
+    r"of\s+(?:us|them)|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
+    r"cars?|stor(?:y|ies)|floors?|kids?|dogs?|cats?|people"
+)
+_LIST_SEP = r"\s*(?:,|and|&|or|-|\u2013|to|through)\s*"
+LOT_WORDS = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
+    re.I,
+)
+_COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
+# A count is one plain number word ("two doors down"); a compound ("forty one"), a digit or
+# the end of a range never is (release 0.145 review SIR-010, SIR-510, SIR-511).
+_COUNT_WORD = rf"(?:{_DIGITS}|{_TEENS}|{_TENS})"
+_ONE_COUNT = re.compile(rf"\s*{_COUNT_WORD}$", re.I)
+_LAST_COUNT = re.compile(rf"\s*(?:,|and|&|or)\s*{_COUNT_WORD}$", re.I)
+
+
+def _lot_words(m: re.Match) -> str:
+    """A lot or house number list goes. When a count word follows ("two doors down"), a
+    single plain number word before it is the count ("my home one of the lots"; catch-up
+    #308), and in a list only a last plain number word joined by "and", a comma, "&" or "or"
+    is spared ("lot twelve and two other homes"). Anything else goes whole: a lot number
+    never reaches the AI to keep a count readable (release 0.145 reviews SIR-001, SIR-505,
+    SIR-010, SIR-510)."""
+    if not _COUNT_AFTER.match(m.string, m.end()):
+        return f"{m.group(1)} {REMOVED}"
+    numbers = m.group(0)[len(m.group(1)) :]
+    if _ONE_COUNT.fullmatch(numbers.strip()) or re.fullmatch(
+        rf"(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*\s*{_COUNT_WORD}", numbers, re.I
+    ):
+        return m.group(0)
+    last = _LAST_COUNT.search(m.group(0))
+    if last is None:
+        return f"{m.group(1)} {REMOVED}"
+    return f"{m.group(1)} {REMOVED}{last.group(0)}"
+
+
+# "the twelfth lot", "the second house on the left" (review SIR-008).
+ORDINAL_LOT = re.compile(
+    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
+    re.I,
+)
+LABELLED_NUMBER_WORDS = re.compile(
+    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{NUMBER_WORD}\b",
+    re.I,
+)
 
 
 STREET_WORDS = (
     r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|place|pl|circle|cir|"
     r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
+)
+_NOT_A_STREET_NAME = (
+    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
 )
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
@@ -310,6 +382,16 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
+    # A street name comes between them: "one way" or "one more run" is no address
+    # (catch-up #308).
+    text = re.sub(
+        rf"\b{NUMBER_WORD}\s+(?:(?!(?:{_NOT_A_STREET_NAME})\b)[A-Za-z]+\s+){{1,2}}"
+        rf"(?:{STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     for name in names:
         text = re.sub(rf"\b{re.escape(name)}\b", REMOVED, text, flags=re.I)
     for word in words + [s for s in streets if " " not in s]:
@@ -319,8 +401,11 @@ def scrub(text: str, register=None) -> str:
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
+    text = LOT_WORDS.sub(_lot_words, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = ORDINAL_LOT.sub(lambda m: f"{REMOVED}{m.group(1)}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 

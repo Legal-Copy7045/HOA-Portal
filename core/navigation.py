@@ -1610,6 +1610,33 @@ def store_mode(request, mode: str) -> None:
         return
 
 
+# Counts the person's own flips of the switch in this session (catch-up #270): Acorn's
+# carried conversation is drawn in the mode it was asked in, so a flip drops it. A page's
+# own side changing the drawn mode is not a flip (that would drop it on every page move).
+MODE_FLIPS_SESSION_KEY = "ui_mode_flips"
+
+
+def note_mode_flip(request, mode: str) -> None:
+    """The person chose ``mode`` on the switch: count it when it differs from the mode
+    the page was drawn in. Presentation only (D116)."""
+    try:
+        # Either the mode drawn or the one remembered differs (review SIR-007: a committee
+        # member's dashboard is drawn in Homeowner Mode without being remembered).
+        if current_mode(request) == mode and _stored_mode(request) == mode:
+            return
+        session = request.session
+        session[MODE_FLIPS_SESSION_KEY] = int(session.get(MODE_FLIPS_SESSION_KEY, 0) or 0) + 1
+    except Exception:  # never fail the switch for it
+        return
+
+
+def mode_flips(request) -> int:
+    try:
+        return int(request.session.get(MODE_FLIPS_SESSION_KEY, 0) or 0)
+    except Exception:
+        return 0
+
+
 def current_mode(request, groups: frozenset[str] | None = None) -> str:
     """The mode this request is drawn in, once per request: "" when the person
     has no toggle. A page that belongs to one side switches to it (deep links),

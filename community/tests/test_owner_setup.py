@@ -280,16 +280,19 @@ def test_the_wizard_return_is_bound_to_the_home_and_the_set_up_started_from_it(o
     def request(marker):
         return SimpleNamespace(user=owner, session={PAY_RETURN_KEY: marker} if marker else {})
 
-    setup = SimpleNamespace(lot_id=lot.pk, created_at=now)
+    setup = SimpleNamespace(pk=41, lot_id=lot.pk, created_at=now)
     started = int(time.time())
-    # No marker (the page was only visited), an old format, another home, an older set-up.
+    mine = {"lot": lot.pk, "setup": 41, "at": started}
+    # No marker (the page was only visited), an old format, another home.
     assert pay_views._wizard_back(request(None), setup, None) == ""
     assert pay_views._wizard_back(request(started), setup, None) == ""
-    other = {"lot": lot.pk + 999, "at": started}
-    assert pay_views._wizard_back(request(other), setup, None) == ""
-    older = SimpleNamespace(lot_id=lot.pk, created_at=now - datetime.timedelta(hours=1))
-    assert pay_views._wizard_back(request({"lot": lot.pk, "at": started}), older, None) == ""
-    back = pay_views._wizard_back(request({"lot": lot.pk, "at": started}), setup, None)
+    assert pay_views._wizard_back(request({**mine, "lot": lot.pk + 999}), setup, None) == ""
+    # Another set-up of the same home, even one made at the same moment (catch-up #298).
+    overlapping = SimpleNamespace(pk=42, lot_id=lot.pk, created_at=now)
+    assert pay_views._wizard_back(request(mine), overlapping, None) == ""
+    # A marker from before the set-up id was kept.
+    assert pay_views._wizard_back(request({"lot": lot.pk, "at": started}), setup, None) == ""
+    back = pay_views._wizard_back(request(mine), setup, None)
     assert back == reverse("owner_setup_step", args=["pay"])
 
 

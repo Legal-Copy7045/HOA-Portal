@@ -233,6 +233,7 @@ _SPECS = [
         "A new login's set-up email was answered with \"This wasn't me\"",
         "user_id",
         "locked",
+        "generation",
     ),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
@@ -2041,6 +2042,9 @@ _SPECS = [
         "source",
         "found_in",
         "dated_by_teller",
+        "stated_arrival",
+        "added_at",
+        "added_after_close",
     ),
     _spec(
         "amendment.paper_unmatched",
@@ -2056,6 +2060,7 @@ _SPECS = [
         "outcome",
         "counted",
         "not_counted",
+        "dated_by_teller_in_time",
     ),
     _spec(
         "amendment.paper_check_refused",
@@ -2291,6 +2296,12 @@ _SPECS = [
         "A send after a commit failed every try",
         "kind",
         "send_id",
+        "tries",
+    ),
+    _spec(
+        "comms.board_notice_failed",
+        "A board notice email failed every try",
+        "notice_id",
         "tries",
     ),
     _spec(

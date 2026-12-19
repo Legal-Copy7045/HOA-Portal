@@ -30,8 +30,9 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 ## What is sent to the AI
 
 Only the question with personal details removed (`assistant.scrub`: emails, phone
-numbers, community street addresses, names on the register, lot numbers, long numbers)
-and the passages. Nothing from the person's records. Names not on the register are
+numbers, community street addresses, names on the register, lot numbers, long numbers;
+lot and house numbers in words too, but not counts such as "one of the lots", "two doors
+down" or "one way", catch-up #308) and the passages. Nothing from the person's records. Names not on the register are
 caught by `assistant.scrub_unknown_names` (catch-up 2026-12-18): a capitalised word inside a
 sentence that the library never uses (days, months and holidays kept). Its limit: a name
 that starts a sentence or is typed in lower case still goes.
@@ -106,9 +107,13 @@ description (nothing billed); when the model in use is busy (429/500/503) it tri
 `core.ai.busy_fallbacks` in turn and passes if one answers, so it fails only when every
 model a real request would try is down. "Test providers now" tests every provider.
 
-Hiding Ask Acorn: a failed test or a failed call (not a content failure) hides it for at
-most `ai.hide_minutes` (15; a busy blip 2 minutes); a test that passes after the failure
-brings it back at once (`core.ai_usage.checked_since`). The four settings are operational
+Portal-only answers: a failed test or a failed call (not a content failure) sets Ask Acorn to
+the portal's own answers for at most `ai.hide_minutes` (15; a busy blip 2 minutes); a test that
+passes after the failure brings the full answers back at once (`core.ai_usage.checked_since`).
+With no key or the month's allowance used, the same: `assistant.state()` is `portal_only` (catch-up
+#248), the button and question box stay, the quick answers that need no AI (balance, statement,
+payment method, my home; `assistant_mine.quick_intent`) still answer, anything else gets the
+unavailable line, and the panel says what he can still show. The four settings are operational
 (`core.rule_guard.NOT_CONTROLS`).
 
 ## Records

@@ -334,6 +334,22 @@ def deliver_notice(send) -> None:
     from comms import after_commit
     from comms.models import AfterCommitSend
 
+    # A retried notice (its done attempt never saved: this runs outside a transaction,
+    # catch-up #296) never posts a second letter to a home an earlier try already handed
+    # to a letters send (release 0.145 review SIR-504).
+    handed = {
+        int(x)
+        for ids in AfterCommitSend.objects.filter(
+            kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=send.target_type,
+            target_id=send.target_id,
+            created_at__gte=send.created_at,
+        ).values_list("lot_ids", flat=True)
+        for x in (ids or [])
+    }
+    failed = [lot for lot in failed if lot not in handed]
+    if not failed:
+        return
     after_commit.record(AfterCommitSend.VOTE_LETTERS, target=target, lot_ids=failed)
 
 
@@ -375,6 +391,27 @@ def lots_sent_letters(target) -> set[int]:
         after_commit.still_trying()
         .filter(
             kind=AfterCommitSend.VOTE_LETTERS,
+            target_type=target._meta.label_lower,
+            target_id=target.pk,
+        )
+        .values_list("lot_ids", flat=True)
+    ):
+        lots |= {int(x) for x in lot_ids}
+    return lots
+
+
+def lots_notice_pending(target) -> set[int]:
+    """Homes whose opening notice email (``AfterCommitSend.VOTE_NOTICE``) is still being
+    tried: an extension before it is delivered must not email them first (release 0.140.0
+    review BUG-005, catch-up #283); the notice, sent later, carries the new deadline."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    lots: set[int] = set()
+    for lot_ids in (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.VOTE_NOTICE,
             target_type=target._meta.label_lower,
             target_id=target.pk,
         )

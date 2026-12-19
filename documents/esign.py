@@ -1404,14 +1404,10 @@ class Verification:
 
 
 def _rate_ok(user) -> bool:
-    from django.core.cache import cache
+    from core import rate_limit
 
-    key = f"esign:verify:{getattr(user, 'pk', 0)}"
-    cache.add(key, 0, timeout=3600)
-    try:
-        return cache.incr(key) <= VERIFY_PER_HOUR
-    except ValueError:
-        return True
+    # One fixed hour from the first check (catch-up #295 SEC-002).
+    return not rate_limit.over(f"esign:verify:{getattr(user, 'pk', 0)}", VERIFY_PER_HOUR)
 
 
 def show_details(user, envelope: SignatureEnvelope) -> bool:

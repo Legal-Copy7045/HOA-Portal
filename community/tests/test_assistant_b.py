@@ -260,6 +260,54 @@ def test_scrub_removes_more_lot_forms_and_keeps_section_lists():
         )
 
 
+def test_scrub_removes_lot_and_house_numbers_written_as_words():
+    """Catch-up #292 (0.132.0 handover): "lot twelve" and "number twenty-two"
+    went to the AI, though "lot 12" and "number 22" did not."""
+    for question, leaks in (
+        ("Can lot twelve put up a shed?", ("twelve",)),
+        ("I live at number twenty-two", ("twenty",)),
+        ("lots forty one and forty two share a fence", ("forty",)),
+        ("my house number nine needs paint", ("nine",)),
+        ("Is Lot Seventeen behind on dues?", ("Seventeen",)),
+        ("acct is thirty three", ("thirty",)),
+        # Release review SIR-008.
+        ("lot 12 and thirteen share a fence", ("12", "thirteen")),
+        ("lot twentytwo fence", ("twentytwo",)),
+        ("the twelfth lot on the left", ("twelfth",)),
+        ("twenty two Oak Lane has a shed", ("twenty", "Oak Lane")),
+        # Release 0.145 review SIR-001 / SIR-503: a count word after a list never splits it.
+        ("I own lots 12 and 13 of the north side", ("12", "13")),
+        ("lot twelve of Hillcrest", ("twelve",)),
+        ("lots twelve and thirteen of the plat", ("twelve", "thirteen")),
+        # Round 2 (SIR-505): a count after a list spares only the number right before it.
+        ("Lot seven and two other homes share a driveway", ("seven",)),
+        ("lot twelve, two doors down from me", ("twelve",)),
+        ("lots twelve, thirteen and two more", ("twelve", "thirteen")),
+        ("my lot is twelve and two doors down", ("twelve",)),
+        # Round 3 (SIR-010, SIR-510): compounds, digits and ranges before a count go whole.
+        ("lot forty one more time", ("forty", "one")),
+        ("lot twenty two doors down", ("twenty",)),
+        ("lots 12 and 13 years ago", ("12", "13")),
+        ("lots 12-14 more", ("12", "14")),
+        ("lot 12 or 13 doors down", ("12", "13")),
+        ("my lot forty-two more", ("forty", "two")),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak.lower() not in text.lower(), (question, text)
+    # Everyday uses of the same words stay.
+    for kept in (
+        "Can I have two sheds?",
+        "Is a lot of noise allowed after ten?",
+        # Catch-up #308: counts and phrases are not lots or addresses.
+        "Can I put up a fence one way or the other?",
+        "Is my home one of the lots on the basin?",
+        "my house two doors down has a shed",
+        "one more run of fence",
+    ):
+        assert assistant.scrub(kept, register=([], [], [])) == kept, kept
+
+
 def test_the_manager_gets_settings_but_never_approval_rules(on):
     from community.models import Role
 

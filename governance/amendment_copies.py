@@ -104,6 +104,13 @@ def _covered_ids(ballot: AmendmentBallot, lot_id: int) -> set[int]:
         return {int(i) for ids in lists for i in (ids or [])}
 
 
+def _earlier(ballot: AmendmentBallot, lot_id: int, rows, user) -> frozenset:
+    """Amendments the home answered that this person's copy doesn't show:
+    for an owner, answers from before their ownership; for anyone else (a
+    proxy holder), the owners' answers (catch-up #295 BUG-002, review SIR-006)."""
+    return frozenset(_home_rows(ballot, lot_id)) - frozenset(rows)
+
+
 def _name_of(user) -> str:
     from community.models import Person
 
@@ -113,12 +120,25 @@ def _name_of(user) -> str:
 
 
 def paragraphs(
-    ballot: AmendmentBallot, lot, *, number: int, voter: str, made_at, rows, paper, sealed: bool
+    ballot: AmendmentBallot,
+    lot,
+    *,
+    number: int,
+    voter: str,
+    made_at,
+    rows,
+    paper,
+    sealed: bool,
+    earlier=frozenset(),
+    owner: bool = True,
 ) -> list:
-    """The ballot form filled in for one home."""
+    """The ballot form filled in for one home. ``earlier``: amendments the
+    home answered that this person may not see (a seller's answer on a
+    buyer's copy): counted as answered, the choice never shown (catch-up
+    #295 BUG-002)."""
     from governance import amendments, window
 
-    answered = sum(1 for a in amendments.amendments(ballot) if a.pk in rows)
+    answered = sum(1 for a in amendments.amendments(ballot) if a.pk in rows or a.pk in earlier)
     total = len(amendments.amendments(ballot))
     paras: list = [
         *pdf.letterhead(),
@@ -144,7 +164,13 @@ def paragraphs(
             "X" if label == amendments.FOR else " ",
             "X" if label == amendments.AGAINST else " ",
         )
-        if row is None:
+        if row is None and a.pk in earlier:
+            how = (
+                "Already answered for this home before your ownership. The choice isn't shown."
+                if owner
+                else "Already answered for this home by someone else. The choice isn't shown."
+            )
+        elif row is None:
             how = "Not answered yet. You can vote on it until voting closes."
         elif row.pk in paper:
             how = f"On a paper ballot checked by the teller, received {window.when(row.cast_at)}."
@@ -228,6 +254,8 @@ def make(
             "made_at": latest.cast_at,
             "rows": rows,
             "paper": paper,
+            "earlier": _earlier(ballot, lot_id, rows, actor),
+            "owner": int(lot_id) in roles_for(actor).owned_lot_ids,
         }
         cert = esign_seal.configured()
         data, cert_sha = b"", ""

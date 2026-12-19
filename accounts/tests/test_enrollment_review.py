@@ -463,3 +463,13 @@ def test_board_my_items_lists_logins_stuck_for_a_week(stuck, board):
     assert not [i for i in items_for(owner) if "can't sign in yet" in i.title]
     _invite(stuck, board)  # a new setup link is out
     assert titles() == []
+
+
+def test_a_setup_again_accepted_without_a_password_ends_the_earlier_one(stuck, board):
+    """Catch-up #295 BUG-003: the password set during the unfinished first
+    acceptance stops working once the new link is accepted passwordless."""
+    invitation, _token = _invite(stuck, board)
+    services.accept_invitation(invitation, password=None)
+    user = User.objects.get(pk=stuck.user_id)
+    assert not user.has_usable_password()
+    assert not user.check_password(PASSWORD)

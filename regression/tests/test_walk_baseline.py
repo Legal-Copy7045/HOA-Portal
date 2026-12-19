@@ -3,11 +3,22 @@ comparison reports, and the walkthrough stage's warning check."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from pathlib import Path
 
+import pytest
+
+from comms import paper_statements, papermail, service_send
+from comms.tests.test_print_mail import w  # noqa: F401  (fixture)
+from community import services as community
+from community.tests.factories import make_member
+from core.policy import SYSTEM
+from governance import opcal
 from regression import run, walk_baseline
+from regression import run as run_py
+from regression.flows import scene_base_calendar, scene_statements_mail
 
 
 def _results(*rows):
@@ -129,8 +140,8 @@ def test_every_layout_rule_is_a_low_finding_and_what_pages_do_is_not():
     ]
     words = re.findall(r"\['\w+', '([^']+)'\]", block)
     assert len(words) >= 16
-    for w in words:
-        assert walk_baseline.low(f"board phone: /arc/ {w}"), w
+    for word in words:
+        assert walk_baseline.low(f"board phone: /arc/ {word}"), word
     for check in (
         "board desktop: /arc/ has no console or CSP errors",
         "owner desktop: Homeowner Mode shows no board section",
@@ -302,7 +313,10 @@ def test_a_flow_that_failed_from_timing_never_stops_the_release(tmp_path):
     assert len(walk_baseline.gate(path, baseline, scoped=False, logs=logs)) == 5
 
 
-def test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat(tmp_path):
+def test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(run, "NOT_REPEATABLE", frozenset({"base_calendar"}))
     out = _flows(
         tmp_path,
         "f.json",
@@ -383,3 +397,85 @@ def test_the_timing_warning_names_flows_only_on_github(monkeypatch, capsys):
     assert capsys.readouterr().out == (
         "::warning title=Timing failure (not blocking) (2)::flow: Live%0Aflow: ARC\n"
     )
+
+
+# --- The flow scenes a retry sets up again (catch-up #260; moved here from
+# test_flow_scenes_repeat.py to keep release 0.145 under 100 files) ---------------------------
+# The walk retries a failed flow once on the same data (D-WALK-LOWS); the statements_mail and
+# base_calendar scenes can be set again after an earlier try, so their retry is judged like
+# every other flow's (D-TIMING). Fictional data only.
+
+FIXED_DAY = datetime.date(2026, 10, 5)
+
+
+@pytest.mark.django_db
+def test_no_flow_is_left_that_a_retry_cannot_set_up_again(fixed_day):
+    assert not run_py.NOT_REPEATABLE
+
+
+@pytest.mark.django_db
+def test_the_base_calendar_scene_picks_lines_not_confirmed_by_an_earlier_try(fixed_day):
+    community.set_rule(
+        key="opcal.board_meetings", value="monthly", citation="Bylaws §3.6", actor=SYSTEM
+    )
+    board = make_member(board=True)
+    seen = set()
+    for _try in range(3):
+        facts = scene_base_calendar.setup(None)
+        plan = {ln.key: ln for ln in opcal.plan(facts["year"]).lines}
+        for key in (facts["meeting_key"], facts["publication_key"]):
+            assert plan[key].selectable, key
+            assert (facts["year"], key) not in seen
+            seen.add((facts["year"], key))
+        assert plan[facts["meeting_key"]].status == "new"
+        opcal.confirm(
+            facts["year"],
+            [facts["meeting_key"], facts["publication_key"]],
+            actor=board,
+            location="Community room (fictional)",
+        )
+
+
+@pytest.mark.django_db
+def test_the_base_calendar_scene_says_so_when_nothing_is_left(fixed_day, monkeypatch):
+    monkeypatch.setattr(scene_base_calendar, "_lines", lambda plan: None)
+    with pytest.raises(RuntimeError, match="no fiscal year"):
+        scene_base_calendar.setup(None)
+
+
+@pytest.mark.django_db
+def test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting(
+    fixed_day,
+    w,  # noqa: F811
+    monkeypatch,
+):
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Statements (fictional)",
+        body="Your statement.",
+        everyone=True,
+        lot_id=None,
+    )
+    service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert service_send.pending(mailing) is not None
+    monkeypatch.setattr(paper_statements, "batch_for", lambda key: mailing)
+    scene_statements_mail._finish_earlier_try()
+    # Sent in test mode by the faked worker: closed as not sent, so the month is free again.
+    assert service_send.pending(mailing) is None
+    assert papermail.closing_event(mailing).kind == "discarded"
+
+
+@pytest.mark.django_db
+def test_the_statements_scene_leaves_a_batch_without_a_waiting_send(fixed_day, w, monkeypatch):  # noqa: F811
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Statements (fictional)",
+        body="Your statement.",
+        everyone=True,
+        lot_id=None,
+    )
+    monkeypatch.setattr(paper_statements, "batch_for", lambda key: mailing)
+    scene_statements_mail._finish_earlier_try()
+    assert papermail.closing_event(mailing) is None

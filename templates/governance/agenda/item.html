@@ -28,6 +28,8 @@
         <div class="prose small">{{ open_consent.text|linebreaks }}</div>
         {% if can_sign %}<form method="post" action="{% url 'agenda_sign' item.pk %}" class="form-actions" data-confirm="Sign this written consent? Your signature is recorded permanently.">{% csrf_token %}<button type="submit" name="choice" value="approve">{% for_board "Approve" %}</button><button type="submit" name="choice" value="object" class="danger">{% for_board "Object" %}</button></form>
           <p class="help">Your signature is recorded as yours (<a href="{% url 'decisions' %}">all decisions waiting for you</a>).</p>{% endif %}
+        {% if consent_stuck %}<div class="alert warning" role="status" data-testid="consent-stuck">{% icon "alert" %}<span>This written consent can no longer pass: {% for p in consent_stuck %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %} can no longer sign (now their own matter, or off the board).</span></div>
+          {% if can_send %}<form method="post" class="form-actions" data-confirm="Close this written consent and take the item to the next board meeting?">{% csrf_token %}<input type="hidden" name="action" value="consent_to_meeting"><button type="submit" class="secondary">{% icon "arrow-right" %} Close it and take it to a meeting</button></form>{% endif %}{% endif %}
       </section>{% endif %}
       {% if summary %}<section class="card" id="result" data-testid="vote-record"><h3>Vote record</h3>
         <p class="small"><strong>{{ summary.outcome }}</strong> ({{ summary.how|lower }}){% if summary.resolution %}: Resolution {{ summary.resolution.number }}{% elif summary.executive_number %}: board record {{ summary.executive_number }}{% endif %}</p>

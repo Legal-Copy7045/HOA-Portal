@@ -136,3 +136,43 @@ def test_a_sale_drops_what_was_carried(client, on):
     )
     assert "Can I put in a fence?" not in _panel(client, "help")
     assert assistant_views.CARRY_KEY not in client.session
+
+
+def test_switching_a_carried_cards_feature_drops_the_conversation(client, on, owner):
+    """Catch-up #268 (Aikido, PR 263): a carried card (vendor reviews, a budget figure) is not
+    replayed after the board switches its feature, nor brought back when it is switched back."""
+    from core import features
+    from core.policy import SYSTEM
+
+    for key in assistant_views.CARRY_FEATURES:
+        client.force_login(owner)
+        _ask(client, "Can I put in a fence?")
+        assert "Can I put in a fence?" in _panel(client, "my_account")
+        was = features.enabled(key)
+        features.set_feature(key, not was, actor=SYSTEM)
+        assert "Can I put in a fence?" not in _panel(client, "help")
+        assert assistant_views.CARRY_KEY not in client.session
+        features.set_feature(key, was, actor=SYSTEM)
+        assert "Can I put in a fence?" not in _panel(client, "help")
+
+
+def test_flipping_the_mode_switch_drops_the_conversation_but_page_moves_keep_it(client, on):
+    """Catch-up #270 (Aikido, PR 243): answers asked in Board Mode are drawn in Board Mode, so
+    the person's own flip of the switch drops them. Moving between board and home pages (the
+    page's own side) keeps the conversation (D116: the mode is presentation only)."""
+    from core import navigation
+
+    member = make_member(board=True, lots=[LotFactory()])
+    client.force_login(member)
+    client.post(reverse("ui_mode"), {"mode": navigation.BOARD_MODE, "next": "/"})
+    _ask(client, "Can I put in a fence?")
+    assert "Can I put in a fence?" in _panel(client, "my_account")
+    assert "Can I put in a fence?" in _panel(client, "help")
+    # Choosing the mode already drawn is not a flip.
+    current = client.session.get(navigation.MODE_SESSION_KEY)
+    client.post(reverse("ui_mode"), {"mode": current, "next": "/"})
+    assert "Can I put in a fence?" in _panel(client, "help")
+    other = navigation.HOME_MODE if current == navigation.BOARD_MODE else navigation.BOARD_MODE
+    client.post(reverse("ui_mode"), {"mode": other, "next": "/"})
+    assert "Can I put in a fence?" not in _panel(client, "help")
+    assert assistant_views.CARRY_KEY not in client.session
