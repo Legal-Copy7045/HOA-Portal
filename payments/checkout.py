@@ -275,7 +275,8 @@ def _metadata(checkout: PendingCheckout) -> dict:
         "nonce": checkout.nonce,
         "lot_id": str(checkout.lot_id),
         "account_id": str(checkout.account_id or ""),
-        "person_id": str(checkout.person_id),
+        "person_id": str(checkout.person_id or ""),
+        "pay_code": str(checkout.pay_code_id or ""),
     }
     return {k: v for k, v in values.items() if v}
 

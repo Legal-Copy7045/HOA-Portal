@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Make your account · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Which owner are you?</h1>
+  <p>Setting up an account for {{ home }}.</p>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if owners %}
+  <form method="post">{% csrf_token %}
+    <fieldset class="wizard-options"><legend class="sr-only">Your name</legend>
+      {% for o in owners %}<label class="wizard-option"><input type="radio" name="owner" value="{{ o.id }}" required><span class="wizard-option-title">{{ o.name }}</span></label>{% endfor %}
+    </fieldset>
+    <div class="form-actions"><button type="submit" class="block">Continue</button></div>
+  </form>
+  <p class="small muted">Not listed? Only owners on record with an email address the board has can make an account here. Ask the board for a sign-up letter.</p>
+  {% else %}
+  <p>No owner of this home can make an account here: owners who have one can sign in, and the others can ask the board for a sign-up letter.</p>
+  {% endif %}
+  <div class="form-actions"><a class="btn secondary" href="{% url 'pay_guest' %}">Back</a></div>
+{% endblock %}

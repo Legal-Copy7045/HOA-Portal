@@ -1,4 +1,4 @@
-{% load portal %}<p><strong>{{ answer.summary }}</strong></p>
+{% load portal %}{% if answer.lead %}<p data-testid="assistant-lead">{{ answer.lead }}</p>{% endif %}<p><strong>{{ answer.summary }}</strong></p>
     {% if answer.note %}<p class="small" data-testid="assistant-note-silent">{{ answer.note }}</p>{% endif %}
     {% for q in answer.quotes %}<blockquote class="assistant-quote" data-testid="assistant-quote"><p>{{ q.text }}{% if q.cut %}…{% endif %}</p><footer><a href="{{ q.url }}">{% icon "book" %} {{ q.label }}</a></footer></blockquote>{% endfor %}
     {% if answer.next_step %}<p><a class="btn secondary small" href="{{ answer.next_step.1 }}" data-testid="assistant-next">{{ answer.next_step.0 }}</a></p>{% endif %}

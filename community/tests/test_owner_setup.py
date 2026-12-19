@@ -47,6 +47,134 @@ def test_it_starts_at_the_first_step_full_screen(client, owner):
     assert "Skip for now" in page
 
 
+def test_the_steps_show_the_sign_in_background_on_desktop_and_phone(client, owner):
+    """Owner 2026-12-19: "it should use the portal's background images" (the
+    sign-in page's pictures, desktop and phone; the sign-in page's styling
+    serves light and dark alike). Other signed-in pages keep none."""
+    from community import branding
+    from community.tests.factories import make_member as _member
+    from community.tests.test_branding import _jpeg_with_gps
+
+    board = _member(board=True)
+    desktop = branding.set_login_background(_jpeg_with_gps((1920, 1080)), actor=board)
+    phone = branding.set_login_background(
+        _jpeg_with_gps((1080, 1920)), variant="phone", actor=board
+    )
+    desktop_url = reverse("login_background_image", args=[desktop.pk])
+    phone_url = reverse("login_background_image", args=[phone.pk])
+    for step in ("home", "reach", "pay"):
+        page = client.get(reverse("owner_setup_step", args=[step])).content.decode()
+        assert '<main id="main" class="auth has-bg">' in page, step
+        assert f'media="(max-width: 700px)" srcset="{phone_url}' in page, step
+        assert f'<img src="{desktop_url}"' in page, step
+    assert client.get(phone_url).status_code == 200
+    assert 'class="auth-bg"' not in client.get(reverse("my_profile")).content.decode()
+
+
+def test_trying_the_steps_as_yourself_restarts_at_step_1_with_the_answers_kept(client):
+    """Owner 2026-12-19: trying the steps from Invitations restarts every time
+    instead of landing on You're all set; saved answers are shown and kept
+    until a step is sent."""
+    me = make_member(board=True, lots=[LotFactory()])
+    client.force_login(me)
+    for step in ("home", "reach", "pay"):
+        client.post(reverse("owner_setup_step", args=[step]), {"action": "skip"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    before = _row(me)
+    assert client.get(reverse("owner_setup"))["Location"].endswith("/done/")
+    response = client.post(reverse("owner_setup_try"), {"scenario": "self"})
+    response = client.get(response["Location"])
+    assert response["Location"] == reverse("owner_setup_step", args=["home"])
+    page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    assert 'value="email" checked' in page
+    assert 'data-testid="wizard-practice"' not in page
+    after = _row(me)
+    assert (after.home_at, after.reach_at, after.pay_at) == (
+        before.home_at,
+        before.reach_at,
+        before.pay_at,
+    )
+
+
+def test_a_practice_run_shows_the_chosen_situation_and_saves_nothing(client):
+    """Owner 2026-12-19: "allow it to define what is being tried (new owner, no
+    contact details, new owner with email address etc)". A board member with no
+    home of their own can practice too; nothing is invited, chosen or recorded."""
+    from accounts.models import Invitation
+
+    me = make_member(board=True)
+    client.force_login(me)
+    page = client.get(reverse("owner_setup_try")).content.decode()
+    for key in ("email", "bare", "coowner", "coowner_noemail", "covered"):
+        assert f'data-testid="try-{key}"' in page
+    assert 'data-testid="try-self"' not in page  # no home of their own
+    first = client.post(reverse("owner_setup_try"), {"scenario": "coowner_noemail"})
+    assert first["Location"] == reverse("owner_setup_step", args=["home"])
+    page = client.get(first["Location"]).content.decode()
+    assert 'data-testid="wizard-practice"' in page and "12 Practice Lane" in page
+    assert "Invite Casey by email" in page and 'name="email"' in page
+    with system_access("t"):
+        invitations = Invitation.objects.count()
+    client.post(
+        reverse("owner_setup_step", args=["home"]),
+        {"action": "invite", "person": "0", "email": "casey@example.com"},
+    )
+    with system_access("t"):
+        assert Invitation.objects.count() == invitations
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert "Invited" in page
+    # The practice tag sits outside the card (owner 2026-12-19), with its note there too.
+    assert page.index('data-testid="wizard-practice"') < page.index('class="auth-card')
+    assert 'data-testid="wizard-practice-note"' in page and 'role="alert"' not in page
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
+    page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    assert "To the address on record" not in page and "12 Practice Lane" in page
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    client.post(reverse("owner_setup_step", args=["pay"]), {"action": "skip"})
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "Statements and notices by email" in page
+    assert 'data-testid="wizard-practice-end"' in page
+    with system_access("t"):
+        assert not OwnerSetupProgress.objects.exists()
+        assert not ContactProfile.objects.filter(consent_changed_at__isnull=False).exists()
+    assert client.post(reverse("owner_setup_try"), {"action": "end"})["Location"] == reverse(
+        "rollout"
+    )
+    assert client.get(reverse("owner_setup_step", args=["home"])).status_code == 403
+
+
+def test_practice_situations_change_what_the_steps_show(client):
+    client.force_login(make_member(board=True))
+    client.post(reverse("owner_setup_try"), {"scenario": "bare"})
+    page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    assert "To the address on record" in page and "12 Practice Lane" not in page
+    client.post(reverse("owner_setup_try"), {"scenario": "coowner"})
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert "c\u2022\u2022\u2022@example.com" in page and 'name="email"' not in page
+    client.post(reverse("owner_setup_try"), {"scenario": "covered"})
+    page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
+    assert 'data-testid="household-covered"' in page and "Casey already set up" in page
+    client.post(reverse("owner_setup_try"), {"scenario": "email"})
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert 'data-testid="co-owner"' not in page
+
+
+def test_only_people_who_send_invitations_can_practice(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    assert client.get(reverse("owner_setup_try")).status_code == 403
+    session = client.session
+    session["owner_setup_practice"] = {"s": "email", "done": [], "delivery": "", "helper": ""}
+    session.save()
+    # A planted practice marker does nothing for an owner: their real steps run.
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert 'data-testid="wizard-practice"' not in page
+
+
 def test_every_step_can_be_skipped_and_only_times_are_kept(client, owner):
     for step in ("home", "reach", "pay"):
         response = client.post(reverse("owner_setup_step", args=[step]), {"action": "skip"})

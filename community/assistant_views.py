@@ -209,15 +209,22 @@ def _scope(request) -> str:
     (Aikido, PR 263): after a sale, a removed household member or a role change the carried
     conversation is dropped, never shown from before the change. The switches of the features
     a carried card can show (vendor reviews, the owners' budget; catch-up #268) and the
-    person's own flips of the Homeowner/Board Mode switch (catch-up #270) are part of it too."""
+    person's own flips of the Homeowner/Board Mode switch (catch-up #270) are part of it too.
+    The helper who answered is part of it too (owner report 2026-12-19): yesterday's Lilly
+    answers, with Lilly's drawing, must not show under today's Duncan, nor Rusty's under a
+    newly picked Hazel."""
     import hashlib
 
+    from community import helpers
     from core import features, navigation
 
+    v = helpers.visit(request)
     parts = (
         policy.roles_for(request.user),
         tuple(features.enabled(key, request) for key in CARRY_FEATURES),
         navigation.mode_flips(request),
+        v.key,
+        v.art,
     )
     return hashlib.sha256(repr(parts).encode()).hexdigest()
 

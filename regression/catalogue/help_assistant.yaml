@@ -148,3 +148,7 @@
   since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_page\\.py::"]
+- feature: "Approval answers never say yes (D-ACORN-APPROVAL, owner 2026-12-19): an answer that needs approval says what approval and from whom, never yes or no; the helper's own 'not my call' line over it ('I love purple, but it's not for me to decide!'), plain on quiet days; buttons 'Start an ARC' (new-request form) and 'Your open ARCs' (own open requests only); PART and CHAPTER headings end the passage before them"
+  since: "0.146.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_acorn_approval\\.py::", "^manual:acorn says approval is needed"]

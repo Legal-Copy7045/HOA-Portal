@@ -1784,6 +1784,12 @@ GUIDES["invitations.letter_days"] = Guide(
     "address official notices use.",
     "30 days: Board roll-out plan, November 2026.",
 )
+GUIDES["statements.pay_code_days"] = Guide(
+    BOARD,
+    "Not covered by the Act. The code only pays the home's amount due; it shows no names or "
+    "history.",
+    "60 days: owner's choice, December 2026 (two monthly statements).",
+)
 GUIDES["releases.require_test_soak_hours"] = Guide(
     BOARD,
     "Not covered by the Act. How long an update runs on the test box before production.",

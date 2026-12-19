@@ -149,6 +149,9 @@ NOT_CONTROL_GROUPS = frozenset(
 # ... and single rules in groups that also hold guarded ones.
 NOT_CONTROLS = frozenset(
     {
+        # D-PAY-CODE: how long a paper statement's pay code works (14-120 days),
+        # like a printed invitation's letter_days; not a limit on anyone's action.
+        "statements.pay_code_days",
         # D-ASSISTANT: each person's question allowance and how long the
         # nameless questions are kept; the AI bill's cap is ai.monthly_limit_cents.
         "assistant.per_day",

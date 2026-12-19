@@ -22,4 +22,4 @@
 - feature: "Import a file of answers: pasted JSON, never stored, fills blank topics only, adds board answers once, switches topics off; refuses what isn't a guide file"
   since: "0.139.0"
   docs: docs/claude/assistant.md
-  match: ["^unit:community/tests/test_community_guide\\.py::test_(import|board_imports)"]
+  match: ["^unit:community/tests/test_community_guide\\.py::test_(import|board_imports|a_refused_import|export|an_export|only_the_board_exports|board_downloads)"]

@@ -568,6 +568,14 @@ details.signin-password[open] > summary, details.setup-password[open] > summary 
 .wizard-helper:has(input:checked) { border-color: var(--green-700); background: var(--row-hover); }
 .wizard-helper .acorn-port svg { width: 56px; height: 56px; }
 .wizard-hero { display: flex; justify-content: center; gap: .5rem; margin-bottom: .5rem; }
+/* "You're all set!" helper: sized like the helper step's portraits (owner 2026-12-19: the dogs bled over the heading). */
+.wizard-hero .acorn-port { width: 72px; height: 72px; }
+/* Practice runs (owner 2026-12-19): a tag in the background space beside the card, never in it. */
+.wizard-practice { position: fixed; top: 16px; left: 16px; z-index: 5; max-width: 240px; display: grid; gap: .35rem; padding: .6rem .75rem; border-radius: 10px; background: var(--info-bg); border: 1px solid var(--info-line); color: var(--ink); font-size: .85rem; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+.wizard-practice form { margin: 0; }
+.wizard-practice-note { font-style: italic; }
+@media (max-width: 700px) { .wizard-practice { top: 8px; left: 8px; right: 8px; max-width: none; grid-template-columns: auto 1fr auto; align-items: center; padding: .4rem .6rem; } .wizard-practice-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wizard-practice-note { grid-column: 1 / -1; } .auth:has(.wizard-practice) { padding-top: 64px; } }
+@media (max-width: 700px) { .wizard-hero .acorn-port { width: 60px; height: 60px; } }
 .wizard-summary { list-style: none; padding: 0; display: grid; gap: .4rem; }
 .wizard-summary .icon { width: 1.1rem; height: 1.1rem; vertical-align: -.2rem; }
 .wizard-foot { margin-top: 1.25rem; }
@@ -865,6 +873,24 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
+/* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
+   its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
+.season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }
+.season-strip > li { flex: 1 1 0; min-width: .55rem; max-width: 2.5rem; display: flex; flex-direction: column; gap: .2rem; }
+.season-strip .month { font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: visible; width: 0; }
+.season-strip > li > .block { height: 1.9rem; }
+.season-strip-wrap .block, .season-key .block { display: block; border-radius: 4px; border: 2px solid transparent; box-sizing: border-box; }
+.block.done { background: var(--green-700); border-color: var(--green-700); }
+.block.taken { background: var(--green-100); border-color: var(--control-line); }
+.block.offered { background: var(--warning-bg); border-color: var(--warning); }
+.block.open { background: var(--surface); border: 2px dashed var(--danger); }
+.block.missed { background: var(--danger-bg); border-color: var(--danger); }
+.block.now { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.season-key { list-style: none; margin: .75rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem 1rem; color: var(--ink-2); }
+.season-key li { display: flex; align-items: center; gap: .35rem; }
+.season-key .block { width: .95rem; height: .95rem; }
+@media print { .block.done { background: #000; } .block.taken { background: #ccc; } }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.

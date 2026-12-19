@@ -652,3 +652,61 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
             reverse("person_detail", args=[person.pk]) if person else "",
         )
     return done
+
+
+# --- "Make my account" from a statement's pay code (D-PAY-CODE) -------------------------
+
+PAY_CODE_SIGNUPS_PER_DAY = 5
+
+
+class PayCodeSignup:
+    """What "Make my account" did: ``emailed``, the address on file (shown
+    masked) the invitation went to."""
+
+    def __init__(self, *, emailed: str = ""):
+        self.emailed = emailed
+
+
+def start_from_pay_code(lot_id: int, person_id: int, allowed_ids, *, request=None):
+    """The owner picked their name on the pay page's "Make my account". Only
+    owners on record of the pay code's home with no login and an email on file
+    (``allowed_ids``): the usual emailed invitation to that address, never
+    shown in full. Whoever holds a statement never chooses an address (release
+    0.146 review SIR-001/EXP-001: statements are printed by the board and the
+    manager, so a code holder could otherwise sign an owner up as themselves);
+    an owner with no email on file asks the board for a sign-up letter."""
+    from audit.models import AuditEvent
+    from community.models import Person
+    from core.policy import SYSTEM
+
+    if int(person_id) not in {int(i) for i in allowed_ids}:
+        raise HomeSignupError("Pick your name from the list.")
+    since = timezone.now() - datetime.timedelta(days=1)
+    with system_access("pay code sign-ups today"):
+        started = AuditEvent.objects.filter(
+            action="pay_code.signup_started", occurred_at__gte=since, metadata__lot_id=lot_id
+        ).count()
+        person = Person.objects.get(pk=int(person_id))
+    if started >= PAY_CODE_SIGNUPS_PER_DAY:
+        raise HomeSignupError("Several sign-ups were started for this home today. Try tomorrow.")
+    on_file = normalize_email_address(person.email or "")
+    if not on_file:
+        raise HomeSignupError(
+            "We don't have an email address for you yet. Ask the board for a sign-up letter."
+        )
+    with system_access("pay code: pending invitation"):
+        pending = Invitation.objects.filter(person=person).pending().exists()
+    if pending:
+        # A new invitation cancels the pending ones: whoever holds a statement
+        # must never cancel the owner's own letter or email (release 0.146
+        # review SIR-002). The pending one still works.
+        raise HomeSignupError(
+            "An invitation is already waiting for you. Use it, or ask the board for a new one."
+        )
+    record_event(
+        "pay_code.signup_started",
+        request=request,
+        metadata={"lot_id": lot_id, "person_id": person.pk},
+    )
+    services.create_invitation(person=person, actor=SYSTEM, request=request)
+    return PayCodeSignup(emailed=mask_email(on_file))

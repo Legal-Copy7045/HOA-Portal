@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("operations", "0029_inspections"),
+        ("operations", "0030_volunteer_show_names"),
     ]
 
     operations = [

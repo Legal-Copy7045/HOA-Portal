@@ -90,6 +90,23 @@ def email_receipt(payment) -> None:
     from comms.notify import send_now
 
     user = payment.checkout.user
+    if user is not None:
+        to = [user.email]
+    else:
+        # A statement pay-code payment (D-PAY-CODE): nobody signed in, so the
+        # receipt goes to the home's owners who chose email (none: the next
+        # statement shows it).
+        from ledger.accounts import current_account_id
+        from ledger.notice_email import recipients
+
+        # The home's owners now are only this payment's people while its
+        # account is still the home's account: after a sale, the buyers never
+        # get the seller's receipt (release 0.146 CodeRabbit).
+        if payment.checkout.account_id != current_account_id(payment.lot_id):
+            return
+        to = sorted(recipients(payment.lot_id))
+        if not to:
+            return
     body = [
         f"Thank you. Your online payment for {payment.lot.label} was received.",
         "",
@@ -110,7 +127,7 @@ def email_receipt(payment) -> None:
         f"-- \n{settings.SITE_NAME}",
     ]
     send_now(
-        [user.email],
+        to,
         subject=(
             f"[{short_name()}] Payment received: {format_cents(payment.total_cents)} for "
             f"{payment.lot.label} (receipt {payment.receipt_number})"

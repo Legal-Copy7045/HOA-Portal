@@ -6,6 +6,29 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.147.0 — 2026-12-19
+
+The weather: one Pirate Weather lookup for the rain watch and the helpers, a weather card on the dashboard, a weather page, and units on My profile (owner, 2026-12-19; D-INSPECT addenda, D-ACORN-WEATHER, D-WEATHER-WIDGET, D-WEATHER-PAGE).
+
+- Action needed (after installing): get a free Pirate Weather key and enter it on Keys and connections (service "Weather (Pirate Weather)"), then set the community's location ("latitude, longitude") in the setup wizard. Until both are there, the rain watch reads no rain and the weather card, page and helper remark stay hidden.
+- Changed (owner: "use an open weather service rather than aviation weather"; operations 0031): the rain watch reads yesterday's hourly rain and today's rain so far from Pirate Weather at the community's location, in place of the NWS airport station (`inspection.rain_station` retired). Only the location, rounded to about a kilometer (two decimal places), leaves the portal. The key is used by the background worker only and is sent in a header, never in an address.
+- New (owner: helpers may mention snow, storms or very strong wind; D-ACORN-WEATHER): the helper's first message can carry one short fixed line about the weather, in its own voice. It is read from the background reading only, so it never slows the assistant, and the weather is never sent to the AI. Setting "assistant.weather" (on).
+- New (owner: a weather card at the top right of the desktop dashboard; D-WEATHER-WIDGET, accounts 0021): temperature, sky and wind, amber for storms and very strong wind, hidden on phones and when there's no recent reading. No branding on the card: a "?" opens About the weather, which carries the credit. Each login picks °F or °C and mph or km/h separately on My profile (US by default). Settings "weather.dashboard" (on) and "weather.read_minutes" (15, from 15 to 360; about 2,900 reads a month of the free 10,000).
+- New (owner: "include everything in the dataset"; D-WEATHER-PAGE): clicking the card opens the weather page: National Weather Service alerts, current details, the next hour by minute, 48 hours, 8 days, sun and moon, and a Change units link. The board also sees the rain watch there.
+- Fixed (release review): the weather page's rain watch shows only while Inspections & upkeep is on; a reading stays shown until the worker reads again at any interval setting; About the weather offers units only while the card is shown; a wrongly shaped answer from the weather service is refused cleanly. Lows queued in #332.
+
+## 0.146.0 — 2026-12-19
+
+Pay codes on paper statements, Steve's fixes from testing the owner setup wizard, and four smaller owner asks: Acorn says approval is needed instead of yes, the volunteering season strip with a names setting, Duncan and Lilly speaking in the first person, and the Community guide's export (owner, 2026-12-19; D-PAY-CODE, D-ACORN-APPROVAL, D-VOLUNTEER-STRIP, D-VOLUNTEER-NAMES, D-ACORN-DAFT follow-up).
+
+- New (owner's setup decisions; D-PAY-CODE, payments 0013): every printed statement carries a pay code and QR code; scanning or typing it opens a page with only the street address and the amount due, three ways to pay and no supplier name, with no sign-in; Make my account lists the home's owners on record without a login who have an email on file and emails them the usual invitation (an owner with no email asks the board for a sign-up letter; release review). Only the copy printed to mail carries a code. "Just want to pay?" on the sign-in page. Rate limited and audited with ids only. Feature "Pay codes on paper statements", off by default and in the setup wizard.
+- Changed (owner, testing the 0.142 wizard): a plainer note under "Email me a sign-in code"; "Try the owner setup steps" practises as a new owner in a picked situation (nothing saved) or runs the real steps as yourself; the wizard and pay-code pages show the sign-in pictures; the "You're all set!" helper art sits in sized portraits, and the walk's new `overdraw` rule checks a drawing never covers a heading.
+- Changed (owner: "Can I paint my shed purple?" read as permission; D-ACORN-APPROVAL): Acorn and the helpers never answer yes or no over an approval: they say what approval is needed and from whom, with a playful "not my call" line, a Start an ARC button and the person's own open ARCs. A quote no longer runs on into a PART or CHAPTER heading.
+- New (owner: "I thought the volunteering page had a timeline view"; D-VOLUNTEER-STRIP): the season strip on the owner's activity page and the committee view, one block per turn, readable in black and white, naming nobody.
+- New (owner: "put a setting in for the board/committee on whether names are shown or not"; D-VOLUNTEER-NAMES, operations 0030): "Show volunteers' names to neighbors" on each activity (on by default); off, neighbors see "Taken" and "A neighbor".
+- Fixed (owner report on 0.143.0): the dog on duty is the same for the page and every answer that day, speaks in the first person, and answers about the other dog when asked; a carried conversation is dropped when the helper or dog changes.
+- New (owner, importing the Community guide): Export the answers beside Import (board only, audited) downloads the guide in the import's format; import errors name the topic, the field and its length.
+
 ## 0.145.0 — 2026-12-19
 
 Catch-up release: the issues found by reviews, CodeRabbit and the nightly walk since 0.138 (standing catch-up builder, PR 297). No new features; one behaviour Steve chose (#248).
