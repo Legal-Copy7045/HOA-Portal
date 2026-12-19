@@ -3882,6 +3882,14 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 - Expected time: nothing on a green run; a failed-test retry adds about 1-3 minutes (one process, the kept test database); the record job about 20 seconds beside `ci-result`. Saves 30-60 minutes (a whole new CI run) whenever a release would have failed only from timing, about one release in three on 2026-12-18.
 - Trade-off accepted: a flow whose real bug only shows as a timeout can ship to the test site for a day; the nightly walk and the second-failure rule catch it.
 
+## D-ACORN-APPROVAL. Answers that need approval never say yes; "Start an ARC" and "Your open ARCs" (owner, 2026-12-19)
+
+**Decision.** Owner: "I asked can you paint your shed purple and it said 'yes you can providing you get approval', I'd prefer it didn't say 'yes' because people see that and will think it's permission and miss the rest of the reply"; "Or even a funny answer like 'I love purple, but it's not for me to decide - open an ARC with the board for approval'"; the buttons should read "your open ARCs" and "start an ARC". An answer that rests on someone's approval says what approval is needed, never yes or no; over it the helper says, in its own voice, that it isn't its call. The next-step button is "Start an ARC" (opens the new-request form) and the folded follow-on lists only the person's open ARCs.
+
+**Why this way.** The AI is told, and the portal also strips an opening yes/no from any answer that names an approval, so a model that ignores the instruction still can't show a bare yes. The playful line is chosen by the portal from fixed lines, so it never states a rule and never needs the AI's support check.
+
+**Limits.** An approval answer worded in an unusual way keeps its words after the yes/no is taken off ("Sheds need the Committee's approval first."). The lead shows only for questions that ask leave ("can I", "am I allowed").
+
 ## D-ACORN-DAFT. Playful answers to daft questions and a wider mix of "can't answer" lines (owner, 2026-12-19)
 
 **Decision.** Owner: "can Acorn (or its personas) answer some daft questions? And when it can't answer a question, mix up its responses?"; "For Duncan or Lilly, they should be able to give a silly answer as to where the other one is." About twenty kinds of daft question ("What time is it?", "Where do you live?", "Tell me a joke", "Are you a robot?", "Who's a good boy?", "Where is Lilly?") get a playful line in the helper's own voice, the time and date from the community's clock. The "can't answer" lines grew from 4 to 12 (rulebook quiet) and 2 to 8 (off topic), each helper adds its own, the money and legal sentence has three plain wordings, and nobody sees the same line twice in a row.

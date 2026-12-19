@@ -57,7 +57,7 @@ MAX_LINES = 5
 FOLLOW_LABELS = {
     "balance": "See what you currently owe",
     "statement": "See your latest statement",
-    "my_arc": "See your architectural requests",
+    "my_arc": "Your open ARCs",  # owner 2026-12-19
     "my_requests": "See your questions to the board",
     "next_meeting": "See when the next meeting is",
     "vendors": "See which vendors neighbors rate",
@@ -167,6 +167,17 @@ def quick_intent(question: str) -> str | None:
 
 
 ASSESSMENTS = re.compile(r"\b(assessments?|dues|hoa fees?|monthly fees?)\b", re.I)
+# The person's own open requests: the ARC list's Open tab without drafts (stand-in SIR-502: a
+# request approved pending its township permit is still open and waiting on the owner).
+OWN_OPEN_ARC = (
+    "neighbors",
+    "submitted",
+    "in_review",
+    "changes_requested",
+    "approved_pending_permit",
+    "permit_review",
+    "appeal",
+)
 OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_requested", "appeal")
 
 
@@ -381,7 +392,7 @@ def _statement(user, request) -> Mine | None:
     return out
 
 
-def _my_arc(user, request) -> Mine | None:
+def _my_arc(user, request, open_only: bool = False) -> Mine | None:
     from arc.models import ArcRequest
     from core.scoping import owner_era_q
 
@@ -393,8 +404,21 @@ def _my_arc(user, request) -> Mine | None:
         .filter(lot_id__in=roles.account_lot_ids)
         .filter(owner_era_q(roles))
         .exclude(state="draft")
+        .filter(**({"state__in": OWN_OPEN_ARC} if open_only else {}))
         .order_by("-created_at")[: MAX_LINES + 1]
     )
+    if open_only:
+        # The follow-on under a general ARC question (owner 2026-12-19: "your open ARCs").
+        out = Mine("my_arc", "Your open ARCs")
+        for r in rows[:MAX_LINES]:
+            out.lines.append(_arc_line(r, request))
+        if not rows:
+            out.lines.append(Line("You have no open ARCs just now."))
+        elif len(rows) > MAX_LINES:
+            out.lines.append(Line("More are on the Architectural requests page."))
+        link = _url("arc_list", request=request)
+        out.link = ("See all your ARCs", link + "?mine=1") if link else None
+        return out
     out = Mine("my_arc", "Your architectural requests")
     for r in rows[:MAX_LINES]:
         out.lines.append(_arc_line(r, request))
@@ -680,6 +704,8 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
         return _vendors(user, request, question)
     if intent == "my_arc":
         return _my_arc(user, request)
+    if intent == "my_open_arc":
+        return _my_arc(user, request, open_only=True)
     if intent == "my_requests":
         return _my_requests(user, request)
     if intent == "next_meeting":

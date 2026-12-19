@@ -250,7 +250,7 @@ def test_answer_quotes_the_stored_text_and_links_the_next_step(on, owner):
     assert result.outcome == "answered"
     assert result.quotes[0].label == "Declaration § 5.1(c)"
     assert FENCE in result.quotes[0].text  # copied by the portal, word for word
-    assert result.next_step == ("Open Architectural requests", reverse("arc_list"))
+    assert result.next_step == ("Start an ARC", reverse("arc_list") + "?mine=1&new=1#new-request")
     assert sent["question"] == "Can I put in a fence?"
     assert "none" not in sent["pages"] and "arc" in sent["pages"]
     question = AssistantQuestion.objects.get()

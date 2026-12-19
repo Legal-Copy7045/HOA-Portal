@@ -171,7 +171,8 @@ def library_base(document: str) -> list[dict]:
     out: dict[str, dict] = {}
     for p in rows:
         number = _base(p.section or "")
-        if not number or number.startswith("Article"):
+        # An Article, Part or Chapter's opening words are no section (stand-in SIR-501).
+        if not number or number.startswith(("Article", "Part", "Chapter")):
             continue
         entry = out.setdefault(number, {"section": number, "parts": []})
         if p.text not in entry["parts"]:
