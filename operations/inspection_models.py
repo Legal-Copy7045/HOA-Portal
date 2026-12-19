@@ -277,11 +277,13 @@ class Finding(models.Model):
 
 
 class RainReading(models.Model):
-    """A day's rain at the rain watch's station (hundredths of an inch), as
-    last read; a day read again replaces its total (the weather service
-    adds late reports). Weather data, nothing about anyone."""
+    """A day's rain where the rain watch measures it (hundredths of an inch),
+    as last read; a day read again replaces its total (the weather service
+    refines recent hours). ``station`` names the place: "40.70,-79.80" (an
+    Open-Meteo location, owner 2026-12-19) or, for readings before then, a
+    weather station's letters. Weather data, nothing about anyone."""
 
-    station = models.CharField(max_length=5)
+    station = models.CharField(max_length=24)
     day = models.DateField()
     hundredths = models.PositiveIntegerField(default=0)
     read_at = models.DateTimeField(default=timezone.now)

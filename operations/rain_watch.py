@@ -1,18 +1,15 @@
 """The rain watch (D-INSPECT, owner 2026-12-18: "Automatic rain watch + manual").
 
-Twice a day the portal reads the hourly observations of one National Weather
-Service station (api.weather.gov: free, no key, no account) and adds up each
-day's rain in the community's time zone. When a day's rain is over a plan's
-amount (Declaration Exhibit C: "after every run-off event > 1 inch of rain"),
-an after-storm inspection is opened for that plan, due ``rain_days`` after the
-rain, and the plan's assignee (else the board) is told. Nothing is sent about
-anyone; only the station's id leaves the portal.
-
-How a day is added up: a station's routine report (once an hour, at the same
-minute) gives the rain of the hour before it; special reports between two
-routine ones repeat part of that hour. So the reports are grouped by the
-routine report that closes their hour and the largest value of each group is
-taken, which never counts the same rain twice.
+Twice a day the portal reads the hourly rain at the community's location from
+Open-Meteo (owner 2026-12-19: an open weather service, not an airport's
+station): free for a non-profit, no key, no account, data under CC BY 4.0
+(credited where it is shown). Each day's rain in the community's time zone is
+added up from the hours already past (never the forecast). When a day's rain
+is over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
+inch of rain"), an after-storm inspection is opened for that plan, due
+``rain_days`` after the rain, and the plan's assignee (else the board) is told.
+Nothing is sent about anyone; only the community's location, rounded to about
+a kilometre, leaves the portal.
 """
 
 from __future__ import annotations
@@ -23,7 +20,6 @@ import logging
 import re
 import urllib.error
 import urllib.parse
-from collections import Counter
 
 from django.db import transaction
 from django.db.models import Q
@@ -33,27 +29,44 @@ from core.outbound import http_request
 
 log = logging.getLogger(__name__)
 
-BASE = "https://api.weather.gov"
-STATION_RE = re.compile(r"^[A-Z0-9]{3,5}$")
+BASE = "https://api.open-meteo.com/v1/forecast"
+CREDIT = "Rain data: Open-Meteo.com (CC BY 4.0)"
+CREDIT_URL = "https://open-meteo.com/"
+# "40.70, -79.80": latitude then longitude, in decimal degrees.
+LOCATION_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 TIMEOUT = 20
-MAX_BYTES = 4 * 1024 * 1024
-MM_PER_HUNDREDTH = 0.254
+MAX_BYTES = 1024 * 1024
 
 
 class RainWatchError(Exception):
     pass
 
 
-def station() -> str:
-    """The station set in Settings (blank: no rain watch)."""
+def parse_location(text: str) -> tuple[float, float] | None:
+    """(latitude, longitude) rounded to 2 places (about 1 km), or None."""
+    m = LOCATION_RE.match(text or "")
+    if not m:
+        return None
+    lat, lon = round(float(m.group(1)), 2), round(float(m.group(2)), 2)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
+def location() -> tuple[float, float] | None:
+    """The location set in Settings (blank: no rain watch)."""
     from community.rules import rule
 
-    value = (rule("inspection.rain_station") or "").strip().upper()
-    return value if STATION_RE.match(value) else ""
+    return parse_location(rule("inspection.rain_location") or "")
+
+
+def place_key(loc: tuple[float, float]) -> str:
+    """How a location's readings are kept: "40.70,-79.80"."""
+    return f"{loc[0]:.2f},{loc[1]:.2f}"
 
 
 def _get(url: str) -> dict:
-    request = http_request(url, headers={"Accept": "application/geo+json"})
+    request = http_request(url, headers={"Accept": "application/json"})
     opener = _opener()
     try:
         with opener.open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
@@ -69,7 +82,7 @@ def _get(url: str) -> dict:
 
 
 def _opener():
-    """No redirects: only api.weather.gov is ever read."""
+    """No redirects: only api.open-meteo.com is ever read."""
     import urllib.request
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -79,58 +92,61 @@ def _opener():
     return urllib.request.build_opener(_NoRedirect)
 
 
-_UNITS = {"wmoUnit:mm": 1.0, "wmoUnit:m": 1000.0}
-
-
-def observations(
-    code: str, start: _dt.datetime, end: _dt.datetime
-) -> list[tuple[_dt.datetime, float]]:
-    """(time, rain in the hour before, in mm) for each report with a value."""
-    if not STATION_RE.match(code):
-        raise RainWatchError("A station id is 3 to 5 letters or digits, like KPIT.")
+def hourly(loc: tuple[float, float]) -> list[tuple[_dt.datetime, float]]:
+    """(end of the hour, inches of rain in it) for yesterday and today, in the
+    community's time zone, as the service gives them (today's later hours are
+    a forecast; ``daily_hundredths`` leaves them out)."""
+    tz = timezone.get_current_timezone()
     query = urllib.parse.urlencode(
-        {"start": start.isoformat(timespec="seconds"), "end": end.isoformat(timespec="seconds")}
+        {
+            "latitude": f"{loc[0]:.2f}",
+            "longitude": f"{loc[1]:.2f}",
+            "hourly": "precipitation",
+            "precipitation_unit": "inch",
+            "timezone": str(tz),
+            "past_days": 1,
+            "forecast_days": 1,
+        }
     )
-    data = _get(f"{BASE}/stations/{code}/observations?{query}")
+    data = _get(f"{BASE}?{query}")
+    if data.get("error"):
+        raise RainWatchError("The weather service refused the request.")
+    hours = (data.get("hourly") or {}).get("time") or []
+    rain = (data.get("hourly") or {}).get("precipitation") or []
+    unit = ((data.get("hourly_units") or {}).get("precipitation") or "inch").lower()
+    if unit not in ("inch", "in"):
+        raise RainWatchError("The weather service answered in another unit.")
     out = []
-    for feature in data.get("features") or []:
-        props = (feature or {}).get("properties") or {}
-        rain = props.get("precipitationLastHour") or {}
-        value = rain.get("value")
-        stamp = props.get("timestamp")
-        # The unit the service names (release 0.144 review SIR-005): millimetres
-        # today; metres would be scaled; anything else is skipped, never guessed.
-        scale = _UNITS.get(rain.get("unitCode") or "wmoUnit:mm")
-        if value is None or not stamp or scale is None:
+    for stamp, value in zip(hours, rain, strict=False):
+        if value is None:
             continue
         try:
             when = _dt.datetime.fromisoformat(stamp)
-            mm = float(value) * scale
+            inches = float(value)
         except (TypeError, ValueError):
             continue
-        if when.tzinfo is None or not 0 <= mm < 500:
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=tz)
+        if not 0 <= inches < 20:
             continue
-        out.append((when, mm))
+        out.append((when, inches))
     return out
 
 
-def daily_hundredths(obs: list[tuple[_dt.datetime, float]]) -> dict[_dt.date, int]:
-    """Each local day's rain in hundredths of an inch (see the module's note)."""
-    if not obs:
-        return {}
-    minute = Counter(t.minute for t, _ in obs).most_common(1)[0][0]
-    hours: dict[_dt.datetime, float] = {}
-    for when, mm in obs:
-        utc = when.astimezone(_dt.UTC).replace(second=0, microsecond=0)
-        close = utc.replace(minute=minute)
-        if close < utc:
-            close += _dt.timedelta(hours=1)
-        hours[close] = max(hours.get(close, 0.0), mm)
+def daily_hundredths(
+    hours: list[tuple[_dt.datetime, float]], now: _dt.datetime | None = None
+) -> dict[_dt.date, int]:
+    """Each local day's rain in hundredths of an inch, from the hours already
+    over. An hour is labelled by its end, so the hour ending at midnight is
+    the day before's."""
+    now = now or timezone.now()
     days: dict[_dt.date, float] = {}
-    for close, mm in hours.items():
-        day = timezone.localtime(close).date()
-        days[day] = days.get(day, 0.0) + mm
-    return {day: round(mm / MM_PER_HUNDREDTH) for day, mm in days.items()}
+    for end, inches in hours:
+        if end > now:
+            continue  # a forecast, not rain that fell
+        day = timezone.localtime(end - _dt.timedelta(minutes=1)).date()
+        days[day] = days.get(day, 0.0) + inches
+    return {day: round(total * 100) for day, total in days.items()}
 
 
 def check(today: _dt.date | None = None) -> int:
@@ -138,15 +154,13 @@ def check(today: _dt.date | None = None) -> int:
     inspections where a plan's amount was passed. Returns how many opened."""
     from operations.inspection_models import InspectionPlan, RainReading
 
-    code = station()
-    if not code:
+    loc = location()
+    if loc is None:
         return 0
     plans = list(InspectionPlan.objects.filter(active=True, rain_hundredths__isnull=False))
     today = today or timezone.localdate()
-    tz = timezone.get_current_timezone()
-    start = _dt.datetime.combine(today - _dt.timedelta(days=1), _dt.time.min, tzinfo=tz)
-    end = min(timezone.now(), _dt.datetime.combine(today, _dt.time.max, tzinfo=tz))
-    totals = daily_hundredths(observations(code, start, end))
+    totals = daily_hundredths(hourly(loc))
+    code = place_key(loc)
     opened = 0
     for day in (today - _dt.timedelta(days=1), today):
         amount = totals.get(day, 0)
@@ -190,7 +204,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             rain_hundredths=min(amount, 2000),
             round_due=day + _dt.timedelta(days=plan.rain_days),
             started_by=None,
-            weather=f"Rain watch: station {code}",
+            weather=f"Rain watch: Open-Meteo at {code}",
         )
         record_event(
             "inspection.started",
@@ -230,6 +244,7 @@ def _tell(inspection_id: int) -> None:
             + f". An after-storm inspection is due by {due:%B} {due.day}.\n\n"
             f"What to do: open it and record what you find:\n{url}\n\n"
             "If the basin did not run off, record that and file it.\n\n"
+            f"{CREDIT}\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
         area="Inspections",

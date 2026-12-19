@@ -38,17 +38,8 @@ FIXED_DAY = datetime.date(2027, 4, 20)
 TZ = timezone.get_default_timezone()
 
 
-def _at(day, hour, minute):
+def _at(day, hour, minute=0):
     return datetime.datetime(day.year, day.month, day.day, hour, minute, tzinfo=TZ)
-
-
-def _feature(when, mm):
-    return {
-        "properties": {
-            "timestamp": when.astimezone(datetime.UTC).isoformat(),
-            "precipitationLastHour": {"unitCode": "wmoUnit:mm", "value": mm},
-        }
-    }
 
 
 class _Answer(io.BytesIO):
@@ -59,22 +50,38 @@ class _Answer(io.BytesIO):
         return False
 
 
-def _service(features):
-    """A stand-in for api.weather.gov that records what it was asked."""
+def _hours(rain: dict) -> dict:
+    """Open-Meteo's answer: yesterday and today, hour by hour (local time,
+    each hour labelled by its end), inches."""
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    times, values = [], []
+    for day in (yesterday, FIXED_DAY):
+        for h in range(24):
+            when = datetime.datetime(day.year, day.month, day.day, h)
+            times.append(when.strftime("%Y-%m-%dT%H:%M"))
+            values.append(rain.get((day, h), 0.0))
+    return {
+        "hourly_units": {"time": "iso8601", "precipitation": "inch"},
+        "hourly": {"time": times, "precipitation": values},
+    }
+
+
+def _service(answer):
+    """A stand-in for api.open-meteo.com that records what it was asked."""
     asked = []
 
     class Opener:
         def open(self, request, timeout):
             asked.append(request)
-            return _Answer(json.dumps({"features": features}).encode())
+            return _Answer(json.dumps(answer).encode())
 
     return mock.patch.object(rain_watch, "_opener", return_value=Opener()), asked
 
 
-def _set_station(value):
+def _set_location(value):
     from community import services as community
 
-    community.set_rule(key="inspection.rain_station", value=value, actor=SYSTEM)
+    community.set_rule(key="inspection.rain_location", value=value, actor=SYSTEM)
 
 
 @pytest.fixture
@@ -91,74 +98,86 @@ def w():
 # --- Adding up a day's rain ----------------------------------------------------------------
 
 
-def test_special_reports_never_count_the_same_rain_twice():
-    day = FIXED_DAY - datetime.timedelta(days=1)
-    obs = [
-        (_at(day, 9, 51), 5.0),  # routine: 09:51 back to 08:51
-        (_at(day, 10, 18), 4.0),  # special: part of the 10:51 hour
-        (_at(day, 10, 35), 9.0),  # special: more of it
-        (_at(day, 10, 51), 10.0),  # routine: the whole hour
-        (_at(day, 11, 51), 0.0),
-        (_at(day, 23, 51), 1.0),
+def test_only_hours_already_past_count_never_the_forecast():
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    hours = [
+        (_at(yesterday, 1), 0.5),  # 00:00-01:00 yesterday
+        (_at(FIXED_DAY, 0), 0.25),  # 23:00-24:00 yesterday (labelled by its end)
+        (_at(FIXED_DAY, 9), 0.4),  # this morning
+        (_at(FIXED_DAY, 15), 2.0),  # a forecast: later today
     ]
-    totals = rain_watch.daily_hundredths(obs)
-    # 5 + 10 + 0 + 1 = 16 mm = 0.63 in.
-    assert totals == {day: 63}
+    totals = rain_watch.daily_hundredths(hours, now=_at(FIXED_DAY, 12))
+    assert totals == {yesterday: 75, FIXED_DAY: 40}
 
 
 def test_the_rain_watch_opens_one_storm_inspection_and_tells_the_board(
     w, django_capture_on_commit_callbacks
 ):
-    _set_station("kpit")
+    _set_location("40.7012, -79.8049")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]  # 36 mm = 1.42 in
-    patcher, asked = _service(features)
+    answer = _hours({(yesterday, h): 0.12 for h in range(1, 13)})  # 1.44 in
+    patcher, asked = _service(answer)
     mail.outbox.clear()
     with patcher, django_capture_on_commit_callbacks(execute=True):
         assert rain_watch.check() == 1
-    assert asked and asked[0].full_url.startswith("https://api.weather.gov/stations/KPIT/")
+    url = asked[0].full_url
+    assert url.startswith("https://api.open-meteo.com/v1/forecast?")
+    # Only the community's place, rounded to about a kilometre, leaves the portal.
+    assert "latitude=40.70" in url and "longitude=-79.80" in url and "past_days=1" in url
     storm = Inspection.objects.get(reason=Reason.STORM)
-    assert storm.storm_on == yesterday and storm.rain_hundredths == 142
+    assert storm.storm_on == yesterday and storm.rain_hundredths == 144
     assert storm.round_due == yesterday + datetime.timedelta(days=2)
-    assert storm.started_by is None
-    assert RainReading.objects.get(station="KPIT", day=yesterday).hundredths == 142
-    assert any("Heavy rain" in m.subject for m in mail.outbox)
+    assert storm.started_by is None and "Open-Meteo" in storm.weather
+    assert RainReading.objects.get(station="40.70,-79.80", day=yesterday).hundredths == 144
+    heavy = [m for m in mail.outbox if "Heavy rain" in m.subject]
+    assert heavy and "Open-Meteo.com" in heavy[0].body
     # Read again: the same storm is never opened twice.
-    patcher, _ = _service(features)
+    patcher, _ = _service(answer)
     with patcher:
         assert rain_watch.check() == 0
     assert Inspection.objects.filter(reason=Reason.STORM).count() == 1
-    # A board member records it like any other.
     client_inspection = svc.inspections_for(w["board"]).get(pk=storm.pk)
     assert client_inspection == storm
 
 
-def test_light_rain_opens_nothing(w):
-    _set_station("KPIT")
+def test_light_rain_and_forecast_rain_open_nothing(w):
+    _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    patcher, _ = _service([_feature(_at(yesterday, 8, 51), 25.4)])  # exactly 1.00 in: not over
-    with patcher:
+    # Exactly 1.00 in yesterday (not over), and a forecast storm late today.
+    answer = _hours({(yesterday, 8): 1.0, (FIXED_DAY, 23): 3.0})
+    patcher, _ = _service(answer)
+    with (
+        patcher,
+        mock.patch.object(rain_watch.timezone, "now", return_value=_at(FIXED_DAY, 7)),
+    ):
         assert rain_watch.check() == 0
     assert not Inspection.objects.exists()
 
 
-def test_no_station_means_no_call(w):
-    patcher, asked = _service([])
+def test_no_location_means_no_call(w):
+    patcher, asked = _service(_hours({}))
     with patcher:
         assert rain_watch.check() == 0
     assert asked == []
 
 
-def test_a_station_must_be_letters_or_digits(w):
-    with pytest.raises(ValueError):
-        _set_station("K/../x")
-    assert not GoverningRule.objects.filter(key="inspection.rain_station").exists()
-    with pytest.raises(rain_watch.RainWatchError):
-        rain_watch.observations("../x", timezone.now(), timezone.now())
+def test_a_location_must_be_latitude_then_longitude(w):
+    for bad in ("KPIT", "40.7", "91, 10", "40.7, -190", "40.7; -79.8", "x, y"):
+        with pytest.raises(ValueError):
+            _set_location(bad)
+    assert not GoverningRule.objects.filter(key="inspection.rain_location").exists()
+    assert rain_watch.parse_location(" 40.70 , -79.80 ") == (40.7, -79.8)
+
+
+def test_the_old_station_setting_is_retired():
+    from community.rules import REGISTRY, RETIRED
+
+    assert "inspection.rain_station" in RETIRED
+    assert "inspection.rain_station" not in REGISTRY
 
 
 def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
-    _set_station("KPIT")
+    _set_location("40.70, -79.80")
 
     class Broken:
         def open(self, request, timeout):
@@ -169,18 +188,22 @@ def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
         pytest.raises(rain_watch.RainWatchError),
     ):
         rain_watch.check()
+    patcher, _ = _service({"error": True, "reason": "Daily API request limit exceeded."})
+    with patcher, pytest.raises(rain_watch.RainWatchError):
+        rain_watch.check()
     from operations import tasks
 
     with mock.patch.object(rain_watch, "_opener", return_value=Broken()):
         assert tasks.rain_watch(timestamp=0) == 0
 
 
-def test_the_overview_shows_the_rain_watch(client, w):
-    _set_station("KPIT")
-    RainReading.objects.create(station="KPIT", day=FIXED_DAY, hundredths=42)
+def test_the_overview_shows_the_rain_watch_with_its_credit(client, w):
+    _set_location("40.70, -79.80")
+    RainReading.objects.create(station="40.70,-79.80", day=FIXED_DAY, hundredths=42)
     client.force_login(w["board"])
     page = client.get(reverse("inspections")).content.decode()
-    assert "Station KPIT" in page and "0.42 in" in page
+    assert "At 40.70, -79.80" in page and "0.42 in" in page
+    assert "Open-Meteo.com (CC BY 4.0)" in page
 
 
 # --- Costs ----------------------------------------------------------------------------------
@@ -331,28 +354,21 @@ def test_the_manager_may_start_it_but_never_closes_the_finding(w):
         svc.close_finding(finding, actor=manager, note="Owner will fix")
 
 
-def test_rain_is_read_in_the_unit_the_service_names(w):
-    """SIR-005: metres scaled to millimetres; an unknown unit is skipped."""
-    when = _at(FIXED_DAY, 9, 51)
-    features = [
-        {"properties": {"timestamp": when.isoformat(), "precipitationLastHour": rain}}
-        for rain in (
-            {"unitCode": "wmoUnit:m", "value": 0.0254},
-            {"unitCode": "wmoUnit:in", "value": 1},
-            {"value": 2.0},
-        )
-    ]
-    patch, _asked = _service(features)
-    with patch:
-        got = rain_watch.observations("KPIT", when, when)
-    assert [round(mm, 1) for _when, mm in got] == [25.4, 2.0]
+def test_rain_in_another_unit_is_refused_not_guessed(w):
+    """SIR-005 (kept for Open-Meteo): the answer must be in inches."""
+    _set_location("40.70, -79.80")
+    answer = _hours({})
+    answer["hourly_units"]["precipitation"] = "mm"
+    patcher, _ = _service(answer)
+    with patcher, pytest.raises(rain_watch.RainWatchError):
+        rain_watch.check()
 
 
 def test_a_discarded_storm_draft_is_not_opened_again(w, django_capture_on_commit_callbacks):
     """SIR-502: the board discarded it; the next reads leave that day alone."""
-    _set_station("kpit")
+    _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    features = _hours({(yesterday, h): 0.12 for h in range(1, 13)})
     patcher, _ = _service(features)
     with patcher, django_capture_on_commit_callbacks(execute=True):
         assert rain_watch.check() == 1
@@ -370,13 +386,13 @@ def test_a_discarded_hand_logged_storm_never_stops_the_rain_watch(
     w, django_capture_on_commit_callbacks
 ):
     """SIR-601: only a draft the watch opened itself keeps it from that day."""
-    _set_station("kpit")
+    _set_location("40.70, -79.80")
     yesterday = FIXED_DAY - datetime.timedelta(days=1)
     by_hand = svc.start_inspection(
         w["plan"], actor=w["board"], reason=Reason.STORM, storm_on=yesterday
     )
     svc.discard_inspection(by_hand, actor=w["board"])
-    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    features = _hours({(yesterday, h): 0.12 for h in range(1, 13)})
     patcher, _ = _service(features)
     mail.outbox.clear()
     with patcher, django_capture_on_commit_callbacks(execute=True):

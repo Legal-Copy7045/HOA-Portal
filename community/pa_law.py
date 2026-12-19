@@ -1597,13 +1597,13 @@ GUIDES["guide.state_pack"] = Guide(
 )
 GROUP_NOTES["Inspections"] = (
     "Not regulated by the Act: the Declaration (here § 4.2 and Exhibit C) says how often the "
-    "stormwater facilities are inspected, including after heavy rain. Which weather station the "
-    "portal reads to notice heavy rain is a working choice, not a governing rule."
+    "stormwater facilities are inspected, including after heavy rain. Where the "
+    "portal measures rain is a working choice, not a governing rule."
 )
-GUIDES["inspection.rain_station"] = Guide(
+GUIDES["inspection.rain_location"] = Guide(
     BOARD,
     "The Act says nothing about it; the Declaration's after-storm inspections are what it serves.",
-    "KPIT (Pittsburgh International Airport), the nearest National Weather Service station.",
+    "The stormwater basin's latitude and longitude, from a map.",
 )
 
 GROUP_NOTES["Help assistant"] = (
