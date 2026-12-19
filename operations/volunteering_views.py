@@ -124,6 +124,8 @@ class ActivityForm(forms.Form):
         choices = [(str(c.pk), c.name) for c in self.committees]
         if policy.can(user, "committee.manage"):
             choices.append(("", "The board"))
+            # "The board" is the empty choice, so the field may be left empty.
+            self.fields["committee"].required = False
         self.fields["committee"].choices = choices
         if locked:
             for key in svc.FIXED_ONCE_OPEN:

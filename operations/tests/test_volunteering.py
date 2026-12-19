@@ -499,6 +499,49 @@ def test_the_committee_writes_the_activity_through_the_page(chair, grounds, clie
     assert a.committee == grounds and a.state == "draft" and not a.photo_required
 
 
+def test_the_board_writes_an_activity_it_runs_itself(board, client):
+    client.force_login(board)
+    data = {
+        "title": "Entrance planters",
+        "job_text": "Water the planters",
+        "committee": "",
+        "season_start": "2026-07-01",
+        "season_end": "2026-07-31",
+        "turn_days": "7",
+        "back_out_hours": "48",
+        "swap_hours": "24",
+        "open_alert_days": "4",
+        "late_days": "2",
+    }
+    response = client.post(reverse("volunteer_new"), data)
+    assert response.status_code == 302
+    from operations.volunteering_models import VolunteerActivity
+
+    assert VolunteerActivity.objects.get(title="Entrance planters").committee is None
+
+
+def test_a_committee_member_must_name_their_committee(chair, client):
+    client.force_login(chair)
+    response = client.post(
+        reverse("volunteer_new"),
+        {
+            "title": "No committee",
+            "committee": "",
+            "season_start": "2026-07-01",
+            "season_end": "2026-07-31",
+            "turn_days": "7",
+            "back_out_hours": "48",
+            "swap_hours": "24",
+            "open_alert_days": "4",
+            "late_days": "2",
+        },
+    )
+    assert response.status_code == 200
+    from operations.volunteering_models import VolunteerActivity
+
+    assert not VolunteerActivity.objects.filter(title="No committee").exists()
+
+
 # --- Reminders ----------------------------------------------------------------------------------
 
 
