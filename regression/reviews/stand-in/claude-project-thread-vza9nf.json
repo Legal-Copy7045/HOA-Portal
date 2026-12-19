@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-vza9nf",
- "reviewed_commit": "c0f22c32b0d299afc392fe42a5800c5e8ac022a4",
- "reviewed_at": "2026-12-19 07:55 UTC",
+ "reviewed_commit": "856a01b09cac60c9aa7d910717903b44ef75e117",
+ "reviewed_at": "2026-12-19 08:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -191,6 +191,25 @@
    "line": 358,
    "outcome": "catch-up",
    "note": "low: co-buyer can't open the voter's copy when the seller voted (fails closed)",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "medium",
+   "title": "The seat/office/role and other-home refusal for a typed co-owner address runs only when the invitation is sent, not when it is accepted up to 7 days later",
+   "file": "accounts/services.py",
+   "line": 470,
+   "outcome": "fixed",
+   "note": "accept_invitation re-checks shared home, seat/office/role and other homes for co-owner links and the role rule for letters; test"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "An owner can trigger the invitation of a co-owner who holds a board seat, office or role when that person has an email on record",
+   "file": "accounts/home_signup.py",
+   "line": 287,
+   "outcome": "catch-up",
+   "note": "low: invite at the record address of a role holder (their own mailbox)",
    "issue": "#295"
   }
  ]

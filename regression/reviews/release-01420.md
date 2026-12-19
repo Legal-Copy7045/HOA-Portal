@@ -16,3 +16,9 @@ Release 0.142.0 folds the owner setup wizard with passwordless sign-up, one lett
 
 - #294: SIR-001 rest (insider-only: someone in the household with the letter or co-owner rights can still set up a plain co-owner's login at their own address; the owner chose these behaviours), SIR-002, SIR-003.
 - #295: BUG-002 to BUG-007, SEC-002, SEC-003, EXP-004, and multi-home owners on shared letters.
+
+## Stand-in rounds 2 and 3 (after the fixes)
+
+- SIR-004 (medium, fixed): a home letter down to its last open owner, who holds a seat, office or role while the home has other owners, is refused (`home_signup.shared_with_a_role`). Test `test_a_letter_down_to_one_owner_with_a_role_is_refused`.
+- SIR-006 (medium, fixed): the co-owner and home-letter checks are repeated in `accept_invitation` under the lock (shared home, seat, office, role, other homes). Test `test_a_co_owner_link_is_checked_again_when_accepted`.
+- EXP-001 remainder (multi-home owner on a shared letter, insider-only), SIR-005 and SIR-007 (low): #295.
