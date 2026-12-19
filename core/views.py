@@ -105,6 +105,7 @@ def home(request):
         stronger = {"why": stronger_signin.WHY, "key": reminders.STRONGER_SIGNIN}
     # D-PAPERFEE (owner 2026-12-17): the paper fee's notice period, dismissable.
     from comms import paper_fee
+    from community import weather_now
 
     return render(
         request,
@@ -114,6 +115,8 @@ def home(request):
             "greeting": greeting,
             "stronger": stronger,
             "paper_fee_notice": paper_fee.dashboard_notice(request.user),
+            # D-WEATHER-WIDGET: the weather card, from the cache only (never the service).
+            "weather_card": weather_now.widget(request.user),
         },
     )
 

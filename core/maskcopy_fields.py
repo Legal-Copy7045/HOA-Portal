@@ -292,6 +292,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "theme_mode": K,  # D182: a display choice
         "color_scheme": K,
         "helper": K,  # D-HELPERS: a display choice
+        "temp_unit": K,  # D-WEATHER-WIDGET: a display choice
+        "wind_unit": K,
     },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},

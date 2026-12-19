@@ -454,6 +454,16 @@ that kind for the person (session `acorn_last_line`, only for lines shown as ans
 load never writes the session); `options()` lists every line a helper may say. The plain Help
 helper and days of remembrance get `PLAIN_CANT`'s plain words.
 
+## The helper notices the weather (D-ACORN-WEATHER)
+
+Owner 2026-12-19: snow, a storm or very strong wind may get one short remark in the helper's
+first message, and the weather must never slow the assistant. `community/acorn_weather.py`
+(`kind()`: storm 95-99 > snow 71-77, 85, 86 > wind 30 mph or gusts 40; `LINES` per helper;
+Duncan and Lilly first person, the line replaces their away line; setting `assistant.weather`)
+reads only `community.weather_now.current()` (the cached reading; see "The weather right now"
+in `ui-navigation.md`): nothing when stale, on a quiet day, or for plain Help. Fixed lines,
+never a number, never sent to the AI.
+
 ## The Community guide (D-COMMUNITY-GUIDE)
 
 Owner 2026-12-18: owners will ask about trash, recycling, utilities and the township, none of

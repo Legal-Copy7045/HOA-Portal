@@ -1657,6 +1657,21 @@ GUIDES["assistant.helper"] = Guide(
     "The Act says nothing about it; a look-and-feel choice for the help assistant.",
     "Acorn: board decision recorded in the minutes.",
 )
+GUIDES["assistant.weather"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the help assistant.",
+    "On: board decision recorded in the minutes.",
+)
+GUIDES["weather.read_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how often the weather is read for the portal.",
+    "Every 15 minutes: board decision recorded in the minutes.",
+)
+GUIDES["weather.dashboard"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the dashboard.",
+    "On: board decision recorded in the minutes.",
+)
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,
     "The Act says nothing about it; a spending limit the board sets for every AI feature.",

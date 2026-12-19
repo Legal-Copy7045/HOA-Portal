@@ -118,9 +118,18 @@ def acorn_welcome(context):
     ask_pick = helpers.should_ask(user) if user is not None else False
     # Duncan and Lilly: the one visiting says where the other one is (D-HELPERS).
     away = helpers.away_line(hv, quiet)
+    # Snow, a storm or strong wind (D-ACORN-WEATHER, owner 2026-12-19): one short remark in the
+    # helper's own voice, from the cached reading only. For Duncan and Lilly it takes the place
+    # of where the other one is, so a snowy day never has someone sunbathing on the deck.
+    from community import acorn_weather
+
+    weather = acorn_weather.line(hv.helper, hv.other, quiet)
+    if weather and away:
+        away = ""
     return {
         "hello": hello,
         "away": away,
+        "weather": weather,
         "ask": ask,
         "careful": careful,
         "ask_pick": ask_pick,

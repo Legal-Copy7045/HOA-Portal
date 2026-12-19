@@ -527,6 +527,21 @@ def _context(request, person, profile, forms) -> dict:
         "appearance_default": appearance.site_default(),
         # The help assistant's helper (D-HELPERS): this login's own pick.
         **_helper_context(request),
+        # D-WEATHER-WIDGET: the weather's units, while the dashboard shows the weather.
+        "units": _units_context(user),
+    }
+
+
+def _units_context(user) -> dict | None:
+    from community import weather_now
+
+    if not weather_now.dashboard_on():
+        return None
+    return {
+        "temp": user.temp_unit if user.temp_unit in dict(weather_now.TEMP_UNITS) else "f",
+        "wind": user.wind_unit if user.wind_unit in dict(weather_now.WIND_UNITS) else "mph",
+        "temp_choices": weather_now.TEMP_UNITS,
+        "wind_choices": weather_now.WIND_UNITS,
     }
 
 
