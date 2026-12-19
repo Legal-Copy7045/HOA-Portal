@@ -2417,4 +2417,19 @@
 - key: community guide
   check: "On the POC, desktop and phone, light and dark: as a board member open Help, Community guide, Edit the guide; Import a file of answers with a fictional answers file; fill in Trash pickup by hand; switch a topic off; mark one Still right. As an owner, Help shows the Community guide tile, the page lists only filled topics by section with Checked month and 'check with them for changes', and search finds 'recycling'. With the help assistant on, ask Acorn 'When is trash day?': the answer quotes the Community guide topic with its month. Ask something the guide doesn't cover twice: as the board, Needs the board lists it with Add an answer; add one and ask again: Acorn answers it (D-COMMUNITY-GUIDE)."
   steps: "POC demo data; a board login and an owner login; the help assistant on with a key; desktop and phone; dark mode."
+- key: amendment ballot cover letter in black and white
+  check: "The cover letter of an amendment ballot (Paper mail batch) prints and reads well in black and white, states the purpose in the board's words, lists every amendment with its document, section and kind, and the meeting and deadline."
+  steps: "Draft a ballot on the test site with a change, a strike and a move; open it with one home without a login; print its Paper mail batch on a black-and-white printer; read it as an owner would."
+  last: "not done yet"
+- key: amendment ballot on a phone
+  check: "An owner reads each amendment (redline, side by side for a rewrite and a move, struck text, reason, impact) and casts For or Against on each on a real phone; the redline marks are clear without color."
+  steps: "Open the emailed link on a phone, sign in, read every amendment, leave one blank, cast, come back and vote the last one."
+  last: "not done yet"
+- key: amendment paper ballot printed and scanned back
+  check: "The booklet and the coded paper ballot after an amendment ballot's cover letter print clearly on a black-and-white printer ([brackets] and bold readable, boxes big enough to mark); a phone camera opens the ballot's QR code at the photo page; a photo taken there arrives for the teller; the same page, printed, scanned and emailed to the association, is matched by its QR code (D-AMEND-PAPER)."
+  steps: "Open a ballot on the test site with a home without a login; print its Paper mail batch in black and white; sign one ballot; scan the QR with a real phone and send a photo; email a scan of a second copy to the association's address; sign in as the teller and check both."
+  last: "not done yet"
+- key: amendment instrument signed and recorded
+  check: "The instrument to sign and record prints legibly, its notary block suits a Pennsylvania notary, the county's Recorder of Deeds accepts it (margins, first-page space, the exhibit of homes and record owners for indexing), and the association's attorney agrees with its wording before the first one is recorded (D-AMEND-RECORD)."
+  steps: "Certify a test ballot with a passed Declaration amendment on the test site; download the instrument; show it to the attorney and check the county recorder's requirements; after a real recording, enter the date, instrument number and stamped copy and check the documents as amended."
   last: "not done yet"

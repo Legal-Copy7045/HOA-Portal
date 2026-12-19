@@ -1,6 +1,8 @@
 from django.urls import path, re_path
 
 from governance import agenda_views as av
+from governance import amendment_paper_views as apv
+from governance import amendment_views as amv
 from governance import committee_views as cv
 from governance import election_views as ev
 from governance import letter_views as lv
@@ -219,6 +221,59 @@ urlpatterns = [
         name="survey_question_action",
     ),
     path("votes/", vv.votes, name="votes"),
+    # Amendment ballots (owner 2026-12-18): one question per proposed amendment.
+    path("votes/amendments/new/", amv.amendment_new, name="amendment_new"),
+    path("votes/amendments/<int:pk>/", amv.amendment_ballot, name="amendment_ballot"),
+    path(
+        "votes/amendments/<int:pk>/edit/", amv.amendment_ballot_edit, name="amendment_ballot_edit"
+    ),
+    path("votes/amendments/<int:pk>/sections/", amv.amendment_sections, name="amendment_sections"),
+    path("votes/amendments/<int:pk>/add/", amv.amendment_add, name="amendment_add"),
+    path("votes/amendments/<int:pk>/<int:aid>/", amv.amendment_edit, name="amendment_edit"),
+    path(
+        "votes/amendments/<int:pk>/<int:aid>/remove/",
+        amv.amendment_remove,
+        name="amendment_remove",
+    ),
+    path("votes/amendments/<int:pk>/teller/", amv.amendment_teller, name="amendment_teller"),
+    path("votes/amendments/<int:pk>/open/", amv.amendment_open, name="amendment_open"),
+    path("votes/amendments/<int:pk>/cast/", amv.amendment_cast, name="amendment_cast"),
+    path("votes/amendments/<int:pk>/certify/", amv.amendment_certify, name="amendment_certify"),
+    path(
+        "votes/amendments/<int:pk>/instrument/",
+        amv.amendment_instrument,
+        name="amendment_instrument",
+    ),
+    path("votes/amendments/<int:pk>/signed/", amv.amendment_signed, name="amendment_signed"),
+    path("votes/amendments/<int:pk>/recorded/", amv.amendment_recorded, name="amendment_recorded"),
+    path(
+        "votes/amendments/as-amended/<str:document>/",
+        amv.amendment_as_amended,
+        name="amendment_as_amended",
+    ),
+    # Paper amendment ballots (2026-12-18): the teller's pages.
+    path(
+        "votes/amendments/<int:pk>/paper/<int:scan_id>/",
+        apv.paper_scan,
+        name="amendment_paper_scan",
+    ),
+    path(
+        "votes/amendments/<int:pk>/paper/<int:scan_id>/files/<int:file_id>/",
+        apv.paper_file,
+        name="amendment_paper_file",
+    ),
+    path(
+        "votes/amendments/<int:pk>/paper/mailed/", apv.paper_mailed, name="amendment_paper_mailed"
+    ),
+    # The one public page of paper ballots (owner's card 2026-12-18, "Photo
+    # upload by code; voting signs in"): a photo of the signed ballot only.
+    re_path(
+        r"^ballot-photo/(?P<token>\d{1,12}-[A-Za-z0-9_-]{43})/$",
+        apv.photo_start,
+        name="amendment_photo_start",
+    ),
+    path("ballot-photo/", apv.photo, name="amendment_photo"),
+    path("ballot-photo/done/", apv.photo_done, name="amendment_photo_done"),
     path("ballot/<str:token>/", views.ballot_link, name="ballot_link"),
     path("votes/<int:pk>/", views.vote_detail, name="vote_detail"),
     path("votes/<int:pk>/reviewer/", stv.vote_reviewer, name="vote_reviewer"),

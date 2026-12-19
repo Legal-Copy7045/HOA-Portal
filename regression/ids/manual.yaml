@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1231
+# highest issued: MAN-1235
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -612,4 +612,8 @@ MAN-1230: "pre-launch send with two board approvals"
 MAN-1190: "recent online transactions"
 MAN-1150: "helpers: pick a different friend"
 MAN-1126: "community guide"
-MAN-1231: "acorn answers daft questions"
+MAN-1231: "amendment ballot cover letter in black and white"
+MAN-1232: "amendment ballot on a phone"
+MAN-1233: "amendment paper ballot printed and scanned back"
+MAN-1234: "amendment instrument signed and recorded"
+MAN-1235: "acorn answers daft questions"

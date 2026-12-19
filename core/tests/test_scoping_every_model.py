@@ -22,7 +22,12 @@ ROOT = Path(__file__).resolve().parents[2]
 # Models that point at a home or person only as an audit trail of who did
 # something, never as whose record it is, would go here with a reason. None
 # today: keep it that way.
-NOT_OWNED: dict[str, str] = {}
+NOT_OWNED: dict[str, str] = {
+    # The teller is a board-wide setting of an amendment ballot (an owner the
+    # board names, shown to every voter as who counts), not owner data; the
+    # ballot itself belongs to no home (0.141 release review SEC-001).
+    "governance.AmendmentBallot": "teller: the ballot's named independent teller, public to voters",
+}
 
 # Production reads of a scoped model's history table, each filtered by the
 # person or one object the caller already holds in scope.

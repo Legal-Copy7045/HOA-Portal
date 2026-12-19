@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.141.0 — 2026-12-19
+
+Amendment voting: the owners vote on changes to the governing documents, one question per amendment, online and on paper, and the passed amendments are recorded and read as amended (owner, 2026-12-18; D-AMEND, D-AMEND-PAPER, D-AMEND-RECORD).
+
+- New (owner: "show what it says today, a proposed change, a reason and impact, and then be able to send that out for homeowner voting by email and paper"; D-AMEND, governance 0052): Amendment ballots under Votes. The board picks sections of the Declaration or the Bylaws and, for each, changes the wording, rewrites it in full, strikes it, adds a new section or moves it to the other document, with the reason and the impact. Each amendment is its own question with its document's majority; the ballot is voted at a noticed owners' meeting, and mail and online ballots are absentee ballots that close when the meeting starts. A change that needs every affected owner and the Declarant (68 Pa.C.S. § 5219(d)) is flagged and won't open. The redline never relies on color: removed words struck and in [brackets], added words bold and underlined.
+- New (owner: "a letter that accompanies the ballot which states the purpose of the amendments, and the ability to scan a QR code"; D-AMEND-PAPER, governance 0053, comms 0057, documents 0020): homes without a login get a cover letter, a black-and-white booklet and a coded paper ballot; owners who chose email get them as a PDF. The QR code opens one public page that only takes a photo of the signed ballot for that home (the owner-approved exception to signed-in pages). An independent teller, an owner who is not on the board, checks paper ballots in the order received (the first ballot from a home counts; later ones are kept, not counted) and certifies the count; until then the board sees turnout only.
+- New (owner: recording and the documents as amended; D-AMEND-RECORD, governance 0054): a passed Declaration amendment gets its recording instrument (with every home and its record owners for indexing), then the recording facts and the stamped copy; it takes effect once recorded, a Bylaws amendment once the count is certified. Each governing document has an "as amended" page, the next ballot starts from the amended text, and the help assistant answers from it.
+
 ## 0.140.0 — 2026-12-19
 
 Choosable helpers, the Community guide, tunable AI checks, actions at the top of every page and the email follow-ups (owner, 2026-12-18; D-HELPERS, D-COMMUNITY-GUIDE, D-AI-CHECKS, D-SENDREC, D-AIKIDO-LAST).

@@ -1238,6 +1238,13 @@ def _letter_enclosure(mailing: Mailing, letter: dict):
             account=letter_account(mailing, letter),
         )
         return ("flow", paras, STATEMENT_MARGIN)
+    spec = (mailing.shared_values or {}).get(ENCLOSURE) or {}
+    if isinstance(spec, dict) and spec.get("kind") == "amendment_ballot":
+        # An amendment ballot's cover letter (2026-12-18): the booklet and
+        # that home's coded paper ballot follow it in the same envelope.
+        from governance import amendment_paper
+
+        return amendment_paper.enclosure_part(mailing, letter)
     return enclosure_part(mailing)
 
 

@@ -933,6 +933,11 @@ def vote_detail(request, pk):
     vote = get_object_or_404(Vote, pk=pk)
     if vote.status == "draft" and not policy.can(request.user, "vote.manage"):
         raise Http404  # drafts are invisible, not merely refused
+    from governance import amendments
+
+    ballot = amendments.of_vote(vote)
+    if ballot is not None:  # one question of an amendment ballot: shown on the ballot
+        return redirect(f"{amendments.page_url(ballot)}#amendment-{vote.amendment.position}")
     return _render_vote(request, vote)
 
 
@@ -991,7 +996,9 @@ def vote_who_voted_csv(request, pk):
     from governance import window
 
     policy.require(request.user, "vote.turnout")
-    vote = get_object_or_404(Vote, pk=pk, kind=VoteKind.FORMAL)
+    # Aikido PR 232: a question of an amendment ballot shows the board only its
+    # turnout until the teller certifies, never which homes voted.
+    vote = get_object_or_404(Vote, pk=pk, kind=VoteKind.FORMAL, amendment__isnull=True)
     if vote.status == "draft":
         raise Http404
     return window.export_who_has_voted(vote, actor=request.user, request=request)
@@ -1013,6 +1020,14 @@ def ballot_link(request, token):
 # re-authentication); a ballot stays a single-use personal link for members.
 def vote_action(request, pk, action):
     vote = get_object_or_404(Vote, pk=pk)
+    from governance import amendments
+
+    ballot = amendments.of_vote(vote)
+    if ballot is not None:
+        # An amendment ballot's questions open, close and are cast together,
+        # on the ballot's own page.
+        messages.error(request, "This is one question of an amendment ballot: use the ballot.")
+        return redirect(amendments.page_url(ballot))
     if action == "cast":
         lot = request.POST.get("lot")
         _flash(
