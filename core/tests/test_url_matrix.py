@@ -98,6 +98,9 @@ OWN_ACCOUNT = {
     "my_photo",
     "export_my_data",
     "owner_preview_stop",
+    # Owner setup wizard (D-OWNER-SETUP): the signed-in owner's own steps only.
+    "owner_setup",
+    "owner_setup_step",
     "contact_method_add",
     # D44: the official notices step acts on the signed-in person only (no id).
     "notice_choice",

@@ -524,6 +524,14 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .auth-card input:not([type=checkbox]):not([type=radio]) { max-width: none; }
 .auth-card button[type=submit] { width: 100%; margin-top: .25rem; }
 .auth-foot { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 1.25rem; }
+/* Sign-in entry links and the folded password (D-OWNER-SETUP): passwordless first. */
+.signin-entry { display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; text-decoration: none; }
+@media (hover: hover) { .signin-entry:hover { border-color: var(--accent-line); background: var(--row-hover); } }
+.signin-entry:focus-visible { border-color: var(--accent-line); background: var(--row-hover); }
+.signin-entry .icon { flex: none; width: 1.4rem; height: 1.4rem; }
+details.signin-password, details.setup-password { margin: 1rem 0 .5rem; }
+details.signin-password > summary, details.setup-password > summary { cursor: pointer; text-align: center; color: var(--green-700); text-decoration: underline; padding: .3rem 0; }
+details.signin-password[open] > summary, details.setup-password[open] > summary { margin-bottom: .6rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
 .auth-card.wizard-card { max-width: 620px; }
 .wizard-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -1006,13 +1014,6 @@ input.narrow { width: 5.5rem; }
 p.center { text-align: center; }
 .or-divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: 1.1rem 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-/* D-OWNER-SETUP: the sign-in page's "Have an invite code?" way in and the folded password. */
-.signin-entry { display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; text-decoration: none; }
-.signin-entry:hover, .signin-entry:focus-visible { border-color: var(--accent-line); background: var(--row-hover); }
-.signin-entry .icon { flex: none; width: 1.4rem; height: 1.4rem; }
-details.signin-password, details.setup-password { margin: 1rem 0 .5rem; }
-details.signin-password > summary, details.setup-password > summary { cursor: pointer; text-align: center; color: var(--green-700); text-decoration: underline; padding: .3rem 0; }
-details.signin-password[open] > summary, details.setup-password[open] > summary { margin-bottom: .6rem; }
 .show-password { margin: -.4rem 0 .6rem; }
 .setup-list { padding-left: 1.2rem; }
 .setup-list > li { margin-bottom: .9rem; }

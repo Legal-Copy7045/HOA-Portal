@@ -81,16 +81,16 @@
   {# D-OWNER-SETUP (owner 2026-12-19): the owner setup wizard, steps done only, never what anyone chose. #}
   <h2 id="owner-setup">Owner setup</h2>
   {% if owner_setup_rows %}
-  <div class="table-wrap"><table class="table" data-testid="owner-setup-table">
-    <thead><tr><th scope="col">Owner</th><th scope="col">Home</th><th scope="col">How we reach them</th><th scope="col">Paying</th>{% if owner_setup_helper %}<th scope="col">Helper</th>{% endif %}<th scope="col">Finished</th><th scope="col">Last step</th></tr></thead>
+  <div class="table-wrap"><table class="table stack-sm" data-testid="owner-setup-table">
+    <thead><tr><th scope="col">Owner</th><th scope="col">Your home</th><th scope="col">How we reach them</th><th scope="col">Paying</th>{% if owner_setup_helper %}<th scope="col">Helper</th>{% endif %}<th scope="col">Finished</th><th scope="col">Last step</th></tr></thead>
     <tbody>{% for r in owner_setup_rows %}<tr>
-      <td>{% if can_open_people %}<a href="{% url 'person_detail' r.person.pk %}">{{ r.person.display_name }}</a>{% else %}{{ r.person.display_name }}{% endif %}</td>
-      <td>{% if r.home %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
-      <td>{% if r.reach %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
-      <td>{% if r.pay %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
-      {% if owner_setup_helper %}<td>{% if r.helper %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>{% endif %}
-      <td>{% if r.finished %}{{ r.finished|date:"M j" }}{% else %}<span class="muted">No</span>{% if r.reminded %} <span class="small muted">(reminded {{ r.reminded|date:"M j" }})</span>{% endif %}{% endif %}</td>
-      <td>{{ r.last|date:"M j" }}</td>
+      <td data-label="Owner">{% if can_open_people %}<a href="{% url 'person_detail' r.person.pk %}">{{ r.person.display_name }}</a>{% else %}{{ r.person.display_name }}{% endif %}</td>
+      <td data-label="Your home">{% if r.home %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+      <td data-label="How we reach them">{% if r.reach %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+      <td data-label="Paying">{% if r.pay %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+      {% if owner_setup_helper %}<td data-label="Helper">{% if r.helper %}{% icon "check" %}<span class="sr-only">Done</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>{% endif %}
+      <td data-label="Finished">{% if r.finished %}{{ r.finished|date:"M j" }}{% else %}<span class="muted">No</span>{% if r.reminded %} <span class="small muted">(reminded {{ r.reminded|date:"M j" }})</span>{% endif %}{% endif %}</td>
+      <td data-label="Last step">{{ r.last|date:"M j" }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="small muted">Which steps each owner has passed (done or skipped), never what they chose. An owner who stops partway gets one reminder email a week later.</p>
