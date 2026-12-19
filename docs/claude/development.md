@@ -200,8 +200,10 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   it): the reviewer takes about 5 to 10 minutes and runs beside the local checks, posting and answering
   about 2 to 3 minutes, so a clean release adds about 3 to 5 minutes; each re-check round about 5 more.
   If Aikido comes back, its comments are handled as before alongside the stand-in's; CodeRabbit (free
-  for public repositories; the owner installs its app; `.coderabbit.yaml` reviews drafts and every base
-  branch) is handled the same way.
+  for public repositories; the owner installed its app 2026-12-19; `.coderabbit.yaml`) is handled the
+  same way. CodeRabbit gives no automatic reviews to a repository with fewer than 10 stars, so the
+  thread asks for each review with a pull request comment `@coderabbitai review` at step 1 (and after
+  the fix push); never tick its "Autofix" box (fixes go through our own push).
 - **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
   then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
   because...") and answer those too, before the merge. `ci-result`'s step "Review conversations

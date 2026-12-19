@@ -3,6 +3,8 @@
 # 2026-12-19). Its job is Aikido's old one: security and logic bugs at medium and up, not style.
 # Release and builder pull requests start as drafts and some target another claude/ branch (stacks), so
 # drafts and every base branch are reviewed (the defaults skip both, which is why it seemed not to work).
+# Fewer than 10 stars: CodeRabbit reviews only on request ("@coderabbitai review" comment); these
+# settings shape those reviews. Never tick its Autofix box.
 # Its conversations count in ci-result's "Review conversations answered" step like Aikido's.
 language: en-US
 early_access: false
