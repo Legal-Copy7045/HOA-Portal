@@ -187,8 +187,17 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   2. **Record, fix, give every finding an outcome.** `stand_in_review.py record <findings files>` adds the
      findings to the branch's record `regression/reviews/stand-in/<branch>.json` (id, severity, title, file,
      line, outcome; no description: public repository). Fix every real one, then `stand_in_review.py outcome
-     SIR-00N fixed --note "<commit>"`, `not-real --note "<why>"` or `catch-up --issue "#N"` (a low or hardening
-     item, with its catch-up issue below; never a critical or high). `stand_in_review.py check` shows what CI
+     SIR-00N fixed --note "<commit>"`, `not-real --note "<why>"` or `catch-up --issue "#N" --note "<why it is an
+     edge case>"` (a low or hardening item, with its catch-up issue below, labelled `security` when it is one;
+     never a critical or high). **Pre-production rule** (owner 2026-12-19: "Being that we're pre-prod, I'm ok
+     with some edge case security issues to not fail a CI if they get caught up after - I'm focused on the
+     functionality right now"): while `regression/reviews/stand-in/PHASE` says `pre-production`, a medium that
+     is an edge case (insider-only, needing unlikely conditions, or hardening) may be `catch-up`; a medium that
+     is a real, plausible exploit (above all one an outsider could use, or one exposing owners' data or money)
+     is still fixed. CodeRabbit's Majors follow the same split. **Go-live gate**: on go-live day (with
+     `DEPLOYMENT_STAGE=production`) `PHASE` becomes `production`: every medium is fixed before its merge again,
+     and no merge passes while an open issue is labelled both `catch-up` and `security`; a 1.x `VERSION`
+     (1.0.0 is go-live with real owners) fails the check until `PHASE` says `production`. `stand_in_review.py check` shows what CI
      will say. Commit the record with the fixes: one push.
   3. **Builder pull requests: mark ready.** CI runs once. CodeRabbit is not asked (about one review an hour
      here, spent on the release pull request, which holds every folded branch).
@@ -200,7 +209,8 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
      13.5 minutes, 16 comments; `--timeout` 30 minutes, then noted and not waited for). A review it skips
      for its free limit (check run "skipped", the minutes to wait in its summary comment) is asked again
      once the limit resets; the merge never waits on a skipped one. Answer every CodeRabbit conversation
-     the Aikido way: a genuine Critical or Major is fixed and pushed (CI runs again); a Minor, Trivial or
+     the Aikido way: a genuine Critical, or a Major that is a real plausible exploit, is fixed and pushed
+     (CI runs again); an edge-case Major in pre-production, and a Minor, Trivial or
      nitpick gets "queued for catch-up" and an issue, with no push; a wrong one gets the reason. Never tick
      its "Autofix" box. `stand_in_review.py status N` lists anything still waiting. The release handover
      (`release-state.md`) logs one line: "CodeRabbit alongside CI: forced a CI rerun yes/no, minutes
@@ -211,7 +221,8 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   scripts, `.github/`, Docker, compose, `infra/`; Dependabot's excepted) has no record for its branch, the
   review did not finish, the reviewed commit is not in the head's history, code the review never saw
   changed after it (other than fixes in the files its findings name, and tests: review again), or a
-  critical, high or medium finding has no outcome (not-real needs its reason, catch-up its issue); "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
+  critical, high or medium finding has no outcome (not-real needs its reason, catch-up its issue and
+  reason; a medium catch-up only in pre-production), or the go-live gate above fails; "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
   conversations and waits while CodeRabbit's review of the head commit runs (up to 30 minutes after it
   started). Time per release (owner rule: process changes say it): our reviewer about 5 to 10 minutes beside
   the local checks (about 0 to 5 added), fixes as found; CodeRabbit runs beside CI (10 to 15 minutes against

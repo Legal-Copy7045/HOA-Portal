@@ -630,6 +630,7 @@ jobs:
       contents: read
       pull-requests: read  # the review-conversations step reads them
       checks: read  # and whether CodeRabbit's review is still running on the head commit
+      issues: read  # D-STAND-IN go-live gate: open security catch-up issues
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}

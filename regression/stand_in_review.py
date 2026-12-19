@@ -282,7 +282,13 @@ def cmd_check(_args) -> int:
     if not path.is_file():
         print(f"No stand-in record at {path.relative_to(ROOT)}.")
         return 1
-    todo = stand_in_check.problems(_load(path))
+    phase_file = ROOT / stand_in_check.PHASE_FILE
+    phase = phase_file.read_text().strip() if phase_file.is_file() else "production"
+    version = (ROOT / "VERSION").read_text() if (ROOT / "VERSION").is_file() else ""
+    todo = stand_in_check.problems(_load(path), phase) + stand_in_check.phase_problems(
+        phase, version, []
+    )
+    print(f"Phase: {phase} (open security catch-up issues are checked in CI).")
     for line in todo:
         print(f"- {line}")
     if not todo:
