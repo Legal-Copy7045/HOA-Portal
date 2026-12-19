@@ -878,6 +878,9 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
     token = values.get("UBUNTU_PRO_TOKEN")
     if token and not re.match(r"^[A-Za-z0-9]{16,64}$", token):
         problems.append("An Ubuntu Pro token is 16 to 64 letters and digits.")
+    key = values.get("PIRATE_WEATHER_API_KEY")
+    if key and not re.match(r"^[A-Za-z0-9_-]{16,64}$", key):
+        problems.append("A Pirate Weather key is 16 to 64 letters and digits.")
     if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
         from core import browser_ops
 
@@ -1406,9 +1409,29 @@ def _heartbeat() -> TestResult:
     return passed(words + " One ping was sent; the monitor shows it as received.")
 
 
+def _weather() -> TestResult:
+    """One forecast read at the community's location (D-KEYS: the worker
+    runs it, as the key is the worker's only)."""
+    from core import weather
+
+    if not weather._key():
+        return failed("not_configured", "No key entered.")
+    loc = weather.location()
+    if loc is None:
+        loc = (40.0, -98.0)  # middle of the country until the location is set
+    try:
+        now = weather.reading(loc, fresh=True)
+    except weather.WeatherError as exc:
+        return failed("refused", str(exc))
+    temp = (now or {}).get("current", {}).get("temp_f")
+    words = f" It is {round(temp)}°F there now." if temp is not None else ""
+    return passed("Pirate Weather answered with this key." + words)
+
+
 TESTERS = {
     "livepatch": _livepatch,
     "heartbeat": _heartbeat,
+    "weather": _weather,
     "offsite_backup": _offsite_backup,
     "offsite_readonly": _offsite_readonly,
     "file_store_r2": _file_store_r2,

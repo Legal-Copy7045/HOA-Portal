@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from community import checklist, clarity
 from community import help as helpdocs
 from community.terms import term_text
-from core import features, policy
+from core import features, policy, weather
 from core.scoping import system_access
 
 
@@ -60,11 +60,19 @@ def help_index(request):
             "clarity_on": bool(clarity.active_project_id()),
             "clarity_wording": clarity.masking() == clarity.WORDING,
             "assistant_ready": _assistant_ready(request),
+            # The weather's data credit lives here (owner 2026-12-19), once
+            # the community's location is set.
+            "weather_credit": _weather_credit(),
+            "weather_credit_url": weather.CREDIT_URL,
             "guide_on": features.enabled("community_guide", request)
             and policy.can(request.user, "community_guide.view"),
             **_ask_context(request),
         },
     )
+
+
+def _weather_credit() -> str:
+    return weather.CREDIT if weather.location() else ""
 
 
 def _assistant_ready(request) -> bool:
