@@ -231,14 +231,29 @@ _NOT_A_LOT_AFTER = (
     r"of\s+(?:us|them)|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
     r"cars?|stor(?:y|ies)|floors?|kids?|dogs?|cats?|people"
 )
+_LIST_SEP = r"\s*(?:,|and|&|or|-|\u2013|to|through)\s*"
 LOT_WORDS = re.compile(
     r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
-    # Atomic: a list goes whole or not at all, so a count word after it never splits it
-    # ("lots 12 and 13 of ..." kept 13; release 0.145 review SIR-001).
-    rf"\s*(?>{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b)"
-    rf"(?!\s+(?:{_NOT_A_LOT_AFTER})\b)",
+    rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
+_COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
+_LAST_OF_LIST = re.compile(rf"{_LIST_SEP}{_ANY_NUMBER}$", re.I)
+
+
+def _lot_words(m: re.Match) -> str:
+    """A lot or house number list goes; a count word after it spares only the number right
+    before it ("lot twelve and two other homes" keeps "two other homes"), and a single number
+    before one is a count ("my home one of the lots"; catch-up #308). Release 0.145 review
+    SIR-001 and SIR-505: the list's earlier numbers never reach the AI."""
+    if not _COUNT_AFTER.match(m.string, m.end()):
+        return f"{m.group(1)} {REMOVED}"
+    last = _LAST_OF_LIST.search(m.group(0))
+    if last is None:
+        return m.group(0)
+    return f"{m.group(1)} {REMOVED}{last.group(0)}"
+
+
 # "the twelfth lot", "the second house on the left" (review SIR-008).
 ORDINAL_LOT = re.compile(
     rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
@@ -375,7 +390,7 @@ def scrub(text: str, register=None) -> str:
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
-    text = LOT_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LOT_WORDS.sub(_lot_words, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)

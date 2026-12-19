@@ -279,6 +279,11 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         ("I own lots 12 and 13 of the north side", ("12", "13")),
         ("lot twelve of Hillcrest", ("twelve",)),
         ("lots twelve and thirteen of the plat", ("twelve", "thirteen")),
+        # Round 2 (SIR-505): a count after a list spares only the number right before it.
+        ("Lot seven and two other homes share a driveway", ("seven",)),
+        ("lot twelve, two doors down from me", ("twelve",)),
+        ("lots twelve, thirteen and two more", ("twelve", "thirteen")),
+        ("my lot is twelve and two doors down", ("twelve",)),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:

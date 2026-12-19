@@ -453,10 +453,10 @@ def _tell_board_of_typed_address(person, typed: str, *, taken: bool = False) -> 
         # review SIR-501), so there is nothing to revoke.
         tell_board(
             "An owner tried to invite a co-owner at an address they typed",
-            f"An owner tried to invite {person.display_name}, who has no email on record, at "
-            f"{mask_email(typed)}. That address already has a login, so no invitation was "
-            "made. If it is the co-owner's, add it on their person page; if not, check with "
-            "the owner.",
+            f"An owner of {person.display_name}'s home tried to invite them, as they have no "
+            f"email on record, at {mask_email(typed)}. That address already has a login, so no "
+            "invitation was made. Check with the home's owners which address the co-owner "
+            "uses before inviting them from their person page.",
             reverse("person_detail", args=[person.pk]),
         )
         return

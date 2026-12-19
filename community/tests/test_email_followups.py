@@ -537,6 +537,9 @@ def test_one_refused_extension_address_never_stops_the_other_homes(
     assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
     again = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION).order_by("pk")
     assert again.count() == 2 and again.last().lot_ids and again.last().earlier_at
+    # Release 0.145 review SIR-507: the missed homes' send is left to the sweep, never tried
+    # again the same second.
+    assert not again.last().attempts.exists()
     mailoutbox.clear()
     after_commit.sweep(now=timezone.now() + datetime.timedelta(minutes=11))
     assert [m.to[0] for m in mailoutbox] == ["pat.m@example.com"]
