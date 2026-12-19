@@ -512,6 +512,19 @@ def turn_state(turn, *, done=None, offer=None, today=None) -> str:
     return "taken"
 
 
+# The season strip's five looks (D-VOLUNTEER-STRIP): each also differs by its border, not only
+# its color, so the strip reads in black and white and for color-blind readers.
+STRIP = {
+    "done": "done",
+    "taken": "taken",
+    "this_week": "taken",
+    "offered": "offered",
+    "open": "open",
+    "missed": "missed",
+    "late": "missed",
+}
+
+
 def season_view(activity, user) -> dict:
     """Everything the activity page shows, in a few queries."""
     today = timezone.localdate()
@@ -544,6 +557,9 @@ def season_view(activity, user) -> dict:
                 "done": done.get(t.pk),
                 "offer": offers.get(t.pk),
                 "month": t.starts_on.strftime("%B"),
+                # The season strip (D-VOLUNTEER-STRIP): one block per turn.
+                "strip": STRIP[state],
+                "now": t.starts_on <= today <= t.ends_on,
             }
         )
     taken = sum(1 for r in out if r["turn"].holder_id or r["done"])

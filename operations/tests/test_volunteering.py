@@ -674,3 +674,33 @@ def test_an_announcement_links_to_the_activity(activity, board, client):
     mail.outbox.clear()
     email_announcement(announcement_id=a.pk)
     assert mail.outbox and "needs a login" in mail.outbox[0].body
+
+
+# --- The season strip (D-VOLUNTEER-STRIP) -------------------------------------------------------
+
+
+def test_every_turn_state_has_a_strip_look():
+    from operations.volunteering_views import TONES
+
+    assert set(vol.STRIP) == set(TONES)
+    assert set(vol.STRIP.values()) == {"done", "taken", "offered", "open", "missed"}
+
+
+def test_the_season_strip_shows_each_turn_on_both_pages(activity, owner, neighbor, chair, client):
+    _ready(owner, neighbor)
+    first, second = vol.turns(activity)[:2]
+    vol.take(first, actor=owner)
+    vol.take(second, actor=neighbor)
+    vol.ask_swap(second, actor=neighbor)
+    total = len(vol.turns(activity))
+    for user, name in ((owner, "volunteer_activity"), (chair, "volunteer_manage")):
+        client.force_login(user)
+        html = client.get(reverse(name, args=[activity.pk])).content.decode()
+        strip = html.split('class="season-strip"')[1].split("</ol>")[0]
+        assert strip.count('class="block ') == total
+        assert 'class="block taken' in strip and 'class="block offered' in strip
+        assert strip.count('class="block open') == total - 2
+        assert "Offered for a swap</span>" in strip  # read aloud, not only colored
+        assert "Missed</li>" in html  # the key
+        # The strip names nobody: each block says only the dates and the state.
+        assert "Pat Example" not in strip and _person(neighbor).display_name not in strip
