@@ -129,6 +129,6 @@
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_helpers\\.py::", "^manual:helpers: pick a different friend"]
 - feature: "Daft questions (D-ACORN-DAFT, owner 2026-12-19): about twenty kinds (time, date, where do you live, jokes, are you real, good boy...) get a playful line in the helper's own voice with no AI and no question used; Duncan and Lilly say something silly about where the other one is; whole short questions only; never for money or legal questions; plain on days of remembrance and for the Help helper; more 'can't answer' lines per helper, never the same one twice in a row"
-  since: "0.142.0"
+  since: "0.143.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_daft\\.py::", "^manual:acorn answers daft questions"]
