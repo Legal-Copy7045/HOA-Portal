@@ -280,8 +280,16 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         for leak in leaks:
             assert leak.lower() not in text.lower(), (question, text)
     # Everyday uses of the same words stay.
-    for kept in ("Can I have two sheds?", "Is a lot of noise allowed after ten?"):
-        assert assistant.scrub(kept, register=([], [], [])) == kept
+    for kept in (
+        "Can I have two sheds?",
+        "Is a lot of noise allowed after ten?",
+        # Catch-up #308: counts and phrases are not lots or addresses.
+        "Can I put up a fence one way or the other?",
+        "Is my home one of the lots on the basin?",
+        "my house two doors down has a shed",
+        "one more run of fence",
+    ):
+        assert assistant.scrub(kept, register=([], [], [])) == kept, kept
 
 
 def test_the_manager_gets_settings_but_never_approval_rules(on):

@@ -253,7 +253,7 @@ def _sent_today(user) -> int:
         return Invitation.objects.filter(invited_by=user, created_at__gte=since).count()
 
 
-def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation:
+def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation | None:
     """An owner on the deed invites another owner of the same home who has
     no login, by email only. The address on record when there is one (a
     typed one is ignored then); otherwise the typed one."""
@@ -288,7 +288,7 @@ def _board_letter_open(person) -> bool:
         )
 
 
-def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invitation:
+def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invitation | None:
     from community.models import Person
     from core import policy
 
@@ -323,12 +323,14 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
                 f"The board needs to invite {person.display_name} itself. "
                 "Use Tell the board to ask them."
             )
-        if User.objects.filter(email=typed).exists() or typed == normalize_email_address(
-            user.email
-        ):
-            # The same words as any other address we won't use: whether an
-            # address has a login is not told (catch-up #294 SIR-002).
+        if typed == normalize_email_address(user.email):
             raise HomeSignupError(NOT_THAT_ADDRESS)
+        if User.objects.filter(email=typed).exists():
+            # The page answers as if it were sent (catch-up #310): whether an
+            # address has a login is never told. No invitation is made; the
+            # address's holder is told someone tried it.
+            _tell_taken_address(typed)
+            return None
         invitation = _create_coowner_invitation(person, typed, request=request)
         _tell_board_of_typed_address(person, typed)
     with system_access("co-owner invitation: sender"):
@@ -342,6 +344,33 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
     )
     services._enqueue_send(invitation)
     return invitation
+
+
+def _tell_taken_address(email: str) -> None:
+    """An owner typed an address that already has a login: its holder hears
+    of it after the commit (never a link or code)."""
+    from django.core.mail import send_mail
+
+    from core.email import signin_mail
+
+    def go():
+        try:
+            with signin_mail():
+                send_mail(
+                    subject="Someone tried to invite this address",
+                    message=(
+                        "An owner tried to invite a co-owner to the owner portal at this email "
+                        "address. It already belongs to an account, so no invitation was sent "
+                        "and nothing changed. If you expected it, sign in with your existing "
+                        "account. If not, you can ignore this email."
+                    ),
+                    from_email=None,
+                    recipient_list=[email],
+                )
+        except Exception:
+            logger.warning("co-owner taken-address notice not sent", exc_info=False)
+
+    transaction.on_commit(go)
 
 
 def _create_coowner_invitation(person, email: str, *, request=None) -> Invitation:

@@ -541,6 +541,28 @@ def test_a_home_still_getting_its_opening_notice_is_not_emailed_the_extension_fi
     assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
 
 
+def test_a_held_home_hears_of_the_extension_once_its_notice_is_done(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #311: the home whose notice was still being tried is held in an extension
+    send of its own, tried again while that notice is pending, and emailed once the notice
+    is done (or given up), never skipped."""
+    from comms import after_commit
+
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (held,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[lot.pk])
+    mailoutbox.clear()
+    assert after_commit.run(held.pk) is False  # its notice is still being tried
+    assert mailoutbox == []
+    (notice,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_NOTICE)
+    after_commit._record_attempt(notice.pk, True)
+    assert after_commit.run(held.pk) is True
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
 def test_a_masked_test_copy_never_carries_productions_sends():
     """Aikido PR 233: production's pending sends are never swept on the test box."""
     from core import maskcopy_fields

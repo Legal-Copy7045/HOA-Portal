@@ -26,24 +26,38 @@ def couple():
     return _owner("Morgan Lee (demo)", "", home), _owner("Casey Lee (demo)", "", home)
 
 
-def test_an_address_with_a_login_gets_the_same_words_as_any_refused_one(couple):
+def test_an_address_with_a_login_looks_sent_but_makes_nothing(
+    couple, django_capture_on_commit_callbacks
+):
+    """Catch-up #310: the page answers as if sent; no invitation is made and
+    the address's holder is told someone tried it (no link or code)."""
+    from django.core import mail
+
+    from accounts.models import Invitation
+    from core.scoping import system_access
+
     morgan, casey = couple
     user = _signed_up(morgan, "morgan@example.com")
     UserFactory(email="taken@example.com")
-    for typed in ("taken@example.com", "morgan@example.com"):
-        with pytest.raises(home_signup.HomeSignupError) as refused:
-            home_signup.invite_co_owner(user, casey.pk, email=typed)
-        assert str(refused.value) == home_signup.NOT_THAT_ADDRESS
-        assert "account" not in str(refused.value)
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        assert home_signup.invite_co_owner(user, casey.pk, email="taken@example.com") is None
+    with system_access("t"):
+        assert not Invitation.objects.filter(person=casey).exists()
+    (notice,) = mail.outbox
+    assert notice.to == ["taken@example.com"] and "/invite/" not in notice.body
+    # Their own address is plainly refused (it tells them nothing new).
+    with pytest.raises(home_signup.HomeSignupError) as refused:
+        home_signup.invite_co_owner(user, casey.pk, email="morgan@example.com")
+    assert str(refused.value) == home_signup.NOT_THAT_ADDRESS
 
 
 def test_refused_tries_count_towards_the_daily_limit(couple):
     morgan, casey = couple
     user = _signed_up(morgan, "morgan@example.com")
-    UserFactory(email="taken@example.com")
     for _ in range(home_signup.COOWNER_TRIES_PER_DAY):
         with pytest.raises(home_signup.HomeSignupError, match="that address"):
-            home_signup.invite_co_owner(user, casey.pk, email="taken@example.com")
+            home_signup.invite_co_owner(user, casey.pk, email="morgan@example.com")
     with (
         mock.patch("accounts.tasks.send_invitation.defer"),
         pytest.raises(home_signup.HomeSignupError, match="several invitations today"),

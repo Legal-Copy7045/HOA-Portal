@@ -222,9 +222,16 @@ _ORDINALS = (
 NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
 # A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
 _ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
+# Words after a number that make it a count, not a lot ("my home one of the lots",
+# "my house two doors down"; catch-up #308).
+_NOT_A_LOT_AFTER = (
+    r"of|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
+    r"cars?|stor(?:y|ies)|floors?|kids?|dogs?|cats?|people"
+)
 LOT_WORDS = re.compile(
     r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
-    rf"\s*{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b",
+    rf"\s*{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b"
+    rf"(?!\s+(?:{_NOT_A_LOT_AFTER})\b)",
     re.I,
 )
 # "the twelfth lot", "the second house on the left" (review SIR-008).
@@ -241,6 +248,9 @@ LABELLED_NUMBER_WORDS = re.compile(
 STREET_WORDS = (
     r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|place|pl|circle|cir|"
     r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
+)
+_NOT_A_STREET_NAME = (
+    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
 )
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
@@ -342,8 +352,11 @@ def scrub(text: str, register=None) -> str:
         flags=re.I,
     )
     # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
+    # A street name comes between them: "one way" or "one more run" is no address
+    # (catch-up #308).
     text = re.sub(
-        rf"\b{NUMBER_WORD}\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        rf"\b{NUMBER_WORD}\s+(?:(?!(?:{_NOT_A_STREET_NAME})\b)[A-Za-z]+\s+){{1,2}}"
+        rf"(?:{STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,

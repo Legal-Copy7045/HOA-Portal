@@ -290,8 +290,8 @@ def deliver_extension(send) -> None:
     without a login who chose email got the voting notice by email
     (``paper_voting.notice_email_targets``), so they hear of the extension
     the same way, with how to sign up instead of a sign-in link. Homes that
-    got the notice on paper are not written to again, nor homes whose
-    opening notice is still being sent (it carries the new deadline). Audit
+    got the notice on paper are not written to again; homes whose opening
+    notice is still being sent hear once it is done or given up (#311). Audit
     counts only. Sent by ``comms.after_commit`` (catch-up #283): an exception
     means "try again later"."""
     from django.core.mail import send_mail
@@ -311,7 +311,7 @@ def deliver_extension(send) -> None:
     # Aikido PR 233: a home whose opening notice went on paper (its email
     # failed) is not emailed now either; release 0.140.0 BUG-005: nor a home
     # whose opening notice email is still being tried.
-    skip = paper_voting.lots_sent_letters(target) | paper_voting.lots_notice_pending(target)
+    skip = paper_voting.lots_sent_letters(target)
     only = set(send.lot_ids or [])  # a later send for the homes an earlier one missed
     homes = {
         lot_id: sorted({a for a in found if a not in login_emails})
@@ -319,6 +319,24 @@ def deliver_extension(send) -> None:
         if lot_id not in skip and (not only or lot_id in only)
     }
     homes = {lot_id: found for lot_id, found in homes.items() if found}
+    # A home whose opening notice is still being tried waits for it, never skipped
+    # (catch-up #311): that notice may already be on its way with the old deadline, or
+    # be given up. The main send holds those homes back in a send of their own; that
+    # send is tried again later while any of its homes' notice is still being tried.
+    pending = paper_voting.lots_notice_pending(target) & set(homes)
+    if pending and only:
+        raise RuntimeError("the voting extension waits for the opening notice")
+    if pending:
+        from comms import after_commit
+        from comms.models import AfterCommitSend
+
+        after_commit.record(
+            AfterCommitSend.VOTE_EXTENSION,
+            target=target,
+            lot_ids=sorted(pending),
+            earlier_at=old,
+        )
+        homes = {lot_id: found for lot_id, found in homes.items() if lot_id not in pending}
     if not homes:
         return
     from community.models import CommunityProfile

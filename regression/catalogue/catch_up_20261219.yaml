@@ -60,3 +60,12 @@
 - feature: "The stand-in check excuses a later change only in a file a fixed finding names, and asks for the review again when 300 or more files changed after it (catch-up #295 EXP-004)"
   since: "0.145"
   match: ["^unit:core/tests/test_ci_stand_in\\.py::test_only_a_fixed_finding"]
+- feature: "Acorn's number-word scrub keeps counts and everyday phrases (one way, two doors down, one of the lots) while lot and house numbers in words still go (catch-up #308)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_lot_and_house_numbers_written_as_words"]
+- feature: "A co-owner invite to an address that already has a login answers as if sent, makes no invitation and tells that address someone tried it (catch-up #310)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_an_address_with_a_login_looks_sent"]
+- feature: "The voting extension email holds a home whose opening notice is still being tried in a send of its own, tried again until that notice is done or given up (catch-up #311)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_a_held_home_hears"]
