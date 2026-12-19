@@ -1002,6 +1002,8 @@
 "core/my_items.py":
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
   "items_for": {uses: 2, reason: "SEC-002: My items lists only the reader's own tasks, letters to sign and deadlines (each filtered by the reader); seats without a home"}
+"core/ops_trends.py":
+  "email_per_day": {uses: 1, reason: "System administration email-per-day chart: counts OutgoingEmail rows by day only (no address or text), sysadmin page"}
 "core/people.py":
   "_name_shared": {uses: 1, reason: "audit pages: whether a display name is shared (a count only)"}
   "display_name": {uses: 1, reason: "display name"}
