@@ -24,7 +24,7 @@ a link to the next step, or "Ask the board". The owner's rules:
   long as we don't pass identifiable info"): email addresses, phone numbers,
   the community's street addresses and lot numbers and the register's names
   are replaced by "[removed]" before anything leaves the portal.
-* Limits: ``assistant.per_day`` and ``assistant.per_month`` per person and
+* Limits: ``assistant.per_day`` and ``assistant.per_month`` per person (0: none) and
   the portal-wide monthly AI limit (``core.ai_usage``). The button is hidden
   when the AI can't be used (no key, the limit reached, the daily provider
   test failing, a call failed in the last minutes).
@@ -136,13 +136,30 @@ def uses(user, now=None) -> dict:
     }
 
 
-def limits() -> dict:
+def _limit(key: str, default: int) -> int:
     from community.rules import rule
 
+    value = rule(key)
+    try:
+        return max(0, int(value)) if value not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def limits() -> dict:
+    """Each person's question limits; 0 means no limit for each person (owner 2026-12-19:
+    "does 0 mean unlimited?"), the portal-wide monthly AI limit still applies."""
     return {
-        "day": int(rule("assistant.per_day") or 10),
-        "month": int(rule("assistant.per_month") or 60),
+        "day": _limit("assistant.per_day", 10),
+        "month": _limit("assistant.per_month", 60),
     }
+
+
+def over(used: dict, lim: dict) -> bool:
+    """Whether a person has reached a limit that is set (a 0 limit is none)."""
+    return bool(lim["day"] and used["today"] >= lim["day"]) or bool(
+        lim["month"] and used["month"] >= lim["month"]
+    )
 
 
 def state(user, request=None) -> str:
@@ -154,8 +171,7 @@ def state(user, request=None) -> str:
         return ""
     if not ai_usage.usable():
         return ""
-    used, lim = uses(user), limits()
-    if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
+    if over(uses(user), limits()):
         return "used_up"
     return "ready"
 
@@ -165,7 +181,7 @@ def used_up_words(user) -> str:
 
     used, lim = uses(user), limits()
     helper = helpers.chosen(user)
-    if used["month"] >= lim["month"]:
+    if lim["month"] and used["month"] >= lim["month"]:
         line = acorn_lines.line("limit_month", helper)
         return f"You've asked {lim['month']} questions this month. {line}"
     return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day', helper)}"
@@ -1659,8 +1675,7 @@ def _take_one(actor):
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [7_310_017, actor.pk])
-        used, lim = uses(actor), limits()
-        if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
+        if over(uses(actor), limits()):
             raise AssistantError(used_up_words(actor))
         # One counter per person per day (release review SEC-001): no row
         # per question, so no time or order ties a kept question to a login.

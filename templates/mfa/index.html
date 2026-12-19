@@ -6,24 +6,29 @@
 {% block content %}
 {% if signin_setup.step == 2 %}
   {% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}
+  {% if signin_setup.passwordless %}
+  <h1>How would you like to sign in?</h1>
+  <p>No password to remember. Pick whichever suits you; you can add another later.</p>
+  {% else %}
   <h1>Add a second way to prove it's you</h1>
   <p>Your password alone never opens your account. Pick one:</p>
+  {% endif %}
   <div class="setup-choices">
-    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span>Use a passkey (fingerprint, face or PIN)</span></a>
-    <p class="small muted">Recommended: nothing to type next time.</p>
-    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}">Use an authenticator app</a>
-    <p class="small muted">The app shows a new 6-digit code every 30 seconds.</p>
+    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span>A passkey</span></a>
+    <p class="small muted">Your fingerprint, face or screen lock. No codes at all.</p>
+    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}">An authenticator app</a>
+    <p class="small muted">We email you a sign-in code, then you type the one your app shows.</p>
     {% phone_signin_state as phone %}{% if phone.offered %}
-    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">Get a code by text or phone call</a>
-    <p class="small muted">Simplest, but less safe: a phone number can be taken over.</p>{% elif phone.golive %}
+    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">A code by text</a>
+    <p class="small muted">We email you a sign-in code, then text you one. Or we can call and read it out.</p>{% elif phone.golive %}
     <p class="small muted" data-testid="phone-signin-golive">{{ phone.golive_words }}</p>{% endif %}
   </div>
   <div class="setup-foot">
   <details>
     <summary>What's this?</summary>
     <p class="small">A <strong>passkey</strong> is a secure key your phone or computer keeps for this portal. You unlock it the way you unlock your device: fingerprint, face or PIN. It can't be guessed or phished, and there's nothing to remember.</p>
-    <p class="small">An <strong>authenticator app</strong> (for example Google Authenticator, Microsoft Authenticator, or your password manager) shows a short code you type after your password.</p>
-    <p class="small">An emailed sign-in code never counts: it only replaces the password, and you still need your passkey or app.</p>
+    <p class="small">An <strong>authenticator app</strong> (for example Google Authenticator, Microsoft Authenticator, or your password manager) shows a short code you type after your emailed sign-in code or password.</p>
+    <p class="small">An emailed sign-in code never counts on its own: you always need your passkey, app or text code too.</p>
   </details>
   <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: the board would need to send you a new setup link.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
   </div>

@@ -18,7 +18,12 @@ class AccountAdapter(DefaultAccountAdapter):
     def send_mail(self, template_prefix: str, email: str, context: dict) -> None:
         from core.email import signin_mail
 
-        context = {**context, "site_name": settings.SITE_NAME}
+        # portal_url: the sign-in email's "continue" link (D-OWNER-SETUP).
+        context = {
+            **context,
+            "site_name": settings.SITE_NAME,
+            "portal_url": settings.PORTAL_BASE_URL,
+        }
         # Every allauth email is sign-in mail (codes, reset and confirmation
         # links): on a test system only its own addressee or the fallback (EXP-005).
         with signin_mail():
@@ -85,7 +90,54 @@ class AccountAdapter(DefaultAccountAdapter):
             return False
         from allauth.core import context
 
+        request = getattr(context, "request", None)
+        if request is not None and getattr(request, "user", None) is not None:
+            from accounts import enrollment, reauth
+
+            # Passwordless sign-up (D-OWNER-SETUP): the session that just
+            # accepted its invitation adds its first sign-in method without a
+            # re-check (the emailed link let it in; nothing else exists yet).
+            # Sign-in method pages only (passkey, app, text codes), and only
+            # until the first one is in; then the recovery codes made with it
+            # may be shown once. An email or password change, a second method
+            # and new recovery codes need the usual re-check.
+            match = getattr(request, "resolver_match", None)
+            url_name = getattr(match, "url_name", "") or ""
+            # The same for a login with no password after an assisted reset or
+            # a self-service recovery (D58) removed its methods: its window is
+            # the proof, and there is nothing else to re-check with.
+            if (
+                url_name.startswith("mfa_")
+                and (
+                    enrollment.passwordless_setup(request)
+                    or (
+                        enrollment.allowed(request)
+                        and enrollment.via(request) in ("reset", "recovery")
+                        and not request.user.has_usable_password()
+                    )
+                )
+                and reauth.first_method_pending(request, url_name)
+            ):
+                return False
+            # A login with only phone codes and no password: allauth has no way
+            # to re-check it, so a fresh text code is the re-check (owner
+            # 2026-12-19, "A fresh text code").
+            phone_only = reauth.phone_only(request.user)
+            if phone_only is not None:
+                return not phone_only
+
         from core.demo_mode import real_user_recently_reauthenticated
 
-        recent = real_user_recently_reauthenticated(getattr(context, "request", None))
+        recent = real_user_recently_reauthenticated(request)
         return required if recent is None else not recent
+
+    def get_reauthentication_methods(self, user) -> list[dict]:
+        """A phone-only login with no password is re-checked with a fresh text
+        code (``accounts.reauth``); everyone else keeps allauth's own list
+        (password, passkey or authenticator app; never an emailed code)."""
+        from accounts import reauth
+
+        flow = reauth.phone_flow(user)
+        if flow is not None:
+            return [flow]
+        return super().get_reauthentication_methods(user)

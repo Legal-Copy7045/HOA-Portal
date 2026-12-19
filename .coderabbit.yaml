@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit (free for public repositories), used only if the owner installs its GitHub app (D-STAND-IN,
+# 2026-12-19). Its job is Aikido's old one: security and logic bugs at medium and up, not style.
+# Release and builder pull requests start as drafts and some target another claude/ branch (stacks), so
+# drafts and every base branch are reviewed (the defaults skip both, which is why it seemed not to work).
+# Fewer than 10 stars: CodeRabbit reviews only on request ("@coderabbitai review" comment); these
+# settings shape those reviews. Never tick its Autofix box.
+# Its conversations count in ci-result's "Review conversations answered" step like Aikido's.
+language: en-US
+early_access: false
+tone_instructions: "Plain American English. One finding per comment, with its severity and the fix."
+reviews:
+  profile: chill
+  high_level_summary: false
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: true
+    auto_incremental_review: true
+    base_branches:
+      - ".*"
+  path_instructions:
+    - path: "**/*.py"
+      instructions: >-
+        Report only security issues and logic bugs a person could hit (authorization and scoping through
+        core/policy.py and core/scoping.py, injection, unsafe HTML, secrets or personal data in logs,
+        append-only financial, vote and audit records edited in place, money not in integer cents, races
+        and double submits, missing rate limits, unchecked uploads, SSRF), with a severity (critical, high,
+        medium, low). Skip style, naming, docstrings and refactors. Rules: CLAUDE.md and docs/claude/.
+    - path: ".github/**"
+      instructions: >-
+        Check workflow injection (untrusted input in run:), over-broad permissions, pull_request_target,
+        secrets reaching untrusted code, and actions not pinned by commit.
+    - path: "**/templates/**"
+      instructions: "Report only unsafe HTML (|safe, mark_safe on input), missing CSRF tokens and data shown out of scope."
+chat:
+  auto_reply: true

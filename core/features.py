@@ -591,12 +591,19 @@ FEATURES: list[Feature] = [
     _f(
         "paper_invitations",
         "Printed invitation letters",
-        "For owners with no email on record or whose email bounces: the board prints a "
-        "letter with a one-time sign-up code and a QR code, valid for the days set under "
-        "Invitations. The owner types the code at the sign-in page's invitation step, "
-        "confirms an email address of their own with an emailed code, chooses a password "
-        "and adds a passkey or app as with any invitation.",
-        {"rollout_letters", "rollout_letters_mail", "rollout_letters_mailed", "invite_code"},
+        "For owners with no email on record or whose email bounces: the board prints one "
+        "letter per home with a one-time sign-up code and a QR code, valid for the days set "
+        'under Invitations. An owner types the code at "Have an invite code?" on the '
+        "sign-in page, picks their name, confirms an email address of their own with an "
+        "emailed code and chooses a passkey, an authenticator app or a text code, as with "
+        "any invitation.",
+        {
+            "rollout_letters",
+            "rollout_letters_mail",
+            "rollout_letters_mailed",
+            "invite_code",
+            "invite_who",
+        },
         default=False,
     ),
     # Phone sign-in codes (D164, owner 2026-12-01): an owner-only exception

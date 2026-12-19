@@ -83,6 +83,10 @@ def navigation(request):
     signin_setup = setup.state(request)
     if signin_setup is not None:
         return {"signin_setup": signin_setup}
+    # The owner setup wizard (D-OWNER-SETUP) is full screen: no sidebar either.
+    match = getattr(request, "resolver_match", None)
+    if match is not None and (match.url_name or "").startswith("owner_setup"):
+        return {"owner_setup_page": True}
     from community.models import Person
     from core import navigation as nav
     from core.scoping import system_access

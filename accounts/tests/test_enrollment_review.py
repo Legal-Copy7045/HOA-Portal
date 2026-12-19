@@ -52,8 +52,21 @@ BRANDING_PAGES = {
     "login_background_rendition",
 }
 REVIEWED_SETUP_PAGES |= BRANDING_PAGES
+# Reviewed 2026-12-19 (D-OWNER-SETUP, CodeRabbit on PR 286): "This wasn't me"
+# from the set-up email must work in a browser half-way through the new
+# login's setup; it only locks the login its signed token names.
+NOT_ME = {"signup_not_me"}
+REVIEWED_SETUP_PAGES |= NOT_ME
 # Reachable once the window has closed (the login is signed out first).
-REVIEWED_EXPIRED_PAGES = {"account_logout", "healthz", "account_setup_expired"} | BRANDING_PAGES
+REVIEWED_EXPIRED_PAGES = (
+    {
+        "account_logout",
+        "healthz",
+        "account_setup_expired",
+    }
+    | BRANDING_PAGES
+    | NOT_ME
+)
 
 
 def _invite(person, board):
@@ -320,7 +333,12 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     assert user.check_password(NEW_PASSWORD)
     assert browser.session.get(enrollment.SESSION_KEY)
     accepted = AuditEvent.objects.filter(action="invite.accepted").latest("id")
-    assert accepted.metadata == {"person_id": stuck.pk, "setup_again": True, "channel": "email"}
+    assert accepted.metadata == {
+        "person_id": stuck.pk,
+        "setup_again": True,
+        "channel": "email",
+        "password": True,  # nosec B105 - an audit flag, not a password
+    }
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))
     # Same Person, same login: nothing new granted.

@@ -200,6 +200,7 @@ _RESET = {
         AssistantPassage AssistantLibrary AssistantQuestion AssistantUse AssistantSynonym
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
         PersonNameChange BoardSeatNomination ReservationSettings Reservation RetentionRun
+        OwnerSetupProgress
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
@@ -263,7 +264,7 @@ _RESET = {
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
         AmendmentBallot Amendment AmendmentPaperCode AmendmentPaperScan AmendmentPaperCheck
-        AmendmentRecord
+        AmendmentRecord AmendmentBallotCopy
         AmendmentReviewCertificate QuorumAdjournment
     """,
     "arc": """

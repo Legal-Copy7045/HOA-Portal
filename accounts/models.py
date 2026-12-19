@@ -105,6 +105,10 @@ class InvitationQuerySet(ScopedQuerySet):
 class InvitationChannel(models.TextChoices):
     EMAIL = "email", "Email"
     PAPER = "paper", "Printed letter"
+    # D-OWNER-SETUP (owner 2026-12-19): an owner who just signed up invites a
+    # co-owner on record who has no email on file, typing the address; the
+    # invitee proves the mailbox by opening the emailed link.
+    COOWNER = "coowner", "Email from a co-owner"
 
 
 class Invitation(ScopedModel):
@@ -144,6 +148,16 @@ class Invitation(ScopedModel):
     reminded_at = models.DateTimeField(null=True, blank=True)
     mailed_at = models.DateTimeField(null=True, blank=True)
     mailed_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # D-OWNER-SETUP (owner 2026-12-19): one printed letter and code per home.
+    # Every owner of the home the letter covers has an invitation with the
+    # same code; the owner who signs up picks their name and the others' close.
+    letter_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # The co-owner who sent a COOWNER invitation (their login).
+    invited_by = models.ForeignKey(
         "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
 

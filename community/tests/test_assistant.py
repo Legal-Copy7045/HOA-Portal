@@ -487,3 +487,54 @@ def test_a_persons_count_is_one_row_a_day_with_no_time(on, owner):
         assistant.ask("Can I put in a fence?", actor=owner)
     row.refresh_from_db()
     assert row.count == 2  # a failed call gives its question back
+
+
+# --- 0 means no limit for each person (owner 2026-12-19: "does 0 mean unlimited?") ---------
+
+
+def test_a_zero_daily_limit_means_no_daily_limit_for_each_person(on, owner):
+    GoverningRule.objects.create(key="assistant.per_day", value="0")
+    GoverningRule.objects.create(key="assistant.per_month", value="2")
+    assert assistant.limits() == {"day": 0, "month": 2}
+    _ask("Can I put in a fence?", owner)
+    assert assistant.state(owner) == "ready"  # no daily limit
+    _ask("Can I put in a fence?", owner)
+    assert assistant.state(owner) == "used_up"  # the monthly one still counts
+    with pytest.raises(assistant.AssistantError, match="questions this month"):
+        assistant.ask("Can I put in a fence?", actor=owner)
+
+
+def test_zero_for_both_limits_lets_a_person_keep_asking(on, owner):
+    GoverningRule.objects.create(key="assistant.per_day", value="0")
+    GoverningRule.objects.create(key="assistant.per_month", value="0")
+    for _ in range(3):
+        _ask("Can I put in a fence?", owner)
+    assert assistant.state(owner) == "ready"
+
+
+def test_zero_limits_still_stop_at_the_monthly_ai_limit(on, owner):
+    GoverningRule.objects.create(key="assistant.per_day", value="0")
+    GoverningRule.objects.create(key="assistant.per_month", value="0")
+    AIUsage.objects.create(feature="governing", model="m", cost_micros=5_000_000)
+    assert assistant.state(owner) == ""
+    with pytest.raises(assistant.AssistantError):
+        assistant.ask("Can I put in a fence?", actor=owner)
+
+
+def test_the_board_may_save_zero_and_the_settings_say_what_it_means():
+    from community import rules
+
+    for key in ("assistant.per_day", "assistant.per_month"):
+        spec = rules.REGISTRY[key]
+        assert spec.minimum == 0 and "0: no" in spec.help
+        assert rules.validate_value(key, "0") == "0"
+    assert assistant.limits() == {"day": 10, "month": 60}  # unset: today's defaults
+
+
+def test_about_acorn_says_there_is_no_limit_when_both_are_zero(client, on, owner):
+    GoverningRule.objects.create(key="assistant.per_day", value="0")
+    GoverningRule.objects.create(key="assistant.per_month", value="0")
+    client.force_login(owner)
+    page = client.get(reverse("about_acorn")).content.decode()
+    assert "Ask as many questions as you like." in page
+    assert "Up to 0" not in page
