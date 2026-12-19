@@ -1638,7 +1638,8 @@ GUIDES["ai.recheck_minutes"] = Guide(
 )
 GUIDES["ai.hide_minutes"] = Guide(
     BOARD,
-    "The Act says nothing about it; the longest Acorn stays hidden after a failure.",
+    "The Act says nothing about it; the longest Acorn answers only from the portal after "
+    "a failure.",
     "15 minutes: board decision recorded in the minutes.",
 )
 GUIDES["assistant.helper"] = Guide(

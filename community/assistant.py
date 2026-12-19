@@ -146,14 +146,17 @@ def limits() -> dict:
 
 
 def state(user, request=None) -> str:
-    """What the button shows: "" (hidden), "ready" or "used_up" (Back
-    tomorrow / next month)."""
+    """What the button shows: "" (hidden), "ready", "used_up" (Back
+    tomorrow / next month) or "portal_only": the AI can't be used just now
+    (no key, the month's allowance used, the provider down), so only the
+    answers the portal gives alone are offered (balance, statement, payment
+    method, my home; catch-up #248, Aikido on PR 235)."""
     from core import ai_usage, features
 
     if not features.enabled(FEATURE, request) or not policy.can(user, PERMISSION):
         return ""
     if not ai_usage.usable():
-        return ""
+        return "portal_only"
     used, lim = uses(user), limits()
     if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
         return "used_up"
@@ -189,6 +192,21 @@ LABELLED_NUMBER = re.compile(
     r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
 )
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
+# The same lot, house and labelled numbers written as words ("lot twelve", "number
+# twenty-two", "lots forty one and forty two"; 0.132.0 handover, catch-up #292).
+_DIGITS = "one|two|three|four|five|six|seven|eight|nine"
+_TEENS = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]+(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+LOT_WORDS = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    rf"\s*{NUMBER_WORD}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{NUMBER_WORD})*\b",
+    re.I,
+)
+LABELLED_NUMBER_WORDS = re.compile(
+    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{NUMBER_WORD}\b",
+    re.I,
+)
 
 
 STREET_WORDS = (
@@ -305,6 +323,8 @@ def scrub(text: str, register=None) -> str:
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LOT_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 

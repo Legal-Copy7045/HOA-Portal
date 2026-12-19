@@ -260,6 +260,25 @@ def test_scrub_removes_more_lot_forms_and_keeps_section_lists():
         )
 
 
+def test_scrub_removes_lot_and_house_numbers_written_as_words():
+    """Catch-up #292 (0.132.0 handover): "lot twelve" and "number twenty-two"
+    went to the AI, though "lot 12" and "number 22" did not."""
+    for question, leaks in (
+        ("Can lot twelve put up a shed?", ("twelve",)),
+        ("I live at number twenty-two", ("twenty",)),
+        ("lots forty one and forty two share a fence", ("forty",)),
+        ("my house number nine needs paint", ("nine",)),
+        ("Is Lot Seventeen behind on dues?", ("Seventeen",)),
+        ("acct is thirty three", ("thirty",)),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak.lower() not in text.lower(), (question, text)
+    # Everyday uses of the same words stay.
+    for kept in ("Can I have two sheds?", "Is a lot of noise allowed after ten?"):
+        assert assistant.scrub(kept, register=([], [], [])) == kept
+
+
 def test_the_manager_gets_settings_but_never_approval_rules(on):
     from community.models import Role
 

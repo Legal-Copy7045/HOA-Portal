@@ -28,7 +28,7 @@ def assistant_button(context):
         from community import assistant
 
         out["used_up_words"] = assistant.used_up_words(user)
-    if state in ("ready", "used_up"):
+    if state in ("ready", "used_up", "portal_only"):
         # The conversation so far follows them from page to page (D-ASSISTANT-CARRY): the
         # portal's own rendered fragments from their own session.
         from django.utils.safestring import mark_safe
