@@ -250,3 +250,136 @@ def test_the_gate_stops_when_a_planned_flow_never_reported(tmp_path):
     assert walk_baseline.gate(_write(tmp_path, rows), baseline, scoped=False) == [
         "missing: flows: owner_vote ran"
     ]
+
+
+def test_a_flow_that_failed_from_timing_never_stops_the_release(tmp_path):
+    """D-TIMING (owner 2026-12-19): a flow that timed out or whose page navigation was
+    interrupted is listed and recorded, not a stop; what a flow finds wrong still stops."""
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(
+        _write(tmp_path, _results(("flow: Statements", "pass", ""), ("flow: ARC", "pass", ""))),
+        baseline,
+    )
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    rows = _results(
+        (
+            "flow: Statements",
+            "fail",
+            "step 6 (treasurer: sees every letter): opening /paper-mail/{id}/: Error "
+            "(page.goto: Navigation to x is interrupted by another navigation to y)",
+        ),
+        (
+            "flow: ARC",
+            "fail",
+            "step 3 (owner: sends): TimeoutError: locator.click: Timeout 30000ms exceeded",
+        ),
+        (
+            "flow: Vote",
+            "fail",
+            'step 4 (owner: votes): owner does not see "Thank you" on /votes/{id}/',
+        ),
+        ("flow: Autopay", "fail", 'step 2 (owner: opens): pressing "Save": HTTP 500 timed out'),
+        (
+            "flow: Lot map",
+            "fail",
+            "step 5 (x): a (failed at a different step when retried alone: step 2)",
+        ),
+    )
+    path = _write(tmp_path, rows)
+    assert walk_baseline.timings(path, logs) == ["flow: ARC", "flow: Lot map", "flow: Statements"]
+    assert walk_baseline.gate(path, baseline, scoped=False, logs=logs) == [
+        "new: flow: Autopay",
+        "new: flow: Vote",
+    ]
+    # A request error anywhere in the walk's server logs: nothing counts as timing.
+    (logs / "walk-flows-server-server.log").write_text(
+        '{"level": "ERROR", "logger": "django.request", "message": "Internal Server Error"}\n',
+        encoding="utf-8",
+    )
+    assert walk_baseline.server_errors(logs) == 1
+    assert walk_baseline.timings(path, logs) == []
+    assert len(walk_baseline.gate(path, baseline, scoped=False, logs=logs)) == 5
+
+
+def test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat(tmp_path):
+    out = _flows(
+        tmp_path,
+        "f.json",
+        [
+            {
+                "key": "live",
+                "title": "Live",
+                "status": "fail",
+                "failed_step": 6,
+                "detail": "step 6 x",
+            },
+            {
+                "key": "base_calendar",
+                "title": "Calendar",
+                "status": "fail",
+                "failed_step": 4,
+                "detail": "step 4 x",
+            },
+            {
+                "key": "vote",
+                "title": "Vote",
+                "status": "fail",
+                "failed_step": 3,
+                "detail": "step 3 x",
+            },
+        ],
+    )
+    again = _flows(
+        tmp_path,
+        "r.json",
+        [
+            {
+                "key": "live",
+                "title": "Live",
+                "status": "fail",
+                "failed_step": 2,
+                "detail": "step 2 y",
+            },
+            {
+                "key": "base_calendar",
+                "title": "Calendar",
+                "status": "fail",
+                "failed_step": 1,
+                "detail": "step 1 y",
+            },
+            {
+                "key": "vote",
+                "title": "Vote",
+                "status": "fail",
+                "failed_step": 3,
+                "detail": "step 3 x",
+            },
+        ],
+    )
+    run.merge_retry(out, again)
+    st = run.Stage.__new__(run.Stage)
+    added = []
+    st.add = lambda check, status, detail="", evidence="": added.append((check, status, detail))
+    run._flow_results(st, out)
+    got = {c: d for c, s, d in added if c.startswith("flow: ")}
+    assert "different step when retried alone: step 2" in got["flow: Live"]
+    assert "failed again when retried alone" in got["flow: Calendar"]
+    assert "failed again when retried alone" in got["flow: Vote"]
+    assert walk_baseline.timing(
+        {"check": "flow: Live", "status": "fail", "detail": got["flow: Live"]}
+    )
+    assert not walk_baseline.timing(
+        {"check": "flow: Vote", "status": "fail", "detail": got["flow: Vote"]}
+    )
+
+
+def test_the_timing_warning_names_flows_only_on_github(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    walk_baseline.timing_warning(["Live"])
+    assert capsys.readouterr().out == ""
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    walk_baseline.timing_warning(["Live", "ARC"])
+    assert capsys.readouterr().out == (
+        "::warning title=Timing failure (not blocking) (2)::flow: Live%0Aflow: ARC\n"
+    )

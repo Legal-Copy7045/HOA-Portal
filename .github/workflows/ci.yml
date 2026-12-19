@@ -252,6 +252,8 @@ jobs:
           code=$?
           echo "Affected tests took ${SECONDS} s (exit $code)."
           case "$code" in 4 | 5) echo "Nothing usable in this shard: the full run follows."; exit 0 ;; esac
+          # Failed tests run once more, alone; passing then is a timing failure (D-TIMING).
+          [ "$code" = 1 ] && { python regression/flaky.py retry-tests affected-output.txt; code=$?; }
           exit "$code"
       # -rfE: the short summary lists only failures and errors; the next step
       # repeats it (and the final counts) at the end of the log and in the
@@ -268,9 +270,16 @@ jobs:
           # commit, are deselected (never skipped); every other test runs (0.91.1).
           # Not for readiness: every test runs in its shuffled order (0.91.1 review BUG-001).
           HOA_TEST_PASSED_IN: ${{ !inputs.readiness && format('{0}/affected-passed.json', runner.temp) || '' }}
+        # D-TIMING (owner 2026-12-19): failed tests run once more, alone (regression/flaky.py);
+        # when every one passes, the step passes with a "Timing failure" warning, recorded by
+        # job flaky-record. Failing again, a collection error or more than 10 failures stays red.
         run: |
           set -o pipefail
+          set +e
           pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+          code=$?
+          [ "$code" = 1 ] && { python regression/flaky.py retry-tests pytest-output.txt; code=$?; }
+          exit "$code"
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker
       # results into the role x function coverage table (this shard's part
@@ -572,6 +581,31 @@ jobs:
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/effort-spec.json \
             regression/out/flow-people*.json regression/out/page-sessions.json regression/out/passkey-user.json
           rm -rf .venv regression/node_modules regression/out/media "$RUNNER_TEMP/walk-tools"
+
+  # D-TIMING (owner 2026-12-19): the tests and flows that failed from timing and did not block
+  # (the "Timing failure (not blocking)" warnings of this run's jobs) are kept across runs as one
+  # issue each, labelled flaky; a second failure adds the catch-up label (regression/flaky.py
+  # record). Never part of ci-result and never red: a record that cannot be written is a warning.
+  flaky-record:
+    needs: [changes, test-shard, walk]
+    if: >-
+      always() && needs.changes.result == 'success' && (github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false, sparse-checkout: regression/flaky.py, sparse-checkout-cone-mode: false}
+      - name: Record timing failures
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAKY_WHERE: ${{ github.event.pull_request.number && format('pull request {0}', github.event.pull_request.number) || github.ref_name }}
+        run: python3 regression/flaky.py record
 
   # A merged version bump is the release: tag v<VERSION> and the GitHub Release with the CHANGELOG.md section.
   # The VM builds its own image from the tag (infra/poc/update-portal.sh); nothing else is published.
