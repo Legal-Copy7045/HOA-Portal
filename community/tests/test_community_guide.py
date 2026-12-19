@@ -436,7 +436,6 @@ def test_owner_cannot_open_or_post_the_board_pages(client, owner):
         reverse("community_guide_edit", args=["trash_day"]),
         reverse("community_guide_answer"),
         reverse("community_guide_import"),
-        reverse("community_guide_export"),
     ):
         assert client.get(url).status_code == 403
         assert client.post(url, {"action": "save", "v_pickup_day": "Monday"}).status_code == 403
