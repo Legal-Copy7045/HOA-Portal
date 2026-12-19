@@ -180,7 +180,10 @@ def _attach_receipts(user, lot_id, rows) -> None:
     from payments.models import StripePayment
 
     entry_ids = [r.entry_id for r in rows if r.entry_id and r.payment_cents]
+    # Refund lines get theirs even when no payment line is shown (CodeRabbit,
+    # PR 293: a payment moved to another account after its refund).
     if not entry_ids:
+        _attach_refund_receipts(user, lot_id, rows)
         return
     payments = {
         p.entry_id: p

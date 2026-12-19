@@ -351,7 +351,14 @@ def _watch(payment: StripePayment) -> None:
         refund_id, amount = str(refund.get("id") or ""), int(refund.get("amount") or 0)
         if not refund_id or not _event(payment, EventKind.REFUND_SEEN, refund_id, amount):
             continue
-        refund_receipts.note_status(payment, refund_id, str(refund.get("status")), last4)
+        try:
+            refund_receipts.note_status(payment, refund_id, str(refund.get("status")), last4)
+        except Exception as exc:  # the receipt's status waits for the next check;
+            # the refund's recording and board item below must still happen.
+            logger.warning(
+                "payments.refund_status_failed",
+                extra={"payment": payment.pk, "error": type(exc).__name__},
+            )
         record_event(
             "payments.refund_seen",
             actor=None,

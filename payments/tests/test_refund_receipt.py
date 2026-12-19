@@ -5,10 +5,12 @@ date, the payment it gives back (receipt number, date, kind of card or bank),
 where the money went (kind and last four digits only) and its status as
 Stripe last reported it. Scoped exactly like the payment receipt."""
 
+import datetime
 import re
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
@@ -244,3 +246,45 @@ def test_a_refund_that_failed_before_it_was_recorded_is_not_recorded(client, w):
     with pytest.raises(ledger.LedgerError, match="did not go through"):
         pay_services.record_refund(alert, actor=w["board"])
     assert ledger.balance(w["lot"].pk) == 15_000 - 10_000
+
+
+def test_a_failed_full_refund_recorded_by_reversing_the_payment_tells_the_board(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000444", "amount": 10_300, "status": "pending"}]
+    sync.poll_recorded()
+    ledger.reverse_entry(payment.entry, reason="Refunded in full", actor=w["board"])
+    w["fake"].refunds[ch_id][0]["status"] = "failed"
+    sync.poll_recorded()
+    with system_access("t"):
+        (alert,) = PaymentAlert.objects.filter(kind=AlertKind.REFUND_FAILED)
+    assert "reversing the payment" in alert.detail and alert.amount_cents == 10_000
+
+
+def test_refunds_seen_before_statuses_were_kept_are_asked_about_whatever_their_age(client, w):  # noqa: F811
+    payment, ch_id = _paid(client, w)
+    with system_access("t"):
+        StripeEvent.objects.create(
+            payment=payment, kind="refund", stripe_id="re_test000333", amount_cents=500
+        )
+    later = timezone.now() + datetime.timedelta(days=400)  # long past the 120-day watch
+    with system_access("t"):
+        assert payment.pk in refund_receipts.pending_payment_ids(later)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000333", "amount": 500, "status": "succeeded"}]
+    sync.poll_recorded(now=later)
+    with system_access("t"):
+        assert refund_receipts.pending_payment_ids() == set()
+        event = StripeEvent.objects.get(stripe_id="re_test000333")
+    assert refund_receipts.status_words(event)[0] == "Completed"
+
+
+def test_a_masked_copy_keeps_each_refund_matched_to_its_masked_id():
+    from core.maskcopy import _Masker
+    from core.maskcopy_fields import REF, TEXT
+
+    masker = _Masker("copy", b"salt")
+    masked_id = masker.value(REF, "re_test000222", None, 1)
+    text = masker.value(TEXT, "Refund at Stripe re_test000222", None, 1)
+    assert text == f"Refund at Stripe {masked_id}" and "test000222" not in text
+    assert masker.value(TEXT, "Refund at Stripe re_x and a note", None, 1) != (
+        "Refund at Stripe re_x and a note"
+    )

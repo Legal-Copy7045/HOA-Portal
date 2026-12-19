@@ -514,8 +514,13 @@ def record_refund(alert, *, actor, request=None):
         )
         if event is None:
             raise ledger.LedgerError("Stripe's record of this refund was not found.")
+        from core.locks import lock
         from payments.refund_receipts import NOT_SENT, latest
 
+        # The poller appends a status under the same lock (note_status): either it
+        # sees this refund entry and tells the board of a failure, or this sees the
+        # failure and records nothing (CodeRabbit, PR 293).
+        lock(StripeEvent, event.pk)
         last = latest(event)
         if last is not None and last.status in NOT_SENT:
             # D-REFUND-RECEIPT: the money never went back, so nothing goes on the account.

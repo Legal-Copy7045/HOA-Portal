@@ -2005,6 +2005,7 @@
 "payments/refund_receipts.py":
   "latest": {uses: 1, reason: "the refund's latest status for its receipt or the poller, after the caller reached the refund through a scoped read or as the system; status and last four digits only"}
   "note_status": {uses: 1, reason: "system poll, no actor: finds the refund Stripe reports on a recorded payment and appends its new status (append-only)"}
+  "payment_reversal": {uses: 1, reason: "system poll, no actor: whether a recorded payment was reversed, to tell the board a failed full refund changed the account"}
   "pending_payment_ids": {uses: 1, reason: "system daily poll, no actor: payment ids with a refund still pending, to keep asking Stripe; ids only"}
   "receipt_pdf": {uses: 1, reason: "refund receipt PDF after refund_receipt reached the refund with for_user and the payment receipt's account check"}
   "recorded_entry": {uses: 1, reason: "the refund's own ledger entry on the account it was paid on, after a scoped read of the refund (receipt) or as the system (poller); one entry"}

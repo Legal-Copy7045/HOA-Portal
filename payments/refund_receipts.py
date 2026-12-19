@@ -81,18 +81,22 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
         StripeRefundStatus.objects.create(event=event, status=status, last4=last4)
         failed_now = status in NOT_SENT and (before is None or before.status not in NOT_SENT)
         entry = recorded_entry(event) if failed_now else None
-        if entry is not None:
+        # A full refund the board recorded by reversing the payment instead
+        # (CodeRabbit, PR 293): the account changed all the same.
+        reversal = payment_reversal(payment) if failed_now and entry is None else None
+        if entry is not None or reversal is not None:
+            how = "a refund entry" if entry is not None else "reversing the payment"
             _alert(
                 AlertKind.REFUND_FAILED,
                 event.stripe_id,
                 lot_id=payment.lot_id,
-                amount=entry.amount_cents,
+                amount=(entry or reversal).amount_cents,
                 ref=payment.payment_intent_id,
                 detail=(
                     f"A refund of {format_cents(event.amount_cents)} for {payment.lot.label} "
-                    f"(receipt {payment.receipt_number}) was recorded on the account, but Stripe "
-                    f"reports it {RefundState(status).label.lower()}: the money did not go back. "
-                    "Reverse the refund entry on the home's account, or make the refund again."
+                    f"(receipt {payment.receipt_number}) was recorded on the account by {how}, "
+                    f"but Stripe reports it {RefundState(status).label.lower()}: the money did "
+                    "not go back. Correct the home's account, or make the refund again."
                 ),
             )
             record_event(
@@ -111,8 +115,9 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
 @internal("refund status")
 def pending_payment_ids(now=None) -> set[int]:
     """Payments with a refund whose latest status is pending, seen in the
-    last ``PENDING_WATCH_DAYS``: the daily check keeps asking about them
-    even after the payment's own 120 days."""
+    last ``PENDING_WATCH_DAYS``, or with a refund that has no status yet:
+    the daily check keeps asking about them even after the payment's own
+    120 days."""
     now = now or timezone.now()
     since = now - datetime.timedelta(days=PENDING_WATCH_DAYS)
     last: dict[int, tuple[str, int]] = {}
@@ -122,7 +127,15 @@ def pending_payment_ids(now=None) -> set[int]:
         .values_list("event_id", "status", "event__payment_id")
     ):
         last[event_id] = (status, payment_id)
-    return {pid for status, pid in last.values() if status == RefundState.PENDING}
+    pending = {pid for status, pid in last.values() if status == RefundState.PENDING}
+    # Refunds seen before statuses were kept, whatever the payment's age: asked
+    # about once, so their receipt's "checked again within a day" holds.
+    never = (
+        StripeEvent.objects.filter(kind=EventKind.REFUND_SEEN, statuses__isnull=True)
+        .values_list("payment_id", flat=True)
+        .distinct()
+    )
+    return pending | set(never)
 
 
 # --- Which refund a statement line is ---------------------------------------------------------
@@ -156,6 +169,15 @@ def recorded_entry(event):
         .order_by("pk")
         .first()
     )
+
+
+@internal("refund receipt")
+def payment_reversal(payment):
+    """The entry reversing the payment, or None (a full refund recorded by
+    reversing the payment, or a bank return)."""
+    from ledger.models import LedgerEntry
+
+    return LedgerEntry.objects.filter(reverses_id=payment.entry_id).order_by("pk").first()
 
 
 # --- The receipt ------------------------------------------------------------------------------
