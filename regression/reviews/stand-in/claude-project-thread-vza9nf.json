@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-vza9nf",
- "reviewed_commit": "70ded00ea3f8e2431687381c3aa87e6c8a6742d7",
- "reviewed_at": "2026-12-19 07:28 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "c0f22c32b0d299afc392fe42a5800c5e8ac022a4",
+ "reviewed_at": "2026-12-19 07:55 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -138,9 +138,13 @@
    "severity": "medium",
    "title": "An owner can create a co-owner's whole login at a mailbox the owner chooses, which brings that person's other homes and any board seat",
    "file": "accounts/home_signup.py",
-   "line": 245,
-   "outcome": "fixed",
-   "note": "typed address refused for a seat/office/role or another home; shared letter never offers a seat/office/role holder; tests"
+   "line": 77,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: typed address refused for a seat/office/role or another home; shared letter never offers a seat/office/role holder; tests"
+   ],
+   "note": "remaining part only: an owner of several homes on a shared home letter; insider-only (another owner of the same home holding its letter); a seat/office/role holder and typed addresses are fixed",
+   "issue": "#295"
   },
   {
    "id": "EXP-002",
@@ -168,6 +172,25 @@
    "line": 117,
    "outcome": "catch-up",
    "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "A home letter reduced to one open owner skips the seat/office/role filter, so its holder can sign up as a co-owner who holds a role",
+   "file": "accounts/views.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "shared_with_a_role: a letter down to a role holder with other owners on the home is refused; test"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A co-owner who bought with the voter can never open or make the home's signed copy when the seller had voted",
+   "file": "governance/amendment_copies.py",
+   "line": 358,
+   "outcome": "catch-up",
+   "note": "low: co-buyer can't open the voter's copy when the seller voted (fails closed)",
    "issue": "#295"
   }
  ]
