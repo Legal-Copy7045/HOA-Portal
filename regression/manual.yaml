@@ -2404,3 +2404,8 @@
   check: "On the POC as a board member, desktop and phone: Finance > Online payments opens with Needs the board at the top. Pay a test-mode payment as an owner (4242 4242 4242 4242), refund part of it in the Stripe test Dashboard without a refund request; within about 15 minutes Recent online transactions shows the refund above its payment as 'Refund' of OP-0000N with 'To record' linking to Needs the board; Record on the account posts it and 'To record' goes away. A home's account page shows Reversals and credits waiting and Refunds of online payments above Statements sent."
   steps: "POC demo data in Stripe test mode; an owner login and a board login; desktop and phone."
   last: "not done yet"
+- key: "helpers: pick a different friend"
+  check: "With the help assistant on, sign in as an owner who has never opened it, on a phone and a desktop: the first welcome asks 'Would you like a different friend?'. Tap Keep: the question goes and the panel stays open. On another login tap Pick a different friend: My profile -> Your helper shows ten helpers with drawings; pick Rusty and save: the button, phone tab, panel and Ask page say Rusty, with Rusty's drawing, hop, thinking tilt and bounce. Pick Duncan and Lilly: one dog turns up and the subtitle says where the other is; sign out and in again on another day: sometimes the other dog. Set the board's default to Hazel in Community setup: a login with no pick sees Hazel. Change the date to Christmas, Halloween and Veterans Day: every helper wears the day's look (poppy only on Veterans Day, plain words). Light and dark; motion off stops the animations."
+  steps: "POC with the help assistant on; two owner logins; an iPhone and a desktop."
+  last: "not done yet"
+

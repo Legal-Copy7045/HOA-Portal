@@ -701,6 +701,30 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=1,
             maximum=240,
         ),
+        # D-HELPERS (owner 2026-12-18): who the help assistant is for everyone who hasn't
+        # picked their own on My profile.
+        RuleSpec(
+            "assistant.helper",
+            "The community's help assistant helper",
+            TEXT,
+            "acorn",
+            "Help assistant",
+            "Who answers in Ask: the name and drawing people see until they pick their own "
+            "on My profile. Only the name, the drawing and a few playful lines change; the "
+            "answers are the same whoever is chosen.",
+            choices=(
+                ("acorn", "Acorn (an acorn in reading glasses)"),
+                ("marina", "Marina (an otter)"),
+                ("oakley", "Oakley (an owl)"),
+                ("benny", "Benny (a beaver in a hard hat)"),
+                ("rusty", "Rusty (a fox)"),
+                ("hazel", "Hazel (a squirrel)"),
+                ("duncan_lilly", "Duncan and Lilly (two bulldogs who take turns)"),
+                ("mittens", "Mittens (a tabby cat)"),
+                ("porch", "Porch (a little house)"),
+                ("plain", "Help (no character)"),
+            ),
+        ),
         RuleSpec(
             "assistant.keep_days",
             "Days the help assistant keeps questions (without names)",

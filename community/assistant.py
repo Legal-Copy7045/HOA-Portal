@@ -161,11 +161,14 @@ def state(user, request=None) -> str:
 
 
 def used_up_words(user) -> str:
+    from community import helpers
+
     used, lim = uses(user), limits()
+    helper = helpers.chosen(user)
     if used["month"] >= lim["month"]:
-        line = acorn_lines.line("limit_month")
+        line = acorn_lines.line("limit_month", helper)
         return f"You've asked {lim['month']} questions this month. {line}"
-    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day')}"
+    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day', helper)}"
 
 
 # --- Personal details out -------------------------------------------------------------------
@@ -1506,7 +1509,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             _record_question(scrub_unknown_names(scrub(raw)), _audience(actor), "mine", [])
             return Answer("mine", mine=mine, quick=True)
     if not ai_usage.usable():
-        raise AssistantError(acorn_lines.unavailable())
+        from community import helpers
+
+        raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
@@ -1701,7 +1706,7 @@ def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
 # (for the user) include the convo history." The person sends it, as their
 # own "Ask the board" request; nothing goes to the AI.
 
-SEND_SUBJECT = "Question from Ask Acorn"
+SEND_SUBJECT = "Question from the help assistant"  # D-HELPERS: whoever the asker picked
 
 
 def can_send_to_board(user) -> bool:
@@ -1724,7 +1729,7 @@ SEND_LIMIT = 10_000  # an Ask the board request's description (operations.submit
 
 
 def conversation_text(exchanges: list[dict], left_out: int = 0) -> str:
-    lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    lines = ["", "--- My conversation with the AI help assistant ---"]
     if left_out:
         plural = "s" if left_out != 1 else ""
         lines.append(f"({left_out} earlier question{plural} left out to fit.)")

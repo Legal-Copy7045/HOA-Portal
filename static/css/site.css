@@ -680,6 +680,34 @@ button.assistant-fab { padding-left: .4rem; }
 @keyframes acorn-page { 0%, 30% { transform: scaleX(1); } 60%, 100% { transform: scaleX(-1); } }
 @keyframes acorn-happy { 0% { transform: none; } 25% { transform: translateY(-9px) scale(.97, 1.04); } 50% { transform: scale(1.08, .9); } 70% { transform: translateY(-3px); } 85% { transform: scale(1.02, .98); } 100% { transform: none; } }
 @keyframes acorn-grin { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.3, 1.5); } }
+/* The other helpers (D-HELPERS): fixed drawings from community/helper_art.json in Acorn's look for
+   the day. They hop and bounce like Acorn; each has its own little motion while thinking. */
+.helper-m .acorn-eyes { transform-box: fill-box; transform-origin: center; }
+.helper-m .helper-all { transform-origin: 32px 62px; }
+.is-thinking .helper-m[data-motion="tilt"] .helper-all { animation: helper-tilt 1.6s ease-in-out infinite; }
+.is-thinking .helper-m[data-motion="sway"] .helper-all { animation: acorn-sway 1.6s ease-in-out infinite; }
+.is-thinking .helper-m[data-motion="nod"] .helper-all { animation: helper-nod 1s ease-in-out infinite; }
+.is-thinking .helper-m[data-motion="wiggle"] .helper-all { animation: helper-wiggle .7s ease-in-out infinite; }
+.is-thinking .helper-m[data-motion="glow"] .helper-all { animation: helper-glow 1.4s ease-in-out infinite; }
+.is-thinking .helper-m[data-motion="pulse"] .helper-all { animation: helper-pulse 1.2s ease-in-out infinite; transform-origin: 32px 32px; }
+.is-thinking .helper-m .acorn-eyes { animation: acorn-blink 2.6s infinite; }
+@keyframes helper-tilt { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes helper-nod { 0%, 100% { transform: none; } 40% { transform: translateY(1.5px) rotate(2deg); } }
+@keyframes helper-wiggle { 0%, 100% { transform: none; } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+@keyframes helper-glow { 0%, 100% { filter: none; } 50% { filter: brightness(1.15) saturate(1.2); } }
+@keyframes helper-pulse { 0%, 100% { transform: none; } 50% { transform: scale(1.06); } }
+.acorn-port:has(> .helper-m) { overflow: hidden; }
+.helper-ask { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; margin: 0 0 .6rem; background: var(--surface); }
+.helper-ask p { margin: 0 0 .5rem; }
+.helper-ask-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.helper-ask-actions .btn, .helper-ask-actions button { width: auto; }
+.helper-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .6rem; border: 0; padding: 0; margin: 0 0 1rem; }
+.helper-choice { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; cursor: pointer; min-height: 64px; background: var(--surface); }
+.helper-choice:has(input:checked) { border: 2px solid var(--green-700, #1f5e45); padding: calc(.55rem - 1px) calc(.7rem - 1px); }
+.helper-choice input { width: auto; margin: 0; }
+.helper-choice-art { display: flex; gap: .25rem; flex: none; }
+.helper-choice-art .acorn-port { width: 48px; height: 48px; }
+.helper-choice-words { display: flex; flex-direction: column; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .acorn-m, .acorn-m * { animation: none !important; } }
 /* D-FAB-CLEAR (owner 2026-12-18, phone screenshot of a setup step): the floating button never
    covers a page's buttons. The page ends with room for it, so its last buttons scroll clear, and

@@ -32,4 +32,6 @@ def test_on_a_phone_the_floating_button_gives_way_to_the_tab():
 
 def test_the_tab_copies_his_face_as_markup_not_text():
     assert "port.appendChild(face.firstElementChild.cloneNode(true))" in JS
-    assert 'words.textContent = "Acorn"' in JS and "innerHTML" not in JS
+    # D-HELPERS: the tab says the helper's name (Acorn when the button has none).
+    assert 'words.textContent = button.getAttribute("data-helper-name") || "Acorn"' in JS
+    assert "innerHTML" not in JS

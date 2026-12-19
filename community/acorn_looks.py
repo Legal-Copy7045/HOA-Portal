@@ -255,13 +255,27 @@ class Today:
     occasion: Occasion
     look: str
 
+    helper: object = None  # community.helpers.Visit (D-HELPERS); None: Acorn
+
     @property
     def greeting(self) -> str:
-        return self.occasion.greeting or "Hi, I'm Acorn"
+        words = self.occasion.greeting or "Hi, I'm Acorn"
+        if self.helper is None:
+            return words
+        from community import helpers
+
+        return helpers.greeting(self.helper, words)
 
     @property
     def subtitle(self) -> str:
-        return self.occasion.subtitle or secrets.choice(acorn_lines.SUBTITLES)
+        if self.occasion.subtitle:
+            return self.occasion.subtitle
+        # Duncan and Lilly: short here; where the other one is goes in the hello (D-HELPERS).
+        if self.helper is not None and self.helper.other:
+            return f"{self.helper.other}'s day off"
+        if self.helper is not None and not self.helper.is_acorn and self.helper.helper.subtitles:
+            return secrets.choice(self.helper.helper.subtitles)
+        return secrets.choice(acorn_lines.SUBTITLES)
 
 
 def _signed_in(user) -> bool:
@@ -324,7 +338,9 @@ def today(request, now: datetime.datetime | None = None) -> Today:
     else:
         looks = occasion.looks
     look = fixed or _pick(request, occasion.key, looks, day)
-    result = Today(occasion, look)
+    from community import helpers
+
+    result = Today(occasion, look, helpers.visit(request))
     if request is not None:
         request._acorn_today = result
     return result
@@ -451,10 +467,19 @@ def asks_about_me(question: str) -> bool:
     return any(p.search(q) for p in _ABOUT_ME)
 
 
+# Words that only fit Acorn (his stem, his cap): the other helpers' own (D-HELPERS).
+OTHERS_WEARING = {"butterfly": "a butterfly", "snowfall": "some snow on my head"}
+
+
 def about_me(request) -> str:
-    """Acorn explains today's look in his own words (plain on days of remembrance)."""
+    """The helper explains today's look in their own words (plain on days of remembrance)."""
     now = today(request)
     occasion, wearing = now.occasion, WEARING.get(now.look, "my reading glasses")
+    helper = now.helper
+    if helper is not None and not helper.is_acorn:
+        wearing = OTHERS_WEARING.get(now.look, wearing)
+        if now.look == "everyday":
+            return helper.helper.about + " Now and then I dress up for a season or a holiday."
     if now.look in NIGHT.looks:
         if occasion.quiet:
             return f"It's late, so I've got {wearing} on."

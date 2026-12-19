@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% load portal %}
-{% block title %}About Acorn · {{ SHORT_NAME }}{% endblock %}
+{% load portal assistant_tags %}
+{% block title %}{% helper_visit as hv %}{{ hv.about_title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "community/assistant/acorn_defs.html" %}
   {# Owner 2026-12-18: "Create an About Acorn page in the help": the small print that used to sit in his welcome (how long questions are kept), with who he is and what he can and can't do. #}
-  <div class="page-head"><div><h1>About Acorn</h1>
-    <p class="subtitle">The community's AI helper</p></div><div class="actions"><a class="btn" href="{% url 'assistant' %}" data-testid="about-acorn-ask">Ask Acorn</a></div></div>
+  {% helper_visit as hv %}<div class="page-head"><div><h1>{{ hv.about_title }}</h1>
+    <p class="subtitle">The community's AI helper</p></div><div class="actions"><a class="btn" href="{% url 'assistant' %}" data-testid="about-acorn-ask">{{ hv.ask }}</a></div></div>
   <section class="card stack" data-testid="about-acorn">
-    <div class="acorn-row"><span class="acorn-port acorn-port-answer">{% include "community/assistant/acorn.html" %}</span><div class="assistant-a"><p><strong>Hi, I'm Acorn.</strong> I'm a small acorn in reading glasses, because acorns grow on oak trees and this is Oak Creek. The book is because I answer by reading, and the leaf on my cap is for the community's name.</p></div></div>
+    <div class="acorn-row"><span class="acorn-port acorn-port-answer">{% include "community/assistant/acorn.html" %}</span><div class="assistant-a"><p><strong>Hi, I'm {{ hv.name }}.</strong> {{ hv.helper.about }}{% if hv.other %} Today {{ hv.other }} is busy, so you've got me.{% endif %}</p><p class="small muted" data-testid="about-helper-pick">Prefer a different helper? You can pick your own on <a href="{% url 'my_profile' %}#helper">My profile</a>. Whoever you pick, the answers are the same.</p></div></div>
 
     <h2>What I read</h2>
     <p>I answer from the portal's Help guides, its How it works pages and the community's adopted governing documents, nothing else: never the internet. When I quote a document I copy it word for word and link to the page it came from, so you can read the rest yourself.</p>

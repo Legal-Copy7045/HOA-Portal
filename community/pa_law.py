@@ -1632,6 +1632,11 @@ GUIDES["ai.hide_minutes"] = Guide(
     "The Act says nothing about it; the longest Acorn stays hidden after a failure.",
     "15 minutes: board decision recorded in the minutes.",
 )
+GUIDES["assistant.helper"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the help assistant.",
+    "Acorn: board decision recorded in the minutes.",
+)
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,
     "The Act says nothing about it; a spending limit the board sets for every AI feature.",

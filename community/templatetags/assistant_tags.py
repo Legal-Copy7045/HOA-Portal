@@ -51,10 +51,11 @@ def assistant_button(context):
 def acorn_line(context, kind):
     """{% acorn_line "busy" %}: one of Acorn's lines (community.acorn_lines, D-ACORN); on a
     fun day his "busy" line is the day's own (community.acorn_looks, D-ACORN-LOOKS)."""
-    from community import acorn_lines, acorn_looks
+    from community import acorn_lines, acorn_looks, helpers
 
+    helper = helpers.visit(context.get("request")).helper
     if kind == "unavailable":
-        return acorn_lines.unavailable()
+        return acorn_lines.unavailable(helper)
     if kind.startswith("source:"):
         return acorn_lines.source(kind.split(":", 1)[1])
     if kind in ("cant_see", "thinking"):
@@ -65,7 +66,7 @@ def acorn_line(context, kind):
         seasonal = acorn_looks.busy_line(context.get("request"))
         if seasonal:
             return seasonal
-    return acorn_lines.line(kind)
+    return acorn_lines.line(kind, helper)
 
 
 @register.simple_tag(takes_context=True)
@@ -103,10 +104,25 @@ def acorn_welcome(context):
     if user is not None and getattr(user, "is_authenticated", False):
         full = display_name(user)
         name = "" if full == NO_NAME else first_name(full)
+    from community import helpers
+
     quiet = acorn_looks.today(request).occasion.quiet
-    (with_name, without_name), ask, careful = acorn_lines.welcome(quiet)
+    hv = helpers.visit(request)
+    (with_name, without_name), ask, careful = acorn_lines.welcome(quiet, hv.helper)
     hello = format_html(with_name, name=name) if name else without_name
-    return {"hello": hello, "ask": ask, "careful": careful}
+    # First use (D-HELPERS, owner 2026-12-18: "on first use, ask if the person wants to pick a
+    # different friend"): asked until they answer, either way.
+    ask_pick = helpers.should_ask(user) if user is not None else False
+    # Duncan and Lilly: the one visiting says where the other one is (D-HELPERS).
+    away = helpers.away_line(hv, quiet)
+    return {
+        "hello": hello,
+        "away": away,
+        "ask": ask,
+        "careful": careful,
+        "ask_pick": ask_pick,
+        "helper": hv,
+    }
 
 
 @register.simple_tag
@@ -136,3 +152,35 @@ def acorn_newcomer(context):
         return None
     full = display_name(user)
     return {"name": "" if full == NO_NAME else first_name(full), "places": places}
+
+
+@register.simple_tag(takes_context=True)
+def helper_visit(context):
+    """{% helper_visit as hv %}: who is helping on this page (D-HELPERS): ``hv.name`` (Lilly or
+    Duncan for the pair), ``hv.is_acorn``, ``hv.art`` and ``hv.motion`` for the drawing."""
+    from community import helpers
+
+    return helpers.visit(context.get("request"))
+
+
+@register.simple_tag
+def helper_drawing(art, look):
+    """{% helper_drawing hv.art look %}: the inside of a helper's drawing in today's look.
+    Fixed drawings from community/helper_art.json; nothing a person typed goes into it."""
+    from django.utils.safestring import mark_safe
+
+    from community import helpers
+
+    if art not in helpers._art()["art"]:
+        return ""
+    return mark_safe(helpers.drawing(art, look))  # noqa: S308  # nosec B308 B703: fixed drawings stored in the repository
+
+
+@register.simple_tag
+def helper_defs():
+    """{% helper_defs %}: the helpers' colours, inside acorn_defs.html's <defs>."""
+    from django.utils.safestring import mark_safe
+
+    from community import helpers
+
+    return mark_safe(helpers.defs())  # noqa: S308  # nosec B308 B703: fixed drawings stored in the repository

@@ -209,6 +209,7 @@ urlpatterns = [
     path("help/assistant/", assistant_views.assistant_page, name="assistant"),
     path("help/assistant/ask/", assistant_views.assistant_ask, name="assistant_ask"),
     path("help/assistant/about/", assistant_views.about_acorn, name="about_acorn"),
+    path("account/helper/", assistant_views.helper_save, name="helper_save"),
     path(
         "help/assistant/<int:pk>/feedback/",
         assistant_views.assistant_feedback,

@@ -146,6 +146,9 @@ OWN_ACCOUNT = {
     "explain_terms",
     # D182: this login's own mode and colour scheme (no id in the URL).
     "appearance_save",
+    # D-HELPERS: this login's own helper, POST only, no id in the URL
+    # (community/tests/test_helpers.py).
+    "helper_save",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (

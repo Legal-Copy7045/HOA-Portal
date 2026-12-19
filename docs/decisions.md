@@ -3851,3 +3851,12 @@ The covenants' title for the charge ("Common Facility Assessment") was set as th
 **Why.** Owners ask at any hour, and after a failure Acorn should come back as soon as Gemini answers, not 15 minutes later. Each check is a model lookup (nothing billed), so the faster schedule costs nothing against the $5 limit.
 
 **How.** `core.tasks.gemini_check` runs each minute; `core.provider_checks._gemini_due` decides. Down means the newest test failed or a real call failed after it (content failures never count). The test tries the busy fallback models (`core.ai.busy_fallbacks`) when the model in use is busy, so it fails only when all are down; a passing test after a failure clears the hide at once (`core.ai_usage.checked_since`). Operational settings, not controls (`core.rule_guard.NOT_CONTROLS`).
+
+## D-HELPERS. Ten helpers for the help assistant: a community default and each person's own pick (owner, 2026-12-18)
+
+**Decision.** Owner, after the helper mockups and the page showing every helper in Acorn's looks: "These are great, build them all. Default community setting and each login can choose their own helper in their profile page - on first use, ask if the person wants to pick a different friend." Ten helpers (Acorn, Marina, Oakley, Benny, Rusty, Hazel, Duncan and Lilly, Mittens, Porch, Help); the board's `assistant.helper` setting is the default; `User.helper` is a login's own pick on My profile; the first welcome asks once whether they'd like a different friend.
+
+**Why this way.** A display choice like Appearance (D182): saved on the login, never a permission, not audited. The answers, limits and what goes to the AI do not change with the helper, so picking one cannot change what anyone learns. Duncan and Lilly are one choice with one dog per visit, as the owner asked. Every helper wears Acorn's looks for the day so the days, quiet days and board switches stay one system; Acorn keeps his own drawings and the others wear the same pieces placed for their own heads (fixed drawings stored as data).
+
+**Limits.** The drawings are original (no well-known characters); the bulldogs are drawn from the owner's description of his own dogs. The send-to-board subject became neutral ("Question from the help assistant").
+
