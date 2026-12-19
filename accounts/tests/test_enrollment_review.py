@@ -324,7 +324,7 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
         "person_id": stuck.pk,
         "setup_again": True,
         "channel": "email",
-        "password": True,
+        "password": True,  # nosec B105 - an audit flag, not a password
     }
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))

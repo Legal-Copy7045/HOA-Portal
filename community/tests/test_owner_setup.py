@@ -57,9 +57,7 @@ def test_every_step_can_be_skipped_and_only_times_are_kept(client, owner):
     row = _row(owner)
     assert row.home_at and row.reach_at and row.pay_at and row.finished_at
     assert not owner_setup.due(owner)
-    steps = AuditEvent.objects.filter(action="owner_setup.step").values_list(
-        "metadata", flat=True
-    )
+    steps = AuditEvent.objects.filter(action="owner_setup.step").values_list("metadata", flat=True)
     assert {m["step"] for m in steps} == {"home", "reach", "pay", "done"}
 
 

@@ -189,7 +189,8 @@ def test_sign_in_page_offers_the_invite_code_while_letters_are_on(client):
 def test_a_wrong_password_opens_the_folded_password(client):
     user = make_member(lots=[LotFactory()])
     page = client.post(
-        reverse("account_login"), {"login": user.email, "password": "not the password"}
+        reverse("account_login"),
+        {"login": user.email, "password": "not the password"},  # nosec B105 - test-only
     ).content.decode()
     assert '<details class="signin-password" open' in page
 

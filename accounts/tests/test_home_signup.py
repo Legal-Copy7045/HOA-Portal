@@ -116,7 +116,7 @@ def test_signing_up_closes_the_others_on_the_letter(client, board, paper_on, cou
     user = User.objects.get(email="morgan@example.com")
     assert not user.has_usable_password()
     closed = _invs(casey)[0]
-    assert closed.revoked_at is not None and closed.token_hash == ""
+    assert closed.revoked_at is not None and closed.token_hash == ""  # nosec B105 - an emptied hash
     assert AuditEvent.objects.filter(
         action="invite.revoked", metadata__reason="home_code_used"
     ).exists()

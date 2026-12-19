@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1230
+# highest issued: MAN-1263
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -609,3 +609,6 @@ MAN-1123: "acorn's questions to tap on the page"
 MAN-1124: "acorn in the phone's bottom bar"
 MAN-1125: "acorn keeps the conversation"
 MAN-1230: "pre-launch send with two board approvals"
+MAN-1261: "owner signs up from a home letter without a password"
+MAN-1262: "owner setup wizard end to end"
+MAN-1263: "this wasn't me locks a new sign-up"
