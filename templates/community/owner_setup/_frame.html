@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load portal %}
+{# The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): full screen, one short step at a time, every step skippable. #}
+{% block title %}{% block step_title %}Set up your account{% endblock %} · {{ SHORT_NAME }}{% endblock %}
+{% block auth_card_class %} wizard-card{% endblock %}
+{% block content %}
+  {% if number %}
+  <div class="wizard-progress" data-testid="wizard-progress">
+    <span class="small muted">Step {{ number }} of {{ count }}</span>
+    <ol class="wizard-dots" aria-hidden="true">{% for s in steps %}<li class="{% if forloop.counter < number %}done{% elif forloop.counter == number %}current{% endif %}"></li>{% endfor %}</ol>
+  </div>
+  {% endif %}
+  {% block step %}{% endblock %}
+  {% if number %}
+  <form method="post" class="wizard-foot" id="wizard-next">{% csrf_token %}
+    {% block step_fields %}{% endblock %}
+    <div class="wizard-actions">
+      {% if back %}<a class="btn secondary" href="{% url 'owner_setup_step' back %}">Back</a>{% endif %}
+      <button type="submit" name="action" value="skip" class="link" formnovalidate data-testid="wizard-skip">Skip for now</button>
+      <button type="submit" name="action" value="next" data-testid="wizard-continue">{% block next_label %}Continue{% endblock %}</button>
+    </div>
+  </form>
+  {% endif %}
+{% endblock %}

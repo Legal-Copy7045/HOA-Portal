@@ -569,7 +569,7 @@ def autopay_return(request, pk):
     session_id = request.GET.get("session_id", "")
     if request.GET.get("cancelled"):
         messages.info(request, "Nothing was set up.")
-        return redirect(_setup_back(setup))
+        return redirect(_wizard_back(request, setup, None) or _setup_back(setup))
     if session_id and session_id != setup.session_id:
         raise Http404
     state = auto.check_setup(setup)
@@ -599,7 +599,28 @@ def autopay_return(request, pk):
         messages.info(request, "Waiting for the payment provider. Refresh My account in a minute.")
     else:
         messages.error(request, "Automatic payments were not set up. Nothing was saved.")
-    return redirect(_setup_back(setup))
+    return redirect(_wizard_back(request, setup, state) or _setup_back(setup))
+
+
+def _wizard_back(request, setup, state) -> str:
+    """Started from the owner setup wizard (D-OWNER-SETUP): back to it, at
+    the step after paying once something was set up, else to paying."""
+    import time
+
+    from community import owner_setup
+    from community.owner_setup_views import PAY_RETURN_KEY, PAY_RETURN_SECONDS
+    from payments.models import SetupState
+
+    try:
+        started = int(request.session.pop(PAY_RETURN_KEY, 0) or 0)
+    except (TypeError, ValueError):
+        started = 0
+    if time.time() - started > PAY_RETURN_SECONDS or not owner_setup.may_use(request.user):
+        return ""
+    if state in (SetupState.DONE, SetupState.WAITING):
+        owner_setup.mark(request.user, owner_setup.PAY, request=request)
+        return reverse("owner_setup_step", args=[owner_setup.next_step(owner_setup.PAY, request)])
+    return reverse("owner_setup_step", args=[owner_setup.PAY])
 
 
 def _setup_back(setup) -> str:

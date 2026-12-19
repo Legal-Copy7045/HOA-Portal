@@ -463,9 +463,8 @@ def account_setup_done(request):
 
     if not has_second_factor(request.user):
         return redirect("mfa_index")
-    return finish_setup(
-        request, "You're all set. Next time, sign in with your passkey or password."
-    )
+    how = "passkey or password" if request.user.has_usable_password() else "passkey or emailed code"
+    return finish_setup(request, f"You're all set. Next time, sign in with your {how}.")
 
 
 def finish_setup(request, done_message: str):
@@ -474,6 +473,13 @@ def finish_setup(request, done_message: str):
     have already checked the person has a second factor."""
     enrollment.clear(request)
     messages.success(request, done_message)
+    # D-OWNER-SETUP (owner 2026-12-19): owners on the deed go on to the setup
+    # wizard (home, how we reach you, paying, helper); it asks the D44
+    # notices question itself.
+    from community import owner_setup
+
+    if owner_setup.due(request.user):
+        return redirect("owner_setup")
     # D44: owners on the deed who have not chosen yet are asked once how they
     # want official notices (only now, with the authenticator in place).
     from community.services import notice_choice_due

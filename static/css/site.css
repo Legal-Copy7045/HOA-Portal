@@ -524,6 +524,45 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .auth-card input:not([type=checkbox]):not([type=radio]) { max-width: none; }
 .auth-card button[type=submit] { width: 100%; margin-top: .25rem; }
 .auth-foot { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 1.25rem; }
+/* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
+.auth-card.wizard-card { max-width: 620px; }
+.wizard-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.wizard-dots { display: flex; gap: .35rem; list-style: none; margin: 0; padding: 0; }
+.wizard-dots li { width: 2rem; height: .35rem; border-radius: 99px; background: var(--line); }
+.wizard-dots li.done, .wizard-dots li.current { background: var(--green-700); }
+.wizard-dots li.current { opacity: .6; }
+.wizard-home { display: flex; align-items: center; gap: .5rem; font-size: 1.05rem; margin: .25rem 0; }
+.wizard-owners { list-style: none; padding: 0; margin: .5rem 0 1rem; display: grid; gap: .75rem; }
+.wizard-owners > li { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem .9rem; }
+.wizard-owners form { margin-top: .5rem; }
+.wizard-options { border: 0; padding: 0; margin: 0 0 1rem; display: grid; gap: .6rem; }
+.wizard-option { display: flex; align-items: flex-start; gap: .7rem; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem .9rem; cursor: pointer; }
+.wizard-option:has(input:checked) { border-color: var(--green-700); background: var(--row-hover); }
+.wizard-option .icon { width: 1.4rem; height: 1.4rem; flex: none; }
+.wizard-option-title { font-weight: 600; }
+.wizard-texts { border-top: 1px solid var(--line); padding-top: .75rem; margin-top: .5rem; }
+.wizard-textcode { margin-top: 1rem; }
+.wizard-pay-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; align-items: stretch; margin: .75rem 0; }
+.wizard-pay-card { position: relative; display: flex; flex-direction: column; gap: .3rem; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem .8rem .8rem; text-align: center; }
+.wizard-pay-card.cheapest { border-color: var(--green-700); }
+.wizard-pay-card .value { font-size: 1.3rem; font-weight: 700; }
+.wizard-pay-card button[type=submit] { margin-top: auto; }
+.wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .72rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }
+@media (max-width: 560px) { .wizard-pay-cards { grid-template-columns: 1fr; gap: 1rem; } }
+.wizard-covered { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--success-line); background: var(--success-bg); border-radius: var(--radius); padding: .8rem .9rem; margin: .5rem 0 1rem; }
+.wizard-helpers { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; }
+.wizard-helper { display: flex; flex-direction: column; align-items: center; gap: .25rem; border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem; cursor: pointer; text-align: center; }
+.wizard-helper:has(input:checked) { border-color: var(--green-700); background: var(--row-hover); }
+.wizard-helper-acorn svg { width: 56px; height: 56px; }
+.wizard-hero { display: flex; justify-content: center; gap: .5rem; margin-bottom: .5rem; }
+.wizard-summary { list-style: none; padding: 0; display: grid; gap: .4rem; }
+.wizard-summary .icon { width: 1.1rem; height: 1.1rem; vertical-align: -.2rem; }
+.wizard-foot { margin-top: 1.25rem; }
+.wizard-actions { display: flex; align-items: center; gap: .75rem; justify-content: flex-end; flex-wrap: wrap; }
+.auth-card .wizard-actions button[type=submit] { width: auto; margin-top: 0; }
+.auth-card .wizard-actions button[value=next] { min-width: 9rem; }
+.wizard-actions .btn.secondary { margin-right: auto; }
+.wizard-missing { margin-top: 1rem; }
 .auth-card hr { margin: 1.25rem 0; }
 
 /* allauth element defaults inside cards */

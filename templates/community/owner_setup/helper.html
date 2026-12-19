@@ -1,0 +1,16 @@
+{% extends "community/owner_setup/_frame.html" %}
+{% load portal %}
+{% block step_title %}Pick your helper{% endblock %}
+{% block step %}
+  <h1>Pick your helper</h1>
+  <p>Your helper answers questions about the portal and the community. Pick whichever you like; the answers are the same.</p>
+  {% include "community/assistant/acorn_defs.html" %}<svg width="0" height="0" class="sr-only" aria-hidden="true"><defs>{{ helper_defs }}</defs></svg>
+{% endblock %}
+{% block step_fields %}
+  <fieldset class="wizard-helpers"><legend class="sr-only">Your helper</legend>
+    {% for h in helpers %}<label class="wizard-helper" data-testid="wizard-helper-{{ h.key }}"><input type="radio" name="helper" value="{{ h.key }}"{% if h.chosen or h.default and not any_chosen %} checked{% endif %}>
+      {% for d in h.drawings %}<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{{ d }}</svg>{% empty %}<span class="wizard-helper-acorn" aria-hidden="true">{% include "community/assistant/acorn.html" %}</span>{% endfor %}
+      <span class="wizard-option-title">{{ h.name }}</span>{% if h.default %}<span class="small muted"> (the community's pick)</span>{% endif %}</label>{% endfor %}
+  </fieldset>
+{% endblock %}
+{% block next_label %}Choose{% endblock %}

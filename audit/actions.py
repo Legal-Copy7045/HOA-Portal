@@ -226,6 +226,8 @@ _SPECS = [
         "on_file",
     ),
     _spec("coowner.add_requested", "An owner asked the board to record a co-owner", "person_id"),
+    _spec("owner_setup.step", "An owner passed a step of the setup wizard", "person_id", "step"),
+    _spec("owner_setup.reminded", "Setup wizard reminders sent", "count"),
     _spec(
         "login.not_me",
         "A new login's set-up email was answered with \"This wasn't me\"",
