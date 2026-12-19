@@ -1,337 +1,382 @@
 {
-  "branch": "claude/project-thread-j3a0r6",
-  "reviewed_commit": "dfc8523ffd385fb8aabdc3ea078dba32640fd9fa",
-  "reviewed_at": "2026-12-19 14:01 UTC",
-  "reviewer": "release-security-review",
-  "status": "done",
-  "findings": [
-    {
-      "id": "SIR-001",
-      "severity": "medium",
-      "title": "InspectionPlan has a foreign key to Person but is not a scoped model, so the SEC-002 scoping guard is broken",
-      "file": "operations/inspection_models.py",
-      "line": 69,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
-    },
-    {
-      "id": "SIR-002",
-      "severity": "medium",
-      "title": "A filed after-storm inspection whose due date falls on a scheduled date silently answers that scheduled round",
-      "file": "operations/inspections.py",
-      "line": 230,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
-    },
-    {
-      "id": "SIR-003",
-      "severity": "low",
-      "title": "Every-N-months schedules drift to the 28th after a short month",
-      "file": "operations/inspections.py",
-      "line": 226,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
-    },
-    {
-      "id": "SIR-004",
-      "severity": "low",
-      "title": "Rain watch and inspection reminders keep running and emailing when the Inspections feature is switched off",
-      "file": "operations/tasks.py",
-      "line": 41,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
-    },
-    {
-      "id": "SIR-005",
-      "severity": "low",
-      "title": "Rain amount read without checking its unit code",
-      "file": "operations/rain_watch.py",
-      "line": 94,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
-    },
-    {
-      "id": "SIR-006",
-      "severity": "medium",
-      "title": "Checklist keys are reused after an item is removed, so a draft's answer and photos move to a different item",
-      "file": "operations/inspections.py",
-      "line": 310,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "SIR-007",
-      "severity": "low",
-      "title": "A missed round of a plan due every 13 to 60 months stops showing as overdue after 366 days",
-      "file": "operations/inspections.py",
-      "line": 251,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-008",
-      "severity": "low",
-      "title": "The township records PDF reports a cancelled work order as 'open' for a reopened finding",
-      "file": "operations/inspection_pdf.py",
-      "line": 123,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "SIR-009",
-      "severity": "low",
-      "title": "The records PDF period has no upper bound, so one request can build a PDF with tens of thousands of rows",
-      "file": "operations/inspection_views.py",
-      "line": 632,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-501",
-      "severity": "medium",
-      "title": "Checklist keys are reused after the highest-numbered item is removed, so a draft's answers and photos move to a different item",
-      "file": "operations/inspections.py",
-      "line": 310,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "SIR-502",
-      "severity": "medium",
-      "title": "Discarding an after-storm draft makes the rain watch open it again, and email the board again, on each of the next reads",
-      "file": "operations/rain_watch.py",
-      "line": 177,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "SIR-503",
-      "severity": "medium",
-      "title": "The township records list an open finding whose work order was cancelled as 'Work order WO-N open'",
-      "file": "operations/inspection_pdf.py",
-      "line": 123,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "SIR-504",
-      "severity": "low",
-      "title": "'Close without a work order' is offered on findings that already have a work order, and the service refuses it",
-      "file": "templates/operations/inspections/inspection.html",
-      "line": 76,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-505",
-      "severity": "low",
-      "title": "Work order links are shown to facilities committee members, who get 403 when they open them",
-      "file": "templates/operations/inspections/inspection.html",
-      "line": 69,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-506",
-      "severity": "low",
-      "title": "My committees shows 'Inspections to record' while the Inspections feature is switched off, and the link answers 404",
-      "file": "templates/governance/my_committees.html",
-      "line": 10,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-507",
-      "severity": "low",
-      "title": "Notes and reports can no longer be added to a retired plan's filed inspections, though the manual says a report can be added 'at any time'",
-      "file": "operations/inspections.py",
-      "line": 738,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-508",
-      "severity": "low",
-      "title": "A failed reminder on the window's first day or the due day is never retried, though the code says it will be on the next run",
-      "file": "operations/inspections.py",
-      "line": 1299,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-509",
-      "severity": "low",
-      "title": "An after-storm inspection keeps the partial rain total of the read that opened it, which can be far below the day's real total",
-      "file": "operations/rain_watch.py",
-      "line": 186,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-510",
-      "severity": "low",
-      "title": "An empty or failed-over answer from the weather service overwrites an earlier day total with 0",
-      "file": "operations/rain_watch.py",
-      "line": 152,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-511",
-      "severity": "low",
-      "title": "On the masked test copy, checklist items of equal length mask to the same text, and saving the plan drops items",
-      "file": "core/maskcopy_fields.py",
-      "line": 635,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-512",
-      "severity": "low",
-      "title": "docs/emails.md says the urgent-finding email names the place, but the email has no place in it",
-      "file": "operations/inspections.py",
-      "line": 696,
-      "outcome": "catch-up",
-      "note": "low, pre-production catch-up",
-      "issue": "315"
-    },
-    {
-      "id": "SIR-513",
-      "severity": "info",
-      "title": "docs/claude/governance.md names the wrong migrations for inspections",
-      "file": "docs/claude/governance.md",
-      "line": 115,
-      "outcome": "fixed",
-      "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
-    },
-    {
-      "id": "BUG-001",
-      "severity": "medium",
-      "title": "The SIR-006 fix misses one case: a checklist emptied and then refilled gives its new item a key an earlier item used, so a draft's answer and photos move to the wrong item",
-      "file": "operations/inspections.py",
-      "line": 330,
-      "outcome": "fixed",
-      "note": "parse_checklist: fresh key on any existing plan; test extended"
-    },
-    {
-      "id": "BUG-002",
-      "severity": "low",
-      "title": "The finding-to-violation text names a Declaration section written into the code, not taken from rule data with its citation",
-      "file": "operations/inspections.py",
-      "line": 1134,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "BUG-003",
-      "severity": "info",
-      "title": "An announcement linked to a volunteer activity loses its Pick a turn button when it is also mailed or sent before launch",
-      "file": "comms/views.py",
-      "line": 216,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-001",
-      "severity": "low",
-      "title": "An owner's co-owner invitation to an address on record is made even when the co-owner holds a board seat, office or role",
-      "file": "accounts/home_signup.py",
-      "line": 287,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-002",
-      "severity": "low",
-      "title": "Vote, election and survey document downloads and management stay reachable when their feature is off",
-      "file": "governance/urls.py",
-      "line": 311,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-003",
-      "severity": "low",
-      "title": "At the default Medium level, one board member can complete an assisted MFA reset and shorten a recovery wait; CLM-007 and security.md say two",
-      "file": "core/approval_rules.py",
-      "line": 290,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-004",
-      "severity": "low",
-      "title": "At Medium and Low, one board member completes SimpleFIN and in-use Stripe key changes and pin moves; CLM-046 and CLM-033 say another board member, or two plus 72 hours",
-      "file": "core/approval_rules.py",
-      "line": 463,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-005",
-      "severity": "low",
-      "title": "The paper-fee job logs an exception's message",
-      "file": "comms/paper_fee.py",
-      "line": 507,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "SEC-006",
-      "severity": "info",
-      "title": "The ballot-link email still says the owner will confirm it is them before the ballot is recorded",
-      "file": "governance/ballot_links.py",
-      "line": 92,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "EXP-001",
-      "severity": "low",
-      "title": "Code changed after the stand-in review passes the gate when any finding, even an open low or a not-real one, names the file",
-      "file": ".github/scripts/stand_in_check.py",
-      "line": 120,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "EXP-002",
-      "severity": "low",
-      "title": "The public ballot-photo and vendor upload posts are read into memory before the session or any rate limit is checked",
-      "file": "governance/amendment_paper_views.py",
-      "line": 222,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    },
-    {
-      "id": "EXP-003",
-      "severity": "info",
-      "title": "The stand-in gate does not count the assistant's guide files, email text templates, CSS or JSON data as code",
-      "file": ".github/scripts/stand_in_check.py",
-      "line": 39,
-      "outcome": "catch-up",
-      "note": "low/info, pre-production catch-up",
-      "issue": "316"
-    }
-  ]
+ "branch": "claude/project-thread-j3a0r6",
+ "reviewed_commit": "f981b3afbb18e0c1f890ee194407d69de9601ee2",
+ "reviewed_at": "2026-12-19 14:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "InspectionPlan has a foreign key to Person but is not a scoped model, so the SEC-002 scoping guard is broken",
+   "file": "operations/inspection_models.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A filed after-storm inspection whose due date falls on a scheduled date silently answers that scheduled round",
+   "file": "operations/inspections.py",
+   "line": 230,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Every-N-months schedules drift to the 28th after a short month",
+   "file": "operations/inspections.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Rain watch and inspection reminders keep running and emailing when the Inspections feature is switched off",
+   "file": "operations/tasks.py",
+   "line": 41,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Rain amount read without checking its unit code",
+   "file": "operations/rain_watch.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with a test (operations/tests/test_inspections*.py, core/tests/test_scoping_every_model.py)"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "medium",
+   "title": "Checklist keys are reused after an item is removed, so a draft's answer and photos move to a different item",
+   "file": "operations/inspections.py",
+   "line": 310,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A missed round of a plan due every 13 to 60 months stops showing as overdue after 366 days",
+   "file": "operations/inspections.py",
+   "line": 251,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "The township records PDF reports a cancelled work order as 'open' for a reopened finding",
+   "file": "operations/inspection_pdf.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "The records PDF period has no upper bound, so one request can build a PDF with tens of thousands of rows",
+   "file": "operations/inspection_views.py",
+   "line": 632,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Checklist keys are reused after the highest-numbered item is removed, so a draft's answers and photos move to a different item",
+   "file": "operations/inspections.py",
+   "line": 310,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Discarding an after-storm draft makes the rain watch open it again, and email the board again, on each of the next reads",
+   "file": "operations/rain_watch.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The township records list an open finding whose work order was cancelled as 'Work order WO-N open'",
+   "file": "operations/inspection_pdf.py",
+   "line": 123,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'Close without a work order' is offered on findings that already have a work order, and the service refuses it",
+   "file": "templates/operations/inspections/inspection.html",
+   "line": 76,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Work order links are shown to facilities committee members, who get 403 when they open them",
+   "file": "templates/operations/inspections/inspection.html",
+   "line": 69,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "My committees shows 'Inspections to record' while the Inspections feature is switched off, and the link answers 404",
+   "file": "templates/governance/my_committees.html",
+   "line": 10,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Notes and reports can no longer be added to a retired plan's filed inspections, though the manual says a report can be added 'at any time'",
+   "file": "operations/inspections.py",
+   "line": 738,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A failed reminder on the window's first day or the due day is never retried, though the code says it will be on the next run",
+   "file": "operations/inspections.py",
+   "line": 1299,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An after-storm inspection keeps the partial rain total of the read that opened it, which can be far below the day's real total",
+   "file": "operations/rain_watch.py",
+   "line": 186,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An empty or failed-over answer from the weather service overwrites an earlier day total with 0",
+   "file": "operations/rain_watch.py",
+   "line": 152,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "On the masked test copy, checklist items of equal length mask to the same text, and saving the plan drops items",
+   "file": "core/maskcopy_fields.py",
+   "line": 635,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "docs/emails.md says the urgent-finding email names the place, but the email has no place in it",
+   "file": "operations/inspections.py",
+   "line": 696,
+   "outcome": "catch-up",
+   "note": "low, pre-production catch-up",
+   "issue": "315"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "docs/claude/governance.md names the wrong migrations for inspections",
+   "file": "docs/claude/governance.md",
+   "line": 115,
+   "outcome": "fixed",
+   "note": "fixed in the release branch with tests (operations/tests/test_inspections*.py) or docs"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "The SIR-006 fix misses one case: a checklist emptied and then refilled gives its new item a key an earlier item used, so a draft's answer and photos move to the wrong item",
+   "file": "operations/inspections.py",
+   "line": 330,
+   "outcome": "fixed",
+   "note": "parse_checklist: fresh key on any existing plan; test extended"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The finding-to-violation text names a Declaration section written into the code, not taken from rule data with its citation",
+   "file": "operations/inspections.py",
+   "line": 1134,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "An announcement linked to a volunteer activity loses its Pick a turn button when it is also mailed or sent before launch",
+   "file": "comms/views.py",
+   "line": 216,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "An owner's co-owner invitation to an address on record is made even when the co-owner holds a board seat, office or role",
+   "file": "accounts/home_signup.py",
+   "line": 287,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Vote, election and survey document downloads and management stay reachable when their feature is off",
+   "file": "governance/urls.py",
+   "line": 311,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "At the default Medium level, one board member can complete an assisted MFA reset and shorten a recovery wait; CLM-007 and security.md say two",
+   "file": "core/approval_rules.py",
+   "line": 290,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "At Medium and Low, one board member completes SimpleFIN and in-use Stripe key changes and pin moves; CLM-046 and CLM-033 say another board member, or two plus 72 hours",
+   "file": "core/approval_rules.py",
+   "line": 463,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "low",
+   "title": "The paper-fee job logs an exception's message",
+   "file": "comms/paper_fee.py",
+   "line": 507,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SEC-006",
+   "severity": "info",
+   "title": "The ballot-link email still says the owner will confirm it is them before the ballot is recorded",
+   "file": "governance/ballot_links.py",
+   "line": 92,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Code changed after the stand-in review passes the gate when any finding, even an open low or a not-real one, names the file",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 120,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The public ballot-photo and vendor upload posts are read into memory before the session or any rate limit is checked",
+   "file": "governance/amendment_paper_views.py",
+   "line": 222,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The stand-in gate does not count the assistant's guide files, email text templates, CSS or JSON data as code",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 39,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production catch-up",
+   "issue": "316"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Any discarded storm draft for a day, even one logged by hand by a committee member, stops the rain watch from opening that day's after-storm inspection and emailing the board",
+   "file": "operations/rain_watch.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "round 3 fixes: rain watch counts only its own discarded drafts (test), catalogue, RUNS sha, record"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "Any discarded storm draft for a day, even one logged by hand, now stops the rain watch from opening that day's required after-storm inspection",
+   "file": "operations/rain_watch.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "round 3 fixes: rain watch counts only its own discarded drafts (test), catalogue, RUNS sha, record"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The committed stand-in record fails the after-review gate: core/scoping_allowlist.yaml changed after the reviewed commit and no finding names it",
+   "file": "regression/reviews/stand-in/claude-project-thread-j3a0r6.json",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "round 3 fixes: rain watch counts only its own discarded drafts (test), catalogue, RUNS sha, record"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Two of the three new fix tests are in no catalogue feature",
+   "file": "regression/catalogue/inspections.yaml",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "round 3 fixes: rain watch counts only its own discarded drafts (test), catalogue, RUNS sha, record"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "RUNS.md logs the 0.144.0 security review against commit 5a73243, which is not in this branch's history",
+   "file": "regression/RUNS.md",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "round 3 fixes: rain watch counts only its own discarded drafts (test), catalogue, RUNS sha, record"
+  }
+ ]
 }

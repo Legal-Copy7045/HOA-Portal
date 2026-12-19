@@ -364,3 +364,21 @@ def test_a_discarded_storm_draft_is_not_opened_again(w, django_capture_on_commit
         assert rain_watch.check() == 0
     assert Inspection.objects.filter(reason=Reason.STORM).count() == 1
     assert not any("Heavy rain" in m.subject for m in mail.outbox)
+
+
+def test_a_discarded_hand_logged_storm_never_stops_the_rain_watch(
+    w, django_capture_on_commit_callbacks
+):
+    """SIR-601: only a draft the watch opened itself keeps it from that day."""
+    _set_station("kpit")
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    by_hand = svc.start_inspection(
+        w["plan"], actor=w["board"], reason=Reason.STORM, storm_on=yesterday
+    )
+    svc.discard_inspection(by_hand, actor=w["board"])
+    features = [_feature(_at(yesterday, h, 51), 3.0) for h in range(0, 12)]
+    patcher, _ = _service(features)
+    mail.outbox.clear()
+    with patcher, django_capture_on_commit_callbacks(execute=True):
+        assert rain_watch.check() == 1
+    assert any("Heavy rain" in m.subject for m in mail.outbox)
