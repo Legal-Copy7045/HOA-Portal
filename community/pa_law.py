@@ -1612,6 +1612,26 @@ GUIDES["assistant.thinking"] = Guide(
     "The Act says nothing about it; a speed choice for the help assistant.",
     "As little as possible (quickest): board decision recorded in the minutes.",
 )
+GUIDES["ai.check_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how often the portal checks that the AI service answers.",
+    "Every 15 minutes: board decision recorded in the minutes.",
+)
+GUIDES["ai.check_hours"] = Guide(
+    BOARD,
+    "The Act says nothing about it; when the AI service is checked.",
+    "Around the clock: board decision recorded in the minutes.",
+)
+GUIDES["ai.recheck_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how soon Acorn comes back after the AI service fails.",
+    "Every 2 minutes until it answers: board decision recorded in the minutes.",
+)
+GUIDES["ai.hide_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; the longest Acorn stays hidden after a failure.",
+    "15 minutes: board decision recorded in the minutes.",
+)
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,
     "The Act says nothing about it; a spending limit the board sets for every AI feature.",
