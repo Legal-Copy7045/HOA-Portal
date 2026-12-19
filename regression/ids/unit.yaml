@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31013
+# highest issued: UNIT-31407
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19991,3 +19991,11 @@ UNIT-31010: "regression/tests/test_flaky.py::test_documented_in_the_release_rule
 UNIT-31011: "regression/tests/test_walk_baseline.py::test_a_flow_that_failed_from_timing_never_stops_the_release"
 UNIT-31012: "regression/tests/test_walk_baseline.py::test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat"
 UNIT-31013: "regression/tests/test_walk_baseline.py::test_the_timing_warning_names_flows_only_on_github"
+UNIT-31400: "community/tests/test_assistant.py::test_a_zero_daily_limit_means_no_daily_limit_for_each_person"
+UNIT-31401: "community/tests/test_assistant.py::test_zero_for_both_limits_lets_a_person_keep_asking"
+UNIT-31402: "community/tests/test_assistant.py::test_zero_limits_still_stop_at_the_monthly_ai_limit"
+UNIT-31403: "community/tests/test_assistant.py::test_the_board_may_save_zero_and_the_settings_say_what_it_means"
+UNIT-31404: "community/tests/test_assistant.py::test_about_acorn_says_there_is_no_limit_when_both_are_zero"
+UNIT-31405: "community/tests/test_setup_default_box.py::test_the_default_note_and_its_tick_box_are_one_item_on_every_step"
+UNIT-31406: "community/tests/test_setup_default_box.py::test_the_help_assistant_step_shows_each_default_once_beside_its_tick_box"
+UNIT-31407: "community/tests/test_setup_default_box.py::test_the_stylesheet_keeps_the_box_a_single_stacked_item"
