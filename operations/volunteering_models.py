@@ -58,6 +58,9 @@ class VolunteerActivity(models.Model):
     # A turn not marked done this many days after it ends: the runners are told.
     late_days = models.PositiveSmallIntegerField(default=2)
     photo_required = models.BooleanField(default=True)
+    # D-VOLUNTEER-NAMES: neighbors who accepted the terms see who holds each turn (first
+    # name and last initial); off, they see only "Taken". The runners always see full names.
+    show_names = models.BooleanField(default=True)
     # Nothing marked done for this many days in the season: the board is told.
     safety_net_days = models.PositiveSmallIntegerField(null=True, blank=True)
     state = models.CharField(

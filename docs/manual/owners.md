@@ -169,12 +169,13 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 **Where:** Community → **Volunteer** (when the board switched it on). Owners, household members and tenants with a login volunteer; everyone with community pages sees the activities. The committee running an activity (and the board) use Property & vendors → **Volunteering**.
 
 - An activity (for example lawn care) is split into turns, usually a week each. Its title, subtitle and **What the job is** are written by the committee.
+- The **season** strip at the top shows every turn at a glance, one block each in date order: solid for done, pale for taken, an amber outline when offered for a swap, dashed red when nobody has it yet, red when it was missed; your current turn is ringed. Open a turn from the list below it. The strip shows no names.
 - Before your first turn you read the **volunteer terms** and accept them: check the box, confirm you are 18 or older and type your name. When the board adopts a new version, you accept it again before your next sign-up.
 - **Take this turn** on an open turn. You get a reminder a week before and the day before; **Add to my calendar** on your turn.
 - **Back out** until 48 hours before your turn starts; it opens again and the backup list is told. After that, **offer a swap** (to anyone, or a trade for someone's turn) until 24 hours before, or ask the committee. Nothing changes until someone accepts.
 - **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
 - **Join the backup list** to be asked when a turn opens late or is missed.
-- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before).
+- Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before), unless the committee chose to hide names for that activity.
 
 ## Help
 

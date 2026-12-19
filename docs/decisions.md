@@ -3951,3 +3951,15 @@ The owner asked for "a lightweight full screen wizard for HOs to set up their ac
 - A done record is append-only with photos re-encoded the vendor reviews' way (scanned, location and camera details removed, original never kept), at least one when the activity asks; the committee may cover a turn and the record shows who did it.
 - Daily job `volunteer_reminders` (8:07 AM community time, paused on the test box, nothing while the feature is off): reminders a week and a day before and on the last day; the committee when a turn is still open `open_alert_days` before and when one isn't marked done `late_days` after (the backup list asked); the board after `safety_net_days` with nothing done; swap requests past their end expire. `VolunteerNotice` sends each once.
 - An announcement may link to an open activity (comms 0058): Pick a turn on its page; its email says volunteering needs a login and to reply to ask the board for one; mailed to paper homes, the text says to sign in or ask the board.
+
+## D-VOLUNTEER-STRIP. The season strip on the volunteering pages (owner, 2026-12-19)
+
+**Owner's request** (Steve, 2026-12-19): "I thought the volunteering page had a timeline view, did that disappear or not get built?" The mockup's season row was left out of 0.143.0.
+
+**How**: the owner's activity page and the committee view show every turn of the season as one block in order (`templates/operations/volunteering/_season_strip.html`), labeled by month, with a key; the blocks are not links (the list below links every turn, and 44px tap targets for a season of turns would not fit a phone). Five looks (`operations/volunteering.STRIP`): done (solid), taken (pale, also this turn), offered for a swap (amber outline), open (dashed red), missed or not marked done (red fill); the current turn is ringed. Each look differs by its border as well as its color and each block carries its dates and state as text for screen readers, so it reads in black and white. The strip names nobody: names stay in the list below under the D-VOLUNTEER rules.
+
+## D-VOLUNTEER-NAMES. The committee chooses whether neighbors see volunteers' names (owner, 2026-12-19)
+
+**Owner's request** (Steve, 2026-12-19): "put a setting in for the board/committee on whether names are shown or not."
+
+**How**: `VolunteerActivity.show_names` (operations 0029, default on, the D-VOLUNTEER behavior): on, neighbors who accepted the terms see a first name and last initial on the activity, turn and swap pages; off, they see "Taken" and "A neighbor". The people running the activity (its committee and the board, plus the manager and auditor on the board side) always see full names. Set on the activity's form ("Show volunteers' names to neighbors") by whoever runs it; the change is audited like any other activity field. The season strip names nobody either way.

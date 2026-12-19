@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31836
+# highest issued: UNIT-32405
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20384,3 +20384,9 @@ UNIT-31833: "operations/tests/test_volunteering.py::test_holders_are_reminded_af
 UNIT-31834: "payments/tests/test_refund_receipt.py::test_a_stale_pending_report_never_covers_a_final_status"
 UNIT-31835: "payments/tests/test_refund_receipt.py::test_a_stale_completed_report_never_covers_a_failed_one"
 UNIT-31836: "operations/tests/test_volunteering.py::test_a_missed_turn_is_told_after_sign_up_closes"
+UNIT-32400: "operations/tests/test_volunteering.py::test_every_turn_state_has_a_strip_look"
+UNIT-32401: "operations/tests/test_volunteering.py::test_the_season_strip_shows_each_turn_on_both_pages"
+UNIT-32402: "operations/tests/test_volunteering.py::test_the_committee_hides_names_from_neighbors"
+UNIT-32403: "operations/tests/test_volunteering.py::test_names_are_shown_unless_the_committee_says_otherwise"
+UNIT-32404: "operations/tests/test_volunteering.py::test_only_the_runners_change_whether_names_show"
+UNIT-32405: "operations/tests/test_volunteering.py::test_the_form_offers_the_names_setting"
