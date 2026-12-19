@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Prints CHANGELOG.md's section for a version (the release notes). Usage: release_notes.py 1.2.3"""
+
 import re
 import sys
 from pathlib import Path

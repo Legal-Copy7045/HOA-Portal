@@ -6,6 +6,7 @@ pull_request: by the files the PR changes (BASE...HEAD). push to main: no group;
 v<VERSION> tag. schedule / workflow_dispatch: every group, full=true (dispatch with RELEASE_INPUT=true on main also
 releases an untagged VERSION). Locally: EVENT=pull_request BASE=origin/main HEAD=HEAD python3 .github/scripts/changes.py
 """
+
 import os
 import re
 import subprocess
@@ -26,16 +27,23 @@ full = release = False
 
 def untagged() -> bool:
     v = Path("VERSION").read_text().strip()
-    return subprocess.run(["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/v{v}"],
-                          capture_output=True).returncode != 0
+    return (
+        subprocess.run(
+            ["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/v{v}"],
+            capture_output=True,
+        ).returncode
+        != 0
+    )
 
 
 def changed(spec: str) -> list[str] | None:
     """The paths `git diff` names for ``spec``, NUL-separated and unquoted (any name, 0.91.1
     review EXP-002), a rename by both paths (--no-renames: a moved or deleted pinned file
     counts by its old path too); None when git cannot tell."""
-    diff = subprocess.run(["git", "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", spec],
-                          capture_output=True)
+    diff = subprocess.run(
+        ["git", "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", spec],
+        capture_output=True,
+    )
     if diff.returncode != 0:
         return None
     return [f for f in diff.stdout.decode("utf-8", "replace").split("\0") if f]
@@ -50,7 +58,9 @@ def pinned_since_main() -> bool:
         files = changed(spec)
         if files is None:
             return True
-        if any(any(p.search(f) for p in pins) for f in files if not any(p.search(f) for p in ignore)):
+        if any(
+            any(p.search(f) for p in pins) for f in files if not any(p.search(f) for p in ignore)
+        ):
             return True
     return False
 
@@ -85,7 +95,11 @@ else:  # schedule, workflow_dispatch
         # that changes none runs on the owner's PC instead of GitHub's runners. When
         # main cannot be compared, pins stays true (GitHub's runners, EXP-003).
         out["pins"] = pinned_since_main()
-    release = os.environ.get("RELEASE_INPUT") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main" and untagged()
+    release = (
+        os.environ.get("RELEASE_INPUT") == "true"
+        and os.environ.get("GITHUB_REF") == "refs/heads/main"
+        and untagged()
+    )
 
 out.update(full=full, release=release)
 lines = [f"{k}={'true' if v else 'false'}" for k, v in out.items()]

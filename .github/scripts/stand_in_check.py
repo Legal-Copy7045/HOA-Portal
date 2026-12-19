@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Stand-in review outcomes recorded (D-STAND-IN, owner 2026-12-19).
+
+Our own review in Aikido's place is an independent Claude reviewer run by the release or builder
+thread (regression/stand_in_review.py); it posts nothing on GitHub. Its findings and the thread's
+outcome for each are committed in regression/reviews/stand-in/<branch>.json. This check, in
+ci-result on pull requests, fails when a pull request that changes code has no such record, or when
+a critical, high or medium finding has no outcome: fixed, not-real (with the reason) or catch-up
+(with its issue; never for critical or high). Read-only: the GitHub REST API with the job's
+GITHUB_TOKEN (contents: read, pull-requests: read).
+
+    GITHUB_TOKEN=... HEAD_SHA=... HEAD_REF=... python3 stand_in_check.py OWNER/REPO NUMBER
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+
+RECORDS = "regression/reviews/stand-in"
+HOLDS = ("critical", "high", "medium")
+OUTCOMES = ("fixed", "not-real", "catch-up")
+# What counts as code: a pull request touching none of these (docs, records, requirements from
+# Dependabot) needs no stand-in review.
+CODE = re.compile(
+    r"(\.(py|html|js|sh)$|^\.github/|(^|/)Dockerfile|(^|/)compose[^/]*\.ya?ml$|^infra/)"
+)
+BOTS = ("dependabot[bot]",)
+
+
+def slug(branch: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", branch).strip("-") or "branch"
+
+
+def needs_review(files: list[str], author: str) -> bool:
+    return author not in BOTS and any(CODE.search(f) for f in files)
+
+
+def problems(record: dict) -> list[str]:
+    """What still keeps the record from letting the merge through (empty: fine)."""
+    out = []
+    if record.get("status") != "done":
+        out.append("the review did not finish (status is not done)")
+    for f in record.get("findings", []):
+        sev, outcome = f.get("severity", ""), f.get("outcome", "open")
+        note, issue = str(f.get("note", "")).strip(), str(f.get("issue", "")).strip()
+        name = f"{f.get('id', '?')} ({sev}) {f.get('title', '')}"[:160]
+        if sev not in HOLDS:
+            continue
+        if outcome not in OUTCOMES:
+            out.append(f"{name}: no outcome yet")
+        elif outcome == "not-real" and not note:
+            out.append(f"{name}: not-real needs the reason")
+        elif outcome == "catch-up" and sev in ("critical", "high"):
+            out.append(f"{name}: a {sev} finding is fixed before the merge, never queued")
+        elif outcome == "catch-up" and not re.fullmatch(r"#\d+", issue):
+            out.append(f"{name}: catch-up needs its issue (#N)")
+    return out
+
+
+def _get(url: str, token: str):
+    req = urllib.request.Request(  # noqa: S310 - fixed https URL
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "hoa-portal-stand-in-check",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 # noqa: S310
+        return json.load(resp)
+
+
+def _files(repo: str, number: int, token: str) -> list[str]:
+    names, page = [], 1
+    while True:
+        got = _get(
+            f"https://api.github.com/repos/{repo}/pulls/{number}/files?per_page=100&page={page}",
+            token,
+        )
+        names += [f["filename"] for f in got]
+        if len(got) < 100:
+            return names
+        page += 1
+
+
+def _safe(text: str) -> str:
+    return text.replace("::", ": :").replace("\r", " ").replace("\n", " ")
+
+
+def main(argv: list[str]) -> int:
+    repo, number = argv[1], int(argv[2])
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    sha, ref = os.environ.get("HEAD_SHA", ""), os.environ.get("HEAD_REF", "")
+    if not (token and sha and ref):
+        print("Stand-in review: missing token, head commit or head branch.")
+        return 1
+    pr = _get(f"https://api.github.com/repos/{repo}/pulls/{number}", token)
+    if not needs_review(_files(repo, number, token), (pr.get("user") or {}).get("login", "")):
+        print("Stand-in review: this pull request changes no code; none needed.")
+        return 0
+    path = f"{RECORDS}/{slug(ref)}.json"
+    try:
+        got = _get(f"https://api.github.com/repos/{repo}/contents/{path}?ref={sha}", token)
+    except urllib.error.HTTPError as err:
+        if err.code != 404:
+            raise
+        print(f"Stand-in review: no record at {path}. Run regression/stand_in_review.py (brief,")
+        print("the reviewer, record) and commit the record with each finding's outcome.")
+        return 1
+    record = json.loads(base64.b64decode(got["content"]))
+    todo = problems(record)
+    lows = [
+        f
+        for f in record.get("findings", [])
+        if f.get("severity") not in HOLDS and f.get("outcome", "open") == "open"
+    ]
+    counts = {}
+    for f in record.get("findings", []):
+        counts[f.get("severity", "?")] = counts.get(f.get("severity", "?"), 0) + 1
+    summary = ", ".join(f"{n} {s}" for s, n in counts.items()) or "no findings"
+    print(f"Stand-in review of {str(record.get('reviewed_commit', ''))[:7]}: {summary}.")
+    if lows:
+        print(f"{len(lows)} low or info finding(s) without an outcome (not blocking).")
+    if not todo:
+        print("Every critical, high and medium finding has its outcome.")
+        return 0
+    for line in todo:
+        # Record text is branch content: never a workflow command.
+        print(_safe(f"- {line}"))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

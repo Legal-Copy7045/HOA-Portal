@@ -1,85 +1,66 @@
 #!/usr/bin/env python3
-"""Stand-in review: our own inline pull request review in Aikido's place (D-STAND-IN, owner 2026-12-19).
+"""Stand-in review: our own independent review in Aikido's place (D-STAND-IN, owner 2026-12-19).
 
 Aikido stopped reviewing pull requests on 2026-12-18 (free plan out of credits). Steve: "imitate it's
-functionality and provide the same review approach to the PRs". The review itself is a Claude reviewer
-(Opus) in the release or builder thread, read-only, on the pull request's diff; this script writes its
-brief, posts its findings as inline review conversations on the pull request, posts its re-check
-follow-ups, and lists what still waits for an answer. ci-result's "Review conversations answered" step
-(.github/scripts/aikido_threads.py) holds the merge while a stand-in conversation ends with the stand-in.
+functionality and provide the same review approach to the PRs", then "is doing it via github comments
+the most efficient, or should you just do your own independent review by a different method?" and
+"your review should be ahead of CR, so that you can fix anything you find before CR finds it."
 
-    python3 regression/stand_in_review.py brief [--base origin/main] [--pr N]
-    python3 regression/stand_in_review.py post N FINDINGS.json [...] [--dry-run]
-    python3 regression/stand_in_review.py status N
-    python3 regression/stand_in_review.py wait N [--timeout 30]   # until CodeRabbit's review is done
+So the stand-in posts nothing on GitHub. A fresh, read-only Claude reviewer (Opus), given only this
+brief and the code (never the builder's reasoning), writes a findings file; the thread fixes each
+real finding and records an outcome for every one; the record is committed and ci-result's step
+"Stand-in review outcomes recorded" (.github/scripts/stand_in_check.py) holds the merge while a
+critical, high or medium finding has none. Only then is CodeRabbit asked to review the cleaned-up head.
 
-A stand-in comment is one the repository owner's account posted (the threads post with it) whose body
-carries the marker below; a reply without the marker is our answer. Findings files use the regression
-suite's findings schema (standard.FINDINGS_SCHEMA: id, severity, title, file, line, description, ...)
-plus `rechecks` [{fp, fixed, note}] for the re-check after fixes, so the release security review's
-own bugs/claims/exposure findings (CI-014) can be posted as they are. GitHub through `gh api` (REST).
+    python3 regression/stand_in_review.py brief [--base origin/main]
+    python3 regression/stand_in_review.py record FINDINGS.json [...]      # into the branch's record
+    python3 regression/stand_in_review.py outcome ID fixed|not-real|catch-up [--note ...] [--issue #N]
+    python3 regression/stand_in_review.py check                           # what CI checks, locally
+    python3 regression/stand_in_review.py wait N [--timeout 30]           # CodeRabbit's review done?
+    python3 regression/stand_in_review.py status N                        # CodeRabbit: running, unanswered
+
+Findings files use the regression suite's findings schema (standard.FINDINGS_SCHEMA), so the
+release security review's own bugs/claims/exposure files (CI-014) can be recorded as they are
+instead of running a second reviewer.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
+import fnmatch
 import json
 import re
 import subprocess  # nosec B404 - runs gh and git only, fixed argument lists
 import sys
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = HERE / "out" / "stand-in"
+sys.path.insert(0, str(ROOT / ".github" / "scripts"))
+sys.path.insert(0, str(HERE))
 
-MARKER = "<!-- stand-in-review"
-MARKER_RE = re.compile(r"<!-- stand-in-review fp=([0-9a-f]{12}) sev=([a-z]+) -->")
-CLOSED = (
-    "\u2705"  # a stand-in note starting with a check mark closes the conversation (as Aikido's did)
-)
-ICON = {
-    "critical": ":red_circle:",
-    "high": ":orange_circle:",
-    "medium": ":yellow_circle:",
-    "low": ":large_blue_circle:",
-    "info": ":white_circle:",
-}
-HOLDS = ("critical", "high", "medium")  # later rounds: only these, when genuine, hold the merge
-POSTED = ("critical", "high", "medium", "low")  # info is left out, as Aikido left it out
-FOOTER = (
-    "<sub>Stand-in review (in place of Aikido, D-STAND-IN). Answer with the fix or the reason; "
-    'a low or hardening item gets "queued for catch-up" and an issue.</sub>'
-)
+import aikido_threads  # noqa: E402
+import stand_in_check  # noqa: E402
 
-TASK = """Your task (stand-in review, in place of Aikido's pull request review): review ONLY what this pull request
+RECORDS = ROOT / stand_in_check.RECORDS
+
+TASK = """Your task (stand-in review, in place of Aikido's pull request review): review ONLY what this branch
 changes, as Aikido's AI code review did: security issues and logic bugs that a person could hit, at medium
-severity and up, plus lows worth a catch-up item. Look for: authorization gaps (a role, a lot or a person reached
+severity and up, plus lows worth a catch-up item. You are independent: you get this brief and the code, not
+the builder's notes; judge the code as it is. Look for: authorization gaps (a role, a lot or a person reached
 out of scope, a self-grant, a manager deciding, own matters), injection (SQL, template, header, command), unsafe
 HTML, CSRF or anonymous reach, secrets or personal data in logs, append-only records edited in place, money not in
 integer cents or rounding that loses a cent, race conditions and double submits, missing rate limits on sign-in
 or codes, unchecked uploads, SSRF, workflow injection or over-broad permissions in .github/, and plain logic bugs
 (wrong condition, wrong field, an off-by-one, a path that crashes, a check that never runs). Skip style, naming,
-missing docs and anything the diff did not touch. Every finding names `file` and `line` on the NEW side of the
-diff (a line this pull request added or changed whenever possible), says what goes wrong in `scenario`, and the
-fix in `recommendation`. Severity: critical (anyone can take data or money now), high (a signed-in person can
-reach beyond their role, or money or a record goes wrong), medium (a real weakness that needs a condition),
-low (hardening), info (not posted). Reviewer name in the JSON: "stand-in". Ids: SIR-001 onward.
+missing docs and anything the diff did not touch. Every finding names `file` and `line`, says what goes wrong in
+`scenario`, and the fix in `recommendation`. Severity: critical (anyone can take data or money now), high (a
+signed-in person can reach beyond their role, or money or a record goes wrong), medium (a real weakness that
+needs a condition), low (hardening), info. Reviewer name in the JSON: "stand-in". Ids: SIR-001 onward.
 """
-
-
-# --------------------------------------------------------------------------- helpers
-
-
-def fingerprint(finding: dict) -> str:
-    """Stable across rounds: the file and the title, not the line (lines move as fixes land)."""
-    key = f"{finding.get('file', '')}|{' '.join(str(finding.get('title', '')).lower().split())}"
-    return hashlib.sha256(key.encode()).hexdigest()[:12]
-
-
-def marker(fp: str, sev: str) -> str:
-    return f"<!-- stand-in-review fp={fp} sev={sev} -->"
 
 
 def _git(*args: str) -> str:
@@ -88,28 +69,19 @@ def _git(*args: str) -> str:
     ).stdout.strip()
 
 
-def _gh(path: str, method: str = "GET", payload: dict | None = None):
-    cmd = ["gh", "api", "-X", method, path]
-    if payload is not None:
-        cmd += ["--input", "-"]
+def _gh(path: str):
     out = subprocess.run(  # nosec B603 B607
-        cmd,
-        input=json.dumps(payload) if payload is not None else None,
-        capture_output=True,
-        text=True,
-        check=False,
+        ["gh", "api", path], capture_output=True, text=True, check=False
     )
     if out.returncode:
-        raise SystemExit(f"gh api {method} {path} failed: {out.stderr.strip()[:400]}")
+        raise SystemExit(f"gh api {path} failed: {out.stderr.strip()[:400]}")
     return json.loads(out.stdout) if out.stdout.strip() else None
 
 
 def _pages(path: str) -> list:
-    """Every page by hand (`--paginate` can stop after the first page here)."""
     items, page = [], 1
-    sep = "&" if "?" in path else "?"
     while True:
-        got = _gh(f"{path}{sep}per_page=100&page={page}") or []
+        got = _gh(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}") or []
         items += got
         if len(got) < 100:
             return items
@@ -126,117 +98,73 @@ def repo() -> str:
     return m.group(1)
 
 
-def commentable(patch: str) -> set[int]:
-    """New-side line numbers a review comment can sit on (added and context lines of each hunk)."""
-    lines, right = set(), 0
-    for row in (patch or "").splitlines():
-        hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", row)
-        if hunk:
-            right = int(hunk.group(1))
+def record_path(branch: str | None = None) -> Path:
+    branch = branch or _git("rev-parse", "--abbrev-ref", "HEAD")
+    return RECORDS / f"{stand_in_check.slug(branch)}.json"
+
+
+# --------------------------------------------------------------------------- the review record
+
+
+def merge(record: dict, findings: list[dict]) -> dict:
+    """Add new findings (same file and title as one already there: kept once, its outcome kept).
+    Only what the record needs is kept: no description or scenario in a public repository."""
+    have = {
+        (f.get("file", ""), _norm(f.get("title", ""))) for f in record.setdefault("findings", [])
+    }
+    taken = {f.get("id") for f in record["findings"]}
+    for f in findings:
+        key = (f.get("file", ""), _norm(f.get("title", "")))
+        if key in have:
             continue
-        if row.startswith("-") or row.startswith("\\"):
-            continue
-        lines.add(right)
-        right += 1
-    return lines
-
-
-def comment_body(f: dict, fp: str, where_note: str = "") -> str:
-    sev = f.get("severity", "medium")
-    head = (
-        f"{ICON.get(sev, '')} **{sev.capitalize()}** - **{_one_line(f.get('title', 'Finding'))}**"
-    )
-    if sev == "critical":
-        # A public repository: the way in stays out of the comment until the fix is pushed.
-        parts = [
-            head,
-            "",
-            "Details are kept in the release thread until the fix is pushed (public repository).",
-        ]
-    else:
-        parts = [head, ""]
-        if where_note:
-            parts += [where_note, ""]
-        parts.append(str(f.get("description", "")).strip())
-        if f.get("scenario"):
-            parts += ["", f"**What goes wrong:** {str(f['scenario']).strip()}"]
-        if f.get("recommendation"):
-            parts += ["", f"**Fix:** {str(f['recommendation']).strip()}"]
-    ident = f.get("id", "")
-    parts += ["", f"{FOOTER} {ident}".rstrip(), marker(fp, sev)]
-    return "\n".join(parts)
-
-
-def _one_line(text: str) -> str:
-    return " ".join(str(text).split())[:160]
-
-
-def load(files: list[str]) -> tuple[list[dict], list[dict]]:
-    findings, rechecks = [], []
-    for name in files:
-        data = json.loads(Path(name).read_text(encoding="utf-8"))
-        for item in data if isinstance(data, list) else [data]:
-            findings += item.get("findings", [])
-            rechecks += item.get("rechecks", [])
-    return findings, rechecks
-
-
-# --------------------------------------------------------------------------- threads
-
-
-def threads(comments: list[dict], owner: str) -> list[dict]:
-    """The pull request's review conversations the stand-in started, oldest first, each with its
-    stand-in fingerprint, severity, its root comment id and its latest comment."""
-    roots: dict[int, list[dict]] = {}
-    for c in sorted(comments, key=lambda c: (c.get("created_at", ""), c["id"])):
-        root = c.get("in_reply_to_id") or c["id"]
-        roots.setdefault(root, []).append(c)
-    out = []
-    for root, convo in roots.items():
-        first = convo[0]
-        m = _stand_in(first, owner)
-        if not m:
-            continue
-        last = convo[-1]
-        out.append(
+        have.add(key)
+        ident = f.get("id") or "SIR-001"
+        while ident in taken:
+            ident = _next_id(taken)
+        taken.add(ident)
+        record["findings"].append(
             {
-                "root": root,
-                "fp": m.group(1),
-                "severity": m.group(2),
-                "path": first.get("path", ""),
-                "title": _title(first.get("body", "")),
-                "last_by_stand_in": bool(_stand_in(last, owner)),
-                "closed": bool(_stand_in(last, owner))
-                and (last.get("body") or "").lstrip().startswith(CLOSED),
-                "replies": [c.get("body", "") for c in convo[1:] if not _stand_in(c, owner)],
-                "url": last.get("html_url", ""),
+                "id": ident,
+                "severity": f.get("severity", "medium"),
+                "title": " ".join(str(f.get("title", "")).split())[:200],
+                "file": f.get("file", ""),
+                "line": f.get("line"),
+                "outcome": "open",
             }
         )
-    return out
+    return record
 
 
-def _stand_in(comment: dict, owner: str):
-    """Only the repository owner's account speaks for the stand-in: a marker pasted by anyone
-    else on this public repository is an ordinary comment."""
-    login = ((comment.get("user") or {}).get("login") or "").lower()
-    if login != owner.lower():
-        return None
-    return MARKER_RE.search(comment.get("body") or "")
+def _norm(text: str) -> str:
+    return " ".join(str(text).lower().split())
 
 
-def _title(body: str) -> str:
-    line = body.strip().splitlines()[0] if body.strip() else ""
-    return line.replace("**", "")[:160]
+def _next_id(taken: set) -> str:
+    n = 1 + max((int(i[4:]) for i in taken if re.fullmatch(r"SIR-\d+", str(i))), default=0)
+    return f"SIR-{n:03d}"
 
 
-def waiting(convos: list[dict]) -> list[dict]:
-    """Conversations that end with the stand-in (a finding or a 'remains' follow-up) and are not closed."""
-    return [t for t in convos if t["last_by_stand_in"] and not t["closed"]]
+def set_outcome(record: dict, ident: str, outcome: str, note: str = "", issue: str = "") -> dict:
+    if outcome not in stand_in_check.OUTCOMES:
+        raise SystemExit(f"outcome is one of {', '.join(stand_in_check.OUTCOMES)}")
+    for f in record.get("findings", []):
+        if f.get("id") == ident:
+            f["outcome"] = outcome
+            if note:
+                f["note"] = " ".join(note.split())[:300]
+            if issue:
+                f["issue"] = issue
+            return record
+    raise SystemExit(f"No finding {ident} in the record.")
 
 
-def to_recheck(convos: list[dict]) -> list[dict]:
-    """Conversations we answered that the stand-in has not looked at again yet."""
-    return [t for t in convos if not t["last_by_stand_in"]]
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def _save(path: Path, record: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
 # --------------------------------------------------------------------------- commands
@@ -249,25 +177,6 @@ def cmd_brief(args) -> int:
     changed = _git("diff", "--name-only", f"{base}..HEAD").splitlines()
     schema = json.loads(json.dumps(FINDINGS_SCHEMA))
     schema["properties"]["reviewer"] = {"enum": ["stand-in"]}
-    schema["properties"]["rechecks"] = {
-        "type": "array",
-        "description": "re-check only: one entry per earlier finding listed below",
-        "items": {
-            "type": "object",
-            "required": ["fp", "fixed"],
-            "properties": {
-                "fp": {"type": "string"},
-                "fixed": {
-                    "type": "boolean",
-                    "description": "fully fixed, or answered with a reason that holds",
-                },
-                "note": {
-                    "type": "string",
-                    "description": "fixed: how; not fixed: why the issue remains",
-                },
-            },
-        },
-    }
     prof = profile()
     text = PREAMBLE.format(
         root=ROOT,
@@ -276,11 +185,9 @@ def cmd_brief(args) -> int:
         schema=json.dumps(schema),
     )
     text += "\n" + TASK
-    text += f"\nThe pull request's changes: `git diff {base[:12]}..HEAD` ({len(changed)} files):\n"
+    text += f"\nThe branch's changes: `git diff {base[:12]}..HEAD` ({len(changed)} files):\n"
     text += "".join(f"- {f}\n" for f in changed[:400])
     claims = load_yaml(HERE / "claims.yaml", []) or []
-    import fnmatch
-
     picked = [
         c
         for c in claims
@@ -291,124 +198,74 @@ def cmd_brief(args) -> int:
             "\nSecurity claims whose code this changes (a broken one is a finding):\n"
             + "".join(f"- {c['id']}: {c['claim']}\n" for c in picked)
         )
-    if args.pr:
-        owner_ = repo().split("/")[0]
-        convos = threads(_pages(f"repos/{repo()}/pulls/{args.pr}/comments"), owner_)
-        again = [t for t in convos if not t["closed"]]
-        if again:
-            text += (
-                "\nRe-check (the earlier round's findings still open). For each, read the code now and our "
-                "replies, and add a `rechecks` entry: fixed true when the fix is complete or the reason "
-                "given holds (a low queued for catch-up with an issue holds); fixed false with the reason "
-                "it remains. Report only NEW problems in `findings` (an earlier one is never repeated).\n"
-            )
-            for t in again:
-                said = " | ".join(_one_line(r) for r in t["replies"][-2:]) or "no reply yet"
-                text += f"- fp {t['fp']} ({t['severity']}, {t['path']}): {t['title']} -- our reply: {said}\n"
+    rec = _load(record_path())
+    if rec.get("findings"):
+        text += (
+            "\nAn earlier round found the items below; read their outcome and the code now. Report a "
+            "listed one again only if its fix is incomplete (same title, say why it remains), and any NEW "
+            "problem:\n"
+        ) + "".join(
+            f"- {f['id']} ({f['severity']}, {f['file']}): {f['title']} -- {f.get('outcome')}"
+            f"{': ' + f['note'] if f.get('note') else ''}\n"
+            for f in rec["findings"]
+        )
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "brief.md").write_text(text, encoding="utf-8")
     print(
-        f"brief: {OUT / 'brief.md'} ({len(changed)} files, base {base[:12]}); findings go to {OUT / 'findings.json'}"
+        f"brief: {OUT / 'brief.md'} ({len(changed)} files, base {base[:12]}); "
+        f"the reviewer writes {OUT / 'findings.json'}"
     )
     return 0
 
 
-def plan(
-    findings: list[dict], files: list[dict], convos: list[dict], first_file: str
-) -> list[dict]:
-    """What to post: new findings only (by fingerprint), each anchored on its line in the diff, else on
-    its file, else (outside this pull request) on the pull request's first file with a note."""
-    seen = {t["fp"] for t in convos}
-    lines = {f["filename"]: commentable(f.get("patch", "")) for f in files}
-    out = []
-    for f in findings:
-        sev = f.get("severity", "medium")
-        if sev not in POSTED:
-            continue
-        fp = fingerprint(f)
-        if fp in seen:
-            continue
-        seen.add(fp)
-        path, line = f.get("file", ""), f.get("line")
-        if path in lines and isinstance(line, int) and line in lines[path]:
-            out.append({"path": path, "line": line, "side": "RIGHT", "body": comment_body(f, fp)})
-        elif path in lines:
-            note = f"_At line {line}, outside the changed lines._" if line else ""
-            out.append({"path": path, "subject_type": "file", "body": comment_body(f, fp, note)})
-        else:
-            where = f"{path}:{line}" if path and line else (path or "the repository")
-            note = f"_About `{where}`, which this pull request does not change._"
-            out.append(
-                {"path": first_file, "subject_type": "file", "body": comment_body(f, fp, note)}
-            )
-    return out
-
-
-def follow_ups(rechecks: list[dict], convos: list[dict], head: str) -> list[dict]:
-    """The re-check's answers, one per open conversation: closed with a check mark, or 'remains'."""
-    by_fp = {t["fp"]: t for t in convos if not t["closed"]}
-    out = []
-    for r in rechecks:
-        t = by_fp.get(r.get("fp", ""))
-        if not t:
-            continue
-        note = str(r.get("note", "")).strip()
-        if r.get("fixed"):
-            body = f"{CLOSED} Re-checked at {head[:7]}: resolved. {note}".rstrip()
-        else:
-            body = f"Partially fixed or not fixed at {head[:7]}.\n\nThis issue remains because {note or '...'}"
-        out.append({"root": t["root"], "body": f"{body}\n\n{marker(t['fp'], t['severity'])}"})
-    return out
-
-
-def cmd_post(args) -> int:
-    rp = repo()
-    owner_ = rp.split("/")[0]
-    pr = _gh(f"repos/{rp}/pulls/{args.number}")
-    head = pr["head"]["sha"]
-    files = _pages(f"repos/{rp}/pulls/{args.number}/files")
-    if not files:
-        raise SystemExit("The pull request changes no files.")
-    convos = threads(_pages(f"repos/{rp}/pulls/{args.number}/comments"), owner_)
-    findings, rechecks = load(args.findings)
-    new = plan(findings, files, convos, files[0]["filename"])
-    replies = follow_ups(rechecks, convos, head)
-    inline = [c for c in new if "line" in c]
-    on_file = [c for c in new if "line" not in c]
-    counts: dict[str, int] = {}
-    for c in new:
-        sev = MARKER_RE.search(c["body"]).group(2)
-        counts[sev] = counts.get(sev, 0) + 1
-    summary = ", ".join(f"{n} {s}" for s, n in counts.items()) or "no new findings"
-    if args.dry_run:
-        print(
-            json.dumps(
-                {"head": head, "review": inline, "file_comments": on_file, "replies": replies},
-                indent=1,
-            )
-        )
-        return 0
-    if new or not replies:
-        body = f"**Stand-in review** of {head[:7]}: {summary}." + (
-            " Nothing to report at medium or above." if not new else ""
-        )
-        _gh(
-            f"repos/{rp}/pulls/{args.number}/reviews",
-            "POST",
-            {"commit_id": head, "event": "COMMENT", "body": body, "comments": inline},
-        )
-    for c in on_file:
-        _gh(f"repos/{rp}/pulls/{args.number}/comments", "POST", {"commit_id": head, **c})
-    for r in replies:
-        _gh(
-            f"repos/{rp}/pulls/{args.number}/comments/{r['root']}/replies",
-            "POST",
-            {"body": r["body"]},
-        )
+def cmd_record(args) -> int:
+    path = record_path()
+    rec = _load(path)
+    findings, status = [], "done"
+    for name in args.findings:
+        data = json.loads(Path(name).read_text(encoding="utf-8"))
+        for item in data if isinstance(data, list) else [data]:
+            findings += item.get("findings", [])
+            if item.get("status") != "done":
+                status = "failed"
+    rec.update(
+        {
+            "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+            "reviewed_commit": _git("rev-parse", "HEAD"),
+            "reviewed_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+            "reviewer": args.reviewer,
+            "status": status,
+        }
+    )
+    merge(rec, findings)
+    _save(path, rec)
+    open_ = [f for f in rec["findings"] if f["outcome"] == "open"]
     print(
-        f"Stand-in review on #{args.number} at {head[:7]}: {summary}; {len(replies)} re-check answer(s)."
+        f"record: {path.relative_to(ROOT)}; {len(rec['findings'])} finding(s), {len(open_)} open."
     )
+    for f in open_:
+        print(f"- {f['id']} {f['severity']}: {f['title']} ({f['file']}:{f.get('line')})")
     return 0
+
+
+def cmd_outcome(args) -> int:
+    path = record_path()
+    _save(path, set_outcome(_load(path), args.id, args.outcome, args.note or "", args.issue or ""))
+    print(f"{args.id}: {args.outcome}")
+    return 0
+
+
+def cmd_check(_args) -> int:
+    path = record_path()
+    if not path.is_file():
+        print(f"No stand-in record at {path.relative_to(ROOT)}.")
+        return 1
+    todo = stand_in_check.problems(_load(path))
+    for line in todo:
+        print(f"- {line}")
+    if not todo:
+        print("Every critical, high and medium finding has its outcome.")
+    return 1 if todo else 0
 
 
 def coderabbit_open(comments: list[dict]) -> list[dict]:
@@ -424,12 +281,8 @@ def coderabbit_open(comments: list[dict]) -> list[dict]:
     return out
 
 
-def _coderabbit_check(rp: str, head: str):
-    from datetime import UTC, datetime
-
-    sys.path.insert(0, str(ROOT / ".github" / "scripts"))
-    import aikido_threads
-
+def _coderabbit(rp: str, number: int):
+    head = _gh(f"repos/{rp}/pulls/{number}")["head"]["sha"]
     runs = (_gh(f"repos/{rp}/commits/{head}/check-runs?per_page=100") or {}).get("check_runs", [])
     return aikido_threads.coderabbit_running(runs, datetime.now(UTC))
 
@@ -437,13 +290,10 @@ def _coderabbit_check(rp: str, head: str):
 def cmd_wait(args) -> int:
     """Wait for CodeRabbit's review of the head commit (its check run 'CodeRabbit' completes when its
     review and inline comments are posted), up to --timeout minutes; then report and go on."""
-    import time
-
     rp = repo()
     deadline = time.monotonic() + args.timeout * 60
     while True:
-        head = _gh(f"repos/{rp}/pulls/{args.number}")["head"]["sha"]
-        running, note = _coderabbit_check(rp, head)
+        running, note = _coderabbit(rp, args.number)
         if not running or time.monotonic() > deadline:
             print(note if not running else f"{note} Gave up waiting after {args.timeout} minutes.")
             return 0
@@ -452,46 +302,43 @@ def cmd_wait(args) -> int:
 
 def cmd_status(args) -> int:
     rp = repo()
-    comments = _pages(f"repos/{rp}/pulls/{args.number}/comments")
-    convos = threads(comments, rp.split("/")[0])
-    wait, again = waiting(convos), to_recheck(convos)
-    head = _gh(f"repos/{rp}/pulls/{args.number}")["head"]["sha"]
-    running, note = _coderabbit_check(rp, head)
-    rabbit = coderabbit_open(comments)
+    running, note = _coderabbit(rp, args.number)
+    rabbit = coderabbit_open(_pages(f"repos/{rp}/pulls/{args.number}/comments"))
     print(note)
     print(f"CodeRabbit conversations nobody has answered: {len(rabbit)}.")
     for c in rabbit:
-        print(f"- CODERABBIT {c.get('path')}:{c.get('line')} {c.get('html_url', '')}")
-    print(
-        f"Stand-in conversations on #{args.number}: {len(convos)}; waiting for our answer: {len(wait)}; "
-        f"answered, waiting for the re-check: {len(again)}."
-    )
-    for t in wait:
-        hold = "holds the merge" if t["severity"] in HOLDS else "low: queue for catch-up"
-        print(f"- WAITING ({hold}) {t['path']}: {t['title']} {t['url']}")
-    for t in again:
-        print(f"- RE-CHECK {t['path']}: {t['title']} {t['url']}")
-    return 1 if (wait or rabbit or running) else 0
+        print(f"- {c.get('path')}:{c.get('line')} {c.get('html_url', '')}")
+    return 1 if (rabbit or running) else 0
 
 
 def main(argv: list[str]) -> int:
-    sys.path.insert(0, str(HERE))
     p = argparse.ArgumentParser(prog="stand_in_review.py")
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("brief")
     b.add_argument("--base", default="origin/main")
-    b.add_argument("--pr", type=int)
-    po = sub.add_parser("post")
-    po.add_argument("number", type=int)
-    po.add_argument("findings", nargs="+")
-    po.add_argument("--dry-run", action="store_true")
-    s = sub.add_parser("status")
-    s.add_argument("number", type=int)
+    r = sub.add_parser("record")
+    r.add_argument("findings", nargs="+")
+    r.add_argument("--reviewer", default="stand-in", help="or release-security-review")
+    o = sub.add_parser("outcome")
+    o.add_argument("id")
+    o.add_argument("outcome", choices=stand_in_check.OUTCOMES)
+    o.add_argument("--note")
+    o.add_argument("--issue", help="#N, for catch-up")
+    sub.add_parser("check")
     w = sub.add_parser("wait")
     w.add_argument("number", type=int)
     w.add_argument("--timeout", type=int, default=30, help="minutes")
+    s = sub.add_parser("status")
+    s.add_argument("number", type=int)
     args = p.parse_args(argv)
-    cmds = {"brief": cmd_brief, "post": cmd_post, "status": cmd_status, "wait": cmd_wait}
+    cmds = {
+        "brief": cmd_brief,
+        "record": cmd_record,
+        "outcome": cmd_outcome,
+        "check": cmd_check,
+        "wait": cmd_wait,
+        "status": cmd_status,
+    }
     return cmds[args.cmd](args)
 
 

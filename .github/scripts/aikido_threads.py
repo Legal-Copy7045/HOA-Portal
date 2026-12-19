@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""No reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; stand-in 2026-12-19, D-STAND-IN).
+"""No outside reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; CodeRabbit 2026-12-19,
+D-STAND-IN). Our own stand-in review posts nothing on GitHub (stand_in_check.py checks its record).
 
-Fails when any review conversation that a reviewer started on the pull request is not
-resolved and still waits for us. Reviewers:
+Fails when any review conversation that an outside reviewer started on the pull request is not
+resolved and still waits for us, or while CodeRabbit's review of the head commit is running:
 - Aikido's app: waits while Aikido spoke last, other than its own closing note ("Based on
   your feedback, we ignored this issue..."): a new finding, or a follow-up ("Partially
   fixed... This issue remains because...") after our reply.
-- The stand-in review (regression/stand_in_review.py): a comment by the repository owner's
-  account carrying the `<!-- stand-in-review` marker; the same rule as Aikido (a stand-in
-  note starting with a check mark closes it). A marker from any other account counts for
-  nothing (a public repository: anyone can comment).
-- CodeRabbit's app, if the owner installs it: waits only while nobody but CodeRabbit has
-  written in the conversation (it acknowledges our replies with chat, which is no follow-up).
+- CodeRabbit's app: waits only while nobody but CodeRabbit has written in the conversation
+  (it acknowledges our replies with chat, which is no follow-up).
 Read-only: GitHub's GraphQL API with the job's GITHUB_TOKEN (pull-requests: read). Run by
 ci-result on pull requests, and again by aikido-recheck.yml whenever a review comment or
 conversation changes.
@@ -31,7 +28,6 @@ from datetime import UTC, datetime
 # EXP-001: never a substring match, so a look-alike account can't speak for Aikido.
 BOTS = frozenset({"aikido-pr-checks", "aikido-pr-checks[bot]"})
 CODERABBIT = frozenset({"coderabbitai", "coderabbitai[bot]"})
-STAND_IN = "<!-- stand-in-review"
 # CodeRabbit's own check run on the head commit: in progress while its review runs, completed when
 # its review (with its inline comments) is posted. 13.5 minutes for 76 files on PR 286 (2026-12-19).
 CODERABBIT_CHECK = "CodeRabbit"
@@ -69,20 +65,9 @@ def _is_bot(comment: dict | None) -> bool:
     return _login(comment) in BOTS
 
 
-def _is_stand_in(comment: dict | None, owner: str) -> bool:
-    """The stand-in review speaks only through the repository owner's account, with its marker."""
-    return (
-        bool(owner)
-        and _login(comment) == owner.lower()
-        and STAND_IN in ((comment or {}).get("body") or "")
-    )
-
-
 def reviewer(first: dict | None, owner: str) -> str:
     if _is_bot(first):
         return "Aikido"
-    if _is_stand_in(first, owner):
-        return "Stand-in"
     if _login(first) in CODERABBIT:
         return "CodeRabbit"
     return ""
@@ -101,7 +86,7 @@ def waiting(threads: list[dict], owner: str = "") -> list[dict]:
             people = {_login(c) for c in (t.get("everyone") or {}).get("nodes") or []}
             if people - CODERABBIT:
                 continue
-        elif not (_is_bot(last[0]) if who == "Aikido" else _is_stand_in(last[0], owner)):
+        elif not _is_bot(last[0]):
             continue
         if (last[0].get("body") or "").lstrip().startswith(CLOSING):
             continue
@@ -208,7 +193,7 @@ def main(argv: list[str]) -> int:
     if note:
         print(note)
     if not open_:
-        print("Reviews: no conversation (Aikido, stand-in, CodeRabbit) is waiting for an answer.")
+        print("Reviews: no conversation (Aikido, CodeRabbit) is waiting for an answer.")
         return 1 if running else 0
     print(f"Reviews: {len(open_)} conversation(s) wait for an answer:")
     for t in open_:

@@ -170,54 +170,55 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   a low-risk or hardening comment gets a reply on the pull request ("queued for the catch-up
   release"), goes on the catch-up list (`docs/claude/roadmap.md`), and starts no new push or CI run. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
   of Aikido fixes that used to restart CI (0.118 fixed 9).
-- **Stand-in review in Aikido's place** (D-STAND-IN, owner 2026-12-19: "imitate it's functionality and
-  provide the same review approach to the PRs"; Aikido's free plan stopped reviewing on 2026-12-18). Every
-  release and builder pull request gets an inline review from a Claude reviewer (Opus, read-only), posted
-  on the pull request under the name "Stand-in review", with Aikido's handling. Free: no service, no
-  credits. Steps, in the thread, while the pull request is still a draft:
-  1. `python3 regression/stand_in_review.py brief --base origin/main` (a stacked branch: `--base` its
-     base branch) writes `regression/out/stand-in/brief.md`: Aikido's focus (security and logic bugs at
-     medium and up, lows for catch-up, no style), the pull request's files, the security claims their
-     code touches, and the findings schema. One reviewer subagent reads it and writes
-     `regression/out/stand-in/findings.json`. Run it alongside the ci stage and the changed areas' tests.
-     When the release's diff-scoped security review (bugs, claims, exposure; CI-014) runs anyway, post
-     its three findings files instead: no extra reviewer.
-  2. `python3 regression/stand_in_review.py post N regression/out/stand-in/findings.json` posts one
-     review: each finding an inline conversation on its line (else on its file) with its severity;
-     info is left out; a critical keeps the way in out of the comment (public repository) until the fix
-     is pushed; a finding already posted (same file and title) is never posted again. `--dry-run` shows it.
-  3. Early round: fix every real finding in one push and reply on each conversation (the fix's commit,
-     or the reason; a low or hardening item: "queued for catch-up" with its issue, below).
-  4. Re-check: `brief --pr N` adds the open conversations and our replies; the reviewer adds a
-     `rechecks` entry for each (and only NEW problems as findings); `post` answers each conversation:
-     a check-mark note closes it, "This issue remains because..." holds it, as Aikido's follow-ups did.
-     Answer those too. Then mark the pull request ready: CI runs once.
-  5. Later rounds (a push after ready): `brief --pr N` and `post` again; a new finding holds the merge
-     only when it is a real security issue or a genuine medium or higher; a low gets "queued for
-     catch-up" and an issue, and starts no push or CI run.
-  `python3 regression/stand_in_review.py status N` lists what waits (exit 1 while any does). The merge
-  check below holds the stand-in's conversations like Aikido's. Time (owner rule: process changes say
-  it): the reviewer takes about 5 to 10 minutes and runs beside the local checks, posting and answering
-  about 2 to 3 minutes, so a clean release adds about 3 to 5 minutes; each re-check round about 5 more.
-  If Aikido comes back, its comments are handled as before alongside the stand-in's; CodeRabbit (free
-  for public repositories; the owner installed its app 2026-12-19; `.coderabbit.yaml`) is handled the
-  same way. CodeRabbit gives no automatic reviews to a repository with fewer than 10 stars, so the
-  thread asks for each review with a pull request comment `@coderabbitai review` at step 1 (and after
-  the fix push); never tick its "Autofix" box (fixes go through our own push). It is done when its
-  check run "CodeRabbit" on the head commit is completed (in progress until its review and inline
-  comments are posted; PR 286, 76 files: 13.5 minutes, 16 comments); `stand_in_review.py wait N`
-  waits for that (`--timeout`, 30 minutes by default, then notes it and goes on), and the merge check
-  fails while it runs, for up to 30 minutes after it started. Its labels map to ours: Critical and
-  Major hold the merge when genuine; Minor, Trivial and nitpicks are catch-up items after the first round.
+- **Stand-in review in Aikido's place, then CodeRabbit** (D-STAND-IN, owner 2026-12-19: "imitate it's
+  functionality and provide the same review approach to the PRs"; "is doing it via github comments the most
+  efficient, or should you just do your own independent review by a different method?"; "your review should
+  be ahead of CR, so that you can fix anything you find before CR finds it"). Aikido's free plan stopped
+  reviewing on 2026-12-18. Every release and builder pull request that changes code gets, in this order,
+  while it is still a draft:
+  1. **Our own review, independent and off GitHub.** `python3 regression/stand_in_review.py brief --base
+     origin/main` (a stacked branch: `--base` its base) writes `regression/out/stand-in/brief.md`: Aikido's
+     focus (security and logic bugs at medium and up, lows for catch-up, no style), the branch's files, the
+     security claims their code touches, earlier rounds' findings, the findings schema. One fresh read-only
+     Opus reviewer gets only that brief (never the builder's notes or reasoning) and writes
+     `regression/out/stand-in/findings.json`; it runs beside the ci stage and the changed areas' tests.
+     When the release's diff-scoped security review (bugs, claims, exposure; CI-014) runs anyway, record its
+     three findings files (`--reviewer release-security-review`) instead: no second reviewer.
+  2. **Record, fix, give every finding an outcome.** `stand_in_review.py record <findings files>` adds the
+     findings to the branch's record `regression/reviews/stand-in/<branch>.json` (id, severity, title, file,
+     line, outcome; no description: public repository). Fix every real one, then `stand_in_review.py outcome
+     SIR-00N fixed --note "<commit>"`, `not-real --note "<why>"` or `catch-up --issue "#N"` (a low or hardening
+     item, with its catch-up issue below; never a critical or high). `stand_in_review.py check` shows what CI
+     will say. Commit the record with the fixes: one push.
+  3. **Then CodeRabbit, on the cleaned-up head** (free for public repositories; installed 2026-12-19). It
+     gives no automatic reviews to a repository with fewer than 10 stars, so comment `@coderabbitai review`
+     on the pull request after that push, and `stand_in_review.py wait N` (its check run "CodeRabbit" on the
+     head commit completes when its review and inline comments are posted; PR 286, 76 files: 13.5 minutes,
+     16 comments; `--timeout` 30 minutes, then noted and not waited for). Answer every CodeRabbit
+     conversation the Aikido way: fix every real one in one push, reply with the fix or the reason. Its
+     Critical and Major hold the merge when genuine; Minor, Trivial and nitpicks after this first round get
+     "queued for catch-up" and an issue. Never tick its "Autofix" box. One more `@coderabbitai review` only
+     if the fixes were large. `.coderabbit.yaml` keeps it on security and logic and lets it review drafts
+     and stacked branches when asked.
+  4. Mark the pull request ready: CI runs once. `stand_in_review.py status N` lists anything still waiting.
+  Merge checks in `ci-result` (pull requests only): "Stand-in review outcomes recorded"
+  (`.github/scripts/stand_in_check.py`) fails when a pull request that changes code (Python, templates,
+  scripts, `.github/`, Docker, compose, `infra/`; Dependabot's excepted) has no record for its branch, the
+  review did not finish, or a critical, high or medium finding has no outcome (not-real needs its reason,
+  catch-up its issue); "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
+  conversations and waits while CodeRabbit's review of the head commit runs (up to 30 minutes after it
+  started). Time per release (owner rule: process changes say it): our reviewer about 5 to 10 minutes beside
+  the local checks (about 0 to 5 added); fixes as found; CodeRabbit after the push about 10 to 15 minutes
+  plus a few to answer; about 15 to 20 minutes added to a clean release, against Aikido's few minutes of
+  watching plus its fix rounds. If Aikido comes back, its comments are handled as before.
 - **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
   then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
   because...") and answer those too, before the merge. `ci-result`'s step "Review conversations
   answered" (`.github/scripts/aikido_threads.py`, GraphQL with the job's token, pull requests only)
   fails while a conversation Aikido started is not resolved and ends with Aikido (its own closing note,
-  "we ignored this issue" or a check mark, counts as closed); from D-STAND-IN the same for the stand-in
-  review's conversations (a comment by the repository owner's account with the `<!-- stand-in-review`
-  marker; a marker from any other account counts for nothing) and for CodeRabbit's (waiting only while
-  nobody else has written in it, since it acknowledges replies with chat); `.github/workflows/aikido-recheck.yml`
+  "we ignored this issue" or a check mark, counts as closed); from D-STAND-IN the same
+  for CodeRabbit's (waiting only while nobody else has written in it, since it acknowledges replies
+  with chat), and while CodeRabbit's review of the head commit is still running; `.github/workflows/aikido-recheck.yml`
   re-runs only the job `ci-result` of the latest finished CI run whenever a review comment or review
   changes on a ready same-repository pull request (about 10 seconds; drafts and forks nothing), so
   answering turns it green again without re-running the suite. Resolving a conversation alone starts

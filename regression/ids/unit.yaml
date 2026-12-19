@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31611
+# highest issued: UNIT-31607
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19991,15 +19991,11 @@ UNIT-31010: "regression/tests/test_flaky.py::test_documented_in_the_release_rule
 UNIT-31011: "regression/tests/test_walk_baseline.py::test_a_flow_that_failed_from_timing_never_stops_the_release"
 UNIT-31012: "regression/tests/test_walk_baseline.py::test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat"
 UNIT-31013: "regression/tests/test_walk_baseline.py::test_the_timing_warning_names_flows_only_on_github"
-UNIT-31600: "core/tests/test_ci_stand_in.py::test_comments_sit_only_on_new_side_lines_of_the_diff"
-UNIT-31601: "core/tests/test_ci_stand_in.py::test_a_finding_keeps_its_fingerprint_when_its_line_moves"
-UNIT-31602: "core/tests/test_ci_stand_in.py::test_findings_are_anchored_on_their_line_else_their_file_else_the_first_file"
-UNIT-31603: "core/tests/test_ci_stand_in.py::test_a_finding_already_posted_is_never_posted_again"
-UNIT-31604: "core/tests/test_ci_stand_in.py::test_a_critical_finding_keeps_the_way_in_out_of_the_public_comment"
-UNIT-31605: "core/tests/test_ci_stand_in.py::test_conversations_wait_until_answered_and_close_with_a_check_mark"
-UNIT-31606: "core/tests/test_ci_stand_in.py::test_only_the_owner_account_speaks_for_the_stand_in"
-UNIT-31607: "core/tests/test_ci_stand_in.py::test_the_merge_check_holds_for_unanswered_stand_in_conversations"
-UNIT-31608: "core/tests/test_ci_stand_in.py::test_coderabbit_conversations_wait_only_until_someone_answers"
-UNIT-31609: "core/tests/test_ci_stand_in.py::test_the_check_step_and_the_procedure_are_wired"
-UNIT-31610: "core/tests/test_ci_stand_in.py::test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes"
-UNIT-31611: "core/tests/test_ci_stand_in.py::test_status_lists_coderabbit_conversations_nobody_answered"
+UNIT-31600: "core/tests/test_ci_stand_in.py::test_a_pull_request_that_changes_code_needs_the_review_and_docs_or_dependabot_do_not"
+UNIT-31601: "core/tests/test_ci_stand_in.py::test_every_medium_and_up_needs_an_outcome_and_lows_never_block"
+UNIT-31602: "core/tests/test_ci_stand_in.py::test_a_critical_or_high_finding_is_never_queued_for_catch_up"
+UNIT-31603: "core/tests/test_ci_stand_in.py::test_the_record_keeps_no_details_and_never_lists_a_finding_twice"
+UNIT-31604: "core/tests/test_ci_stand_in.py::test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes"
+UNIT-31605: "core/tests/test_ci_stand_in.py::test_coderabbit_conversations_wait_only_until_someone_answers"
+UNIT-31606: "core/tests/test_ci_stand_in.py::test_status_lists_coderabbit_conversations_nobody_answered"
+UNIT-31607: "core/tests/test_ci_stand_in.py::test_the_checks_and_the_procedure_are_wired"

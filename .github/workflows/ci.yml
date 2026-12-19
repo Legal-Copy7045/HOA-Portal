@@ -638,8 +638,9 @@ jobs:
           echo "$RESULTS"
           if [ "$IS_DRAFT" = "true" ]; then echo "A draft runs nothing: mark it ready for review to run CI."; exit 1; fi
           if echo "$RESULTS" | grep -qE '"(failure|cancelled)"'; then echo "A needed job failed or was cancelled."; exit 1; fi
-      # No reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; D-STAND-IN 2026-12-19): every conversation
-      # Aikido, the stand-in review or CodeRabbit started is answered, closed or resolved.
+      # No outside reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; D-STAND-IN 2026-12-19): every
+      # conversation Aikido or CodeRabbit started is answered, closed or resolved, and CodeRabbit's review of
+      # the head commit is not still running.
       # aikido-recheck.yml re-runs this job when one changes.
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -654,3 +655,14 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/aikido_threads.py "$REPO" "$NUMBER"
+      # Our own stand-in review (D-STAND-IN, owner 2026-12-19) posts nothing on GitHub: its findings and
+      # each one's outcome are committed in regression/reviews/stand-in/<branch>.json.
+      - name: Stand-in review outcomes recorded
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python3 .github/scripts/stand_in_check.py "$REPO" "$NUMBER"

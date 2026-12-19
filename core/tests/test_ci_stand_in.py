@@ -1,8 +1,12 @@
-"""Stand-in review in Aikido's place (D-STAND-IN, owner 2026-12-19): regression/stand_in_review.py
-posts a Claude reviewer's findings as inline conversations, and ci-result's "Review conversations
-answered" step holds the merge while a stand-in (or CodeRabbit) conversation waits for us."""
+"""Stand-in review in Aikido's place (D-STAND-IN, owner 2026-12-19): our own reviewer posts
+nothing on GitHub; its findings and each one's outcome are committed in
+regression/reviews/stand-in/<branch>.json, and ci-result's "Stand-in review outcomes recorded" step
+holds the merge while a critical, high or medium finding has none. GitHub conversations stay for the
+outside reviewers only (Aikido, CodeRabbit), and the merge waits while CodeRabbit's review runs."""
 
 import importlib.util
+import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -18,7 +22,12 @@ def _load(name, path):
     return mod
 
 
+def _check():
+    return _load("stand_in_check", ROOT / ".github" / "scripts" / "stand_in_check.py")
+
+
 def _sir():
+    sys.path.insert(0, str(ROOT / ".github" / "scripts"))
     return _load("stand_in_review", ROOT / "regression" / "stand_in_review.py")
 
 
@@ -33,104 +42,87 @@ FINDING = {
     "file": "finance/views.py",
     "line": 12,
     "description": "The queryset is not scoped.",
-    "scenario": "An owner opens /finance/x/ for lot 7.",
-    "recommendation": "Use scoping.lots_for(actor).",
+    "scenario": "An owner opens the page for lot 7.",
+    "recommendation": "Use the scoped queryset.",
     "verified": True,
 }
-PATCH = "@@ -10,3 +10,4 @@ def x():\n context\n-old\n+new\n+newer\n context2"
 
 
-def _comment(cid, body, login=OWNER, reply_to=None, path="finance/views.py"):
-    c = {
-        "id": cid,
-        "body": body,
-        "user": {"login": login},
-        "path": path,
-        "created_at": f"2026-12-19T00:00:{cid:02d}Z",
-    }
-    if reply_to:
-        c["in_reply_to_id"] = reply_to
-    return c
+def test_a_pull_request_that_changes_code_needs_the_review_and_docs_or_dependabot_do_not():
+    c = _check()
+    assert c.needs_review(["finance/views.py"], OWNER)
+    assert c.needs_review([".github/workflows/ci.yml"], OWNER)
+    assert c.needs_review(["templates/x.html", "docs/a.md"], OWNER)
+    assert not c.needs_review(["docs/claude/roadmap.md", "CHANGELOG.md", "VERSION"], OWNER)
+    assert not c.needs_review(["requirements/base.txt", "web/app.py"], "dependabot[bot]")
+    assert c.slug("claude/project-thread-wa7n5a") == "claude-project-thread-wa7n5a"
+    assert "/" not in c.slug("../../etc/x")
 
 
-def test_comments_sit_only_on_new_side_lines_of_the_diff():
-    assert _sir().commentable(PATCH) == {10, 11, 12, 13}
+def test_every_medium_and_up_needs_an_outcome_and_lows_never_block():
+    c = _check()
+    rec = {"status": "done", "findings": [dict(FINDING, outcome="open")]}
+    assert c.problems(rec) and "no outcome" in c.problems(rec)[0]
+    rec["findings"][0].update(outcome="fixed")
+    assert c.problems(rec) == []
+    rec["findings"][0].update(outcome="not-real")
+    assert "reason" in c.problems(rec)[0]
+    rec["findings"][0].update(note="the view already filters by the actor's lots")
+    assert c.problems(rec) == []
+    rec["findings"][0].update(outcome="catch-up", note="")
+    assert "issue" in c.problems(rec)[0]
+    rec["findings"][0].update(issue="#312")
+    assert c.problems(rec) == []
+    low = {"status": "done", "findings": [dict(FINDING, severity="low", outcome="open")]}
+    assert c.problems(low) == []
+    assert c.problems({"status": "failed", "findings": []})
 
 
-def test_a_finding_keeps_its_fingerprint_when_its_line_moves():
+def test_a_critical_or_high_finding_is_never_queued_for_catch_up():
+    c = _check()
+    for sev in ("critical", "high"):
+        rec = {
+            "status": "done",
+            "findings": [dict(FINDING, severity=sev, outcome="catch-up", issue="#9")],
+        }
+        assert "never queued" in c.problems(rec)[0]
+
+
+def test_the_record_keeps_no_details_and_never_lists_a_finding_twice():
     m = _sir()
-    moved = dict(FINDING, line=40, title="  board page shows ANOTHER lot's balance ")
-    assert m.fingerprint(FINDING) == m.fingerprint(moved)
-    assert m.fingerprint(FINDING) != m.fingerprint(dict(FINDING, file="finance/other.py"))
-
-
-def test_findings_are_anchored_on_their_line_else_their_file_else_the_first_file():
-    m = _sir()
-    files = [
-        {"filename": "finance/views.py", "patch": PATCH},
-        {"filename": "core/a.py", "patch": PATCH},
+    same = dict(FINDING, line=40, title=" board page shows ANOTHER lot's balance")
+    rec = m.merge({}, [FINDING, same])
+    assert len(rec["findings"]) == 1
+    kept = rec["findings"][0]
+    assert kept["outcome"] == "open"
+    assert set(kept) == {"id", "severity", "title", "file", "line", "outcome"}  # public repository
+    m.set_outcome(rec, "SIR-001", "fixed", note="scoped in abc1234")
+    rec = m.merge(rec, [FINDING, dict(FINDING, title="Second", id="SIR-001")])
+    assert [(f["id"], f["outcome"]) for f in rec["findings"]] == [
+        ("SIR-001", "fixed"),
+        ("SIR-002", "open"),
     ]
-    out = m.plan(
-        [
-            FINDING,
-            dict(FINDING, title="Second", line=99),
-            dict(FINDING, title="Third", file="votes/x.py", line=3),
-            dict(FINDING, title="Info only", severity="info"),
-        ],
-        files,
-        [],
-        "finance/views.py",
-    )
-    assert [("line" in c, c["path"]) for c in out] == [
-        (True, "finance/views.py"),
-        (False, "finance/views.py"),
-        (False, "finance/views.py"),
-    ]
-    assert out[0]["line"] == 12 and out[0]["side"] == "RIGHT"
-    assert out[1]["subject_type"] == "file" and "outside the changed lines" in out[1]["body"]
-    assert "`votes/x.py:3`" in out[2]["body"]
-    assert all(m.MARKER in c["body"] for c in out)
 
 
-def test_a_finding_already_posted_is_never_posted_again():
-    m = _sir()
-    fp = m.fingerprint(FINDING)
-    convos = m.threads([_comment(1, m.comment_body(FINDING, fp))], OWNER)
-    files = [{"filename": "finance/views.py", "patch": PATCH}]
-    assert m.plan([FINDING, dict(FINDING, line=13)], files, convos, "finance/views.py") == []
+def test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes():
+    ci = _ci()
 
+    def run(status, app="coderabbitai"):
+        return {
+            "name": "CodeRabbit",
+            "app": {"slug": app},
+            "status": status,
+            "started_at": "2026-12-19T05:00:00Z",
+        }
 
-def test_a_critical_finding_keeps_the_way_in_out_of_the_public_comment():
-    m = _sir()
-    body = m.comment_body(dict(FINDING, severity="critical"), "a" * 12)
-    assert "Critical" in body and "not scoped" not in body and "lot 7" not in body
-
-
-def test_conversations_wait_until_answered_and_close_with_a_check_mark():
-    m = _sir()
-    fp = m.fingerprint(FINDING)
-    first = _comment(1, m.comment_body(FINDING, fp))
-    convos = m.threads([first], OWNER)
-    assert len(m.waiting(convos)) == 1 and m.waiting(convos)[0]["severity"] == "medium"
-    answered = m.threads([first, _comment(2, "Fixed in 1234567.", reply_to=1)], OWNER)
-    assert not m.waiting(answered) and len(m.to_recheck(answered)) == 1
-    redo = m.follow_ups(
-        [{"fp": fp, "fixed": False, "note": "the export path is still open"}], answered, "abcdef1"
-    )
-    remains = _comment(3, redo[0]["body"], reply_to=1)
-    assert redo[0]["root"] == 1
-    assert len(m.waiting(m.threads([first, _comment(2, "x", reply_to=1), remains], OWNER))) == 1
-    done = m.follow_ups([{"fp": fp, "fixed": True, "note": "scoped"}], answered, "abcdef1")
-    closed = m.threads(
-        [first, _comment(2, "x", reply_to=1), _comment(3, done[0]["body"], reply_to=1)], OWNER
-    )
-    assert not m.waiting(closed) and not m.to_recheck(closed)
-
-
-def test_only_the_owner_account_speaks_for_the_stand_in():
-    m = _sir()
-    forged = _comment(1, m.comment_body(FINDING, m.fingerprint(FINDING)), login="someone-else")
-    assert m.threads([forged], OWNER) == []
+    now = datetime(2026, 12, 19, 5, 10, tzinfo=UTC)
+    assert ci.coderabbit_running([run("in_progress")], now)[0] is True
+    assert ci.coderabbit_running([run("completed")], now)[0] is False
+    assert ci.coderabbit_running([], now)[0] is False  # never asked for: nothing to wait for
+    late = datetime(2026, 12, 19, 5, 31, tzinfo=UTC)
+    held, note = ci.coderabbit_running([run("in_progress")], late)
+    assert held is False and "not waited for" in note
+    assert ci.coderabbit_running([run("in_progress", app="someone")], now)[0] is False
 
 
 def _thread(first, last, everyone=None, resolved=False):
@@ -146,73 +138,43 @@ def _thread(first, last, everyone=None, resolved=False):
     }
 
 
-def test_the_merge_check_holds_for_unanswered_stand_in_conversations():
-    ci = _ci()
-    body = _sir().comment_body(FINDING, "b" * 12)
-    assert [t["who"] for t in ci.waiting([_thread((OWNER, body), (OWNER, body))], OWNER)] == [
-        "Stand-in"
-    ]
-    mark = "<!-- stand-in-review fp=bbbbbbbbbbbb sev=medium -->"
-    remains = f"Partially fixed or not fixed at abc.\n\nThis issue remains because ...\n\n{mark}"
-    assert ci.waiting([_thread((OWNER, body), (OWNER, remains))], OWNER)
-    assert not ci.waiting([_thread((OWNER, body), (OWNER, "Fixed in 1234567."))], OWNER)
-    closing = (
-        "\u2705 Re-checked at abc: resolved.\n\n<!-- stand-in-review fp=bbbbbbbbbbbb sev=medium -->"
-    )
-    assert not ci.waiting([_thread((OWNER, body), (OWNER, closing))], OWNER)
-    assert not ci.waiting([_thread((OWNER, body), (OWNER, body), resolved=True)], OWNER)
-    # A marker from another account on this public repository holds nothing.
-    assert not ci.waiting([_thread(("someone-else", body), ("someone-else", body))], OWNER)
-
-
 def test_coderabbit_conversations_wait_only_until_someone_answers():
     ci = _ci()
     bot = "coderabbitai"
-    assert [t["who"] for t in ci.waiting([_thread((bot, "Issue"), (bot, "Issue"))], OWNER)] == [
-        "CodeRabbit"
-    ]
+    waiting = ci.waiting([_thread((bot, "Issue"), (bot, "Issue"))], OWNER)
+    assert [t["who"] for t in waiting] == ["CodeRabbit"]
     acked = _thread((bot, "Issue"), (bot, "Thanks, noted."), everyone=[bot, OWNER, bot])
     assert not ci.waiting([acked], OWNER)
-
-
-def test_the_check_step_and_the_procedure_are_wired():
-    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    step = next(
-        s
-        for s in ci["jobs"]["ci-result"]["steps"]
-        if s.get("name") == "Review conversations answered"
-    )
-    assert '"$REPO"' in step["run"]  # the owner comes from the repository name
-    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
-    rabbit = yaml.safe_load((ROOT / ".coderabbit.yaml").read_text())
-    assert rabbit["reviews"]["auto_review"]["drafts"] is True
-    assert ".*" in rabbit["reviews"]["auto_review"]["base_branches"]
-    dev = (ROOT / "docs" / "claude" / "development.md").read_text()
-    assert "Stand-in review" in dev and "stand_in_review.py" in dev
-
-
-def _run(status, started="2026-12-19T05:00:00Z", app="coderabbitai", name="CodeRabbit"):
-    return {"name": name, "app": {"slug": app}, "status": status, "started_at": started}
-
-
-def test_a_running_coderabbit_review_holds_the_merge_until_done_or_30_minutes():
-    from datetime import UTC, datetime
-
-    ci = _ci()
-    now = datetime(2026, 12, 19, 5, 10, tzinfo=UTC)
-    assert ci.coderabbit_running([_run("in_progress")], now)[0] is True
-    assert ci.coderabbit_running([_run("completed")], now)[0] is False
-    assert ci.coderabbit_running([], now)[0] is False  # never asked for: nothing to wait for
-    late = datetime(2026, 12, 19, 5, 31, tzinfo=UTC)
-    held, note = ci.coderabbit_running([_run("in_progress")], late)
-    assert held is False and "not waited for" in note
-    # Another app's check named CodeRabbit is not CodeRabbit's.
-    assert ci.coderabbit_running([_run("in_progress", app="someone")], now)[0] is False
+    # Our own comments are never a reviewer's conversation (the stand-in posts nothing).
+    assert not ci.waiting([_thread((OWNER, "note"), (OWNER, "note"))], OWNER)
 
 
 def test_status_lists_coderabbit_conversations_nobody_answered():
     m = _sir()
     bot = "coderabbitai[bot]"
-    alone = _comment(1, "Minor: x", login=bot)
-    answered = [_comment(2, "Major: y", login=bot), _comment(3, "Fixed.", reply_to=2)]
-    assert [c["id"] for c in m.coderabbit_open([alone, *answered])] == [1]
+
+    def c(cid, login, reply_to=None):
+        out = {"id": cid, "user": {"login": login}, "created_at": f"2026-12-19T00:00:{cid:02d}Z"}
+        if reply_to:
+            out["in_reply_to_id"] = reply_to
+        return out
+
+    found = m.coderabbit_open([c(1, bot), c(2, bot), c(3, OWNER, reply_to=2)])
+    assert [x["id"] for x in found] == [1]
+
+
+def test_the_checks_and_the_procedure_are_wired():
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    steps = {s.get("name"): s for s in ci["jobs"]["ci-result"]["steps"]}
+    conv = steps["Review conversations answered"]
+    assert conv["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    mine = steps["Stand-in review outcomes recorded"]
+    assert mine["if"] == "github.event_name == 'pull_request'"
+    assert "stand_in_check.py" in mine["run"]
+    assert mine["env"]["HEAD_REF"] == "${{ github.event.pull_request.head.ref }}"
+    assert "${{" not in mine["run"]  # untrusted values reach the script only through env
+    rabbit = yaml.safe_load((ROOT / ".coderabbit.yaml").read_text())
+    assert rabbit["reviews"]["auto_review"]["drafts"] is True
+    dev = (ROOT / "docs" / "claude" / "development.md").read_text()
+    assert "Stand-in review" in dev and "stand_in_review.py" in dev
+    assert "@coderabbitai review" in dev
