@@ -287,11 +287,13 @@
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
   "current_state": {uses: 1, reason: "inbox state"}
+  "file_on_amendment_ballot": {uses: 1, reason: "inbox: a paper ballot scan matched by its coded reference is filed for the teller only; no owner data shown to the inbox reader"}
   "file_on_arc_request": {uses: 1, reason: "inbox paper form filed"}
   "issue_reply_code": {uses: 1, reason: "inbox reply code"}
   "known_addresses": {uses: 1, reason: "inbox known addresses"}
   "people_for_address": {uses: 1, reason: "inbox sender match"}
   "released_files": {uses: 1, reason: "inbox paper form files"}
+  "return_amendment_paper": {uses: 1, reason: "inbox: a paper ballot the teller returns goes back to the inbox item it came from (ids only)"}
   "return_paper_form": {uses: 1, reason: "inbox paper form returned"}
   "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
   "with_current_state": {uses: 1, reason: "inbox state annotation"}
@@ -410,6 +412,7 @@
   "run": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
+  "_staff_hidden": {uses: 1, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4); ids only"}
 "comms/notify.py":
   "_wants_digest": {uses: 1, reason: "digest preferences"}
   "board_digest_modes": {uses: 1, reason: "board digest preferences"}
@@ -1081,6 +1084,46 @@
   "_open_item_ids": {uses: 1, reason: "suggested agenda: which records are already on the agenda (keys and ids only)"}
 "governance/agenda_views.py":
   "topic_request_file": {uses: 1, reason: "board reads a topic"}
+"governance/amendment_paper.py":
+  "_checkable": {uses: 1, reason: "amendment paper: the ballot's paper scans waiting for the teller, after the caller checked the teller"}
+  "_hold_ballot": {uses: 1, reason: "amendment paper: locks the ballot row while a scan arrives or the teller certifies (ids only)"}
+  "_lock_unchecked": {uses: 1, reason: "amendment paper: locks the unchecked scans of the ballot so checks and certify don't race (ids only)"}
+  "add_mailed": {uses: 1, reason: "amendment paper: the teller adds a mailed paper ballot; the caller already checked the teller"}
+  "add_photo": {uses: 2, reason: "amendment paper: the public QR photo page stores a photo for the one home its HMAC link names (D-AMEND-PAPER card 5); nothing read back"}
+  "check": {uses: 1, reason: "amendment paper: the teller's check of a scan, after the caller checked the teller; casts the home's Ballot at its received time"}
+  "counts": {uses: 1, reason: "amendment paper: counts of scans received, checked and waiting for turnout (numbers only)"}
+  "enclosure_part": {uses: 1, reason: "amendment paper: prints each home's booklet and coded ballot inside its Paper mail batch (board prints; names/addresses already on the letter)"}
+  "files": {uses: 1, reason: "amendment paper: a scan's files for the teller's page, after the caller checked the teller"}
+  "find_by_token": {uses: 1, reason: "amendment paper: resolves a QR link's reference before its HMAC is compared in constant time; nothing shown on a mismatch"}
+  "from_inbox": {uses: 2, reason: "amendment paper: a scan arriving from the inbox, matched by its coded reference, filed on that ballot (ids only)"}
+  "owners_at": {uses: 1, reason: "amendment paper: the home's owners on the received date, so the teller checks the signature against them"}
+  "reference_for": {uses: 1, reason: "amendment paper: the home's coded reference for its printed ballot (created once, ids only)"}
+  "reject": {uses: 1, reason: "amendment paper: the teller rejects a scan with a reason, after the caller checked the teller"}
+  "resolve": {uses: 1, reason: "amendment paper: a typed AMD reference looked up, then its code compared in constant time"}
+  "return_to_inbox": {uses: 1, reason: "amendment paper: the teller returns a scan that is not a ballot to the inbox, after the caller checked the teller"}
+  "scan_for": {uses: 1, reason: "amendment paper: one scan of the ballot for the teller's page, after the caller checked the teller"}
+  "scans": {uses: 1, reason: "amendment paper: the ballot's scans for the teller's list, after the caller checked the teller"}
+  "waiting_lot_ids": {uses: 1, reason: "amendment paper: homes with a paper ballot waiting, so online voting is refused for them meanwhile (ids only)"}
+"governance/amendment_paper_views.py":
+  "_ballot_of": {uses: 1, reason: "amendment photo page: the ballot of the reference the HMAC link names, for its title only"}
+  "paper_file": {uses: 1, reason: "amendment paper: streams a scan's file to the teller, after _teller_ballot checked the teller and the scan belongs to that ballot"}
+"governance/amendment_record.py":
+  "_record_owners": {uses: 1, reason: "amendment instrument: every home and its record owners for the county's index (Declaration § 13.1); the board prints it"}
+  "certified_on": {uses: 1, reason: "amendment record: when the teller certified the ballot (dates only)"}
+  "in_effect": {uses: 1, reason: "amendment record: which passed amendments are in effect (recorded, or certified for the Bylaws) for the as-amended library; public governing text"}
+  "latest": {uses: 1, reason: "amendment record: the newest record row of an amendment (append-only, newest counts)"}
+  "record_recorded": {uses: 1, reason: "amendment record: the board records the county's recording facts, after the caller checked the permission"}
+  "record_signed": {uses: 1, reason: "amendment record: the board records the signing, after the caller checked the permission"}
+  "recorded_copy_ids": {uses: 1, reason: "amendment record: document ids of the stamped copies (ids only)"}
+"governance/amendment_views.py":
+  "amendment_ballot": {uses: 1, reason: "amendment ballot page: whether the chosen teller has an active login, to offer the board's certify-on-paper fallback (a yes/no only)"}
+  "amendment_teller": {uses: 1, reason: "amendment ballot: the board picks a teller by person id; services check they are a current owner, not board or manager"}
+"governance/amendments.py":
+  "certified": {uses: 1, reason: "amendment ballot: the teller's certificate rows (counts only)"}
+  "certify": {uses: 1, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
+  "of_vote": {uses: 1, reason: "amendment ballot: which amendment ballot a question's Vote belongs to (ids only)"}
+  "send_links": {uses: 1, reason: "amendment ballot: the homes' owners to email the ballot link at opening (system send, audit counts only)"}
+  "turnout": {uses: 1, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
 "governance/attendance_log.py":
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "_roles": {uses: 1, reason: "attendance log: the attendee's board seat, manager role and committee membership on the meeting date, stored on their own log line (board and manager read the log)"}
@@ -1215,6 +1258,7 @@
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
 "governance/paper_voting.py":
+  "_attachment_for.attachment": {uses: 1, reason: "voting notice: renders the home's coded ballot PDF for the owner who chose email (sent only to that home's notice addresses)"}
   "_homes": {uses: 1, reason: "homes without a ballot email at a vote opening (system task, counts only)"}
   "_paper_after_failed_email": {uses: 1, reason: "voting notice: letters after a failed email (system task after commit)"}
   "deliver_notice": {uses: 1, reason: "voting notice: an after-commit send record (system task, ids only)"}
@@ -1293,6 +1337,7 @@
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
   "name_reviewer": {uses: 1, reason: "SEC-002: the amendment reviewer named for one vote (board only)"}
   "notice_sentence": {uses: 1, reason: "whether this meeting's notice carries the statutory quorum sentence"}
+  "on_amendment_ballot": {uses: 1, reason: "statute rules: whether a Vote is an amendment ballot question (ids only)"}
   "recordings": {uses: 1, reason: "recording links of a meeting the caller can already open"}
   "requests": {uses: 1, reason: "candidate names who asked for the session, shown on the election page like the ballot"}
   "reviewer": {uses: 2, reason: "the reviewer's name on a vote page the caller can open"}
