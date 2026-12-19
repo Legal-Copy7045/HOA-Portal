@@ -1526,6 +1526,12 @@ def thinking() -> str:
 THINKING_LEVELS = ("least", "low", "medium", "high", "google")
 
 
+def _daft_kind(question: str) -> str | None:
+    from community import acorn_daft
+
+    return acorn_daft.kind_of(question)
+
+
 def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
@@ -1536,7 +1542,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if not features.enabled(FEATURE, request):
         raise AssistantError("I'm switched off just now. The board can still help.")
     raw = " ".join((question or "").split())
-    if len(raw) < 3:
+    if len(raw) < 3 and not _daft_kind(raw):  # "hi", "yo", "ty" are daft, not empty
         raise AssistantError("Ask me something first!")
     if len(raw) > MAX_QUESTION:
         raise AssistantError(

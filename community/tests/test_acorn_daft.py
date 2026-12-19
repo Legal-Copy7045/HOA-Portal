@@ -212,8 +212,21 @@ def test_a_day_of_remembrance_gets_plain_words_but_still_the_time():
 
 def test_never_for_money_fines_or_legal_matters():
     request = _Req(_owner())
-    with mock.patch("community.acorn_daft.kind_of", return_value="joke"):
+    joke = re.match("tell me a joke", "tell me a joke")
+    with mock.patch("community.acorn_daft._match", return_value=("joke", joke)):
+        assert acorn_daft.answer("tell me a joke", request) is not None  # the guard is reached
         assert acorn_daft.answer("tell me a joke about my late fee", request) is None
+
+
+def test_two_letter_hellos_get_an_answer_not_ask_me_something_first(client, on):
+    client.force_login(_owner())
+    with mock.patch("core.ai.answer_question") as never:
+        for question in ("hi", "yo", "ty"):
+            page = client.post(reverse("assistant_ask"), {"question": question})
+            assert 'data-testid="assistant-playful"' in page.content.decode(), question
+        empty = client.post(reverse("assistant_ask"), {"question": "zq"})
+    never.assert_not_called()
+    assert "Ask me something first!" in empty.content.decode()
 
 
 def test_the_same_line_never_comes_twice_in_a_row():
