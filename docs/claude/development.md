@@ -190,7 +190,9 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
      SIR-00N fixed --note "<commit>"`, `not-real --note "<why>"` or `catch-up --issue "#N"` (a low or hardening
      item, with its catch-up issue below; never a critical or high). `stand_in_review.py check` shows what CI
      will say. Commit the record with the fixes: one push.
-  3. **Then CodeRabbit, on the cleaned-up head** (free for public repositories; installed 2026-12-19). It
+  3. **Then CodeRabbit, on the cleaned-up head: release pull requests only** (free for public repositories;
+     installed 2026-12-19; about one review an hour here, so it is spent on the release pull request, which holds
+     every folded branch; builder pull requests get only steps 1 and 2). It
      gives no automatic reviews to a repository with fewer than 10 stars, so comment `@coderabbitai review`
      on the pull request after that push, and `stand_in_review.py wait N` (its check run "CodeRabbit" on the
      head commit completes when its review and inline comments are posted; PR 286, 76 files: 13.5 minutes,
