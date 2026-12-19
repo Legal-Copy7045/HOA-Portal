@@ -233,6 +233,7 @@ _SPECS = [
         "A new login's set-up email was answered with \"This wasn't me\"",
         "user_id",
         "locked",
+        "generation",
     ),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(

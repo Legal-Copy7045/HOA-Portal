@@ -329,3 +329,24 @@ def test_a_buyers_copy_counts_the_sellers_answers_without_showing_them(
     assert "Already answered for this home before your ownership" in text
     assert "Not answered yet" not in text
     assert text.count("[ X ]") == 1  # only the buyer's own FOR
+
+
+def test_a_proxy_holders_copy_never_says_before_your_ownership(w):
+    """Review SIR-006: someone who isn't an owner sees "by someone else"."""
+    ballot, (first, _second) = _two(w)
+    from community.models import Lot
+
+    lot = Lot.objects.unscoped("t").get(pk=_home(w["owners"][0]))
+    fill = {
+        "number": 1,
+        "voter": "Pat Proxy (demo)",
+        "made_at": timezone.now(),
+        "rows": {},
+        "paper": set(),
+        "sealed": False,
+        "earlier": frozenset({first.pk}),
+    }
+    proxy = " ".join(str(p) for p in amendment_copies.paragraphs(ballot, lot, owner=False, **fill))
+    assert "by someone else" in proxy and "before your ownership" not in proxy
+    owner = " ".join(str(p) for p in amendment_copies.paragraphs(ballot, lot, **fill))
+    assert "before your ownership" in owner

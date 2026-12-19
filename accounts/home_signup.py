@@ -495,11 +495,15 @@ def send_set_up_notice(user, *, to: list[str], quiet: bool = False) -> None:
             raise
 
 
-def _not_me_reported(user) -> bool:
-    """The board was already told of a "This wasn't me" for this login."""
+def _not_me_reported(user, generation: int) -> bool:
+    """The board was already told of a "This wasn't me" from this same link
+    (the login and its session generation; a later set-up email's link is
+    reported again)."""
     from audit.models import AuditEvent
 
-    return AuditEvent.objects.filter(action="login.not_me", metadata__user_id=user.pk).exists()
+    return AuditEvent.objects.filter(
+        action="login.not_me", metadata__user_id=user.pk, metadata__generation=generation
+    ).exists()
 
 
 def lock_not_me(token: str, *, request=None) -> bool | None:
@@ -537,7 +541,7 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
             locked.session_generation += 1
             locked.save(update_fields=["is_active", "session_generation"])
             done = True
-        elif _not_me_reported(locked):
+        elif _not_me_reported(locked, value[1]):
             # Not locked and the board was already told: the link stays
             # harmless, never a way to email the board again (catch-up #295
             # BUG-005).
@@ -546,7 +550,7 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
             "login.not_me",
             request=request,
             target=locked,
-            metadata={"user_id": locked.pk, "locked": done},
+            metadata={"user_id": locked.pk, "locked": done, "generation": value[1]},
         )
         from community.models import Person
 

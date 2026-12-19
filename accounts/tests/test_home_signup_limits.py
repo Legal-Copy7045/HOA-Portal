@@ -118,3 +118,16 @@ def test_a_not_me_link_that_did_not_lock_tells_the_board_once():
     assert AuditEvent.objects.filter(action="login.not_me").count() == 1
     member.refresh_from_db()
     assert member.is_active
+
+
+def test_a_later_set_up_emails_not_me_link_is_reported_again():
+    """Review SIR-003: "once" is per link (the login's session generation)."""
+    from accounts.models import User
+
+    member = make_member(board=True)
+    with mock.patch("core.delayed.tell_board") as told:
+        home_signup.lock_not_me(home_signup.not_me_token(member))
+        User.objects.filter(pk=member.pk).update(session_generation=member.session_generation + 1)
+        member.refresh_from_db()
+        home_signup.lock_not_me(home_signup.not_me_token(member))
+    assert len(told.call_args_list) == 2

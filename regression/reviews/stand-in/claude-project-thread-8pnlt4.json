@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "4721f3a9ba362698830fe2e72347a72ac674c574",
- "reviewed_at": "2026-12-19 10:22 UTC",
+ "reviewed_commit": "5c1e7bf6275b63f3ab1eeb555dfd67811deed036",
+ "reviewed_at": "2026-12-19 11:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -23,6 +23,44 @@
    "outcome": "catch-up",
    "note": "low: over-removal only, privacy not weakened",
    "issue": "#308"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "\"This wasn't me\" on a staff login is dropped for good once any earlier report exists for that login",
+   "file": "accounts/home_signup.py",
+   "line": 540,
+   "outcome": "fixed",
+   "note": "repeat check per link generation; test added"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Co-owner invite still shows whether a typed address has a login (refusal vs. 'Invitation sent')",
+   "file": "accounts/home_signup.py",
+   "line": 331,
+   "outcome": "catch-up",
+   "note": "insider-only, limited to 10 tries a day and the board is told",
+   "issue": "#310"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Extension email skips homes whose opening notice is 'still trying', even when that notice is mid-send with the old deadline or is later given up",
+   "file": "governance/paper_voting.py",
+   "line": 387,
+   "outcome": "catch-up",
+   "note": "unverified timing edge case",
+   "issue": "#311"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A proxy holder's sealed copy marks the owners' current answers 'before your ownership'",
+   "file": "governance/amendment_copies.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "non-owner wording; test added"
   }
  ]
 }

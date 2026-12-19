@@ -50,10 +50,10 @@
   match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_(an_address|refused_tries|the_board_is_told|telling_the_board)"]
 - feature: "A This wasn't me link that did not lock (a board or staff login, or already switched off) tells the board once; using it again does nothing (catch-up #295 BUG-005)"
   since: "0.145"
-  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_a_not_me_link"]
+  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_a_(not_me_link|later_set_up)"]
 - feature: "A buyer's signed ballot copy counts the seller's answers as already answered without showing the choice (catch-up #295 BUG-002)"
   since: "0.145"
-  match: ["^unit:governance/tests/test_amendment_copies\\.py::test_a_buyers_copy"]
+  match: ["^unit:governance/tests/test_amendment_copies\\.py::test_a_(buyers_copy|proxy_holders_copy)"]
 - feature: "Which owner are you? never offers an owner who also owns another home, and a shared letter down to that owner is refused; the board invites them itself (catch-up #295)"
   since: "0.145"
   match: ["^unit:accounts/tests/test_home_signup\\.py::test_which_owner_are_you_never_offers_an_owner_of_another"]

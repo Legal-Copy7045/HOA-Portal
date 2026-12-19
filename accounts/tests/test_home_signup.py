@@ -263,7 +263,7 @@ def test_a_new_login_gets_the_set_up_notice_with_a_not_me_link(
     user.refresh_from_db()
     assert not user.is_active
     event = AuditEvent.objects.get(action="login.not_me")
-    assert event.metadata == {"user_id": user.pk, "locked": True}
+    assert event.metadata == {"user_id": user.pk, "locked": True, "generation": 0}
 
 
 def test_a_forged_or_old_not_me_link_does_nothing(client):
