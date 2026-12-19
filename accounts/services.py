@@ -419,10 +419,16 @@ def mark_opened(invitation: Invitation, request=None) -> None:
 
 
 def accept_invitation(
-    invitation: Invitation, *, password: str, request=None, email: str = ""
+    invitation: Invitation, *, password: str | None = None, request=None, email: str = ""
 ) -> User:
     """``email``: only for a printed letter, the address the owner confirmed
-    with an emailed code during sign-up (never a second factor)."""
+    with an emailed code during sign-up (never a second factor).
+
+    ``password`` is optional (passwordless sign-up, owner 2026-12-19, D-OWNER-SETUP):
+    without one the login gets no usable password and signs in with a
+    passkey alone, or an emailed sign-in code followed by an authenticator app or
+    (homeowners, D164) a text code. The emailed link or code is never the
+    second check: the guided setup still requires a passkey, app or phone."""
     with transaction.atomic(), system_access("accept_invitation"):
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.status != "pending" or not _matches_record(invitation):
@@ -447,8 +453,9 @@ def accept_invitation(
             if setup_again_refusal(person):
                 raise InvitationError("This invitation is no longer valid.")
             user = User.objects.select_for_update().get(pk=person.user_id)
-            validate_password(password, user)
-            user.set_password(password)
+            if password is not None:
+                validate_password(password, user)
+                user.set_password(password)
             # Any other half-finished session of this login ends now.
             user.session_generation += 1
             user.save(update_fields=["password", "session_generation"])
@@ -456,8 +463,11 @@ def accept_invitation(
             if User.objects.filter(email=invitation.email).exists():
                 raise InvitationError("That email address already belongs to a login.")
             user = User(email=invitation.email)
-            validate_password(password, user)
-            user.set_password(password)
+            if password is None:
+                user.set_unusable_password()
+            else:
+                validate_password(password, user)
+                user.set_password(password)
             user.save()
             EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
             community.link_login(person, user, actor=SYSTEM, request=request)
@@ -474,6 +484,7 @@ def accept_invitation(
                 "person_id": invitation.person_id,
                 "setup_again": setup_again,
                 "channel": invitation.channel,
+                "password": password is not None,
                 # Who printed the letter, for a sign-up from a printed letter (BUG-004).
                 **({"printed_by": invitation.created_by_id} if paper else {}),
             },

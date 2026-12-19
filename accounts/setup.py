@@ -1,7 +1,8 @@
 """Guided sign-in setup after an invitation or an assisted reset (UX review #2).
 
-Three steps: 1. choose a password (or enter the reset code), 2. add a passkey
-or an authenticator app, 3. save the recovery codes. While they are under way
+Three steps: 1. create the account (or enter the reset code), 2. choose how
+to sign in (a passkey, an authenticator app or, for homeowners, text codes),
+3. save the recovery codes. While they are under way
 the sidebar is hidden, so the owner cannot wander off half-done.
 
 This only decides what the pages *show*. Who may enroll, and when, is still
@@ -35,7 +36,8 @@ SETUP_URL_NAMES = frozenset(
 PHONE_URL_NAMES = frozenset({"mfa_phone_setup", "mfa_phone_confirm"})
 
 STEP_LABELS = {
-    "invite": ("Choose a password", "Add a second check", "Save recovery codes"),
+    # Passwordless sign-up (D-OWNER-SETUP, owner 2026-12-19): no password step.
+    "invite": ("Create your account", "Choose how you sign in", "Save recovery codes"),
     "reset": ("Enter your code", "Add a second check", "Save recovery codes"),
     "recovery": ("Confirm recovery", "Add a second check", "Save recovery codes"),
 }
@@ -70,6 +72,9 @@ def state(request) -> dict | None:
         labels = labels[:2]
     return {
         "step": step,
+        # A passwordless login (D-OWNER-SETUP) is asked how it will sign in,
+        # not for "a second check" after a password.
+        "passwordless": not user.has_usable_password(),
         "steps": [
             {"number": n, "label": label, "done": n < step, "current": n == step}
             for n, label in enumerate(labels, start=1)

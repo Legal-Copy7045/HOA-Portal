@@ -133,12 +133,16 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    form = AcceptInvitationForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    # Passwordless by default (D-OWNER-SETUP, owner 2026-12-19): "Continue"
+    # creates the login with no password; a password stays possible for
+    # anyone who asks for one ("Rather use a password?").
+    wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
+    form = AcceptInvitationForm(request.POST if wants_password else None)
+    if request.method == "POST" and (not wants_password or form.is_valid()):
         try:
             user = services.accept_invitation(
                 invitation,
-                password=form.cleaned_data["password1"],
+                password=form.cleaned_data["password1"] if wants_password else None,
                 request=request,
                 email=confirmed_email,
             )
@@ -150,22 +154,54 @@ def invite_accept(request):
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
             request.session.pop(SESSION_PAPER, None)
-            # Tell allauth a password was just used, so MFA enrollment does not
-            # immediately ask for it again ("reauthenticate").
-            from allauth.account.internal.flows.login import record_authentication
+            if wants_password:
+                # Tell allauth a password was just used, so MFA enrollment does
+                # not immediately ask for it again ("reauthenticate").
+                from allauth.account.internal.flows.login import record_authentication
 
-            record_authentication(
-                request, user, method="password", email=user.email, reauthenticated=True
-            )
+                record_authentication(
+                    request, user, method="password", email=user.email, reauthenticated=True
+                )
             login(request, user, backend="allauth.account.auth_backends.AuthenticationBackend")
             enrollment.grant(request, via="invite")
-            messages.success(request, "Your password is saved.")
+            if wants_password:
+                messages.success(request, "Your password is saved.")
+            else:
+                enrollment.mark_passwordless(request)
             return redirect("mfa_index")
     return render(
         request,
         "accounts/invite_accept.html",
-        {"form": form, "email": confirmed_email or invitation.email},
+        {
+            "form": form,
+            "email": confirmed_email or invitation.email,
+            "show_password": wants_password,
+            "phone_codes": _phone_codes_offered(),
+        },
     )
+
+
+def _setting_up_for(invitation) -> str:
+    """ "Morgan Lee, 14 Hillcrest Lane": whose account a letter's sign-up is
+    making (the code may cover every owner of a home, D-OWNER-SETUP)."""
+    from accounts.rollout import homes_of
+
+    with system_access("sign-up: whose account"):
+        person = invitation.person
+        homes = homes_of(person)
+    name = person.display_name
+    return f"{name}, {homes[0].label}" if homes else name
+
+
+def _phone_codes_offered() -> bool:
+    """Text codes (D164) are on and usable for homeowners now (the person may
+    still be refused if they hold an elevated role)."""
+    from accounts import phone_signin
+
+    try:
+        return not phone_signin.community_reasons()
+    except Exception:  # a page that only words a choice never fails on it
+        return False
 
 
 def _code_hash(code: str) -> str:
@@ -288,7 +324,12 @@ def _paper_email_step(request, invitation):
     return "", render(
         request,
         "accounts/invite_paper_email.html",
-        {"awaiting_code": bool(state.get("code")), "email": state.get("email", ""), "error": error},
+        {
+            "awaiting_code": bool(state.get("code")),
+            "email": state.get("email", ""),
+            "error": error,
+            "setting_up_for": _setting_up_for(invitation),
+        },
         status=200,
     )
 

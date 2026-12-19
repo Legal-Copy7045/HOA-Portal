@@ -223,6 +223,8 @@ _SPECS = [
         "Invitation accepted",
         "person_id",
         "setup_again",
+        # D-OWNER-SETUP: whether a password was chosen (passwordless by default).
+        "password",
         "channel",
         "printed_by",
     ),

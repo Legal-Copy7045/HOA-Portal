@@ -1,0 +1,7 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Here is your sign-in code. Open the link below on the same phone or computer where you asked for it, or type the code on the sign-in page:
+
+{{ code }}
+
+Continue signing in: {{ portal_url }}{% url 'account_confirm_login_code' %}#code={{ code }}
+
+The code works once, for 10 minutes. It only replaces a password: you'll still use your passkey, authenticator app or text code next. If you didn't ask for it, you can ignore this email.{% endblock content %}

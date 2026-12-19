@@ -320,7 +320,12 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     assert user.check_password(NEW_PASSWORD)
     assert browser.session.get(enrollment.SESSION_KEY)
     accepted = AuditEvent.objects.filter(action="invite.accepted").latest("id")
-    assert accepted.metadata == {"person_id": stuck.pk, "setup_again": True, "channel": "email"}
+    assert accepted.metadata == {
+        "person_id": stuck.pk,
+        "setup_again": True,
+        "channel": "email",
+        "password": True,
+    }
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))
     # Same Person, same login: nothing new granted.
