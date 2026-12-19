@@ -628,7 +628,9 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      pull-requests: read  # the Aikido step reads the review conversations
+      pull-requests: read  # the review-conversations step reads them
+      checks: read  # and whether CodeRabbit's review is still running on the head commit
+      issues: read  # D-STAND-IN go-live gate: open security catch-up issues
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
@@ -637,17 +639,31 @@ jobs:
           echo "$RESULTS"
           if [ "$IS_DRAFT" = "true" ]; then echo "A draft runs nothing: mark it ready for review to run CI."; exit 1; fi
           if echo "$RESULTS" | grep -qE '"(failure|cancelled)"'; then echo "A needed job failed or was cancelled."; exit 1; fi
-      # Aikido never has the last word (owner 2026-12-18, D-AIKIDO-LAST): every conversation Aikido started
-      # is answered, closed by Aikido or resolved. aikido-recheck.yml re-runs this job when one changes.
+      # No outside reviewer has the last word (owner 2026-12-18, D-AIKIDO-LAST; D-STAND-IN 2026-12-19): every
+      # conversation Aikido or CodeRabbit started is answered, closed or resolved, and CodeRabbit's review of
+      # the head commit is not still running.
+      # aikido-recheck.yml re-runs this job when one changes.
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Aikido conversations answered
+      - name: Review conversations answered
         if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/aikido_threads.py "$REPO" "$NUMBER"
+      # Our own stand-in review (D-STAND-IN, owner 2026-12-19) posts nothing on GitHub: its findings and
+      # each one's outcome are committed in regression/reviews/stand-in/<branch>.json.
+      - name: Stand-in review outcomes recorded
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: python3 .github/scripts/stand_in_check.py "$REPO" "$NUMBER"

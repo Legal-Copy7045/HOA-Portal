@@ -79,7 +79,7 @@
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
     {% if login_background_url %}{% include "partials/login_background.html" %}{% endif %}
-    <div class="auth-card">
+    <div class="auth-card{% block auth_card_class %}{% endblock %}">
       <a class="auth-brand" href="{% url 'home' %}">{% site_logo_img 40 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
 {% endif %}
         {% include "partials/messages.html" %}

@@ -126,9 +126,11 @@ class Person {
   async signIn() {
     const page = this.page;
     await page.goto(this.flow.base + '/accounts/login/', { waitUntil: 'load' });
+    // D-OWNER-SETUP: the password is folded under "Use a password instead".
+    await page.evaluate(() => document.querySelectorAll('details.signin-password').forEach((d) => { d.open = true; }));
     await page.fill('input[name=login]', this.creds.email);
     await page.fill('input[name=password]', this.creds.password);
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action*="login"] button[type=submit]')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action$="/login/"] button[type=submit]')]);
     if (/2fa\/authenticate/.test(page.url())) {
       await page.fill('input[name=code]', await freshCode(this.creds.secret));
       await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);

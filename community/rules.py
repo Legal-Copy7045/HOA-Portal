@@ -620,9 +620,10 @@ REGISTRY: dict[str, RuleSpec] = {
             "Help assistant",
             "Keeps the AI bill small: once a person reaches it, the Ask Acorn button "
             "says Back tomorrow until midnight. The portal-wide monthly AI limit (Server "
-            "warnings) applies as well.",
-            minimum=1,
-            maximum=50,
+            "warnings) applies as well. 0: no limit for each person (the monthly AI limit still "
+            "applies).",
+            minimum=0,
+            maximum=1000,
         ),
         RuleSpec(
             "assistant.per_month",
@@ -630,9 +631,9 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "60",
             "Help assistant",
-            "As the daily number, for the calendar month.",
-            minimum=1,
-            maximum=500,
+            "As the daily number, for the calendar month. 0: no monthly limit for each person.",
+            minimum=0,
+            maximum=10_000,
         ),
         # D-ASSISTANT-THINKING (owner 2026-12-18: "make the thinking concept something tunable
         # in the portal settings"): how much the AI model thinks before it answers.

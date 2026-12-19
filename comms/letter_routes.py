@@ -106,6 +106,12 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "core/report_pdf.py:render": (NOT_MAILED, "a report"),
     "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
+    "governance/amendment_copies.py:paragraphs": (
+        NOT_MAILED,
+        "the signed copy of an online ballot, emailed to the owner who voted online "
+        "(D-AMEND-COPY); "
+        "paper ballots are the home's own paper",
+    ),
     "governance/live_minutes.py:_pdf": (NOT_MAILED, "meeting minutes"),
     "governance/attendance_log.py:as_pdf": (NOT_MAILED, "a meeting's attendance log, board only"),
     "ledger/books/itemized.py:paragraphs": (

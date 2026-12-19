@@ -1153,3 +1153,17 @@ portalButtonConfirm();
     timer = setTimeout(balance, 150);
   });
 })();
+
+// D-OWNER-SETUP (owner 2026-12-19): the sign-in email's button opens the
+// code page with its code after "#code=" (a fragment never reaches the
+// server or its logs). It only fills the box; the person still presses Confirm.
+(function () {
+  "use strict";
+  var match = /^#code=([A-Za-z0-9-]{4,12})$/.exec(window.location.hash || "");
+  if (!match) return;
+  var box = document.querySelector('form input[name="code"]');
+  if (box && !box.value) { box.value = match[1].toUpperCase(); }
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+})();

@@ -14,7 +14,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from community.models import Person
 from core import policy
@@ -217,7 +217,14 @@ def amendment_ballot(request, pk):
         "kind_notes": amendments.KIND_NOTES,
     }
     if state != "draft":
-        from governance import amendment_paper
+        from governance import amendment_copies, amendment_paper
+
+        # The home's signed copies of its online ballots (owner 2026-12-19).
+        context["copies"] = [
+            {"copy": c, "file": amendment_copies.file_of(c)}
+            for c in amendment_copies.visible(ballot, user)
+        ]
+        context["copies_missing"] = amendment_copies.missing_lots(ballot, user)
 
         if is_teller:
             context["paper_scans"] = amendment_paper.scans(ballot)
@@ -583,3 +590,47 @@ def amendment_as_amended(request, document):
             "others": [(v, label) for v, label in AmendDocument.choices if v != document],
         },
     )
+
+
+@login_required
+@require_GET
+def amendment_copy_file(request, pk, copy_id):
+    """A home's signed copy of its ballot: its owners only (through scoping;
+    anyone else, the board side included, gets a 404), streamed after the
+    check, never cached."""
+    from documents.attachments import serve
+    from governance import amendment_copies
+    from governance.models_amendment_copy import AmendmentBallotCopy
+
+    ballot = _ballot(request, pk)
+    copy = get_object_or_404(
+        AmendmentBallotCopy.objects.for_user(request.user).filter(ballot=ballot), pk=copy_id
+    )
+    if not amendment_copies.may_open(copy, request.user):
+        raise Http404
+    found = amendment_copies.file_of(copy)
+    if found is None:
+        raise Http404
+    return serve(request, copy, found.pk)
+
+
+@login_required
+@require_POST
+def amendment_copy_make(request, pk):
+    """An owner asks for a copy the portal could not make when they voted."""
+    from governance import amendment_copies
+
+    ballot = _ballot(request, pk)
+    try:
+        lot_id = int(request.POST.get("lot", ""))
+    except ValueError:
+        raise Http404 from None
+    if lot_id not in {lot.pk for lot in amendment_copies.missing_lots(ballot, request.user)}:
+        raise Http404
+    try:
+        amendment_copies.make(ballot, lot_id=lot_id, actor=request.user, request=request)
+    except amendment_copies.CopyError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Your signed copy is ready below, and on its way by email.")
+    return redirect(reverse("amendment_ballot", args=[ballot.pk]) + "#copies")

@@ -102,6 +102,16 @@ def _safe_next(request, value: str) -> str:
     return reverse("mfa_index")
 
 
+def _resume(request):
+    """A form that asked for the re-check (allauth kept its POST): carry it
+    out now, as allauth does after its own re-check pages."""
+    from allauth.account.internal.flows import reauthentication
+
+    if not request.session.get(reauthentication.STATE_SESSION_KEY):
+        return None
+    return reauthentication.resume_request(request)
+
+
 @login_required
 @never_cache
 @sensitive_post_parameters("code")
@@ -133,7 +143,7 @@ def phone_reconfirm(request):
                     user, request.POST.get("code", ""), request=request
                 ):
                     request.session.pop("phone_reconfirm_channel", None)
-                    return redirect(next_url)
+                    return _resume(request) or redirect(next_url)
                 error = phone_signin.WORDS["wrong_code"]
         except PhoneSignInError as exc:
             error = str(exc)
@@ -235,9 +245,10 @@ def phone_confirm(request):
                 # used to redirect to the POST-only "I've saved them" URL: 405).
                 from accounts.views import finish_setup
 
+                first = "your password" if request.user.has_usable_password() else "an emailed code"
                 return finish_setup(
                     request,
-                    "You're all set. Next time, sign in with your password and a code "
+                    f"You're all set. Next time, sign in with {first} and a code "
                     "we send to this phone.",
                 )
             if row.usable_from > timezone.now():

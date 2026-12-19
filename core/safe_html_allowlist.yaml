@@ -9,6 +9,8 @@
   "render_text": {uses: 1, reason: "owner help: built from escaped text with fixed tags only"}
 "community/helpers.py":
   "picker": {uses: 1, reason: "helper choices on My profile: fixed SVG drawings from helper_art.json in the repository"}
+"community/owner_setup_views.py":
+  "_done": {uses: 1, reason: "owner setup All set: the chosen helper's fixed SVG art from the repository (community/helper_art.json), no user text"}
 "community/templatetags/assistant_tags.py":
   "assistant_button": {uses: 1, reason: "Acorn conversation carried across pages: exchange fragments this portal rendered (autoescaped templates), kept only in the person's own server-side session"}
   "helper_defs": {uses: 1, reason: "helpers' shared SVG defs: fixed drawings from helper_art.json in the repository"}

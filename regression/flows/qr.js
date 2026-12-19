@@ -42,9 +42,11 @@ async function onPhoneFromQr(t, key, link, freshCode, landsOn) {
   const page = p.page;
   await page.goto(t.base + link, { waitUntil: 'load' });
   if (!/\/accounts\/login\//.test(page.url())) fail(`a signed-out phone opened the code without signing in (${new URL(page.url()).pathname.replace(/\d+\.[0-9a-f]+/, '{code}')})`);
+  // D-OWNER-SETUP: the password is folded under "Use a password instead".
+  await page.evaluate(() => document.querySelectorAll('details.signin-password').forEach((d) => { d.open = true; }));
   await page.fill('input[name=login]', p.creds.email);
   await page.fill('input[name=password]', p.creds.password);
-  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action*="login"] button[type=submit]')]);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action$="/login/"] button[type=submit]')]);
   if (/2fa\/authenticate/.test(page.url())) {
     await page.fill('input[name=code]', await freshCode(p.creds.secret));
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);

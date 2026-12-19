@@ -396,7 +396,7 @@ def test_finish_removes_old_authenticators_and_opens_enrollment_here(
     assert client.session[enrollment.VIA_KEY] == "recovery"
     page = client.get(reverse("mfa_index")).content.decode()
     assert 'aria-current="step">Confirm recovery' not in page  # step 1 done
-    assert "Use a passkey (fingerprint, face or PIN)" in page
+    assert ">A passkey</span>" in page
     # Enroll a new app: new recovery codes come with it.
     setup = client.get(reverse("mfa_activate_totp"))
     secret = setup.context["form"].secret
