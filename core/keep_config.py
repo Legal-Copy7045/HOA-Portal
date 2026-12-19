@@ -263,7 +263,7 @@ _RESET = {
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
         AmendmentBallot Amendment AmendmentPaperCode AmendmentPaperScan AmendmentPaperCheck
-        AmendmentRecord
+        AmendmentRecord AmendmentBallotCopy
         AmendmentReviewCertificate QuorumAdjournment
     """,
     "arc": """

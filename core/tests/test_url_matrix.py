@@ -768,6 +768,9 @@ PROTECTED = {
     "amendment_paper_scan": ("GET", "draft_amendment_ballot"),
     "amendment_paper_file": ("GET", "draft_amendment_ballot"),
     "amendment_paper_mailed": ("POST", "draft_amendment_ballot"),
+    # Signed copies of online ballots (2026-12-19): the home's owners only.
+    "amendment_copy_file": ("GET", "draft_amendment_ballot"),
+    "amendment_copy_make": ("POST", "draft_amendment_ballot"),
     # Recording passed amendments: the board only.
     "amendment_instrument": ("GET", "draft_amendment_ballot"),
     "amendment_signed": ("POST", "draft_amendment_ballot"),
@@ -2389,6 +2392,8 @@ def _url(name, key, targets):
         kwargs["scan_id"] = 1
     elif name == "amendment_paper_file":
         kwargs.update(scan_id=1, file_id=1)
+    elif name == "amendment_copy_file":
+        kwargs["copy_id"] = 1
     elif name == "bulk_confirm":
         kwargs = {"key": "collections.reminder"}
     elif name in ("historic_budget", "budget_prepare_historic"):

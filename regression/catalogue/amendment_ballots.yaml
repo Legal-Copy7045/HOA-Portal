@@ -63,3 +63,8 @@
   since: "0.141.0"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_amendment_record\\.py::test_(the_recorded_copy|the_ballot_page_and|the_challenge_window|a_later_amendment)", "^unit:core/tests/test_url_matrix\\.py::test_community_detail_pages.*\\[amendment_as_amended"]
+# Signed copies of online ballots (owner 2026-12-19, D-AMEND-COPY).
+- feature: "Each online amendment ballot makes a copy of the ballot form as recorded (the home, every answer so far with who and when, unanswered ones marked), sealed with the association's digital seal when one is set up (else marked not sealed), kept append-only with the PDF checked and scanned, and emailed to the owner who voted; a second submission makes copy 2; a failed copy never stops the vote (audited; the owner can make it from the ballot page); only the home's owners open a copy (another owner, the board side, the manager and the teller get a 404; a board member sees their own home's only); a buyer never sees the seller's copy or answers"
+  since: "0.142.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_amendment_copies\\.py::", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[amendment_copy_"]

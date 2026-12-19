@@ -2002,6 +2002,15 @@ _SPECS = [
     _spec("amendment.teller_named", "Independent teller named for an amendment ballot"),
     _spec("amendment.ballot_opened", "Amendment ballot opened", "amendments"),
     _spec("amendment.ballot_cast", "Amendment ballot cast for a home", "lot_id", "questions"),
+    # Signed copies of online ballots (2026-12-19): ids and numbers, never a choice.
+    _spec(
+        "amendment.copy_made",
+        "Signed copy of a home's amendment ballot made",
+        "lot_id",
+        "number",
+        "sealed",
+    ),
+    _spec("amendment.copy_failed", "Signed copy of an amendment ballot not made", "lot_id"),
     _spec(
         "amendment.ballot_certified", "Amendment ballot count certified", "questions", "on_paper"
     ),

@@ -2428,3 +2428,7 @@
   check: "The instrument to sign and record prints legibly, its notary block suits a Pennsylvania notary, the county's Recorder of Deeds accepts it (margins, first-page space, the exhibit of homes and record owners for indexing), and the association's attorney agrees with its wording before the first one is recorded (D-AMEND-RECORD)."
   steps: "Certify a test ballot with a passed Declaration amendment on the test site; download the instrument; show it to the attorney and check the county recorder's requirements; after a real recording, enter the date, instrument number and stamped copy and check the documents as amended."
   last: "not done yet"
+- key: signed copy of an online amendment ballot opened in a PDF reader
+  check: "The signed copy of an online amendment ballot, emailed to the owner who voted and downloaded from the ballot page, opens in Adobe Acrobat Reader and in a phone's PDF viewer; with the seal set up on Keys and connections, Acrobat shows the association's seal and that the document has not been modified (with a self-signed certificate it asks to trust it first); without the seal the copy says it is not sealed; the boxes marked match the answers given (D-AMEND-COPY)."
+  steps: "On the test site, set up the seal (Keys and connections, self-signed), open an amendment ballot, vote on one amendment as an owner, open the email's attachment in Acrobat; vote on the second amendment and check copy 2 shows both; turn the seal off and vote as another owner."
+  last: "not done yet"
