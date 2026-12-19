@@ -25,7 +25,15 @@ const MAX_PAGES = 120;
 // demo data gives a former owner no link there; simulation data does.
 const EXPECTED_REDIRECTS = {
   former_owner: { '/requests/?mine=1': '/my-history/' },
+  // The owner setup wizard (D-OWNER-SETUP, 0.142.0) opens at its first step; a
+  // board member who owns a home reaches it from Invitations ("Try the owner
+  // setup steps yourself").
+  board: { '/welcome/setup/': '/welcome/setup/home/' },
 };
+// Owner pages a board member reaches by a board-side link that every owner on
+// the deed may open too (owners get there from sign-up or the reminder email,
+// not a menu link the owner crawl can follow): never "board pages".
+const OWNER_PAGES = { has: (key) => key.startsWith('/welcome/setup/') };
 const expectedRedirect = (role, key, finalKey) => (EXPECTED_REDIRECTS[role] || {})[key] === finalKey;
 
 // Query strings are dropped, except ?mine=1: the homeowner and board sides of
@@ -101,7 +109,7 @@ async function crawl(browser, role) {
     for (const [key, path] of reached.board) {
       // A list the owner reached as "?mine=1" is the same page (shared
       // list, owner side) - not a board page.
-      if (reached.owner.has(key) || reached.owner.has(`${key}?mine=1`) || key === '/') continue;
+      if (reached.owner.has(key) || reached.owner.has(`${key}?mine=1`) || key === '/' || OWNER_PAGES.has(key)) continue;
       const resp = await page.goto(base + path);
       const status = resp ? resp.status() : 0;
       add(`owner is refused board page ${key}`, status === 403 || status === 404, `HTTP ${status}`);
