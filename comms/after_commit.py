@@ -41,10 +41,11 @@ HANDLERS = {
     AfterCommitSend.VOTE_NOTICE: "governance.paper_voting.deliver_notice",
     AfterCommitSend.VOTE_LETTERS: "governance.paper_voting.deliver_letters",
     AfterCommitSend.STATEMENT_MAIL: "ledger.statement_email.deliver_mail_fallback",
+    AfterCommitSend.VOTE_EXTENSION: "governance.window.deliver_extension",
 }
 
 
-def record(kind: str, *, target, lot_ids=(), period: str = "") -> AfterCommitSend:
+def record(kind: str, *, target, lot_ids=(), period: str = "", earlier_at=None) -> AfterCommitSend:
     """Keep the send in the caller's transaction, and try it once that commits."""
     if kind not in HANDLERS:
         raise ValueError(f"unknown after-commit send {kind!r}")
@@ -54,6 +55,7 @@ def record(kind: str, *, target, lot_ids=(), period: str = "") -> AfterCommitSen
         target_id=target.pk,
         lot_ids=sorted({int(x) for x in lot_ids}),
         period=period,
+        earlier_at=earlier_at,
     )
     send_id = send.pk
     transaction.on_commit(lambda: run(send_id))
@@ -65,8 +67,28 @@ def _handler(kind: str):
     return getattr(import_module(module), name)
 
 
+# Sends whose handler emails people run outside the attempt's transaction (catch-up #296): a
+# handler that raised after some emails went would otherwise roll back the mail service's own
+# delivery records for them (OutgoingEmail, EmailSendFailure), so bounces could not be matched.
+# One attempt at a time still: a session-level advisory lock on the send. The others (letters,
+# Paper mail batches) keep their transaction, so a failed try leaves no half-made batch.
+OUTSIDE_TRANSACTION = frozenset({AfterCommitSend.VOTE_NOTICE, AfterCommitSend.VOTE_EXTENSION})
+
+
 def run(send_id: int) -> bool:
     """One attempt; True when this attempt did it. Never raises."""
+    try:
+        kind = AfterCommitSend.objects.values_list("kind", flat=True).get(pk=send_id)
+    except Exception:
+        logger.exception("comms.after_commit_send_attempt_failed")
+        return False
+    if kind in OUTSIDE_TRANSACTION:
+        return _run_outside(send_id)
+    return _run_inside(send_id)
+
+
+def _run_inside(send_id: int) -> bool:
+    """One attempt with the handler inside the attempt's transaction."""
     try:
         with transaction.atomic():
             lock("comms_after_commit_send", send_id)
@@ -99,6 +121,73 @@ def run(send_id: int) -> bool:
     except Exception:
         logger.exception("comms.after_commit_send_not_recorded")
     return False
+
+
+def _tries(send) -> list[bool]:
+    return list(send.attempts.values_list("done", flat=True))
+
+
+def _record_attempt(send_id: int, done: bool) -> None:
+    """Record one attempt of a send run outside a transaction (and audit the last failure)."""
+    with transaction.atomic():
+        lock("comms_after_commit_send", send_id)
+        send = AfterCommitSend.objects.get(pk=send_id)
+        tries = _tries(send)
+        AfterCommitSendAttempt.objects.create(send=send, done=done)
+        if not done and len(tries) + 1 >= MAX_TRIES:
+            logger.error("comms.after_commit_send_failed", extra={"kind": send.kind})
+            record_event(
+                "comms.after_commit_send_failed",
+                actor=None,
+                target=send,
+                outcome="failure",
+                metadata={"kind": send.kind, "send_id": send.pk, "tries": MAX_TRIES},
+            )
+
+
+def _run_outside(send_id: int) -> bool:
+    """One attempt of an emailing send, with no transaction around the handler (#296)."""
+    from django.db import connection
+
+    from core.locks import row_key, table_key
+
+    if connection.in_atomic_block:  # called inside someone's transaction: keep the old way
+        return _run_inside(send_id)
+    key = [table_key("comms_after_commit_send"), row_key(send_id)]
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", key)
+            if not cursor.fetchone()[0]:
+                return False  # another worker is trying it now
+    except Exception:
+        logger.exception("comms.after_commit_send_attempt_failed")
+        return False
+    try:
+        send = AfterCommitSend.objects.get(pk=send_id)
+        tries = _tries(send)
+        if any(tries) or len(tries) >= MAX_TRIES:
+            return False
+        try:
+            _handler(send.kind)(send)
+            done = True
+        except Exception:
+            logger.exception("comms.after_commit_send_attempt_failed")
+            done = False
+        try:
+            _record_attempt(send_id, done)
+        except Exception:
+            logger.exception("comms.after_commit_send_not_recorded")
+            return False
+        return done
+    except Exception:
+        logger.exception("comms.after_commit_send_attempt_failed")
+        return False
+    finally:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_unlock(%s, %s)", key)
+        except Exception:
+            logger.exception("comms.after_commit_send_unlock_failed")
 
 
 def pending(now=None):

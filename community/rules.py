@@ -682,7 +682,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "all",
             "Help assistant",
             "Owners can ask Acorn at any hour, so around the clock is the default. Outside these "
-            "hours a failed question still hides Acorn, and the next question tries again.",
+            "hours a failed question still sets Acorn to the portal's own answers, and the next "
+            "question tries again.",
             choices=AI_CHECK_HOURS,
         ),
         RuleSpec(
@@ -692,20 +693,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "2",
             "Help assistant",
             "After a failed check or a failed question the portal checks this often until the "
-            "service answers again, and brings Acorn back as soon as it does.",
+            "service answers again, and brings Acorn's full answers back as soon as it does.",
             minimum=1,
             maximum=60,
         ),
         RuleSpec(
             "ai.hide_minutes",
-            "Minutes Acorn stays hidden after the AI service fails",
+            "Minutes Acorn answers only from the portal after the AI service fails",
             INT,
             "15",
             "Help assistant",
-            "The longest Acorn stays hidden after a failure; a check that finds the service "
-            "answering brings him back sooner. A short busy spell (Google's \u201coverloaded\u201d "
-            "or a rate limit, after the backup models were tried too) hides him for 2 minutes "
-            "only.",
+            "The longest Acorn answers only from the portal (balance, statements, payment method, "
+            "home) after a failure; a check that finds the service answering brings his full "
+            "answers back sooner. A short busy spell (Google's \u201coverloaded\u201d or a rate "
+            "limit, after the backup models were tried too) lasts 2 minutes only.",
             minimum=1,
             maximum=240,
         ),

@@ -1,0 +1,76 @@
+# Catch-up fixes from the standing catch-up builder (thread "Build catch-up releases for found
+# issues", 2026-12-19): each item is a catch-up issue. `match` runs over "<stage>:<check>".
+- feature: "Acorn's scrub removes lot, house and labelled numbers written as words ('lot twelve', 'number twenty-two') before a question goes to the AI; everyday uses of the words stay (catch-up #292)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_lot_and_house_numbers_written_as_words"]
+- feature: "Acorn's carried conversation is dropped when the board switches vendor reviews or the owners' budget (catch-up #268) and when the person flips the Homeowner/Board Mode switch, never on a page move between sides (catch-up #270)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_acorn_carry\\.py::test_switching_a_carried_cards_feature", "^unit:community/tests/test_acorn_carry\\.py::test_flipping_the_mode_switch"]
+- feature: "While the AI can't be used (no key, the month's allowance used, the provider down) Acorn stays with his question box and gives the answers the portal gives alone (balance, statement, payment method, my home), saying so (catch-up #248)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_assistant\\.py::test_only_portal_answers_", "^unit:community/tests/test_assistant\\.py::test_floating_button_on_pages_while_on_and_usable"]
+- feature: "Board notices (core.delayed.tell_board) are kept until they have gone: made in the action's transaction, tried after the commit and by the 15-minute sweep, 8 tries with doubling waits within 2 days, claimed per try and sent outside the transaction one address at a time, a retry only to the addresses that failed, the digest held once, the words cleared once sent or given up on and the row deleted after 30 days, the last failure audited with ids only (catch-up #290)"
+  since: "0.145"
+  match: ["^unit:comms/tests/test_board_notice\\.py::"]
+- feature: "The voting extension email to owners without a login is an after-commit send kept until done, made with the extension; homes whose opening notice email is still being tried are not emailed the extension first; each address on its own, a home it missed tried again in a send of its own (catch-up #283)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_one_refused_extension_address", "^unit:community/tests/test_email_followups\\.py::test_the_extension_email_is_kept", "^unit:community/tests/test_email_followups\\.py::test_a_home_still_getting_its_opening_notice"]
+- feature: "After-commit sends that email people (the voting notice and extension) run their handler outside the attempt's transaction, one attempt at a time by a session advisory lock, so delivery records of emails that went survive a later failure (catch-up #296)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_an_emailing_send_runs_outside"]
+- feature: "The nightly walk's statements_mail and base_calendar flows set their scene again on the same data, so the walk's one retry of a failed flow helps them too and its result is judged like every other flow's (catch-up #260)"
+  since: "0.145"
+  match: ["^unit:regression/tests/test_flow_scenes_repeat\\.py::", "^unit:regression/tests/test_walk_baseline\\.py::test_a_retry_that_fails_at_another_step"]
+- feature: "A walk that crawls sets the last crawl's inventory and screenshots aside in out/walkthrough-earlier/ instead of deleting them (every walk, with a crawl or not; a partial crawl is dropped), and the walkthrough report draws the earlier crawl with a note when this run did not crawl or its crawl did not finish; the full check's artifact drops the earlier one once this run's is there (catch-up #258)"
+  since: "0.145"
+  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_a_crawl_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_every_walk_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_report_draws_the_earlier_crawl", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_full_check_artifact_drops"]
+- feature: "Base calendar: a required meeting (annual, budget) whose proposed day has passed with no meeting is offered on the first meeting day that still gives owners their notice, with its publications after it; past the latest day it stays past saying to use the Meetings page (catch-up #301)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_a_required_meeting_whose_day_has_passed", "^unit:governance/tests/test_base_calendar\\.py::test_a_budget_meeting_too_late_for_its_notice", "^unit:governance/tests/test_base_calendar\\.py::test_a_budget_meeting_held_on_its_day"]
+- feature: "Base calendar: a confirmed budget meeting stays the year's budget host when the budget-days rule or the meeting cadence changes, so no second budget meeting is offered (catch-up #302)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_a_confirmed_budget_", "^unit:governance/tests/test_base_calendar\\.py::test_a_kept_budget_meeting"]
+- feature: "A written consent that can no longer pass because a signer became a party to the item or left the board says so on the item, and a board member (not on their own matter) closes it and takes the item to the next board meeting (catch-up #304)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_consent_", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_signer_who_left", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_under_the_majority_rule", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_manager_and_owners", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_item_page_offers_closing"]
+- feature: "Rate limits on the sign-in steps, keys tests, e-signing, the home picker, photo ballots and vendor onboarding count in one fixed window from the first try (core.rate_limit under an advisory lock): a per-hour limit lasts the hour instead of resetting every 5 minutes, and repeated tries never keep the window open (catch-up #295 SEC-002, BUG-006)"
+  since: "0.145"
+  match: ["^unit:core/tests/test_rate_limit\\.py::"]
+- feature: "A mailed paper ballot added after voting closed but dated by the teller as arriving in time still counts, keeps the time it was added beside the stated day, audits both, shows the teller when it was added and tells the board how many counted that way (catch-up #295 BUG-007)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_amendment_paper_dated\\.py::"]
+- feature: "A setup-again link accepted without a password leaves no password from the earlier unfinished setup usable (catch-up #295 BUG-003)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_enrollment_review\\.py::test_a_setup_again_accepted_without_a_password"]
+- feature: "Owner setup: the wizard's return from the hosted payment page is bound to the set-up its start made, and a printed invitation letter is addressed to the home it was printed for (catch-up #298)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_owner_setup\\.py::test_the_wizard_return_is_bound", "^unit:comms/tests/test_document_send\\.py::test_a_letter_for_an_owners_second_home"]
+- feature: "Co-owner invitations count every try (refused ones too, 10 a day), give the same words for an address with a login as for any refused one, and tell the board at once (address masked) when the owner typed the address; Tell the board from the wizard is owners only and 3 a day (catch-up #294, #295 BUG-004/SEC-003)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_(an_address|refused_tries|the_board_is_told|telling_the_board)"]
+- feature: "A This wasn't me link that did not lock (a board or staff login, or already switched off) tells the board once; using it again does nothing (catch-up #295 BUG-005)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_a_(not_me_link|later_set_up)"]
+- feature: "A buyer's signed ballot copy counts the seller's answers as already answered without showing the choice (catch-up #295 BUG-002)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_amendment_copies\\.py::test_a_(buyers_copy|proxy_holders_copy)"]
+- feature: "Which owner are you? never offers an owner who also owns another home, and a shared letter down to that owner is refused; the board invites them itself (catch-up #295)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_home_signup\\.py::test_which_owner_are_you_never_offers_an_owner_of_another"]
+- feature: "The stand-in check excuses a later change only in a file a fixed finding names, and asks for the review again when 300 or more files changed after it (catch-up #295 EXP-004)"
+  since: "0.145"
+  match: ["^unit:core/tests/test_ci_stand_in\\.py::test_only_a_fixed_finding"]
+- feature: "Acorn's number-word scrub keeps counts and everyday phrases (one way, two doors down, one of the lots) while lot and house numbers in words still go (catch-up #308)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_assistant_b\\.py::test_scrub_removes_lot_and_house_numbers_written_as_words"]
+- feature: "A co-owner invite to an address that already has a login answers as if sent, makes no invitation, tells that address someone tried it, and afterwards the wizard shows Invited and counts it like a real invitation (catch-up #310)"
+  since: "0.145"
+  match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_(an_address_with_a_login_looks_sent|a_taken_address_and_a_real_invitation)"]
+- feature: "The voting extension email holds a home whose opening notice is still being tried in a send of its own, tried again until that notice is done or given up (catch-up #311)"
+  since: "0.145"
+  match: ["^unit:community/tests/test_email_followups\\.py::test_a_(held_home_hears|retried_extension)"]
+# Nightly walk 2026-12-19 fix (folded in here to keep the release under 100 files):
+- feature: "Every icon a template names is drawn from the sprite (the Community guide's Edit the guide icon), and the Community guide's Cancel links are full-size buttons on phones"
+  since: "catch-up"
+  docs: docs/claude/ui-review.md
+  match: ["^unit:core/tests/test_template_icons_nightly\\.py::"]

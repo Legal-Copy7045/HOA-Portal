@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.145.0 — 2026-12-19
+
+Catch-up release: the issues found by reviews, CodeRabbit and the nightly walk since 0.138 (standing catch-up builder, PR 297). No new features; one behaviour Steve chose (#248).
+
+- Fixed (security, pre-production edge cases): Acorn's scrub removes lot and house numbers written as words before a question goes to the AI, keeping everyday phrases (#292, #308); Acorn's carried conversation is dropped when the board switches vendor reviews or the owners' budget, or the person flips the Homeowner/Board Mode switch (#268, #270); sign-up, invitation-code, Keys and connections, e-signing, home picker, ballot photo and vendor onboarding limits count through one fixed-window limiter (`core.rate_limit`), so an hourly limit lasts the hour (#295 SEC-002, BUG-006); every co-owner invite try counts, an address that already has a login gets the same answer as a sent invitation and the board is told with the address masked; "Tell the board" checks permission in the service and is limited to 3 a day (#294, #295 BUG-004, SEC-003, #310); a setup-again link accepted without a password makes the earlier password unusable (#295 BUG-003).
+- Changed (owner, 2026-12-19, #248): while the AI can't be used, Acorn stays and gives the answers the portal gives alone (balance, statement, payment method, my home), saying so.
+- Fixed: board notices are kept in an outbox until they have gone, sent outside the transaction one address at a time and retried only to the addresses that failed (#290, comms 0059); the voting extension email to owners without a login is sent after commit and retried until it goes, holding a home whose opening notice is still being tried (#283, #311); after-commit sends that email people run outside the attempt's transaction (#296).
+- Fixed: a mailed paper ballot keeps the moment it was added beside the teller's stated day, both audited, and the board's paper counts say how many counted only by the teller's date (#295 BUG-007, governance 0057); a buyer's signed ballot copy counts the seller's answers as answered (#295 BUG-002); "This wasn't me" tells the board once per link (BUG-005); multi-home owners are left off shared home letters.
+- Fixed: the owner setup wizard's return from the payment page matches the exact set-up it started, and a printed invitation letter is addressed to its home (#298).
+- Fixed: Base calendar moves a passed annual or budget meeting to the first day that still gives notice, and a confirmed budget meeting stays the year's budget meeting when the rules change (#301, #302); a written consent that can no longer pass says so and a board member who isn't a party can close it and take it to a meeting (#304).
+- Fixed (tooling): the nightly walk keeps the last complete crawl and its retry works for the statements mail and base calendar flows (#258, #260); the stand-in check excuses a later change only in a file a fixed finding names (#295 EXP-004); the Community guide's edit icon comes from the sprite and its Cancel links are full-size buttons on phones (nightly walk 2026-12-19).
+
 ## 0.144.0 — 2026-12-19
 
 Inspections and upkeep for the stormwater basin, a note when autopay won't clear what's owed, and the 2026-12-17 walk's layout fixes (owner, 2026-12-18; D-INSPECT, D-AUTOPAY-SHORT).

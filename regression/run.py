@@ -864,9 +864,8 @@ def stage_walkthrough(st: Stage) -> None:
         st.add("walk scope: something to walk", "pass", "no flow or guide in this change's scope")
         return
     shots = OUT / "walkthrough"
-    shutil.rmtree(shots, ignore_errors=True)
-    for name in ("walkthrough.json", "walkthrough-crawl.json"):
-        (OUT / name).unlink(missing_ok=True)
+    # Every walk (with a crawl or not): what is in out/ now is not this run's (catch-up #258).
+    set_earlier_crawl_aside()
     walk_db = os.environ.get("REGRESSION_WALK_DB", "hoa_reg_walk")
     site = _demo_site(
         st,
@@ -957,6 +956,7 @@ def stage_walkthrough(st: Stage) -> None:
             servers=servers,
             db=walk_db,
             only=None if scope is None else scope["flows"],
+            crawled=crawl,
         )
         if guides_on:
             guides.join()
@@ -968,6 +968,31 @@ def stage_walkthrough(st: Stage) -> None:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGTERM)
         (OUT / "flow-people.json").unlink(missing_ok=True)
+
+
+# The crawl's inventory, screenshots and checks (catch-up #258).
+CRAWL_OUTPUTS = ("walkthrough.json", "walkthrough-crawl.json", "walkthrough")
+EARLIER_CRAWL = OUT / "walkthrough-earlier"
+
+
+def set_earlier_crawl_aside() -> None:
+    """Before a walk: the last complete crawl (its walkthrough.json written at the end, with
+    its screenshots) moves to out/walkthrough-earlier/ (the one before is dropped) rather than
+    being deleted, so a walk that stops part way (a restart, a killed run) or does not crawl
+    (a pull request's walk) never leaves the report with neither and never passes an older
+    crawl off as its own (catch-up #258; the 2026-12-17 full check lost both before its report
+    was built). A partial crawl (screenshots, no walkthrough.json) is deleted and the earlier
+    complete one kept. The flows' own failure shots (walkthrough/flows/) are not kept."""
+    if not (OUT / "walkthrough.json").exists():
+        shutil.rmtree(OUT / "walkthrough", ignore_errors=True)
+        (OUT / "walkthrough-crawl.json").unlink(missing_ok=True)
+        return
+    shutil.rmtree(EARLIER_CRAWL, ignore_errors=True)
+    EARLIER_CRAWL.mkdir(parents=True)
+    for name in CRAWL_OUTPUTS:
+        if (OUT / name).exists():
+            shutil.move(str(OUT / name), str(EARLIER_CRAWL / name))
+    shutil.rmtree(EARLIER_CRAWL / "walkthrough" / "flows", ignore_errors=True)
 
 
 # D-WALK-NIGHTLY (owner 2026-12-15): a pull request's walk covers what it changes
@@ -1200,6 +1225,7 @@ def walk_flows(
     servers: dict | None = None,
     db: str = "",
     only: list[str] | None = None,
+    crawled: bool = True,
 ) -> None:
     """The nightly walk's multi-person flows and the dark-mode phone pass (D201, owner
     2026-12-10), after the crawl, on the same throwaway demo site.
@@ -1231,7 +1257,8 @@ def walk_flows(
         keys = [k for k in keys if k in only]
     if not keys:
         st.add("flows: run", "skip", "no flow in this change's scope")
-        _dark_only(st, env, base, dark_out)
+        if crawled:
+            _dark_only(st, env, base, dark_out)
         return
     seconds = {}
     if FLOW_SECONDS.exists():
@@ -1361,9 +1388,9 @@ def walk_flows(
     for key in keys:
         if flows and key not in ran:
             st.add(f"flows: {key} ran", "fail", "planned but no result", "regression/out/logs/")
-    # Without a crawl (a pull request's walk, D-WALK-LOWS) only the flows' own pages are
-    # checked in dark mode.
-    crawled = (OUT / "walkthrough.json").exists()
+    # Without a crawl in this run (a pull request's walk, D-WALK-LOWS) only the flows' own pages
+    # are checked in dark mode: an earlier walk's inventory left in out/ is not this run's.
+    crawled = crawled and (OUT / "walkthrough.json").exists()
     if crawled:
         dark_run()
     pages = flows.get("dark", [])
@@ -1406,8 +1433,9 @@ def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
 # At most this many flows are retried: more failures than that is not a flake (D-WALK-LOWS).
 FLOW_RETRIES = 3
 # Flows whose scene a retry cannot set again on the same data (D-WALK-LOWS check 2026-12-16):
-# their retry failing elsewhere says nothing about timing (D-TIMING).
-NOT_REPEATABLE = frozenset({"statements_mail", "base_calendar"})
+# their retry failing elsewhere says nothing about timing (D-TIMING). None since catch-up #260
+# (statements_mail and base_calendar set themselves again); a new flow that cannot goes here.
+NOT_REPEATABLE: frozenset[str] = frozenset()
 
 
 def flows_to_retry(flows_out: Path, keys: list[str]) -> list[str]:

@@ -33,21 +33,16 @@ def _limited(kind: str, request) -> bool:
     import hashlib
 
     from django.conf import settings
-    from django.core.cache import cache
 
     from core.net import client_ip
 
     key = hmac.new(
         settings.SECRET_KEY.encode(), (client_ip(request) or "-").encode(), hashlib.sha256
     ).hexdigest()[:40]
-    bucket = f"inv-rl:{kind}:{key}"
-    cache.add(bucket, 0, timeout=3600)
-    try:
-        count = cache.incr(bucket)
-    except ValueError:
-        cache.set(bucket, 1, timeout=3600)
-        count = 1
-    return count > CODE_LIMITS[kind]
+    from core import rate_limit
+
+    # One fixed hour from the first hit (catch-up #295 SEC-002: incr reset it every 5 min).
+    return rate_limit.over(f"inv-rl:{kind}:{key}", CODE_LIMITS[kind])
 
 
 SESSION_WHO = "invitation_who"

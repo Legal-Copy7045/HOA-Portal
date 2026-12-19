@@ -17,7 +17,7 @@ warnings, no citation; $5.00 by default). At 80% and again at 100% of it the
 board is emailed once for that month (``core.AIUsageNotice``, unique). At
 100% every AI feature stops for the rest of the month: :func:`guard` raises
 ``core.ai.AIError`` before anything is sent, so each feature falls back to
-its manual path (the help assistant's button is hidden). The month is the
+its manual path (the help assistant gives only the portal's own answers). The month is the
 calendar month in the community's time zone, as for email use
 (``comms.usage``).
 """
@@ -128,7 +128,8 @@ def available(now=None) -> bool:
 
 # Owner 2026-12-17: "If the API is unavailable, the 'Ask a question'
 # shouldn't show." (Now the Ask Acorn button, D-ACORN.) After a failed call the help
-# assistant is hidden at most this long, then offered again (the next question tries the service
+# assistant gives only the portal's own answers (catch-up #248) at most this long, then is
+# offered in full again (the next question tries the service
 # once more). D-AI-CHECKS (owner 2026-12-18): the board tunes it (``ai.hide_minutes``, this is
 # its default), and a passing Gemini check, made every ``ai.recheck_minutes`` while the service
 # is down, brings Acorn back sooner.
@@ -147,7 +148,8 @@ def _minutes(key: str, default: int, low: int) -> int:
 
 
 def hide_minutes() -> int:
-    """The longest a failure hides the help assistant (``ai.hide_minutes``)."""
+    """The longest a failure keeps the help assistant to the portal's own answers
+    (``ai.hide_minutes``)."""
     return _minutes("ai.hide_minutes", RETRY_MINUTES, 1)
 
 
@@ -215,7 +217,7 @@ def recently_failed(now=None) -> bool:
     # check that finds the service answering brings Acorn straight back.
     if checked_since(newest.at) is not None:
         return False
-    # A provider blip (busy, rate limit, timeout) hides the button for
+    # A provider blip (busy, rate limit, timeout) limits the assistant for
     # BLIP_MINUTES only (owner 2026-12-18); a refused key or a missing model
     # for the full hide_minutes().
     if newest.reason in BLIPS:
@@ -230,7 +232,7 @@ def provider_test_failing() -> bool:
     row = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
     if row is None or row.ok:
         return False
-    # Like a failed request, a failed test hides the assistant for
+    # Like a failed request, a failed test limits the assistant for
     # hide_minutes() at most, so a late-evening blip doesn't last all night
     # (review BUG-007): the next question, or the next recheck, is the retest.
     return timezone.now() - row.at < datetime.timedelta(minutes=hide_minutes())
@@ -502,8 +504,9 @@ def _tell_board(notice) -> None:
     if notice.percent >= 100:
         subject = "The portal's AI allowance for this month is used up"
         what = (
-            "Every AI feature has stopped until the 1st of next month: the help assistant's "
-            "button is hidden, and reading scans, statements and documents is done by hand."
+            "Every AI feature has stopped until the 1st of next month: the help assistant "
+            "answers only what the portal shows by itself (balances, statements, payment "
+            "methods, homes), and reading scans, statements and documents is done by hand."
         )
     else:
         subject = f"AI use reached {notice.percent}% of this month's limit"

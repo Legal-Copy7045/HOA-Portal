@@ -298,3 +298,55 @@ def _check_newcomer(ballot, owner, newcomer, client):
     assert amendment_copies.visible(ballot, newcomer) == []
     # The owner who voted keeps both.
     assert {c.pk for c in amendment_copies.visible(ballot, owner)} == {c.pk for c in copies}
+
+
+def test_a_buyers_copy_counts_the_sellers_answers_without_showing_them(
+    w, django_capture_on_commit_callbacks
+):
+    """Catch-up #295 BUG-002: a question the seller answered is "already
+    answered" on the buyer's copy and counts in "Answered so far"; its choice
+    is never printed."""
+    ballot, (first, second) = _two(w)
+    seller = w["owners"][0]
+    lot_id = _home(seller)
+    _cast(ballot, seller, {first.pk: "against"}, django_capture_on_commit_callbacks)
+    buyer = make_member()
+    from community.models import Lot
+
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=2), tick=False):
+        community.transfer_lot(
+            Lot.objects.unscoped("t").get(pk=lot_id),
+            new_owners=[_person(buyer)],
+            transfer_date=timezone.localdate(),
+            actor=SYSTEM,
+        )
+        with django_capture_on_commit_callbacks(execute=True):
+            amendments.cast(ballot, lot_id=lot_id, choices={second.pk: "for"}, actor=buyer)
+    mine = [c for c in _copies(ballot) if c.cast_by == buyer]
+    assert len(mine) == 1
+    text = pdf_text(_data(mine[0]))
+    assert "Answered so far: 2 of 2" in text
+    assert "Already answered for this home before your ownership" in text
+    assert "Not answered yet" not in text
+    assert text.count("[ X ]") == 1  # only the buyer's own FOR
+
+
+def test_a_proxy_holders_copy_never_says_before_your_ownership(w):
+    """Review SIR-006: someone who isn't an owner sees "by someone else"."""
+    ballot, (first, _second) = _two(w)
+    from community.models import Lot
+
+    lot = Lot.objects.unscoped("t").get(pk=_home(w["owners"][0]))
+    fill = {
+        "number": 1,
+        "voter": "Pat Proxy (demo)",
+        "made_at": timezone.now(),
+        "rows": {},
+        "paper": set(),
+        "sealed": False,
+        "earlier": frozenset({first.pk}),
+    }
+    proxy = " ".join(str(p) for p in amendment_copies.paragraphs(ballot, lot, owner=False, **fill))
+    assert "by someone else" in proxy and "before your ownership" not in proxy
+    owner = " ".join(str(p) for p in amendment_copies.paragraphs(ballot, lot, **fill))
+    assert "before your ownership" in owner

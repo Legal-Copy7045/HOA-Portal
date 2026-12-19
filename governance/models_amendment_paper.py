@@ -106,6 +106,10 @@ class AmendmentPaperScan(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     received_at = models.DateTimeField(default=timezone.now)
+    # When it was added to the portal. ``received_at`` may be earlier: the day
+    # the teller says the letter arrived (catch-up #295 BUG-007). Empty on
+    # ballots added before this was kept.
+    added_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
 
     objects = TellerOnlyQuerySet.as_manager()
     scope_lot_path = "lot"

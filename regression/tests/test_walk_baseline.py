@@ -302,7 +302,10 @@ def test_a_flow_that_failed_from_timing_never_stops_the_release(tmp_path):
     assert len(walk_baseline.gate(path, baseline, scoped=False, logs=logs)) == 5
 
 
-def test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat(tmp_path):
+def test_a_retry_that_fails_at_another_step_is_timing_unless_the_scene_cannot_repeat(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(run, "NOT_REPEATABLE", frozenset({"base_calendar"}))
     out = _flows(
         tmp_path,
         "f.json",

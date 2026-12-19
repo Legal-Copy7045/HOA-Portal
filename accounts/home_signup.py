@@ -43,6 +43,13 @@ from core.scoping import system_access
 logger = logging.getLogger(__name__)
 
 COOWNER_INVITES_PER_DAY = 5
+# Every try counts here, refused ones too, so the invite form can't be used to
+# test many addresses (catch-up #294 SIR-002).
+COOWNER_TRIES_PER_DAY = 10
+# "Tell the board" from the wizard (catch-up #294 SIR-003, #295 SEC-003).
+ASK_BOARD_PER_DAY = 3
+DAY_SECONDS = 24 * 3600
+NOT_THAT_ADDRESS = "We can't invite them at that address. Check it, or use Tell the board."
 NOT_ME_SALT = "accounts.home_signup.not_me"
 NOT_ME_DAYS = 30
 
@@ -74,14 +81,24 @@ def pickable(invitations) -> list[Invitation]:
     than one owner: never one with a seat, office or role (release 0.142 review
     EXP-001), whom another holder of the letter could otherwise sign up as;
     the board invites them itself."""
-    return [inv for inv in invitations if not holds_a_seat_office_or_role(inv.person_id)]
+    return [inv for inv in invitations if not _not_from_a_shared_letter(inv)]
+
+
+def _not_from_a_shared_letter(invitation) -> bool:
+    """A seat, office or role, or (catch-up #295, from 0.142 EXP-001) a home
+    beyond the letter's: another holder of the shared letter could sign up as
+    them and see their other homes, so the board invites them itself."""
+    if invitation.letter_lot_id:
+        return holds_more_than_the_home(invitation.person_id, {invitation.letter_lot_id})
+    return holds_a_seat_office_or_role(invitation.person_id)
 
 
 def shared_with_a_role(invitation) -> bool:
-    """A home letter whose last open owner holds a seat, office or role while
-    the home has other owners (release 0.142 stand-in SIR-001): another holder
+    """A home letter whose last open owner holds a seat, office or role, or
+    owns another home too (catch-up #295), while the home has other owners
+    (release 0.142 stand-in SIR-001): another holder
     of the letter could sign up as them, so the board invites them itself."""
-    if not invitation.letter_lot_id or not holds_a_seat_office_or_role(invitation.person_id):
+    if not invitation.letter_lot_id or not _not_from_a_shared_letter(invitation):
         return False
     from community.models import Ownership
 
@@ -189,6 +206,8 @@ def co_owners(user) -> list[dict]:
     """The other owners on record of the signed-in owner's homes, for the
     wizard's first step: whether each has a login, an open invitation, and
     an email on record (masked)."""
+    from django.core.cache import cache
+
     from community.models import Ownership
 
     me = _own_person(user)
@@ -223,7 +242,7 @@ def co_owners(user) -> list[dict]:
                 "name": person.display_name,
                 "home": row.lot.label,
                 "has_login": person.user_id is not None,
-                "invited": open_inv is not None,
+                "invited": open_inv is not None or bool(cache.get(_taken_key(person.pk))),
                 "email_on_file": bool(on_file),
                 "masked": mask_email(on_file),
             }
@@ -233,19 +252,56 @@ def co_owners(user) -> list[dict]:
 def _sent_today(user) -> int:
     since = timezone.now() - datetime.timedelta(days=1)
     with system_access("co-owner invitations: limit"):
-        return Invitation.objects.filter(invited_by=user, created_at__gte=since).count()
+        made = Invitation.objects.filter(invited_by=user, created_at__gte=since).count()
+    return made + _taken_tries_today(user)
 
 
-def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation:
+def _taken_key(person_id: int) -> str:
+    # Per invited owner, as a real invitation shows "Invited" to every owner of the home.
+    return f"coowner-taken:{person_id}"
+
+
+def _mark_taken_try(user, person) -> None:
+    """An invitation answered as sent to an address that has a login
+    (catch-up #310): the wizard's "Invited" badge shows as long as a real
+    invitation would last, and it counts as one of the day's invitations."""
+    from django.conf import settings
+    from django.core.cache import cache
+
+    from core import rate_limit
+
+    cache.set(_taken_key(person.pk), True, timeout=settings.INVITE_TTL_HOURS * 3600)
+    rate_limit.hit(f"coowner-taken-count:{user.pk}", window=DAY_SECONDS)
+
+
+def _taken_tries_today(user) -> int:
+    import time
+
+    from django.core.cache import cache
+
+    held = cache.get(f"coowner-taken-count:{user.pk}")
+    if (
+        isinstance(held, dict)
+        and isinstance(held.get("n"), int)
+        and held.get("until", 0) > time.time()
+    ):
+        return held["n"]
+    return 0
+
+
+def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation | None:
     """An owner on the deed invites another owner of the same home who has
     no login, by email only. The address on record when there is one (a
     typed one is ignored then); otherwise the typed one."""
-    from core import policy
+    from core import policy, rate_limit
 
     policy.require(user, "coowner.invite")
     me = _own_person(user)
     if me is None:
         raise HomeSignupError("Only an owner can invite a co-owner.")
+    # Counted before the invitation's transaction, so a refused try still counts.
+    if rate_limit.over(f"coowner-try:{user.pk}", COOWNER_TRIES_PER_DAY, window=DAY_SECONDS):
+        raise HomeSignupError("You've tried several invitations today. Try again tomorrow.")
     shared = _owner_lot_ids(me.pk) & _owner_lot_ids(int(person_id))
     if not shared or int(person_id) == me.pk:
         raise HomeSignupError("You can invite only the other owners of your home.")
@@ -268,7 +324,7 @@ def _board_letter_open(person) -> bool:
         )
 
 
-def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invitation:
+def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invitation | None:
     from community.models import Person
     from core import policy
 
@@ -303,11 +359,22 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
                 f"The board needs to invite {person.display_name} itself. "
                 "Use Tell the board to ask them."
             )
-        if User.objects.filter(email=typed).exists() or typed == normalize_email_address(
-            user.email
-        ):
-            raise HomeSignupError("That email address already belongs to an account.")
+        if typed == normalize_email_address(user.email):
+            raise HomeSignupError(NOT_THAT_ADDRESS)
+        if User.objects.filter(email=typed).exists():
+            # The page answers as if it were sent (catch-up #310): whether an
+            # address has a login is never told. No invitation is made; the
+            # address's holder is told someone tried it. The wizard shows
+            # "Invited" for as long as an invitation would, and the try counts
+            # toward the day's invitations, like a real one.
+            _tell_taken_address(typed)
+            _mark_taken_try(user, person)
+            # The board hears of it as of any typed address (masked), so it can
+            # invite the owner itself (stand-in round 6 SIR-001).
+            _tell_board_of_typed_address(person, typed)
+            return None
         invitation = _create_coowner_invitation(person, typed, request=request)
+        _tell_board_of_typed_address(person, typed)
     with system_access("co-owner invitation: sender"):
         Invitation.objects.filter(pk=invitation.pk).update(invited_by=user)
     record_event(
@@ -319,6 +386,33 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
     )
     services._enqueue_send(invitation)
     return invitation
+
+
+def _tell_taken_address(email: str) -> None:
+    """An owner typed an address that already has a login: its holder hears
+    of it after the commit (never a link or code)."""
+    from django.core.mail import send_mail
+
+    from core.email import signin_mail
+
+    def go():
+        try:
+            with signin_mail():
+                send_mail(
+                    subject="Someone tried to invite this address",
+                    message=(
+                        "An owner tried to invite a co-owner to the owner portal at this email "
+                        "address. It already belongs to an account, so no invitation was sent "
+                        "and nothing changed. If you expected it, sign in with your existing "
+                        "account. If not, you can ignore this email."
+                    ),
+                    from_email=None,
+                    recipient_list=[email],
+                )
+        except Exception:
+            logger.warning("co-owner taken-address notice not sent", exc_info=False)
+
+    transaction.on_commit(go)
 
 
 def _create_coowner_invitation(person, email: str, *, request=None) -> Invitation:
@@ -347,14 +441,35 @@ def _create_coowner_invitation(person, email: str, *, request=None) -> Invitatio
     return invitation
 
 
-def ask_board_to_add_owner(user, *, words: str, request=None) -> None:
-    """A co-owner the board has not recorded: the owner asks the board, who
-    checks the deed and records them (never added by the owner)."""
+def _tell_board_of_typed_address(person, typed: str) -> None:
+    """An owner typed the co-owner's address (none on record): the board is
+    told at once, with the address masked, so a login set up at an address
+    the co-owner doesn't hold is caught (catch-up #294 SIR-001; insider-only,
+    D-OWNER-SETUP)."""
     from core.delayed import tell_board
 
+    tell_board(
+        "An owner invited a co-owner at an address they typed",
+        f"An owner invited {person.display_name}, who has no email on record, at "
+        f"{mask_email(typed)}. If that isn't their address, revoke the invitation or "
+        "suspend the login from their person page.",
+        reverse("person_detail", args=[person.pk]),
+    )
+
+
+def ask_board_to_add_owner(user, *, words: str, request=None) -> None:
+    """A co-owner the board has not recorded: the owner asks the board, who
+    checks the deed and records them (never added by the owner). At most
+    ASK_BOARD_PER_DAY a day per login (catch-up #294 SIR-003, #295 SEC-003)."""
+    from core import policy, rate_limit
+    from core.delayed import tell_board
+
+    policy.require(user, "owner_setup.use")
     me = _own_person(user)
     if me is None:
         raise HomeSignupError("Only an owner can ask for this.")
+    if rate_limit.over(f"coowner-ask:{user.pk}", ASK_BOARD_PER_DAY, window=DAY_SECONDS):
+        raise HomeSignupError("You've told the board several times today. Try again tomorrow.")
     record_event(
         "coowner.add_requested",
         actor=user,
@@ -451,6 +566,17 @@ def send_set_up_notice(user, *, to: list[str], quiet: bool = False) -> None:
             raise
 
 
+def _not_me_reported(user, generation: int) -> bool:
+    """The board was already told of a "This wasn't me" from this same link
+    (the login and its session generation; a later set-up email's link is
+    reported again)."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="login.not_me", metadata__user_id=user.pk, metadata__generation=generation
+    ).exists()
+
+
 def lock_not_me(token: str, *, request=None) -> bool | None:
     """ "This wasn't me": suspend the login at once (reason: it may be
     compromised), sign it out everywhere and tell the board. Only a
@@ -486,11 +612,16 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
             locked.session_generation += 1
             locked.save(update_fields=["is_active", "session_generation"])
             done = True
+        elif _not_me_reported(locked, value[1]):
+            # Not locked and the board was already told: the link stays
+            # harmless, never a way to email the board again (catch-up #295
+            # BUG-005).
+            return False
         record_event(
             "login.not_me",
             request=request,
             target=locked,
-            metadata={"user_id": locked.pk, "locked": done},
+            metadata={"user_id": locked.pk, "locked": done, "generation": value[1]},
         )
         from community.models import Person
 

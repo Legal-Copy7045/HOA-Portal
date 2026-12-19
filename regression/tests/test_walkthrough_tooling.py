@@ -363,3 +363,82 @@ def test_the_authenticator_code_command_runs_without_a_shell(name):
     text = (HERE / name).read_text(encoding="utf-8")
     assert "execSync" not in text and "shell:" not in text
     assert "execFileSync(" in text
+
+
+# --- catch-up #258: a later walk never leaves the report without the crawl's inventory --------
+
+
+def test_a_crawl_sets_the_last_crawl_aside_instead_of_deleting_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "OUT", tmp_path)
+    monkeypatch.setattr(run, "EARLIER_CRAWL", tmp_path / "walkthrough-earlier")
+    (tmp_path / "walkthrough.json").write_text('{"roles": {"owner": {}}}')
+    shot = tmp_path / "walkthrough" / "owner" / "phone" / "home.png"
+    shot.parent.mkdir(parents=True)
+    shot.write_bytes(b"png")
+    flow_shot = tmp_path / "walkthrough" / "flows" / "arc.png"
+    flow_shot.parent.mkdir(parents=True)
+    flow_shot.write_bytes(b"png")
+    run.set_earlier_crawl_aside()
+    earlier = tmp_path / "walkthrough-earlier"
+    assert not (tmp_path / "walkthrough.json").exists() and not (tmp_path / "walkthrough").exists()
+    assert (earlier / "walkthrough.json").read_text() == '{"roles": {"owner": {}}}'
+    assert (earlier / "walkthrough" / "owner" / "phone" / "home.png").exists()
+    assert not (earlier / "walkthrough" / "flows").exists()  # the flows' shots are the flows'
+    # The next crawl replaces it; nothing to set aside leaves it as it is.
+    (tmp_path / "walkthrough.json").write_text('{"roles": {"board": {}}}')
+    run.set_earlier_crawl_aside()
+    assert "board" in (earlier / "walkthrough.json").read_text()
+    assert not (earlier / "walkthrough").exists()
+    run.set_earlier_crawl_aside()
+    assert "board" in (earlier / "walkthrough.json").read_text()
+    # A crawl killed part way (screenshots, no walkthrough.json): its partial output goes and
+    # the earlier complete crawl stays (review SIR-010).
+    partial = tmp_path / "walkthrough" / "board" / "desktop" / "home.png"
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"png")
+    run.set_earlier_crawl_aside()
+    assert not (tmp_path / "walkthrough").exists()
+    assert "board" in (earlier / "walkthrough.json").read_text()
+
+
+def test_every_walk_sets_the_last_crawl_aside_and_checks_only_its_own_crawl_in_dark_mode():
+    source = (Path(run.__file__)).read_text(encoding="utf-8")
+    stage = source.split("def stage_walkthrough")[1].split("\ndef ")[0]
+    assert "\n    set_earlier_crawl_aside()" in stage  # every walk, crawl or not
+    assert "rmtree(shots" not in stage and "unlink(missing_ok=True)\n    walk_db" not in stage
+    assert "crawled=crawl" in stage
+    flows = source.split("def walk_flows")[1].split("\ndef ")[0]
+    assert 'crawled = crawled and (OUT / "walkthrough.json").exists()' in flows
+
+
+def test_the_report_draws_the_earlier_crawl_when_this_ones_did_not_finish(out):
+    earlier = out / "walkthrough-earlier"
+    earlier.mkdir()
+    shutil.move(str(out / "walkthrough.json"), str(earlier / "walkthrough.json"))
+    shutil.move(str(out / "walkthrough"), str(earlier / "walkthrough"))
+    page = walkthrough_report.render(out, tz=ZoneInfo("UTC"))
+    assert 'data-testid="earlier-crawl"' in page and "crawl did not finish" in page
+    assert "<strong>owner</strong>" in page  # the menus come from the earlier inventory
+    assert 'href="walkthrough-earlier/walkthrough/owner/phone/requests-mine.png"' in page
+    assert page.count("data:image/jpeg;base64,") == 2  # thumbnails from the earlier screenshots
+    # With this run's own inventory there is no note.
+    shutil.copy(earlier / "walkthrough.json", out / "walkthrough.json")
+    assert "earlier-crawl" not in walkthrough_report.render(out, tz=ZoneInfo("UTC"), thumbs=False)
+
+
+def test_the_full_check_artifact_drops_the_earlier_crawl_only_when_this_one_finished(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "full_check_258", HERE.parent / ".github" / "scripts" / "full_check.py"
+    )
+    full_check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(full_check)
+    earlier = tmp_path / "walkthrough-earlier"
+    earlier.mkdir()
+    (earlier / "walkthrough.json").write_text("{}")
+    assert "walkthrough-earlier/" not in full_check.clean(tmp_path)
+    assert earlier.exists()
+    (tmp_path / "walkthrough.json").write_text("{}")
+    assert "walkthrough-earlier/" in full_check.clean(tmp_path)
+    assert not earlier.exists()

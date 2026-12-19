@@ -1854,14 +1854,10 @@ def _rate_limited(actor) -> bool:
 
 def note_test(actor) -> bool:
     """Count a test for the rate limit; False once over it."""
-    from django.core.cache import cache
+    from core import rate_limit
 
-    key = f"credentials:tests:{getattr(actor, 'pk', 0)}"
-    cache.add(key, 0, timeout=3600)
-    try:
-        return cache.incr(key) <= TESTS_PER_HOUR
-    except ValueError:
-        return True
+    # One fixed hour from the first test (catch-up #295 SEC-002).
+    return not rate_limit.over(f"credentials:tests:{getattr(actor, 'pk', 0)}", TESTS_PER_HOUR)
 
 
 def _audit(action, actor, request=None, outcome="success", **metadata):

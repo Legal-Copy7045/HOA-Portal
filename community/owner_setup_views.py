@@ -109,8 +109,12 @@ def _act_home(request, action):
         if not words.strip():
             messages.error(request, "Tell the board who is missing.")
         else:
-            home_signup.ask_board_to_add_owner(request.user, words=words, request=request)
-            messages.success(request, "Thanks. The board will check the records and add them.")
+            try:
+                home_signup.ask_board_to_add_owner(request.user, words=words, request=request)
+            except home_signup.HomeSignupError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "Thanks. The board will check the records and add them.")
         return redirect("owner_setup_step", step=wiz.HOME)
     return None
 

@@ -163,14 +163,17 @@ def over(used: dict, lim: dict) -> bool:
 
 
 def state(user, request=None) -> str:
-    """What the button shows: "" (hidden), "ready" or "used_up" (Back
-    tomorrow / next month)."""
+    """What the button shows: "" (hidden), "ready", "used_up" (Back
+    tomorrow / next month) or "portal_only": the AI can't be used just now
+    (no key, the month's allowance used, the provider down), so only the
+    answers the portal gives alone are offered (balance, statement, payment
+    method, my home; catch-up #248, Aikido on PR 235)."""
     from core import ai_usage, features
 
     if not features.enabled(FEATURE, request) or not policy.can(user, PERMISSION):
         return ""
     if not ai_usage.usable():
-        return ""
+        return "portal_only"
     if over(uses(user), limits()):
         return "used_up"
     return "ready"
@@ -205,11 +208,49 @@ LABELLED_NUMBER = re.compile(
     r"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*\d+\b", re.I
 )
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
+# The same lot, house and labelled numbers written as words ("lot twelve", "number
+# twenty-two", "lots forty one and forty two"; 0.132.0 handover, catch-up #292).
+_DIGITS = "one|two|three|four|five|six|seven|eight|nine"
+_TEENS = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
+_TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+_ORDINALS = (
+    "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
+    "thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|"
+    "thirtieth|fortieth"
+)
+# "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
+NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+# A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
+_ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
+# Words after a number that make it a count, not a lot ("my home one of the lots",
+# "my house two doors down"; catch-up #308).
+_NOT_A_LOT_AFTER = (
+    r"of|doors?|more|other|times?|ways?|years?|months?|weeks?|days?|bedrooms?|baths?|"
+    r"cars?|stor(?:y|ies)|floors?|kids?|dogs?|cats?|people"
+)
+LOT_WORDS = re.compile(
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    rf"\s*{_ANY_NUMBER}(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*{_ANY_NUMBER})*\b"
+    rf"(?!\s+(?:{_NOT_A_LOT_AFTER})\b)",
+    re.I,
+)
+# "the twelfth lot", "the second house on the left" (review SIR-008).
+ORDINAL_LOT = re.compile(
+    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
+    re.I,
+)
+LABELLED_NUMBER_WORDS = re.compile(
+    rf"\b(number|no\.|account|acct\.?|ref\.?|reference)(\s*(?:is|#|:|no\.?))*\s*{NUMBER_WORD}\b",
+    re.I,
+)
 
 
 STREET_WORDS = (
     r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|place|pl|circle|cir|"
     r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
+)
+_NOT_A_STREET_NAME = (
+    r"of|the|a|an|more|other|another|way|ways|or|and|to|in|on|at|by|for|my|our|your"
 )
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
@@ -310,6 +351,16 @@ def scrub(text: str, register=None) -> str:
         text,
         flags=re.I,
     )
+    # The same, with the house number written as words ("twenty two Oak Lane", review SIR-008).
+    # A street name comes between them: "one way" or "one more run" is no address
+    # (catch-up #308).
+    text = re.sub(
+        rf"\b{NUMBER_WORD}\s+(?:(?!(?:{_NOT_A_STREET_NAME})\b)[A-Za-z]+\s+){{1,2}}"
+        rf"(?:{STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     for name in names:
         text = re.sub(rf"\b{re.escape(name)}\b", REMOVED, text, flags=re.I)
     for word in words + [s for s in streets if " " not in s]:
@@ -319,8 +370,11 @@ def scrub(text: str, register=None) -> str:
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
     text = HASH_NUMBER.sub(REMOVED, text)
+    text = LOT_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = LABELLED_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = LABELLED_NUMBER_WORDS.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
+    text = ORDINAL_LOT.sub(lambda m: f"{REMOVED}{m.group(1)}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
 

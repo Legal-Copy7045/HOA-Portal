@@ -384,6 +384,27 @@ def lots_sent_letters(target) -> set[int]:
     return lots
 
 
+def lots_notice_pending(target) -> set[int]:
+    """Homes whose opening notice email (``AfterCommitSend.VOTE_NOTICE``) is still being
+    tried: an extension before it is delivered must not email them first (release 0.140.0
+    review BUG-005, catch-up #283); the notice, sent later, carries the new deadline."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    lots: set[int] = set()
+    for lot_ids in (
+        after_commit.still_trying()
+        .filter(
+            kind=AfterCommitSend.VOTE_NOTICE,
+            target_type=target._meta.label_lower,
+            target_id=target.pk,
+        )
+        .values_list("lot_ids", flat=True)
+    ):
+        lots |= {int(x) for x in lot_ids}
+    return lots
+
+
 def _attachment_for(target_ref):
     """For an amendment ballot: each home's booklet and coded paper ballot as
     a PDF (the owner chose email, so it is not mailed)."""

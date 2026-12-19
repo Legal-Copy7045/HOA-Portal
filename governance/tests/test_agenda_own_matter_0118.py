@@ -7,6 +7,7 @@ Fictional data."""
 from __future__ import annotations
 
 import pytest
+from django.core.exceptions import PermissionDenied
 
 from audit.models import AuditEvent
 from community import services as community
@@ -108,3 +109,108 @@ def test_a_stale_edit_or_send_after_a_consent_was_sent_is_refused(board):
         agenda.send(stale, path="meeting", meeting=_meeting(board[0]), actor=board[1])
     with pytest.raises(agenda.AgendaError, match="can no longer be changed"):
         _edit(stale, board[1])
+
+
+def _stuck_consent(board):
+    """A written consent on a home's matter where board member 2 then joins the home."""
+    lot = LotFactory(street_address="9 Gamma Court")
+    make_member(lots=[lot])
+    _final_notice_case(lot, board[0])
+    item = _item_for("collection_referral")
+    decision = agenda.send(item, path="consent", actor=board[0])
+    me = agenda._person(board[1])
+    community.record_ownership(person=me, lot=lot, start_date=days_ago(1), actor=SYSTEM)
+    return item, decision, me
+
+
+def test_a_consent_a_new_party_can_no_longer_sign_can_be_taken_to_a_meeting(board):
+    """0.118.0 review BUG-006 (catch-up #304): the board closes a written consent that can
+    no longer pass and the item goes to the next board meeting with the reason."""
+    item, decision, me = _stuck_consent(board)
+    assert [p.pk for p in agenda.unreachable_signers(decision)] == [me.pk]
+    assert agenda.consent_unreachable(decision)
+    # The new party cannot close it (their own matter now), another member can.
+    with pytest.raises(agenda.AgendaError, match="own"):
+        agenda.consent_to_meeting(item, actor=board[1])
+    agenda.consent_to_meeting(item, actor=board[0])
+    item.refresh_from_db()
+    assert agenda._open_consent(item) is None
+    assert item.state == "lapsed"
+    assert "can no longer sign" in item.outcome_note
+    assert AuditEvent.objects.filter(action="agenda.decided", metadata__how="unreachable").exists()
+    with pytest.raises(agenda.AgendaError, match="closed"):
+        agenda.consent_to_meeting(item, actor=board[0])
+
+
+def test_a_consent_every_signer_can_still_sign_cannot_be_closed_this_way(board):
+    item = agenda.add_item(
+        title="Adopt a tree policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    assert agenda.unreachable_signers(decision) == []
+    assert not agenda.consent_unreachable(decision)
+    with pytest.raises(agenda.AgendaError, match="can still come"):
+        agenda.consent_to_meeting(item, actor=board[0])
+    # A signer who has signed is never a missing signature.
+    agenda.sign(decision, approve=True, fresh=True, actor=board[1])
+    assert agenda.unreachable_signers(decision) == []
+
+
+def test_the_item_page_offers_closing_a_stuck_consent(board, client):
+    item, _decision, _me = _stuck_consent(board)
+    client.force_login(board[0])
+    page = client.get(f"/board/agenda/{item.pk}/").content.decode()
+    assert 'data-testid="consent-stuck"' in page and 'value="consent_to_meeting"' in page
+    response = client.post(f"/board/agenda/{item.pk}/", {"action": "consent_to_meeting"})
+    assert response.status_code == 302
+    item.refresh_from_db()
+    assert item.state == "lapsed"
+
+
+def test_a_signer_who_left_the_board_is_a_signature_that_cannot_come(board):
+    from community import services as cs
+    from community.models import BoardSeat, SeatEndReason
+
+    item = agenda.add_item(
+        title="Adopt a tree policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    gone = agenda._person(board[2])
+    seat = BoardSeat.objects.unscoped("t").active().get(person=gone)
+    cs.end_board_seat(seat, reason=SeatEndReason.RESIGNED, actor=SYSTEM)
+    assert [p.pk for p in agenda.unreachable_signers(decision)] == [gone.pk]
+    assert agenda.consent_unreachable(decision)
+
+
+def test_under_the_majority_rule_a_consent_is_stuck_only_when_a_majority_cannot_come(board):
+    community.set_rule(
+        key="board.action_without_meeting", value="majority", citation="Bylaws §4.9", actor=SYSTEM
+    )
+    item, decision, me = _stuck_consent(board)
+    assert decision.rule == agenda.MAJORITY and len(decision.eligible) == 3
+    # One of three cannot sign: two can still make a majority.
+    assert [p.pk for p in agenda.unreachable_signers(decision)] == [me.pk]
+    assert not agenda.consent_unreachable(decision)
+    with pytest.raises(agenda.AgendaError, match="can still come"):
+        agenda.consent_to_meeting(item, actor=board[0])
+    # One objects: the two left can no longer reach a majority of three.
+    agenda.sign(decision, approve=False, fresh=True, actor=board[2])
+    assert agenda._open_consent(item) is not None  # 1 objection of 3 does not fail it
+    assert agenda.consent_unreachable(decision)
+    agenda.consent_to_meeting(item, actor=board[0])
+    item.refresh_from_db()
+    assert item.state == "lapsed"
+
+
+def test_the_manager_and_owners_cannot_close_a_consent(board, client):
+    from community.models import Role
+
+    item, _decision, _me = _stuck_consent(board)
+    manager = make_member(roles=[Role.MANAGER])
+    with pytest.raises(PermissionDenied):
+        agenda.consent_to_meeting(item, actor=manager)
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    response = client.post(f"/board/agenda/{item.pk}/", {"action": "consent_to_meeting"})
+    assert response.status_code in (403, 404)
+    assert agenda._open_consent(item) is not None
