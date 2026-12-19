@@ -2409,6 +2409,11 @@
   steps: "POC with the help assistant on; two owner logins; an iPhone and a desktop."
   last: "not done yet"
 
+- key: "acorn answers daft questions"
+  check: "With the help assistant on, desktop and phone: ask Acorn 'What time is it?' (the community's time, a playful line, no Send to the board link), 'Where do you live?', 'Tell me a joke' twice (two different jokes), 'Are you a robot?' (says it's a computer helper). Pick Duncan and Lilly on My profile and ask 'Where is Lilly?' (or Duncan, whichever didn't turn up): a silly line about the other dog. Ask 'What time is the annual meeting?': the usual answer, not a joke. Ask something nobody can answer three times: a different line each time. Pick Help (plain): plain answers (D-ACORN-DAFT)."
+  steps: "POC with the help assistant on; an owner login; desktop and phone."
+  last: "not done yet"
+
 - key: community guide
   check: "On the POC, desktop and phone, light and dark: as a board member open Help, Community guide, Edit the guide; Import a file of answers with a fictional answers file; fill in Trash pickup by hand; switch a topic off; mark one Still right. As an owner, Help shows the Community guide tile, the page lists only filled topics by section with Checked month and 'check with them for changes', and search finds 'recycling'. With the help assistant on, ask Acorn 'When is trash day?': the answer quotes the Community guide topic with its month. Ask something the guide doesn't cover twice: as the board, Needs the board lists it with Add an answer; add one and ask again: Acorn answers it (D-COMMUNITY-GUIDE)."
   steps: "POC demo data; a board login and an owner login; the help assistant on with a key; desktop and phone; dark mode."

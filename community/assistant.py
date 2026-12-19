@@ -1237,7 +1237,7 @@ class Quote:
 
 @dataclass
 class Answer:
-    outcome: str  # answered, not_found, failed, about_me (Acorn's own look)
+    outcome: str  # answered, not_found, failed, about_me (Acorn's own look), playful (daft)
     summary: str = ""
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
@@ -1523,6 +1523,13 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     if acorn_looks.asks_about_me(raw):
         # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
         return Answer("about_me", summary=acorn_looks.about_me(request))
+    from community import acorn_daft
+
+    playful = acorn_daft.answer(raw, request)
+    if playful:
+        # A daft question (D-ACORN-DAFT): the helper's own playful line, no AI, no question used,
+        # nothing recorded.
+        return Answer("playful", summary=playful)
     quick = None if documents else assistant_mine.quick_intent(raw)
     if quick:
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at

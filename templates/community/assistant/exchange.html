@@ -8,13 +8,15 @@
   {% elif answer.outcome == "answered" and answer.mine %}<details class="assistant-more" data-testid="assistant-more"{% if answer.documents_asked %} open{% endif %}><summary>{{ answer.more_label }}</summary>{% include "community/assistant/documents.html" %}</details>
   {% elif answer.outcome == "answered" %}{% include "community/assistant/documents.html" %}
   {% elif answer.outcome == "about_me" %}<p data-testid="assistant-about-acorn">{{ answer.summary }}</p>
+  {% elif answer.outcome == "playful" %}<p data-testid="assistant-playful">{{ answer.summary }}</p>
   {% elif answer.cant_see %}<p data-testid="assistant-cant-see">{% acorn_line "cant_see" %}</p>
   {% elif answer.outcome == "failed" %}<p data-testid="assistant-busy">{% acorn_line "busy" %}</p>
-  {% elif answer.serious %}<p data-testid="assistant-not-found">I couldn't find that in the Help guide or the community's documents. The board can give you a proper answer.</p>
+  {% elif answer.serious %}<p data-testid="assistant-not-found">{% acorn_line "serious" %}</p>
   {% elif answer.off_topic %}<p data-testid="assistant-off-topic">{% acorn_line "off_topic" %}</p>{% else %}<p data-testid="assistant-not-found">{% acorn_line "not_found" %}</p>{% endif %}
   {% if not refusal and answer.outcome != "failed" %}{% if answer.budget %}{% include "community/assistant/mine.html" with mine=answer.budget testid="budget" %}{% endif %}
   {% if answer.follow %}<details class="assistant-more" data-testid="assistant-follow"><summary>{{ answer.follow_label }}</summary>{% include "community/assistant/mine.html" with mine=answer.follow testid="follow" %}</details>{% endif %}{% endif %}
-  {% if exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
+  {% if answer.outcome == "playful" %}{# a daft question needs no board link (D-ACORN-DAFT) #}
+  {% elif exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
   {% else %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}
   {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Did that help? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
 </div></div>

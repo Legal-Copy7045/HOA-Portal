@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from django.conf import settings
 
-from community import acorn_lines, assistant
+from community import acorn_daft, acorn_lines, assistant
 from core import ai
 
 BRITISH = re.compile(
@@ -35,9 +35,10 @@ def _strings(value):
 
 def test_his_fixed_lines_are_american():
     found = []
-    for name in dir(acorn_lines):
-        if name.isupper():
-            found += [s for s in _strings(getattr(acorn_lines, name)) if BRITISH.search(s)]
+    for module in (acorn_lines, acorn_daft):  # acorn_daft: D-ACORN-DAFT's playful answers
+        for name in dir(module):
+            if name.isupper() and not name.startswith("_"):
+                found += [s for s in _strings(getattr(module, name)) if BRITISH.search(s)]
     assert found == []
 
 
