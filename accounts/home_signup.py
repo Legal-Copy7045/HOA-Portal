@@ -206,6 +206,8 @@ def co_owners(user) -> list[dict]:
     """The other owners on record of the signed-in owner's homes, for the
     wizard's first step: whether each has a login, an open invitation, and
     an email on record (masked)."""
+    from django.core.cache import cache
+
     from community.models import Ownership
 
     me = _own_person(user)
@@ -240,7 +242,7 @@ def co_owners(user) -> list[dict]:
                 "name": person.display_name,
                 "home": row.lot.label,
                 "has_login": person.user_id is not None,
-                "invited": open_inv is not None,
+                "invited": open_inv is not None or bool(cache.get(_taken_key(user, person.pk))),
                 "email_on_file": bool(on_file),
                 "masked": mask_email(on_file),
             }
@@ -250,7 +252,40 @@ def co_owners(user) -> list[dict]:
 def _sent_today(user) -> int:
     since = timezone.now() - datetime.timedelta(days=1)
     with system_access("co-owner invitations: limit"):
-        return Invitation.objects.filter(invited_by=user, created_at__gte=since).count()
+        made = Invitation.objects.filter(invited_by=user, created_at__gte=since).count()
+    return made + _taken_tries_today(user)
+
+
+def _taken_key(user, person_id: int) -> str:
+    return f"coowner-taken:{user.pk}:{person_id}"
+
+
+def _mark_taken_try(user, person) -> None:
+    """An invitation answered as sent to an address that has a login
+    (catch-up #310): the wizard's "Invited" badge shows as long as a real
+    invitation would last, and it counts as one of the day's invitations."""
+    from django.conf import settings
+    from django.core.cache import cache
+
+    from core import rate_limit
+
+    cache.set(_taken_key(user, person.pk), True, timeout=settings.INVITE_TTL_HOURS * 3600)
+    rate_limit.hit(f"coowner-taken-count:{user.pk}", window=DAY_SECONDS)
+
+
+def _taken_tries_today(user) -> int:
+    import time
+
+    from django.core.cache import cache
+
+    held = cache.get(f"coowner-taken-count:{user.pk}")
+    if (
+        isinstance(held, dict)
+        and isinstance(held.get("n"), int)
+        and held.get("until", 0) > time.time()
+    ):
+        return held["n"]
+    return 0
 
 
 def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> Invitation | None:
@@ -328,8 +363,11 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
         if User.objects.filter(email=typed).exists():
             # The page answers as if it were sent (catch-up #310): whether an
             # address has a login is never told. No invitation is made; the
-            # address's holder is told someone tried it.
+            # address's holder is told someone tried it. The wizard shows
+            # "Invited" for as long as an invitation would, and the try counts
+            # toward the day's invitations, like a real one.
             _tell_taken_address(typed)
+            _mark_taken_try(user, person)
             return None
         invitation = _create_coowner_invitation(person, typed, request=request)
         _tell_board_of_typed_address(person, typed)

@@ -145,3 +145,43 @@ def test_a_later_set_up_emails_not_me_link_is_reported_again():
         member.refresh_from_db()
         home_signup.lock_not_me(home_signup.not_me_token(member))
     assert len(told.call_args_list) == 2
+
+
+def _wizard_owners(client, user) -> str:
+    import re
+
+    client.force_login(user)
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    rows = re.findall(r'<li data-testid="co-owner">.*?</li>', page, re.S)
+    return re.sub(r"\s+", " ", " ".join(rows))
+
+
+def test_a_taken_address_and_a_real_invitation_look_the_same_afterwards(
+    client, django_capture_on_commit_callbacks
+):
+    """Catch-up #310 (stand-in SIR-004): after the invite, the wizard shows
+    "Invited" either way and the try counts toward the day's invitations, so
+    the page never tells whether a typed address has a login."""
+    pages, counts = [], []
+    for typed in ("taken@example.com", "fresh@example.com"):
+        home = LotFactory()
+        morgan = _owner("Morgan Lee (demo)", "", home)
+        casey = _owner("Casey Lee (demo)", "", home)
+        user = _signed_up(morgan, f"morgan.{typed}")
+        if typed.startswith("taken"):
+            UserFactory(email=typed)
+        with (
+            mock.patch("accounts.tasks.send_invitation.defer"),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            made = home_signup.invite_co_owner(user, casey.pk, email=typed)
+        if made is not None:
+            from accounts import services
+
+            services.send_invitation_email(made.pk)  # the worker's send mints the link
+        pages.append(_wizard_owners(client, user))
+        counts.append(home_signup._sent_today(user))
+        (row,) = home_signup.co_owners(user)
+        assert row["invited"] is True
+    assert pages[0] == pages[1] and ">Invited<" in pages[0]
+    assert counts == [1, 1]
