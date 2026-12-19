@@ -1,0 +1,85 @@
+{
+ "branch": "claude/project-thread-o33sg4",
+ "reviewed_commit": "793c17568887456f7fb2017b4e2274ba09d70c22",
+ "reviewed_at": "2026-12-19 10:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Swap page shows the asker's name to volunteers who have not accepted the terms",
+   "file": "operations/volunteering_views.py",
+   "line": 411,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Done photos are scanned and re-encoded before the holder-or-runner check",
+   "file": "operations/volunteering.py",
+   "line": 1098,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Fair-share limit can be exceeded by concurrent takes of different turns",
+   "file": "operations/volunteering.py",
+   "line": 709,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A trade can still be accepted after the activity is closed",
+   "file": "operations/volunteering.py",
+   "line": 912,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Crossed trade requests accepted at once can deadlock",
+   "file": "operations/volunteering.py",
+   "line": 907,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Failed-refund board item can blame an unrelated payment reversal",
+   "file": "payments/refund_receipts.py",
+   "line": 86,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A runner can assign a neighbor's held turn to themselves",
+   "file": "operations/volunteering.py",
+   "line": 748,
+   "outcome": "catch-up",
+   "note": "low, insider-only or unlikely; pre-production",
+   "issue": "#305"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "First refund-status call in the poller is outside the error guard",
+   "file": "payments/sync.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "a7fb91cc"
+  }
+ ]
+}
