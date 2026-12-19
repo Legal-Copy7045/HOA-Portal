@@ -581,7 +581,10 @@ def test_invitation_letters_by_mail_wait_in_paper_mail_and_the_code_is_made_when
     assert response.status_code == 302
     with system_access("t"):
         inv = Invitation.objects.get(person=w["nora"])
-    assert not inv.token_hash  # no code until it is printed
+    # No code until it is printed: only a placeholder hash nobody holds ties the
+    # letter's owners together (D-OWNER-SETUP), and it is not in the mail queue.
+    placeholder = inv.token_hash
+    assert inv.sent_at is None and inv not in rollout.letters_to_mail()
     mailing = _mailing()
     assert papermail.document_spec(mailing)["kind"] == "invitation"
     assert not papermail.certified(mailing)
@@ -589,13 +592,14 @@ def test_invitation_letters_by_mail_wait_in_paper_mail_and_the_code_is_made_when
     preview, _n = papermail.letters_pdf(mailing, duplex=False, first_only=True)
     with system_access("t"):
         inv.refresh_from_db()
-    assert not inv.token_hash and "XXXX-XXXX" in pdf_text(preview)
+    assert inv.token_hash == placeholder and inv.sent_at is None
+    assert "XXXX-XXXX" in pdf_text(preview)
     # Printing it does, and printing again replaces it.
     papermail.letters_pdf(mailing, duplex=False)
     with system_access("t"):
         inv.refresh_from_db()
     first = inv.token_hash
-    assert first and inv.sent_at is not None
+    assert first and first != placeholder and inv.sent_at is not None
     papermail.letters_pdf(mailing, duplex=False)
     with system_access("t"):
         inv.refresh_from_db()

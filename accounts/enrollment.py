@@ -18,6 +18,12 @@ SESSION_KEY = "mfa_enrollment_until"
 # How the window was opened ("invite", "reset" or "recovery", D58): only changes the wording of
 # the first step in the guided setup. Grants nothing by itself.
 VIA_KEY = "mfa_enrollment_via"
+# Passwordless sign-up (D-OWNER-SETUP, owner 2026-12-19): this session accepted
+# an invitation without choosing a password. The emailed link (or the letter's
+# code and the emailed check code) is what let it in, so while the setup
+# window lasts allauth's "confirm it's you" is not asked before the first
+# sign-in method is added (there is nothing to confirm with yet).
+PASSWORDLESS_KEY = "mfa_enrollment_passwordless"
 
 
 def grant(request, via: str = "invite") -> None:
@@ -37,6 +43,16 @@ def via(request) -> str:
     return request.session.get(VIA_KEY) or "invite"
 
 
+def mark_passwordless(request) -> None:
+    request.session[PASSWORDLESS_KEY] = True
+
+
+def passwordless_setup(request) -> bool:
+    """A passwordless sign-up's own setup window is open in this session."""
+    return bool(request.session.get(PASSWORDLESS_KEY)) and allowed(request)
+
+
 def clear(request) -> None:
     request.session.pop(SESSION_KEY, None)
     request.session.pop(VIA_KEY, None)
+    request.session.pop(PASSWORDLESS_KEY, None)

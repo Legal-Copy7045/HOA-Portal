@@ -48,7 +48,9 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 
 ## Limits
 
-`assistant.per_day` (10), `assistant.per_month` (60) per person (`AssistantUse`: one
+`assistant.per_day` (10, up to 1,000), `assistant.per_month` (60, up to 10,000) per person; 0 means
+no limit for that period (owner 2026-12-19: "does 0 mean unlimited?", "why is there a limit?"),
+and the monthly AI limit then stops questions on its own (`assistant.over`; `AssistantUse`: one
 counter per login per day, no time of day and no row per question); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
 board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
 shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not

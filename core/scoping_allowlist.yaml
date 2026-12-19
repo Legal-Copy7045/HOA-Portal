@@ -8,6 +8,20 @@
   "rows": {uses: 2, reason: "access review"}
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
+"accounts/home_signup.py":
+  "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
+  "_create_coowner_invitation": {uses: 1, reason: "co-owner invitation: the invitee checked to be an owner of record of the sender's own home first"}
+  "_invite_co_owner_locked": {uses: 2, reason: "the co-owner the signed-in owner invites (same home checked first) and marking who sent it"}
+  "_own_person": {uses: 1, reason: "co-owners: the signed-in login's own Person only"}
+  "_owner_lot_ids": {uses: 1, reason: "co-owners: the signed-in owner's own current homes only"}
+  "_sent_today": {uses: 1, reason: "co-owner invitations: counts the sender's own sends today for the limit"}
+  "close_letter_siblings": {uses: 1, reason: "home letter: revokes the other open invitations sharing the accepted code's hash (sign-in step, no actor yet)"}
+  "co_owners": {uses: 1, reason: "co-owners: other owners of record of the signed-in owner's own homes, masked email only"}
+  "holds_a_seat_office_or_role": {uses: 1, reason: "co-owners: whether one person on a home letter or co-owner invitation holds any seat, office or role (yes or no only; release 0.142 review EXP-001)"}
+  "home_label": {uses: 1, reason: "home letter: the home named on the code the visitor holds in this session"}
+  "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
+  "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
+  "shared_with_a_role": {uses: 1, reason: "home letter: whether the home has another active owner besides the letter's role holder (yes or no only; release 0.142 stand-in SIR-001)"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
 "accounts/keep_logins.py":
@@ -61,6 +75,9 @@
 "accounts/phone_views.py":
   "phone_reconfirm": {uses: 1, reason: "phone sign-in page"}
   "phone_setup": {uses: 1, reason: "phone sign-in page"}
+"accounts/reauth.py":
+  "phone_flow": {uses: 1, reason: "phone re-check: the signed-in login's own authenticators and sign-in phone"}
+  "phone_only": {uses: 1, reason: "phone re-check: the signed-in login's own authenticators and sign-in phone"}
 "accounts/recovery.py":
   "_recent_count": {uses: 1, reason: "recovery limit"}
   "_staff_recently": {uses: 1, reason: "account recovery eligibility"}
@@ -85,11 +102,14 @@
   "account_recovery_status": {uses: 1, reason: "own recoveries"}
   "recovery_board": {uses: 1, reason: "board recovery page"}
 "accounts/rollout.py":
+  "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
+  "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
   "homes_of": {uses: 1, reason: "printed invitation: homes"}
   "invitation_letter_pdf": {uses: 2, reason: "printed invitation"}
+  "letter_siblings": {uses: 1, reason: "printed invitation: the other owners on the same home letter (board, invite.send)"}
   "letters_to_mail": {uses: 1, reason: "letters to mail"}
   "overview": {uses: 1, reason: "roll-out"}
-  "print_letters": {uses: 1, reason: "printed invitation"}
   "record_mailed": {uses: 1, reason: "record letters mailed"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
 "accounts/services.py":
@@ -130,6 +150,7 @@
 "accounts/templatetags/phone_signin.py":
   "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
 "accounts/views.py":
+  "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
   "invite_accept": {uses: 1, reason: "invite_accept"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
@@ -722,6 +743,15 @@
   "has_owner": {uses: 1, reason: "home has an owner"}
   "owned_lot_ids": {uses: 1, reason: "homes with an owner"}
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
+"community/owner_setup.py":
+  "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
+  "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
+  "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
+  "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
+  "person_of": {uses: 1, reason: "owner setup: the signed-in login's own Person"}
+  "progress": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
+  "remind_stalled": {uses: 2, reason: "owner setup: the scheduled weekly reminder (no actor) over stalled rows; marks each reminded"}
+  "suggested_text_number": {uses: 1, reason: "owner setup: the signed-in login's own sign-in phone, to prefill urgent texts"}
 "community/profile_photo.py":
   "_person_of": {uses: 1, reason: "profile photo: the actor's own person"}
   "_profile": {uses: 1, reason: "profile photo: whose photo"}
@@ -1086,6 +1116,13 @@
   "_open_item_ids": {uses: 1, reason: "suggested agenda: which records are already on the agenda (keys and ids only)"}
 "governance/agenda_views.py":
   "topic_request_file": {uses: 1, reason: "board reads a topic"}
+"governance/amendment_copies.py":
+  "_covered_ids": {uses: 1, reason: "amendment copy: ids of the home's ballot rows already on a copy, for a home the caller owns or just voted for (ids only)"}
+  "_home_rows": {uses: 1, reason: "amendment copy: the home's ballot rows, filtered by _rows_for to the caller's own ownership era or own votes before use"}
+  "_name_of": {uses: 1, reason: "amendment copy: the display name of the owner who cast the latest answer, printed on that home's own copy"}
+  "_paper_ids": {uses: 1, reason: "amendment copy: ids of ballot rows written from paper by the teller, so a copy never calls them online (ids only)"}
+  "make": {uses: 1, reason: "amendment copy: the home row and next copy number after make() checked the actor voted for or owns the home"}
+  "missing_lots": {uses: 1, reason: "amendment copy: the caller's own owned homes (from roles_for) that still lack a copy"}
 "governance/amendment_paper.py":
   "_checkable": {uses: 1, reason: "amendment paper: the ballot's paper scans waiting for the teller, after the caller checked the teller"}
   "_hold_ballot": {uses: 1, reason: "amendment paper: locks the ballot row while a scan arrives or the teller certifies (ids only)"}

@@ -67,8 +67,8 @@
         {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row"{% if r.spec.multiple %} data-wide{% endif %}>
           <div class="setup-row-value">
             {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
-            {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
-            {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}{% endif %}
+            {% if r.default %}<div class="setup-default-box">{# One grid item: the subgrid has three rows (label, box, rest), so the note and the tick box share the third instead of overlapping in it (owner 2026-12-19). #}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
+            {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}</div>{% endif %}
           </div>
           <div class="setup-row-citation">
             {% if r.spec.cited %}<div class="field{% if r.citation.errors %} has-error{% endif %}"><label for="{{ r.citation.id_for_label }}">Citation<span class="sr-only"> for {{ r.spec.shown_label }}</span></label>{{ r.citation }}{{ r.citation.errors }}{% if r.citation.help_text %}<div class="help" id="{{ r.citation.auto_id }}_helptext">{{ r.citation.help_text }}</div>{% endif %}</div>{% else %}<p class="help setup-row-none" data-operational>A working choice: no citation needed.</p>{% endif %}

@@ -240,6 +240,16 @@ urlpatterns = [
     path("votes/amendments/<int:pk>/cast/", amv.amendment_cast, name="amendment_cast"),
     path("votes/amendments/<int:pk>/certify/", amv.amendment_certify, name="amendment_certify"),
     path(
+        "votes/amendments/<int:pk>/copies/<int:copy_id>/",
+        amv.amendment_copy_file,
+        name="amendment_copy_file",
+    ),
+    path(
+        "votes/amendments/<int:pk>/copies/make/",
+        amv.amendment_copy_make,
+        name="amendment_copy_make",
+    ),
+    path(
         "votes/amendments/<int:pk>/instrument/",
         amv.amendment_instrument,
         name="amendment_instrument",

@@ -85,6 +85,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "history.view_own": "See your own records from your time as an owner",
             "payments.pay": "Pay your account online",
             "account.request_change": "Ask to add or remove people on your account or deed",
+            "coowner.invite": "Invite the other owner of your home by email",
+            "owner_setup.use": "Use the owner setup steps after signing up",
             "sms.opt_in": "Choose to get text alerts",
             "budget.view_owner": "See the budget",
             "insights.view_owner": "See where the association's money stands",

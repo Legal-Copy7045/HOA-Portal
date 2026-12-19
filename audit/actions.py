@@ -217,12 +217,31 @@ _SPECS = [
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
+    # D-OWNER-SETUP (owner 2026-12-19): one letter per home, co-owner invitations,
+    # "This wasn't me". Ids and flags only.
+    _spec(
+        "invite.coowner_sent",
+        "An owner invited a co-owner of their home by email",
+        "person_id",
+        "on_file",
+    ),
+    _spec("coowner.add_requested", "An owner asked the board to record a co-owner", "person_id"),
+    _spec("owner_setup.step", "An owner passed a step of the setup wizard", "person_id", "step"),
+    _spec("owner_setup.reminded", "Setup wizard reminders sent", "count"),
+    _spec(
+        "login.not_me",
+        "A new login's set-up email was answered with \"This wasn't me\"",
+        "user_id",
+        "locked",
+    ),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
         "invite.accepted",
         "Invitation accepted",
         "person_id",
         "setup_again",
+        # D-OWNER-SETUP: whether a password was chosen (passwordless by default).
+        "password",
         "channel",
         "printed_by",
     ),
@@ -2002,6 +2021,15 @@ _SPECS = [
     _spec("amendment.teller_named", "Independent teller named for an amendment ballot"),
     _spec("amendment.ballot_opened", "Amendment ballot opened", "amendments"),
     _spec("amendment.ballot_cast", "Amendment ballot cast for a home", "lot_id", "questions"),
+    # Signed copies of online ballots (2026-12-19): ids and numbers, never a choice.
+    _spec(
+        "amendment.copy_made",
+        "Signed copy of a home's amendment ballot made",
+        "lot_id",
+        "number",
+        "sealed",
+    ),
+    _spec("amendment.copy_failed", "Signed copy of an amendment ballot not made", "lot_id"),
     _spec(
         "amendment.ballot_certified", "Amendment ballot count certified", "questions", "on_paper"
     ),

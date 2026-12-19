@@ -31,6 +31,9 @@ CONTACT = "c/o Example Management Co. (demo)"
 # Every module that makes a PDF, and how it follows the house style. A new
 # PDF generator must be added here (test_every_pdf_generator_is_registered).
 HOUSE_STYLE = {
+    # The signed copy of an online amendment ballot (0.142.0, D-AMEND-COPY): the letterhead,
+    # the home and the ballot form as recorded.
+    "governance/amendment_copies.py": "a home's signed copy of its online amendment ballot",
     # A mailed announcement's letter to download from its page (0.83.0): the
     # letterhead, no recipient (it is the same letter for every home).
     "comms/owner_comms.py": "a mailed announcement's letter as a PDF (letter_pdf)",

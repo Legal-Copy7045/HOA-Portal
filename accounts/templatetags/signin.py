@@ -109,3 +109,16 @@ def backup_reminder_state(context) -> dict:
         "may_dismiss": reminders.may_dismiss(user),
         "off": reminders.dismissed(user, key),
     }
+
+
+@register.simple_tag
+def signup_links() -> dict:
+    """The sign-in page's ways in besides signing in (D-OWNER-SETUP):
+    "Have an invite code?" while printed invitation letters are on."""
+    from core import features
+
+    try:
+        letters = features.enabled("paper_invitations")
+    except Exception:  # the sign-in page never fails on a switch
+        letters = False
+    return {"invite_code": letters}

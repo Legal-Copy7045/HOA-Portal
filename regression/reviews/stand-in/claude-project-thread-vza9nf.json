@@ -1,0 +1,236 @@
+{
+ "branch": "claude/project-thread-vza9nf",
+ "reviewed_commit": "db5eccdb94de1ce7a60896e08a322325d0682a66",
+ "reviewed_at": "2026-12-19 09:07 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "One co-owner can create another co-owner's login at an address they control (CLM-009 as written no longer holds)",
+   "file": "accounts/home_signup.py",
+   "line": 245,
+   "outcome": "catch-up",
+   "note": "insider-only (someone already in the household holding the home letter or co-owner rights; owner-chosen D-OWNER-SETUP behaviour); pre-production rule",
+   "issue": "#294"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Co-owner invitation tells a signed-in owner whether any email address has a login, with no limit",
+   "file": "accounts/home_signup.py",
+   "line": 254,
+   "outcome": "catch-up",
+   "note": "hardening",
+   "issue": "#294"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "\"Tell the board\" in the setup wizard has no rate limit and emails owner-typed text to every board member",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "hardening",
+   "issue": "#294"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A co-owner who joins mid-ballot can read how a departed co-owner voted, on a later signed copy",
+   "file": "governance/amendment_copies.py",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "may_open: a copy opens only for owners on the deed through every answer it can print; test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A buyer's signed copy says questions the seller already answered are 'Not answered yet' and can still be voted",
+   "file": "governance/amendment_copies.py",
+   "line": 148,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A setup-again link (D59) accepted without a password leaves the earlier password working",
+   "file": "accounts/services.py",
+   "line": 492,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "'Ask the board to add a co-owner' has no limit and no permission check, so it can email every board member without end",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A 'This wasn't me' link that did not lock stays valid and re-alerts the whole board on every post",
+   "file": "accounts/home_signup.py",
+   "line": 422,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "cache.touch on every hit turns the hourly limit into a window that never resets while hits continue",
+   "file": "governance/amendment_paper_views.py",
+   "line": 112,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "info",
+   "title": "The teller's arrival date can count a ballot that arrived after the deadline; the audit records only that a date was typed",
+   "file": "governance/amendment_paper.py",
+   "line": 662,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "CLM-009 no longer holds as written: owners can invite a co-owner to a typed address and a shared home code lets the holder sign up as any owner on the letter",
+   "file": "accounts/home_signup.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "CLM-009 names both owner-approved exceptions"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The sign-in steps' hourly rate limits reset after 5 minutes (the EXP-003 cache defect fixed for the public pages was not fixed here)",
+   "file": "accounts/views.py",
+   "line": 46,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "home_signup.ask_board_to_add_owner calls no policy.require; only the wizard view's guard stops non-owners",
+   "file": "accounts/home_signup.py",
+   "line": 298,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "An owner can create a co-owner's whole login at a mailbox the owner chooses, which brings that person's other homes and any board seat",
+   "file": "accounts/home_signup.py",
+   "line": 77,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: typed address refused for a seat/office/role or another home; shared letter never offers a seat/office/role holder; tests"
+   ],
+   "note": "remaining part only: an owner of several homes on a shared home letter; insider-only (another owner of the same home holding its letter); a seat/office/role holder and typed addresses are fixed",
+   "issue": "#295"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "medium",
+   "title": "The stand-in review gate treats docker-compose*.yml, .dockerignore and the security allowlist YAMLs as non-code",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "compose, .dockerignore, docker/, core/*_allowlist.yaml count as code; test"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Household and view-only account contacts can open a home's signed ballot copies, which the code and page say only owners see",
+   "file": "governance/models_amendment_copy.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "may_open needs ownership on the deed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Changes after the review go unflagged in any file named by any finding, and in files beyond the compare API's 300-file cap",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 117,
+   "outcome": "catch-up",
+   "note": "low/info hardening",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "A home letter reduced to one open owner skips the seat/office/role filter, so its holder can sign up as a co-owner who holds a role",
+   "file": "accounts/views.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "shared_with_a_role: a letter down to a role holder with other owners on the home is refused; test"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A co-owner who bought with the voter can never open or make the home's signed copy when the seller had voted",
+   "file": "governance/amendment_copies.py",
+   "line": 358,
+   "outcome": "catch-up",
+   "note": "low: co-buyer can't open the voter's copy when the seller voted (fails closed)",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "medium",
+   "title": "The seat/office/role and other-home refusal for a typed co-owner address runs only when the invitation is sent, not when it is accepted up to 7 days later",
+   "file": "accounts/services.py",
+   "line": 470,
+   "outcome": "fixed",
+   "note": "accept_invitation re-checks shared home, seat/office/role and other homes for co-owner links and the role rule for letters; test"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "An owner can trigger the invitation of a co-owner who holds a board seat, office or role when that person has an email on record",
+   "file": "accounts/home_signup.py",
+   "line": 287,
+   "outcome": "catch-up",
+   "note": "low: invite at the record address of a role holder (their own mailbox)",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Opening /welcome/setup/done/ with a GET marks the owner's wizard finished (state change on GET, reachable cross-site)",
+   "file": "community/owner_setup_views.py",
+   "line": 296,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#295"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "info",
+   "title": "Every /welcome/setup/ page is exempt from the owner-refusal check by prefix, and owners never crawl the wizard",
+   "file": "regression/pages.js",
+   "line": 36,
+   "outcome": "catch-up",
+   "note": "info",
+   "issue": "#295"
+  }
+ ]
+}

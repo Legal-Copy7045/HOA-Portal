@@ -319,6 +319,9 @@ ROUTED_PERMISSIONS = {
     "reimbursement.submit": "expense_claim",
 }
 NOTHING_WAITS = {
+    "coowner.invite": "an owner's email invitation goes straight to the co-owner, who acts on "
+    "it; the board is told of the sign-up, nothing waits for it (D-OWNER-SETUP)",
+    "owner_setup.use": "one's own setup steps; nothing waits for anyone (D-OWNER-SETUP)",
     "assistant.ask": "asking the help assistant answers at once; nothing waits for anyone "
     "(D-ASSISTANT)",
     "committee.mine": "reads one's own committees",

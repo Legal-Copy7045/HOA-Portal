@@ -880,6 +880,13 @@ FIELDS: dict[str, dict[str, str]] = {
         "not_counted": K,
         "note": TEXT,
     },
+    # Signed copies of online amendment ballots (2026-12-19): numbers and
+    # the seal's certificate and file digests only.
+    "governance.AmendmentBallotCopy": {
+        "ballot_ids": K,
+        "seal_certificate_sha256": K,
+        "sha256": K,
+    },
     "governance.AmendmentRecord": {
         "step": K,
         "office": K,

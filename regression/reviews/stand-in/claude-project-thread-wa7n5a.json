@@ -1,0 +1,129 @@
+{
+ "branch": "claude/project-thread-wa7n5a",
+ "reviewed_commit": "c34242421dce8349e2e4c0ab2e4130f5da02a1a8",
+ "reviewed_at": "2026-12-19 05:48 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A re-reported finding whose fix is incomplete is dropped by merge() and keeps its old 'fixed' outcome",
+   "file": "regression/stand_in_review.py",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "merge() reopens a re-reported finding, old outcome kept as history (UNIT-31608)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "CI accepts a stand-in record made for an earlier commit, or inherited from a past branch of the same name",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "check compares reviewed_commit...head: must be in history; later code outside named files needs a new review (UNIT-31609)"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "ci-result fails while CodeRabbit runs, but nothing re-runs it when CodeRabbit finishes without review comments",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 197,
+   "outcome": "fixed",
+   "note": "aikido-recheck.yml re-runs ci-result on CodeRabbit's check_run completed (test_ci_aikido_last recheck test)"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A CodeRabbit check run without started_at never reaches the 30-minute timeout and holds the merge",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "no start time: not waited for (UNIT-31610)"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Any other login in a CodeRabbit conversation, including another bot or a deleted user, counts as our answer",
+   "file": ".github/scripts/aikido_threads.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "only the repository owner's reply answers a CodeRabbit conversation (UNIT-31610)"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "New module docstring quotes the owner by first name",
+   "file": "regression/stand_in_review.py",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "docstring says the owner"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "medium",
+   "title": "record stamps reviewed_commit with HEAD at record time, not the commit the reviewer was briefed on",
+   "file": "regression/stand_in_review.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "brief refuses uncommitted changes and writes the briefed commit; record uses it"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Files outside the CODE pattern (dependency pins, pyproject, gitleaks and ClamAV config) need no stand-in review",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "requirements, toml, conf and .env.example count as code"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "Updating the branch from main after the review makes every main change count as unreviewed",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 103,
+   "outcome": "fixed",
+   "history": [
+    "fixed: only files in the pull request's own list count as late changes"
+   ],
+   "note": "after_review now filters by the pull request's own files (UNIT-31612)"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "low",
+   "title": "check_run runs from other apps share the recheck concurrency group and can cancel a pending real recheck",
+   "file": ".github/workflows/aikido-recheck.yml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "concurrency group keyed by event and app"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "low",
+   "title": "Local status counts any non-CodeRabbit reply as an answer while CI accepts only the repository owner's",
+   "file": "regression/stand_in_review.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "status uses the CI rule: only the owner's reply answers"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "medium",
+   "title": "Go-live gate never runs on a pull request that changes no code, so a VERSION 1.0.0 bump or a PHASE flip passes unchecked",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "go-live gate runs before the no-code exit (UNIT-31612)"
+  },
+  {
+   "id": "SIR-013",
+   "severity": "low",
+   "title": "In production the pull request that fixes the last open security catch-up issue cannot pass while that issue is open",
+   "file": ".github/scripts/stand_in_check.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "issues the PR body closes don't hold it (UNIT-31612)"
+  }
+ ]
+}

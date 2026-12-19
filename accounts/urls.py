@@ -43,6 +43,8 @@ urlpatterns = [
     # Printed invitation letters (0.55, feature paper_invitations): a sign-in
     # step where the letter's code is typed. Before the token route.
     path("invite/code/", views.invite_code, name="invite_code"),
+    # D-OWNER-SETUP: one code per home, then "Which owner are you?".
+    path("invite/who/", views.invite_who, name="invite_who"),
     path("invite/<str:token>/", views.invite_landing, name="invite_landing"),
     # Roll-out (0.55): the board's batches, reminders and letters.
     path("board/rollout/", rollout_views.rollout_page, name="rollout"),
@@ -97,6 +99,8 @@ urlpatterns = [
     path("sign-in-help/lost-device/", signin_help.signin_help_device, name="signin_help_device"),
     path("sign-in-help/setup-link/", signin_help.signin_help_setup, name="signin_help_setup"),
     path("sign-in-help/no-email/", signin_help.signin_help_email, name="signin_help_email"),
+    # D-OWNER-SETUP: "This wasn't me" from the set-up email.
+    path("sign-in-help/not-me/<str:token>/", views.signup_not_me, name="signup_not_me"),
     path("sign-in-help/locked-out/", signin_help.signin_help_locked, name="signin_help_locked"),
     # Self-service account recovery (D58): sign-in steps, then signed-in pages.
     path("sign-in-help/recover/", recovery_views.recovery_request, name="recovery_request"),

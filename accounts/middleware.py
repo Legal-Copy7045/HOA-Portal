@@ -22,6 +22,9 @@ ALLOWED_URL_NAMES = {
     "account_change_password",
     "healthz",
     "enroll_with_code",  # assisted reset (step 7)
+    # "This wasn't me" from the set-up email (D-OWNER-SETUP): it must work in a
+    # browser that is half-way through the new login's setup.
+    "signup_not_me",
 }
 
 # The logo, app icons and sign-in background: public pictures with no personal
@@ -42,10 +45,16 @@ EXPIRED_ALLOWED_URL_NAMES = {
     "account_logout",
     "healthz",
     "account_setup_expired",
+    "signup_not_me",
 } | BRANDING_URL_NAMES
 
 # While an approved assisted reset waits for its code, only these work.
-RESET_ALLOWED_URL_NAMES = {"enroll_with_code", "account_logout", "healthz"} | BRANDING_URL_NAMES
+RESET_ALLOWED_URL_NAMES = {
+    "enroll_with_code",
+    "account_logout",
+    "healthz",
+    "signup_not_me",
+} | BRANDING_URL_NAMES
 
 
 def _url_name(request) -> str | None:

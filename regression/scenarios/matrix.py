@@ -2442,6 +2442,29 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# D-OWNER-SETUP (owner 2026-12-19): the owner setup wizard, owners on a deed only
+# (regression/scenarios/test_owner_setup.py).
+FUNCTIONS += (
+    F(
+        "owners.setup_wizard",
+        "People",
+        "Owner setup wizard: every login on the deed of a current home opens it and skips or "
+        "finishes steps; staff, residents not on a deed and former owners are refused",
+        ("owner_setup_wizard.yaml",),
+        (
+            "president",
+            "sole_owner",
+            "joint_a",
+            "manager",
+            "auditor",
+            "sysadmin",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
@@ -5842,4 +5865,15 @@ DECISIONS["help.guides"] = D(
         "guide.auditor",
         "guide.sysadmin",
     ),
+)
+
+
+# D-OWNER-SETUP (owner 2026-12-19): owners on a deed use the wizard; everyone else is refused.
+DECISIONS["owners.setup_wizard"] = D(
+    ("manager", "auditor", "sysadmin", "tenant", "view_only", "former_owner", "anonymous"),
+    "Every other owner login (board, committee, joint and mixed owners, two homes, the paper "
+    "owner) holds the same owner_setup.use as sole_owner and joint_a; no login of their own "
+    "(sole_no_login, paper_no_login, household_no_login, vendor) or no second factor yet "
+    "(unenrolled) opens no page; anonymous is sent to sign in",
+    ("owner_setup.use",),
 )

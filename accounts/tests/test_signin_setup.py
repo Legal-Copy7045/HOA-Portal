@@ -88,12 +88,12 @@ def test_invite_page_errors_sit_with_the_field(client):
 
 def test_step_two_recommends_a_passkey_and_hides_the_sidebar(new_owner):
     page = new_owner.get(reverse("mfa_index")).content.decode()
-    assert "Use a passkey (fingerprint, face or PIN)" in page
-    assert "Use an authenticator app" in page
+    assert ">A passkey</span>" in page
+    assert "An authenticator app" in page
     assert "What's this?" in page
     assert reverse("mfa_add_webauthn") in page and reverse("mfa_activate_totp") in page
-    assert 'aria-current="step">Add a second check' in page
-    assert 'Choose a password<span class="sr-only"> (done)' in page
+    assert 'aria-current="step">Choose how you sign in' in page
+    assert 'Create your account<span class="sr-only"> (done)' in page
     assert SIDEBAR.decode() not in page
     assert "Two-Factor Authentication" not in page
     assert 'action="/accounts/logout/"' in page  # a way out without the sidebar
@@ -213,7 +213,7 @@ def test_reset_code_page_is_step_one_and_names_who_to_contact(client):
     assert response["Location"] == reverse("mfa_index")
     page = client.get(reverse("mfa_index")).content.decode()
     assert 'Enter your code<span class="sr-only"> (done)' in page
-    assert "Use a passkey (fingerprint, face or PIN)" in page
+    assert ">A passkey</span>" in page
 
 
 # --- Login page and sign-in help ----------------------------------------------------
@@ -225,7 +225,7 @@ def test_login_page_has_labels_and_the_passkey_first(client):
     assert '<label for="id_password">Password</label>' in page
     assert page.index('id="passkey_login"') < page.index('id="id_login"')
     assert "Sign in with a passkey" in page
-    assert "You'll still need your authenticator app or passkey." in page
+    assert "You'll still use your authenticator app or a text code next." in page
     # D62: one "Can't sign in?" link instead of the two separate ones.
     assert reverse("signin_help") in page and "Can't sign in?" in page
     assert "placeholder=" not in page

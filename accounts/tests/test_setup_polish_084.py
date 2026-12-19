@@ -37,7 +37,8 @@ def test_step_two_is_named_for_every_kind_of_second_check(client):
     client.force_login(owner)
     _window(client)
     page = client.get(reverse("mfa_index")).content.decode()
-    assert 'aria-current="step">Add a second check' in page
+    # Passwordless sign-up (D-OWNER-SETUP): "Choose how you sign in".
+    assert 'aria-current="step">Choose how you sign in' in page
     assert "Add a passkey or app" not in page
     assert "this phone's fingerprint" not in page  # wrong on a computer
 
