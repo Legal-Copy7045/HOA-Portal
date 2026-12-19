@@ -7,6 +7,9 @@
   {% signup_links as SIGNUP_LINKS %}{% if SIGNUP_LINKS.invite_code %}
     {# D-OWNER-SETUP: a permanent way in for an owner holding a letter (one code per home). #}
     <a class="signin-entry" href="{% url 'invite_code' %}" data-testid="have-invite-code">{% icon "email" %}<span><strong>Have an invite code?</strong><br><span class="small muted">From the letter the board mailed you</span></span></a>
+  {% endif %}{% if SIGNUP_LINKS.pay_code %}
+    {# D-PAY-CODE: pay a home's amount due with the code on its paper statement. #}
+    <a class="signin-entry" href="{% url 'pay_code' %}" data-testid="just-want-to-pay">{% icon "wallet" %}<span><strong>Just want to pay?</strong><br><span class="small muted">Use the pay code on your paper statement</span></span></a>
   {% endif %}
   <h1>Sign in</h1>
   {% url 'prefer_email' as prefer_email_url %}

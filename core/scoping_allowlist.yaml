@@ -22,6 +22,7 @@
   "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
   "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
   "shared_with_a_role": {uses: 1, reason: "home letter: whether the home has another active owner besides the letter's role holder (yes or no only; release 0.142 stand-in SIR-001)"}
+  "start_from_pay_code": {uses: 2, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login; today's count for the limit"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
 "accounts/keep_logins.py":
@@ -2035,6 +2036,14 @@
   "figures": {uses: 1, reason: "payment failure figures"}
 "payments/models.py":
   "PaymentAlert.account_ids": {uses: 3, reason: "alert: payment's account; alert: refund's account; alert: checkout's account"}
+"payments/pay_codes.py":
+  "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
+  "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
+  "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}
+  "issue": {uses: 1, reason: "pay code: a new code for the home a mailed statement is for (statement rendering, no actor)"}
+  "own_checkout": {uses: 1, reason: "pay code: a checkout started with this session's own code only"}
+  "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Make my account (names only on the page)"}
+  "start": {uses: 3, reason: "pay code: counts the code's own starts this hour and records its checkout (no person, no user)"}
 "payments/receipts.py":
   "email_receipt": {uses: 1, reason: "receipt"}
   "lines": {uses: 1, reason: "receipt"}

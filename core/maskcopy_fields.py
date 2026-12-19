@@ -1174,6 +1174,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "method": K,
         "funding": K,
     },
+    # D-PAY-CODE: only the hash of a statement's pay code is kept.
+    "payments.StatementPayCode": {"token_hash": HASH},
     "payments.StripeEvent": {"kind": K, "stripe_id": REF},
     "payments.PaymentAlert": {
         "kind": K,

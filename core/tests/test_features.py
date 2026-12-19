@@ -45,6 +45,8 @@ OFF_BY_DEFAULT = {
     "insurance_claims",
     # Roll-out (0.55): printed invitation letters, pending the owner.
     "paper_invitations",
+    # D-PAY-CODE: pay codes on paper statements, off until the board turns them on.
+    "statement_pay_codes",
     # D164: sign-in codes by phone for homeowners, off until the board opts in.
     "phone_signin",
     # Encourage stronger sign-in (owner 2026-12-07), off like phone codes.

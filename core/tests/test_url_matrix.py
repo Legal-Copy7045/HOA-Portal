@@ -49,6 +49,15 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # D-PAY-CODE (owner 2026-12-19): a statement's pay code pays that home's
+    # amount due without signing in (feature statement_pay_codes, 404 while
+    # off; rate limited; only the street address and the amount are shown;
+    # payments/tests/test_pay_codes.py checks the rest).
+    "pay_code",
+    "pay_code_open",
+    "pay_guest",
+    "pay_guest_return",
+    "pay_guest_account",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",

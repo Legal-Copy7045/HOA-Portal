@@ -2691,6 +2691,15 @@ _SPECS = [
         "method",
         "amount_cents",
         "save_bank",
+        "pay_code",
+    ),
+    # D-PAY-CODE: a statement's pay code (ids only, never the code).
+    _spec("pay_code.issued", "A paper statement got a new pay code", "lot_id", "days"),
+    _spec(
+        "pay_code.signup_started",
+        "Make my account started from a statement pay code",
+        "lot_id",
+        "person_id",
     ),
     _spec(
         "payments.recorded",
