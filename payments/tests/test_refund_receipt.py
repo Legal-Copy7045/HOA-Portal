@@ -288,3 +288,17 @@ def test_a_masked_copy_keeps_each_refund_matched_to_its_masked_id():
     assert masker.value(TEXT, "Refund at Stripe re_x and a note", None, 1) != (
         "Refund at Stripe re_x and a note"
     )
+
+
+def test_a_status_error_never_stops_the_refund_being_seen(client, w, monkeypatch):  # noqa: F811
+    _payment, ch_id = _paid(client, w)
+    w["fake"].refunds[ch_id] = [{"id": "re_test000999", "amount": 1_000, "status": "succeeded"}]
+
+    def _broken(*_a, **_k):
+        raise RuntimeError("status store down")
+
+    monkeypatch.setattr(refund_receipts, "note_status", _broken)
+    sync.poll_recorded()
+    with system_access("t"):
+        assert StripeEvent.objects.filter(stripe_id="re_test000999").exists()
+        assert PaymentAlert.objects.filter(kind=AlertKind.REFUND).exists()

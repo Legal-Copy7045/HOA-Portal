@@ -252,6 +252,32 @@ def test_a_declined_trade_changes_nothing(activity, owner, neighbor):
     assert mine.holder == _person(owner)
 
 
+def test_a_trade_is_not_accepted_once_sign_up_closes(activity, owner, neighbor, chair):
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    swap = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    vol.set_state(activity, state="closed", actor=chair)
+    with pytest.raises(vol.VolunteerError, match="closed"):
+        vol.answer_swap(swap, accept=True, actor=neighbor)
+    mine.refresh_from_db()
+    assert mine.holder == _person(owner)
+
+
+def test_crossed_trades_lock_the_turns_in_one_order(activity, owner, neighbor, monkeypatch):
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    swap = vol.ask_swap(theirs, target_turn=mine, actor=neighbor)
+    order = []
+    real = vol._locked_turn
+    monkeypatch.setattr(vol, "_locked_turn", lambda t: order.append(t.pk) or real(t))
+    vol.answer_swap(swap, accept=True, actor=owner)
+    assert order == sorted(order)
+
+
 def test_an_offer_goes_to_the_first_taker(activity, owner, neighbor, chair):
     _ready(owner, neighbor, chair)
     turn = vol.turns(activity)[1]
@@ -324,6 +350,29 @@ def test_marking_done_needs_a_photo_and_is_kept(activity, owner, neighbor):
     assert len(vol.photos_of(done)) == 1
     with system_access("test"), pytest.raises(AppendOnlyError):
         VolunteerDone.objects.filter(pk=done.pk).update(note="changed")
+
+
+def test_marking_done_checks_the_holder_before_reading_photos(activity, owner, neighbor):
+    _ready(owner, neighbor)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+
+    def _never(_photo):
+        raise AssertionError("photos read for someone who may not mark the turn done")
+
+    with (
+        time_machine.travel(_at(datetime.date(2026, 6, 24)), tick=False),
+        pytest.MonkeyPatch.context() as mp,
+    ):
+        mp.setattr(vol, "_photo", _never)
+        with pytest.raises(PermissionDenied):
+            vol.mark_done(
+                turn,
+                done_on=datetime.date(2026, 6, 24),
+                covered=["Common lawn"],
+                photos=[_jpeg()],
+                actor=neighbor,
+            )
 
 
 def test_the_committee_covers_an_open_turn(activity, chair):

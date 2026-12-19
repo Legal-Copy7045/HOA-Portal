@@ -904,8 +904,16 @@ def answer_swap(swap, *, accept: bool, actor, request=None) -> VolunteerSwap:
             raise PermissionDenied("volunteer.swap_answer")
         if swap.state != SwapState.WAITING or timezone.now() >= swap.ends_at:
             raise VolunteerError("This request has ended.")
-        turn = _locked_turn(swap.turn)
-        theirs = _locked_turn(swap.target_turn)
+        # Lock the two turns in id order, so two crossed trades answered at once
+        # wait for each other instead of deadlocking.
+        if swap.turn_id < swap.target_turn_id:
+            turn = _locked_turn(swap.turn)
+            theirs = _locked_turn(swap.target_turn)
+        else:
+            theirs = _locked_turn(swap.target_turn)
+            turn = _locked_turn(swap.turn)
+        if accept and turn.activity.state != ActivityState.OPEN:
+            raise VolunteerError("Sign-up is closed for this activity.")
         if not accept:
             _close_swap(swap, SwapState.DECLINED, actor)
         else:
@@ -1095,6 +1103,9 @@ def mark_done(
     photos = [p for p in photos if p]
     if len(photos) > MAX_PHOTOS:
         raise VolunteerError(f"Up to {MAX_PHOTOS} photos.")
+    # Cheap right check before the photo work (scan, re-encode); repeated under the lock.
+    if not (pid is not None and turn.holder_id == pid) and not runs(actor, turn.activity):
+        raise PermissionDenied("volunteer.done")
     prepared = [_photo(p) for p in photos]  # checked, scanned, location removed
     with transaction.atomic():
         turn = _locked_turn(turn)

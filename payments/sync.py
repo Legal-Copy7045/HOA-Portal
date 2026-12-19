@@ -336,9 +336,15 @@ def _watch(payment: StripePayment) -> None:
             continue
         # The status of a refund already seen, for its receipt (D-REFUND-RECEIPT);
         # one that failed after it was recorded becomes a board item.
-        refund_receipts.note_status(
-            payment, str(refund.get("id") or ""), str(refund.get("status") or ""), last4
-        )
+        try:
+            refund_receipts.note_status(
+                payment, str(refund.get("id") or ""), str(refund.get("status") or ""), last4
+            )
+        except Exception as exc:  # waits for the next check; later refunds still recorded
+            logger.warning(
+                "payments.refund_status_failed",
+                extra={"payment": payment.pk, "error": type(exc).__name__},
+            )
         if refund.get("status") not in ("succeeded", "pending"):
             continue
         # A pending refund is never recorded by itself (release 0.137.0, Aikido): it

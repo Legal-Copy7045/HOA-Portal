@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31823
+# highest issued: UNIT-31827
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20371,3 +20371,7 @@ UNIT-28569: "core/tests/test_url_matrix.py::test_member_pages_require_sign_in[vo
 UNIT-28570: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[volunteer]"
 UNIT-28571: "core/tests/test_url_matrix.py::test_member_pages_require_sign_in[volunteer_terms]"
 UNIT-28572: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[volunteer_terms]"
+UNIT-31824: "operations/tests/test_volunteering.py::test_a_trade_is_not_accepted_once_sign_up_closes"
+UNIT-31825: "operations/tests/test_volunteering.py::test_crossed_trades_lock_the_turns_in_one_order"
+UNIT-31826: "operations/tests/test_volunteering.py::test_marking_done_checks_the_holder_before_reading_photos"
+UNIT-31827: "payments/tests/test_refund_receipt.py::test_a_status_error_never_stops_the_refund_being_seen"
