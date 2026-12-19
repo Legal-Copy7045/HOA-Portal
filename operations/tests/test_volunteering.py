@@ -629,6 +629,24 @@ def test_not_done_tells_the_committee(activity, owner, chair, django_capture_on_
     assert any(chair.email in m.to and "Not marked done" in m.subject for m in mail.outbox)
 
 
+def test_a_missed_turn_is_told_after_sign_up_closes(
+    activity, owner, chair, django_capture_on_commit_callbacks
+):
+    # Closing sign-up doesn't end the season: a held turn left undone still reaches the committee.
+    _ready(owner)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+    vol.set_state(activity, state="closed", actor=chair)
+    mail.outbox.clear()
+    day = datetime.date(2026, 6, 30)  # ended Jun 28, two days on
+    with (
+        time_machine.travel(_at(day, 8), tick=False),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        vol.send_reminders(day)
+    assert any(chair.email in m.to and "Not marked done" in m.subject for m in mail.outbox)
+
+
 # --- Announcements ------------------------------------------------------------------------------
 
 

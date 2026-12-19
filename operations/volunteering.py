@@ -1404,8 +1404,6 @@ def send_reminders(today=None) -> int:
                 )
                 sent += 1
             late = (today - turn.ends_on).days
-            if activity.state != ActivityState.OPEN:
-                continue  # closed sign-up: only its holders' own reminders (above)
             if late >= activity.late_days and late >= 0 and _once(activity, turn, "not_done"):
                 # An ended turn can't be taken, so the backup list isn't asked here.
                 _send(
@@ -1415,8 +1413,8 @@ def send_reminders(today=None) -> int:
                     link("volunteer_manage", activity.pk),
                 )
                 sent += 1
-        if activity.state == ActivityState.OPEN:
-            sent += _safety_net(activity, today, done)
+        # Closed sign-up still runs its season: missed turns and long gaps are told too.
+        sent += _safety_net(activity, today, done)
     return sent
 
 
