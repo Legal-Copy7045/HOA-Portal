@@ -19,7 +19,7 @@
   since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant\\.py::test_(the_daily_limit|the_button_is_hidden|switching_it_on|purge)", "^unit:core/tests/test_ai_usage\\.py::"]
-- feature: "Gemini provider test by day: every 30 minutes from 7 a.m. to 10 p.m., none overnight, skipped when a real AI request worked in the last 30 minutes (recorded as the test); Test providers now tests every provider"
+- feature: "Gemini provider test: as often as the board's Help assistant settings say, skipped when a real AI request worked meanwhile (recorded as the test); Test providers now tests every provider"
   since: "0.130.0"
   docs: docs/claude/assistant.md
   match: ["^unit:core/tests/test_provider_checks\\.py::test_gemini"]
@@ -115,3 +115,7 @@
   since: "0.138.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_carry\\.py::", "^manual:acorn keeps the conversation"]
+- feature: "D-AI-CHECKS: the board tunes the Gemini check in Help assistant settings (every ai.check_minutes, 15; in ai.check_hours, around the clock; every ai.recheck_minutes, 2, while down until it answers) and how long a failure hides Acorn (ai.hide_minutes, 15); a passing check brings Acorn back at once; the check tries the busy fallback models and fails only when all are busy"
+  since: "0.140.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:core/tests/test_ai_checks\\.py::"]

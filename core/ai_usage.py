@@ -127,8 +127,64 @@ def available(now=None) -> bool:
 
 # Owner 2026-12-17: "If the API is unavailable, the 'Ask a question'
 # shouldn't show." (Now the Ask Acorn button, D-ACORN.) After a failed call the help
-# assistant is hidden this long, then offered again (the next question tries the service once more).
+# assistant is hidden at most this long, then offered again (the next question tries the service
+# once more). D-AI-CHECKS (owner 2026-12-18): the board tunes it (``ai.hide_minutes``, this is
+# its default), and a passing Gemini check, made every ``ai.recheck_minutes`` while the service
+# is down, brings Acorn back sooner.
 RETRY_MINUTES = 15
+CHECK_MINUTES = 15  # ai.check_minutes' default
+RECHECK_MINUTES = 2  # ai.recheck_minutes' default
+
+
+def _minutes(key: str, default: int, low: int) -> int:
+    from community.rules import rule
+
+    try:
+        return max(low, int(rule(key) or default))
+    except Exception:  # a missing or odd setting never breaks a page
+        return default
+
+
+def hide_minutes() -> int:
+    """The longest a failure hides the help assistant (``ai.hide_minutes``)."""
+    return _minutes("ai.hide_minutes", RETRY_MINUTES, 1)
+
+
+def check_minutes() -> int:
+    """Minutes between Gemini checks while it answers (``ai.check_minutes``)."""
+    return _minutes("ai.check_minutes", CHECK_MINUTES, 5)
+
+
+def recheck_minutes() -> int:
+    """Minutes between Gemini checks while it is down (``ai.recheck_minutes``)."""
+    return _minutes("ai.recheck_minutes", RECHECK_MINUTES, 1)
+
+
+def check_hours() -> tuple[int, int]:
+    """The hours (from, up to) in the community's time zone when Gemini is
+    checked (``ai.check_hours``); (0, 24) is around the clock."""
+    from community.rules import rule
+
+    try:
+        value = str(rule("ai.check_hours") or "all")
+        start, end = (int(part) for part in value.split("-", 1)) if value != "all" else (0, 24)
+    except Exception as exc:  # an odd value checks around the clock
+        log.warning("ai check hours unreadable", extra={"exc_type": type(exc).__name__})
+        return 0, 24
+    return (start, end) if 0 <= start < end <= 24 else (0, 24)
+
+
+def checked_since(when):
+    """The newest Gemini check after ``when`` that passed, or None."""
+    from core.models import ProviderCheck
+
+    return (
+        ProviderCheck.objects.filter(provider="gemini", ok=True, at__gt=when)
+        .order_by("-at", "-id")
+        .first()
+    )
+
+
 BLIP_MINUTES = 2
 BLIPS = frozenset({"http_503", "http_429", "http_5xx", "timeout", "unreachable", "lost"})
 # Failures caused by one request's own content (its question or document): they
@@ -139,39 +195,44 @@ CONTENT_FAILURES = frozenset({"blocked", "too_long", "bad_reply"})
 
 
 def recently_failed(now=None) -> bool:
-    """Whether the newest AI call in the last :data:`RETRY_MINUTES` failed."""
+    """Whether the newest AI call in the last :func:`hide_minutes` failed and
+    no Gemini check has passed since."""
     import datetime
 
     from core.models import AIUsage
 
     now = now or timezone.now()
     newest = (
-        AIUsage.objects.filter(at__gte=now - datetime.timedelta(minutes=RETRY_MINUTES))
+        AIUsage.objects.filter(at__gte=now - datetime.timedelta(minutes=hide_minutes()))
         .exclude(ok=False, reason__in=CONTENT_FAILURES)
         .order_by("-at", "-id")
         .first()
     )
     if newest is None or newest.ok:
         return False
+    # D-AI-CHECKS: a failed call brings the next check forward (core.provider_checks), and a
+    # check that finds the service answering brings Acorn straight back.
+    if checked_since(newest.at) is not None:
+        return False
     # A provider blip (busy, rate limit, timeout) hides the button for
     # BLIP_MINUTES only (owner 2026-12-18); a refused key or a missing model
-    # for the full RETRY_MINUTES.
+    # for the full hide_minutes().
     if newest.reason in BLIPS:
         return now - newest.at < datetime.timedelta(minutes=BLIP_MINUTES)
     return True
 
 
 def provider_test_failing() -> bool:
-    """Whether the newest daily Gemini provider test failed (core.provider_checks)."""
+    """Whether the newest Gemini provider test failed (core.provider_checks)."""
     from core.models import ProviderCheck
 
     row = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
     if row is None or row.ok:
         return False
     # Like a failed request, a failed test hides the assistant for
-    # RETRY_MINUTES only, so a late-evening blip doesn't last all night
-    # (review BUG-007): the next question is the retest.
-    return timezone.now() - row.at < datetime.timedelta(minutes=RETRY_MINUTES)
+    # hide_minutes() at most, so a late-evening blip doesn't last all night
+    # (review BUG-007): the next question, or the next recheck, is the retest.
+    return timezone.now() - row.at < datetime.timedelta(minutes=hide_minutes())
 
 
 def usable(now=None) -> bool:

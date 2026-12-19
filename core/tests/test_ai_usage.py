@@ -1,7 +1,7 @@
 """AI usage and the monthly AI limit (D-AI-USAGE, owner 2026-12-17), and
-Gemini's provider test by day (owner 2026-12-17: every 30 minutes from 7 a.m.
-to 10 p.m. community time, none overnight, skipped when a real AI request
-just worked, which is recorded as the test). Counts only: no text kept."""
+Gemini's provider test (D-AI-CHECKS 2026-12-18: as the board's Help assistant
+settings say, skipped when a real AI request just worked, which is recorded as
+the test). Counts only: no text kept."""
 
 from __future__ import annotations
 
@@ -88,13 +88,13 @@ def test_usable_needs_a_key_room_a_passing_test_and_no_recent_failure():
         assert ai_usage.usable(later)
 
 
-def test_gemini_is_tested_only_by_day_and_not_twice_in_30_minutes():
-    assert not provider_checks._gemini_due(None, _at(6, 59))
-    assert not provider_checks._gemini_due(None, _at(22, 0))
-    assert provider_checks._gemini_due(None, _at(7, 0))
+def test_gemini_is_not_tested_twice_in_15_minutes():
+    # D-AI-CHECKS (2026-12-18): around the clock by default; the hours and the gap are the
+    # board's settings (core/tests/test_ai_checks.py).
+    assert provider_checks._gemini_due(None, _at(6, 59))
     recent = ProviderCheck(provider="gemini", ok=True, at=_at(12, 0))
-    assert not provider_checks._gemini_due(recent, _at(12, 20))
-    assert provider_checks._gemini_due(recent, _at(12, 30))
+    assert not provider_checks._gemini_due(recent, _at(12, 10))
+    assert provider_checks._gemini_due(recent, _at(12, 15))
 
 
 def test_a_real_request_counts_as_the_test_and_skips_the_next_one():

@@ -90,10 +90,21 @@ Ask the board link instead.
 
 ## Gemini's provider test
 
-Its own task `core.tasks.gemini_check` (every 30 minutes, 7 a.m.-10 p.m. community
-time; none overnight), skipped when a real AI request worked in the last 30 minutes,
-which is recorded as the test (`ProviderCheck` code `in_use`). "Test providers now"
-tests every provider.
+Its own task `core.tasks.gemini_check` runs each minute and tests only when due by the
+board's Help assistant settings (D-AI-CHECKS, owner 2026-12-18: "settings on the AI tool,
+so they can be tuned without a release"): `ai.check_minutes` (15), `ai.check_hours`
+(around the clock; or 6-23, 7-22, 8-20 community time), and while Gemini is down (the
+newest test failed, or a real call failed after it) `ai.recheck_minutes` (2) until it
+answers. Skipped when a real AI request worked in the last `ai.check_minutes`, which is
+recorded as the test (`ProviderCheck` code `in_use`). The test reads the model's
+description (nothing billed); when the model in use is busy (429/500/503) it tries
+`core.ai.busy_fallbacks` in turn and passes if one answers, so it fails only when every
+model a real request would try is down. "Test providers now" tests every provider.
+
+Hiding Ask Acorn: a failed test or a failed call (not a content failure) hides it for at
+most `ai.hide_minutes` (15; a busy blip 2 minutes); a test that passes after the failure
+brings it back at once (`core.ai_usage.checked_since`). The four settings are operational
+(`core.rule_guard.NOT_CONTROLS`).
 
 ## Records
 

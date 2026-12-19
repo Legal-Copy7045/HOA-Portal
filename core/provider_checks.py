@@ -19,11 +19,12 @@ now, plus a few of their own:
 * the file store: write, read back and delete a probe object under
   ``PROBE_PREFIX``;
 * ClamAV: PING and a scan of a harmless probe that must come back clean;
-* Gemini: the model lookup (no data), every 30 minutes from 7 a.m. to 10 p.m.
-  community time, skipped when a real AI request worked in the last 30 minutes
-  (owner 2026-12-17: each test is one request against the free key's daily
-  limit; a real AI request that worked counts as the test,
-  ``core.ai_usage.record``); USPS: the sign-in;
+* Gemini: the model lookup (no data), the busy fallback models too when the
+  model in use is busy, as often and in the hours the board's Help assistant
+  settings say (D-AI-CHECKS: every 15 minutes around the clock, every 2 minutes
+  while it is down), skipped when a real AI request worked meanwhile (a real AI
+  request that worked counts as the test, ``core.ai_usage.record``); USPS: the
+  sign-in;
 * the off-site backup bucket: a listing of one name (nothing written: the
   bucket is locked).
 
@@ -358,42 +359,91 @@ def _offsite() -> Outcome:
     return ok("Listed the off-site backup bucket (nothing written).")
 
 
-# Gemini (owner 2026-12-17): tested every 30 minutes from 7 a.m. to 10 p.m.
-# community time (its own task, core.tasks.gemini_check), skipped when a real
-# AI request worked in the last 30 minutes; never at night.
-GEMINI_HOURS = (7, 22)
-GEMINI_STALE_HOURS = 12  # covers the quiet night
-GEMINI_GAP = datetime.timedelta(minutes=25)  # a newer result: no test
-GEMINI_USED = datetime.timedelta(minutes=30)  # a real request this recent: no test
+# Gemini (owner 2026-12-17, its own task core.tasks.gemini_check). D-AI-CHECKS (owner
+# 2026-12-18: "settings on the AI tool, so they can be tuned without a release"): the board's
+# Help assistant settings say how often (ai.check_minutes, 15), when (ai.check_hours, around the
+# clock) and, while it is down, how often until it answers (ai.recheck_minutes, 2). Skipped when
+# a real AI request worked in the last ai.check_minutes. The task runs every minute and this says
+# whether a check is due; each check reads the model's description only (nothing billed).
+GEMINI_STALE_HOURS = 12  # covers a quiet night when the board checks by day only
+# The task runs each minute on the minute: a check due a few seconds early still counts.
+GEMINI_SLACK = datetime.timedelta(seconds=20)
+
+
+def _gemini_down(newest, now) -> bool:
+    """Whether the newest check failed, or a real AI call (every fallback model
+    tried) failed after it, so checks come every ai.recheck_minutes."""
+    from core import ai_usage
+    from core.models import AIUsage
+
+    if newest is not None and not newest.ok:
+        return True
+    calls = AIUsage.objects.filter(at__lte=now).exclude(
+        ok=False, reason__in=ai_usage.CONTENT_FAILURES
+    )
+    if newest is not None:
+        calls = calls.filter(at__gt=newest.at)
+    last = calls.order_by("-at", "-id").first()
+    return last is not None and not last.ok
 
 
 def _gemini_due(newest, now) -> bool:
     from community import site_time
+    from core import ai_usage
     from core.models import AIUsage
 
-    local = now.astimezone(site_time.zone())
-    if not GEMINI_HOURS[0] <= local.hour < GEMINI_HOURS[1]:
+    start, end = ai_usage.check_hours()
+    if not start <= now.astimezone(site_time.zone()).hour < end:
         return False
-    if newest is not None and now - newest.at < GEMINI_GAP:
-        return False
-    from core import ai_usage
-
     # The test reads the model's description (no tokens, nothing billed), but
     # no request at all goes out once AI use is off or the month's allowance
     # is used up (Aikido 2026-12-17, PR 211).
     if not ai_usage.available(now):
         return False
-    return not AIUsage.objects.filter(at__gte=now - GEMINI_USED, ok=True).exists()
+    if _gemini_down(newest, now):
+        gap = datetime.timedelta(minutes=ai_usage.recheck_minutes())
+        return newest is None or now - newest.at >= gap - GEMINI_SLACK
+    gap = datetime.timedelta(minutes=ai_usage.check_minutes())
+    if newest is not None and now - newest.at < gap - GEMINI_SLACK:
+        return False
+    return not AIUsage.objects.filter(at__gte=now - gap, ok=True).exists()
+
+
+def _gemini() -> Outcome:
+    """The model in use answers, or, when it is busy (as a real request would
+    find it), one of its fallback models does (core.ai.busy_fallbacks): Ask
+    Acorn is hidden only when every one of them is down."""
+    from core import ai
+
+    model = ai.current_model()
+    try:
+        ai.ping(model)
+    except ai.AIError as exc:
+        if exc.status not in ai.RETRY_STATUSES:
+            return bad("refused", str(exc))
+        first = exc
+    else:
+        return ok("Gemini accepted the key; nothing was sent to it.")
+    for fallback in ai.busy_fallbacks(model):
+        try:
+            ai.ping(fallback)
+        except ai.AIError:
+            continue
+        return ok(f"{model} was busy; its fallback {fallback} answered, so Acorn stays available.")
+    return bad("busy", str(first))
 
 
 def ai_request_worked(now=None) -> None:
     """A real AI request worked: record it as Gemini's test when the newest
-    result is older than GEMINI_GAP (no extra request is made)."""
+    result is older than ai.check_minutes, or failed (no extra request is made)."""
     from core.models import ProviderCheck
 
     now = now or timezone.now()
+    from core import ai_usage
+
     newest = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
-    if newest is not None and now - newest.at < GEMINI_GAP:
+    gap = datetime.timedelta(minutes=ai_usage.check_minutes())
+    if newest is not None and newest.ok and now - newest.at < gap - GEMINI_SLACK:
         return
     ProviderCheck.objects.create(
         provider="gemini",
@@ -414,7 +464,7 @@ class Provider:
     # Whether its scheduled task tests it now: (newest result, now) -> bool;
     # None: every hour. "Test providers now" tests every configured provider.
     due: object = None
-    # Tested by its own task, not the hourly run (Gemini: every 30 minutes).
+    # Tested by its own task, not the hourly run (Gemini: its own settings, D-AI-CHECKS).
     own_task: bool = False
     # A result older than this shows as "not tested for N h".
     stale_hours: int = STALE_HOURS
@@ -428,13 +478,13 @@ PROVIDERS = [
     Provider("bank_feed", "Bank feed", _bank_feed_on, _bank_feed),
     Provider("storage", "File store", _always, _storage),
     Provider("clamav", "Malware scanner", _clamav_on, _clamav),
-    # Owner 2026-12-17: each test is one request against the free key's daily
-    # limit, so daytime only and only when nothing else used the AI that hour.
+    # Owner 2026-12-17, D-AI-CHECKS 2026-12-18: its own task, as often and in the hours the
+    # board's Help assistant settings say, skipped when a real AI request just worked.
     Provider(
         "gemini",
         "Gemini",
         _ai_on,
-        lambda: _from_test("ai"),
+        _gemini,
         due=lambda newest, now: _gemini_due(newest, now),
         stale_hours=GEMINI_STALE_HOURS,
         own_task=True,
@@ -591,7 +641,7 @@ def health_results(*, now=None) -> list:
         row = newest.get(provider.key)
         key, label = HEALTH_PREFIX + provider.key, f"{provider.label} (provider test)"
         if row is None:
-            every = "every hour" if provider.due is None else "every 30 minutes by day"
+            every = "every hour" if provider.due is None else "on its own schedule"
             out.append(Result(key, label, True, f"Not tested yet ({every})"))
         elif now - row.at > datetime.timedelta(hours=provider.stale_hours):
             hours = int((now - row.at).total_seconds() // 3600)
