@@ -234,12 +234,20 @@ def test_co_owners_list_masks_the_address_on_record(home):
 def test_a_new_login_gets_the_set_up_notice_with_a_not_me_link(
     client, django_capture_on_commit_callbacks
 ):
+    from accounts.tasks import send_signup_notice
     from accounts.tests.test_passwordless import _accept_passwordless, _invited_owner
 
     _person, token = _invited_owner()
     mail.outbox = []
-    with django_capture_on_commit_callbacks(execute=True):
+    with (
+        mock.patch("accounts.tasks.send_signup_notice.defer") as defer,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         _accept_passwordless(client, token)
+    # A queued, retried job carrying only the login id.
+    user = User.objects.get(email="morgan.lee@example.com")
+    defer.assert_called_once_with(user_id=user.pk)
+    send_signup_notice(user_id=user.pk)
     notice = next(m for m in mail.outbox if "account was set up" in m.subject)
     assert notice.to == ["morgan.lee@example.com"]
     link = re.search(r"https?://\S+/sign-in-help/not-me/\S+/", notice.body).group(0)
@@ -265,6 +273,80 @@ def test_a_forged_or_old_not_me_link_does_nothing(client):
 
 def test_a_board_login_is_reported_not_locked():
     member = make_member(board=True)
-    assert home_signup.lock_not_me(member) is False
+    assert home_signup.lock_not_me(home_signup.not_me_token(member)) is False
     member.refresh_from_db()
     assert member.is_active
+
+
+def test_the_not_me_link_locks_once_and_is_checked_under_the_lock():
+    from community.tests.factories import UserFactory
+
+    user = UserFactory(email="pat@example.com")
+    token = home_signup.not_me_token(user)
+    assert home_signup.lock_not_me(token) is True
+    # The lock ended every session (a new generation): the same link is spent.
+    assert home_signup.lock_not_me(token) is None
+    assert AuditEvent.objects.filter(action="login.not_me").count() == 1
+
+
+def test_not_me_opens_in_a_browser_half_way_through_setup(client):
+    """RequireMFAMiddleware lets the link through for a login with no method yet."""
+    from community.tests.factories import UserFactory
+
+    user = UserFactory(email="pat@example.com")
+    client.force_login(user)
+    page = client.get(reverse("signup_not_me", args=[home_signup.not_me_token(user)]))
+    assert page.status_code == 200 and b"Lock the account" in page.content
+
+
+def test_the_set_up_notice_job_raises_so_it_is_retried():
+    from community.tests.factories import UserFactory
+
+    user = UserFactory(email="pat@example.com")
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=OSError("down")),
+        pytest.raises(OSError),
+    ):
+        home_signup.send_set_up_notice_by_id(user.pk)
+
+
+def test_a_co_owner_invite_leaves_the_boards_open_invitation_alone(couple, board, paper_on):
+    morgan, casey = couple
+    rollout.print_letters([casey.pk], actor=board)
+    letter = _invs(casey)[0]
+    user = _signed_up(morgan, "morgan@example.com")
+    with (
+        mock.patch("accounts.tasks.send_invitation.defer"),
+        pytest.raises(home_signup.HomeSignupError, match="already sent"),
+    ):
+        home_signup.invite_co_owner(user, casey.pk, email="casey@example.com")
+    letter.refresh_from_db()
+    assert letter.status == "pending"
+
+
+def test_a_later_letter_for_one_owner_is_not_rotated_by_the_homes_mailing(board, paper_on, couple):
+    """The mailed letter's final render changes only the invitations sharing its code."""
+    morgan, casey = couple
+    with system_access("t"):
+        lot = morgan.ownerships.first().lot
+    first = rollout._home_invitations(
+        lot, [{"person": morgan}, {"person": casey}], actor=board, request=None
+    )
+    rollout._bind_letter(first)
+    # Later, a letter for Casey alone (Casey's first invitation is revoked).
+    _later, _n = rollout.print_letters([casey.pk], actor=board)
+    casey_now = _invs(casey)[0]
+    kept = casey_now.token_hash
+    rollout.invitation_letter_pdf(first[0], final=True)
+    casey_now.refresh_from_db()
+    assert casey_now.token_hash == kept
+
+
+def test_accepting_rechecks_the_proved_code_on_the_locked_row(board, paper_on, couple):
+    morgan, _casey = couple
+    rollout.print_letters([morgan.pk], actor=board)
+    inv = _invs(morgan)[0]
+    with pytest.raises(services.InvitationError):
+        services.accept_invitation(
+            inv, email="morgan@example.com", token_hash=services.token_hash("OLDCODE")
+        )

@@ -678,14 +678,31 @@ def _share_code(invitations, code: str, *, mailed: bool = False) -> None:
             )
 
 
+def _bind_letter(invitations) -> None:
+    """Tie the invitations of one mailed letter together before its code is
+    made: they share a hash nobody holds (the code is made at the final
+    render), so a later letter for one of the home's owners is never
+    rotated by this one."""
+    placeholder = services.token_hash(new_code())
+    with system_access("printed invitation: one letter"):
+        Invitation.objects.filter(pk__in=[i.pk for i in invitations]).update(token_hash=placeholder)
+    for inv in invitations:
+        inv.token_hash = placeholder
+
+
 def letter_siblings(inv: Invitation) -> list[Invitation]:
-    """The open printed invitations one home's letter covers (``inv`` first)."""
-    if not inv.letter_lot_id:
+    """The open printed invitations one home's letter covers (``inv`` first):
+    those of the same home that share this letter's current code."""
+    if not inv.letter_lot_id or not inv.token_hash:
         return [inv]
     with system_access("printed invitation: the home's owners"):
         others = list(
             Invitation.objects.pending()
-            .filter(channel=InvitationChannel.PAPER, letter_lot_id=inv.letter_lot_id)
+            .filter(
+                channel=InvitationChannel.PAPER,
+                letter_lot_id=inv.letter_lot_id,
+                token_hash=inv.token_hash,
+            )
             .exclude(pk=inv.pk)
             .select_related("person")
             .order_by("created_at", "pk")
@@ -767,7 +784,11 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     nothing changes."""
     with system_access("printed invitation"):
         person = inv.person
+        letter_home = inv.letter_lot
     homes = homes_of(person)
+    if letter_home is not None:
+        # The home the letter was made for comes first (an owner of two homes).
+        homes = [letter_home, *(h for h in homes if h.pk != letter_home.pk)]
     siblings = letter_siblings(inv)
     code = "X" * CODE_LENGTH
     if final:
@@ -807,6 +828,7 @@ def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=
         out["skipped"] += len(group) - len(invs)
         if not invs:
             continue
+        _bind_letter(invs)
         inv = invs[0]
         try:
             result = document_send.send(

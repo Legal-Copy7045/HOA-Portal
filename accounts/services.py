@@ -4,6 +4,7 @@ login to an existing Person, whose records decide what they can do)."""
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 from datetime import timedelta
 
@@ -424,7 +425,12 @@ def mark_opened(invitation: Invitation, request=None) -> None:
 
 
 def accept_invitation(
-    invitation: Invitation, *, password: str | None = None, request=None, email: str = ""
+    invitation: Invitation,
+    *,
+    password: str | None = None,
+    request=None,
+    email: str = "",
+    token_hash: str | None = None,
 ) -> User:
     """``email``: only for a printed letter, the address the owner confirmed
     with an emailed code during sign-up (never a second factor).
@@ -433,10 +439,28 @@ def accept_invitation(
     without one the login gets no usable password and signs in with a
     passkey alone, or an emailed sign-in code followed by an authenticator app or
     (homeowners, D164) a text code. The emailed link or code is never the
-    second check: the guided setup still requires a passkey, app or phone."""
+    second check: the guided setup still requires a passkey, app or phone.
+
+    ``token_hash``: the hash of the link or code that started this sign-up;
+    it is checked again on the locked row, so a code resent or used by
+    another owner of the home in the meantime is refused."""
     with transaction.atomic(), system_access("accept_invitation"):
+        if token_hash:
+            # One letter per home (D-OWNER-SETUP): every owner's row on the
+            # code is locked in one order (by id) before this one, so two
+            # owners accepting at once never wait on each other in a cycle.
+            list(
+                Invitation.objects.select_for_update()
+                .filter(token_hash=token_hash)
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.status != "pending" or not _matches_record(invitation):
+            raise InvitationError("This invitation is no longer valid.")
+        if token_hash is not None and not hmac.compare_digest(
+            invitation.token_hash or "", token_hash
+        ):
             raise InvitationError("This invitation is no longer valid.")
         person = Person.objects.select_for_update().get(pk=invitation.person_id)
         setup_again = person.user_id is not None
@@ -512,8 +536,14 @@ def accept_invitation(
         if not setup_again:
             # "Your account was set up", with "This wasn't me" (D-OWNER-SETUP);
             # also to an older address on the record that this sign-up replaced.
+            # The login's own copy is a queued, retried job (ids only); the copy
+            # to the replaced address is sent once, at commit.
             new_user, old = user, (record_email if record_email != user.email else "")
-            transaction.on_commit(lambda: home_signup.send_set_up_notice(new_user, also_to=old))
+            home_signup.queue_set_up_notice(new_user)
+            if old:
+                transaction.on_commit(
+                    lambda: home_signup.send_set_up_notice(new_user, to=[old], quiet=True)
+                )
     return user
 
 

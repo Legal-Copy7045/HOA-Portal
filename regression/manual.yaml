@@ -2421,6 +2421,6 @@
   steps: "Test site in payments test mode; two fictional owner logins at one home; an iPhone and a desktop."
   last: "not done yet"
 - key: "this wasn't me locks a new sign-up"
-  check: "From the 'Your account was set up' email of MAN-1261 open 'This wasn't me' in a private window: the page explains what happens; press the button: the login is locked and signed out everywhere, the board gets a notice, and signing in again is refused. A board member sends a fresh code from Invitations and the owner can set up again (MAN-1263, D-OWNER-SETUP)."
+  check: "From the 'Your account was set up' email of MAN-1261 open 'This wasn't me' in a private window: the page explains what happens; press the button: the login is locked and signed out everywhere, the board gets a notice, and signing in again is refused. Recovery: a board member checks with the owner, lifts the suspension on the person's page (Lift suspension; a second board member confirms where the Approval rules ask) and resets the lost authenticator there (an assisted reset, so a passkey or app the other person added stops working); the owner enters the one-time reset code given in person or by phone and sets up their own sign-in method (MAN-1263, D-OWNER-SETUP)."
   steps: "Test site; a fictional owner login made in MAN-1261; a test mailbox."
   last: "not done yet"

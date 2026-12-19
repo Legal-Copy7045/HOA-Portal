@@ -102,6 +102,16 @@ def _safe_next(request, value: str) -> str:
     return reverse("mfa_index")
 
 
+def _resume(request):
+    """A form that asked for the re-check (allauth kept its POST): carry it
+    out now, as allauth does after its own re-check pages."""
+    from allauth.account.internal.flows import reauthentication
+
+    if not request.session.get(reauthentication.STATE_SESSION_KEY):
+        return None
+    return reauthentication.resume_request(request)
+
+
 @login_required
 @never_cache
 @sensitive_post_parameters("code")
@@ -133,7 +143,7 @@ def phone_reconfirm(request):
                     user, request.POST.get("code", ""), request=request
                 ):
                     request.session.pop("phone_reconfirm_channel", None)
-                    return redirect(next_url)
+                    return _resume(request) or redirect(next_url)
                 error = phone_signin.WORDS["wrong_code"]
         except PhoneSignInError as exc:
             error = str(exc)

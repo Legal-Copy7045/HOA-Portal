@@ -9,14 +9,15 @@
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
 "accounts/home_signup.py":
+  "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
   "_create_coowner_invitation": {uses: 1, reason: "co-owner invitation: the invitee checked to be an owner of record of the sender's own home first"}
+  "_invite_co_owner_locked": {uses: 2, reason: "the co-owner the signed-in owner invites (same home checked first) and marking who sent it"}
   "_own_person": {uses: 1, reason: "co-owners: the signed-in login's own Person only"}
   "_owner_lot_ids": {uses: 1, reason: "co-owners: the signed-in owner's own current homes only"}
   "_sent_today": {uses: 1, reason: "co-owner invitations: counts the sender's own sends today for the limit"}
   "close_letter_siblings": {uses: 1, reason: "home letter: revokes the other open invitations sharing the accepted code's hash (sign-in step, no actor yet)"}
   "co_owners": {uses: 1, reason: "co-owners: other owners of record of the signed-in owner's own homes, masked email only"}
   "home_label": {uses: 1, reason: "home letter: the home named on the code the visitor holds in this session"}
-  "invite_co_owner": {uses: 2, reason: "co-owner invitation: invitee limited to owners of the sender's own home; the sender's own login"}
   "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
   "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
 "accounts/invite_email.py":
@@ -99,6 +100,7 @@
   "account_recovery_status": {uses: 1, reason: "own recoveries"}
   "recovery_board": {uses: 1, reason: "board recovery page"}
 "accounts/rollout.py":
+  "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
   "homes_of": {uses: 1, reason: "printed invitation: homes"}

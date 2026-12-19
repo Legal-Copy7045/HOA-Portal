@@ -6,8 +6,6 @@ which steps were passed."""
 
 from __future__ import annotations
 
-import time
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -201,9 +199,14 @@ def _act_reach(request, action):
         except sms.SmsError as exc:
             messages.error(request, str(exc))
             return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
-        messages.success(request, f"Urgent texts will go to your number {sms.masked(number)}.")
-        wiz.mark(request.user, wiz.REACH, request=request)
-        return redirect("owner_setup_step", step=wiz.next_step(wiz.REACH, request))
+        # Back to the step, not on: the delivery choice on the page is saved
+        # by Continue (the code form carries only the code).
+        messages.success(
+            request,
+            f"Urgent texts will go to your number {sms.masked(number)}. "
+            "Check how we reach you, then press Continue.",
+        )
+        return redirect("owner_setup_step", step=wiz.REACH)
     return None
 
 
@@ -217,17 +220,26 @@ def _pay_context(request) -> dict:
     lot = homes[0] if homes else None
     covered = wiz.household_autopay(request.user, lot) if lot is not None else None
     can_autopay = bool(lot) and autopay_on(request) and policy.can(request.user, "payments.pay")
-    # Stripe's return comes back here (payments.views.autopay_return).
-    request.session[PAY_RETURN_KEY] = int(time.time())
     return {
         "lot": lot,
         "covered": covered,
         "can_autopay": can_autopay,
         "cards": wiz.pay_cards(lot) if can_autopay and not covered else [],
+        # The board's "show the HOA's costs" setting, as on My account's cards.
+        "show_costs": _costs_shown(),
         "online": online_payments_enabled(request),
         "checks": checks_accepted(request),
         "grace": _grace_words(lot),
     }
+
+
+def _costs_shown() -> bool:
+    from payments import costs
+
+    try:
+        return costs.shown()
+    except Exception:  # a page that only words the costs never fails on them
+        return False
 
 
 def _grace_words(lot) -> str:

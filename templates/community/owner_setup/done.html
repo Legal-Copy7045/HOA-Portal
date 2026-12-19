@@ -6,7 +6,7 @@
   <h1>You're all set!</h1>
   <ul class="wizard-summary" data-testid="wizard-summary">
     <li>{% if row.home_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} Your home</li>
-    <li>{% if row.reach_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% if reach.chosen == "post" %}Statements and notices by mail{% else %}Statements and notices by email{% endif %}{% if reach.texts_on %}, urgent texts on{% endif %}</li>
+    <li>{% if row.reach_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% if reach.chosen == "post" %}Statements and notices by mail{% elif reach.chosen == "email" %}Statements and notices by email{% else %}How we reach you: not chosen yet{% endif %}{% if reach.texts_on %}, urgent texts on{% endif %}</li>
     <li>{% if row.pay_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% with_term "Paying your {term}" %}</li>
     {% if helper %}<li>{% icon "check" %} {{ helper.name }} will help you</li>{% endif %}
   </ul>

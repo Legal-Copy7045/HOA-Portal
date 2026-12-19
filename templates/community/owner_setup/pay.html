@@ -10,12 +10,14 @@
     <p>Pay automatically each month and never think about it again. Pick how:</p>
     <form method="post" action="{% url 'autopay_start' lot.pk %}" data-testid="wizard-autopay">{% csrf_token %}
       <input type="hidden" name="schedule" value="monthly">
+      <input type="hidden" name="from_wizard" value="1">
       <div class="wizard-pay-cards">
         {% for o in cards %}<div class="wizard-pay-card{% if o.cheapest %} cheapest{% endif %}" data-testid="wizard-pay-{{ o.method }}">
           {% if o.cheapest %}<span class="wizard-cheapest">Cheapest</span>{% endif %}
           <div class="wizard-option-title">{{ o.set_up_with|capfirst }}</div>
           <div class="value">{{ o.total_cents|cents }}</div>
           <div class="small muted">{% if o.fee_cents %}includes {{ o.fee_cents|cents }} surcharge{% else %}no extra charge{% endif %}, each month</div>
+          {% if show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong> a month</div>{% endif %}
           <button type="submit" name="method" value="{{ o.stripe_method }}">Set up</button>
         </div>{% endfor %}
       </div>

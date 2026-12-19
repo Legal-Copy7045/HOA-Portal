@@ -193,7 +193,6 @@ def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> I
     """An owner on the deed invites another owner of the same home who has
     no login, by email only. The address on record when there is one (a
     typed one is ignored then); otherwise the typed one."""
-    from community.models import Person
     from core import policy
 
     policy.require(user, "coowner.invite")
@@ -203,12 +202,40 @@ def invite_co_owner(user, person_id: int, *, email: str = "", request=None) -> I
     shared = _owner_lot_ids(me.pk) & _owner_lot_ids(int(person_id))
     if not shared or int(person_id) == me.pk:
         raise HomeSignupError("You can invite only the other owners of your home.")
+    # One owner's invitations are counted and made one at a time (the login
+    # row is the lock), so parallel requests can't pass the daily limit.
+    with transaction.atomic():
+        User.objects.select_for_update().filter(pk=user.pk).first()
+        return _invite_co_owner_locked(user, me, person_id, email=email, request=request)
+
+
+def _board_letter_open(person) -> bool:
+    """An open invitation the board sent (a link or a printed letter): an
+    owner's invitation would revoke it, so it is left alone."""
+    with system_access("co-owner invitation: the board's"):
+        return (
+            Invitation.objects.pending()
+            .filter(person=person, invited_by__isnull=True)
+            .exclude(channel=InvitationChannel.COOWNER)
+            .exists()
+        )
+
+
+def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invitation:
+    from community.models import Person
+    from core import policy
+
     if _sent_today(user) >= COOWNER_INVITES_PER_DAY:
         raise HomeSignupError("You've sent several invitations today. Try again tomorrow.")
     with system_access("co-owner invitation: invitee"):
         person = Person.objects.get(pk=int(person_id))
     if person.user_id is not None:
         raise HomeSignupError(f"{person.display_name} already has an account.")
+    if _board_letter_open(person):
+        raise HomeSignupError(
+            f"The board has already sent {person.display_name} an invitation. "
+            "They can use that one."
+        )
     on_file = normalize_email_address(person.email or "")
     if on_file:
         invitation = services.create_invitation(
@@ -302,9 +329,7 @@ def not_me_url(user) -> str:
     return settings.PORTAL_BASE_URL + reverse("signup_not_me", args=[not_me_token(user)])
 
 
-def user_for_not_me(token: str):
-    """The login a "This wasn't me" link is for, or None (bad, old or for a
-    login already signed out everywhere since)."""
+def _not_me_value(token: str) -> tuple[int, int] | None:
     try:
         value = signing.TimestampSigner(salt=NOT_ME_SALT).unsign(
             token[:200], max_age=datetime.timedelta(days=NOT_ME_DAYS)
@@ -312,21 +337,46 @@ def user_for_not_me(token: str):
         pk, generation = (int(x) for x in value.split("."))
     except (signing.BadSignature, ValueError):
         return None
-    user = User.objects.filter(pk=pk).first()
-    if user is None or user.session_generation != generation:
+    return pk, generation
+
+
+def user_for_not_me(token: str):
+    """The login a "This wasn't me" link is for, or None (bad, old or for a
+    login already signed out everywhere since)."""
+    value = _not_me_value(token)
+    if value is None:
+        return None
+    user = User.objects.filter(pk=value[0]).first()
+    if user is None or user.session_generation != value[1]:
         return None
     return user
 
 
-def send_set_up_notice(user, *, also_to: str = "") -> None:
-    """After a new login is made: a notice to its address (and to a different
-    address that was on the record, if any) with the "This wasn't me" link."""
+def queue_set_up_notice(user) -> None:
+    """Queue "Your account was set up" to the new login's address once the
+    sign-up commits (a retried job, so a mail outage doesn't lose it)."""
+    from accounts.tasks import send_signup_notice
+
+    user_id = user.pk
+    transaction.on_commit(lambda: send_signup_notice.defer(user_id=user_id))
+
+
+def send_set_up_notice_by_id(user_id: int) -> bool:
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None:
+        return False
+    send_set_up_notice(user, to=[user.email])
+    return True
+
+
+def send_set_up_notice(user, *, to: list[str], quiet: bool = False) -> None:
+    """The notice with the "This wasn't me" link, to ``to``. Raises on a mail
+    failure (the queued job retries) unless ``quiet``."""
     from django.core.mail import send_mail
 
     from core.email import signin_mail
 
     url = not_me_url(user)
-    to = [user.email] + ([also_to] if also_to and also_to != user.email else [])
     body = (
         f"An account for the {settings.SITE_NAME} owner portal was just set up with this "
         "email address.\n\n"
@@ -343,21 +393,29 @@ def send_set_up_notice(user, *, also_to: str = "") -> None:
                 from_email=None,
                 recipient_list=to,
             )
-    except Exception as exc:  # the account stands; only the notice failed
+    except Exception as exc:
         logger.warning("signup.notice_failed", extra={"exc_type": type(exc).__name__})
+        if not quiet:
+            raise
 
 
-def lock_not_me(user, *, request=None) -> bool:
+def lock_not_me(token: str, *, request=None) -> bool | None:
     """ "This wasn't me": suspend the login at once (reason: it may be
     compromised), sign it out everywhere and tell the board. Only a
     homeowner-side login; a board or staff login is reported to the board
-    instead. Returns whether it was locked."""
+    instead. Returns whether it was locked, or None when the link is no
+    longer good (checked again under the lock, so two clicks lock once)."""
     from accounts import suspension
     from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
     from core.delayed import tell_board
 
+    value = _not_me_value(token)
+    if value is None:
+        return None
     with transaction.atomic():
-        locked = User.objects.select_for_update().get(pk=user.pk)
+        locked = User.objects.select_for_update().filter(pk=value[0]).first()
+        if locked is None or locked.session_generation != value[1]:
+            return None
         state = suspension.state_of(locked)
         staff = suspension.is_staff_login(locked)
         done = False

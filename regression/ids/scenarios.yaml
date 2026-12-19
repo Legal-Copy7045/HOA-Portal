@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6582
+# highest issued: SCN-6592
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6583,3 +6583,13 @@ SCN-6579: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_re
 SCN-6580: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[treasurer]"
 SCN-6581: "scenarios: community_guide::test_each_persona_reads_or_edits_or_is_refused[view_only]"
 SCN-6582: "scenarios: community_guide::test_a_visitor_is_sent_to_sign_in"
+SCN-6583: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[auditor]"
+SCN-6584: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[former_owner]"
+SCN-6585: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[joint_a]"
+SCN-6586: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[manager]"
+SCN-6587: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[president]"
+SCN-6588: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[sole_owner]"
+SCN-6589: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[sysadmin]"
+SCN-6590: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[tenant]"
+SCN-6591: "scenarios: owner_setup::test_each_persona_opens_the_wizard_or_is_refused[view_only]"
+SCN-6592: "scenarios: owner_setup::test_a_visitor_is_sent_to_sign_in"
