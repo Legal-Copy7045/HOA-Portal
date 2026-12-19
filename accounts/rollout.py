@@ -1019,7 +1019,9 @@ def letters_to_mail() -> list[Invitation]:
     with system_access("letters to mail"):
         rows = list(
             Invitation.objects.pending()
-            .filter(channel=InvitationChannel.PAPER, mailed_at__isnull=True)
+            # Printed (a code was made): a letter waiting in Paper mail only
+            # holds a placeholder hash and no sent_at.
+            .filter(channel=InvitationChannel.PAPER, mailed_at__isnull=True, sent_at__isnull=False)
             .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .order_by("created_at")
         )
