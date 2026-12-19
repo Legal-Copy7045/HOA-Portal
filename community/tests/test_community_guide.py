@@ -278,6 +278,41 @@ def test_import_refuses_what_isnt_a_guide_file(board):
             cg.import_answers(raw, actor=board)
 
 
+def test_import_keeps_a_topic_the_board_switched_off(board):
+    # 0.140.0 review BUG-001: switching a topic off is the board's edit; import keeps it.
+    cg.switch("schools", off=True, actor=board)
+    data = {"topics": {"schools": {"values": {"School district": "Lakeview School District"}}}}
+    done = cg.import_answers(json.dumps(data).encode(), actor=board)
+    assert done["kept"] == 1 and done["filled"] == 0
+    assert cg.current()["schools"].switched_off
+
+
+def test_import_adds_a_repeated_question_once_and_brings_back_a_removed_one(board):
+    # 0.140.0 review BUG-002.
+    cg.save_answer(None, question="Is there a pool?", answer="No.", actor=board)
+    cg.remove_answer("qa-1", actor=board)
+    spec = {"question": "Is there a pool?", "answer": "No, there is no pool."}
+    plow = {"question": "Who plows?", "answer": "The township."}
+    done = cg.import_answers(json.dumps({"answers": [spec, plow, plow]}).encode(), actor=board)
+    assert done["added"] == 2 and done["kept"] == 1
+    assert sorted(i.question for i in cg.items() if i.is_qa) == ["Is there a pool?", "Who plows?"]
+
+
+def test_import_of_the_wrong_shape_is_a_form_error(board):
+    # 0.140.0 review BUG-003: never a server error; a topic with nothing usable is skipped.
+    for data in ({"topics": [1]}, {"answers": 3}, {"switch_off": "fireworks"}):
+        with pytest.raises(cg.GuideError):
+            cg.import_answers(json.dumps(data).encode(), actor=board)
+    data = {
+        "topics": {
+            "trash_day": {"values": {"No such box": "x"}},
+            "water": {"values": {"Company or authority": "Lakeview Water"}},
+        }
+    }
+    done = cg.import_answers(json.dumps(data).encode(), actor=board)
+    assert done["skipped"] == 1 and done["filled"] == 1
+
+
 # --- Pages ----------------------------------------------------------------------------------
 
 

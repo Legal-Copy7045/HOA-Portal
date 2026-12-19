@@ -19,6 +19,7 @@ not_persona:
   everyday_term_0137.yaml: layout_or_wording  # 0.137.0 everyday name for the monthly charge (D-EVERYDAY-TERM): wording owners read; the board sets it through the existing rules (governing rule permissions walked by the settings functions)
   ci_mirror.yaml: tooling  # D-MIRROR: CI pulls Docker Hub images through mirror.gcr.io with a Docker Hub fallback; no role sees it
   aikido_followups_20261218.yaml: layout_or_wording  # Aikido follow-ups promised for the catch-up (2026-12-18): synonym learning counts only kept questions; member claims named as owed to members in the vendor statement and year-end package (wording and a background job, nothing a role does differently)
+  actions_first_1218.yaml: layout_or_wording  # actions-first page order and Recent online transactions (0.140.0): sections moved up, presentation only, no permission changes; the list stays board and staff only (payments tests)
   aikido_last.yaml: tooling  # D-AIKIDO-LAST: CI fails while Aikido has the last word on a pull request; no role sees it
   catch_up_01260.yaml: tooling  # 0.126.0 catch-up bundle of review and scan lows (headers, refused restatement, ARC help escape, recovery notice wording, closed-month notes, heartbeat pin, walk scope): each tested with its own area, nothing a role does differently
   catchup_20261218.yaml: tooling  # catch-up 2026-12-18 bundle: Ask Acorn button clear of page buttons (same for every role; browser check regression/fab_check.js), review lows whose checks live in their own areas

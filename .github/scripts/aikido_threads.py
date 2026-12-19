@@ -19,7 +19,9 @@ import os
 import sys
 import urllib.request
 
-BOT = "aikido"
+# The Aikido app's exact logins (GraphQL names an app without "[bot]"); 0.140.0 review
+# EXP-001: never a substring match, so a look-alike account can't speak for Aikido.
+BOTS = frozenset({"aikido-pr-checks", "aikido-pr-checks[bot]"})
 # Aikido's own closing note in a conversation (it ignored or saw the issue fixed).
 CLOSING = (":white_check_mark:", "\u2705")
 
@@ -45,7 +47,7 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
 
 def _is_bot(comment: dict | None) -> bool:
     login = ((comment or {}).get("author") or {}).get("login") or ""
-    return BOT in login.lower()
+    return login.lower() in BOTS
 
 
 def waiting(threads: list[dict]) -> list[dict]:
@@ -63,7 +65,7 @@ def waiting(threads: list[dict]) -> list[dict]:
                 "path": t.get("path") or "",
                 "line": t.get("line"),
                 "title": _title(first[0].get("body") or ""),
-                "said": (last[0].get("body") or "").strip().splitlines()[0][:160],
+                "said": _title(last[0].get("body") or ""),
                 "url": last[0].get("url") or "",
             }
         )
@@ -120,7 +122,9 @@ def main(argv: list[str]) -> int:
         where = f"{t['path']}:{t['line']}" if t["line"] else t["path"]
         # Comment text is untrusted: never a workflow command (no "::" reaches the log).
         print(_safe(f"- {where}: {t['title']} -- last: {t['said']} {t['url']}"))
-    print("Answer each (fix, or reply with the reason) or resolve it; this check re-runs by itself.")
+    print(
+        "Answer each (fix, or reply with the reason) or resolve it; this check re-runs by itself."
+    )
     return 1
 
 

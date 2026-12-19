@@ -366,6 +366,16 @@ FIELDS: dict[str, dict[str, str]] = {
     "analytics.DailyCount": {"kind": K, "name": K, "to_name": K, "role": K, "device": K},
     "community.GoverningRule": {"key": K, "value": K, "citation": K, "notes": TEXT},
     "community.CommonArea": {"name": K, "kind": K, "notes": TEXT},
+    "community.GuideEntry": {
+        "key": K,
+        "section": K,
+        "values": JSON_TEXT,
+        "note": TEXT,
+        "question": TEXT,
+        "wordings": TEXT,
+        "runner": TEXT,
+        "link": CLEAR,
+    },
     "community.ContactProfile": {
         "phone": PHONE,
         "mailing_address": ADDRESS,

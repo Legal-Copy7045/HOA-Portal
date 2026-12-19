@@ -90,3 +90,15 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
     assert 'select(.name == "ci-result")' in run and "/rerun" in run
     assert "rerun-failed-jobs" not in run
     assert not any("uses" in s for s in job["steps"])  # no checkout: never runs the branch's code
+
+
+def test_only_the_aikido_app_speaks_for_aikido_and_an_empty_comment_is_no_crash():
+    # 0.140.0 review EXP-001 (look-alike login) and BUG-004 (empty follow-up).
+    m = _mod()
+    lookalike = {"login": "notaikido123"}
+    # A look-alike's finding never holds the merge, and its "closing" mark is no Aikido note.
+    later = (BOT, "Partially fixed.\n\nThis issue remains because ...")
+    assert m.waiting([_thread((BOT, FINDING), later)])
+    assert not m.waiting([_thread((lookalike, FINDING), (lookalike, FINDING))])
+    open_ = m.waiting([_thread((BOT, FINDING), (BOT, "   "))])
+    assert open_ and open_[0]["said"] == ""

@@ -5773,6 +5773,27 @@ DECISIONS["help.assistant"] = D(
 )
 
 
+# D-COMMUNITY-GUIDE (owner 2026-12-18): everyone with community pages reads the guide; only the
+# board edits it (regression/scenarios/test_community_guide.py).
+DECISIONS["help.community_guide"] = D(
+    (
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "view_only",
+        "former_owner",
+        "anonymous",
+    ),
+    "Every other owner, household member and committee member holds the same "
+    "community_guide.view as sole_owner (residents) and no community_guide.edit; no login of "
+    "their own (sole_no_login, paper_no_login, household_no_login, vendor, unenrolled) is sent "
+    "to sign in like anonymous",
+    ("community_guide.view", "community_guide.edit"),
+)
+
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role.
 DECISIONS["help.guides"] = D(
     (

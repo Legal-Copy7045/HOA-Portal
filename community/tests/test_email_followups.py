@@ -293,6 +293,7 @@ def test_the_mailed_fallback_really_mails_as_the_system(django_capture_on_commit
     assert event.actor_id is None
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_fallback_period_stays_inside_the_account():
     lot = LotFactory()
     _owner(lot, "Casey Madeup", consent=True)

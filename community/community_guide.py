@@ -622,6 +622,12 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
         raise GuideError("That isn't a guide answers file (JSON).") from None
     if not isinstance(data, dict):
         raise GuideError("That isn't a guide answers file.")
+    # 0.140.0 review BUG-003: a wrong shape is the form's error, never a server error.
+    if not isinstance(data.get("topics") or {}, dict):
+        raise GuideError('In a guide answers file, "topics" holds topics by their key.')
+    for part in ("answers", "switch_off"):
+        if not isinstance(data.get(part) or [], list):
+            raise GuideError(f'In a guide answers file, "{part}" is a list.')
     now = current()
     done = {"filled": 0, "kept": 0, "added": 0, "off": 0, "skipped": 0}
     with transaction.atomic():
@@ -630,7 +636,9 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
             if topic is None or topic not in topics() or not isinstance(spec, dict):
                 done["skipped"] += 1
                 continue
-            if filled(now.get(topic.key)):
+            entry = now.get(topic.key)
+            # 0.140.0 review BUG-001: a topic the board switched off is the board's edit too.
+            if filled(entry) or (entry is not None and entry.switched_off):
                 done["kept"] += 1
                 continue
             values = spec.get("values") or {}
@@ -639,6 +647,14 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                 continue
             labels = {f.label.lower(): f.key for f in topic.fields}
             values = {labels.get(str(k).lower(), str(k)): str(v) for k, v in values.items()}
+            known = {f.key for f in topic.fields}
+            if (
+                not any(v.strip() for k, v in values.items() if k in known)
+                and not str(spec.get("note") or "").strip()
+            ):
+                # BUG-003: nothing usable for this topic: skip it, don't fail the whole import.
+                done["skipped"] += 1
+                continue
             save_topic(
                 topic.key,
                 values=values,
@@ -650,7 +666,12 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                 request=request,
             )
             done["filled"] += 1
-        existing = {e.question.strip().lower() for e in now.values() if e.key.startswith(QA_PREFIX)}
+        # BUG-002: a removed answer may come back; a question repeated in the file is added once.
+        existing = {
+            e.question.strip().lower()
+            for e in now.values()
+            if e.key.startswith(QA_PREFIX) and not e.removed
+        }
         for spec in data.get("answers") or []:
             if not isinstance(spec, dict):
                 done["skipped"] += 1
@@ -674,6 +695,7 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                 actor=actor,
                 request=request,
             )
+            existing.add(question.strip().lower())
             done["added"] += 1
         now = current()  # a topic filled above is never switched off
         for key in data.get("switch_off") or []:

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-30120
+# highest issued: UNIT-30124
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19973,3 +19973,7 @@ UNIT-28878: "community/tests/test_community_guide.py::test_board_fills_in_a_topi
 UNIT-28879: "community/tests/test_community_guide.py::test_board_adds_an_answer_from_a_group_of_questions"
 UNIT-28880: "community/tests/test_community_guide.py::test_board_imports_from_the_page"
 UNIT-28881: "community/tests/test_community_guide.py::test_feature_off_closes_every_page"
+UNIT-30121: "community/tests/test_community_guide.py::test_import_keeps_a_topic_the_board_switched_off"
+UNIT-30122: "community/tests/test_community_guide.py::test_import_adds_a_repeated_question_once_and_brings_back_a_removed_one"
+UNIT-30123: "community/tests/test_community_guide.py::test_import_of_the_wrong_shape_is_a_form_error"
+UNIT-30124: "core/tests/test_ci_aikido_last.py::test_only_the_aikido_app_speaks_for_aikido_and_an_empty_comment_is_no_crash"

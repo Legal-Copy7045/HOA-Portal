@@ -111,6 +111,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("community.CommunityProfile", "community_settings"),
     ("community.GoverningRule", "community_settings"),
     ("community.HelpText", "community_settings"),
+    # D-COMMUNITY-GUIDE: the board's Community guide answers are the community's own words.
+    ("community.GuideEntry", "community_settings"),
     ("community.BrandLogo", "community_settings"),
     ("community.LotMapSettings", "community_settings"),
     ("community.LoginBackground", "community_settings"),
@@ -212,7 +214,7 @@ _RESET = {
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
-        ProviderPieceEvent EmailSendFailure
+        ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
