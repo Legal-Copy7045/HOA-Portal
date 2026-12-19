@@ -217,6 +217,21 @@ _SPECS = [
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
+    # D-OWNER-SETUP (owner 2026-12-19): one letter per home, co-owner invitations,
+    # "This wasn't me". Ids and flags only.
+    _spec(
+        "invite.coowner_sent",
+        "An owner invited a co-owner of their home by email",
+        "person_id",
+        "on_file",
+    ),
+    _spec("coowner.add_requested", "An owner asked the board to record a co-owner", "person_id"),
+    _spec(
+        "login.not_me",
+        "A new login's set-up email was answered with \"This wasn't me\"",
+        "user_id",
+        "locked",
+    ),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
         "invite.accepted",

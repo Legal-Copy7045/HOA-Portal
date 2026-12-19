@@ -44,6 +44,11 @@ PUBLIC = {
     # Printed invitation letters (0.55): the letter's code is typed here; a
     # sign-in step, rate limited, the same answer for every wrong code.
     "invite_code",
+    # D-OWNER-SETUP: one code per home, then "Which owner are you?" (names on the
+    # letter only, after the code; the code lives in the session), and "This
+    # wasn't me" from the set-up email (a signed link; GET only explains).
+    "invite_who",
+    "signup_not_me",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",

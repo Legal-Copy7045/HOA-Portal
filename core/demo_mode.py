@@ -247,6 +247,8 @@ REFUSED_URL_NAMES = frozenset(
         "invite_accept",
         "invite_landing",
         "invite_code",
+        "invite_who",
+        "signup_not_me",
         "recovery_request",
         "recovery_link",
         "recovery_continue",

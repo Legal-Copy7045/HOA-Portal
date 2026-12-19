@@ -362,6 +362,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Owners on the deed and household members pay their own account; never
     # view-only contacts, tenants, former owners or (as such) the manager.
     "payments.pay": frozenset({OWNER, AUTHORIZED}),
+    # D-OWNER-SETUP (owner 2026-12-19): an owner on the deed invites another
+    # owner of the same home, by email only (accounts.home_signup).
+    "coowner.invite": frozenset({OWNER}),
+    # The owner setup wizard (D-OWNER-SETUP): owners on the deed only.
+    "owner_setup.use": frozenset({OWNER}),
     # Closing online-payment problems (mismatches, refunds, disputes): board.
     "payments.manage": frozenset({BOARD}),
     # Explain and close a Stripe reconciliation difference (D-STRIPE-CLOSE):

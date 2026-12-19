@@ -50,13 +50,96 @@ def _limited(kind: str, request) -> bool:
     return count > CODE_LIMITS[kind]
 
 
+SESSION_WHO = "invitation_who"
+
+
 def _start_session(request, invitation, token: str):
+    return _start_session_hashed(request, invitation, services.token_hash(token))
+
+
+def _start_session_hashed(request, invitation, code_hash: str):
     request.session.cycle_key()
     request.session.pop(SESSION_PAPER, None)
+    request.session.pop(SESSION_WHO, None)
     request.session[SESSION_KEY] = invitation.pk
-    request.session[SESSION_TOKEN_KEY] = services.token_hash(token)
+    request.session[SESSION_TOKEN_KEY] = code_hash
     services.mark_opened(invitation, request)
     return redirect("invite_accept")
+
+
+def _start_letter(request, invitation, code: str):
+    """A printed letter's code (D-OWNER-SETUP): one code per home. When it
+    covers more than one owner, "Which owner are you?" comes first."""
+    from accounts import home_signup
+
+    code_hash = services.token_hash(code)
+    owners = home_signup.open_for_hash(code_hash) if invitation.channel == "paper" else []
+    if len(owners) <= 1:
+        return _start_session_hashed(request, invitation, code_hash)
+    request.session.cycle_key()
+    request.session.pop(SESSION_KEY, None)
+    request.session.pop(SESSION_TOKEN_KEY, None)
+    request.session[SESSION_WHO] = {"hash": code_hash, "ids": [inv.pk for inv in owners]}
+    return redirect("invite_who")
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def invite_who(request):
+    """ "Which owner are you?" (D-OWNER-SETUP): the owners on record that the
+    letter's code covers, by name only. A sign-in step: nothing is shown
+    without the code, which lives in this session only."""
+    from accounts import home_signup
+
+    if request.user.is_authenticated:
+        return render(request, INVALID, {"signed_in": True}, status=400)
+    state = request.session.get(SESSION_WHO) or {}
+    owners = [
+        inv
+        for inv in home_signup.open_for_hash(state.get("hash", ""))
+        if inv.pk in state.get("ids", [])
+    ]
+    if not owners:
+        request.session.pop(SESSION_WHO, None)
+        return render(request, INVALID, status=404)
+    error = ""
+    if request.method == "POST":
+        chosen = next((inv for inv in owners if str(inv.pk) == request.POST.get("owner", "")), None)
+        if chosen is not None:
+            return _start_session_hashed(request, chosen, state["hash"])
+        error = "Pick your name."
+    return render(
+        request,
+        "accounts/invite_who.html",
+        {
+            "owners": home_signup.choices(owners),
+            "home": home_signup.home_label(owners),
+            "error": error,
+        },
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def signup_not_me(request, token):
+    """ "This wasn't me" from the set-up email (D-OWNER-SETUP): a sign-in help
+    step. GET shows what will happen; only the POST locks the login (mail
+    scanners open links)."""
+    from accounts import home_signup
+
+    user = home_signup.user_for_not_me(token)
+    if user is None:
+        return render(request, "accounts/not_me.html", {"invalid": True}, status=404)
+    if request.method == "POST":
+        if _limited("code_ip", request):
+            return render(request, "accounts/not_me.html", {"invalid": True}, status=429)
+        locked = home_signup.lock_not_me(user, request=request)
+        if request.user.is_authenticated and request.user.pk == user.pk:
+            from django.contrib.auth import logout
+
+            logout(request)
+        return render(request, "accounts/not_me.html", {"done": True, "locked": locked})
+    return render(request, "accounts/not_me.html", {})
 
 
 @never_cache
@@ -75,7 +158,9 @@ def invite_landing(request, token):
     invitation = services.find_open_invitation(code or token)
     if invitation is None or not services.matches_record(invitation):
         return render(request, INVALID, status=404)
-    return _start_session(request, invitation, code or token)
+    if code:
+        return _start_letter(request, invitation, code)
+    return _start_session(request, invitation, token)
 
 
 @never_cache
@@ -95,7 +180,7 @@ def invite_code(request):
         code = normalize_code(request.POST.get("code", ""))
         invitation = services.find_open_invitation(code) if code else None
         if invitation is not None and services.matches_record(invitation):
-            return _start_session(request, invitation, code)
+            return _start_letter(request, invitation, code)
         from audit.services import record_event
 
         record_event("invite.code_refused", request=request, metadata={"reason": "letter_code"})
