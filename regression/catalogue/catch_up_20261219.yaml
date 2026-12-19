@@ -18,3 +18,18 @@
 - feature: "After-commit sends that email people (the voting notice and extension) run their handler outside the attempt's transaction, one attempt at a time by a session advisory lock, so delivery records of emails that went survive a later failure (catch-up #296)"
   since: "0.145"
   match: ["^unit:community/tests/test_email_followups\\.py::test_an_emailing_send_runs_outside"]
+- feature: "The nightly walk's statements_mail and base_calendar flows set their scene again on the same data, so the walk's one retry of a failed flow helps them too and its result is judged like every other flow's (catch-up #260)"
+  since: "0.145"
+  match: ["^unit:regression/tests/test_flow_scenes_repeat\\.py::", "^unit:regression/tests/test_walk_baseline\\.py::test_a_retry_that_fails_at_another_step"]
+- feature: "A walk that crawls sets the last crawl's inventory and screenshots aside in out/walkthrough-earlier/ instead of deleting them (every walk, with a crawl or not; a partial crawl is dropped), and the walkthrough report draws the earlier crawl with a note when this run did not crawl or its crawl did not finish; the full check's artifact drops the earlier one once this run's is there (catch-up #258)"
+  since: "0.145"
+  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_a_crawl_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_every_walk_sets_the_last_crawl_aside", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_report_draws_the_earlier_crawl", "^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_full_check_artifact_drops"]
+- feature: "Base calendar: a required meeting (annual, budget) whose proposed day has passed with no meeting is offered on the first meeting day that still gives owners their notice, with its publications after it; past the latest day it stays past saying to use the Meetings page (catch-up #301)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_a_required_meeting_whose_day_has_passed", "^unit:governance/tests/test_base_calendar\\.py::test_a_budget_meeting_too_late_for_its_notice", "^unit:governance/tests/test_base_calendar\\.py::test_a_budget_meeting_held_on_its_day"]
+- feature: "Base calendar: a confirmed budget meeting stays the year's budget host when the budget-days rule or the meeting cadence changes, so no second budget meeting is offered (catch-up #302)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_a_confirmed_budget_", "^unit:governance/tests/test_base_calendar\\.py::test_a_kept_budget_meeting"]
+- feature: "A written consent that can no longer pass because a signer became a party to the item or left the board says so on the item, and a board member (not on their own matter) closes it and takes the item to the next board meeting (catch-up #304)"
+  since: "0.145"
+  match: ["^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_consent_", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_a_signer_who_left", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_under_the_majority_rule", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_manager_and_owners", "^unit:governance/tests/test_agenda_own_matter_0118\\.py::test_the_item_page_offers_closing"]

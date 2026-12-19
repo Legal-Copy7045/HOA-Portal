@@ -1730,6 +1730,68 @@ def send_reminders(now=None) -> int:
     return sent
 
 
+def unreachable_signers(decision) -> list:
+    """The board members asked to sign who have not and no longer can: they became a party
+    to the item since it opened (D65: recusal is a test of today) or no longer serve. Their
+    signature can never come (0.118.0 review BUG-006, catch-up #304)."""
+    from community.models import Person
+
+    signed = set(
+        BoardVote.objects.unscoped("unreachable: board votes")
+        .filter(decision=decision)
+        .values_list("person_id", flat=True)
+    )
+    serving = {p.pk for p in serving_people()}
+    waiting = [pk for pk in decision.eligible if pk not in signed]
+    if not waiting:
+        return []
+    item = decision.item
+    return [
+        p
+        for p in Person.objects.unscoped("consent signers who can no longer sign")
+        .filter(pk__in=waiting)
+        .order_by("pk")
+        if p.pk not in serving or _is_own(p, item)
+    ]
+
+
+def consent_unreachable(decision) -> bool:
+    """The open written consent can no longer pass: the signatures it still needs include
+    one that can never come."""
+    if decision is None or decision.path != DecisionPath.CONSENT:
+        return False
+    stuck = unreachable_signers(decision)
+    if not stuck:
+        return False
+    t = tally(decision)
+    could = t["approvals"] + (t["eligible"] - len(t["votes"]) - len(stuck))
+    if decision.rule == MAJORITY:
+        return could * 2 <= t["eligible"]
+    return True  # unanimous: every signature is needed
+
+
+def consent_to_meeting(item, *, actor, request=None) -> AgendaItem:
+    """Close a written consent that can no longer pass because a signer can no longer sign,
+    and send the item to the next board meeting with that reason, as a lapsed consent goes
+    (0.118.0 review BUG-006, catch-up #304). Any board member who may send items, not on
+    their own matter."""
+    require(actor, "agenda.send")
+    _refuse_own(actor, item, "close_consent", request)
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        decision = _open_consent(item)
+        if decision is None or BoardDecisionResult.objects.filter(decision=decision).exists():
+            raise AgendaError("This written consent is closed.")
+        if not consent_unreachable(decision):
+            raise AgendaError(
+                "Every signature this written consent needs can still come: wait for it or "
+                "its deadline."
+            )
+        _close(decision, DecisionOutcome.LAPSED, "unreachable", actor, request)
+    item.refresh_from_db()
+    return item
+
+
 def close_due(now=None) -> int:
     """Close every written consent past its deadline (the periodic task,
     as SYSTEM): without the approvals it needs, it lapses."""
@@ -2054,6 +2116,11 @@ def _day(d) -> str:
 
 
 def _why(decision, how) -> str:
+    if how == "unreachable":
+        return (
+            "a board member asked to sign can no longer sign "
+            "(now their own matter, or off the board)"
+        )
     if how == "objection" and decision.rule == MAJORITY:
         return "a majority of the board can no longer approve it"
     if how == "objection":

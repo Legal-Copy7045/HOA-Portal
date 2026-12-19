@@ -1061,6 +1061,7 @@
   "agree_reply": {uses: 2, reason: "lock; answer"}
   "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "close_due": {uses: 1, reason: "lock"}
+  "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
   "record_meeting_votes": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
@@ -1069,6 +1070,7 @@
   "sign": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
+  "unreachable_signers": {uses: 2, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
   "update_item": {uses: 1, reason: "Locks and re-reads the agenda item being edited, after the caller's permission and own-matter checks, to refuse an edit once it left the editable state (Aikido #7)"}
   "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}

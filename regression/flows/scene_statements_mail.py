@@ -5,6 +5,10 @@ The demo site has no background worker: the send a board member presses is run h
 flow asks (``python -m regression.flows.scene_statements_mail send <mailing id>``), the way the
 worker would, with PostGrid replaced by the test suite's fake (``comms.tests.test_print_mail.
 FakePostGrid``): no letter and no request leaves the machine. It prints the send's result.
+
+Repeatable on the same data (catch-up #260): a test-mode send closes the month's batch as not
+sent, so the flow prepares the month again; a batch an earlier try left with its send still
+waiting for the worker cannot be set aside by hand, so setup finishes that send first.
 """
 
 from __future__ import annotations
@@ -31,8 +35,21 @@ def setup(scene) -> dict:
 
     home = Ownership.objects.active().filter(person=scene.person("owner")).select_related("lot")
     lot = home.order_by("lot__number").first().lot
+    _finish_earlier_try()
     _owes(lot)
     return {**worker_env(), "address": (lot.street_address or "").splitlines()[0]}
+
+
+def _finish_earlier_try() -> None:
+    """An earlier try of the flow (the walk retries a failed flow once) may have stopped after
+    the board pressed Send and before the worker ran: run that send now, PostGrid faked, so the
+    batch closes as not sent (test mode) and the month can be prepared again."""
+    from comms import paper_statements, service_send
+
+    period = paper_statements.current()
+    batch = paper_statements.batch_for(period["key"]) if period else None
+    if batch is not None and service_send.pending(batch) is not None:
+        send(batch.pk)
 
 
 def _owes(lot) -> None:

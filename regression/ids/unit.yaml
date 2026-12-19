@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-32517
+# highest issued: UNIT-32538
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20149,3 +20149,24 @@ UNIT-32514: "community/tests/test_email_followups.py::test_one_refused_extension
 UNIT-32515: "community/tests/test_email_followups.py::test_an_emailing_send_runs_outside_the_attempts_transaction"
 UNIT-32516: "core/tests/test_template_icons_nightly.py::test_every_icon_a_template_names_is_in_the_sprite"
 UNIT-32517: "core/tests/test_template_icons_nightly.py::test_community_guide_cancel_links_are_buttons"
+UNIT-32518: "regression/tests/test_flow_scenes_repeat.py::test_no_flow_is_left_that_a_retry_cannot_set_up_again"
+UNIT-32519: "regression/tests/test_flow_scenes_repeat.py::test_the_base_calendar_scene_picks_lines_not_confirmed_by_an_earlier_try"
+UNIT-32520: "regression/tests/test_flow_scenes_repeat.py::test_the_base_calendar_scene_says_so_when_nothing_is_left"
+UNIT-32521: "regression/tests/test_flow_scenes_repeat.py::test_the_statements_scene_finishes_a_send_an_earlier_try_left_waiting"
+UNIT-32522: "regression/tests/test_flow_scenes_repeat.py::test_the_statements_scene_leaves_a_batch_without_a_waiting_send"
+UNIT-32523: "regression/tests/test_walkthrough_tooling.py::test_a_crawl_sets_the_last_crawl_aside_instead_of_deleting_it"
+UNIT-32524: "regression/tests/test_walkthrough_tooling.py::test_every_walk_sets_the_last_crawl_aside_and_checks_only_its_own_crawl_in_dark_mode"
+UNIT-32525: "regression/tests/test_walkthrough_tooling.py::test_the_report_draws_the_earlier_crawl_when_this_ones_did_not_finish"
+UNIT-32526: "regression/tests/test_walkthrough_tooling.py::test_the_full_check_artifact_drops_the_earlier_crawl_only_when_this_one_finished"
+UNIT-32527: "governance/tests/test_base_calendar.py::test_a_required_meeting_whose_day_has_passed_is_offered_on_a_later_day"
+UNIT-32528: "governance/tests/test_base_calendar.py::test_a_budget_meeting_too_late_for_its_notice_stays_past_saying_why"
+UNIT-32529: "governance/tests/test_base_calendar.py::test_a_confirmed_budget_meeting_stays_the_host_when_the_rules_change"
+UNIT-32530: "governance/tests/test_base_calendar.py::test_a_confirmed_budget_line_of_its_own_stays_when_a_cadence_is_set"
+UNIT-32531: "governance/tests/test_agenda_own_matter_0118.py::test_a_consent_a_new_party_can_no_longer_sign_can_be_taken_to_a_meeting"
+UNIT-32532: "governance/tests/test_agenda_own_matter_0118.py::test_a_consent_every_signer_can_still_sign_cannot_be_closed_this_way"
+UNIT-32533: "governance/tests/test_agenda_own_matter_0118.py::test_the_item_page_offers_closing_a_stuck_consent"
+UNIT-32534: "governance/tests/test_agenda_own_matter_0118.py::test_a_signer_who_left_the_board_is_a_signature_that_cannot_come"
+UNIT-32535: "governance/tests/test_agenda_own_matter_0118.py::test_under_the_majority_rule_a_consent_is_stuck_only_when_a_majority_cannot_come"
+UNIT-32536: "governance/tests/test_agenda_own_matter_0118.py::test_the_manager_and_owners_cannot_close_a_consent"
+UNIT-32537: "governance/tests/test_base_calendar.py::test_a_budget_meeting_held_on_its_day_is_not_offered_again"
+UNIT-32538: "governance/tests/test_base_calendar.py::test_a_kept_budget_meeting_after_a_new_deadline_says_to_move_it"

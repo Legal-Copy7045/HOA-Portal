@@ -28,7 +28,7 @@ import os
 import subprocess  # nosec B404 - fixed command lists only
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -214,8 +214,26 @@ def effort_table(rows: list[dict], limit: float = 1.5) -> str:
     )
 
 
+def crawl_folder(out: Path) -> tuple[Path, str]:
+    """Where the inventory and screenshots are, and a note when they are an earlier walk's: a
+    walk that stopped part way leaves the last crawl in out/walkthrough-earlier/ (run.py
+    set_earlier_crawl_aside, catch-up #258)."""
+    if (out / "walkthrough.json").exists():
+        return out, ""
+    earlier = out / "walkthrough-earlier"
+    if not (earlier / "walkthrough.json").exists():
+        return out, ""
+    stamp = datetime.fromtimestamp((earlier / "walkthrough.json").stat().st_mtime, UTC)
+    return earlier, (
+        "The menus, pages and screenshots below are from the walk before this one "
+        f"({stamp:%Y-%m-%d %H:%M} UTC): this run did not crawl the pages, or its crawl did "
+        "not finish."
+    )
+
+
 def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") -> str:
-    inventory = load(out, "walkthrough.json", {"roles": {}})
+    crawl_out, crawl_note = crawl_folder(out)
+    inventory = load(crawl_out, "walkthrough.json", {"roles": {}})
     stage = load(out, "walkthrough-checks.json", {"results": []})
     findings = merged_findings(out)
     results = stage.get("results", [])
@@ -223,15 +241,18 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
     failing = [r for r in results if r["status"] == "fail"]
     roles = inventory.get("roles", {})
     notes = {r.get("role"): r for r in findings.get("roles", [])}
-    images = Thumbs(out, thumbs)
+    images = Thumbs(crawl_out, thumbs)
     e = html.escape
     when = datetime.now(tz).strftime("%Y-%m-%d %H:%M %Z")
 
     def badge(state: str) -> str:
         return f'<span class="b {e(state.replace(" ", "-"))}">{e(state)}</span>'
 
+    # Screenshot links point into the earlier walk's folder when its crawl is drawn.
+    shots_at = "" if crawl_out == out else f"{crawl_out.name}/"
+
     def shot_link(path: str, label: str = "screenshot") -> str:
-        return f'<a href="{e(rel(path))}">{e(label)}</a>' if path else ""
+        return f'<a href="{e(shots_at + rel(path))}">{e(label)}</a>' if path else ""
 
     # --- Roles: menu size desktop vs phone ---------------------------------------------
     fails_by_role = Counter(r["check"].split(" ", 1)[0].rstrip(":") for r in failing)
@@ -268,7 +289,7 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
             is_shot = ev.endswith(".png")
             uri = images.get(ev) if is_shot else ""
             img = (
-                f'<a href="{e(rel(ev))}"><img class=thumb src="{uri}" alt="Screenshot: '
+                f'<a href="{e(shots_at + rel(ev))}"><img class=thumb src="{uri}" alt="Screenshot: '
                 f'{e(r["check"][:80])}" loading=lazy></a>'
                 if uri
                 else ""
@@ -374,6 +395,7 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
  · desktop {e(str((inventory.get("widths") or {}).get("desktop", {}).get("width", 1280)))} px and phone
  {e(str((inventory.get("widths") or {}).get("phone", {}).get("width", 390)))} px</div>
 {f"<p>{e(findings['summary'])}</p>" if findings.get("summary") else ""}
+{f'<p class=m data-testid="earlier-crawl">{e(crawl_note)}</p>' if crawl_note else ""}
 <div class=grid style="margin-top:14px">
 <div class=card><div class=m>Roles walked</div><div class=big>{len(roles)}</div></div>
 <div class=card><div class=m>Page types (all roles)</div><div class=big>{pages_total}</div></div>
