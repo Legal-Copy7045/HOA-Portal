@@ -11,4 +11,5 @@
       <p class="help" id="i-a-help">A JSON file of answers, at most {{ max_bytes|filesizeformat }}. Open the file, copy everything and paste it here.</p></div>
     <div class="form-actions"><button type="submit" data-testid="guide-import-save">Import</button> <a href="{% url 'community_guide_manage' %}">Cancel</a></div>
   </form>
+  <p class="small"><a href="{% url 'community_guide_export' %}" data-testid="guide-export-link">Export the answers</a>: the guide as it stands, in this same format, so a copy can be kept or imported again.</p>
 {% endblock %}

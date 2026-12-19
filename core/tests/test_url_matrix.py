@@ -343,6 +343,7 @@ PROTECTED = {
     "community_guide_edit": ("POST", None),
     "community_guide_answer": ("POST", None),
     "community_guide_import": ("POST", None),
+    "community_guide_export": ("GET", None),
     "assistant_synonym": ("POST", None),
     # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
     # it becomes the person's own request (community/tests/test_assistant_send.py).
