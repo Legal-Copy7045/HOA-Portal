@@ -2414,6 +2414,11 @@
   steps: "POC with the help assistant on; an owner login; desktop and phone."
   last: "not done yet"
 
+- key: "acorn says approval is needed"
+  check: "With the help assistant on, desktop and phone, as an owner: ask Acorn 'Can I paint my shed purple?'. The answer never starts with Yes or No: a playful line ('I love purple, but it's not for me to decide!') then the bold answer saying approval from the Architectural Review Committee is needed, the quote is about architectural review (no lighting clause, no PART heading inside it), the button reads 'Start an ARC' and opens the new-request form, and the folded 'Your open ARCs' lists only your open requests. Pick Help (plain): a plain line instead of the joke (D-ACORN-APPROVAL)."
+  steps: "POC with the help assistant on; an owner login with one open and one approved ARC request; desktop and phone."
+  last: "not done yet"
+
 - key: community guide
   check: "On the POC, desktop and phone, light and dark: as a board member open Help, Community guide, Edit the guide; Import a file of answers with a fictional answers file; fill in Trash pickup by hand; switch a topic off; mark one Still right. As an owner, Help shows the Community guide tile, the page lists only filled topics by section with Checked month and 'check with them for changes', and search finds 'recycling'. With the help assistant on, ask Acorn 'When is trash day?': the answer quotes the Community guide topic with its month. Ask something the guide doesn't cover twice: as the board, Needs the board lists it with Add an answer; add one and ask again: Acorn answers it (D-COMMUNITY-GUIDE)."
   steps: "POC demo data; a board login and an owner login; the help assistant on with a key; desktop and phone; dark mode."

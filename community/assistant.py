@@ -76,9 +76,10 @@ NAMED = {
 }
 DRAFT = re.compile(r"\b(draft|proposed)\b", re.I)
 
-# The only links an answer may carry: key -> (label, URL name, permission).
+# The only links an answer may carry: key -> (label, URL name, permission[, what follows the
+# address]). "Start an ARC" opens the new-request form (owner 2026-12-19).
 NEXT_STEPS = {
-    "arc": ("Open Architectural requests", "arc_list", "arc.submit"),
+    "arc": ("Start an ARC", "arc_list", "arc.submit", "?mine=1&new=1#new-request"),
     "pay": ("Open My account", "my_account", "payments.pay"),
     "requests": ("Open Requests", "requests", "request.submit"),
     "documents": ("Open Documents", "documents", "document.view_owner"),
@@ -544,12 +545,16 @@ ITEM = re.compile(
 # heading line has no title of its own, the next all-capitals line (never a
 # "SECTION 6.1 ..." heading: 0.131.0 review BUG-002); and a page number alone
 # on its line.
+# "PART 4 - ARCHITECTURAL REVIEW PROCEDURE" and "CHAPTER 2" are headings the same way
+# (D-ACORN-APPROVAL, owner 2026-12-19: a Rules quote carried a lighting clause and the next
+# Part's heading).
 ARTICLE = re.compile(
-    r"(?m)^[ \t]*ARTICLE[ \t]+([IVXLC]+|\d{1,2})\b"
+    r"(?m)^[ \t]*(ARTICLE|PART|CHAPTER)[ \t]+([IVXLC]+|\d{1,2})\b"
     r"(?:[ \t.:\-]*$(?:\n[ \t]*)*"
     r"(?:\n?[ \t]*(?!(?:SECTION|SEC\.)[ \t])[A-Z][A-Z0-9 ,.:;'&/()\-]{2,}[ \t]*(?=\n))?"
     r"|[^\n]*)"
 )
+HEADINGS = ("Article", "Part", "Chapter")
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
 
 
@@ -565,7 +570,7 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
         before = _numbered(SECTION.finditer(text, 0, m.start()))
         number_only = before and not text[before[-1].end() : m.start()].strip(" \t\n.")
         if not number_only:
-            marks.append((sum(len(x) for x in out), f"Article {m.group(1)}"))
+            marks.append((sum(len(x) for x in out), f"{m.group(1).title()} {m.group(2)}"))
         out.append("\n")
         pos = m.end()
     out.append(text[pos:])
@@ -591,7 +596,7 @@ def split_sections(text: str) -> list[tuple[str, str]]:
         body = text[start:end].strip()
         if not body:
             continue
-        items = list(ITEM.finditer(body)) if number and not number.startswith("Article") else []
+        items = list(ITEM.finditer(body)) if number and not number.startswith(HEADINGS) else []
         if not items:
             pieces.extend((number, chunk) for chunk in _cut(body))
             continue
@@ -653,7 +658,7 @@ def _document_passages(kind: str, document) -> list[dict] | None:
                 "title": document.title,
                 "label": (
                     f"{name} {number}"
-                    if number.startswith("Article")
+                    if number.startswith(HEADINGS)
                     else f"{name} § {number}"
                     if number
                     else f"{name} (opening)"
@@ -751,7 +756,7 @@ def _amendments_of(passage, sent: list) -> list:
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
 # 3: passages kept word for word (D-ASSISTANT-CONTEXT); 4: sections 8.10 and up (D-ASSISTANT-COMMON)
-SPLIT_VERSION = 4
+SPLIT_VERSION = 5  # 5: PART and CHAPTER headings (D-ACORN-APPROVAL)
 
 
 def amended_passages(register=None) -> list[dict]:
@@ -1297,6 +1302,9 @@ class Answer:
     # ``documents_asked`` is that second ask, whose documents show unfolded.
     quick: bool = False
     documents_asked: bool = False
+    # D-ACORN-APPROVAL: the helper's own line over an answer that needs someone's approval
+    # ("I love purple, but it's not for me to decide!"). Chosen by the portal, never the AI.
+    lead: str = ""
 
     @property
     def more_label(self) -> str:
@@ -1438,6 +1446,48 @@ NEGATION = re.compile(
 )
 
 
+# D-ACORN-APPROVAL (owner 2026-12-19: "I'd prefer it didn't say yes because people see that and
+# will think it's permission and miss the rest of the reply"): an answer that rests on someone's
+# approval never opens with yes or no, whatever the AI wrote.
+APPROVAL = re.compile(r"\b(approv\w*|permission|consent|permit)\b", re.I)
+ASKS_LEAVE = re.compile(
+    r"^\s*(?:can|may|could|am|are|is|do|does|would|should|will)\s+(?:i|we|my|our|it|they|you)\b"
+    r"|\b(?:allowed|okay|ok|permitted)\b",
+    re.I,
+)
+YES_NO = re.compile(r"^\s*(?:yes|no|yep|nope|sure|absolutely|of course)\b[\s,.!:;-]*", re.I)
+_YOU_CAN_IF = re.compile(
+    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b[^.;]*?,?\s*)?"
+    r"(?:as\s+long\s+as|so\s+long\s+as|provided(?:\s+that)?|providing|if|once|but\s+only\s+"
+    r"(?:if|after|once))\s+you\s+(?:first\s+)?(?:get|obtain|receive|have|secure)\s+",
+    re.I,
+)
+_NOT_WITHOUT = re.compile(
+    r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not)\b[^.;]*?|not)\s+"
+    r"without\s+(?:first\s+)?(?:getting\s+|obtaining\s+|receiving\s+)?",
+    re.I,
+)
+
+
+def needs_approval(summary: str) -> bool:
+    return bool(APPROVAL.search(summary or ""))
+
+
+def without_yes_or_no(summary: str) -> str:
+    """The summary with any opening yes or no taken off, when it rests on an approval:
+    "Yes, you can, as long as you get approval from the Committee..." becomes "You need
+    approval from the Committee...". Anything else is left as written."""
+    if not needs_approval(summary) or not YES_NO.match(summary or ""):
+        return summary
+    rest = YES_NO.sub("", summary, count=1)
+    for pattern in (_YOU_CAN_IF, _NOT_WITHOUT):
+        m = pattern.match(rest)
+        if m:
+            rest = "You need " + rest[m.end() :]
+            break
+    return rest[:1].upper() + rest[1:]
+
+
 def supported(summary: str, passages: list, question: str = "") -> bool:
     """The support check, from the cited passages alone (never the question):
     every number in the summary is in them, most of its words are, and a
@@ -1477,11 +1527,11 @@ def _next_step(key: str, user, request=None):
         return None
     if key in BOARD_STEPS and not assistant_mine.board_side(user, request):
         return None
-    label, name, permission = entry
+    label, name, permission, *rest = entry
     if not policy.can(user, permission) or not features.url_name_enabled(name, request):
         return None
     try:
-        return label, reverse(name)
+        return label, reverse(name) + (rest[0] if rest else "")
     except NoReverseMatch:
         return None
 
@@ -1540,6 +1590,16 @@ def thinking() -> str:
 
 
 THINKING_LEVELS = ("least", "low", "medium", "high", "google")
+
+
+def _not_my_call(question: str, summary: str, request=None) -> str:
+    """The helper's lead over an approval answer to a "can I...?" question, else ""."""
+    if not needs_approval(summary) or not ASKS_LEAVE.search(question or ""):
+        return ""
+    from community import acorn_looks, helpers
+
+    quiet = acorn_looks.today(request).occasion.quiet
+    return acorn_lines.not_my_call(question, helpers.visit(request).helper, plain=quiet)
 
 
 def _daft_kind(question: str) -> str | None:
@@ -1635,12 +1695,14 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and summary
                 and supported(summary, cited, clean)
             ):
+                summary = without_yes_or_no(summary)
                 answer = Answer(
                     "answered",
                     summary=american(summary),
                     quotes=[_quote(p) for p in cited],
                     note=_silent_note(raw, cited),
                     next_step=_next_step(str(result.get("next_step") or ""), actor, request),
+                    lead=_not_my_call(raw, summary, request),
                 )
             else:
                 cited = []
@@ -1660,7 +1722,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 # A general question: the person's own records as a folded follow-on.
                 related = str(result.get("related") or "none")
                 if related in assistant_mine.FOLLOW_LABELS:
-                    follow = assistant_mine.answer(related, actor, request, clean)
+                    # Their open requests only ("Your open ARCs", owner 2026-12-19).
+                    key = "my_open_arc" if related == "my_arc" else related
+                    follow = assistant_mine.answer(key, actor, request, clean)
                     if follow is not None:
                         answer.follow = follow
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]

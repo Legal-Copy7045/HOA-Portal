@@ -454,6 +454,27 @@ that kind for the person (session `acorn_last_line`, only for lines shown as ans
 load never writes the session); `options()` lists every line a helper may say. The plain Help
 helper and days of remembrance get `PLAIN_CANT`'s plain words.
 
+## Approval answers never say yes (D-ACORN-APPROVAL)
+
+Owner 2026-12-19 ("can I paint my shed purple?" got "Yes, you can, as long as you get approval":
+"people see that and will think it's permission"). The AI is told never to open with yes or no
+when the answer rests on someone's approval, and to say what approval is needed and from whom.
+`assistant.without_yes_or_no` makes sure: a summary naming approval, permission, consent or a
+permit loses an opening yes/no ("Yes, you can, as long as you get approval from X" and "No, not
+without X's approval" become "You need approval from X", "You need X's approval"). Over such an
+answer to a "can I...?" question, `Answer.lead` holds the helper's own line from
+`acorn_lines.not_my_call` ("I love purple, but it's not for me to decide!": a color named in the
+question is named back; plain "That needs approval before you start." on days of remembrance and
+for the plain Help helper), picked by the portal, never the AI. Buttons: the ARC next step is
+"Start an ARC" (the new-request form on Architectural requests); the folded follow-on under a
+general ARC question is "Your open ARCs" (`assistant_mine.answer("my_open_arc")`: only the
+person's own open requests, "See all your ARCs"); asking about one's own ARCs directly still lists
+them all. Board lists keep "Open Architectural requests".
+
+`ARTICLE`, `PART` and `CHAPTER` headings all end the section before them (`split_sections`,
+`SPLIT_VERSION` 5): a Rules quote had carried a lighting clause into "PART 4 - ARCHITECTURAL
+REVIEW PROCEDURE", and the AI cited it for the Part's opening words.
+
 ## The Community guide (D-COMMUNITY-GUIDE)
 
 Owner 2026-12-18: owners will ask about trash, recycling, utilities and the township, none of
