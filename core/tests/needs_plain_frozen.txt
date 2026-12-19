@@ -112,6 +112,7 @@ core/views.py | Check the email settings on Keys and connections (see Outgoing e
 documents/renewal_views.py | Filed in the document library (Insurance, board only).
 documents/renewals.py | is still not in force. Record the new policy under Renewals; no new le
 documents/retention.py | past the retention period in the document library. Nothing has been re
+governance/amendments.py | in Community settings.
 governance/live_chair.py | Set the quorum and pass rules (with citations) in Community settings b
 governance/packet_sections.py | No policy in force is recorded under Renewals.
 governance/services.py | Set the quorum and pass rules (with citations) in Community settings b

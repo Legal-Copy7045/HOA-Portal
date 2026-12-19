@@ -775,6 +775,25 @@ div.form-section h2 { margin-bottom: .15rem; }
 .guide-meta { margin: .2rem 0 0; }
 @media (max-width: 600px) { .guide-facts { grid-template-columns: 1fr; } .guide-facts dd { margin-bottom: .35rem; } }
 
+/* Amendment ballots (2026-12-18): the redline never relies on color, so it
+   reads the same printed in black and white: removed words struck and in
+   [brackets], added words bold and underlined; the kind of change boxed. */
+.amend-kind { display: inline-block; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 .4rem; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.amend-doc { font-weight: 700; }
+.redline { line-height: 1.7; white-space: pre-line; }
+.redline del.rl-del { text-decoration: line-through; color: var(--danger, #9b1c1c); }
+.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--green-800, #14532d); }
+.paper-ballot-photo { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d7de); border-radius: 6px; }
+.amend-side { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.amend-side > div { border: 1px solid var(--line-2); border-radius: 6px; padding: .6rem .8rem; }
+.amend-struck { text-decoration: line-through; }
+.amend-legend { font-size: .85rem; }
+.amend-question { border-top: 1px solid var(--line-2); padding-top: .8rem; margin-top: .8rem; }
+@media (max-width: 720px) { .amend-side { grid-template-columns: 1fr; } }
+@media print { .redline del.rl-del, .redline ins.rl-ins { color: #000; } }
+/* Amendment voting release 3: a document as amended, one block per section. */
+.as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
@@ -3386,23 +3405,3 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
-
-
-/* Amendment ballots (2026-12-18): the redline never relies on color, so it
-   reads the same printed in black and white: removed words struck and in
-   [brackets], added words bold and underlined; the kind of change boxed. */
-.amend-kind { display: inline-block; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 .4rem; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
-.amend-doc { font-weight: 700; }
-.redline { line-height: 1.7; white-space: pre-line; }
-.redline del.rl-del { text-decoration: line-through; color: var(--danger, #9b1c1c); }
-.redline ins.rl-ins { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--green-800, #14532d); }
-.paper-ballot-photo { max-width: 100%; height: auto; border: 1px solid var(--line, #d0d7de); border-radius: 6px; }
-.amend-side { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-.amend-side > div { border: 1px solid var(--line-2); border-radius: 6px; padding: .6rem .8rem; }
-.amend-struck { text-decoration: line-through; }
-.amend-legend { font-size: .85rem; }
-.amend-question { border-top: 1px solid var(--line-2); padding-top: .8rem; margin-top: .8rem; }
-@media (max-width: 720px) { .amend-side { grid-template-columns: 1fr; } }
-@media print { .redline del.rl-del, .redline ins.rl-ins { color: #000; } }
-/* Amendment voting release 3: a document as amended, one block per section. */
-.as-amended-section + .as-amended-section { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
