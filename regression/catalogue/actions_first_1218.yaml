@@ -1,0 +1,11 @@
+# Actions come first (owner 2026-12-18): a section where someone must act sits
+# at the top of its page; Online payments lists refunds, disputes and bank
+# returns beside the payments as "Recent online transactions".
+- feature: "Actions come first: every page's approve / decide / record section is its first section (Online payments' Needs the board, a home's account, write-offs, reporting basis, close the history, start from the history, records retention, Server tasks, the governing documents setup step); a static guard fails a new page that buries one"
+  since: "0.138"
+  docs: docs/claude/ui-review.md
+  match: ["^unit:core/tests/test_actions_first\\.py::", "^unit:payments/tests/test_online_transactions\\.py::test_needs_the_board_comes_before"]
+- feature: "Recent online transactions on Online payments: refunds, disputes and bank returns Stripe reported listed with the payments, newest first, each naming its payment's receipt number (OP-00018) and saying 'To record' while it waits in Needs the board; still board and staff only"
+  since: "0.138"
+  docs: docs/claude/ui-review.md
+  match: ["^unit:payments/tests/test_online_transactions\\.py::test_(a_refund_made_at_stripe|owners_still_cannot)", "^manual:recent online transactions"]

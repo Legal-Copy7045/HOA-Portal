@@ -6,6 +6,8 @@
   <div class="crumbs"><a href="{% url 'collections' %}">Collections</a> / Write-offs</div>
   <div class="page-head"><div><h1>Write-offs</h1>
     <p class="subtitle">Charges the board judged uncollectible (bankruptcy discharge, foreclosure, statute of limitations, a small balance). Propose one from a home's account; a board member other than the one who proposed it approves it. The charges stay on the record, closed as "Written off".</p></div></div>
+  <h2>Waiting for the board{% if waiting %} <span class="small muted">({{ waiting|length }})</span>{% endif %}</h2>
+  {% include "ledger/_writeoff_rows.html" with items=waiting empty_title="Nothing waiting" %}
   <section class="card" data-testid="writeoff-years"><h2>By fiscal year</h2>
     <div class="table-wrap"><table class="stack-sm">
       <thead><tr><th scope="col">Fiscal year</th><th scope="col" class="num">Written off</th><th scope="col" class="num">Recovered</th></tr></thead>
@@ -13,8 +15,6 @@
     </table></div>
     <p class="small muted">The full list for a year, with reasons and funds, is the Write-offs report under Reports.</p>
   </section>
-  <h2>Waiting for the board{% if waiting %} <span class="small muted">({{ waiting|length }})</span>{% endif %}</h2>
-  {% include "ledger/_writeoff_rows.html" with items=waiting empty_title="Nothing waiting" %}
   <h2>Written off{% if approved %} <span class="small muted">({{ approved|length }})</span>{% endif %}</h2>
   {% include "ledger/_writeoff_rows.html" with items=approved empty_title="No write-offs" %}
   {% if declined %}<details class="fold-group"><summary>Declined ({{ declined|length }})</summary>

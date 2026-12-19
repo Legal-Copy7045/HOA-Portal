@@ -497,6 +497,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "assistant.ask": RESIDENTS | {BOARD, MANAGER},
     # Release B: the questions people asked (no names), for the board.
     "assistant.review": frozenset({BOARD}),
+    # The Community guide (D-COMMUNITY-GUIDE, feature "community_guide"): everyday facts
+    # (trash, utilities, the township) the board fills in; everyone who reads Help reads it,
+    # any one board member edits it (information, not a decision; owner 2026-12-18).
+    "community_guide.view": COMMUNITY | {SYSADMIN},
+    "community_guide.edit": frozenset({BOARD}),
     "guide.board": frozenset({BOARD}),
     "guide.manager": frozenset({BOARD, MANAGER}),
     "guide.arc": frozenset({BOARD, ARC_REVIEWER}),

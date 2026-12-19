@@ -53,6 +53,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Vendor onboarding | off | Vendor document key |
 | Electronic signatures | on | Document seal certificate (optional: unsealed without it) |
 | Vendor reviews | off | |
+| Community guide | on | the board fills in the topics |
 | Help assistant (AI) | off | Gemini key (Keys and connections); a second board member to switch on |
 
 A switched-off feature leaves the menu and its pages answer "not found"; its records are kept.

@@ -1217,7 +1217,9 @@
 "governance/paper_voting.py":
   "_homes": {uses: 1, reason: "homes without a ballot email at a vote opening (system task, counts only)"}
   "_paper_after_failed_email": {uses: 1, reason: "voting notice: letters after a failed email (system task after commit)"}
+  "deliver_notice": {uses: 1, reason: "voting notice: an after-commit send record (system task, ids only)"}
   "existing": {uses: 1, reason: "voting notice batch"}
+  "lots_sent_letters": {uses: 1, reason: "voting extension: homes whose opening notice went on paper (system, lot ids only)"}
 "governance/presidents_letter.py":
   "_hold": {uses: 1, reason: "SEC-002: the Annual Board Letter and its published copy, for the board's letter steps and the signer's My items"}
   "board_people": {uses: 1, reason: "letter: board members"}
@@ -1755,6 +1757,7 @@
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
 "ledger/statement_email.py":
+  "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
   "send_for_account": {uses: 1, reason: "statement email marker"}
   "send_monthly_statements": {uses: 1, reason: "statement emails"}
@@ -1768,6 +1771,7 @@
   "current_account": {uses: 1, reason: "statement send: current account"}
   "email_recipients": {uses: 1, reason: "statement send: email names"}
   "enclosure_paragraphs": {uses: 2, reason: "paper mail: one home's statement"}
+  "former_letters": {uses: 1, reason: "statement send: a former account's owners for the mailed fallback (system, that account only)"}
   "history": {uses: 1, reason: "statement sends of a home"}
   "send": {uses: 1, reason: "statement send record"}
 "ledger/tasks.py":

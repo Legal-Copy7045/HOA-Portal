@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static portal app_alerts %}
+{% load static portal app_alerts assistant_tags %}
 {% block title %}My profile · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# Owner 2026-12-08 (0.88.0, the owner's mockup): the photo or initials, then six cards in two columns and Appearance across. #}
@@ -260,6 +260,18 @@
       </div>
     </section>
   </div>
+
+  {# The help assistant's helper (D-HELPERS, owner 2026-12-18): this login's own pick, or the community's default. #}
+  {% if helper_choices %}{% include "community/assistant/acorn_defs.html" %}<section class="card helper-strip" id="helper" data-testid="helper-card">
+    <div><h2>Your helper</h2><p class="small muted">Who answers when you ask a question. Only the name and the drawing change: the answers are the same whoever you pick.</p></div>
+    <form method="post" action="{% url 'helper_save' %}">{% csrf_token %}
+      <fieldset class="helper-choices"><legend class="sr-only">Helper</legend>
+        <label class="helper-choice" for="helper-default" data-testid="helper-choice-default"><input id="helper-default" type="radio" name="helper" value="default"{% if not helper_own %} checked{% endif %}><span class="helper-choice-words"><strong>The community's choice</strong><span class="small muted">{{ helper_default.name }}, picked by the board</span></span></label>
+        {% for h in helper_choices %}<label class="helper-choice" for="helper-{{ h.key }}" data-testid="helper-choice-{{ h.key }}"><input id="helper-{{ h.key }}" type="radio" name="helper" value="{{ h.key }}"{% if h.chosen %} checked{% endif %}><span class="helper-choice-art">{% if h.acorn %}<span class="acorn-port"><svg class="acorn-m" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g class="acorn-all">{% include "community/assistant/acorn_everyday.html" %}</g></svg></span>{% else %}{% for d in h.drawings %}<span class="acorn-port"><svg class="acorn-m helper-m" viewBox="0 0 64 64" aria-hidden="true" focusable="false">{{ d }}</svg></span>{% endfor %}{% endif %}</span><span class="helper-choice-words"><strong>{{ h.name }}</strong><span class="small muted">{{ h.what }}</span></span></label>{% endfor %}
+      </fieldset>
+      <div class="form-actions"><button type="submit" class="secondary" data-testid="helper-save">Save helper</button></div>
+    </form>
+  </section>{% endif %}
 
   {# Appearance (D182), across the page: the mode and the seven schemes #}
   <section class="card appearance-strip" id="appearance" data-testid="appearance-card">

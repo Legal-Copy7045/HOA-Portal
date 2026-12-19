@@ -45,12 +45,13 @@ def provider_checks(timestamp: int, force: bool = False) -> int:
     return len(checks.run_all(force=force))
 
 
-@app.periodic(cron="*/30 * * * *")
+@app.periodic(cron="* * * * *")
 @app.task(queue="maintenance", queueing_lock="gemini_check")
 def gemini_check(timestamp: int) -> int:
-    """The Gemini provider test (owner 2026-12-17): every 30 minutes from 7 a.m.
-    to 10 p.m. community time, skipped when a real AI request worked in the
-    last 30 minutes (core.provider_checks._gemini_due). One request each."""
+    """The Gemini provider test (owner 2026-12-17; D-AI-CHECKS 2026-12-18): runs each
+    minute and tests only when the board's Help assistant settings say a test is due
+    (every 15 minutes around the clock by default, every 2 while Gemini is down),
+    skipped when a real AI request just worked (core.provider_checks._gemini_due)."""
     from core import provider_checks as checks
 
     return len(checks.run_all(only="gemini"))

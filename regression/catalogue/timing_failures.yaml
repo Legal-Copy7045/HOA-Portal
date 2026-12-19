@@ -1,0 +1,11 @@
+# Timing failures never block a release (D-TIMING, owner 2026-12-19); a second failure goes to
+# the catch-up list.
+- feature: "A test that fails in CI runs once more alone; passing then passes the job with a timing warning, failing again (or a collection error, or more than 10 failures) still blocks"
+  since: "0.140.0"
+  match: ["^unit:regression/tests/test_flaky.py::test_(failed_tests|only_a_few|a_retry_that|too_many|ci_retries)"]
+- feature: "A walk flow that failed from timing (timeout, interrupted navigation, retry failing elsewhere) does not stop the release; an HTTP 5xx or a server request error still stops it"
+  since: "0.140.0"
+  match: ["^unit:regression/tests/test_walk_baseline.py::test_(a_flow_that_failed_from_timing|a_retry_that_fails_at_another|the_timing_warning)"]
+- feature: "Timing failures are kept across runs as one flaky issue per check; a second failure adds the catch-up label; the record never turns a run red"
+  since: "0.140.0"
+  match: ["^unit:regression/tests/test_flaky.py::test_(a_first_failure|the_record|the_api_client|the_walk_and|documented)"]

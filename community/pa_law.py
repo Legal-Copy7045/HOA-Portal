@@ -1586,6 +1586,15 @@ GUIDES["vendor_reviews.photo_quality"] = Guide(
     "Quality 80: board decision recorded in the minutes.",
 )
 
+GROUP_NOTES["Community guide"] = (
+    "Not regulated by the Act: local facts the board keeps for owners (trash, utilities, who to "
+    "call). Rules stay in the governing documents; the guide never changes them."
+)
+GUIDES["guide.state_pack"] = Guide(
+    BOARD,
+    "The Act says nothing about it; which ready-made local topics the guide offers.",
+    "Pennsylvania: board decision recorded in the minutes.",
+)
 GROUP_NOTES["Help assistant"] = (
     "Not regulated by the Act: an optional help service that answers from the Help guides and "
     "the adopted governing documents. Its answers are not legal advice or a board decision. "
@@ -1611,6 +1620,31 @@ GUIDES["assistant.thinking"] = Guide(
     BOARD,
     "The Act says nothing about it; a speed choice for the help assistant.",
     "As little as possible (quickest): board decision recorded in the minutes.",
+)
+GUIDES["ai.check_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how often the portal checks that the AI service answers.",
+    "Every 15 minutes: board decision recorded in the minutes.",
+)
+GUIDES["ai.check_hours"] = Guide(
+    BOARD,
+    "The Act says nothing about it; when the AI service is checked.",
+    "Around the clock: board decision recorded in the minutes.",
+)
+GUIDES["ai.recheck_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how soon Acorn comes back after the AI service fails.",
+    "Every 2 minutes until it answers: board decision recorded in the minutes.",
+)
+GUIDES["ai.hide_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; the longest Acorn stays hidden after a failure.",
+    "15 minutes: board decision recorded in the minutes.",
+)
+GUIDES["assistant.helper"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the help assistant.",
+    "Acorn: board decision recorded in the minutes.",
 )
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,

@@ -10,6 +10,7 @@
   {% if current %}<section class="card" id="current-task"><h2>Now</h2>
     <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked by {% if current.task.requested_by %}{{ current.task.requested_by|audit_name }}{% elif current.task.kind == "dr_test" and not current.task.requested_by_user_id %}the quarterly schedule{% else %}a login not in this data{% if current.task.requested_by_user_id %} (login #{{ current.task.requested_by_user_id }}){% endif %}{% endif %} {{ current.task.requested_at|timesince }} ago{% if current.task.started_at %}, started {{ current.task.started_at|timesince }} ago{% endif %}.</p>
     <p class="small muted">Refresh the page to see the result. Another task can start once this one has finished.</p></section>{% endif %}
+  {% if waiting %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}
   <div class="grid grid-2">
     <section class="card" id="backups"><h2>Backups</h2>
       <ul class="stat-list">
@@ -46,7 +47,6 @@
       {% endif %}
     </section>
   </div>
-  {% if waiting %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}
   <section class="card" id="test-box-link" data-testid="test-box-link"><h2>Test box</h2>
     <p class="small">{% if environment.test %}This is the test box (a masked copy of production).{% else %}A masked copy of this portal for trying releases first: a sysadmin asks, another board member approves.{% endif %} <a href="{% url 'test_copy' %}">Open Test box</a></p></section>
   {% if testers %}<section class="card" id="testers-link" data-testid="testers-link"><h2>Testers</h2>

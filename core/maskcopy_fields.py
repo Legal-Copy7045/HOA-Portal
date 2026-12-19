@@ -146,6 +146,10 @@ DROPPED: frozenset[str] = frozenset(
         "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
+        # D-SENDREC (Aikido PR 233): production's pending sends must never be
+        # swept again on the test box.
+        "comms.AfterCommitSendAttempt",
+        "comms.AfterCommitSend",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -183,6 +187,8 @@ DROP_ORDER: tuple[str, ...] = (
     "analytics.SearchWord",
     "core.EnvironmentAppearance",
     "comms.HeldPayload",
+    "comms.AfterCommitSendAttempt",
+    "comms.AfterCommitSend",
 )
 
 K = KEEP
@@ -285,6 +291,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "email": EMAIL,
         "theme_mode": K,  # D182: a display choice
         "color_scheme": K,
+        "helper": K,  # D-HELPERS: a display choice
     },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
@@ -359,6 +366,16 @@ FIELDS: dict[str, dict[str, str]] = {
     "analytics.DailyCount": {"kind": K, "name": K, "to_name": K, "role": K, "device": K},
     "community.GoverningRule": {"key": K, "value": K, "citation": K, "notes": TEXT},
     "community.CommonArea": {"name": K, "kind": K, "notes": TEXT},
+    "community.GuideEntry": {
+        "key": K,
+        "section": K,
+        "values": JSON_TEXT,
+        "note": TEXT,
+        "question": TEXT,
+        "wordings": TEXT,
+        "runner": TEXT,
+        "link": CLEAR,
+    },
     "community.ContactProfile": {
         "phone": PHONE,
         "mailing_address": ADDRESS,

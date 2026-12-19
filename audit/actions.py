@@ -814,6 +814,12 @@ _SPECS = [
     _spec("faq.saved", "FAQ entry saved", "published"),
     # Owner help (D73): the board's own words on a help page (topic key only).
     _spec("help.text_saved", "Board text on a help page saved", "topic", "cleared"),
+    # The Community guide (D-COMMUNITY-GUIDE): the topic key only, never the text.
+    _spec("community_guide.saved", "Community guide answer saved", "key", "kind"),
+    _spec("community_guide.checked", "Community guide answer marked still right", "key"),
+    _spec("community_guide.switched", "Community guide topic switched off or on", "key", "off"),
+    _spec("community_guide.removed", "Community guide board answer taken down", "key"),
+    _spec("community_guide.imported", "Community guide answers imported", "filled", "added", "off"),
     _spec(
         "ledger.late_fees_posted", "Late fees posted", "period", "lots", "amount_cents", "automatic"
     ),
@@ -918,6 +924,12 @@ _SPECS = [
         "Voting notice email failed: letters prepared instead",
         "kind",
         "homes",
+    ),
+    _spec(
+        "vote.extension_emailed_without_login",
+        "Voting extension emailed to owners without a login",
+        "kind",
+        "recipients",
     ),
     _spec("vote.co_owners_told", "Co-owners told their home has voted", "kind", "count"),
     _spec("vote.link_refused", "Ballot link opened by someone else", "reason"),
@@ -2137,6 +2149,13 @@ _SPECS = [
         "account_id",
         "period",
         "recipients",
+    ),
+    _spec(
+        "comms.after_commit_send_failed",
+        "A send after a commit failed every try",
+        "kind",
+        "send_id",
+        "tries",
     ),
     _spec(
         "ledger.statement_mail_after_failed_email",

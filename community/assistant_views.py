@@ -44,7 +44,7 @@ HISTORY_KEEP = 6
 
 def _answer_text(answer) -> str:
     if answer.outcome == "failed":
-        return "(Acorn couldn't answer just then.)"
+        return "(The help assistant couldn't answer just then.)"
     lines = []
     if answer.summary:
         lines.append(answer.summary)
@@ -108,6 +108,48 @@ def assistant_page(request):
     if request.GET.get("panel") == "1":
         return render(request, "community/assistant/panel_body.html", _context(request))
     return render(request, "community/assistant/page.html", _context(request))
+
+
+@login_required
+@require_POST
+def helper_save(request):
+    """My profile -> Your helper (D-HELPERS): this login's own helper, or "keep" from the
+    first-use question in the panel. A display choice for the person themselves only."""
+    from django.contrib import messages
+    from django.http import JsonResponse
+    from django.urls import reverse
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from community import helpers
+    from core import features
+
+    policy.require(request.user, assistant.PERMISSION)
+    if not features.enabled(assistant.FEATURE, request):
+        raise Http404
+    keep = request.POST.get("keep") == "1"
+    if keep:
+        helpers.keep(request.user)
+    else:
+        key = request.POST.get("helper", "")
+        key = "" if key == "default" else key
+        try:
+            helpers.set_personal(request.user, key)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return redirect(reverse("my_profile") + "#helper")
+        messages.success(
+            request, f"Saved. {helpers.chosen(request.user).name} will help you from now on."
+        )
+    if request.headers.get("X-Requested-With") == "fetch":
+        return JsonResponse({"ok": True})
+    nxt = request.POST.get("next", "")
+    if (
+        keep
+        and nxt
+        and url_has_allowed_host_and_scheme(nxt, {request.get_host()}, request.is_secure())
+    ):
+        return redirect(nxt)
+    return redirect(reverse("my_profile") + "#helper")
 
 
 @login_required

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess  # nosec B404 - git only, fixed arguments
 import sys
 from datetime import UTC, datetime
@@ -197,8 +198,57 @@ def _new_failing(results: list[dict], baseline: Path | None) -> set[str] | None:
     return {c for c in diff["new"] if c in now_failing}
 
 
+# D-TIMING (owner 2026-12-19: "a page not loading fully for a test, a timing issue isn't a reason
+# to start a whole test run again"): a flow that failed from timing (the browser timed out, a
+# navigation was interrupted or aborted, the page went away under it, or the retry alone failed at
+# another step) does not stop the release. It is named in one warning and recorded across runs
+# (regression/flaky.py record). A portal error never counts as timing: an HTTP 5xx in the detail,
+# or any request error in the walk's server logs (then every flow failure stops as before).
+TIMING = re.compile(
+    r"TimeoutError|Timeout \d+ ?ms exceeded|timed out|interrupted by another navigation"
+    r"|ERR_ABORTED|net::ERR_|Target (page, context or browser )?(has been )?closed"
+    r"|Execution context was destroyed|frame was detached"
+    r"|failed at a different step when retried alone",
+    re.IGNORECASE,
+)
+REAL = re.compile(r"HTTP 5\d\d|Server Error|Traceback", re.IGNORECASE)
+TIMING_TITLE = "Timing failure (not blocking)"  # regression/flaky.py TITLE
+LOGS = HERE / "out" / "logs"
+
+
+def server_errors(logs: Path = LOGS) -> int:
+    """Request errors (HTTP 500s, logged by django.request at ERROR) in the walk's server logs."""
+    count = 0
+    for log in sorted(logs.glob("walk*server.log")) if logs.is_dir() else []:
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            if '"logger": "django.request"' in line and '"level": "ERROR"' in line:
+                count += 1
+    return count
+
+
+def timing(r: dict) -> bool:
+    """A failed flow whose detail says it failed from timing, not from the portal."""
+    detail = str(r.get("detail") or "")
+    return (
+        r.get("status") == "fail"
+        and str(r.get("check", "")).startswith("flow: ")
+        and bool(TIMING.search(detail))
+        and not REAL.search(detail)
+    )
+
+
+def timings(results_path: Path = RESULTS, logs: Path = LOGS) -> list[str]:
+    """The failing flows classed as timing (none when the server logged a request error)."""
+    if server_errors(logs):
+        return []
+    return sorted(r["check"] for r in _results(results_path) if timing(r))
+
+
 def gate(
-    results_path: Path = RESULTS, baseline: Path | None = None, scoped: bool | None = None
+    results_path: Path = RESULTS,
+    baseline: Path | None = None,
+    scoped: bool | None = None,
+    logs: Path = LOGS,
 ) -> list[str]:
     """What stops a release: a check that does something (not a low finding) failing now and not
     failing in the reference walk, and a flow that never reported. Empty when the walk may pass.
@@ -206,17 +256,25 @@ def gate(
     A pull request's scoped walk (D-WALK-NIGHTLY, owner 2026-12-15) compares with last night's
     walk of main; with nothing to compare, every failure that is not low stops it. The whole
     walk (``scoped`` False) compares with the reference the same way. Low findings never stop
-    (D-WALK-LOWS); ``lows`` lists them."""
+    (D-WALK-LOWS); ``lows`` lists them. Flows that failed from timing never stop (D-TIMING);
+    ``timings`` lists them."""
     results = _results(results_path)
     scoped = SCOPE.is_file() if scoped is None else scoped
     stops = [f"missing: {r['check']}" for r in results if _missing(r)]
     new = _new_failing(results, baseline)
+    passing = set(timings(results_path, logs))
     if new is None:
         failing = {r["check"] for r in results if r["status"] == "fail"}
         return stops + sorted(
-            f"fails: {c}" for c in failing if not c.startswith("flows") and not low(c)
+            f"fails: {c}"
+            for c in failing
+            if not c.startswith("flows") and not low(c) and c not in passing
         )
-    return stops + [f"new: {c}" for c in sorted(new) if not c.startswith("flows") and not low(c)]
+    return stops + [
+        f"new: {c}"
+        for c in sorted(new)
+        if not c.startswith("flows") and not low(c) and c not in passing
+    ]
 
 
 def lows(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
@@ -259,6 +317,17 @@ def notice(queued: list[str]) -> None:
     print(f"::notice title=Low findings for the next release ({len(queued)})::{body}")
 
 
+def timing_warning(checks: list[str]) -> None:
+    """One warning on the run naming the flows passed as timing failures (and the flows that
+    passed when retried), check names only: regression/flaky.py record keeps them across runs."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not checks:
+        return
+    body = "%0A".join(
+        "flow: " + c.replace("%", "%25").replace("\r", "").replace("\n", " ") for c in checks[:20]
+    )
+    print(f"::warning title={TIMING_TITLE} ({len(checks)})::{body}")
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["gate"]:
         stops = gate()
@@ -270,6 +339,16 @@ def main(argv: list[str]) -> int:
                   "failed on main last night (the morning list's, not this release's)")  # fmt: skip
             for line in old[:40]:
                 print(f"  already: {line}")
+        passed = timings()
+        if passed:
+            print(f"{len(passed)} flow(s) failed from timing: not stopping this release, retried "
+                  "in the next run; a second failure goes to the catch-up list (D-TIMING)")  # fmt: skip
+            for line in passed:
+                print(f"  timing: {line}")
+        if server_errors():
+            print("the walk's server logged request errors: no flow failure counts as timing")
+        retried = [c[len(RETRIED) :] for c in flaky()]
+        timing_warning(sorted({c[len("flow: ") :] for c in passed} | set(retried)))
         queued = lows() + flaky()
         if queued:
             print(f"{len(queued)} low finding(s): not stopping this release, fix in the next one "

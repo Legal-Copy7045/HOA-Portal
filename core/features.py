@@ -810,8 +810,27 @@ FEATURES.append(
             "assistant_asked",
             "assistant_synonym",
             "assistant_send",
+            "helper_save",
         },
         default=False,
+    )
+)
+# The Community guide (D-COMMUNITY-GUIDE, owner 2026-12-18): everyday facts the board fills in.
+FEATURES.append(
+    _f(
+        "community_guide",
+        "Community guide",
+        "One page of everyday answers the board keeps up to date: trash and recycling day, "
+        "utilities, the township, taxes, snow, mail, schools and safety, each with the month "
+        "it was last checked. Acorn answers from it too, and the board adds its own questions "
+        "and answers when people keep asking something.",
+        {
+            "community_guide",
+            "community_guide_manage",
+            "community_guide_edit",
+            "community_guide_answer",
+            "community_guide_import",
+        },
     )
 )
 # Acorn dressed for the day (D-ACORN-LOOKS, owner 2026-12-18): board members can turn his looks
@@ -819,18 +838,18 @@ FEATURES.append(
 FEATURES.append(
     _f(
         "acorn_seasonal",
-        "Acorn's holiday and season looks",
-        "Acorn, the help assistant, dresses for holidays, the seasons, community events, the "
-        "annual meeting and a new owner's first week, and greets people for the day. Answers "
-        "never change. Off: his everyday look.",
+        "The helper's holiday and season looks",
+        "The help assistant's helper (Acorn or whoever a person picked) dresses for holidays, "
+        "the seasons, community events, the annual meeting and a new owner's first week, and "
+        "greets people for the day. Answers never change. Off: the everyday look.",
         set(),
     )
 )
 FEATURES.append(
     _f(
         "acorn_night_cap",
-        "Acorn's night cap",
-        "From 10 PM to 6 AM community time Acorn wears a night cap. Off: no night cap.",
+        "The helper's night cap",
+        "From 10 PM to 6 AM community time the helper wears a night cap. Off: no night cap.",
         set(),
     )
 )

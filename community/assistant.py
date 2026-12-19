@@ -161,11 +161,14 @@ def state(user, request=None) -> str:
 
 
 def used_up_words(user) -> str:
+    from community import helpers
+
     used, lim = uses(user), limits()
+    helper = helpers.chosen(user)
     if used["month"] >= lim["month"]:
-        line = acorn_lines.line("limit_month")
+        line = acorn_lines.line("limit_month", helper)
         return f"You've asked {lim['month']} questions this month. {line}"
-    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day')}"
+    return f"You've asked {lim['day']} questions today. {acorn_lines.line('limit_day', helper)}"
 
 
 # --- Personal details out -------------------------------------------------------------------
@@ -380,6 +383,19 @@ def _help_passages() -> list[dict]:
         if extra is not None and (extra.body or "").strip():
             out.append(_help_passage(topic, url, "From the board", extra.body.strip()))
     return out
+
+
+def _community_passages() -> list[dict]:
+    """The Community guide's filled topics and board answers (D-COMMUNITY-GUIDE): everyday
+    facts (trash day, utilities, the township) with the month each was last checked; read by
+    everyone who may ask."""
+    from community import community_guide
+
+    try:
+        return community_guide.passages()
+    except Exception:  # a guide that can't be read is left out, never the whole library
+        log.warning("assistant community guide unreadable")
+        return []
 
 
 def _help_passage(topic, url: str, heading: str, text: str) -> dict:
@@ -717,7 +733,10 @@ SPLIT_VERSION = 4
 
 
 def fingerprint(
-    settings: list[dict] | None = None, register=None, helps: list[dict] | None = None
+    settings: list[dict] | None = None,
+    register=None,
+    helps: list[dict] | None = None,
+    communities: list[dict] | None = None,
 ) -> str:
     """Changes when a guide, a document, a setting or the register changes (the
     register is kept in it so the library is rebuilt when a person is renamed, Aikido
@@ -739,6 +758,9 @@ def fingerprint(
     # The How it works pages read today's rules and the board's words (D-ASSISTANT-COMMON).
     for p in helps if helps is not None else _help_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
+    # The Community guide's filled topics and board answers (D-COMMUNITY-GUIDE).
+    for p in communities if communities is not None else _community_passages():
+        h.update(f"|{p['label']}={p['text']}".encode())
     h.update(repr(register if register is not None else _register_words()).encode())
     return h.hexdigest()
 
@@ -749,8 +771,9 @@ def ensure_library(*, force: bool = False) -> None:
 
     settings = _setting_passages()
     helps = _help_passages()
+    communities = _community_passages()
     register = _register_words()
-    want = fingerprint(settings, register, helps)
+    want = fingerprint(settings, register, helps, communities)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
@@ -761,6 +784,7 @@ def ensure_library(*, force: bool = False) -> None:
             unreadable += 1
         else:
             passages.extend(found)
+    passages.extend(communities)
     passages.extend(settings)
     with transaction.atomic():
         row, _ = AssistantLibrary.objects.select_for_update().get_or_create(pk=1)
@@ -1175,6 +1199,7 @@ def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None)
     where = Q(source="document") | Q(source="guide", kind__in=scope["guides"])
     if scope.get("help"):
         where |= Q(source="help", kind__in=scope["help"])
+    where |= Q(source="community")  # the Community guide: everyday facts, for everyone
     if scope["settings"]:
         setting = Q(source="setting")
         if not scope.get("approvals"):
@@ -1207,7 +1232,7 @@ class Quote:
     text: str
     url: str
     cut: bool = False
-    source: str = "document"  # document, guide or setting
+    source: str = "document"  # document, guide, help, community or setting
 
 
 @dataclass
@@ -1237,6 +1262,8 @@ class Answer:
     def more_label(self) -> str:
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
+        if any(q.source == "community" for q in self.quotes):
+            return "See more from the Community guide"
         return "See more from the Help guide"
 
 
@@ -1506,7 +1533,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             _record_question(scrub_unknown_names(scrub(raw)), _audience(actor), "mine", [])
             return Answer("mine", mine=mine, quick=True)
     if not ai_usage.usable():
-        raise AssistantError(acorn_lines.unavailable())
+        from community import helpers
+
+        raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
@@ -1701,7 +1730,7 @@ def set_synonym(pk: int, *, stopped: bool, actor, request=None) -> None:
 # (for the user) include the convo history." The person sends it, as their
 # own "Ask the board" request; nothing goes to the AI.
 
-SEND_SUBJECT = "Question from Ask Acorn"
+SEND_SUBJECT = "Question from the help assistant"  # D-HELPERS: whoever the asker picked
 
 
 def can_send_to_board(user) -> bool:
@@ -1724,7 +1753,7 @@ SEND_LIMIT = 10_000  # an Ask the board request's description (operations.submit
 
 
 def conversation_text(exchanges: list[dict], left_out: int = 0) -> str:
-    lines = ["", "--- My conversation with Acorn (the AI help assistant) ---"]
+    lines = ["", "--- My conversation with the AI help assistant ---"]
     if left_out:
         plural = "s" if left_out != 1 else ""
         lines.append(f"({left_out} earlier question{plural} left out to fit.)")

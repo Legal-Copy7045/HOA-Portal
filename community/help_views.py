@@ -60,6 +60,8 @@ def help_index(request):
             "clarity_on": bool(clarity.active_project_id()),
             "clarity_wording": clarity.masking() == clarity.WORDING,
             "assistant_ready": _assistant_ready(request),
+            "guide_on": features.enabled("community_guide", request)
+            and policy.can(request.user, "community_guide.view"),
             **_ask_context(request),
         },
     )
