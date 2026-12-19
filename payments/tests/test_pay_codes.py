@@ -559,3 +559,28 @@ def test_downloading_a_statement_mailing_again_makes_no_live_code(on, monkeypatc
         monkeypatch.setattr(papermail, "_printing_for_mail", lambda m, only, o=open_by_hand: o)
         paper_statements.batch_pdf(M(), duplex=False, first_only=first_only)
         assert calls == [want]
+
+
+# --- Release 0.146 CodeRabbit ---------------------------------------------------------------
+
+
+def test_the_online_payments_switch_turns_pay_codes_off_too(client, on):
+    FeatureSetting.objects.update_or_create(key="online_payments", defaults={"enabled": False})
+    assert not pay_codes.enabled()
+    assert client.get(reverse("pay_code")).status_code == 404
+
+
+def test_a_receipt_after_a_sale_never_reaches_the_buyers(client, on, monkeypatch):
+    from types import SimpleNamespace
+
+    from payments import receipts
+
+    sent = []
+    monkeypatch.setattr("comms.notify.send_now", lambda to, **kw: sent.append(to))
+    monkeypatch.setattr("ledger.notice_email.recipients", lambda lot_id: ["buyer@example.com"])
+    monkeypatch.setattr("ledger.accounts.current_account_id", lambda lot_id: 999_999)
+    payment = SimpleNamespace(
+        checkout=SimpleNamespace(user=None, account_id=1), lot_id=on["lot"].pk, lot=on["lot"]
+    )
+    receipts.email_receipt(payment)
+    assert sent == []

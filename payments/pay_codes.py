@@ -53,12 +53,13 @@ class PayCodeError(ValueError):
 
 
 def enabled(request=None) -> bool:
-    """The feature is on and online payments can take money now."""
+    """The feature is on and online payments can take money now (the board's
+    Online payments switch too: release 0.146 CodeRabbit)."""
     from core import features
-    from payments.providers import config
+    from payments.services import online_payments_enabled
 
     try:
-        return features.enabled(FEATURE, request) and config().available
+        return features.enabled(FEATURE, request) and online_payments_enabled(request)
     except Exception:  # never break a statement or the sign-in page on a switch
         return False
 
