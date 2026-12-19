@@ -66,6 +66,7 @@ HOUSE_STYLE = {
     "ledger/resale.py": "resale certificate and its attachments",
     "operations/vendor_onboarding.py": "vendor file",
     "operations/work_order_send.py": "work orders",
+    "operations/inspection_pdf.py": "inspection records for the township (photo pages follow)",
     "payments/receipts.py": "payment receipts",
     "payments/refund_receipts.py": "refund receipts",
 }

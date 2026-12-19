@@ -1,0 +1,207 @@
+{
+ "branch": "claude/project-thread-dc1kbd",
+ "reviewed_commit": "5ade92090cc50d97bf22edae519ffe74e37a35f3",
+ "reviewed_at": "2026-12-19 19:09 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "New LOT_WORDS scrub runs before LOT and leaves later lot numbers in a list followed by a count word, which reach the AI",
+   "file": "community/assistant.py",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "list matched atomically, so a count word after it never splits it; tests added"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A taken-address co-owner try tells the board to revoke an invitation that was never made",
+   "file": "accounts/home_signup.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "board told no invitation was made, nothing to revoke; test asserts wording (no audit row added: the owner's try is already counted and the board email is the record)"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A held extension send fails its first try at once, by design, which uses up one of its three tries",
+   "file": "governance/window.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "held and missed extension sends are left to the sweep (record try_now=False); test asserts no immediate attempt"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A lot number in words followed by 'of' is sent to the AI unscrubbed ('lot twelve of Hillcrest')",
+   "file": "community/assistant.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "'of' counts only before 'the lots', 'us' and the like; tests added"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Running the voting notice outside a transaction lets a retry make a second batch of paper letters",
+   "file": "comms/after_commit.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "deliver_notice skips homes already handed to a letters send for this target since the notice was made; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "SIR-001 fix incomplete: the atomic LOT_WORDS list now drops a whole word-number list when a count word follows, so a lot number written in words reaches the AI",
+   "file": "community/assistant.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "count word spares only the last number of a list (_lot_words); round-2 cases tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The atomic LOT_WORDS list now spares a whole word-written lot list when a count phrase follows a later number, so lot numbers the old scrub removed reach the AI",
+   "file": "community/assistant.py",
+   "line": 252,
+   "outcome": "fixed",
+   "history": [
+    "fixed: same fix as SIR-002; the five cases are in test_scrub_removes_lot_and_house_numbers_written_as_words"
+   ],
+   "note": "round 3: compound number words before a count go whole; tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The taken-address board notice tells the board to add the address to the co-owner's record, which it cannot see, and an invitation to that address is then refused",
+   "file": "accounts/home_signup.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "message names the home and says to check with its owners which address the co-owner uses"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The 'missed homes' extension send's try_now=False has no test; only the held send is asserted",
+   "file": "governance/window.py",
+   "line": 383,
+   "outcome": "fixed",
+   "note": "test_one_refused_extension_address_never_stops_the_other_homes asserts no immediate attempt"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Database cache uses Django's default MAX_ENTRIES=300, so anyone who adds ~300 entries resets every rate-limit bucket and axes lockout",
+   "file": "core/settings/base.py",
+   "line": 256,
+   "outcome": "fixed",
+   "note": "CACHES MAX_ENTRIES 1,000,000; test_a_visitor_filling_the_cache_never_wipes_a_live_counter"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A co-owner invitation to an address that already has a login leaves no audit event",
+   "file": "accounts/home_signup.py",
+   "line": 364,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Database cache culling at the default 300 entries lets an anonymous visitor erase axes lockouts and some rate-limit buckets",
+   "file": "core/settings/base.py",
+   "line": 256,
+   "outcome": "fixed",
+   "note": "same fix as BUG-001"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "An owner's co-owner invitation to the address on record never checks for a board seat, office or role",
+   "file": "accounts/home_signup.py",
+   "line": 343,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A co-owner invitation typed at an address that already has a login leaves no audit event",
+   "file": "accounts/home_signup.py",
+   "line": 364,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "An owner can make the portal email any login holder's address from the co-owner wizard",
+   "file": "accounts/home_signup.py",
+   "line": 391,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "Paper-letter sign-up still says whether an address has a login (pre-existing, contrasts with catch-up #310)",
+   "file": "accounts/services.py",
+   "line": 498,
+   "outcome": "catch-up",
+   "note": "insider-only or hardening (pre-production rule)",
+   "issue": "323"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "_lot_words now spares the last DIGIT lot number of a list before a count word, and LOT can no longer catch it, so digit lot numbers the old scrub removed reach the AI (range ends too)",
+   "file": "community/assistant.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "only a last plain number word joined by and/,/&/or is spared; digits and range ends go; tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "_LAST_OF_LIST treats the hyphen inside one hyphenated number word as a list separator, so a single number before a count is half-removed instead of kept",
+   "file": "community/assistant.py",
+   "line": 241,
+   "outcome": "fixed",
+   "note": "a hyphenated number before a count goes whole; test"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "With MAX_ENTRIES 1,000,000 Django's DatabaseCache never deletes expired rows, so every expired axes/rate-limit key stays and each cache write counts an ever-growing table",
+   "file": "core/settings/base.py",
+   "line": 265,
+   "outcome": "catch-up",
+   "note": "hardening: expired cache rows are removed at the next cull; a nightly cleanup goes in the catch-up",
+   "issue": "325"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "test_a_visitor_filling_the_cache_never_wipes_a_live_counter would pass with Django's default 300 entries: the fillers sort before the bucket and are the ones culled",
+   "file": "core/tests/test_rate_limit.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "fillers sort after the bucket"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "The stand-in record's reviewed_commit (b00ab9ad) predates the scoping_allowlist.yaml change, which no fixed finding names, so stand_in_check would ask for the review again if the record were pushed as",
+   "file": "regression/reviews/stand-in/claude-project-thread-dc1kbd.json",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "this round's record reviews the late changes"
+  }
+ ]
+}

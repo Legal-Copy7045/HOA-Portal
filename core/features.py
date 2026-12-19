@@ -911,6 +911,33 @@ FEATURES.append(
         set(),
     )
 )
+# Inspections and upkeep (D-INSPECT, owner 2026-12-18): on by default; the
+# Declaration's stormwater duties (Exhibit C) need written records.
+FEATURES.append(
+    _f(
+        "inspections",
+        "Inspections & upkeep",
+        "Plans for inspecting and looking after the common property (such as the stormwater "
+        "basin): reminders when a round is due or after heavy rain, each inspection's checklist "
+        "with photos, problems sent on as work orders, and one PDF of the records for the "
+        "township.",
+        {
+            "inspections",
+            "inspection_records",
+            "inspection_plan_new",
+            "inspection_plan",
+            "inspection_plan_edit",
+            "inspection_plan_action",
+            "inspection_detail",
+            "inspection_photo",
+            "inspection_photo_remove",
+            "inspection_report",
+            "inspection_report_file",
+            "inspection_note",
+            "inspection_finding_action",
+        },
+    )
+)
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"
 # URL argument (SEC-011): off with that feature.

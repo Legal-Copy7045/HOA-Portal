@@ -557,10 +557,11 @@ STEPS: list[Step] = [
     Step(
         "common_areas",
         "Common areas and bookings",
-        "The community's common areas, and whether owners can book them.",
+        "The community's common areas, whether owners can book them, and the inspections "
+        "and upkeep they need (with the rain watch's weather station).",
         kind=RULES,
-        groups=("Common areas",),
-        features=("reservations",),
+        groups=("Common areas", "Inspections"),
+        features=("reservations", "inspections"),
         links=(("Common area booking rules", "reservation_settings", "reservation.configure"),),
     ),
     Step(

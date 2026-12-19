@@ -2643,10 +2643,12 @@ class AfterCommitSend(AppendOnlyModel):
     VOTE_NOTICE = "vote_notice"
     VOTE_LETTERS = "vote_letters"
     STATEMENT_MAIL = "statement_mail"
+    VOTE_EXTENSION = "vote_extension"
     KINDS = [
         (VOTE_NOTICE, "Voting notice email to owners without a login"),
         (VOTE_LETTERS, "Voting notice letters for homes its email did not reach"),
         (STATEMENT_MAIL, "Statement mailed after its email failed"),
+        (VOTE_EXTENSION, "Voting extension email to owners without a login"),
     ]
 
     kind = models.CharField(max_length=24, choices=KINDS)
@@ -2655,6 +2657,8 @@ class AfterCommitSend(AppendOnlyModel):
     target_id = models.PositiveBigIntegerField()
     lot_ids = models.JSONField(default=list, blank=True)  # the homes it is for (lot ids)
     period = models.CharField(max_length=16, blank=True)  # a statement's "YYYY-MM"
+    # A voting extension's earlier deadline (catch-up #283): the email says what it was.
+    earlier_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -2663,6 +2667,38 @@ class AfterCommitSend(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"After-commit send #{self.pk} ({self.kind})"
+
+
+class BoardNotice(models.Model):
+    """A board email kept until it has gone (catch-up #290, CodeRabbit on PR 286):
+    ``core.delayed.tell_board`` used to send at commit and only log a failure. Made in the
+    caller's transaction, tried right after the commit and again by
+    ``comms.tasks.after_commit_sends`` until it goes or ``comms.board_notice.MAX_TRIES``
+    tries have failed (``comms/board_notice.py``). An outbox, not a record: the words and
+    addresses are cleared once it has gone or been given up on, and the row deleted 30 days
+    later (like ``BoardDigestItem``, deleted once its
+    digest has gone); what the notice is about stays in its own records and the audit log."""
+
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField(blank=True)
+    link = models.CharField(max_length=500, blank=True)
+    area = models.CharField(max_length=60, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    tries = models.PositiveSmallIntegerField(default=0)
+    # The board addresses still to send to once the first try has held the digest copies
+    # (null: not started); a retry sends only to these (review SIR-001).
+    pending_to = models.JSONField(null=True, blank=True)
+    next_try_at = models.DateTimeField(default=timezone.now)
+    claimed_until = models.DateTimeField(null=True, blank=True)  # a try in progress
+    sent_at = models.DateTimeField(null=True, blank=True)
+    given_up_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["sent_at", "given_up_at", "next_try_at"])]
+
+    def __str__(self) -> str:
+        return f"Board notice #{self.pk}"
 
 
 class AfterCommitSendAttempt(AppendOnlyModel):

@@ -353,24 +353,30 @@ def test_the_daily_limit_says_back_tomorrow(on, owner):
         assistant.ask("Can I put in a fence?", actor=owner)
 
 
-def test_the_button_is_hidden_while_the_ai_cannot_be_used(on, owner):
+def test_only_portal_answers_while_the_ai_cannot_be_used(on, owner):
+    """Catch-up #248 (Aikido on PR 235): while the AI can't be used he stays, with the answers
+    the portal gives alone, instead of hiding."""
     assert assistant.state(owner) == "ready"
     AIUsage.objects.create(feature="letter", model="m", ok=False)
-    assert assistant.state(owner) == ""  # a call just failed
+    assert assistant.state(owner) == "portal_only"  # a call just failed
     AIUsage.objects.update(at=timezone.now() - datetime.timedelta(minutes=20))
     assert assistant.state(owner) == "ready"  # tried again after 15 minutes
     ProviderCheck.objects.create(provider="gemini", ok=False, code="refused", words="x")
-    assert assistant.state(owner) == ""  # the provider test is failing
+    assert assistant.state(owner) == "portal_only"  # the provider test is failing
     ProviderCheck.objects.all().delete()
     with mock.patch("core.ai.api_key", return_value=""):
-        assert assistant.state(owner) == ""  # no key
+        assert assistant.state(owner) == "portal_only"  # no key
 
 
-def test_the_button_is_hidden_once_the_monthly_ai_limit_is_reached(on, owner):
+def test_only_portal_answers_once_the_monthly_ai_limit_is_reached(on, owner):
     AIUsage.objects.create(feature="governing", model="m", cost_micros=5_000_000)
-    assert assistant.state(owner) == ""
+    assert assistant.state(owner) == "portal_only"
     with pytest.raises(assistant.AssistantError):
         assistant.ask("Can I put in a fence?", actor=owner)
+    # A question the portal answers alone still gets its answer, with no AI call.
+    with mock.patch("core.ai.answer_question") as called:
+        answer = assistant.ask("What is my balance?", actor=owner)
+    assert answer.outcome == "mine" and not called.called
 
 
 # --- Pages and who may ask -----------------------------------------------------------------
@@ -384,7 +390,10 @@ def test_floating_button_on_pages_while_on_and_usable(client, on, owner):
     assert 'class="primary assistant-fab' in page
     AIUsage.objects.create(feature="letter", model="m", ok=False)
     page = client.get(reverse("my_lot")).content.decode()
-    assert 'data-testid="assistant-button"' not in page
+    # The AI is down: he stays, with his question box and a line on what he can still show
+    # (catch-up #248).
+    assert 'data-testid="assistant-button"' in page and "Ask Acorn" in page
+    assert 'data-testid="assistant-portal-only"' in page and "data-assistant-form" in page
 
 
 def test_no_button_and_404_while_the_feature_is_off(client, owner, ai_key):
@@ -516,7 +525,8 @@ def test_zero_limits_still_stop_at_the_monthly_ai_limit(on, owner):
     GoverningRule.objects.create(key="assistant.per_day", value="0")
     GoverningRule.objects.create(key="assistant.per_month", value="0")
     AIUsage.objects.create(feature="governing", model="m", cost_micros=5_000_000)
-    assert assistant.state(owner) == ""
+    # The AI is out of allowance: portal-only answers, never the AI (catch-up #248).
+    assert assistant.state(owner) == "portal_only"
     with pytest.raises(assistant.AssistantError):
         assistant.ask("Can I put in a fence?", actor=owner)
 

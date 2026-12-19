@@ -243,12 +243,19 @@ def test_a_clear_question_is_answered_at_once_without_the_ai(client, on, owner, 
     html = html.content.decode()
     assert not never.called
     assert "$123.45" in html and 'data-testid="assistant-found"' in html
-    assert 'data-testid="assistant-more-ask"' in html
-    assert "See more from the governing documents" in html
-    assert 'name="documents" value="1"' in html
+    # With the AI away there are no documents to see more of (catch-up review SIR-009).
+    assert 'data-testid="assistant-more-ask"' not in html
     assert not AssistantUse.objects.filter(user=owner).exists()  # no question used
     assert AssistantQuestion.objects.get().outcome == "mine"  # kept for the board, no name
     assert "data-assistant-feedback" not in html
+    # With the AI up, "See more from the governing documents" is offered under it.
+    with mock.patch("core.ai.answer_question") as never:
+        html = client.post(reverse("assistant_ask"), {"question": "What's my balance?"})
+    html = html.content.decode()
+    assert not never.called
+    assert 'data-testid="assistant-more-ask"' in html
+    assert "See more from the governing documents" in html
+    assert 'name="documents" value="1"' in html
 
 
 def test_see_more_asks_the_documents_and_shows_them_unfolded(client, on, owner, lot):

@@ -861,6 +861,21 @@ PROTECTED = {
     "work_order_file": ("GET", "work_order"),
     "work_order_send": ("POST", "work_order"),
     "work_order_pdf": ("GET", "work_order"),
+    # D-INSPECT: inspections and upkeep (board, manager, auditor; a
+    # facilities volunteer only their own committee's plans).
+    "inspections": ("GET", None),
+    "inspection_records": ("GET", None),
+    "inspection_plan_new": ("GET", None),
+    "inspection_plan": ("GET", "inspection_plan"),
+    "inspection_plan_edit": ("GET", "inspection_plan"),
+    "inspection_plan_action": ("POST", "inspection_plan"),
+    "inspection_detail": ("GET", "inspection"),
+    "inspection_photo": ("GET", "inspection"),
+    "inspection_photo_remove": ("POST", "inspection"),
+    "inspection_report": ("POST", "inspection"),
+    "inspection_report_file": ("GET", "inspection"),
+    "inspection_note": ("POST", "inspection"),
+    "inspection_finding_action": ("POST", "inspection"),
     "invoices": ("GET", None),
     # G-11 (0.103): the Treasurer's monthly disbursement register.
     "treasurer_register": ("GET", None),
@@ -1564,6 +1579,30 @@ def build_world():
         vendor = operations.save_vendor(name="Pond Pros (demo)", actor=board)
         work_order = operations.create_work_order(title="Fix pond pump", actor=board)
         work_order_quote = attach(work_order, pdf("quote.pdf"), actor=board, label="Quote")
+        from operations.inspection_models import (
+            Finding,
+            Inspection,
+            InspectionPhoto,
+            InspectionPlan,
+        )
+
+        inspection_plan = InspectionPlan.objects.create(
+            title="Stormwater basin (demo)",
+            checklist=[{"key": "k1", "text": "Outlet clear", "hint": ""}],
+            dates=["03-01"],
+            starts_on=timezone.localdate() - timedelta(days=400),
+            created_by=board,
+        )
+        inspection = Inspection.objects.create(
+            plan=inspection_plan, started_by=board, round_due=timezone.localdate()
+        )
+        inspection_photo = InspectionPhoto.objects.create(
+            inspection=inspection, item_key="k1", added_by=board
+        )
+        inspection_report = attach(inspection, pdf("report.pdf"), actor=board, label="report")
+        inspection_finding = Finding.objects.create(
+            inspection=inspection, item_key="k1", item_text="Outlet clear", note="Blocked"
+        )
         contract = operations.create_contract(
             vendor=vendor,
             title="Pond contract",
@@ -2086,6 +2125,11 @@ def build_world():
         "vendor_round": OnboardingRound.objects.create(vendor=vendor, created_by=board).pk,
         "work_order": work_order.pk,
         "work_order_quote": work_order_quote.pk,
+        "inspection_plan": inspection_plan.pk,
+        "inspection": inspection.pk,
+        "inspection_photo": inspection_photo.pk,
+        "inspection_report": inspection_report.pk,
+        "inspection_finding": inspection_finding.pk,
         "invoice": invoice.pk,
         "invoice_file": invoice_file.pk,
         "lot_id_b": lot_b.pk,
@@ -2292,6 +2336,15 @@ def _url(name, key, targets):
         kwargs["decision"] = "approve"
     elif name == "invitation_action":
         kwargs["action"] = "revoke"
+    elif name == "inspection_plan_action":
+        kwargs["action"] = "start"
+    elif name in ("inspection_photo", "inspection_photo_remove"):
+        kwargs["photo_id"] = targets["inspection_photo"]
+    elif name == "inspection_report_file":
+        kwargs["file_id"] = targets["inspection_report"]
+    elif name == "inspection_finding_action":
+        kwargs["finding_id"] = targets["inspection_finding"]
+        kwargs["action"] = "close"
     elif name == "task_close":
         kwargs["status"] = "done"
     elif name == "document_version_download":
@@ -2607,8 +2660,9 @@ def test_owner_sees_own_lot_detail(client, world):
     [
         (
             "auditor",
-            ["lot_list", "sysadmin_activity", "activity_log", "sends"],
+            ["lot_list", "sysadmin_activity", "activity_log", "sends", "inspections"],
             [
+                "inspection_plan_new",
                 "board_home",
                 "people",
                 "system_status",
@@ -2662,6 +2716,7 @@ def test_owner_sees_own_lot_detail(client, world):
             "arc",
             [],
             [
+                "inspections",
                 "lot_list",
                 "board_home",
                 "people",

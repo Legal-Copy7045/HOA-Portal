@@ -197,16 +197,27 @@ CARRY_KEY = "assistant_convo"
 CARRY_SCOPE_KEY = "assistant_convo_scope"
 CARRY_KEEP = 6
 CARRY_MAX = 60_000  # characters in all
+# Feature switches whose cards a carried conversation can hold (catch-up #268).
+CARRY_FEATURES = ("vendor_reviews", "owner_budget")
 
 
 def _scope(request) -> str:
     """What the person may see right now (their roles: homes, accounts, offices, committees,
     a preview). A carried answer about their account is only replayed while this is unchanged
     (Aikido, PR 263): after a sale, a removed household member or a role change the carried
-    conversation is dropped, never shown from before the change."""
+    conversation is dropped, never shown from before the change. The switches of the features
+    a carried card can show (vendor reviews, the owners' budget; catch-up #268) and the
+    person's own flips of the Homeowner/Board Mode switch (catch-up #270) are part of it too."""
     import hashlib
 
-    return hashlib.sha256(repr(policy.roles_for(request.user)).encode()).hexdigest()
+    from core import features, navigation
+
+    parts = (
+        policy.roles_for(request.user),
+        tuple(features.enabled(key, request) for key in CARRY_FEATURES),
+        navigation.mode_flips(request),
+    )
+    return hashlib.sha256(repr(parts).encode()).hexdigest()
 
 
 def _forget(session) -> None:

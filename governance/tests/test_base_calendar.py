@@ -360,3 +360,93 @@ def test_the_notice_window_is_held_to_sixty_days(w, configured):
     notice = lines["annual-notice"]
     assert notice.on == lines["annual"].on - datetime.timedelta(days=60)
     assert notice.window_from <= notice.on
+
+
+def test_a_required_meeting_whose_day_has_passed_is_offered_on_a_later_day(w, configured):
+    """0.94.0 review BUG-004 (catch-up #301): a board starting mid-year can still put the annual
+    and budget meetings on the calendar from here, on the first meeting day that still gives
+    owners their notice; past the latest day it stays past and says why."""
+    notice = opcal.notice_days()
+    lines = _lines(opcal.plan(2026))  # today is 2026-10-05; the April annual meeting has passed
+    annual = lines["annual"]
+    first = FIXED_DAY + datetime.timedelta(days=notice)
+    assert annual.status == "new" and annual.selectable
+    assert (
+        annual.on >= first
+        and annual.on.weekday() == 1
+        and annual.on - first < datetime.timedelta(7)
+    )
+    assert "has passed" in annual.note and f"{notice} days' notice" in annual.note
+    assert lines["annual-notice"].on == annual.on - datetime.timedelta(days=notice)
+    assert annual.title == "Annual owners' meeting 2026"
+    # The budget host (November's meeting) passed too: moved while it can still be before
+    # the deadline (Dec 2, 30 days before FY2027), with the publications after it.
+    late = datetime.date(2026, 11, 20)
+    p = opcal.plan(2026, today=late)
+    budget = _lines(p)[p.budget_key]
+    assert budget.status == "new" and budget.on == datetime.date(2026, 12, 1)
+    assert _lines(p)["adopted-budget"].on > budget.on
+    made = opcal.confirm(2026, [p.budget_key], actor=w["board"], location="Hall", today=late)
+    assert made["meetings"] == 1
+    assert _lines(opcal.plan(2026, today=late))[p.budget_key].status == "added"
+
+
+def test_a_budget_meeting_too_late_for_its_notice_stays_past_saying_why(configured):
+    p = opcal.plan(2026, today=datetime.date(2026, 11, 25))
+    budget = _lines(p)[p.budget_key]
+    assert budget.status == "past" and not budget.selectable
+    assert "can no longer be held" in budget.note and "Meetings page" in budget.note
+
+
+def test_a_confirmed_budget_meeting_stays_the_host_when_the_rules_change(w, configured):
+    """0.94.0 review BUG-005 (catch-up #302): changing the budget-days rule or the cadence
+    after confirming never offers a second budget meeting."""
+    title = "Board meeting: adopt the FY2028 budget"
+    p = opcal.plan(FY)
+    assert p.budget_key == "board-2027-11"
+    opcal.confirm(FY, ["board-2027-11"], actor=w["board"], location="Hall")
+    _rule("opcal.budget_meeting_days", "60", "Bylaws §5.1")  # would make October the host
+    p = opcal.plan(FY)
+    assert p.budget_key == "board-2027-11"
+    assert [ln.key for ln in p.lines if ln.title == title] == ["board-2027-11"]
+    assert _lines(p)["board-2027-10"].title.startswith("Board meeting (")
+    _rule("opcal.board_meetings", "quarterly", "Bylaws §3.6")  # November is no longer one
+    p = opcal.plan(FY)
+    lines = _lines(p)
+    assert p.budget_key == "board-2027-11" and lines["board-2027-11"].status == "added"
+    assert [ln.key for ln in p.lines if ln.title == title] == ["board-2027-11"]
+    assert "budget" not in lines
+
+
+def test_a_confirmed_budget_line_of_its_own_stays_when_a_cadence_is_set(w):
+    p = opcal.plan(FY)  # no cadence: the budget meeting is a line of its own
+    assert p.budget_key == "budget"
+    opcal.confirm(FY, ["budget"], actor=w["board"], location="Hall")
+    _rule("opcal.board_meetings", "monthly", "Bylaws §3.6")
+    p = opcal.plan(FY)
+    lines = _lines(p)
+    assert p.budget_key == "budget" and lines["budget"].status == "added"
+    assert lines["board-2027-11"].title.startswith("Board meeting (")
+
+
+def test_a_budget_meeting_held_on_its_day_is_not_offered_again(w, configured):
+    """Review SIR-011: a budget meeting made on the Meetings page on its proposed day stays
+    that meeting once the day has passed, never a second one."""
+    late = datetime.date(2026, 11, 20)
+    host = _lines(opcal.plan(2026))["board-2026-11"]
+    gov.create_meeting(
+        title="Budget meeting",
+        kind=MeetingKind.BOARD,
+        starts_at=timezone.make_aware(datetime.datetime.combine(host.on, datetime.time(19))),
+        location="Hall",
+        actor=w["board"],
+    )
+    line = _lines(opcal.plan(2026, today=late))["board-2026-11"]
+    assert line.on == host.on and "has passed" not in line.note
+
+
+def test_a_kept_budget_meeting_after_a_new_deadline_says_to_move_it(w, configured):
+    opcal.confirm(FY, ["board-2027-11"], actor=w["board"], location="Hall")
+    _rule("opcal.budget_meeting_days", "60", "Bylaws §5.1")
+    line = _lines(opcal.plan(FY))["board-2027-11"]
+    assert "now later than the 60 days" in line.note and "Meetings page" in line.note

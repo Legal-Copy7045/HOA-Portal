@@ -217,7 +217,7 @@ _RESET = {
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
-        ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt
+        ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt BoardNotice
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
@@ -240,6 +240,8 @@ _RESET = {
         WorkOrderSend DeclarationsReading DisbursementRegisterSignature
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
+        InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
+        RainReading
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

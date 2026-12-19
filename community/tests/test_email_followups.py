@@ -215,6 +215,22 @@ def test_a_home_whose_notice_email_failed_gets_its_letter_from_the_send(
     assert paper_voting.lots_sent_letters(vote) == {lot.pk}
 
 
+def test_a_retried_notice_never_posts_a_second_letter(django_capture_on_commit_callbacks):
+    """Release 0.145 review SIR-504: the notice runs outside a transaction, so its letters send
+    is saved before its done attempt; a retry (that write lost) makes no second letters send."""
+    lot = _notice_owner()
+    vote, _board = _vote()
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        paper_voting.email_notices(vote)
+        notice = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_NOTICE)
+        paper_voting.deliver_notice(notice)  # the worker tries it again
+    letters = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_LETTERS)
+    assert [s.lot_ids for s in letters] == [[lot.pk]]
+
+
 def test_send_records_and_attempts_are_append_only(django_capture_on_commit_callbacks):
     _notice_owner()
     vote, _board = _vote()
@@ -386,7 +402,8 @@ def test_the_extension_email_reaches_owners_without_a_login_who_chose_email(
     _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
     _owner(LotFactory(), "Pat Paperonly", "pat.p@example.com", consent=False)
     member = make_member(lots=[LotFactory()], email="riley@example.com")
-    vote, board = _vote(opened=True)
+    with django_capture_on_commit_callbacks(execute=True):  # the opening notice goes
+        vote, board = _vote(opened=True)
     mailoutbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
@@ -453,12 +470,11 @@ def test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension(
     from comms.models import Mailing, MailingEvent, MailingEventKind, MailingKind
 
     lot = _notice_owner()
-    vote, board = _vote(opened=True)
     with (
         mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
         django_capture_on_commit_callbacks(execute=True),
     ):
-        paper_voting.email_notices(vote)
+        vote, board = _vote(opened=True)
     assert paper_voting.lots_sent_letters(vote) == {lot.pk}
     with system_access("test: discard the batch"):
         for mailing in Mailing.objects.filter(kind=MailingKind.VOTING):
@@ -472,6 +488,141 @@ def test_a_home_whose_letter_batch_was_not_sent_is_emailed_the_extension(
     assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
 
 
+def test_the_extension_email_is_kept_and_tried_again_until_it_goes(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #283 (0.140.0 review BUG-005): the extension email to owners without a
+    login is an after-commit send kept until done, not a send at commit that a dead worker
+    or a failing mail service loses."""
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    mailoutbox.clear()
+    with (
+        mock.patch("django.core.mail.message.EmailMessage.send", side_effect=OSError("down")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_EXTENSION)
+    assert send.earlier_at is not None and send.target_id == vote.pk
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+    assert after_commit.sweep(now=timezone.now() + datetime.timedelta(minutes=11)) == 1
+    casey = next(m.body for m in mailoutbox if m.to[0] == "casey.m@example.com")
+    assert "Snow day" in casey and "it was" in casey
+
+
+def test_one_refused_extension_address_never_stops_the_other_homes(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Release review SIR-002: each address on its own; a home none of whose addresses took
+    it is tried again in a send of its own, so the homes reached are never emailed twice."""
+    from django.core.mail import send_mail as real
+
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    _owner(LotFactory(), "Pat Madeup", "pat.m@example.com", consent=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        vote, board = _vote(opened=True)
+    mailoutbox.clear()
+
+    def refuse_pat(subject, body, sender, to, **kw):
+        if to == ["pat.m@example.com"]:
+            raise OSError("refused")
+        return real(subject, body, sender, to, **kw)
+
+    with (
+        mock.patch("django.core.mail.send_mail", side_effect=refuse_pat),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+    again = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION).order_by("pk")
+    assert again.count() == 2 and again.last().lot_ids and again.last().earlier_at
+    # Release 0.145 review SIR-507: the missed homes' send is left to the sweep, never tried
+    # again the same second.
+    assert not again.last().attempts.exists()
+    mailoutbox.clear()
+    after_commit.sweep(now=timezone.now() + datetime.timedelta(minutes=11))
+    assert [m.to[0] for m in mailoutbox] == ["pat.m@example.com"]
+
+
+def test_a_home_still_getting_its_opening_notice_is_not_emailed_the_extension_first(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #283 (0.140.0 review BUG-005): the opening notice email is still being
+    tried, so the extension does not reach that home before it; the notice carries the new
+    deadline when it goes."""
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)  # its notice send has not been tried yet
+    assert paper_voting.lots_notice_pending(vote) == {lot.pk}
+    mailoutbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+
+
+def test_a_held_home_hears_of_the_extension_once_its_notice_is_done(
+    mailoutbox, django_capture_on_commit_callbacks
+):
+    """Catch-up #311: the home whose notice was still being tried is held in an extension
+    send of its own, tried again while that notice is pending, and emailed once the notice
+    is done (or given up), never skipped."""
+    from comms import after_commit
+
+    lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (held,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[lot.pk])
+    # Release 0.145 review SIR-502: made outside a transaction on the worker, the held send
+    # is left to the sweep, never tried (and failed) the moment it is made.
+    assert not held.attempts.exists()
+    mailoutbox.clear()
+    assert after_commit.run(held.pk) is False  # its notice is still being tried
+    assert mailoutbox == []
+    (notice,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_NOTICE)
+    after_commit._record_attempt(notice.pk, True)
+    assert after_commit.run(held.pk) is True
+    assert "casey.m@example.com" in {m.to[0] for m in mailoutbox}
+
+
+def test_a_retried_extension_never_holds_or_emails_a_held_home_twice(
+    mailoutbox, django_capture_on_commit_callbacks, monkeypatch
+):
+    """Stand-in review SIR-007: the main extension send fails (mail down) after holding a
+    home for its notice; its retry neither holds that home again nor emails it."""
+    held_lot = _notice_owner()
+    vote, board = _vote(opened=True)
+    other = LotFactory()
+    _owner(other, "Robin Madeup", "robin.m@example.com", consent=True)
+    from governance import paper_voting
+
+    monkeypatch.setattr(paper_voting, "lots_notice_pending", lambda target: {held_lot.pk})
+    import django.core.mail as dj_mail
+
+    real = dj_mail.send_mail
+
+    def down(*args, **kwargs):
+        raise OSError("mail down")
+
+    monkeypatch.setattr("django.core.mail.send_mail", down)
+    with django_capture_on_commit_callbacks(execute=True):
+        window.extend(vote, closes_at=vote.closes_at + 2 * DAY, reason="Snow day", actor=board)
+    (main,) = AfterCommitSend.objects.filter(kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[])
+    # As on the worker, the handler runs outside a transaction: what it records stays
+    # although it fails (called directly here).
+    with pytest.raises(RuntimeError):
+        window.deliver_extension(main)  # mail still down
+    monkeypatch.setattr("django.core.mail.send_mail", real)
+    mailoutbox.clear()
+    monkeypatch.setattr(paper_voting, "lots_notice_pending", lambda target: set())
+    window.deliver_extension(main)
+    held = AfterCommitSend.objects.filter(
+        kind=AfterCommitSend.VOTE_EXTENSION, lot_ids=[held_lot.pk]
+    )
+    assert held.count() == 1
+    assert "casey.m@example.com" not in {m.to[0] for m in mailoutbox}
+
+
 def test_a_masked_test_copy_never_carries_productions_sends():
     """Aikido PR 233: production's pending sends are never swept on the test box."""
     from core import maskcopy_fields
@@ -480,3 +631,58 @@ def test_a_masked_test_copy_never_carries_productions_sends():
         assert label in maskcopy_fields.DROPPED
     order = list(maskcopy_fields.DROP_ORDER)
     assert order.index("comms.AfterCommitSendAttempt") < order.index("comms.AfterCommitSend")
+
+
+def test_an_emailing_send_runs_outside_the_attempts_transaction(mailoutbox):
+    """Catch-up #296: the voting notice and extension handlers run with no transaction around
+    them, so the mail service's own delivery records for emails that went survive a handler
+    that fails later; one attempt at a time still (a session advisory lock). The test's own
+    transaction is hidden from the code, as on the worker, where none is open."""
+    from django.db import connection
+
+    from core.locks import row_key, table_key
+
+    seen = []
+
+    def handler(send):
+        seen.append(connection.in_atomic_block)
+        raise RuntimeError("failed after sending")
+
+    _owner(LotFactory(), "Casey Madeup", "casey.m@example.com", consent=True)
+    vote, _board = _vote(opened=False)
+    send = AfterCommitSend.objects.create(
+        kind=AfterCommitSend.VOTE_NOTICE,
+        target_type=vote._meta.label_lower,
+        target_id=vote.pk,
+        lot_ids=[],
+    )
+    with (
+        mock.patch.object(after_commit, "_handler", return_value=handler),
+        mock.patch.object(connection, "in_atomic_block", False),
+        mock.patch.object(after_commit.transaction, "atomic") as atomic,
+        mock.patch.object(after_commit, "lock"),  # the record's lock needs a real transaction
+    ):
+        atomic.return_value.__enter__.return_value = None
+        atomic.return_value.__exit__.return_value = False
+        assert after_commit.run(send.pk) is False
+        # The handler ran first, with no transaction opened around it; the attempt was
+        # recorded after, in its own.
+        assert seen == [False] and atomic.call_count == 1
+    assert list(send.attempts.values_list("done", flat=True)) == [False]
+    # Another worker holding the send's lock: this attempt does nothing.
+    from django.db import connections
+
+    other = connections.create_connection("default")
+    try:
+        with other.cursor() as cursor:
+            key = [table_key("comms_after_commit_send"), row_key(send.pk)]
+            cursor.execute("SELECT pg_advisory_lock(%s, %s)", key)
+            with (
+                mock.patch.object(after_commit, "_handler", return_value=handler),
+                mock.patch.object(connection, "in_atomic_block", False),
+            ):
+                assert after_commit.run(send.pk) is False
+            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", key)
+    finally:
+        other.close()
+    assert seen == [False] and send.attempts.count() == 1

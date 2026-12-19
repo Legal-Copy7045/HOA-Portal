@@ -367,11 +367,17 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
     from accounts.models import Invitation
 
     with system_access("document send: invitation"):
-        inv = Invitation.objects.filter(pk=_int(key) or 0).select_related("person").first()
+        inv = (
+            Invitation.objects.filter(pk=_int(key) or 0)
+            .select_related("person", "letter_lot")
+            .first()
+        )
     if inv is None or inv.person_id is None:
         return None
     person = inv.person
-    homes = rollout.homes_of(person)
+    # The home the letter is for (one letter per home), so the postal address
+    # matches the PDF for an owner of two homes (catch-up #298).
+    homes = [inv.letter_lot] if inv.letter_lot_id else rollout.homes_of(person)
     return Document(
         kind="invitation",
         key=str(inv.pk),

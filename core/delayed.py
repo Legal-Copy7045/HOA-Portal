@@ -251,19 +251,12 @@ def when(at) -> str:
 
 
 def tell_board(subject: str, body: str, link: str = "") -> None:
-    """Email every board member once the transaction commits."""
-    from comms.notify import mail_board
-    from community.services import board_emails
+    """Email every board member once the transaction commits, kept and tried again until
+    it has gone (``comms.board_notice``, catch-up #290)."""
+    from comms import board_notice
 
     text = body + (f"\n\n{settings.PORTAL_BASE_URL}{link}" if link else "")
-
-    def go():
-        try:
-            mail_board(board_emails(), subject=subject, body=text, area="Approvals")
-        except Exception as exc:  # the action stands; only the notice failed
-            logger.warning("delayed.board_not_told", extra={"exc_type": type(exc).__name__})
-
-    transaction.on_commit(go)
+    board_notice.record(subject, text, link=link, area="Approvals")
 
 
 def _url(action) -> str:

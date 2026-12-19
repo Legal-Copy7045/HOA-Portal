@@ -70,6 +70,12 @@ def clean(out: Path = OUT) -> list[str]:
         elif path.is_dir():
             shutil.rmtree(path)
             removed.append(name + "/")
+    # The walk before this one, kept aside while this one crawled (run.py set_earlier_crawl_aside,
+    # catch-up #258): only needed when this run's crawl did not finish.
+    earlier = out / "walkthrough-earlier"
+    if earlier.is_dir() and not earlier.is_symlink() and (out / "walkthrough.json").is_file():
+        shutil.rmtree(earlier)
+        removed.append("walkthrough-earlier/")
     return removed
 
 

@@ -1280,7 +1280,6 @@ payments/autopay.py :: poll_attempts :: 1
 payments/autopay.py :: poll_setups :: 1
 payments/autopay.py :: prepaid_through :: 1
 payments/autopay.py :: retry_due :: 1
-payments/autopay.py :: start_setup :: 2
 payments/autopay.py :: state :: 1
 payments/autopay.py :: status_line :: 1
 payments/autopay_review.py :: approve :: 1

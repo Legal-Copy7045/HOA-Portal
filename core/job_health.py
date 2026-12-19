@@ -71,6 +71,8 @@ WORDS = {
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
     "volunteer_reminders": "Volunteer turn reminders and gap alerts",
+    "inspection_reminders": "Inspection reminders",
+    "rain_watch": "Rain watch (after-storm inspections)",
     "contact_retention": "Clearing contact details of people who left",
     "login_background_renditions": "Making smaller copies of the sign-in background",
     "prune_site_use": "Deleting old site use counts and search words",
@@ -78,7 +80,9 @@ WORDS = {
     "sweep_secret_choices": "Recording secret ballots (hourly sweep)",  # nosec B105
     "close_due_votes": "Closing votes at their deadline",
     "vote_deadline_reminders": "Voting deadline reminders",
-    "after_commit_sends": "Retrying voting notices and statement letters a send missed",
+    "after_commit_sends": (
+        "Retrying voting notices, statement letters and board notices a send missed"
+    ),
     "usps_tracking": "Reading USPS mail scans",
     "rewrap_credentials": "Giving the web server its copies of the saved keys it needs",
     "test_saved_credentials": "Testing a saved key only the background worker opens",

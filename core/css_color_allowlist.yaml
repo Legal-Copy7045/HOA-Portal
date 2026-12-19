@@ -87,6 +87,7 @@
   ".tiles .tile .badge-count, .tiles .finance-card .badge-count, .card h2 .badge-count, .card h3 .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".totp-qr { background }": {uses: 1, reason: "white backing a logo preview or QR code needs to scan or show its real colors in both modes"}
   ".wizard-cheapest { color }": {uses: 1, reason: "white text on the green-700 Cheapest badge, like .button; the badge keeps green in dark mode"}
+  ".wizard-practice { box-shadow }": {uses: 1, reason: "soft dark shadow lifting the practice tag off the background photo, the same in both modes"}
   ".zone-band .zone-switch { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
   ".zone-band { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
   "@media (hover: hover) .btn:hover, :where(button[type=submit]:not(.link)):hover { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}

@@ -62,6 +62,13 @@ class RuleSpec:
             return True
         return self.group not in OPERATIONAL_GROUPS and self.key not in OPERATIONAL_KEYS
 
+    # The setup wizard gives a list of choices, and free text (a provision, a
+    # description), the whole row, its citation beneath: a short column cut the
+    # text off (walk 2026-12-17, the officers' Bylaws provision on Resale).
+    @property
+    def wide(self) -> bool:
+        return self.multiple or (self.kind == TEXT and not self.choices)
+
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
     @property
@@ -675,7 +682,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "all",
             "Help assistant",
             "Owners can ask Acorn at any hour, so around the clock is the default. Outside these "
-            "hours a failed question still hides Acorn, and the next question tries again.",
+            "hours a failed question still sets Acorn to the portal's own answers, and the next "
+            "question tries again.",
             choices=AI_CHECK_HOURS,
         ),
         RuleSpec(
@@ -685,20 +693,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "2",
             "Help assistant",
             "After a failed check or a failed question the portal checks this often until the "
-            "service answers again, and brings Acorn back as soon as it does.",
+            "service answers again, and brings Acorn's full answers back as soon as it does.",
             minimum=1,
             maximum=60,
         ),
         RuleSpec(
             "ai.hide_minutes",
-            "Minutes Acorn stays hidden after the AI service fails",
+            "Minutes Acorn answers only from the portal after the AI service fails",
             INT,
             "15",
             "Help assistant",
-            "The longest Acorn stays hidden after a failure; a check that finds the service "
-            "answering brings him back sooner. A short busy spell (Google's \u201coverloaded\u201d "
-            "or a rate limit, after the backup models were tried too) hides him for 2 minutes "
-            "only.",
+            "The longest Acorn answers only from the portal (balance, statements, payment method, "
+            "home) after a failure; a check that finds the service answering brings his full "
+            "answers back sooner. A short busy spell (Google's \u201coverloaded\u201d or a rate "
+            "limit, after the backup models were tried too) lasts 2 minutes only.",
             minimum=1,
             maximum=240,
         ),
@@ -3032,6 +3040,10 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: plain text on one line, with no line breaks or "
                 "hidden characters. Type it again rather than pasting it."
             )
+        if key in STATION_RULES and raw and not re.fullmatch(r"[A-Za-z0-9]{3,5}", raw):
+            raise ValueError(
+                f"{spec.shown_label}: the station's 3 to 5 letters or digits, like KPIT."
+            )
         if key in LOT_NUMBER_RULES and not LOT_NUMBERS.fullmatch(raw):
             # 0.125 review EXP-001/BUG-004: lot numbers only (no ranges or
             # suffixes, which would be silently ignored).
@@ -3043,6 +3055,8 @@ def validate_value(key: str, raw: str) -> str:
 
 # Free-text rules whose value is a list of lot numbers (0.125).
 LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
+# D-INSPECT: a weather station's id (3 to 5 letters or digits).
+STATION_RULES = frozenset({"inspection.rain_station"})
 # Blank, or at least one lot number (Aikido PR 186: "," alone is refused).
 LOT_NUMBERS = re.compile(r"(?:[ ,]*[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
@@ -3437,6 +3451,22 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
     "their invitation anyway.",
 )
 
+# The rain watch (D-INSPECT, owner 2026-12-18): which weather station's
+# reports open after-storm inspections. Weather, not a governing rule.
+REGISTRY["inspection.rain_station"] = RuleSpec(
+    "inspection.rain_station",
+    "Weather station for the rain watch",
+    TEXT,
+    "",
+    "Inspections",
+    "The National Weather Service station nearest the community, by its letters (for "
+    "example KPIT for Pittsburgh International Airport; find yours on weather.gov). Twice a "
+    "day the portal adds up its rain, and when a day passes an inspection plan's amount it "
+    "opens an after-storm inspection and tells the board. Leave blank for no rain watch; "
+    "storms can still be logged by hand.",
+    optional=True,
+)
+
 
 # --- Governing or operational (owner 2026-12-02) ------------------------------------------
 # Governing: the value comes from the Declaration, the Bylaws, the Rules and
@@ -3482,6 +3512,7 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
 )
 OPERATIONAL_GROUPS: frozenset[str] = frozenset(
     {
+        "Inspections",
         "Vendor reviews",
         "Help assistant",
         "Community guide",

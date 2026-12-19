@@ -25,7 +25,6 @@ from csp.decorators import csp_replace
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -85,9 +84,6 @@ def _public(view, referrer_policy: str = FORM_REFERRER_POLICY):
     return csp_replace(PUBLIC_CSP)(never_cache(wrapped))
 
 
-RATE_LOCK = 7_310_022  # pg_advisory_xact_lock namespace (the vendor form uses 7_310_021)
-
-
 def _limited(kind: str, key: str) -> bool:
     """Count one hit; True once the hourly limit for ``kind`` is passed.
 
@@ -96,21 +92,14 @@ def _limited(kind: str, key: str) -> bool:
     ``incr`` reads then writes. ``incr`` also stores the count with the cache's
     default timeout (5 minutes), so the hour is set again after it (release
     review EXP-003)."""
-    from django.db import connection, transaction
 
     digest = hmac.new(settings.SECRET_KEY.encode(), (key or "-").encode(), hashlib.sha256)
     bucket = f"amd-rl:{kind}:{digest.hexdigest()[:40]}"
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket])
-        cache.add(bucket, 0, timeout=3600)
-        try:
-            count = cache.incr(bucket)
-        except ValueError:
-            cache.set(bucket, 1, timeout=3600)
-            count = 1
-        cache.touch(bucket, 3600)
-    return count > LIMITS[kind]
+    from core import rate_limit
+
+    # One fixed hour from the first hit, counted under the advisory lock (catch-up #295
+    # BUG-006: touching the bucket on every hit kept the window open for good).
+    return rate_limit.over(bucket, LIMITS[kind])
 
 
 def _association() -> str:
@@ -326,6 +315,7 @@ def paper_scan(request, pk, scan_id):
             "amendments": amendments.amendments(ballot),
             "late": scan.received_at >= (amendments.closes_at(ballot) or scan.received_at),
             "emailed": scan.source == PaperSource.EMAIL,
+            "dated_in_time": paper.dated_in_time(scan),
         },
     )
 

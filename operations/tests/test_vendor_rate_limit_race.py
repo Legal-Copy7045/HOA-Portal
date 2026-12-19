@@ -54,7 +54,7 @@ def test_parallel_hits_are_all_counted():
     for t in threads:
         t.join()
     assert not errors
-    assert cache.get(bucket) == HITS
+    assert cache.get(bucket)["n"] == HITS  # core.rate_limit keeps {"n", "until"}
 
 
 @CONCURRENT

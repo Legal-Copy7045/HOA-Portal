@@ -168,7 +168,8 @@ FINANCE = [
 ]
 # D145: Renewals (D72) is on the Property & vendors overview.
 # D-MENUS: each overview is its section heading's link, not a row.
-MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
+# D-INSPECT: Inspections & upkeep after Work orders.
+MAINTENANCE = ["Work orders", "Inspections & upkeep", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
 # Association overview.
 ASSOCIATION = [

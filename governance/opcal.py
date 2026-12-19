@@ -33,7 +33,7 @@ import calendar as _calendar
 import datetime
 from dataclasses import dataclass, field
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from audit.services import record_event
@@ -217,6 +217,56 @@ def _held(fiscal_year: int, key: str, kind: str, p_start, p_end):
     return local.date(), local.time().replace(second=0, microsecond=0)
 
 
+def _later_if_passed(
+    ln: Line,
+    plan: Plan,
+    fiscal_year: int,
+    today: datetime.date,
+    weekday: int,
+    *,
+    latest: datetime.date,
+    latest_why: str,
+) -> None:
+    """A required meeting (the budget or annual meeting) whose proposed day has passed with no
+    meeting yet moves to the first meeting weekday that still gives owners their notice
+    (0.94.0 review BUG-004, catch-up #301), so a board starting mid-year can still put it on
+    the calendar here; past ``latest`` it stays past, saying why. A confirmed line is left."""
+    from governance.models import BaseCalendarEntry
+
+    if ln.on >= today:
+        return
+    if BaseCalendarEntry.objects.filter(fiscal_year=fiscal_year, key=ln.key).exists():
+        return
+    if _existing(ln, plan) is not None:
+        return  # held on its day from the Meetings page (review SIR-011)
+    first = today + datetime.timedelta(days=notice_days())
+    later = first + datetime.timedelta(days=(weekday - first.weekday()) % 7)
+    if later > latest:
+        ln.note = (
+            f"{ln.note} Its day ({_when(ln.on)}) has passed and it can no longer be held "
+            f"with {notice_days()} days' notice by {_when(latest)}: {latest_why}"
+        ).strip()
+        return
+    ln.note = (
+        f"{ln.note} Its proposed day ({_when(ln.on)}) has passed: this is the first "
+        f"meeting day that still gives owners {notice_days()} days' notice."
+    ).strip()
+    ln.on = later
+
+
+def _confirmed_budget(fiscal_year: int, title: str):
+    """The year's confirmed budget meeting line (the "budget" line, or the regular meeting
+    that hosted it, known by its title), if any."""
+    from governance.models import BaseCalendarEntry
+
+    return (
+        BaseCalendarEntry.objects.filter(fiscal_year=fiscal_year, kind="meeting")
+        .filter(models.Q(key="budget") | models.Q(title=title[:200]))
+        .order_by("pk")
+        .first()
+    )
+
+
 def _when(day: datetime.date) -> str:
     return f"{day:%B} {day.day}, {day.year}"
 
@@ -287,7 +337,27 @@ def plan(
         f"{int(days or 30)} days before the fiscal year starts on {_when(next_start)}."
     )
     host = None
-    if "budget" not in overrides:
+    # Once a budget meeting is confirmed for the year it stays the host, whatever the rules say
+    # later (0.94.0 review BUG-005, catch-up #302): a changed budget-days rule or cadence would
+    # otherwise hand the budget to another line and offer a second budget meeting.
+    confirmed = _confirmed_budget(fiscal_year, budget_title)
+    if confirmed is not None:
+        host = next((ln for ln in regular if ln.key == confirmed.key), None)
+        if host is None and confirmed.key != "budget":
+            # Its regular line is gone from the cadence: keep it as it was confirmed.
+            host = Line(
+                key=confirmed.key,
+                kind="meeting",
+                title=budget_title,
+                on=confirmed.due_on,
+                citation="",
+                source="recorded",
+                meeting_kind=MeetingKind.BOARD,
+                starts=at,
+            )
+            regular.append(host)
+            regular.sort(key=lambda ln: ln.on)
+    elif "budget" not in overrides:
         host = next(
             # By the proposed day, so moving a meeting never hands the budget to
             # another one (0.94.0 review BUG-001; a moved host is held to the
@@ -302,6 +372,13 @@ def plan(
     if host is not None:
         host.title = budget_title
         host.note = budget_note
+        if confirmed is not None and confirmed.due_on > deadline:
+            # Kept as confirmed (#302), but the rule now asks for an earlier day (SIR-017).
+            host.note = (
+                f"Confirmed for {_when(confirmed.due_on)}, which is now later than the "
+                f"{int(days or 30)} days before the fiscal year starts on {_when(next_start)} "
+                "that the rule asks for: move the meeting from the Meetings page."
+            )
         host.citation = f"{ACT} § 5314(a); {budget_cite}"
         host.source = "documents" if (budget_doc or cadence_doc) else "recorded"
         budget_line = host
@@ -327,6 +404,16 @@ def plan(
         if budget_line.key in overrides
         else _held(fiscal_year, budget_line.key, MeetingKind.BOARD, start, end)
     )
+    if held is None and budget_line.key not in overrides:
+        _later_if_passed(
+            budget_line,
+            out,
+            fiscal_year,
+            today,
+            weekday,
+            latest=deadline,
+            latest_why="hold it from the Meetings page as soon as you can.",
+        )
     budget_day = held[0] if held else budget_line.on
 
     # Publications around the budget meeting.
@@ -401,19 +488,30 @@ def plan(
             day, starts = held
         _notice, notice_cite = rule_with_citation("meeting.owner_notice_days")
         notice = notice_days()
-        out.lines.append(
-            Line(
-                key="annual",
-                kind="meeting",
-                title=f"Annual owners' meeting {day.year}",
-                on=day,
-                citation=f"{ACT} § 5308(a); {month_cite}",
-                source="documents" if month_doc else "recorded",
-                note="The association meets at least once each year.",
-                meeting_kind=MeetingKind.ANNUAL,
-                starts=starts,
-            )
+        annual = Line(
+            key="annual",
+            kind="meeting",
+            title=f"Annual owners' meeting {day.year}",
+            on=day,
+            citation=f"{ACT} § 5308(a); {month_cite}",
+            source="documents" if month_doc else "recorded",
+            note="The association meets at least once each year.",
+            meeting_kind=MeetingKind.ANNUAL,
+            starts=starts,
         )
+        if not held and "annual" not in overrides:
+            _later_if_passed(
+                annual,
+                out,
+                fiscal_year,
+                today,
+                weekday,
+                latest=end,
+                latest_why="hold it from the Meetings page as soon as you can.",
+            )
+            day = annual.on
+            annual.title = f"Annual owners' meeting {day.year}"
+        out.lines.append(annual)
         out.lines.append(
             Line(
                 key="annual-notice",

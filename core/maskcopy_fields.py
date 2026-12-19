@@ -150,6 +150,9 @@ DROPPED: frozenset[str] = frozenset(
         # swept again on the test box.
         "comms.AfterCommitSendAttempt",
         "comms.AfterCommitSend",
+        # Catch-up #290: production's board notices not sent yet must never go out from the
+        # test box; their words may name owners.
+        "comms.BoardNotice",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -189,6 +192,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.HeldPayload",
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
+    "comms.BoardNotice",
 )
 
 K = KEEP
@@ -625,6 +629,44 @@ FIELDS: dict[str, dict[str, str]] = {
         "notes": TEXT,
     },
     "operations.WorkOrder": {"title": TEXT, "description": TEXT, "priority": K, "state": K},
+    # D-INSPECT: plans are the board's wording; answers, notes and summaries typed text.
+    "operations.InspectionPlan": {
+        "title": TEXT,
+        "kind": K,
+        "citation": K,
+        "schedule": K,
+        "dates": K,
+        "checklist": JSON_TEXT,
+    },
+    "operations.Inspection": {
+        "reason": K,
+        "weather": TEXT,
+        "answers": JSON_TEXT,
+        "rating": K,
+        "summary": TEXT,
+        "state": K,
+    },
+    "operations.InspectionRecord": {
+        "plan_title": TEXT,
+        "citation": K,
+        "places": K,
+        "checklist": JSON_TEXT,
+        "answers": JSON_TEXT,
+        "rating": K,
+        "summary": TEXT,
+        "reason": K,
+        "weather": TEXT,
+    },
+    "operations.InspectionNote": {"text": TEXT},
+    "operations.RainReading": {"station": K},
+    "operations.InspectionPhoto": {"item_key": K, "caption": TEXT},
+    "operations.Finding": {
+        "item_key": K,
+        "item_text": TEXT,
+        "note": TEXT,
+        "state": K,
+        "resolution": TEXT,
+    },
     "operations.Contract": {"title": TEXT, "schedule": K, "citation": K, "state": K},
     "operations.Invoice": {
         "contract_period": K,

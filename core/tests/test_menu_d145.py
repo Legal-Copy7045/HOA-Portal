@@ -101,6 +101,7 @@ def test_the_board_sidebar_groups(client, board):
         ],
         "Property & vendors": [
             "Work orders",
+            "Inspections & upkeep",  # D-INSPECT
             "Vendors",
             "Contracts",
         ],

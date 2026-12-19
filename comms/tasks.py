@@ -304,7 +304,8 @@ def reconcile_sends(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="after_commit_sends")
 def after_commit_sends(timestamp: int) -> int:
     """D-SENDREC: try again the voting notices and statement letters whose
-    send after a commit did not happen (comms/after_commit.py)."""
-    from comms import after_commit
+    send after a commit did not happen (comms/after_commit.py), and the board
+    notices that have not gone yet (comms/board_notice.py, catch-up #290)."""
+    from comms import after_commit, board_notice
 
-    return after_commit.sweep()
+    return after_commit.sweep() + board_notice.sweep()

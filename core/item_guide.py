@@ -48,6 +48,9 @@ AREAS: dict[str, Guide] = {
     "Collections": Guide(10, "an overdue account needs the board's next step."),
     "Finance overview": Guide(10, "the association's books need a board member to finish this."),
     "Work orders": Guide(6, "a repair or job is waiting for an update."),
+    "Inspections": Guide(
+        15, "the Declaration requires these inspections, and a problem found waits for a fix."
+    ),
     "Vendors": Guide(5, "a vendor cannot be used or paid until this is done."),
     "Renewals": Guide(5, "a contract, license or policy runs out unless it is renewed."),
     "Records requests": Guide(

@@ -19,7 +19,6 @@ import difflib
 import re
 
 from django import forms
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
 from community.models import Lot, home_sort_key
@@ -102,14 +101,10 @@ def may_suggest(user) -> bool:
 
 
 def rate_limited(user) -> bool:
-    key = f"home-picker:{user.pk}"
-    cache.add(key, 0, timeout=RATE_WINDOW)
-    try:
-        count = cache.incr(key)
-    except ValueError:
-        cache.set(key, 1, timeout=RATE_WINDOW)
-        count = 1
-    return count > RATE_LIMIT
+    from core import rate_limit
+
+    # One fixed window from the first search (catch-up #295 SEC-002).
+    return rate_limit.over(f"home-picker:{user.pk}", RATE_LIMIT, window=RATE_WINDOW)
 
 
 def _rank(lot, needle: str, number: int | None, owners: str) -> int | None:

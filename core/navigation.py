@@ -421,6 +421,15 @@ SUBPAGES = {
     ],
     # The chart of accounts and the general ledger (0.54.0) open from Accounting.
     "accounting": ["chart_of_accounts", "general_ledger"],
+    # D-INSPECT: a plan, an inspection and the township records open from
+    # Inspections & upkeep.
+    "inspections": [
+        "inspection_plan",
+        "inspection_plan_new",
+        "inspection_plan_edit",
+        "inspection_detail",
+        "inspection_records",
+    ],
     # Fees and fines (D-FEES, owner 2026-12-17): the schedule opens from Budget
     # and money (owners) and from the Finance overview (the board).
     "owner_budget": ["fees_and_fines"],
@@ -734,6 +743,14 @@ SECTION_HUBS = {
                 True,
             ),
             (
+                "Inspections & upkeep",
+                "inspections",
+                "check-circle",
+                "inspection.menu",
+                "Inspection and upkeep plans, records with photos, and the fixes.",
+                True,
+            ),
+            (
                 "Vendors",
                 "vendors",
                 "truck",
@@ -918,6 +935,8 @@ SECTIONS = [
         [
             ("Property & vendors overview", "property_hub", "toolbox", SECTION_HUB),
             ("Work orders", "work_orders", "wrench", "finance.view"),
+            # D-INSPECT (owner 2026-12-18): inspection and upkeep plans.
+            ("Inspections & upkeep", "inspections", "check-circle", "inspection.menu"),
             ("Vendors", "vendors", "truck", "finance.view"),
             ("Contracts", "contracts", "briefcase", "finance.view"),
             # D-VOLUNTEER (optional feature): the committee's and the board's side.
@@ -1589,6 +1608,33 @@ def store_mode(request, mode: str) -> None:
         request.session[MODE_SESSION_KEY] = mode
     except Exception:  # a mode is a convenience; never fail a page for it
         return
+
+
+# Counts the person's own flips of the switch in this session (catch-up #270): Acorn's
+# carried conversation is drawn in the mode it was asked in, so a flip drops it. A page's
+# own side changing the drawn mode is not a flip (that would drop it on every page move).
+MODE_FLIPS_SESSION_KEY = "ui_mode_flips"
+
+
+def note_mode_flip(request, mode: str) -> None:
+    """The person chose ``mode`` on the switch: count it when it differs from the mode
+    the page was drawn in. Presentation only (D116)."""
+    try:
+        # Either the mode drawn or the one remembered differs (review SIR-007: a committee
+        # member's dashboard is drawn in Homeowner Mode without being remembered).
+        if current_mode(request) == mode and _stored_mode(request) == mode:
+            return
+        session = request.session
+        session[MODE_FLIPS_SESSION_KEY] = int(session.get(MODE_FLIPS_SESSION_KEY, 0) or 0) + 1
+    except Exception:  # never fail the switch for it
+        return
+
+
+def mode_flips(request) -> int:
+    try:
+        return int(request.session.get(MODE_FLIPS_SESSION_KEY, 0) or 0)
+    except Exception:
+        return 0
 
 
 def current_mode(request, groups: frozenset[str] | None = None) -> str:

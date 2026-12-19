@@ -233,6 +233,7 @@ _SPECS = [
         "A new login's set-up email was answered with \"This wasn't me\"",
         "user_id",
         "locked",
+        "generation",
     ),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
@@ -2041,6 +2042,9 @@ _SPECS = [
         "source",
         "found_in",
         "dated_by_teller",
+        "stated_arrival",
+        "added_at",
+        "added_after_close",
     ),
     _spec(
         "amendment.paper_unmatched",
@@ -2056,6 +2060,7 @@ _SPECS = [
         "outcome",
         "counted",
         "not_counted",
+        "dated_by_teller_in_time",
     ),
     _spec(
         "amendment.paper_check_refused",
@@ -2130,6 +2135,50 @@ _SPECS = [
     _spec("violation.letter_downloaded", "Violation notice downloaded"),
     _spec("vendor.saved", "Vendor saved", "payee_changed"),
     _spec("category.created", "Expense category created"),
+    # D-INSPECT (owner 2026-12-18): inspections and upkeep; ids only.
+    _spec("inspection.plan_created", "Inspection plan created", "plan_id"),
+    _spec("inspection.plan_changed", "Inspection plan changed", "plan_id"),
+    _spec("inspection.plan_retired", "Inspection plan retired", "plan_id"),
+    _spec("inspection.plan_restored", "Inspection plan back in use", "plan_id"),
+    _spec("inspection.started", "Inspection started", "plan_id", "inspection_id", "reason"),
+    _spec("inspection.filed", "Inspection filed", "plan_id", "inspection_id", "rating", "findings"),
+    _spec("inspection.discarded", "Inspection draft discarded", "inspection_id"),
+    _spec("inspection.note_added", "Note added to an inspection", "inspection_id", "note_id"),
+    _spec(
+        "inspection.report_added", "Report added to an inspection", "inspection_id", "attachment_id"
+    ),
+    _spec("inspection.photo_added", "Inspection photo added", "inspection_id", "photo_id"),
+    _spec("inspection.photo_removed", "Inspection photo removed", "inspection_id", "photo_id"),
+    _spec(
+        "inspection.finding_work_order",
+        "Work order made from an inspection finding",
+        "finding_id",
+        "work_order_id",
+    ),
+    _spec("inspection.finding_closed", "Inspection finding closed without work", "finding_id"),
+    _spec(
+        "inspection.finding_violation",
+        "Violation started from an inspection finding (Declaration § 3.3)",
+        "finding_id",
+        "violation_id",
+    ),
+    _spec("inspection.finding_follow_up", "Inspection finding follow-up set", "finding_id"),
+    _spec("inspection.finding_fixed", "Inspection finding fixed", "finding_id", "work_order_id"),
+    _spec(
+        "inspection.finding_reopened",
+        "Inspection finding reopened (work order canceled)",
+        "finding_id",
+        "work_order_id",
+    ),
+    _spec(
+        "inspection.records_made",
+        "Inspection records PDF made",
+        "plans",
+        "start",
+        "end",
+        "inspections",
+        "costs",
+    ),
     _spec("work_order.created", "Work order created", "priority"),
     _spec("work_order.vendor_set", "Work order vendor set"),
     # 0.55 (D150): the vendor's quote and its approval; ids and amounts only.
@@ -2247,6 +2296,12 @@ _SPECS = [
         "A send after a commit failed every try",
         "kind",
         "send_id",
+        "tries",
+    ),
+    _spec(
+        "comms.board_notice_failed",
+        "A board notice email failed every try",
+        "notice_id",
         "tries",
     ),
     _spec(

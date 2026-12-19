@@ -2313,6 +2313,26 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# D-INSPECT: inspections and upkeep (test_inspections_d_inspect.py)
+FUNCTIONS += (
+    F(
+        "ops.inspections",
+        "Operations",
+        "Inspections & upkeep: board and manager record a round and file it, a finding becomes "
+        "a work order; the auditor reads; a facilities committee records only its plan; owners "
+        "see the short upkeep status only",
+        ("inspections.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
+)
 # 0.103.0: settings workbook, Needs page, itemized accounting, disbursement register
 # (test_citations_0103.py)
 FUNCTIONS += (
@@ -2463,6 +2483,35 @@ FUNCTIONS += (
             "former_owner",
             "anonymous",
         ),
+    ),
+    # Catch-up #298: co-owner invitations and passwordless sign-up walked by persona.
+    F(
+        "owners.coowner_invite",
+        "People",
+        "Co-owner invitation from the setup wizard: an owner on the deed invites another owner "
+        "of the same home who has no login; staff, residents not on a deed and former owners "
+        "are refused",
+        ("owner_setup_wizard.yaml",),
+        (
+            "president",
+            "sole_owner",
+            "joint_a",
+            "manager",
+            "auditor",
+            "sysadmin",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+    F(
+        "owners.passwordless_signup",
+        "People",
+        "Passwordless sign-up: an owner without a login accepts an invitation with no password "
+        "and goes on to add a passkey or app; a visitor without a valid link gets no login",
+        ("owner_setup_wizard.yaml",),
+        ("sole_no_login", "anonymous"),
     ),
 )
 # D-VOLUNTEER (owner 2026-12-18): volunteering (test_volunteering.py).
@@ -5793,6 +5842,19 @@ DECISIONS["board.base_calendar"] = D(
 )
 
 
+# D-INSPECT: inspections and upkeep.
+DECISIONS["ops.inspections"] = D(
+    ("auditor", "other_committee", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same refusal as sole_owner "
+    "(inspection.view is board, manager, auditor and committee members; a committee member "
+    "reaches only plans of a facilities committee they sit on); the committee chair is the "
+    "same committee as committee_member; the ARC reviewer and the sysadmin hold no "
+    "inspection permission (access.permission_rules); no login of their own (sole_no_login, "
+    "paper_no_login, household_no_login, vendor, unenrolled)",
+    ("inspection.record", "inspection.view"),
+)
+
+
 DECISIONS["settings.citations_0103"] = D(
     ("manager", "auditor", "sole_owner", "anonymous"),
     "The other owners, household and tenants get the same refusal as sole_owner "
@@ -5918,6 +5980,20 @@ DECISIONS["owners.setup_wizard"] = D(
     "(sole_no_login, paper_no_login, household_no_login, vendor) or no second factor yet "
     "(unenrolled) opens no page; anonymous is sent to sign in",
     ("owner_setup.use",),
+)
+DECISIONS["owners.coowner_invite"] = D(
+    ("manager", "auditor", "sysadmin", "tenant", "view_only", "former_owner", "anonymous"),
+    "Every other owner login holds the same coowner.invite as sole_owner and joint_a; no "
+    "login of their own (sole_no_login, paper_no_login, household_no_login, vendor) or no "
+    "second factor yet (unenrolled) reaches no page; anonymous is sent to sign in",
+    ("coowner.invite",),
+)
+DECISIONS["owners.passwordless_signup"] = D(
+    ("anonymous",),
+    "Only a person without a login, holding a valid invitation, accepts one (sole_no_login "
+    "stands for paper_no_login and household_no_login); every login already has its own "
+    "sign-in and is never offered an invitation",
+    (),
 )
 # D-VOLUNTEER (owner 2026-12-18): volunteering.
 DECISIONS["volunteer.take_turn"] = D(
