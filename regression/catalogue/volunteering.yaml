@@ -22,10 +22,10 @@
   since: "0.143.0"
   match: ["^unit:operations/tests/test_volunteering\\.py::test_an_announcement_links"]
 - feature: "The season strip (D-VOLUNTEER-STRIP): the owner page and the committee view show every turn of the season as one block in date order, with a key (Done, Taken, Offered for a swap, Open, Missed, Now); each look differs by its border as well as its color, each block reads its dates and state aloud, and it names nobody"
-  since: "0.144.0"
+  since: "0.146.0"
   match: ["^unit:operations/tests/test_volunteering\\.py::test_(every_turn_state_has_a_strip|the_season_strip_shows)"]
 - feature: "Names shown or hidden (D-VOLUNTEER-NAMES): the committee or the board chooses per activity whether neighbors who accepted the terms see who holds each turn (first name and last initial, the default) or only Taken, on the activity, turn and swap pages; the runners always see full names; only they change it, and the change is audited"
-  since: "0.144.0"
+  since: "0.146.0"
   match: ["^unit:operations/tests/test_volunteering\\.py::test_(the_committee_hides_names|names_are_shown_unless|only_the_runners_change_whether|the_form_offers_the_names)"]
 - feature: "A person runs a volunteer activity end to end on the POC, desktop and phone (MAN-1301)"
   since: "0.143.0"

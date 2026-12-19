@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.146.0 — 2026-12-19
+
+Pay codes on paper statements, Steve's fixes from testing the owner setup wizard, and four smaller owner asks: Acorn says approval is needed instead of yes, the volunteering season strip with a names setting, Duncan and Lilly speaking in the first person, and the Community guide's export (owner, 2026-12-19; D-PAY-CODE, D-ACORN-APPROVAL, D-VOLUNTEER-STRIP, D-VOLUNTEER-NAMES, D-ACORN-DAFT follow-up).
+
+- New (owner's setup decisions; D-PAY-CODE, payments 0013): every printed statement carries a pay code and QR code; scanning or typing it opens a page with only the street address and the amount due, three ways to pay and no supplier name, with no sign-in; Make my account lists the home's owners on record without a login. "Just want to pay?" on the sign-in page. Rate limited and audited with ids only. Feature "Pay codes on paper statements", off by default and in the setup wizard.
+- Changed (owner, testing the 0.142 wizard): a plainer note under "Email me a sign-in code"; "Try the owner setup steps" practises as a new owner in a picked situation (nothing saved) or runs the real steps as yourself; the wizard and pay-code pages show the sign-in pictures; the "You're all set!" helper art sits in sized portraits, and the walk's new `overdraw` rule checks a drawing never covers a heading.
+- Changed (owner: "Can I paint my shed purple?" read as permission; D-ACORN-APPROVAL): Acorn and the helpers never answer yes or no over an approval: they say what approval is needed and from whom, with a playful "not my call" line, a Start an ARC button and the person's own open ARCs. A quote no longer runs on into a PART or CHAPTER heading.
+- New (owner: "I thought the volunteering page had a timeline view"; D-VOLUNTEER-STRIP): the season strip on the owner's activity page and the committee view, one block per turn, readable in black and white, naming nobody.
+- New (owner: "put a setting in for the board/committee on whether names are shown or not"; D-VOLUNTEER-NAMES, operations 0030): "Show volunteers' names to neighbors" on each activity (on by default); off, neighbors see "Taken" and "A neighbor".
+- Fixed (owner report on 0.143.0): the dog on duty is the same for the page and every answer that day, speaks in the first person, and answers about the other dog when asked; a carried conversation is dropped when the helper or dog changes.
+- New (owner, importing the Community guide): Export the answers beside Import (board only, audited) downloads the guide in the import's format; import errors name the topic, the field and its length.
+
 ## 0.145.0 — 2026-12-19
 
 Catch-up release: the issues found by reviews, CodeRabbit and the nightly walk since 0.138 (standing catch-up builder, PR 297). No new features; one behaviour Steve chose (#248).
