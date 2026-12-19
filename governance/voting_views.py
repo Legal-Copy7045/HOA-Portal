@@ -327,6 +327,38 @@ def _vote_row(v: Vote, user) -> dict:
     }
 
 
+def _amendment_row(b, user) -> dict:
+    """One row for an amendment ballot: all its questions together."""
+    from governance import amendments
+
+    state = amendments.state(b)
+    count = len(amendments.amendments(b))
+    meta = [f"Amendment ballot (binding) · {count} amendment{'s' if count != 1 else ''}"]
+    waiting = False
+    if state == "open":
+        meta.append(f"vote by {window.when(b.closes_at)}")
+        page = amendments.ballot_page(b, user)
+        if page["can_vote"]:
+            meta.append(WAITING_BALLOT)
+            waiting = True
+        elif any(r["mine"] for r in page["rows"]):
+            meta.append("Your ballot was recorded")
+        elif not policy.roles_for(user).owned_lot_ids and not policy.can(user, "vote.manage"):
+            meta.append(OWNERS_ONLY)
+    return {
+        "type": "votes",
+        "waiting": waiting,
+        "icon": "vote",
+        "title": b.title,
+        "url": amendments.page_url(b),
+        "meta": " · ".join(meta),
+        "state": state,
+        "label": amendments.STATE_LABELS[state],
+        "bucket": {"draft": "draft", "open": "open"}.get(state, "past"),
+        "when": b.created_at,
+    }
+
+
 ELECTION_LIST_LABELS = {
     ElectionState.NOMINATIONS: "Open",
     ElectionState.VOTING: "Open",
@@ -339,6 +371,14 @@ def _board_next(row: dict, target) -> str:
     """WD-BOARD-021: the next board action for a row of Manage votes and
     surveys ("" when nothing waits on the board)."""
     state = row["state"]
+    from governance.models_amendments import AmendmentBallot
+
+    if isinstance(target, AmendmentBallot):
+        return {
+            "draft": "Next for the board: finish the amendments, name the teller and open it",
+            "open": "Waiting for owners to vote",
+            "counting": "Waiting for the teller to certify the count",
+        }.get(state, "")
     if row["type"] == "votes":
         if state == VoteStatus.DRAFT:
             return "Next for the board: finish the draft and open it"
@@ -366,8 +406,21 @@ def _with_board_columns(rows: list[dict]) -> list[dict]:
     for r in rows:
         target = r["target"]
         r["next"] = _board_next(r, target)
-        if r["bucket"] != "draft" and r["state"] not in ("scheduled", ElectionState.NOMINATIONS):
-            r["turnout"] = window.turnout_line(window.turnout(target))
+        if r["bucket"] == "draft" or r["state"] in ("scheduled", ElectionState.NOMINATIONS):
+            continue
+        from governance.models_amendments import AmendmentBallot
+
+        if isinstance(target, AmendmentBallot):
+            from governance import amendments
+
+            t = amendments.turnout(target)
+            eligible = t["eligible"] or 0
+            r["turnout"] = (
+                f"{t['voted']} of {eligible} homes have voted"
+                f" ({round(100 * t['voted'] / eligible) if eligible else 0}%)"
+            )
+            continue
+        r["turnout"] = window.turnout_line(window.turnout(target))
     return rows
 
 
@@ -468,11 +521,19 @@ def _rows(request, shown: dict[str, bool], manage: bool = True) -> list[dict]:
         rows.append(row)
 
     if shown["votes"]:
-        votes = Vote.objects.all()
+        # An amendment ballot's questions are one row: the ballot (2026-12-18).
+        votes = Vote.objects.filter(amendment__isnull=True)
         if not (manage and policy.can(user, "vote.manage")):
             votes = votes.exclude(status=VoteStatus.DRAFT)
         for v in votes[:200]:
             add(_vote_row(v, user), v)
+        from governance import amendments
+
+        ballots = amendments.visible_ballots(user)
+        if not manage:
+            ballots = ballots.exclude(status="draft")
+        for b in ballots[:100]:
+            add(_amendment_row(b, user), b)
     if shown["elections"]:
         for e in Election.objects.all()[:100]:
             add(_election_row(e, user), e)

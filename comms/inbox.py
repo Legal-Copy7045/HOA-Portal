@@ -473,6 +473,35 @@ def file_on_arc_request(email: InboundEmail, arc_request_id: int) -> InboxAction
         )
 
 
+def file_on_amendment_ballot(email: InboundEmail, ballot_id: int) -> InboxAction:
+    """The worker filed the email on an amendment ballot as a signed paper
+    ballot waiting for the independent teller (the email leaves the Inbox)."""
+    from core import policy
+
+    with system_access("inbox paper ballot filed"):
+        return _record(
+            email,
+            InboxActionKind.AMENDMENT_PAPER,
+            policy.SYSTEM,
+            state=InboxState.FILED,
+            subject_kind="amendment_ballot",
+            subject_id=ballot_id,
+        )
+
+
+def return_amendment_paper(email: InboundEmail, actor, ballot_id: int) -> InboxAction:
+    """The teller found the email is not a ballot: back to the Inbox."""
+    with system_access("inbox paper ballot returned"):
+        return _record(
+            email,
+            InboxActionKind.AMENDMENT_PAPER_RETURNED,
+            actor,
+            state=InboxState.INBOX,
+            subject_kind="amendment_ballot",
+            subject_id=ballot_id,
+        )
+
+
 def return_paper_form(email: InboundEmail, actor, arc_request_id: int) -> InboxAction:
     """A reviewer found the scan is not a form for that request: back to the
     Inbox for a person to sort, like any unmatched email."""

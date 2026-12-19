@@ -22,6 +22,13 @@ ALLOWED = {
     "templates/operations/onboarding/public_base.html": (
         "the public vendor pages' own <meta name=referrer>, the same as their header"
     ),
+    "governance/amendment_paper_views.py": (
+        "the public paper-ballot photo page (owner card 5, D-AMEND-PAPER, built like the "
+        "vendor form): same-origin on its steps; no-referrer on the QR token link"
+    ),
+    "templates/governance/amendment_photo/base.html": (
+        "the photo page's own <meta name=referrer>, the same as its header"
+    ),
 }
 SKIP_PARTS = {".git", ".venv", "node_modules", "staticfiles", ".claude", "tests", "migrations"}
 # The site-wide policy itself (SECURE_REFERRER_POLICY) lives in the settings.

@@ -97,7 +97,7 @@ def stuck(board):
 
 # allauth names whose path we answer with an unnamed 404 view (core/urls.py).
 UNBUILDABLE = {"account_email", "account_signup"}
-SAMPLES = ("1", "approve", "x", "2026-11", "2026", "a1b2", "file.pdf", "t" * 32)
+SAMPLES = ("1", "approve", "x", "2026-11", "2026", "a1b2", "file.pdf", "t" * 32, "1-" + "t" * 43)
 
 
 def _path_for(name: str) -> str | None:

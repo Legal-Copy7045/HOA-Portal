@@ -135,6 +135,9 @@ def limited(kind: str, key: str) -> bool:
         except ValueError:
             cache.set(bucket, 1, timeout=3600)
             count = 1
+        # incr stores the count with the cache's default timeout (5 minutes):
+        # keep the hour (0.141 release review EXP-003).
+        cache.touch(bucket, 3600)
     return count > LIMITS[kind]
 
 

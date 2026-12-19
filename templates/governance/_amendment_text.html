@@ -1,0 +1,22 @@
+{% load portal %}{# One amendment's text: today, proposed, redline; black-and-white safe. Expects: row (a, note, redline, current, proposed, moves_to) #}
+<div class="meta"><span class="amend-doc" data-testid="amend-document">{{ row.a.get_document_display }} § {{ row.a.section }}</span>{% if row.a.heading %}<span>{{ row.a.heading }}</span>{% endif %}<span class="amend-kind" data-testid="amend-kind">{{ row.a.get_kind_display }}</span></div>
+<p class="small muted">{{ row.note }}</p>
+{% if row.a.kind == "change" %}
+  <h4>The change</h4><div class="redline prose" data-testid="redline">{{ row.redline }}</div>
+  <details><summary>Today's text and the text as it would read</summary><div class="amend-side"><div><h4>Today</h4><div class="prose">{{ row.current }}</div></div><div><h4>As it would read</h4><div class="prose">{{ row.proposed }}</div></div></div></details>
+{% elif row.a.kind == "rewrite" %}
+  <div class="amend-side"><div><h4>Today</h4><div class="prose">{{ row.current }}</div></div><div><h4>Rewritten in full</h4><div class="prose">{{ row.proposed }}</div></div></div>
+{% elif row.a.kind == "strike" %}
+  <h4>Today (to be struck)</h4><div class="prose amend-struck">[{{ row.current }}]</div>
+  <p>Once struck the section reads: <strong>§ {{ row.a.section }} Deleted by amendment.</strong> The number is kept.</p>
+  <h4>What applies instead</h4><div class="prose">{{ row.a.applies_instead|linebreaks }}</div>
+{% elif row.a.kind == "add" %}
+  <h4>New section § {{ row.a.section }}</h4><div class="prose"><strong><u>{{ row.proposed }}</u></strong></div>
+{% elif row.a.kind == "move" %}
+  <p>Moves from the {{ row.a.get_document_display }} (§ {{ row.a.section }}) to the {{ row.moves_to }} (§ {{ row.a.moves_to_section }}). It passes only if it reaches both documents' majorities.</p>
+  <div class="amend-side"><div><h4>Today, {{ row.a.get_document_display }} § {{ row.a.section }}</h4><div class="prose">{{ row.current }}</div></div><div><h4>As it would read, {{ row.moves_to }} § {{ row.a.moves_to_section }}</h4><div class="prose">{{ row.proposed }}</div></div></div>
+{% endif %}
+<h4>Reason</h4><div class="prose" data-testid="amend-reason">{{ row.a.reason|linebreaks }}</div>
+<h4>Impact on owners</h4><div class="prose" data-testid="amend-impact">{{ row.a.impact|linebreaks }}</div>
+{% if row.a.special_matter == "yes" %}<div class="alert danger">{% icon "alert" %}<span>Marked as changing a use of a home, an allocated interest, a boundary or a Declarant right: it needs every affected owner and the Declarant (68 Pa.C.S. § 5219(d)). The ballot can't open with it.</span></div>{% endif %}
+{% if not row.a.special_matter and row.a.ballot.status == "draft" %}<div class="alert warning" data-testid="special-unanswered">{% icon "alert" %}<span>Not yet answered: does this change a use of a home, an allocated interest, a boundary or a Declarant right (68 Pa.C.S. § 5219(d))? Edit it to answer; the ballot can't open until you do.</span></div>{% endif %}

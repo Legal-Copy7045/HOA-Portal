@@ -2417,6 +2417,18 @@ FUNCTIONS += (
         ),
     ),
 )
+# D-AMEND (owner 2026-12-18): amendment ballots (test_amendment_ballots.py)
+FUNCTIONS += (
+    F(
+        "governance.amendment_ballots",
+        "Governance",
+        "Amendment ballots: board members draft a ballot of proposed amendments for a coming "
+        "owners' meeting; the manager, auditor, owners and former owners are refused; paper "
+        "ballots, the teller and recording are covered by governance/tests",
+        ("amendment_ballots.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "former_owner", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -5750,6 +5762,18 @@ DECISIONS["governance.meeting_statute"] = D(
         ("grant", "vote.manage", "manager"),
         ("revoke", "meeting.manage", "president"),
     ),
+)
+
+# D-AMEND (owner 2026-12-18): only the board drafts amendment ballots
+# (regression/scenarios/test_amendment_ballots.py).
+DECISIONS["governance.amendment_ballots"] = D(
+    ("manager", "auditor", "sole_owner", "former_owner", "anonymous"),
+    "The other owners, household members and tenants get the same 403 as sole_owner (vote.manage "
+    "is board only); committees, the ARC reviewer and the sysadmin hold no vote.manage "
+    "(access.permission_rules); no login of their own (sole_no_login, paper_no_login, "
+    "household_no_login, vendor, unenrolled) is sent to sign in like anonymous",
+    ("vote.manage",),
+    targets=(("grant", "vote.manage", "manager"),),
 )
 
 

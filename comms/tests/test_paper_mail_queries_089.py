@@ -32,7 +32,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.134.0 board +1: My items reads delivery requests waiting for a board member
 # (D-NOLOGIN, community.delivery_requests.board_items), once per request.
 # 0.137.0 board +1: My items reads open refund requests (D-REFUND-REQUEST), one query.
-BUDGET = {"board": 210, "manager": 95}
+# 0.141.0 board +1 (D-AMEND): My items reads the open amendment ballots once.
+BUDGET = {"board": 211, "manager": 95}
 
 
 @pytest.fixture(autouse=True)

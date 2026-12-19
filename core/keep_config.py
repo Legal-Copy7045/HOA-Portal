@@ -262,6 +262,8 @@ _RESET = {
         LiveMinutes LiveMinutesApproval MinutesWithheld ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
+        AmendmentBallot Amendment AmendmentPaperCode AmendmentPaperScan AmendmentPaperCheck
+        AmendmentRecord
         AmendmentReviewCertificate QuorumAdjournment
     """,
     "arc": """
