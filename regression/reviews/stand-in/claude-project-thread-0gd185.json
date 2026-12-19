@@ -1,0 +1,36 @@
+{
+ "branch": "claude/project-thread-0gd185",
+ "reviewed_commit": "f78186d36907cbfb79b6f0d0535d3fa61af6423d",
+ "reviewed_at": "2026-12-19 13:42 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "without_yes_or_no strips a leading 'No' determiner and reverses the answer's meaning",
+   "file": "community/assistant.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "note": "YES_NO strips only a reply yes/no (punctuation or you/it/they/not after it); tests for 'No approval is needed' and 'No permission is required'"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "_YOU_CAN_IF's lazy match runs past a 'without approval' clause",
+   "file": "community/assistant.py",
+   "line": 1458,
+   "outcome": "fixed",
+   "note": "At most four words between 'you can' and its condition (_GAP), same for 'can't ... without'; test with the repaint sentence"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "'Not my call' lead shows when the answer says no approval is needed",
+   "file": "community/assistant.py",
+   "line": 1597,
+   "outcome": "fixed",
+   "note": "says_none_needed() skips the lead for no-approval answers; 'can't ... without approval' still gets it; tests for five summaries"
+  }
+ ]
+}

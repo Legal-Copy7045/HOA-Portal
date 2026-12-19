@@ -1455,22 +1455,50 @@ ASKS_LEAVE = re.compile(
     r"|\b(?:allowed|okay|ok|permitted)\b",
     re.I,
 )
-YES_NO = re.compile(r"^\s*(?:yes|no|yep|nope|sure|absolutely|of course)\b[\s,.!:;-]*", re.I)
+# A yes or no said as a reply: followed by punctuation or by "you", "it" or "not", never "No
+# approval is needed" (stand-in SIR-001: that "No" belongs to the sentence).
+YES_NO = re.compile(
+    r"^\s*(?:yes|no|yep|nope|sure|absolutely|of\s+course)"
+    r"(?:\s*[,.!:;-]|(?=\s+(?:you|it|they|not)\b))\s*",
+    re.I,
+)
+# At most four words between "you can" and its condition (SIR-002: a lazy match ran past a
+# "without approval" clause to a later "if you get").
+_GAP = r"(?:\s+[\w']+){0,4}?"
 _YOU_CAN_IF = re.compile(
-    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b[^.;]*?,?\s*)?"
+    r"^(?:you\s+(?:can|may|could|are\s+allowed\s+to|'re\s+allowed\s+to)\b" + _GAP + r",?\s*)?"
     r"(?:as\s+long\s+as|so\s+long\s+as|provided(?:\s+that)?|providing|if|once|but\s+only\s+"
     r"(?:if|after|once))\s+you\s+(?:first\s+)?(?:get|obtain|receive|have|secure)\s+",
     re.I,
 )
 _NOT_WITHOUT = re.compile(
-    r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not)\b[^.;]*?|not)\s+"
+    r"^(?:you\s+(?:can't|cannot|can\s+not|may\s+not|mustn't|must\s+not)\b" + _GAP + r"|not)\s+"
     r"without\s+(?:first\s+)?(?:getting\s+|obtaining\s+|receiving\s+)?",
     re.I,
 )
 
 
+# An answer that says approval is NOT needed (SIR-003): no "not my call" lead over it.
+_NO_APPROVAL = re.compile(
+    r"\b(?:no|don't|doesn't|do\s+not|does\s+not|isn't|aren't|without)\s+(?:[\w']+\s+){0,2}?"
+    r"(?:approv\w*|permission|consent|permit)\b"
+    r"|\b(?:approv\w*|permission|consent|permit)\s+(?:is|are)\s+not\s+(?:needed|required)",
+    re.I,
+)
+_FORBIDS = re.compile(r"\b(?:can't|cannot|can\s+not|may\s+not|must\s+not|mustn't)\b", re.I)
+
+
 def needs_approval(summary: str) -> bool:
     return bool(APPROVAL.search(summary or ""))
+
+
+def says_none_needed(summary: str) -> bool:
+    """True when the answer says no approval is needed ("You don't need approval to..."); a
+    "can't ... without approval" still needs one."""
+    m = _NO_APPROVAL.search(summary or "")
+    if not m:
+        return False
+    return not (m.group(0).lower().startswith("without") and _FORBIDS.search(summary))
 
 
 def without_yes_or_no(summary: str) -> str:
@@ -1594,7 +1622,9 @@ THINKING_LEVELS = ("least", "low", "medium", "high", "google")
 
 def _not_my_call(question: str, summary: str, request=None) -> str:
     """The helper's lead over an approval answer to a "can I...?" question, else ""."""
-    if not needs_approval(summary) or not ASKS_LEAVE.search(question or ""):
+    if not needs_approval(summary) or says_none_needed(summary):
+        return ""
+    if not ASKS_LEAVE.search(question or ""):
         return ""
     from community import acorn_looks, helpers
 

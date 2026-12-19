@@ -103,6 +103,42 @@ def test_other_answers_are_left_as_written():
     assert assistant.without_yes_or_no(approval) == approval
 
 
+@pytest.mark.parametrize(
+    "ai_wrote",
+    [
+        "No approval is needed to plant flowers in your beds.",
+        "No permission is required for a mailbox of the standard design.",
+        "Yes, you can repaint in the same color without approval, but if you get a new color "
+        "in mind you must apply.",
+    ],
+)
+def test_a_no_that_belongs_to_the_sentence_stays(ai_wrote):
+    # Stand-in SIR-001/002: "No approval is needed" never becomes "Approval is needed", and a
+    # condition far from "you can" is never cut into.
+    out = assistant.without_yes_or_no(ai_wrote)
+    if ai_wrote.startswith("No "):
+        assert out == ai_wrote
+    else:
+        assert out.startswith("You can repaint in the same color without approval, but if")
+
+
+@pytest.mark.parametrize(
+    ("summary", "lead"),
+    [
+        ("You don't need approval for annual plantings.", False),
+        ("No approval is needed to plant flowers.", False),
+        ("Approval is not required for a same-color repaint.", False),
+        ("You can't build a shed without approval from the Committee.", True),
+        ("You need approval from the Committee before you start.", True),
+    ],
+)
+def test_no_lead_over_an_answer_that_needs_no_approval(summary, lead):
+    # Stand-in SIR-003.
+    with mock.patch.object(acorn_lines, "not_my_call", return_value="LEAD"):
+        got = assistant._not_my_call("Can I do this?", summary, _request(None))
+    assert (got == "LEAD") is lead
+
+
 def test_the_ai_is_told_not_to_lead_with_yes_over_an_approval():
     assert "Yes, you can, as long as" not in ai.ASSISTANT_SYSTEM
     assert "never open with yes or no" in ai.ASSISTANT_SYSTEM
