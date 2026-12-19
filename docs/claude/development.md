@@ -182,6 +182,16 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
      security claims their code touches, earlier rounds' findings, the findings schema. One fresh read-only
      Opus reviewer gets only that brief (never the builder's notes or reasoning) and writes
      `regression/out/stand-in/findings.json`; it runs beside the ci stage and the changed areas' tests.
+     **Two passes** (D-STAND-IN-LOGIC, owner 2026-12-19: "tune yourself to be better at finding what CR
+     is finding"): `brief` also writes `brief-logic.md`, a line-level logic pass whose checklist comes from
+     what CodeRabbit found after our review (re-checks after a lock, stale forms, every state in scheduled
+     jobs, caps against settings, side effects a rollback leaves, seeded rows against keep_config and the
+     masked copy, words that promise what the code refuses, the regression suite's wiring). A second fresh
+     reviewer takes it side by side with the first and writes `findings-logic.json` (ids SIR-501 on);
+     record both files. Measured on 0.143 and the setup wizard: CodeRabbit findings we had caught first went
+     from 5 of 36 to 22 of 36; about 7 minutes beside the first reviewer's 4, so 0 to 3 added. `--pass design`
+     or `--pass logic` writes one. `brief` and `wait` warn when a diff has over 100 files: CodeRabbit skips
+     those, so release pull requests stay under 100 changed files (owner 2026-12-19; split a big fold).
      When the release's diff-scoped security review (bugs, claims, exposure; CI-014) runs anyway, record its
      three findings files (`--reviewer release-security-review`) instead: no second reviewer.
   2. **Record, fix, give every finding an outcome.** `stand_in_review.py record <findings files>` adds the

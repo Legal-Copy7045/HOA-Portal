@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-31612
+# highest issued: UNIT-33101
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20225,3 +20225,5 @@ UNIT-31071: "community/tests/test_owner_setup.py::test_all_set_does_not_claim_em
 UNIT-31072: "community/tests/test_owner_setup.py::test_the_paying_cards_show_the_hoa_costs_when_the_board_shows_them"
 UNIT-31073: "community/tests/test_owner_setup.py::test_the_wizard_return_is_bound_to_the_home_and_the_set_up_started_from_it"
 UNIT-31074: "community/tests/test_owner_setup.py::test_confirming_the_text_code_returns_to_the_step_to_save_the_choice"
+UNIT-33100: "core/tests/test_ci_stand_in.py::test_the_brief_has_a_line_level_logic_pass"
+UNIT-33101: "core/tests/test_ci_stand_in.py::test_a_diff_over_100_files_warns"
