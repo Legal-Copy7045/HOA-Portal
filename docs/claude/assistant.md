@@ -21,6 +21,8 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
   every document and says when the named one is silent.
 - Amendments: an amendment passage that names "Section N.N ... amended" carries
   `amends`; it is sent with any section it changes and shown beside it, newest first.
+- The Community guide's filled topics and board answers (source `community`, everyone who may
+  ask; "The Community guide" below, D-COMMUNITY-GUIDE).
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers or words the passages don't support is dropped.
@@ -81,7 +83,7 @@ need a page or could it be done from the Acorn window?"), with "See what the con
 folded. In the panel the form opens under the answer (`X-Assistant: 1` gives `send_inline.html`;
 Send gives the "Sent!" line `sent_inline.html` with a link to the request; Cancel puts the link
 back), with normal-size Send and Cancel; the page stays for no-script browsers and old links. Send makes the person's own general
-request (`operations.submit_request`, subject "Question from Ask Acorn: ...") and audits
+request (`operations.submit_request`, subject "Question from the help assistant: ...") and audits
 `assistant.sent_to_board` (request id, whether the conversation went; no text). The
 conversation (the last 6 questions and the answers as shown, which can include the
 person's own "my home" lines) lives only in the person's session row, so it is tied to the
@@ -91,10 +93,21 @@ Ask the board link instead.
 
 ## Gemini's provider test
 
-Its own task `core.tasks.gemini_check` (every 30 minutes, 7 a.m.-10 p.m. community
-time; none overnight), skipped when a real AI request worked in the last 30 minutes,
-which is recorded as the test (`ProviderCheck` code `in_use`). "Test providers now"
-tests every provider.
+Its own task `core.tasks.gemini_check` runs each minute and tests only when due by the
+board's Help assistant settings (D-AI-CHECKS, owner 2026-12-18: "settings on the AI tool,
+so they can be tuned without a release"): `ai.check_minutes` (15), `ai.check_hours`
+(around the clock; or 6-23, 7-22, 8-20 community time), and while Gemini is down (the
+newest test failed, or a real call failed after it) `ai.recheck_minutes` (2) until it
+answers. Skipped when a real AI request worked in the last `ai.check_minutes`, which is
+recorded as the test (`ProviderCheck` code `in_use`). The test reads the model's
+description (nothing billed); when the model in use is busy (429/500/503) it tries
+`core.ai.busy_fallbacks` in turn and passes if one answers, so it fails only when every
+model a real request would try is down. "Test providers now" tests every provider.
+
+Hiding Ask Acorn: a failed test or a failed call (not a content failure) hides it for at
+most `ai.hide_minutes` (15; a busy blip 2 minutes); a test that passes after the failure
+brings it back at once (`core.ai_usage.checked_since`). The four settings are operational
+(`core.rule_guard.NOT_CONTROLS`).
 
 ## Records
 
@@ -383,3 +396,102 @@ board?" / "Who is the treasurer?" (intent `board`, quick only, never an AI inten
 names never go to the AI). Sections: a bare "8.10" counts as a section only where it carries on
 its Article's numbering (`_numbered`; SPLIT_VERSION 4), so §§ 8.10-8.14 and 3.10 are their own
 passages instead of being filed under 8.9 and 3.9.
+
+## Helpers: Acorn or another friend (D-HELPERS)
+
+Owner 2026-12-18 ("These are great, build them all. Default community setting and each login can
+choose their own helper in their profile page - on first use, ask if the person wants to pick a
+different friend"). Ten helpers (`community/helpers.py` `HELPERS`): Acorn, Marina (otter), Oakley
+(owl), Benny (beaver), Rusty (fox), Hazel (squirrel), Duncan and Lilly (two English bulldogs, one
+choice), Mittens (tabby cat), Porch (little house) and Help (no character; its button reads "Ask a
+question"). The board picks the community's default with the `assistant.helper` setting (Help
+assistant group, Community setup; default Acorn). Each login may pick their own on My profile ->
+Your helper (`User.helper`, empty for the community's choice; `helper_save`, POST only, the
+person's own row only, needs the assistant on and `assistant.ask`). The first time someone sees
+the helper's welcome it asks "Would you like a different friend?" with "Pick a different friend"
+(My profile) and "Keep <name>"; either answer, or saving on My profile, sets `User.helper_asked`
+and the question stops. Keep answers by fetch inside the panel; without scripts it posts and
+returns only to a same-site `next`. A display choice, never a permission, not audited (like D182).
+
+Only the name, the drawing and a few playful lines change; answers, limits, what the AI is sent
+and what is kept are the same whoever is picked. Greetings for the day swap "I'm Acorn" for the
+helper's name; lines that only fit Acorn (`acorn_lines.ACORN_ONLY`: acorns, oaks, his cap and
+glasses) are never used by the others, who add their own busy lines and subtitles. The board sees
+"Question from the help assistant" whoever was picked. Duncan and Lilly: one dog turns up at
+random per visit (session `helper_visit`, kept for the day), the button and panel use that dog's
+name, and the panel's subtitle says where the other is (`helper_art.json` `away`; on a day of
+remembrance plainly "<other> says hello too.").
+
+Every helper wears Acorn's look for the day (D-ACORN-LOOKS, same days, choices and quiet days):
+Acorn keeps his own drawings; the others are fixed SVG drawings in `community/helper_art.json`
+(art, colours, and each look's pieces: headwear, a topper, a chest pin or tie, a red nose, a
+banner, the scene around them, placed by each helper's head, chest and nose anchors in
+`helpers.drawing`). Their colours are added to `acorn_defs.html` (`{% helper_defs %}`). They
+hop, blink and bounce like Acorn and have their own thinking motion (`data-motion`: tilt, sway,
+nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project files
+`personas/festive/`.
+
+## The Community guide (D-COMMUNITY-GUIDE)
+
+Owner 2026-12-18: owners will ask about trash, recycling, utilities and the township, none of
+which the governing documents hold; Acorn answers only from text in the portal, so the board
+keeps a guide of everyday facts and Acorn reads it. "Allow the board to add a question and an
+answer if we're seeing a trend in Acorn." Optional feature `community_guide` (on by default).
+
+Code: `community/guide_catalogue.py` (the ready-made topics), `community/community_guide.py`
+(reading, saving, Acorn's passages, unanswered groups, import), `community/guide_views.py`,
+`templates/community/community_guide/`, model `GuideEntry` (`community/models_guide.py`).
+
+### Topics
+
+- 128 ready-made topics in 14 sections; 19 belong to the Pennsylvania pack, shown when the rule
+  `guide.state_pack` is `pa` (the default; `none` hides them). Another state is a new pack: a
+  few catalogue lines with that pack's key and a choice on the rule.
+- Each topic has short blanks (fields), an optional note, who runs it, an https:// link, a
+  check-again period (1, 3, 6, 12 or 24 months; holiday trash schedule 1) and the date it was
+  last checked. A `hint` says where to look, never an answer: the catalogue ships no answers.
+- Facts only. A rule (where cans are kept, parking, fences) stays in the governing documents;
+  wording that reads like a rule (`RULE_WORDS`) gets a warning, never a refusal.
+- Public details only: offices, companies, their numbers and websites. An email at a free mail
+  provider (`PERSONAL_EMAIL`) is refused as a neighbor's detail.
+- Things the portal already answers (dues, autopay, ARC requests, resale certificates, meetings,
+  votes, the directory, vendor reviews) are not topics: Acorn answers them from Help.
+
+### Records and permissions
+
+- `GuideEntry` is append-only (model, trigger): every save, Still right, switch off or take-down
+  is a new row; the newest row of a key is current, the rest its history. Ready-made topics
+  use their catalogue key; the board's own questions are `qa-<n>`.
+- `community_guide.view`: everyone who reads Help. `community_guide.edit`: the board; any one
+  board member saves (owner's recommended choice 2026-12-18: information, not a decision).
+- Audit: `community_guide.saved` / `checked` / `switched` / `removed` / `imported`, the key and
+  counts only, never the text.
+
+### Pages
+
+- Help, Community guide (`/help/community/`): filled topics by section, search, Checked month
+  (a warning badge once past the check date), who runs it and "check with them for changes".
+- The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
+  couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
+  answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
+  200 KB at most, fills blank topics only and adds board answers once).
+
+### Acorn
+
+- Filled topics and board answers are library passages (source `community`) for everyone who
+  may ask; part of the fingerprint, so a save rebuilds the library. Label
+  "Community guide: <section>: <topic>"; text: the fields, note, website, "Checked <Month
+  Year>.", "Run by X, so check with them for changes." for anyone outside the HOA, and "This was
+  last checked N months ago and may be out of date." past the check date.
+- A blank or switched-off topic is not in the library, so Acorn says the documents don't cover
+  it and offers to send the question to the board (the usual not-found path).
+- Unanswered groups (`community_guide.gaps`): the kept `AssistantQuestion` rows with outcome
+  not_found (no names, `assistant.keep_days`), grouped by the blank ready-made topic sharing the
+  most words with the question, else by its first three content words; most asked first;
+  groups whose topic is now filled or switched off, or whose wording a board answer lists, drop
+  off. A rule-like group ("can I park", "how tall") is pointed at the governing documents.
+
+### Not in the repository
+
+A community's real answers are never committed: they are typed on the portal or pasted on
+Import. Tests use fictional places (Lakeview Township, Hillcrest Disposal).

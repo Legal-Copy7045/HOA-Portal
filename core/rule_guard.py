@@ -154,6 +154,11 @@ NOT_CONTROLS = frozenset(
         "assistant.per_day",
         "assistant.per_month",
         "assistant.keep_days",
+        # D-AI-CHECKS: how often the AI service is checked and how long a failure hides
+        # Ask Acorn; operational timings, not controls.
+        "ai.check_minutes",
+        "ai.recheck_minutes",
+        "ai.hide_minutes",
         "arc.completeness_days",
         "arc.review_days",
         "arc.appeal_days",

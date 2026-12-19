@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("community", "0059_assistant_help_pages"),
+        ("community", "0060_community_guide"),
     ]
 
     operations = [

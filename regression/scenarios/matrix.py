@@ -520,6 +520,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "paper_fee.yaml",
             "fees_and_fines.yaml",
             "email_no_login.yaml",
+            "email_followups.yaml",
         ),
         (
             "sole_owner",
@@ -2379,6 +2380,29 @@ FUNCTIONS += (
         "an answer quoted from the documents; What people asked is the board's (no names); "
         "everyone else is refused",
         ("help_assistant.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
+# D-COMMUNITY-GUIDE (owner 2026-12-18): the Community guide (test_community_guide.py)
+FUNCTIONS += (
+    F(
+        "help.community_guide",
+        "Help",
+        "Community guide: everyone with community pages reads the everyday facts the board "
+        "fills in; board members fill in topics and add their own questions and answers; "
+        "everyone else is refused",
+        ("community_guide.yaml",),
         (
             *_BOARD,
             "manager",
@@ -5748,6 +5772,27 @@ DECISIONS["help.assistant"] = D(
     ("assistant.ask", "assistant.review"),
 )
 
+
+# D-COMMUNITY-GUIDE (owner 2026-12-18): everyone with community pages reads the guide; only the
+# board edits it (regression/scenarios/test_community_guide.py).
+DECISIONS["help.community_guide"] = D(
+    (
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "view_only",
+        "former_owner",
+        "anonymous",
+    ),
+    "Every other owner, household member and committee member holds the same "
+    "community_guide.view as sole_owner (residents) and no community_guide.edit; no login of "
+    "their own (sole_no_login, paper_no_login, household_no_login, vendor, unenrolled) is sent "
+    "to sign in like anonymous",
+    ("community_guide.view", "community_guide.edit"),
+)
 
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role.
 DECISIONS["help.guides"] = D(

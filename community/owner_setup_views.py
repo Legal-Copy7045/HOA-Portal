@@ -247,22 +247,25 @@ def _act_pay(request, action):
 
 
 def _helper_context(request) -> dict:
-    from django.utils.safestring import mark_safe
-
     from community import helpers  # only once the helpers are in (wiz.helpers_ready)
 
     choices = helpers.picker(request.user)
     return {
         "helpers": choices,
         "any_chosen": any(h["chosen"] for h in choices),
-        "helper_defs": mark_safe(helpers.defs()),  # noqa: S308  # nosec B308 B703 - fixed art in the repository
     }
 
 
 def _act_helper(request, action):
+    from community import helpers
+
+    if action == "skip":
+        # The wizard replaces the helper's first-use question: skipping keeps
+        # the community's choice and it isn't asked again.
+        helpers.keep(request.user)
+        return None
     if action != "next":
         return None
-    from community import helpers
 
     key = request.POST.get("helper", "")
     key = "" if key == "default" else key
@@ -291,7 +294,6 @@ def _done(request):
         helper = {
             "name": h.name,
             "drawings": [mark_safe(helpers.drawing(a, "everyday")) for a in arts],  # noqa: S308  # nosec B308 B703
-            "defs": mark_safe(helpers.defs()),  # noqa: S308  # nosec B308 B703
         }
     return render(
         request,

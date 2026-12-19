@@ -73,10 +73,10 @@ def api_key() -> str:
     return credentials.get("GEMINI_API_KEY") or ""
 
 
-def ping() -> None:
+def ping(model: str = "") -> None:
     """Ask for the model's description (no data is sent): proves the key and
-    the model name. Raises AIError."""
-    key, model = api_key(), current_model()
+    the model name (``model``, else the one in use). Raises AIError."""
+    key, model = api_key(), model or current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
     req = http_request(
@@ -270,6 +270,15 @@ RETRY_WAITS = (1.5, 3.5)
 BUSY_FALLBACK_MODELS = ("gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
 
 
+def busy_fallbacks(model: str) -> list[str]:
+    """The models tried, in order, when ``model`` stays busy: only a "-latest"
+    alias has any (a pinned model is the board's own choice). The Gemini check
+    tries them too (D-AI-CHECKS), so it fails only when every one is down."""
+    if not model.endswith("-latest"):
+        return []
+    return [m for m in BUSY_FALLBACK_MODELS if m != model and valid_model(m)]
+
+
 def _sleep(seconds: float) -> None:
     import time
 
@@ -313,9 +322,7 @@ def _post_with_retries(model: str, data, key: str, timeout: int):
         def data(_name, with_thinking=True):
             return body
 
-    models = [model] * (1 + len(RETRY_WAITS))
-    if model.endswith("-latest"):
-        models += [m for m in BUSY_FALLBACK_MODELS if m != model and valid_model(m)]
+    models = [model] * (1 + len(RETRY_WAITS)) + busy_fallbacks(model)
     last = None
     deadline = _clock() + timeout + RETRY_SLACK
     for i, name in enumerate(models):

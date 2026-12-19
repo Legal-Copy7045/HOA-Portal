@@ -2,7 +2,7 @@
 {% load portal %}
 {% block step_title %}You're all set{% endblock %}
 {% block step %}
-  {% if helper %}<div class="wizard-hero" aria-hidden="true"><svg width="0" height="0" class="sr-only"><defs>{{ helper.defs }}</defs></svg>{% for d in helper.drawings %}<svg viewBox="0 0 64 64" width="72" height="72">{{ d }}</svg>{% endfor %}</div>{% endif %}
+  {% if helper %}{% include "community/assistant/acorn_defs.html" %}<div class="wizard-hero" aria-hidden="true" data-testid="wizard-done-helper">{% for d in helper.drawings %}<svg class="acorn-m helper-m" viewBox="0 0 64 64" width="72" height="72" focusable="false">{{ d }}</svg>{% empty %}<svg class="acorn-m" viewBox="0 0 64 64" width="72" height="72" focusable="false"><g class="acorn-all">{% include "community/assistant/acorn_everyday.html" %}</g></svg>{% endfor %}</div>{% endif %}
   <h1>You're all set!</h1>
   <ul class="wizard-summary" data-testid="wizard-summary">
     <li>{% if row.home_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} Your home</li>

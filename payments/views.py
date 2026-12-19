@@ -25,10 +25,12 @@ from payments import services as fees
 from payments.models import (
     AlertKind,
     CheckoutState,
+    EventKind,
     PaymentAlert,
     PendingCheckout,
     RefundRequest,
     StripeDifferenceClosure,
+    StripeEvent,
     StripePayment,
     StripePayout,
     StripeReconciliation,
@@ -299,6 +301,73 @@ def payment_receipt(request, pk):
 
 # --- Board -------------------------------------------------------------------------------
 
+RECENT_LIMIT = 50
+# What each kind of Stripe event reads as in "Recent online transactions", and
+# the open board item that says it is not on the home's account yet.
+_EVENT_WORDS = {
+    EventKind.REFUND_SEEN: ("Refund", AlertKind.REFUND, "To record"),
+    EventKind.DISPUTE_SEEN: ("Dispute", AlertKind.DISPUTE, "To answer"),
+    EventKind.RETURNED: ("Bank payment returned", AlertKind.RETURNED, "To record"),
+}
+
+
+def recent_transactions(user) -> list[dict]:
+    """Recent online payments with the refunds, disputes and bank returns
+    Stripe reported after them, newest first (owner 2026-12-18: "Recent
+    online transactions, to cover all"). Each money-out row names the payment
+    it came from by its receipt number and says when it still waits in
+    "Needs the board" (not on the home's account yet). Three queries,
+    whatever the number of rows."""
+    payments = list(
+        StripePayment.objects.for_user(user).select_related("lot", "checkout")[:RECENT_LIMIT]
+    )
+    events = list(
+        StripeEvent.objects.for_user(user)
+        .filter(kind__in=list(_EVENT_WORDS))
+        .select_related("payment__lot")
+        .order_by("-seen_at", "-id")[:RECENT_LIMIT]
+    )
+    open_keys = set(
+        PaymentAlert.objects.for_user(user)
+        .filter(
+            resolved_at__isnull=True,
+            kind__in=[kind for _w, kind, _s in _EVENT_WORDS.values()],
+            key__in=[e.stripe_id for e in events],
+        )
+        .values_list("kind", "key")
+    )
+    rows = [
+        {
+            "when": p.recorded_at,
+            "kind": "Payment",
+            "payment": p,
+            "lot": p.lot,
+            "amount_cents": p.base_cents,
+            "surcharge_cents": p.surcharge_cents,
+            "ref": p.payment_intent_id,
+            "money_out": False,
+            "waiting": "",
+        }
+        for p in payments
+    ]
+    for e in events:
+        words, alert_kind, waiting = _EVENT_WORDS[e.kind]
+        rows.append(
+            {
+                "when": e.seen_at,
+                "kind": words,
+                "payment": e.payment,
+                "lot": e.payment.lot,
+                "amount_cents": e.amount_cents,
+                "surcharge_cents": 0,
+                "ref": e.stripe_id,
+                "money_out": True,
+                "waiting": waiting if (alert_kind, e.stripe_id) in open_keys else "",
+            }
+        )
+    rows.sort(key=lambda r: r["when"], reverse=True)
+    return rows[:RECENT_LIMIT]
+
 
 @login_required
 def online_payments(request):
@@ -310,9 +379,7 @@ def online_payments(request):
         "payments/board.html",
         {
             "config": cfg,
-            "payments": StripePayment.objects.for_user(request.user).select_related(
-                "lot", "checkout"
-            )[:50],
+            "transactions": recent_transactions(request.user),
             "processing": PendingCheckout.objects.for_user(request.user)
             .filter(state=CheckoutState.PROCESSING)
             .select_related("lot"),

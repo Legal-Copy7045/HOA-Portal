@@ -58,7 +58,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import Account, AccountContact, ContactKind, Ownership, Person
 from core.money import format_cents
-from core.policy import can, require
+from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from ledger.models import StatementSend
 
@@ -221,9 +221,13 @@ def _key_period(account: Account, key: str, today: datetime.date | None = None):
     return _month_period(account, key)
 
 
-def read_period(account: Account, key: str, today: datetime.date | None = None):
+def read_period(
+    account: Account, key: str, today: datetime.date | None = None, *, any_month: bool = False
+):
     """(key, as_of, label) of an offered period or a "Statement for..."
-    period; StatementSendError otherwise."""
+    period; StatementSendError otherwise. ``any_month``: also any past month
+    of the account beyond the offered year (the system's mailed fallback,
+    ``fallback_period``)."""
     today = today or timezone.localdate()
     key = (key or CURRENT).strip()
     year = summary_year(key)
@@ -237,6 +241,8 @@ def read_period(account: Account, key: str, today: datetime.date | None = None):
             return key, period.end, f"from {period.start:%b %-d, %Y} to {period.end:%b %-d, %Y}"
         return key, period.end, _period_words(custom)
     offered = dict(periods(account, today))
+    if any_month and key not in offered and key == fallback_period(account, key, today):
+        offered[key] = key
     if key not in offered:
         raise StatementSendError("Choose today's statement or one of the past months listed.")
     if key == CURRENT:
@@ -259,6 +265,27 @@ def period_label(key: str) -> str:
         return f" for {_month_end(*map(int, key.split('-'))):%B %Y}"
     except ValueError:
         return ""
+
+
+_MONTH_KEY = re.compile(r"(\d{4})-(\d{2})")
+
+
+def fallback_period(account: Account, key: str, today: datetime.date | None = None) -> str:
+    """The statement mailed when a month's statement email failed (D-NOLOGIN,
+    Aikido PR 224): that month when it is a past month of ``account``
+    (from its opening, before its closing), else today's statement of the
+    account."""
+    today = today or timezone.localdate()
+    found = _MONTH_KEY.fullmatch(key or "")
+    if not found or not 1 <= int(found.group(2)) <= 12:
+        return CURRENT
+    year, month = int(found.group(1)), int(found.group(2))
+    end = _month_end(year, month)
+    if end >= today or end < account.opened_on:
+        return CURRENT
+    if account.closed_on is not None and datetime.date(year, month, 1) >= account.closed_on:
+        return CURRENT
+    return f"{year:04d}-{month:02d}"
 
 
 def _owner_names(lot_id: int) -> str:
@@ -453,10 +480,11 @@ def _people(account: Account) -> dict[int, str]:
 
 def email_recipients(account: Account) -> list[dict]:
     """The monthly statement email's recipients (``statement_email.recipients``),
-    each with the name of the person it belongs to."""
+    each with the name of the person it belongs to and whether they have a
+    login."""
     from ledger import statement_email
 
-    found = [r.email for r in statement_email.recipients(account)]
+    found = statement_email.recipients(account)
     people = _people(account)
     from community.services import email_on_file
 
@@ -466,7 +494,11 @@ def email_recipients(account: Account) -> list[dict]:
             email_on_file(person): person.display_name
             for person in Person.objects.filter(pk__in=list(people)).select_related("user")
         }
-    return [{"email": e, "name": names.get(e.lower(), "")} for e in found]
+    # D-NOLOGIN: someone emailed without a login gets no signed-in links.
+    return [
+        {"email": r.email, "name": names.get(r.email.lower(), ""), "has_login": r.has_login}
+        for r in found
+    ]
 
 
 def letter_groups(lot, channel: str) -> list[dict]:
@@ -503,18 +535,67 @@ def _pages(account: Account, key: str, as_of: datetime.date) -> int:
     return 1 + pdf.page_count(paras, margin=margin)
 
 
-def plan(lot, *, channel: str, period: str, actor) -> Plan:
-    """Who would get the home's statement and how (read-only)."""
+def _given_account(lot, account: Account, actor) -> Account:
+    """An account named by the system's mailed fallback (Aikido PR 224 round
+    3): never from a page, and only an account of this home."""
+    if actor is not SYSTEM:
+        raise StatementSendError("Choose the home's statement from its account page.")
+    if account.lot_id != lot.pk:
+        raise StatementSendError("That account is not this home's.")
+    return account
+
+
+def former_letters(account: Account, as_of: datetime.date) -> list[dict]:
+    """Letters for an account that is no longer the home's current one: its
+    own owners as at ``as_of`` (never the new owners), each at their own
+    mailing address (``former_owner_address``: never the home they sold),
+    one letter per address; nobody without one."""
+    from community.services import _address_key, _names, former_owner_address
+
+    groups: dict[str, dict] = {}
+    with system_access("statement send: a former account's owners"):
+        people = {p.pk: p for p in Person.objects.filter(pk__in=_account_owner_ids(account, as_of))}
+        for pid in _account_owner_ids(account, as_of):
+            person = people.get(pid)
+            address = former_owner_address(person, account.lot) if person else ""
+            if not address:
+                continue
+            g = groups.setdefault(
+                _address_key(address),
+                {"lot": account.lot, "people": [], "names": [], "address": address, "fixed": True},
+            )
+            g["people"].append(person.pk)
+            g["names"].append(person.display_name)
+    for g in groups.values():
+        g["owner_names"] = _names(g["names"])
+    return list(groups.values())
+
+
+def plan(lot, *, channel: str, period: str, actor, account: Account | None = None) -> Plan:
+    """Who would get the home's statement and how (read-only). ``account``:
+    only the system's mailed fallback names one (``_given_account``); a page
+    always sends the home's current account."""
     from comms import services as comms
 
     require(actor, "statements.send")
     if channel not in CHANNEL_LABELS:
         raise StatementSendError("Choose how to send it: as each owner chose, email or mail.")
-    account = current_account(lot)
+    given = account is not None
+    current = current_account(lot)
+    account = _given_account(lot, account, actor) if given else current
     if account is None:
         raise StatementSendError("This home has no current owners' account.")
-    key, as_of, label = read_period(account, period)
+    key, as_of, label = read_period(account, period, any_month=given)
     out = Plan(lot, account, channel, key, as_of, label)
+    if current is None or account.pk != current.pk:
+        # Sold since: that account's own owners by mail, never the new owners.
+        if channel != MAIL:
+            raise StatementSendError("A former owners' statement goes by mail.")
+        out.letters = former_letters(account, as_of)
+        if out.letters:
+            out.service = comms.print_mail_outlook(len(out.letters), _pages(account, key, as_of))
+        out.recent = _recent(account)
+        return out
     if channel in (EMAIL, CHOSEN):
         out.emails = email_recipients(account)
     out.letters = letter_groups(lot, channel)
@@ -561,9 +642,33 @@ def _letter_words(p: Plan) -> tuple[str, str]:
     return subject, body
 
 
-def _email_body(p: Plan) -> str:
+def base_url(path: str) -> str:
+    return settings.PORTAL_BASE_URL + path
+
+
+def _email_body(p: Plan, *, has_login: bool = True) -> str:
+    """The email's words. ``has_login`` False (D-NOLOGIN, owner 2026-12-17:
+    a login is the owner's choice): no signed-in links (My account, My
+    profile, paying online); how to ask for an invitation instead, as the
+    monthly statement email says."""
     from community.terms import charge_term
     from ledger import go_live, services
+    from ledger.statement_email import NO_LOGIN_LINES, WHY_LINES_NO_LOGIN
+
+    online = (
+        ["See your account online:", base_url(reverse("my_account"))]
+        if has_login
+        else [*NO_LOGIN_LINES, base_url("/")]
+    )
+    why = (
+        [
+            "The association sent you this statement. To change how you get statements and "
+            "notices, see My profile:",
+            base_url(reverse("my_profile")),
+        ]
+        if has_login
+        else WHY_LINES_NO_LOGIN
+    )
 
     base = settings.PORTAL_BASE_URL
     owed = services.balance(p.lot.pk, account=p.account.pk)
@@ -578,12 +683,21 @@ def _email_body(p: Plan) -> str:
                 "with the balance at its start and end, and the year's requests, violations "
                 "and documents for the home.",
                 "",
-                "See it online at any time on My account:",
-                base + reverse("my_account"),
+                *(
+                    ["See it online at any time on My account:", base + reverse("my_account")]
+                    if has_login
+                    else [*NO_LOGIN_LINES, base + "/"]
+                ),
                 "",
-                "The association sent you this summary. To change how you get statements and "
-                "notices, see My profile:",
-                base + reverse("my_profile"),
+                *(
+                    [
+                        "The association sent you this summary. To change how you get "
+                        "statements and notices, see My profile:",
+                        base + reverse("my_profile"),
+                    ]
+                    if has_login
+                    else WHY_LINES_NO_LOGIN
+                ),
                 "",
                 f"-- \n{settings.SITE_NAME}",
             ]
@@ -603,19 +717,18 @@ def _email_body(p: Plan) -> str:
         # Online first (owner 2026-12-04).
         from payments.services import email_pay_lines
 
-        pay = email_pay_lines(pay_link=base + reverse("my_account"))
+        pay = email_pay_lines(
+            pay_link=base + reverse("my_account"), online=None if has_login else False
+        )
         if pay:
             lines += ["", *pay]
     lines += [
         "",
-        "See your account online:",
-        base + reverse("my_account"),
+        *online,
         "",
         "Your statement is attached (PDF).",
         "",
-        "The association sent you this statement. To change how you get statements and "
-        "notices, see My profile:",
-        base + reverse("my_profile"),
+        *why,
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
@@ -632,7 +745,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     data = statement_pdf(p.account, p.period)
     when = "" if p.period == CURRENT else f" {p.period_label}"
     subject = f"[{short_name()}] Your account statement{when}"
-    body = _email_body(p)
+    bodies = {True: _email_body(p), False: _email_body(p, has_login=False)}
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
     year = summary_year(p.period)
     if year is not None:
@@ -646,7 +759,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     for r in p.emails:
         message = EmailMessage(
             subject,
-            body,
+            bodies[bool(r.get("has_login", True))],
             None,
             [r["email"]],
             connection=connection,
@@ -675,6 +788,7 @@ def send(
     mail_class: str = "first_class",
     actor,
     request=None,
+    account: Account | None = None,
 ) -> dict:
     """Send the home's statement now. ``again`` confirms a second send
     within ``RECENT_MINUTES``; ``mail_class`` how letters go (0.71.0:
@@ -689,7 +803,8 @@ def send(
     from core.locks import lock
 
     require(actor, "statements.send")
-    account = current_account(lot)
+    given = account
+    account = _given_account(lot, account, actor) if account is not None else current_account(lot)
     for matter in (lot, account):
         if matter is not None:
             conflicts.refuse(
@@ -706,7 +821,7 @@ def send(
         raise StatementSendError("Choose how to mail it.")
     certified = mail_class != document_send.FIRST_CLASS
     receipt = mail_class == document_send.CERTIFIED_RECEIPT
-    p = plan(lot, channel=channel, period=period, actor=actor)
+    p = plan(lot, channel=channel, period=period, actor=actor, account=given)
     if p.nobody:
         raise StatementSendError(
             "Nobody on this account can be sent the statement this way: "
@@ -754,16 +869,20 @@ def send(
                 email_failed=failed,
                 letters=len(p.letters),
                 mailing=mailing,
-                sent_by=actor,
+                sent_by=None if actor is SYSTEM else actor,
             )
     outcome, service = ("", {})
-    if mailing is not None:
+    # The system's own send (the statement mailed after a failed email) leaves
+    # its letter in Paper mail for the board to send (My items asks), as the
+    # former owners' statements do: the print-and-mail service's records name
+    # a person (Aikido PR 233).
+    if mailing is not None and actor is not SYSTEM:
         outcome, service = comms.send_if_service_ready(
             mailing.pk, actor=actor, request=request, receipt=receipt
         )
     record_event(
         "ledger.statement_sent",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=p.account,
         metadata={
@@ -881,7 +1000,8 @@ def history(lot_id: int, limit: int = 10) -> list[dict]:
                 "record": r,
                 "text": f"{what} sent " + " and ".join(how) + f" on {on:%b} {on.day}",
                 "post": post,
-                "by": senders.get(r.sent_by_id, ""),
+                # Empty sender: the portal mailed it after the email failed.
+                "by": senders.get(r.sent_by_id, "") if r.sent_by_id else "The portal",
                 "channel": CHANNEL_LABELS.get(r.channel, r.channel),
                 "mailing_id": r.mailing_id,
             }

@@ -1801,6 +1801,9 @@ class LotMapSettings(models.Model):
 # --- The help assistant (D-ASSISTANT): community/models_assistant.py ---------------------------
 from community.models_assistant import *  # noqa: E402, F403
 
+# --- The Community guide (D-COMMUNITY-GUIDE): community/models_guide.py -----------------------
+from community.models_guide import *  # noqa: E402, F403
+
 
 class OwnerSetupProgress(ScopedModel):
     """The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): which steps a

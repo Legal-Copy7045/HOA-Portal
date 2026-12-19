@@ -1,0 +1,5 @@
+# D-AIKIDO-LAST (owner 2026-12-18): Aikido never has the last word on a pull request.
+# `match` runs over "<stage>:<check>".
+- feature: "ci-result fails while a review conversation Aikido started is unresolved and ends with Aikido (a new finding or a follow-up such as 'Partially fixed'), other than Aikido's own closing note; aikido-recheck.yml re-runs only ci-result when a review comment, review or conversation changes on a ready same-repository pull request; comment text never becomes a workflow command"
+  since: "0.138"
+  match: ["^unit:core/tests/test_ci_aikido_last\\.py::"]

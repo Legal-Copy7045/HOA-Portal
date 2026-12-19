@@ -158,8 +158,7 @@ def test_voting_notice_goes_by_email_and_that_home_gets_no_letter(
     assert emailed_lot.pk not in unreached and login_lot.pk not in unreached
     assert paper_voting.notice_email_targets() == {emailed_lot.pk: ["casey.m@example.com"]}
 
-    target = mock.MagicMock(spec=["pk", "title", "meeting_id"])
-    target.pk, target.title, target.meeting_id = 7, "Lakeview fence rule", None
+    target = _vote_target()
     with (
         mock.patch("governance.window.window", return_value=(None, None)),
         mock.patch("governance.vote_documents.frozen", return_value=None),
@@ -434,10 +433,18 @@ def test_a_board_member_of_the_household_gets_no_approve_button(w, rf):
     assert dr.card(w["other"], w["casey"])["may_decide"]
 
 
-def _vote_target(pk=7):
-    target = mock.MagicMock(spec=["pk", "title", "meeting_id"])
-    target.pk, target.title, target.meeting_id = pk, "Lakeview fence rule", None
-    return target
+def _vote_target():
+    """A real vote (D-SENDREC: the send record names it, and the send reads
+    it again)."""
+    from governance import services as gov
+    from governance.models import VoteKind
+
+    return gov.create_vote(
+        title="Lakeview fence rule",
+        kind=VoteKind.FORMAL,
+        options=["Yes", "No"],
+        actor=make_member(board=True),
+    )
 
 
 def test_a_failed_voting_notice_email_puts_that_home_in_a_paper_batch(
@@ -597,7 +604,9 @@ def test_a_no_login_co_owner_gets_the_notice_when_a_co_owner_has_a_login():
     assert lot.pk not in paper_voting.unreached_lot_ids()
 
 
-def test_a_failed_statement_email_without_a_login_mails_the_statement():
+def test_a_failed_statement_email_without_a_login_mails_the_statement(
+    django_capture_on_commit_callbacks,
+):
     from community.models import Account
     from ledger import statement_email
 
@@ -608,6 +617,7 @@ def test_a_failed_statement_email_without_a_login_mails_the_statement():
     with (
         mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("mail down")),
         mock.patch("ledger.statement_send.send") as mailed,
+        django_capture_on_commit_callbacks(execute=True),
     ):
         assert statement_email.send_for_account(account, year=TODAY.year, month=TODAY.month) == 0
     mailed.assert_called_once()
@@ -626,17 +636,24 @@ def test_a_request_is_refused_once_a_login_is_linked(w):
             dr.approve(req, actor=w["other"], request=w["other_req"])
 
 
-def test_a_failed_statement_email_for_a_past_month_mails_that_month():
+def test_a_failed_statement_email_for_a_past_month_mails_that_month(
+    django_capture_on_commit_callbacks,
+):
     """Aikido PR 224 round 2: never today's statement for a past month's run."""
     from community.models import Account
     from ledger import statement_email
 
     lot = LotFactory()
     _owner(lot, "Casey Madeup", "casey.m@example.com", consent=True)
+    past = TODAY.replace(day=1) - datetime.timedelta(days=1)
     with system_access("t"):
         account = Account.objects.get(lot=lot, closed_on__isnull=True)
-    past = TODAY.replace(day=1) - datetime.timedelta(days=1)
-    with mock.patch("ledger.statement_send.send") as mailed:
+        Account.objects.filter(pk=account.pk).update(opened_on=past.replace(day=1))
+        account.refresh_from_db()
+    with (
+        mock.patch("ledger.statement_send.send") as mailed,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         statement_email._mail_after_failed_email(account, year=past.year, month=past.month)
     assert mailed.call_args.kwargs["period"] == f"{past.year:04d}-{past.month:02d}"
 

@@ -221,6 +221,20 @@
         });
       });
     }
+    // First use (D-HELPERS): "Keep Acorn" answers the question without leaving the page.
+    Array.prototype.forEach.call(inner.querySelectorAll("form[data-helper-keep]"), function (keepForm) {
+      if (keepForm.assistantReady) return;
+      keepForm.assistantReady = true;
+      keepForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        fetch(keepForm.action, { method: "POST", body: new FormData(keepForm), credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+          .then(function (r) {
+            if (!r.ok) throw new Error("not saved");
+            Array.prototype.forEach.call(document.querySelectorAll("[data-helper-ask]"), function (box) { box.remove(); });
+          })
+          .catch(function () { keepForm.submit(); });
+      });
+    });
     // Page-aware welcome (D-ACORN-PAGE-TIPS): a tap asks the question exactly as if it were typed.
     var tipBox = inner.querySelector("[data-acorn-tips]");
     if (tipBox && form && !tipBox.assistantReady) {
@@ -350,7 +364,7 @@
     port.className = "acorn-port";
     if (face) port.appendChild(face.firstElementChild.cloneNode(true));
     var words = document.createElement("span");
-    words.textContent = "Acorn";
+    words.textContent = button.getAttribute("data-helper-name") || "Acorn";
     tab.appendChild(port);
     tab.appendChild(words);
     var menu = bar.querySelector("[data-nav-toggle]");

@@ -525,6 +525,25 @@ def _context(request, person, profile, forms) -> dict:
         "appearance_mode": user.theme_mode if user.theme_mode in palettes.MODE_KEYS else "system",
         "appearance_scheme": user.color_scheme if user.color_scheme in palettes.BY_KEY else "",
         "appearance_default": appearance.site_default(),
+        # The help assistant's helper (D-HELPERS): this login's own pick.
+        **_helper_context(request),
+    }
+
+
+def _helper_context(request) -> dict:
+    """My profile -> Your helper, while the help assistant is on for this person."""
+    from community import assistant, helpers
+    from core import features
+
+    user = request.user
+    if not features.enabled(assistant.FEATURE, request) or not policy.can(
+        user, assistant.PERMISSION
+    ):
+        return {}
+    return {
+        "helper_choices": helpers.picker(user),
+        "helper_default": helpers.community_default(),
+        "helper_own": getattr(user, "helper", ""),
     }
 
 

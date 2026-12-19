@@ -154,6 +154,9 @@ OWN_ACCOUNT = {
     "explain_terms",
     # D182: this login's own mode and colour scheme (no id in the URL).
     "appearance_save",
+    # D-HELPERS: this login's own helper, POST only, no id in the URL
+    # (community/tests/test_helpers.py).
+    "helper_save",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -197,6 +200,8 @@ MEMBER_PAGES = {
     "resales",
     "requests",
     "faq",
+    # D-COMMUNITY-GUIDE: everyday facts (trash, utilities), community-wide, no home data.
+    "community_guide",
     "signoffs_mine",
     "owner_budget",
     "reservations",
@@ -312,6 +317,11 @@ PROTECTED = {
     # otherwise); What people asked is the board's (no names).
     "assistant_feedback": ("POST", None),
     "assistant_asked": ("GET", None),
+    # D-COMMUNITY-GUIDE: the board's pages (community/tests/test_community_guide.py).
+    "community_guide_manage": ("GET", None),
+    "community_guide_edit": ("POST", None),
+    "community_guide_answer": ("POST", None),
+    "community_guide_import": ("POST", None),
     "assistant_synonym": ("POST", None),
     # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
     # it becomes the person's own request (community/tests/test_assistant_send.py).
@@ -2255,6 +2265,8 @@ def _url(name, key, targets):
         kwargs["step"] = "charge"
     elif name in ("help_topic", "help_text_save"):
         kwargs["slug"] = "paying"
+    elif name == "community_guide_edit":
+        kwargs = {"key": "trash_day"}
     elif name == "guide":
         kwargs = {"slug": "board"}
     elif name == "guide_picture":

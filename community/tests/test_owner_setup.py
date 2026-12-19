@@ -43,7 +43,7 @@ def test_it_starts_at_the_first_step_full_screen(client, owner):
     page = client.get(response["Location"]).content.decode()
     assert 'class="auth-card wizard-card"' in page
     assert 'id="sidebar"' not in page
-    assert "Step 1 of 3" in page  # no helper step until the helpers are in
+    assert "Step 1 of 3" in page  # no helper step while the help assistant is off
     assert "Skip for now" in page
 
 
@@ -155,3 +155,53 @@ def test_the_board_sees_steps_done_never_choices(client, owner):
 
 def test_owners_cannot_see_the_board_table(client, owner):
     assert client.get(reverse("rollout")).status_code == 403
+
+
+@pytest.fixture
+def helpers_on():
+    from unittest import mock
+
+    from community import assistant
+    from core import features
+    from core.policy import SYSTEM
+
+    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        features.set_feature(assistant.FEATURE, True, actor=SYSTEM)
+        yield
+
+
+def test_the_helper_step_picks_a_friend_and_all_set_shows_them(client, owner, helpers_on):
+    from community import helpers
+
+    page = client.get(reverse("owner_setup_step", args=["home"])).content.decode()
+    assert "Step 1 of 4" in page
+    page = client.get(reverse("owner_setup_step", args=["helper"])).content.decode()
+    assert 'data-testid="wizard-helper-marina"' in page
+    assert page.count('id="acorn-nut"') == 1  # the colours once per page
+    client.post(
+        reverse("owner_setup_step", args=["helper"]), {"action": "next", "helper": "marina"}
+    )
+    owner.refresh_from_db()
+    assert owner.helper == "marina" and owner.helper_asked
+    assert not helpers.should_ask(owner)
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert 'data-testid="wizard-done-helper"' in page and "Marina" in page
+
+
+def test_skipping_the_helper_keeps_the_community_pick_and_is_not_asked_again(
+    client, owner, helpers_on
+):
+    from community import helpers
+
+    client.post(reverse("owner_setup_step", args=["helper"]), {"action": "skip"})
+    owner.refresh_from_db()
+    assert owner.helper == "" and owner.helper_asked
+    assert not helpers.should_ask(owner)
+
+
+def test_an_unknown_helper_is_refused(client, owner, helpers_on):
+    client.post(
+        reverse("owner_setup_step", args=["helper"]), {"action": "next", "helper": "no-such"}
+    )
+    owner.refresh_from_db()
+    assert owner.helper == ""

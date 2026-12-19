@@ -47,6 +47,7 @@ def collection_recipients(lot_id: int) -> list[str]:
     or the email recorded for them without a login). The mailed letter stays
     the official notice; an owner with no email gets paper only."""
     from community.models import Ownership, Person
+    from community.services import email_on_file
 
     out = set(recipients(lot_id))
     with system_access("collection notice email recipients"):
@@ -54,7 +55,7 @@ def collection_recipients(lot_id: int) -> list[str]:
             pk__in=Ownership.objects.active().filter(lot_id=lot_id).values("person_id")
         ).select_related("user")
         for person in people:
-            address = person.user.email if person.user_id else person.email
+            address = email_on_file(person)
             if (address or "").strip():
                 out.add(address.strip().lower())
     return sorted(out)
@@ -63,7 +64,7 @@ def collection_recipients(lot_id: int) -> list[str]:
 def recipients(lot_id: int) -> list[str]:
     """Consented notice addresses of the current owners on the deed."""
     from community.models import ContactProfile, Ownership, Person
-    from community.services import notice_emails
+    from community.services import email_on_file, notice_emails
 
     with system_access("collection notice email recipients"):
         people = list(
@@ -80,9 +81,10 @@ def recipients(lot_id: int) -> list[str]:
     for person in people:
         if person.pk not in consent:
             continue
-        address = person.user.email if person.user_id else person.email
-        if address:
-            out.add(address.strip().lower())
+        address = email_on_file(person)
+        if not address:
+            continue  # BUG-004: a switched-off login (or no email) gets paper only
+        out.add(address.strip().lower())
         out |= {e.strip().lower() for e in notice_emails(person) if e}
     return sorted(out)
 
@@ -119,6 +121,7 @@ def recipients_by_lot() -> dict[int, list[str]]:
     """``recipients`` for every home at once (lot id -> addresses), in a
     fixed number of queries (the opening statement run, D169)."""
     from community.models import ContactMethod, ContactMethodKind, ContactProfile, Ownership
+    from community.services import email_on_file
 
     with system_access("collection notice email recipients"):
         owns = list(Ownership.objects.active().select_related("person__user"))
@@ -139,10 +142,11 @@ def recipients_by_lot() -> dict[int, list[str]]:
         if o.person_id not in consent:
             continue
         person = o.person
-        address = person.user.email if person.user_id else person.email
+        address = email_on_file(person)
+        if not address:
+            continue  # BUG-004: a switched-off login (or no email) gets paper only
         found = out.setdefault(o.lot_id, set())
-        if address:
-            found.add(address.strip().lower())
+        found.add(address.strip().lower())
         found |= extras.get(o.person_id, set())
     return {lot_id: sorted(v) for lot_id, v in out.items()}
 

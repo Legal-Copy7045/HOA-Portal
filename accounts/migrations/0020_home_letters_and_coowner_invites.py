@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("accounts", "0018_phone_previous_verified_at"),
+        ("accounts", "0019_user_helper"),
         ("community", "0059_assistant_help_pages"),
     ]
 

@@ -28,6 +28,7 @@ class AssistantPassage(models.Model):
         DOCUMENT = "document", "Governing document"
         SETTING = "setting", "Portal setting"
         HELP = "help", "How it works page"
+        COMMUNITY = "community", "Community guide"
 
     source = models.CharField(max_length=10, choices=Source.choices)
     # The governing document's kind (declaration, bylaws, rules, amendment),

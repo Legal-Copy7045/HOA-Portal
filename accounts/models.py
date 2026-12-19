@@ -56,6 +56,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     # means the community default (Settings -> Look and features).
     theme_mode = models.CharField(max_length=6, default="system", db_default="system")
     color_scheme = models.CharField(max_length=20, blank=True, default="", db_default="")
+    # The help assistant's helper (D-HELPERS): this login's own pick (a key of
+    # community.helpers.HELPERS), empty for the community's default; and whether
+    # the first-use question ("pick a different friend?") has been answered.
+    # A display choice, never a permission.
+    helper = models.CharField(max_length=20, blank=True, default="", db_default="")
+    helper_asked = models.BooleanField(default=False, db_default=False)
 
     objects = UserManager()
 

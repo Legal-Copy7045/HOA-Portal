@@ -262,12 +262,16 @@ QUIET_ASK = ASK[0]
 QUIET_CAREFUL = CAREFUL[0]
 
 
-def welcome(quiet: bool = False) -> tuple[tuple[str, str], str, str]:
-    """((hello with {name}, hello without a name), invitation, careful line): his
+def welcome(quiet: bool = False, helper=None) -> tuple[tuple[str, str], str, str]:
+    """((hello with {name}, hello without a name), invitation, careful line): the helper's
     welcome, picked at random each time; the plain one on a day of remembrance."""
     if quiet:
         return QUIET_HELLO, QUIET_ASK, QUIET_CAREFUL
-    return secrets.choice(HELLO), secrets.choice(ASK), secrets.choice(CAREFUL)
+    return (
+        secrets.choice(_fits(HELLO, helper)),
+        secrets.choice(_fits(ASK, helper)),
+        secrets.choice(_fits(CAREFUL, helper)),
+    )
 
 
 SETS = {
@@ -280,17 +284,50 @@ SETS = {
 }
 
 
-def line(kind: str) -> str:
-    """One of Acorn's lines for ``kind`` (a key of SETS), a different pick each time."""
-    return secrets.choice(SETS[kind])
+# Lines that only fit Acorn (his acorns, oaks, branch and glasses): the other helpers (D-HELPERS)
+# use the rest, plus their own "busy" lines.
+ACORN_ONLY = frozenset(
+    {
+        BUSY[0],
+        BUSY[1],
+        BUSY[3],
+        BUSY[4],
+        NOT_FOUND[2],
+        LIMIT_DAY[0],
+        OFF_TOPIC[1],
+        HELLO[10],
+        ASK[1],
+        ASK[5],
+        ASK[7],
+        CAREFUL[1],
+        CAREFUL[2],
+    }
+)
 
 
-def unavailable() -> str:
+def _fits(options, helper):
+    if helper is None or helper.key == "acorn":
+        return options
+    return tuple(x for x in options if x not in ACORN_ONLY)
+
+
+def line(kind: str, helper=None) -> str:
+    """One of the helper's lines for ``kind`` (a key of SETS), a different pick each time.
+    ``helper``: a community.helpers.Helper; None or Acorn gets all of Acorn's lines."""
+    if helper is None or helper.key == "acorn":
+        return secrets.choice(SETS[kind])
+    options = list(_fits(SETS[kind], helper))
+    if kind == "busy":
+        options += list(helper.busy)
+    return secrets.choice(options)
+
+
+def unavailable(helper=None) -> str:
     """The line when the AI can't be used: busy only when it is a short
     blip, else a plain one with no "try again in a minute"."""
     from core import ai_usage
 
-    return line("busy" if ai_usage.only_briefly_down() else "away")
+    return line("busy" if ai_usage.only_briefly_down() else "away", helper)
 
 
 # Fun days (D-ACORN-LOOKS, owner 2026-12-18: "for each event/day, do you think Acorn's

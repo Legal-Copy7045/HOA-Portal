@@ -1405,6 +1405,9 @@ def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
 
 # At most this many flows are retried: more failures than that is not a flake (D-WALK-LOWS).
 FLOW_RETRIES = 3
+# Flows whose scene a retry cannot set again on the same data (D-WALK-LOWS check 2026-12-16):
+# their retry failing elsewhere says nothing about timing (D-TIMING).
+NOT_REPEATABLE = frozenset({"statements_mail", "base_calendar"})
 
 
 def flows_to_retry(flows_out: Path, keys: list[str]) -> list[str]:
@@ -1438,8 +1441,18 @@ def merge_retry(flows_out: Path, retry_out: Path) -> None:
                 data["flows"][n] = rec
         else:
             first["retried"] = why
+            # Where the retry failed (D-TIMING): another step than the first try's is timing.
+            first["retry_step"] = rec.get("failed_step", 0)
     data["dark"] = data.get("dark", []) + again.get("dark", [])
     flows_out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def _elsewhere(flow: dict) -> bool:
+    """The retry alone failed at another step than the first try (both known): the flow does
+    not fail the same way twice, so it failed from timing (D-TIMING). Not for flows a retry
+    cannot set up again (NOT_REPEATABLE)."""
+    first, again = flow.get("failed_step") or 0, flow.get("retry_step") or 0
+    return flow.get("key") not in NOT_REPEATABLE and first > 0 and again > 0 and first != again
 
 
 def _flow_results(st: Stage, flows_out: Path) -> dict:
@@ -1450,7 +1463,12 @@ def _flow_results(st: Stage, flows_out: Path) -> dict:
     for flow in data.get("flows", []):
         detail = flow.get("detail") or f"{len(flow.get('steps', []))} steps in {flow['seconds']} s"
         if flow.get("retried") and flow["status"] != "pass":
-            detail += " (failed again when retried alone)"
+            if _elsewhere(flow):
+                detail += (
+                    f" (failed at a different step when retried alone: step {flow['retry_step']})"
+                )
+            else:
+                detail += " (failed again when retried alone)"
         st.add(
             f"flow: {flow['title']}", flow["status"], detail, "regression/out/logs/walk-flows.log"
         )

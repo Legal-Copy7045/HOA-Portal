@@ -93,6 +93,15 @@ INSURANCE_SOURCES = (
     ("Other:", "Other requirement"),
 )
 
+# D-AI-CHECKS: when the AI service is checked (``ai.check_hours``); "a-b" runs from hour a up to
+# hour b in the community's time zone (core.provider_checks.check_hours reads it).
+AI_CHECK_HOURS = (
+    ("all", "Around the clock"),
+    ("6-23", "6 a.m. to 11 p.m."),
+    ("7-22", "7 a.m. to 10 p.m."),
+    ("8-20", "8 a.m. to 8 p.m."),
+)
+
 
 def group_title(group: str, term=None) -> str:
     """The heading people see for a group: the "Dues" group is named after
@@ -644,6 +653,78 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("google", "Whatever Google's model does by default"),
             ),
         ),
+        # D-AI-CHECKS (owner 2026-12-18: "they could be settings on the AI tool, so they can be
+        # tuned without a release each time"): how often the portal checks that Gemini answers
+        # (core/provider_checks.py) and how long a failure hides Ask Acorn (core/ai_usage.py).
+        RuleSpec(
+            "ai.check_minutes",
+            "Minutes between checks that the AI service is answering",
+            INT,
+            "15",
+            "Help assistant",
+            "Each check only asks Google for the AI model's description: nothing is sent and "
+            "nothing is billed. A question that was answered in that time counts as the check.",
+            minimum=5,
+            maximum=240,
+        ),
+        RuleSpec(
+            "ai.check_hours",
+            "When the AI service is checked",
+            TEXT,
+            "all",
+            "Help assistant",
+            "Owners can ask Acorn at any hour, so around the clock is the default. Outside these "
+            "hours a failed question still hides Acorn, and the next question tries again.",
+            choices=AI_CHECK_HOURS,
+        ),
+        RuleSpec(
+            "ai.recheck_minutes",
+            "Minutes between checks while the AI service is down",
+            INT,
+            "2",
+            "Help assistant",
+            "After a failed check or a failed question the portal checks this often until the "
+            "service answers again, and brings Acorn back as soon as it does.",
+            minimum=1,
+            maximum=60,
+        ),
+        RuleSpec(
+            "ai.hide_minutes",
+            "Minutes Acorn stays hidden after the AI service fails",
+            INT,
+            "15",
+            "Help assistant",
+            "The longest Acorn stays hidden after a failure; a check that finds the service "
+            "answering brings him back sooner. A short busy spell (Google's \u201coverloaded\u201d "
+            "or a rate limit, after the backup models were tried too) hides him for 2 minutes "
+            "only.",
+            minimum=1,
+            maximum=240,
+        ),
+        # D-HELPERS (owner 2026-12-18): who the help assistant is for everyone who hasn't
+        # picked their own on My profile.
+        RuleSpec(
+            "assistant.helper",
+            "The community's help assistant helper",
+            TEXT,
+            "acorn",
+            "Help assistant",
+            "Who answers in Ask: the name and drawing people see until they pick their own "
+            "on My profile. Only the name, the drawing and a few playful lines change; the "
+            "answers are the same whoever is chosen.",
+            choices=(
+                ("acorn", "Acorn (an acorn in reading glasses)"),
+                ("marina", "Marina (an otter)"),
+                ("oakley", "Oakley (an owl)"),
+                ("benny", "Benny (a beaver in a hard hat)"),
+                ("rusty", "Rusty (a fox)"),
+                ("hazel", "Hazel (a squirrel)"),
+                ("duncan_lilly", "Duncan and Lilly (two bulldogs who take turns)"),
+                ("mittens", "Mittens (a tabby cat)"),
+                ("porch", "Porch (a little house)"),
+                ("plain", "Help (no character)"),
+            ),
+        ),
         RuleSpec(
             "assistant.keep_days",
             "Days the help assistant keeps questions (without names)",
@@ -655,6 +736,18 @@ REGISTRY: dict[str, RuleSpec] = {
             "0 keeps none.",
             minimum=0,
             maximum=90,
+        ),
+        # D-COMMUNITY-GUIDE (owner 2026-12-18): the state's extra ready-made topics.
+        RuleSpec(
+            "guide.state_pack",
+            "State topics in the Community guide",
+            TEXT,
+            "pa",
+            "Community guide",
+            "Adds the ready-made topics that only apply in your state (for Pennsylvania: "
+            "homestead exclusion, earned income tax, dog licenses, use and occupancy "
+            "inspections and more). None shows the topics every community shares.",
+            choices=(("pa", "Pennsylvania"), ("none", "None")),
         ),
         RuleSpec("resale.fee_cents", "Resale certificate fee", CENTS, None, "Resale"),
         RuleSpec(
@@ -3379,6 +3472,7 @@ OPERATIONAL_GROUPS: frozenset[str] = frozenset(
     {
         "Vendor reviews",
         "Help assistant",
+        "Community guide",
         "Privacy",
         "Account recovery",
         "Server warnings",

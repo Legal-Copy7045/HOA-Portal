@@ -170,6 +170,39 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   a low-risk or hardening comment gets a reply on the pull request ("queued for the catch-up
   release"), goes on the catch-up list (`docs/claude/roadmap.md`), and starts no new push or CI run. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
   of Aikido fixes that used to restart CI (0.118 fixed 9).
+- **Aikido never has the last word** (owner 2026-12-18, D-AIKIDO-LAST). Answer every Aikido comment,
+  then re-read its conversations for Aikido's follow-ups ("Partially fixed... This issue remains
+  because...") and answer those too, before the merge. `ci-result`'s step "Aikido conversations
+  answered" (`.github/scripts/aikido_threads.py`, GraphQL with the job's token, pull requests only)
+  fails while a conversation Aikido started is not resolved and ends with Aikido (its own closing note,
+  "we ignored this issue" or a check mark, counts as closed); `.github/workflows/aikido-recheck.yml`
+  re-runs only the job `ci-result` of the latest finished CI run whenever a review comment or review
+  changes on a ready same-repository pull request (about 10 seconds; drafts and forks nothing), so
+  answering turns it green again without re-running the suite. Resolving a conversation alone starts
+  nothing (GitHub has no workflow trigger for it): reply, or the next CI run reads it.
+- **Catch-up items are GitHub issues** (owner 2026-12-18). Every "queued for the catch-up release"
+  reply (Aikido, a review, a walk) opens an issue labelled `catch-up` that links the comment where it
+  was promised, and the reply names the issue. Each catch-up release closes the ones it fixes (`Closes
+  #N` in its pull request) and lists any it leaves open with the reason; the weekday release check
+  lists the open ones. An item already fixed is closed with the commit or pull request.
+
+- **Timing failures don't block** (D-TIMING, owner 2026-12-19: "these little issues need to just be
+  bypassed and then picked up in the next run, if they fail a second time, put into a cleanup PR. ... a
+  page not loading fully for a test, a timing issue isn't a reason to start a whole test run again").
+  A failure that comes only from timing (a page not finished loading, a navigation interrupted, a
+  browser timeout, a race, a test that fails in the whole run and passes alone) never holds a release
+  and never starts a new run. Real portal errors (any HTTP 5xx, a request error in the walk's server
+  logs, a test that fails again alone, a collection error) and security findings still block. In CI:
+  failed tests run once more alone (`regression/flaky.py retry-tests`, at most 10; passing then passes
+  the step); a flow whose failure reads as timing (`walk_baseline.TIMING`, or its retry alone failed at
+  another step; not `run.NOT_REPEATABLE` flows) does not stop the walk gate; both are named in one
+  `Timing failure (not blocking)` warning, and job `flaky-record` keeps one GitHub issue per check,
+  labelled `flaky`: the first failure opens it, the second (issue still open) adds `catch-up`, so the
+  next catch-up release fixes the cause; close the issue when the fix ships. Until that CI change is on
+  `main`, a release thread whose only red is a timing failure does not push or rerun anything: it
+  rereads the failing job's log to confirm (no HTTP 5xx, no test failing twice, every other job green),
+  opens or updates the `flaky` issue by hand (a second failure adds `catch-up`), and asks the owner in
+  one line to merge with his admin bypass, naming the check and why it is timing.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.

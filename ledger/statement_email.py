@@ -197,7 +197,7 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, has_login
         "",
         "Your statement is attached (PDF).",
         "",
-        *(_WHY_LINES if has_login else _WHY_LINES_NO_LOGIN),
+        *(_WHY_LINES if has_login else WHY_LINES_NO_LOGIN),
         *([base + reverse("my_profile") + "#notices"] if has_login else []),
         "",
         f"-- \n{settings.SITE_NAME}",
@@ -210,7 +210,7 @@ NO_LOGIN_LINES = [
     "You have no portal login, and you don't need one to get these emails. If you'd like "
     "to see your account or pay online, ask the association for an invitation to sign up:",
 ]
-_WHY_LINES_NO_LOGIN = [
+WHY_LINES_NO_LOGIN = [
     "You are getting this email because you asked for notices, statements and letters by "
     "email. To get them by mail again, contact the association.",
 ]
@@ -294,28 +294,22 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
 
 def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
     """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
-    to fall back on, so when their statement email fails the home's
-    statement goes by mail at once (the board's Send statement, Mail, by
-    the system), and the once-a-month marker never leaves them with
-    neither. A failure here is logged and audited, never raised."""
-    from core.policy import SYSTEM
-    from ledger import statement_send
+    to fall back on, so when their statement email fails the account's
+    statement goes by mail (``deliver_mail_fallback``), and the
+    once-a-month marker never leaves them with neither. Kept as a send
+    record and tried until done (D-SENDREC, ``comms.after_commit``). A
+    failure here is logged and audited, never raised."""
+    from comms import after_commit
+    from comms.models import AfterCommitSend
 
-    # Aikido PR 224 round 2: the month whose email failed, never a later
-    # one (a queued or retried run after the month has turned).
-    today = timezone.localdate()
-    if (year, month) == (today.year, today.month):
-        period = statement_send.CURRENT
-    else:
-        period = f"{year:04d}-{month:02d}"
     try:
-        statement_send.send(
-            account.lot,
-            channel=statement_send.MAIL,
-            period=period,
-            again=True,
-            actor=SYSTEM,
-        )
+        with transaction.atomic():
+            after_commit.record(
+                AfterCommitSend.STATEMENT_MAIL,
+                target=account,
+                lot_ids=[account.lot_id],
+                period=f"{year:04d}-{month:02d}",
+            )
     except Exception:
         logger.exception("ledger.statement_mail_after_failed_email")
         record_event(
@@ -325,6 +319,29 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
             outcome="failure",
             metadata={"account_id": account.pk},
         )
+
+
+def deliver_mail_fallback(send) -> None:
+    """Mail the statement whose email failed (``comms.after_commit``): the
+    board's Send statement, Mail, by the system, for that account itself
+    (Aikido PR 224 round 3: never the home's account of the day, which may
+    be a newer owners'), the failed month when it falls in the account,
+    else the account's statement as of today. Raises when it cannot be
+    sent, so it is tried again; the last failure is audited
+    (``comms.after_commit_send_failed``)."""
+    from core.policy import SYSTEM
+    from ledger import statement_send
+
+    with system_access("statement mailed after a failed email"):
+        account = Account.objects.select_related("lot").get(pk=send.target_id)
+    statement_send.send(
+        account.lot,
+        channel=statement_send.MAIL,
+        period=statement_send.fallback_period(account, send.period),
+        again=True,
+        actor=SYSTEM,
+        account=account,
+    )
 
 
 def _pay_url(account) -> str:
