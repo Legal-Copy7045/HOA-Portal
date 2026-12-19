@@ -90,3 +90,14 @@ def test_the_board_sees_how_many_and_the_teller_sees_when_it_was_added(paper_wor
         client.force_login(pw["teller"])
         detail = client.get(reverse("amendment_paper_scan", args=[pw["ballot"].pk, scan.pk]))
         assert 'data-testid="paper-added-at"' in detail.content.decode()
+
+
+def test_only_a_mailed_ballot_counts_as_dated_by_the_teller(paper_world):  # noqa: F811
+    """An emailed or photo ballot keeps the time it came in, which no teller
+    gave: it is never flagged (stand-in review SIR-001)."""
+    pw = paper_world
+    scan = paper.add_photo(pw["ref"], _png())
+    scan.received_at = amendments.closes_at(pw["ballot"]) - DAY  # in memory only
+    scan.added_at = amendments.closes_at(pw["ballot"]) + DAY
+    assert not paper.dated_in_time(scan)
+    assert paper.counts(pw["ballot"])["dated_in_time"] == 0

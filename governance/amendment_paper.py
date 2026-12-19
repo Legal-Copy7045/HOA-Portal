@@ -716,6 +716,8 @@ def dated_in_time(scan: AmendmentPaperScan) -> bool:
     teller gave: added after voting closed, dated before it."""
     from governance import amendments
 
+    if scan.source != PaperSource.MAIL:  # only a mailed ballot is dated by the teller
+        return False
     deadline = amendments.closes_at(scan.ballot)
     return bool(
         deadline and scan.added_at and scan.added_at >= deadline and scan.received_at < deadline
@@ -750,7 +752,10 @@ def counts(ballot: AmendmentBallot) -> dict:
         deadline = amendments.closes_at(ballot)
         dated = (
             AmendmentPaperScan.objects.filter(
-                ballot=ballot, added_at__gte=deadline, received_at__lt=deadline
+                ballot=ballot,
+                source=PaperSource.MAIL,
+                added_at__gte=deadline,
+                received_at__lt=deadline,
             ).count()
             if deadline
             else 0

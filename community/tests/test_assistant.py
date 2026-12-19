@@ -525,7 +525,8 @@ def test_zero_limits_still_stop_at_the_monthly_ai_limit(on, owner):
     GoverningRule.objects.create(key="assistant.per_day", value="0")
     GoverningRule.objects.create(key="assistant.per_month", value="0")
     AIUsage.objects.create(feature="governing", model="m", cost_micros=5_000_000)
-    assert assistant.state(owner) == ""
+    # The AI is out of allowance: portal-only answers, never the AI (catch-up #248).
+    assert assistant.state(owner) == "portal_only"
     with pytest.raises(assistant.AssistantError):
         assistant.ask("Can I put in a fence?", actor=owner)
 

@@ -1,0 +1,28 @@
+{
+ "branch": "claude/project-thread-8pnlt4",
+ "reviewed_commit": "4721f3a9ba362698830fe2e72347a72ac674c574",
+ "reviewed_at": "2026-12-19 10:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "\"Dated by the teller in time\" also counts emailed ballots that no teller dated",
+   "file": "governance/amendment_paper.py",
+   "line": 714,
+   "outcome": "fixed",
+   "note": "dated_in_time and counts limited to mailed ballots; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The new number-word scrub patterns strip ordinary phrases from questions",
+   "file": "community/assistant.py",
+   "line": 346,
+   "outcome": "catch-up",
+   "note": "low: over-removal only, privacy not weakened",
+   "issue": "#308"
+  }
+ ]
+}
