@@ -33,6 +33,7 @@ PHASE_FILE = f"{RECORDS}/PHASE"
 PHASES = ("pre-production", "production")
 HOLDS = ("critical", "high", "medium")
 OUTCOMES = ("fixed", "not-real", "catch-up")
+COMPARE_FILE_CAP = 300
 # What counts as code: a pull request touching none of these (docs, records, requirements from
 # Dependabot) needs no stand-in review.
 # Release 0.142 review EXP-002: docker-compose files, .dockerignore, docker/ and the security
@@ -117,7 +118,16 @@ def after_review(compare: dict, record: dict, pr_files: list[str] | None = None)
     since then must be in a file a finding names (a fix); anything else needs the review again."""
     if compare.get("status") not in ("ahead", "identical"):
         return ["the reviewed commit is not part of this pull request's history: review it again"]
-    named = {f.get("file", "") for f in record.get("findings", [])}
+    if len(compare.get("files", [])) >= COMPARE_FILE_CAP:
+        # GitHub's compare lists at most 300 files: past that, later code can't be
+        # seen, so the review is asked again (catch-up #295 EXP-004).
+        return [
+            f"{COMPARE_FILE_CAP} or more files changed after the review (more than GitHub's "
+            "compare can list): review again (brief, record)"
+        ]
+    # Only a finding that was fixed explains a later change to its file (catch-up #295
+    # EXP-004): a file named by a not-real or queued finding is no excuse.
+    named = {f.get("file", "") for f in record.get("findings", []) if f.get("outcome") == "fixed"}
     late = [
         f["filename"]
         for f in compare.get("files", [])

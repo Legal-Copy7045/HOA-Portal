@@ -220,7 +220,8 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   (`.github/scripts/stand_in_check.py`) fails when a pull request that changes code (Python, templates,
   scripts, `.github/`, Docker, compose, `infra/`; Dependabot's excepted) has no record for its branch, the
   review did not finish, the reviewed commit is not in the head's history, code the review never saw
-  changed after it (other than fixes in the files its findings name, and tests: review again), or a
+  changed after it (other than fixes in the files its fixed findings name, and tests: review again;
+  300 or more files changed since, past GitHub's compare list, also asks again), or a
   critical, high or medium finding has no outcome (not-real needs its reason, catch-up its issue and
   reason; a medium catch-up only in pre-production), or the go-live gate above fails; "Review conversations answered" (below) holds unanswered Aikido and CodeRabbit
   conversations and waits while CodeRabbit's review of the head commit runs (up to 30 minutes after it

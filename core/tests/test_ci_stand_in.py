@@ -261,3 +261,18 @@ def test_main_merges_go_live_on_every_pr_and_the_fixing_pr_is_not_held():
     assert c.closes("Closes #12, fixes #3 and Resolves #4; see #9") == {"#12", "#3", "#4"}
     src = (ROOT / ".github" / "scripts" / "stand_in_check.py").read_text()
     assert src.index("gate = phase_problems") < src.index("if not needs_review(pr_files")
+
+
+def test_only_a_fixed_finding_explains_a_later_change_and_a_capped_compare_asks_again():
+    # Catch-up #295 EXP-004.
+    c = _check()
+    late = {"status": "ahead", "files": [{"filename": "finance/views.py"}]}
+    for outcome in ("not-real", "catch-up", "open"):
+        rec = {"findings": [dict(FINDING, outcome=outcome)]}
+        assert c.after_review(late, rec) == [
+            "finance/views.py changed after the review: review again (brief, record)"
+        ], outcome
+    rec = {"findings": [dict(FINDING, outcome="fixed")]}
+    assert c.after_review(late, rec) == []
+    capped = {"status": "ahead", "files": [{"filename": f"docs/{i}.md"} for i in range(300)]}
+    assert "300 or more files" in c.after_review(capped, rec)[0]

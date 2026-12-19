@@ -605,7 +605,7 @@ def autopay_start(request, lot_id):
         )
         return redirect(hub.option_url(lot.pk, hub.ANNUAL, month=int(chosen)))
     try:
-        url = auto.start_setup(
+        url, setup_id = auto.start_setup_with_id(
             request.user,
             lot,
             method_type=request.POST.get("method", ""),
@@ -616,21 +616,25 @@ def autopay_start(request, lot_id):
     except auto.AutopayError as exc:
         messages.error(request, str(exc))
         return redirect(_autopay_back(request, lot))
-    _mark_wizard_start(request, lot)
+    _mark_wizard_start(request, lot, setup_id)
     return _to_stripe(request, url)
 
 
-def _mark_wizard_start(request, lot) -> None:
+def _mark_wizard_start(request, lot, setup_id: int) -> None:
     """A set-up started from the owner setup wizard's paying step: its return
-    from the hosted page goes back to the wizard (only this home's set-up,
-    started now)."""
+    from the hosted page goes back to the wizard (only the set-up this start
+    made, catch-up #298)."""
     import time
 
     from community import owner_setup
     from community.owner_setup_views import PAY_RETURN_KEY
 
     if request.POST.get("from_wizard") == "1" and owner_setup.may_use(request.user):
-        request.session[PAY_RETURN_KEY] = {"lot": lot.pk, "at": int(time.time())}
+        request.session[PAY_RETURN_KEY] = {
+            "lot": lot.pk,
+            "setup": setup_id,
+            "at": int(time.time()),
+        }
     else:
         request.session.pop(PAY_RETURN_KEY, None)
 
@@ -699,13 +703,14 @@ def _wizard_back(request, setup, state) -> str:
         return ""
     try:
         lot_id, started = int(marker.get("lot") or 0), int(marker.get("at") or 0)
+        setup_id = int(marker.get("setup") or 0)
     except (TypeError, ValueError):
         return ""
     if (
         lot_id != setup.lot_id
+        # Only the set-up the wizard's start made, never an overlapping one.
+        or setup_id != setup.pk
         or time.time() - started > PAY_RETURN_SECONDS
-        # The set-up this return is for was made by the wizard's start, not before.
-        or setup.created_at.timestamp() < started - 5
         or not owner_setup.may_use(request.user)
     ):
         return ""

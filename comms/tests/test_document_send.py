@@ -651,6 +651,27 @@ def test_an_invitation_is_never_emailed_from_here(w, letters_on):
     assert not mail.outbox
 
 
+def test_a_letter_for_an_owners_second_home_is_addressed_to_that_home(w, letters_on):
+    """Catch-up #298: the letter's postal home is the home it was printed for,
+    not the owner's first home."""
+    from accounts import rollout
+    from accounts import services as account_services
+    from accounts.models import Invitation, InvitationChannel
+
+    nora = w["nora"]
+    second = LotFactory(street_address="11 Second Lane\nAnytown, PA 19380")
+    community.record_ownership(person=nora, lot=second, start_date=days_ago(30), actor=SYSTEM)
+    first = rollout.homes_of(nora)[0]
+    letter_home = second if first.pk != second.pk else w["lot"]
+    inv = account_services.create_invitation(
+        person=nora, actor=w["board"], send_email=False, channel=InvitationChannel.PAPER
+    )
+    with system_access("t"):
+        Invitation.objects.filter(pk=inv.pk).update(letter_lot=letter_home)
+    doc = sendable.invitation(str(inv.pk), None)
+    assert doc.lot.pk == letter_home.pk != first.pk
+
+
 # --- The letter asking an owner without email for one (owner 2026-12-12) -------------------------
 
 

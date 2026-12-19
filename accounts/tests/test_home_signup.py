@@ -449,3 +449,25 @@ def test_a_co_owner_link_is_checked_again_when_accepted(couple, board):
         services.accept_invitation(inv, password=None)
     with system_access("t"):
         assert Person.objects.get(pk=casey.pk).user_id is None
+
+
+def test_which_owner_are_you_never_offers_an_owner_of_another_home_too(
+    client, board, paper_on, couple
+):
+    """Catch-up #295 (0.142 EXP-001 leftover): an owner of two homes is left
+    off a shared letter, so its other holder can't sign up as them and see
+    their other home; the board invites them itself."""
+    from community.tests.factories import LotFactory
+
+    morgan, casey = couple
+    _owner_also(casey, LotFactory())
+    code = _pdf_code(_print(client, board, [morgan, casey]))
+    response = client.post(reverse("invite_code"), {"code": code})
+    assert response["Location"] == reverse("invite_who")
+    page = client.get(reverse("invite_who")).content.decode()
+    assert "Morgan Lee (demo)" in page and "Casey Lee (demo)" not in page
+    # Down to that owner's copy alone, the letter is refused.
+    with system_access("t"):
+        Invitation.objects.filter(person=morgan).update(revoked_at=timezone_now())
+    other = Client()
+    assert other.post(reverse("invite_code"), {"code": code}).status_code == 404
