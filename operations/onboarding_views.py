@@ -26,7 +26,6 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -113,7 +112,6 @@ def _bucket(kind: str, key: str) -> str:
     return f"vo-rl:{kind}:{digest[:40]}"
 
 
-RATE_LOCK = 7_310_021  # pg_advisory_xact_lock namespace: one bucket counted at a time
 
 
 def limited(kind: str, key: str) -> bool:
@@ -123,22 +121,13 @@ def limited(kind: str, key: str) -> bool:
     ``incr`` reads then writes, so parallel requests could each read the same count
     (and an expired bucket's ``set(1)`` could wipe others' hits). Each bucket is now
     counted under a transaction-scoped advisory lock, one request at a time."""
-    from django.db import connection, transaction
 
     bucket = _bucket(kind, key or "-")
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [RATE_LOCK, bucket])
-        cache.add(bucket, 0, timeout=3600)
-        try:
-            count = cache.incr(bucket)
-        except ValueError:
-            cache.set(bucket, 1, timeout=3600)
-            count = 1
-        # incr stores the count with the cache's default timeout (5 minutes):
-        # keep the hour (0.141 release review EXP-003).
-        cache.touch(bucket, 3600)
-    return count > LIMITS[kind]
+    from core import rate_limit
+
+    # One fixed hour from the first hit, counted under the advisory lock (catch-up #295
+    # BUG-006: touching the bucket on every hit kept the window open for good).
+    return rate_limit.over(bucket, LIMITS[kind])
 
 
 def _too_many(request):
