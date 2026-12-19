@@ -880,7 +880,7 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
         problems.append("An Ubuntu Pro token is 16 to 64 letters and digits.")
     key = values.get("PIRATE_WEATHER_API_KEY")
     if key and not re.match(r"^[A-Za-z0-9_-]{16,64}$", key):
-        problems.append("A Pirate Weather key is 16 to 64 letters and digits.")
+        problems.append("A Pirate Weather key is 16 to 64 letters, digits, dashes or underscores.")
     if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
         from core import browser_ops
 

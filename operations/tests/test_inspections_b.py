@@ -270,6 +270,48 @@ def test_light_rain_and_forecast_rain_open_nothing(w):
     assert rain_watch.daily_hundredths(late, now=_at(FIXED_DAY, 7)) == {}
 
 
+def test_a_short_historic_answer_keeps_yesterdays_total_and_opens_nothing(w):
+    """Stand-in review SIR-001/501: an answer missing some of yesterday's hours
+    is not a reading: the evening's total stays and nothing opens."""
+    _set_location("40.70, -79.80")
+    yesterday = FIXED_DAY - datetime.timedelta(days=1)
+    RainReading.objects.create(station="40.70,-79.80", day=yesterday, hundredths=150)
+    short = _past({})
+    short["hourly"]["data"] = short["hourly"]["data"][:20]
+    for answer in (short, {"flags": {"units": "us"}}):
+        patcher, _ = _service(answer)
+        with patcher:
+            assert rain_watch.check() == 0
+        assert RainReading.objects.get(day=yesterday).hundredths == 150
+
+
+def test_one_host_failing_still_reads_the_other(w, django_capture_on_commit_callbacks):
+    """SIR-502: the historic host down still reads today's rain."""
+    import urllib.error
+
+    _set_location("40.70, -79.80")
+    now = json.dumps(_now(today_in=1.25)).encode()
+
+    class HalfDown:
+        def open(self, request, timeout):
+            if "timemachine" in request.full_url:
+                raise urllib.error.HTTPError(request.full_url, 503, "Busy", {}, None)
+            return _Answer(now)
+
+    with (
+        mock.patch.object(weather, "_opener", return_value=HalfDown()),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert rain_watch.check() == 1
+    assert Inspection.objects.get(reason=Reason.STORM).storm_on == FIXED_DAY
+
+
+def test_a_day_with_a_clock_change_needs_its_own_number_of_hours():
+    assert rain_watch._hours_in(datetime.date(2027, 3, 14)) == 23
+    assert rain_watch._hours_in(datetime.date(2027, 11, 7)) == 25
+    assert rain_watch._hours_in(datetime.date(2027, 4, 19)) == 24
+
+
 def test_no_location_means_no_call(w):
     patcher, asked = _service(_past({}))
     with patcher:
@@ -307,7 +349,8 @@ def test_a_bad_answer_from_the_weather_service_is_an_error_not_a_crash(w):
         pytest.raises(rain_watch.RainWatchError),
     ):
         rain_watch.check()
-    patcher, _ = _service({"message": "Forbidden"})
+    refused = {"message": "Forbidden"}
+    patcher, _ = _service(refused, refused)
     with patcher, pytest.raises(rain_watch.RainWatchError):
         rain_watch.check()
 
@@ -515,7 +558,7 @@ def test_rain_in_another_unit_is_refused_not_guessed(w):
     _set_location("40.70, -79.80")
     answer = _past({})
     answer["flags"]["units"] = "si"
-    patcher, _ = _service(answer)
+    patcher, _ = _service(answer, {**_now(), "flags": {"units": "si"}})
     with patcher, pytest.raises(rain_watch.RainWatchError):
         rain_watch.check()
 
