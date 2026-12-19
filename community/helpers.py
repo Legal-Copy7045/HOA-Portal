@@ -9,8 +9,8 @@ name, the drawing and a few playful lines: the answers, the limits and what the 
 see are exactly the same whoever is chosen. A display choice, never a permission, and not
 audited (like Appearance, D182).
 
-"Duncan and Lilly" is one choice: on each visit one of the two bulldogs turns up at random (kept
-in the session for the day) and says where the other one is; on a day of remembrance the line
+"Duncan and Lilly" is one choice: one of the two bulldogs turns up for the day (fixed per login
+and day, random when signed out) and says where the other one is; on a day of remembrance the line
 is plain ("Duncan says hello too").
 
 Every helper wears Acorn's looks for the day (community.acorn_looks, D-ACORN-LOOKS): Acorn has
@@ -22,6 +22,7 @@ a person typed).
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import pathlib
 import secrets
@@ -110,7 +111,7 @@ HELPERS: dict[str, Helper] = {
             PAIR,
             "Duncan and Lilly",
             "two English bulldogs who take turns",
-            "We're Duncan and Lilly, two English bulldogs. One of us turns up each visit while "
+            "We're Duncan and Lilly, two English bulldogs. One of us turns up each day while "
             "the other one is busy with something important, like a nap.",
             ("Loyal and a little cheeky",),
             ("I'm having a quick nap. Nudge me again in a minute?",),
@@ -253,19 +254,40 @@ def visit(request) -> Visit:
 
 
 def _pick_dog(request, dogs: tuple[str, ...]) -> str:
-    """One of the two, at random once per visit and kept for the day."""
+    """One of the two for the day: fixed per login and day; signed out, at random and kept in the
+    session for the day."""
     from django.utils import timezone
 
     session = getattr(request, "session", None)
     tag = timezone.localdate().isoformat()
+    user = getattr(request, "user", None)
+    if getattr(user, "is_authenticated", False) and getattr(user, "pk", None) is not None:
+        # Signed in: the login and the day decide, never a value kept from before (a session
+        # value can be overwritten by a request that started earlier).
+        return _dog_of_the_day(user, tag, dogs)
     if session is not None:
         kept = session.get(SESSION_KEY)
         if isinstance(kept, dict) and kept.get("day") == tag and kept.get("dog") in dogs:
             return kept["dog"]
-    dog = secrets.choice(dogs)
+    # Picked from the login and the day, not at random (owner report 2026-12-19: Duncan was on
+    # duty but answered "Duncan is hunting for the tennis ball", Lilly's line). Two requests that
+    # start a visit together (the page and the panel, or a question) each picked at random and the
+    # last to save its session won, so the page could show one dog and the answers come from the
+    # other. The same login and day now always give the same dog, whichever request saves.
+    dog = _dog_of_the_day(user, tag, dogs)
     if session is not None:
         session[SESSION_KEY] = {"day": tag, "dog": dog}
     return dog
+
+
+def _dog_of_the_day(user, tag: str, dogs: tuple[str, ...]) -> str:
+    """Which dog turns up for ``user`` on day ``tag``: fixed for the day, varies from day to day
+    and login to login; random for someone signed out."""
+    pk = getattr(user, "pk", None) if getattr(user, "is_authenticated", False) else None
+    if pk is None:
+        return secrets.choice(dogs)
+    digest = hashlib.sha256(f"helper-dog:{pk}:{tag}".encode()).digest()
+    return dogs[digest[0] % len(dogs)]
 
 
 def away_line(v: Visit, quiet: bool) -> str:

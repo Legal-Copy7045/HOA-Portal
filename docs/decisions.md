@@ -3898,6 +3898,8 @@ Owner 2026-12-19, after merging 0.139.0 with his admin bypass (its walk's `state
 
 **Limits.** A daft question worded unusually still gets a "can't answer" line. The lines never state a rule, fee or date of the community and never joke about money, fines or legal matters (`assistant.serious` questions are never matched); days of remembrance and the plain Help helper answer plainly; "are you real?" says it is a computer helper.
 
+**Follow-up (owner 2026-12-19).** "If I'm asking one of the dogs something, it shouldn't reply about itself in the 3rd person": the answering dog says I, me and my and names only the other dog. The dog is now fixed per login and day (a hash of the login and the date), because two requests that started a visit together each picked one at random and the page could show Duncan while the answers came from Lilly.
+
 
 ## D-AMEND. Amendment ballots: one question per amendment, voted at a noticed owners' meeting, with an independent teller (owner, 2026-12-18)
 

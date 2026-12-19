@@ -218,6 +218,15 @@ def _scope(request) -> str:
         navigation.mode_flips(request),
     )
     return hashlib.sha256(repr(parts).encode()).hexdigest()
+    conversation is dropped, never shown from before the change. The helper who answered is part
+    of it too (owner report 2026-12-19): yesterday's Lilly answers, with Lilly's drawing, must not
+    show under today's Duncan, nor Rusty's under a newly picked Hazel."""
+    import hashlib
+
+    from community import helpers
+
+    v = helpers.visit(request)
+    return hashlib.sha256(repr((policy.roles_for(request.user), v.key, v.art)).encode()).hexdigest()
 
 
 def _forget(session) -> None:
