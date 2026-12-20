@@ -1,0 +1,178 @@
+"""Paying with a statement's pay code, without signing in (D-PAY-CODE, owner
+2026-12-19). Anonymous pages, built as tightly as the sign-in steps: the
+feature switch (404 while off), a per-client limit on every code typed, the
+code swapped for a 30-minute session marker and taken off the address bar,
+neutral answers, nothing shown but the home's street address and the amount
+due. ``payments/pay_codes.py`` holds the rules."""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+
+from payments import pay_codes
+from payments.models import CheckoutState
+
+ENTRY = "payments/guest/code.html"
+PAGE = "payments/guest/pay.html"
+
+
+def _on_or_404(request) -> None:
+    if not pay_codes.enabled(request):
+        raise Http404
+
+
+def _limited(request) -> bool:
+    from accounts.views import _limited as limited
+
+    return limited("pay_code_ip", request)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def pay_code(request):
+    """ "Just want to pay?": type the pay code from a paper statement."""
+    _on_or_404(request)
+    error = ""
+    if request.method == "POST":
+        if _limited(request):
+            return render(request, ENTRY, {"limited": True}, status=429)
+        row = pay_codes.find(request.POST.get("code", ""))
+        if row is not None:
+            pay_codes.remember(request, row)
+            return redirect("pay_guest")
+        from audit.services import record_event
+
+        record_event("invite.code_refused", request=request, metadata={"reason": "pay_code"})
+        error = "That code doesn't work. Check it against your latest statement."
+    return render(request, ENTRY, {"error": error})
+
+
+@never_cache
+@require_GET
+def pay_code_open(request, code):
+    """The statement's QR code: swap the code for a session marker and take
+    it off the address bar."""
+    _on_or_404(request)
+    if _limited(request):
+        return render(request, ENTRY, {"limited": True}, status=429)
+    row = pay_codes.find(code)
+    if row is None:
+        return render(
+            request,
+            ENTRY,
+            {"error": "That code doesn't work any more. Check it against your latest statement."},
+            status=404,
+        )
+    pay_codes.remember(request, row)
+    return redirect("pay_guest")
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def pay_guest(request):
+    """The home and its amount due, the three ways to pay, and the nudge to
+    make an account."""
+    _on_or_404(request)
+    row = pay_codes.from_session(request)
+    if row is None:
+        return redirect("pay_code")
+    if request.method == "POST":
+        try:
+            url = pay_codes.start(row, request.POST.get("method", ""), request=request)
+        except pay_codes.PayCodeError as exc:
+            messages.error(request, str(exc))
+            return redirect("pay_guest")
+        from payments.views import _to_stripe
+
+        # A hand-over page, never a redirect from the POST (the CSP's form-action).
+        return _to_stripe(request, url)
+    base, _ids = pay_codes.amount_due(row)
+    return render(
+        request,
+        PAGE,
+        {
+            "home": pay_codes.home_words(row),
+            "due_cents": base,
+            "options": pay_codes.options(row),
+            "can_sign_up": bool(pay_codes.signup_owners(row)),
+        },
+    )
+
+
+@never_cache
+@require_GET
+def pay_guest_return(request, pk):
+    """Where the payment page sends the payer back: only a hint to check
+    now, for a checkout started from the pay code held in this session."""
+    _on_or_404(request)
+    checkout = pay_codes.own_checkout(request, pk)
+    if checkout is None:
+        raise Http404
+    if request.GET.get("cancelled"):
+        messages.info(request, "Payment canceled. Nothing was charged.")
+        return redirect("pay_guest")
+    session_id = request.GET.get("session_id", "")
+    if session_id and session_id != checkout.session_id:
+        raise Http404
+    if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
+        from payments import checkout as flow
+
+        flow.check(checkout)
+        checkout.refresh_from_db()
+    return render(
+        request,
+        "payments/guest/return.html",
+        {
+            "checkout": checkout,
+            "paid": checkout.state == CheckoutState.PAID,
+            "processing": checkout.state == CheckoutState.PROCESSING,
+            "home": pay_codes.home_words(checkout.pay_code),
+            "test_mode": not checkout.livemode,
+            "can_sign_up": bool(pay_codes.signup_owners(checkout.pay_code)),
+        },
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def pay_guest_account(request):
+    """ "Make my account": the home is known from the pay code, so "Which
+    owner are you?" lists its owners on record who have no login yet."""
+    _on_or_404(request)
+    row = pay_codes.from_session(request)
+    if row is None:
+        return redirect("pay_code")
+    owners = pay_codes.signup_owners(row)
+    error = ""
+    if request.method == "POST":
+        from accounts import home_signup
+
+        if _limited(request):
+            return render(request, ENTRY, {"limited": True}, status=429)
+        try:
+            started = home_signup.start_from_pay_code(
+                row.lot_id,
+                request.POST.get("owner", "0") or "0",
+                [p.pk for p in owners],
+                request=request,
+            )
+        except (home_signup.HomeSignupError, ValueError) as exc:
+            error = str(exc) if isinstance(exc, home_signup.HomeSignupError) else "Pick your name."
+        else:
+            pay_codes.forget(request)
+            return render(
+                request, "payments/guest/account_emailed.html", {"masked": started.emailed}
+            )
+    return render(
+        request,
+        "payments/guest/account.html",
+        {
+            "home": pay_codes.home_words(row),
+            "owners": [{"id": p.pk, "name": p.display_name} for p in owners],
+            "error": error,
+        },
+    )

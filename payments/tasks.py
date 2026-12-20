@@ -1,0 +1,60 @@
+"""Stripe polling (decision D32-payments: pull, never push - no webhook)."""
+
+from procrastinate.contrib.django import app
+
+from core import schedule
+
+
+def _autopay_on() -> bool:
+    from payments.autopay import autopay_enabled
+
+    return autopay_enabled()
+
+
+@app.periodic(cron="*/15 * * * *")
+@app.task(queue="maintenance", queueing_lock="payments_poll_open")
+def poll_open_checkouts(timestamp: int) -> int:
+    """Checkouts started in the last 24 hours, and one-time bank payments
+    still processing (owner, 2026-11-30: owners see a failure within the
+    quarter hour Stripe reports it, not the next day)."""
+    from payments.autopay import poll_setups
+    from payments.saved_bank import poll as poll_saved_bank
+    from payments.sync import poll_open_checkouts as run
+    from payments.sync import poll_processing, poll_recent_refunds
+
+    # Refunds and disputes made at Stripe show within the quarter hour (owner
+    # 2026-12-17); an approved refund request is recorded by itself then.
+    count = run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
+    if _autopay_on():
+        count += poll_setups()
+    return count
+
+
+@schedule.local("37 2 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="payments_daily")
+def daily_sync(timestamp: int) -> int:
+    """Refunds, disputes and returns on recorded payments; Stripe balance and
+    payouts; then the reconciliation. (Bank payments still processing are
+    asked about every 15 minutes, ``poll_open_checkouts``.)"""
+    from payments import refund_requests, sync
+
+    count = sync.poll_recorded()
+    refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
+    sync.sync_balance()
+    sync.reconcile()
+    return count
+
+
+@app.periodic(cron="13 * * * *")  # hourly; charges only on the dues due day
+@app.task(queue="maintenance", queueing_lock="payments_autopay")
+def autopay(timestamp: int) -> int:
+    """Automatic payments (D46): bank payments processing, unanswered
+    charges, this month's assessments on the due day, and the one retry. Does
+    nothing unless the "autopay" and "online_payments" features are on and
+    Stripe is set up."""
+    from core import environment
+    from payments.autopay import run
+
+    if environment.paused("autopay"):  # the test box (D132): no charges unless by hand
+        return 0
+    return run()
