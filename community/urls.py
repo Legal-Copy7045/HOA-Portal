@@ -23,6 +23,7 @@ from community import (
     transfer_views,
     vendor_review_views,
     views,
+    weather_views,
 )
 
 urlpatterns = [
@@ -278,6 +279,9 @@ urlpatterns = [
         guide_views.community_guide_import,
         name="community_guide_import",
     ),
+    # D-WEATHER-WIDGET: before help/<slug>/.
+    path("weather/", weather_views.weather_page, name="weather_page"),
+    path("help/weather/", weather_views.weather_help, name="weather_help"),
     path(
         "help/community/manage/export/",
         guide_views.community_guide_export,

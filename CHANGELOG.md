@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.147.0 — 2026-12-19
+
+The weather: one Pirate Weather lookup for the rain watch and the helpers, a weather card on the dashboard, a weather page, and units on My profile (owner, 2026-12-19; D-INSPECT addenda, D-ACORN-WEATHER, D-WEATHER-WIDGET, D-WEATHER-PAGE).
+
+- Action needed (after installing): get a free Pirate Weather key and enter it on Keys and connections (service "Weather (Pirate Weather)"), then set the community's location ("latitude, longitude") in the setup wizard. Until both are there, the rain watch reads no rain and the weather card, page and helper remark stay hidden.
+- Changed (owner: "use an open weather service rather than aviation weather"; operations 0031): the rain watch reads yesterday's hourly rain and today's rain so far from Pirate Weather at the community's location, in place of the NWS airport station (`inspection.rain_station` retired). Only the location, rounded to about a kilometer (two decimal places), leaves the portal. The key is used by the background worker only and is sent in a header, never in an address.
+- New (owner: helpers may mention snow, storms or very strong wind; D-ACORN-WEATHER): the helper's first message can carry one short fixed line about the weather, in its own voice. It is read from the background reading only, so it never slows the assistant, and the weather is never sent to the AI. Setting "assistant.weather" (on).
+- New (owner: a weather card at the top right of the desktop dashboard; D-WEATHER-WIDGET, accounts 0021): temperature, sky and wind, amber for storms and very strong wind, hidden on phones and when there's no recent reading. No branding on the card: a "?" opens About the weather, which carries the credit. Each login picks °F or °C and mph or km/h separately on My profile (US by default). Settings "weather.dashboard" (on) and "weather.read_minutes" (15, from 15 to 360; about 2,900 reads a month of the free 10,000).
+- New (owner: "include everything in the dataset"; D-WEATHER-PAGE): clicking the card opens the weather page: National Weather Service alerts, current details, the next hour by minute, 48 hours, 8 days, sun and moon, and a Change units link. The board also sees the rain watch there.
+- Fixed (release review): the weather page's rain watch shows only while Inspections & upkeep is on; a reading stays shown until the worker reads again at any interval setting; About the weather offers units only while the card is shown; a wrongly shaped answer from the weather service is refused cleanly. Lows queued in #332.
+
 ## 0.146.0 — 2026-12-19
 
 Pay codes on paper statements, Steve's fixes from testing the owner setup wizard, and four smaller owner asks: Acorn says approval is needed instead of yes, the volunteering season strip with a names setting, Duncan and Lilly speaking in the first person, and the Community guide's export (owner, 2026-12-19; D-PAY-CODE, D-ACORN-APPROVAL, D-VOLUNTEER-STRIP, D-VOLUNTEER-NAMES, D-ACORN-DAFT follow-up).

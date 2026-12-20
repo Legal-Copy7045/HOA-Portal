@@ -9,9 +9,9 @@ import pytest
 
 from community import services
 from community.rules import (
+    LOCATION_RULES,
     LOT_NUMBER_RULES,
     REGISTRY,
-    STATION_RULES,
     TERM_RULES,
     TEXT,
     TEXT_MAX,
@@ -46,7 +46,7 @@ def test_free_text_is_one_line_that_fits(bad):
 def test_every_free_text_rule_but_the_term_is_plain_text():
     free = {k for k, s in REGISTRY.items() if s.kind == TEXT and not s.choices}
     assert free >= TERM_RULES
-    for key in free - TERM_RULES - LOT_NUMBER_RULES - STATION_RULES:
+    for key in free - TERM_RULES - LOT_NUMBER_RULES - LOCATION_RULES:
         assert validate_value(key, "Plain words, numbers 12 and 34.") == (
             "Plain words, numbers 12 and 34."
         )

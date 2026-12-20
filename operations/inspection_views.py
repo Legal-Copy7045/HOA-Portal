@@ -214,16 +214,20 @@ def inspections(request):
 
 
 def _rain_watch(today) -> dict:
-    """The rain watch's station and its last two days (D-INSPECT)."""
+    """Where the rain watch measures rain and its last days (D-INSPECT)."""
+    from core import weather
     from operations import rain_watch
     from operations.inspection_models import RainReading
 
-    code = rain_watch.station()
-    if not code:
-        return {"station": ""}
-    readings = list(RainReading.objects.filter(station=code).order_by("-day")[:7])
+    loc = rain_watch.location()
+    if loc is None:
+        return {"place": ""}
+    place = rain_watch.place_key(loc)
+    readings = list(RainReading.objects.filter(station=place).order_by("-day")[:7])
     return {
-        "station": code,
+        "place": f"{loc[0]:.2f}, {loc[1]:.2f}",
+        # The data credit is on the Help page (owner 2026-12-19), not here.
+        "keyed": weather.configured(),
         "readings": [(r.day, f"{svc.inches(r.hundredths)} in") for r in readings],
         "read_at": readings[0].read_at if readings else None,
     }

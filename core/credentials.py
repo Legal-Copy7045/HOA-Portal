@@ -787,6 +787,26 @@ SERVICES: tuple[Service, ...] = (
         ),
         # Owner 2026-12-16: a monitoring ping, one sysadmin, like the push keys.
     ),
+    # Owner 2026-12-19 ("Do pirate weather ... use it for both purposes"): the
+    # community's weather, for the rain watch and Acorn (core/weather.py). A
+    # free key with no money or personal data behind it: one sysadmin, like
+    # the heartbeat. Only the worker reads it; web shows what it last read.
+    Service(
+        "weather",
+        "Weather (Pirate Weather)",
+        "The community's rain and current weather, for the rain watch's after-storm "
+        "inspections and the helper. Free account at pirateweather.net (10,000 reads a "
+        "month; the portal uses about 3,000). Saved encrypted; only the worker can read it.",
+        (
+            Field(
+                "PIRATE_WEATHER_API_KEY",
+                "API key",
+                SECRET,
+                "pirate-weather.apiable.io -> sign up for the free plan -> API key.",
+                max_length=64,
+            ),
+        ),
+    ),
     Service(
         "payments_live",
         "Allow live payments",
@@ -999,6 +1019,9 @@ WORKER_ONLY = frozenset(
         "UBUNTU_PRO_TOKEN",
         # 0.119.0 (owner 2026-12-16): the worker pings it (core.heartbeat_ping).
         "HEARTBEAT_URL",
+        # 2026-12-19: the worker reads the weather (core.weather); web shows
+        # only what the worker last read (the shared cache and RainReading).
+        "PIRATE_WEATHER_API_KEY",
     }
 )
 # Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each

@@ -1,0 +1,81 @@
+{
+ "branch": "claude/rain-open-meteo-1797697809248",
+ "reviewed_commit": "c26f1816a8e150622c50aab0c11e5fc4b39089fc",
+ "reviewed_at": "2026-12-19 20:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "An empty or partial historic answer records yesterday as 0 and overwrites the evening's reading, so a storm can be missed",
+   "file": "operations/rain_watch.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "Yesterday is stored only when the historic answer covers all its hours (23/24/25 by clock changes); test_a_short_historic_answer..."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An empty or short historic answer is stored as yesterday's rain and overwrites a higher reading, so a storm is missed with no error",
+   "file": "operations/rain_watch.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A failure on the historic host also drops today's reading, so one host's outage stops the whole watch",
+   "file": "operations/rain_watch.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "One host failing still reads the other; both failing is an error; test_one_host_failing_still_reads_the_other"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Text promises a helper (Acorn) current-weather feature and about 3,000 reads a month, but nothing reads or shows the current weather",
+   "file": "core/credentials.py",
+   "line": 798,
+   "outcome": "not-real",
+   "note": "The helper's weather (branch claude/project-thread-5hluw2, stacked on this PR, same release) calls weather.reading() every 15 minutes"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A configuration export made before this release is refused whole if it holds the retired rain-station rule",
+   "file": "community/config_transfer.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "Retired rules in an older export are left out, not refused; test_an_older_exports_retired_rule_is_skipped_not_refused"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An existing rain watch turns off on upgrade and nobody is told",
+   "file": "community/rules.py",
+   "line": 2920,
+   "outcome": "not-real",
+   "note": "0.144.0 shipped the station setting the same day; no community has set it up yet (pre-production); the Off note on the overview points to the new setting"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "The Help page weather credit shows when no key is saved or the inspections feature is off",
+   "file": "community/help_views.py",
+   "line": 75,
+   "outcome": "not-real",
+   "note": "Info: the credit names where weather comes from once a location is set; harmless"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The key shape message says 'letters and digits' but the check also accepts _ and -",
+   "file": "core/credential_checks.py",
+   "line": 883,
+   "outcome": "fixed",
+   "note": "Message now says letters, digits, dashes or underscores"
+  }
+ ]
+}

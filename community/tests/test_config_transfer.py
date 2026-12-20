@@ -435,6 +435,20 @@ def test_an_unknown_field_or_a_bad_value_is_refused(officer):
     assert ct.is_blank()
 
 
+def test_an_older_exports_retired_rule_is_skipped_not_refused(officer):
+    """Stand-in review SIR-504: a file made before inspection.rain_station was
+    retired still imports; the retired rule alone is left out."""
+    from community.models import GoverningRule
+
+    payload = json.loads(json.dumps(_exported(officer)["expected"]))
+    payload["rules"].append(
+        {"key": "inspection.rain_station", "value": "KPIT", "citation": "", "notes": ""}
+    )
+    _import(officer, _sealed(payload))
+    assert not GoverningRule.objects.filter(key="inspection.rain_station").exists()
+    assert GoverningRule.objects.filter(key="dues.due_day").exists()
+
+
 def test_keys_are_not_taken_by_a_board_member_who_is_not_the_sysadmin(officer):
     text = _exported(officer)["text"]
     board = make_member(board=True)

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Weather · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-WEATHER-PAGE (owner 2026-12-19: "Maybe build a weather page if it's clicked on ... desktop only", "Include what you can from the dataset, forecast etc", "have a link to set the units somewhere on the page"). From the worker's last read only (community.weather_page). Charts are svg (inline styles are refused by the CSP); their labels are drawn at an even scale, never stretched. #}
+  <div class="page-head"><div><h1>Weather at {{ SHORT_NAME }}</h1>
+    <p class="subtitle">{% if reading %}{{ card.updated }} · {% endif %}<a href="{% url 'my_profile' %}#units" data-testid="weather-units-link">Change units</a> · <a href="{% url 'weather_help' %}">About the weather</a></p></div></div>
+
+  {% if not reading %}
+    <section class="card" data-testid="weather-none"><p>The weather isn't available right now. The portal tries again every {{ every }} minutes; old weather is never shown.</p></section>
+  {% else %}
+    {% for alert in alerts %}
+      <div class="alert warning" data-testid="weather-alert">{% icon "alert" %}<span><strong>{{ alert.title }}</strong>{% if alert.until %} {{ alert.until }}{% endif %}, from the National Weather Service.{% if alert.description %} <span class="wp-alert-text">{{ alert.description|truncatechars:240 }}</span>{% endif %}{% if alert.url %} <a href="{{ alert.url }}" rel="noopener noreferrer" target="_blank">Read the full alert</a>{% endif %}</span></div>
+    {% endfor %}
+
+    <section class="card wp-now actions-row" data-testid="weather-now">
+      <div class="actions-row">{% include "partials/weather_icon.html" with pic=card.picture cls="wp-bigi" %}
+        <div><div class="wp-t" data-testid="weather-page-temp">{{ card.temp }}</div><div class="wp-c">{{ summary }}</div>{% if high or low %}<div class="small muted">{% if high %}High {{ high }}{% endif %}{% if high and low %} · {% endif %}{% if low %}Low {{ low }}{% endif %}</div>{% endif %}</div>
+      </div>
+      <div class="grid grid-4" data-testid="weather-facts">
+        {% for f in facts %}<div class="wp-fact"><span class="small muted">{{ f.label }}</span><b>{{ f.value }}</b>{% if f.sub %}<span class="small">{{ f.sub }}</span>{% endif %}</div>{% endfor %}
+      </div>
+    </section>
+
+    {% if minutes %}
+    <section class="card" data-testid="weather-next-hour">
+      <div class="card-head"><h2>Next hour</h2>{% if next_hour %}<span class="small muted">{{ next_hour }}</span>{% endif %}</div>
+      {% if minutes.dry %}<p class="muted">No rain or snow expected in the next hour.</p>{% else %}
+      <svg class="wp-min" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g class="wp-minbars">{% for b in minutes.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g></svg>
+      <div class="wp-axis actions-row small muted" aria-hidden="true"><span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>60 min</span></div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if hours %}
+    <section class="card" data-testid="weather-48">
+      <div class="card-head"><h2>Next 48 hours</h2><span class="small muted wp-key"><i class="k1"></i> Temperature &nbsp; <i class="k2"></i> Chance of rain or snow &nbsp; <i class="k3"></i> Night</span></div>
+      {% if hours_summary %}<p class="small muted">{{ hours_summary }}</p>{% endif %}
+      <svg class="wp-48" viewBox="0 0 {{ hours.w }} {{ hours.h }}" role="img" aria-label="Temperature and chance of rain or snow for the next 48 hours">
+        {% for n in hours.night %}<rect class="wp-night" x="{{ n.x }}" y="4" width="{{ n.w }}" height="140"/>{% endfor %}
+        <g class="wp-pop">{% for b in hours.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="12" height="{{ b.h }}" rx="2"/>{% endfor %}</g>
+        <polyline class="wp-line" points="{{ hours.points }}"/>
+        {% for l in hours.labels %}<text class="wp-tl" x="{{ l.x }}" y="{{ l.y }}" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+        {% for t in hours.ticks %}<text class="wp-tick" x="{{ t.x }}" y="164" text-anchor="middle">{{ t.t }}</text>{% endfor %}
+      </svg>
+    </section>
+    {% endif %}
+
+    {% if days %}
+    <section class="card" data-testid="weather-days">
+      <h2>Next {{ days|length }} days</h2>
+      <table class="wp-week stack-sm dense">
+        {% for d in days %}<tr>
+          <th scope="row">{{ d.name }}</th>
+          <td class="wp-ic">{% include "partials/weather_icon.html" with pic=d.picture cls="wp-dayi" %}</td>
+          <td>{{ d.summary }}</td>
+          <td class="wp-pp">{{ d.chance }}{% if d.amount %}<span class="small">{{ d.amount }}</span>{% endif %}</td>
+          <td class="small muted">{{ d.wind }}</td>
+          <td class="small muted">{{ d.uv }}</td>
+          <td class="wp-lo">{{ d.low }}</td>
+          <td class="wp-bt">{% if d.bar %}<svg class="wp-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wp-bar-bg" x="0" y="0" width="100" height="6" rx="3"/><rect class="wp-bar-fg" x="{{ d.bar.x }}" y="0" width="{{ d.bar.w }}" height="6" rx="3"/></svg>{% endif %}</td>
+          <td class="wp-hi">{{ d.high }}</td>
+        </tr>{% endfor %}
+      </table>
+    </section>
+    {% endif %}
+
+    {% if sun %}
+    <section class="card" data-testid="weather-sun"><h2>Sun and moon</h2>
+      <div class="grid grid-4">{% for f in sun %}<div class="wp-fact"><span class="small muted">{{ f.label }}</span><b>{{ f.value }}</b></div>{% endfor %}</div>
+    </section>
+    {% endif %}
+
+    {% if rain_watch %}
+    <section class="card" data-testid="weather-rain-watch">
+      <div class="card-head"><h2>Rain watch</h2><a class="small" href="{% url 'inspections' %}">Inspections &amp; upkeep</a></div>
+      <table class="wp-week stack-sm">
+        {% for p in rain_watch.plans %}<tr>
+          <th scope="row">{{ p.title }}</th>
+          <td>Inspect after more than {{ p.amount }} in of rain in a day{% if p.over %} <span class="badge" data-testid="weather-rain-over">Passed today</span>{% endif %}</td>
+          <td class="small muted">{% if p.next %}Next round {{ p.next|date:"M j" }}{% endif %}</td>
+        </tr>{% endfor %}
+      </table>
+    </section>
+    {% endif %}
+
+    <p class="small muted">Forecasts can be wrong. For warnings, follow the National Weather Service.</p>
+  {% endif %}
+{% endblock %}

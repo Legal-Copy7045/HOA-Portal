@@ -165,6 +165,7 @@ urlpatterns = [
     # Color scheme (D182): this login's own mode and palette; a sysadmin's site
     # default; the tab icon in the viewer's scheme.
     path("account/appearance/", appearance_views.appearance_save, name="appearance_save"),
+    path("account/units/", appearance_views.units_save, name="units_save"),
     path("system/site-color-scheme/", appearance_views.site_scheme, name="site_scheme"),
     path("scheme-icon.svg", appearance_views.scheme_favicon, name="scheme_favicon"),
     # The short link printed on mailed letters (owner 2026-12-02): a redirect

@@ -26,6 +26,7 @@
         <p class="subtitle">{% now "l, F j" %}</p>
       {% endif %}
     </div>
+    {% if weather_card %}{% include "partials/weather_card.html" with wx=weather_card %}{% endif %}
   </div>
   {% endwith %}
   {% acorn_newcomer as newcomer %}{% if newcomer %}{% include "community/assistant/newcomer.html" %}{% endif %}
