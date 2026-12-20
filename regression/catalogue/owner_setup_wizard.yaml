@@ -20,7 +20,11 @@
   since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_owner_setup\\.py"]
-- feature: "Pay codes on paper statements (D-PAY-CODE): a new unguessable code and QR on every printed statement; pay the home's amount due without signing in (street address and amount only, no typed amount, no saved bank); rate limited; a sale ends the code; Make my account emails the invitation to owners without a login who have an email on file"
+- feature: "Pay codes on paper statements (D-PAY-CODE): a new unguessable code and QR on every printed statement for a home where no owner has signed up (0.149.0: homes with a login get the usual Pay online code); the pay page at /pay/, a small Pay here link at the foot of sign-in; the code only lets you pay; pay the home's amount due without signing in (street address and amount only, no typed amount, no saved bank); rate limited; a sale ends the code; Make my account emails the invitation to owners without a login who have an email on file"
   since: "0.146.0"
   docs: docs/decisions.md
   match: ["^unit:payments/tests/test_pay_codes\\.py"]
+- feature: "Sign-in page tidy (0.149.0, owner 2026-12-20): no text under the passkey button; one Email field for the emailed code and the folded password (SigninCodeForm reads it); Show password is an eye at the end of every password box; Enter signs in once a password is typed; a shown password is hidden before sending"
+  since: "0.149.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_passwordless\\.py::test_(the_sign_in_page_asks_for_the_email_once|no_explanation_under_the_passkey_button|show_password_is_an_eye|the_shared_field|an_unknown_email_gets_the_same)", "^manual:sign-in page asks for the email once"]

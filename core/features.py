@@ -611,9 +611,10 @@ FEATURES: list[Feature] = [
     _f(
         "statement_pay_codes",
         "Pay codes on paper statements",
-        "Each paper statement carries a new 16-character pay code and a QR code. Anyone "
-        "holding the statement can pay that home's amount due online without signing in "
-        '("Just want to pay?" on the sign-in page): the page shows the home and the amount '
+        "Each paper statement for a home where no owner has a login carries a new "
+        "16-character pay code and a QR code. Anyone holding the statement can pay that "
+        "home's amount due online without signing in, at the pay page the statement names: "
+        "the page shows the home and the amount "
         "only, never names or history, and offers bank, debit or credit as usual. Autopay "
         "and saved banks still need an account, and the page offers to make one. A code "
         "works for the days set under Online payments. Needs online payments.",

@@ -33,6 +33,14 @@ def on(w):  # noqa: F811
     return w
 
 
+def _no_login(w):  # noqa: F811
+    """The home's owner has no working login (owner 2026-12-20: only such homes'
+    statements carry a pay code)."""
+    from django.contrib.auth import get_user_model
+
+    get_user_model().objects.filter(pk=w["owner"].pk).update(is_active=False)
+
+
 def _code(w):  # noqa: F811
     return pay_codes.issue(w["lot"])
 
@@ -62,6 +70,10 @@ def test_the_sign_in_page_offers_it_only_while_on(client, w):  # noqa: F811
     FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
     page = client.get(reverse("account_login")).content.decode()
     assert 'data-testid="just-want-to-pay"' in page and reverse("pay_code") in page
+    # Owner 2026-12-20: only a small link at the foot of the page, after "Can't sign in?".
+    assert "Have a statement code? Pay here" in page
+    assert page.index(reverse("signin_help")) < page.index('data-testid="just-want-to-pay"')
+    assert "Just want to pay?" not in page
 
 
 # --- The code ------------------------------------------------------------------------------
@@ -289,6 +301,7 @@ def test_a_signed_in_checkout_can_never_also_carry_a_pay_code(on):
 def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(on):
     from ledger import letters
 
+    _no_login(on)
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
     text = str(paras)
     assert "no sign-in needed" in text
@@ -584,3 +597,58 @@ def test_a_receipt_after_a_sale_never_reaches_the_buyers(client, on, monkeypatch
     )
     receipts.email_receipt(payment)
     assert sent == []
+
+
+# --- Owner 2026-12-20: only homes without a login; the wording -----------------------------
+
+
+def test_a_home_where_an_owner_has_a_login_gets_no_pay_code(on):
+    from ledger import letters
+
+    assert pay_codes.home_has_login(on["lot"].pk)
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
+    text = str(paras)
+    assert "no sign-in needed" not in text
+    assert "Pay online: the quickest way to pay" in text
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_an_inactive_login_counts_as_no_login(on):
+    from ledger import letters
+
+    _no_login(on)
+    assert not pay_codes.home_has_login(on["lot"].pk)
+    assert pay_codes.home_has_login(on["other_lot"].pk)  # another home's login is its own
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
+    assert "no sign-in needed" in str(paras)
+
+
+def test_a_login_with_no_way_in_yet_counts_as_no_login(on):
+    """Release 0.149 review SIR-501: an accepted invitation with no passkey, app
+    or working phone codes can't sign in, so the statement keeps the code."""
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.filter(user=on["owner"]).delete()
+    assert not pay_codes.home_has_login(on["lot"].pk)
+    assert pay_codes.home_has_login(on["other_lot"].pk)
+
+
+def test_a_former_owners_login_does_not_count(on):
+    """A sold home: the seller's ownership ended, so the seller's login is not the home's."""
+    from community.models import Ownership
+
+    with system_access("t"):
+        Ownership.objects.filter(lot=on["lot"]).update(end_date=days_ago(1))
+    assert not pay_codes.home_has_login(on["lot"].pk)
+
+
+def test_the_wording_never_says_the_code_pays(client, on):
+    from ledger import letters
+
+    _no_login(on)
+    page = client.get(reverse("pay_code")).content.decode()
+    assert "The code only lets you pay your home" in page
+    assert "code pays" not in page
+    paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
+    assert "only lets you pay" in str(paras) and "code pays" not in str(paras)

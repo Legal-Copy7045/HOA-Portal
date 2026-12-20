@@ -276,6 +276,9 @@ LOGIN_REDIRECT_URL = "home"
 
 ACCOUNT_ADAPTER = "accounts.adapter.AccountAdapter"
 ACCOUNT_LOGIN_METHODS = {"email"}
+# The sign-in page asks for the email once (owner 2026-12-20): the code request
+# reads the password sign-in's field.
+ACCOUNT_FORMS = {"request_login_code": "accounts.forms.SigninCodeForm"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # signup is closed anyway
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True

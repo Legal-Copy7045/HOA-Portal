@@ -34,7 +34,8 @@ def _limited(request) -> bool:
 @never_cache
 @require_http_methods(["GET", "POST"])
 def pay_code(request):
-    """ "Just want to pay?": type the pay code from a paper statement."""
+    """The pay page (/pay/, printed on the statement): type the pay code from a
+    paper statement."""
     _on_or_404(request)
     error = ""
     if request.method == "POST":

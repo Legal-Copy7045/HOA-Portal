@@ -257,13 +257,39 @@ var portalContent = (function () {
     Array.prototype.forEach.call(document.forms, function (form) { releaseWorking(form, ""); });
   });
 
-  // <input type="checkbox" data-show-password="id1 id2"> shows or hides those passwords.
-  document.addEventListener("change", function (e) {
-    var ids = e.target.getAttribute && e.target.getAttribute("data-show-password");
-    if (!ids) return;
-    ids.split(" ").forEach(function (id) {
-      var input = document.getElementById(id);
-      if (input) input.type = e.target.checked ? "text" : "password";
+  // <button data-reveal-password="id"> (the eye at the end of a password field, owner
+  // 2026-12-20) shows or hides that password; hidden until this script runs.
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-reveal-password]"), function (b) { b.hidden = false; });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button[data-reveal-password]");
+    if (!b) return;
+    var input = document.getElementById(b.getAttribute("data-reveal-password"));
+    if (!input) return;
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.setAttribute("aria-pressed", show ? "true" : "false");
+    b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  });
+  // <input data-enter-presses="button-id">: Enter anywhere in that field's form presses
+  // that button once the field holds something (the sign-in page: a typed password signs
+  // in, never sends a code; owner 2026-12-20, release 0.149 review SIR-001/SIR-502).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing || !e.target.form || e.target.tagName !== "INPUT") return;
+    var field = e.target.form.querySelector("input[data-enter-presses]");
+    if (!field || !field.value) return;
+    var button = document.getElementById(field.getAttribute("data-enter-presses"));
+    if (!button) return;
+    e.preventDefault();
+    button.click();
+  });
+  // A password shown with the eye goes back to hidden before its form is sent, so it is
+  // never kept in form history or left showing on Back (release 0.149 review SIR-503).
+  document.addEventListener("submit", function (e) {
+    Array.prototype.forEach.call(e.target.querySelectorAll("button[data-reveal-password]"), function (b) {
+      var input = document.getElementById(b.getAttribute("data-reveal-password"));
+      if (input && input.type === "text") input.type = "password";
+      b.setAttribute("aria-pressed", "false");
+      b.setAttribute("aria-label", "Show password");
     });
   });
 

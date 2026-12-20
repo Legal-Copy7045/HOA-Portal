@@ -46,7 +46,7 @@ async function onPhoneFromQr(t, key, link, freshCode, landsOn) {
   await page.evaluate(() => document.querySelectorAll('details.signin-password').forEach((d) => { d.open = true; }));
   await page.fill('input[name=login]', p.creds.email);
   await page.fill('input[name=password]', p.creds.password);
-  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action$="/login/"] button[type=submit]')]);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('#password_sign_in')]);
   if (/2fa\/authenticate/.test(page.url())) {
     await page.fill('input[name=code]', await freshCode(p.creds.secret));
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);

@@ -1768,8 +1768,9 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "60",
             "Online payments",
-            "Only with the Pay codes on paper statements feature. Each statement printed gets "
-            "a new code; older ones keep working until they run out. 14 to 120.",
+            "Only with the Pay codes on paper statements feature. Each statement printed for "
+            "a home where no owner has signed up gets a new code; older ones keep working "
+            "until they run out. 14 to 120.",
             maximum=120,
             minimum=14,
         ),
