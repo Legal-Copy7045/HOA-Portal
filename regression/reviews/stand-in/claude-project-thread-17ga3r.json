@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-17ga3r",
- "reviewed_commit": "430771d6bbe53abf1e37eb499274802e7569b096",
- "reviewed_at": "2026-12-19 22:59 UTC",
+ "reviewed_commit": "41968a4cf36d6bddbd68be30b72c24411af6af20",
+ "reviewed_at": "2026-12-20 00:43 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -310,6 +310,36 @@
    "line": 1006,
    "outcome": "fixed",
    "note": "reason reworded"
+  },
+  {
+   "id": "SIR-050",
+   "severity": "low",
+   "title": "Board and manager questions are recorded as audience 'staff', which Helper insights never reads, so the board's use always shows 0",
+   "file": "community/assistant.py",
+   "line": 1443,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-051",
+   "severity": "low",
+   "title": "A refused or failing weather key quietly stops after-storm inspections, and nothing on System administration shows it",
+   "file": "operations/tasks.py",
+   "line": 63,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-052",
+   "severity": "info",
+   "title": "CLM-001 still lists no pay-code pages although main's anonymous pay-code pages are now on this branch",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
   }
  ]
 }
