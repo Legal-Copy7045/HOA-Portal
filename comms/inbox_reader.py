@@ -591,7 +591,7 @@ def health(now=None):
         if on:
             return False, (
                 "The association inbox is switched on but not connected: a sysadmin enters it "
-                "on System status, Keys and connections (Association inbox)"
+                "on Keys and connections (Association inbox)"
             )
         return None
     if not on:
@@ -674,11 +674,11 @@ def _tell_board(words: str) -> bool:
     recipients = board_emails()
     if not recipients:
         return False
-    link = settings.PORTAL_BASE_URL + reverse("system_status")
+    link = settings.PORTAL_BASE_URL + reverse("sysadmin_home")
     body = (
         f"The association inbox needs attention: {words}.\n\n"
         "Nothing is lost. New mail waits in the mailbox until the inbox is working again.\n\n"
-        f"What to do: ask a sysadmin to check System status:\n{link}\n"
+        f"What to do: ask a sysadmin to check System administration:\n{link}\n"
     )
     try:
         send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)

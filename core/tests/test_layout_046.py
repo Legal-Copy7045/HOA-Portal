@@ -264,7 +264,10 @@ def test_sysadmin_dashboard_has_a_fix_button_per_failing_check(client, w):
         "url": reverse("backup_now"),
         "impact": dashboard.CHECK_IMPACT["backups"],
     }
-    assert dashboard.check_action("disk")["url"] == reverse("system_status")
+    # D-SYSADMIN: a check without its own fix opens its row on Health checks.
+    assert dashboard.check_action("disk")["url"] == (
+        reverse("sysadmin_area", args=["health"]) + "#check-disk"
+    )
     html = _html(client, w["sysadmin"], reverse("home"))
     assert 'id="system-summary"' in html and 'id="shortcuts"' not in html
     if 'data-testid="failing-checks"' in html:

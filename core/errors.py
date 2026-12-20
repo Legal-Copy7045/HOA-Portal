@@ -272,7 +272,9 @@ def alert_lines(now=None, *, top: int = 5) -> list[str]:
         lines.append(f"      Technical: {technical(r)}")
     if len(rows) > top:
         more = len(rows) - top
-        lines.append(f"  • and {more} more type{'s' if more != 1 else ''} (see System status)")
+        lines.append(
+            f"  • and {more} more type{'s' if more != 1 else ''} (see System administration)"
+        )
     return lines
 
 

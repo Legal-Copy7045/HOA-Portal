@@ -14,6 +14,7 @@ from community.tests.factories import LotFactory, make_member
 from core import incidents
 from core.append_only import AppendOnlyError
 from core.models import Incident, IncidentClosure, IncidentEntry, OpsEvent
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -155,5 +156,5 @@ def test_pages_and_links(client, people):
     assert "Open incident: Backups failing" in titles
     assert incidents.my_items(people["auditor"]) == []
     client.force_login(people["sysadmin"])
-    status = client.get(reverse("system_status")).content.decode()
+    status = ops_page(client, "system_status").content.decode()
     assert 'id="open-incidents"' in status and url in status

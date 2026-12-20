@@ -22,6 +22,7 @@ from community import site_time
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -268,7 +269,7 @@ def test_system_status_shows_today_and_this_month_against_the_limits(client, boa
 
     _sent(timezone.now(), recipients=170)
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     card = page.split('id="email"', 1)[1].split("</details>", 1)[0]
     assert "Sent today (each recipient counts)" in card
     today = card.split('data-testid="email-usage-today">', 1)[1].split("</dd>", 1)[0]

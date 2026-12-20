@@ -46,11 +46,13 @@ def test_a_newer_release_counts_one_on_system_status(client):
     _status()
     (item,) = _release_items(admin)
     assert item.title == f"Version {NEWER} is ready to install"
-    assert item.url == reverse("system_status")
-    assert nav_counts(admin)["system_status"] == 1
+    # D-SYSADMIN: it opens Updates and restarts and counts on the menu's
+    # System administration entry.
+    assert item.url == reverse("sysadmin_area", args=["updates"])
+    assert nav_counts(admin)["sysadmin_home"] == 1
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
-    link = page[page.index(f'href="{reverse("system_status")}"') :]
+    page = client.get(reverse("sysadmin_home")).content.decode()
+    link = page[page.index(f'href="{reverse("sysadmin_home")}"') :]
     link = link[: link.index("</a>")]
     assert '<span class="badge-count">1<span class="sr-only"> waiting on you' in link
     # A sysadmin's waiting items are on their dashboard (My items is the board's page).

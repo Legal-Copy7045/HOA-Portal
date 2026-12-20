@@ -20,6 +20,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import dashboard, navigation, security_level
 from core.models import UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -73,11 +74,15 @@ def test_server_tasks_turns_start_off_and_offers_the_one_fix(client, sysadmin):
         agent_seen_at=timezone.now() - datetime.timedelta(minutes=30),
         watchdog_seen_at=timezone.now(),
     )
-    html = _page(client, sysadmin, reverse("server_tasks"))
+    # D-SYSADMIN: the tasks are on the area pages; each shows the notice once.
+    backups = _page(client, sysadmin, reverse("sysadmin_area", args=["backups"]))
+    assert backups.count('data-testid="agent-down"') == 1
+    assert 'data-testid="backup-now-off"' in backups
+    assert 'data-testid="backup-now-link"' not in backups
+    html = _page(client, sysadmin, reverse("sysadmin_area", args=["health"]))
     assert html.count('data-testid="agent-down"') == 1
     assert "Repair the update agent" in html
     assert f'action="{reverse("system_repair")}"' in html
-    assert 'data-testid="backup-now-off"' in html and 'data-testid="backup-now-link"' not in html
     assert 'data-testid="task-start-off"' in html
     tasks = html.split('id="task-list"')[1].split("Send a test email")[0]
     assert 'name="kind"' not in tasks and ">Set up<" not in tasks
@@ -86,7 +91,7 @@ def test_server_tasks_turns_start_off_and_offers_the_one_fix(client, sysadmin):
 def test_the_board_sees_the_notice_without_a_repair_button(client):
     board = make_member(board=True, lots=[LotFactory()])
     client.force_login(board)
-    response = client.get(reverse("server_tasks"))
+    response = ops_page(client, "server_tasks")
     assert response.status_code == 200  # the board reads the history (system.view_tasks)
     html = response.content.decode()
     assert 'data-testid="agent-down"' in html

@@ -13,6 +13,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import environment
 from core.email import EmailUnavailable, RedirectingBackend
+from core.tests.ops_pages import ops_page
 
 INBOX = "operator-inbox@example.org"
 
@@ -197,7 +198,7 @@ def test_a_sysadmin_runs_a_paused_job_by_hand_from_server_tasks(client, test_box
     monkeypatch.setattr(tasks.run_paused_job, "defer", lambda **kw: queued.append(kw))
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert 'data-testid="paused-jobs"' in page and "Weekly digest emails" in page
     response = client.post(reverse("paused_job_run"), {"job": "weekly_digest"})
     assert response.status_code == 302 and queued == [{"name": "weekly_digest"}]
@@ -241,7 +242,7 @@ def test_no_banner_in_production(client):
 @pytest.mark.django_db
 def test_system_status_shows_the_environment(client, test_box):
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="environment"' in page and "Test box" in page and INBOX in page
     assert "Weekly digest emails" in page
 

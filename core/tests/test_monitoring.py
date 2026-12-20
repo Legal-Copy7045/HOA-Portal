@@ -13,6 +13,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import health
 from core.models import AlertState, ErrorTally, Heartbeat
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -65,10 +66,10 @@ def test_command_exits_nonzero_when_a_check_fails():
 
 def test_status_page_shows_checks_to_sysadmins_only(client):
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content
+    page = ops_page(client, "system_status").content
     assert b"Health checks" in page and b"Background worker" in page
     client.force_login(make_member(lots=[]))
-    assert client.get(reverse("system_status")).status_code == 403
+    assert ops_page(client, "system_status").status_code == 403
 
 
 def test_send_me_a_test_email_goes_only_to_me(client, settings):
@@ -94,7 +95,7 @@ def test_update_controls_only_record_a_request(client):
 
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content
+    page = ops_page(client, "system_status").content
     assert b"update agent" in page  # not installed yet: says how
     UpdateStatus.objects.create(
         pk=1,
@@ -105,7 +106,7 @@ def test_update_controls_only_record_a_request(client):
         agent_seen_at=timezone.now(),
         checked_at=timezone.now(),
     )
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Update available: 2 changes" in page and "Install now" in page
     # Since D141 the install goes through the release notes review.
     client.post(
@@ -175,7 +176,7 @@ def test_status_page_shows_host_security(client):
 
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     status = UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
-    assert "Not set up" in client.get(reverse("system_status")).content.decode()
+    assert "Not set up" in ops_page(client, "system_status").content.decode()
     status.host_security = {
         "falco": "active",
         "auditd": "active",
@@ -185,7 +186,7 @@ def test_status_page_shows_host_security(client):
         "livepatch": "<b>x</b>",
     }
     status.save()
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Needs attention" in page
     assert '<span>Falco monitoring</span><span class="status tone-success">On</span>' in page
     assert '<span>Alert emails</span><span class="status tone-warning">Failed</span>' in page
@@ -252,7 +253,7 @@ def test_status_page_names_failed_job_kinds_but_not_their_arguments(client):
         )
         | {"pro": "attached", "livepatch_state": "enabled"},
     )
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Failed: send_digest (1)" in page
     assert "owner-b@example.com" not in page
     assert 'tone-success"><div class="label">Host security' in page and "All on" in page
@@ -293,7 +294,7 @@ def test_sysadmin_can_clear_sticky_checks_only_and_it_is_audited(client):
     )
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert page.count('value="clear_check"') == 2
     client.post(reverse("system_status"), {"action": "clear_check", "check": "email"})
     client.post(reverse("system_status"), {"action": "clear_check", "check": "errors"})
@@ -314,9 +315,13 @@ def test_status_page_stacks_on_phones(client):
     from pathlib import Path
 
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
-    assert 'class="grid grid-4 stack-sm"' in page and 'class="list health-list"' in page
+    page = ops_page(client, "system_status").content.decode()
+    # D-SYSADMIN: the dashboard's tiles are a three-column grid, one column
+    # on phones (.grid-3 at narrow widths).
+    assert 'class="grid grid-3" data-testid="ops-tiles"' in page
+    assert 'class="list health-list"' in page
     css = Path("static/css/site.css").read_text()
+    assert ".grid-3, .split { grid-template-columns: minmax(0, 1fr); }" in css
     assert ".grid.stack-sm { grid-template-columns: 1fr; }" in css
     assert ".health-list > li { flex-wrap: wrap; }" in css
 
@@ -351,7 +356,7 @@ def test_install_tonight_schedules_and_can_be_cancelled(client):
         agent_seen_at=timezone.now(),
         checked_at=timezone.now(),
     )
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Install now" in page and "Install tonight at 4:00 am" in page
     client.post(
         reverse("system_update_review"), {"action": "schedule_update", "confirm_notes": "yes"}
@@ -359,7 +364,7 @@ def test_install_tonight_schedules_and_can_be_cancelled(client):
     status = UpdateStatus.objects.get(pk=1)
     assert status.state == "scheduled" and status.scheduled_for > timezone.now()
     assert timezone.localtime(status.scheduled_for).hour == 4
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Update scheduled for 4:00 AM" in page and "Cancel tonight's update" in page
     assert AuditEvent.objects.filter(action="system.schedule_update").exists()
     client.post(reverse("system_status"), {"action": "cancel_schedule"})

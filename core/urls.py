@@ -6,7 +6,15 @@ from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import activity_log, sysadmin_activity
 from comms.sends_views import sends_page
 from community.profile_views import directory, my_photo, my_profile, prefer_email, profile_photo
-from core import activity_views, appearance_views, demo_mode, hub_views, preview, resume_views
+from core import (
+    activity_views,
+    appearance_views,
+    demo_mode,
+    hub_views,
+    preview,
+    resume_views,
+    sysadmin_views,
+)
 from core import browser_ops_views as ops_views
 from core.approval_rules_views import approval_rules_page, server_approval_rules_page
 from core.background_views import background_status
@@ -64,6 +72,9 @@ urlpatterns = [
     path("", home, name="home"),
     path("role-map/", role_map_page, name="role_map"),
     path("who-can-do-what/", who_can_do_what, name="who_can_do_what"),
+    # D-SYSADMIN (owner 2026-12-18): the dashboard and its area pages.
+    path("ops/", sysadmin_views.sysadmin_home, name="sysadmin_home"),
+    path("ops/area/<slug:slug>/", sysadmin_views.sysadmin_area, name="sysadmin_area"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),

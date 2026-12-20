@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Restore from a backup · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restore from a backup</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Restore from a backup</div>
   <div class="page-head"><div><h1>Restore from a backup</h1>
     <p class="subtitle">Puts the whole portal back to one backup point: its database and its files. The portal only asks; the server's own agent checks the backup point against the backups it really has and does the restore.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="A restore asked for now waits until it is back." %}{% endif %}

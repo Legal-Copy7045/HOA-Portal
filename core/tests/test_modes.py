@@ -199,7 +199,7 @@ def test_each_segment_counts_its_own_waiting_items(client, board):
 def test_server_tasks_is_reachable_in_board_modes_admin(client):
     client.force_login(make_member(roles=[Role.SYSADMIN], lots=[LotFactory()]))
     page = client.get(reverse("home"))
-    assert reverse("server_tasks") in sidebar(page)
+    assert reverse("sysadmin_home") in sidebar(page)  # D-SYSADMIN
     assert "Server" in nav_labels(page)  # 0.78.0: was "Admin"
 
 

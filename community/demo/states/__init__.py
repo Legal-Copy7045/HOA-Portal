@@ -67,7 +67,9 @@ PERSONAS = [
     Persona("arc_reviewer", "ARC reviewer, recused next door", 14, "Open Screened porch."),
     Persona("arc_reviewer_2", "ARC reviewer", 38, "Record a position on a request in review."),
     Persona("auditor", "Auditor (read-only)", None, "Finance reports; no buttons anywhere."),
-    Persona("sysadmin", "System administrator (operations pages only)", None, "System status."),
+    Persona(
+        "sysadmin", "System administrator (operations pages only)", None, "System administration."
+    ),
     Persona("owner", "Owner (single)", 3, "Vote in the open formal vote; answer the poll."),
     Persona("owner_b", "Owner of another home (cross-owner checks)", 12, "Your own requests."),
     Persona("joint_a", "Joint owner", 7, "Your ARC request was denied: appeal it."),

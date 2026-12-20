@@ -76,7 +76,7 @@ class AddVendorForm(VendorForm):
             self.fields["send_onboarding_form"].initial = False
             self.fields["send_onboarding_form"].help_text = (
                 "The server's vendor document key is not set up, so the form can't be sent "
-                "yet. A sysadmin makes it on System status, Keys and connections; then send the "
+                "yet. A sysadmin makes it on Keys and connections; then send the "
                 "form from the vendor's page."
             )
 

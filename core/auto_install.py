@@ -149,7 +149,7 @@ def _tell_board(actor) -> None:
     from community.services import board_emails
     from core.people import display_name
 
-    link = settings.PORTAL_BASE_URL + reverse("system_status")
+    link = settings.PORTAL_BASE_URL + reverse("sysadmin_area", args=["updates"])
     body = (
         f"{display_name(actor) or 'A sysadmin'} turned on Install new releases automatically "
         "on this test system. From now on each new release installs here by itself within "

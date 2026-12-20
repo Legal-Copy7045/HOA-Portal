@@ -26,6 +26,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks
 from core.models import HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 from core.tests.script_env import script_env
 
 POC = Path("infra/poc")
@@ -448,7 +449,7 @@ def test_history_links_to_the_page_instead_of_repeating_the_text(client, sysadmi
     _agent_alive()
     _finished("=== run\nREASON: docs-only")
     client.force_login(sysadmin)
-    html = client.get(reverse("server_tasks")).content.decode()
+    html = ops_page(client, "server_tasks").content.decode()
     assert "Open the update log" in html and reverse("server_update_log") in html
     assert "REASON: docs-only" not in html
     # Listed under Checks and tests with a link to its page.
@@ -477,7 +478,7 @@ def test_system_status_offers_the_log_after_a_failed_install(client, sysadmin):
         ),
     )
     client.force_login(sysadmin)
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert 'data-testid="update-log-link"' in html
     assert reverse("server_update_log") in html
 
@@ -487,5 +488,5 @@ def test_no_link_when_the_last_update_succeeded(client, sysadmin):
     _agent_alive()
     UpdateStatus.objects.filter(pk=1).update(state="succeeded", state_changed_at=timezone.now())
     client.force_login(sysadmin)
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert 'data-testid="update-log-link"' not in html

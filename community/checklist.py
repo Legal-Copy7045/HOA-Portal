@@ -438,9 +438,9 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
     for key, title, detail, name, perm in (
         (
             "sys_status",
-            "Check System status",
+            "Check System administration",
             "The health checks, backups and email delivery at a glance.",
-            "system_status",
+            "sysadmin_home",
             "system.view_status",
         ),
         (
@@ -452,7 +452,7 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
         ),
         (
             "sys_tasks",
-            "Server tasks",
+            "Backups and updates",
             "Backups, restore drills, updates and other server work.",
             "server_tasks",
             "system.view_tasks",

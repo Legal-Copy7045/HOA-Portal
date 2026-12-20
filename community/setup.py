@@ -223,7 +223,7 @@ STEPS: list[Step] = [
         "profile, Appearance. The scheme people see until they choose their own, and on the "
         "sign-in pages, is a setting of each site: Oak Green on the live portal, Creek Blue on "
         "the test box and the development site, so no one mistakes one for another. The "
-        "sysadmin of a site can change it (Site color scheme, on System status).",
+        "sysadmin of a site can change it (Site color scheme, on System administration).",
         kind=BRANDING,
         links=(
             ("Open Branding", "branding_settings", "branding.manage"),
@@ -244,14 +244,15 @@ STEPS: list[Step] = [
         "Server and email",
         "Outgoing email and its provider (SMTP server, SMTP2Go or Amazon SES), the bounce mailbox, "
         "backups, the off-site copy, the payment and bank keys, the vendor document key "
-        "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
+        "and the USPS tracking login. A sysadmin enters the keys on Keys "
         "and connections, the off-site copy's keys included; backups themselves run on "
-        "the server (System status, Server tasks). This step shows where things stand. "
+        "the server (System administration). This step shows where things stand. "
         "After an update whose release notes say so, a sysadmin starts a new records "
-        "integrity run there (Server tasks, Start a new records integrity run, with the "
+        "integrity run there (System administration, Health checks, Start a new records "
+        "integrity run, with the "
         "reason the notes give). On a test system (never the production site) a sysadmin "
-        "may have new releases install by themselves: System status, Install new releases "
-        "automatically.",
+        "may have new releases install by themselves: System administration, Updates and "
+        "restarts, Install new releases automatically.",
         kind=SERVER,
     ),
     Step(
@@ -351,7 +352,7 @@ STEPS: list[Step] = [
         "payments, the credit card surcharge, the amount above which an automatic payment "
         "waits for the board's review, and whether owners are told they can pay by check "
         "(by default only while online payments are off). Keys are never typed here: a "
-        "sysadmin enters them on System status, Keys and connections.",
+        "sysadmin enters them on Keys and connections.",
         groups=("Online payments",),
         features=("online_payments", "autopay", "bank_feeds"),
     ),

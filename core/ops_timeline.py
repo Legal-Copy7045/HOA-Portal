@@ -62,7 +62,7 @@ ERRORS = "errors"
 TASKS = "tasks"
 FILTERS = [(k.value, k.label) for k in OpsEventKind] + [
     (ERRORS, "Server errors"),
-    (TASKS, "Server tasks"),
+    (TASKS, "System administration"),
 ]
 FILTER_KEYS = {k for k, _ in FILTERS}
 
@@ -160,7 +160,7 @@ def _task_entries(since, limit: int) -> list[Entry]:
                 _LABELS[TASKS],
                 state,
                 f"{label}: {t.get_state_display().lower()}",
-                "Started from Server tasks",
+                "Started from System administration",
             )
         )
     return out

@@ -520,6 +520,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         {
             "system.view_status": "See server status",
             "system.view_tasks": "See the history of server tasks",
+            "system.helper_insights": "See helper usage counts (Helper insights)",
             "system.run_task": "Run server tasks (backup, restore, update)",
             "system.manage_keys": "Enter, test and remove third-party service keys",
             "system.approve_keys": "Approve a Stripe or Teller key change",

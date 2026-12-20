@@ -28,6 +28,7 @@ from core import credential_checks, credentials, offsite
 from core import recovery_kit as kits
 from core.credential_checks import TestResult as Result
 from core.models import CredentialChange, CredentialValue, HostTask
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -495,6 +496,6 @@ def test_the_kit_is_out_of_date_after_the_read_only_key_changes(client, admin, b
     st = kits.status()
     assert st["state"] == "stale" and st["key_changed"] == "Off-site backups: read-only key"
     _mfa(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Your recovery kit is out of date" in page
     assert "Off-site backups: read-only key changed since it was saved" in page

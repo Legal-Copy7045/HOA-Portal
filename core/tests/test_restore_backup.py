@@ -20,6 +20,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import backup_points, host_tasks, task_mail
 from core.models import HostTask, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -260,7 +261,7 @@ def test_the_plain_start_button_redirects_to_the_page(client, admin):
 def test_the_board_sees_the_restore_in_the_history(client, admin, board):
     HostTask.objects.create(kind="restore_backup", requested_by=admin, backup=f"local:{OLD}")
     client.force_login(board)
-    page = client.get("/ops/tasks/").content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "Restore from a backup (Nov 20, 2026 02:30 UTC, on the server)" in page
 
 
@@ -274,7 +275,7 @@ def test_a_restored_row_without_its_requester_still_shows(client, admin):
     )
     client.force_login(admin)
     # D118: a row with no login at all is the portal's own backup schedule.
-    assert "a login not in this data" in client.get("/ops/tasks/").content.decode()
+    assert "a login not in this data" in ops_page(client, "server_tasks").content.decode()
 
 
 # --- result emails --------------------------------------------------------------------------

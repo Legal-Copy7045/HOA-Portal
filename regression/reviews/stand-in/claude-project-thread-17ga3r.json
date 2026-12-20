@@ -1,0 +1,345 @@
+{
+ "branch": "claude/project-thread-17ga3r",
+ "reviewed_commit": "41968a4cf36d6bddbd68be30b72c24411af6af20",
+ "reviewed_at": "2026-12-20 00:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The Needs action count badge never shows",
+   "file": "templates/core/ops/home.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The Needs action card repeats a failed disaster recovery test and every waiting server task",
+   "file": "core/sysadmin_views.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The Updates area draws the update controls twice, and one Install now path ends on the dashboard",
+   "file": "templates/core/ops/area.html",
+   "line": 28,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Actions outside the area dispatcher return to the dashboard, which lacks the section they name",
+   "file": "core/views.py",
+   "line": 820,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Tiles and area cards show 'OK' or 'All on' in states the underlying data marks as problems",
+   "file": "core/sysadmin_views.py",
+   "line": 263,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The memory chart labels the last stored sample 'now' even when it is days old",
+   "file": "core/ops_trends.py",
+   "line": 188,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "Blanket renaming from 'Server tasks' and 'System status' left sentences that are now wrong",
+   "file": "templates/core/system_repair.html",
+   "line": 7,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Part of the question count runs outside its try, so a count error can still cost the answer and a question from the person's allowance",
+   "file": "community/assistant_insights.py",
+   "line": 209,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "record_sent and record_feedback are not guarded, so a count error makes a 500 page after the board request or the rating was already saved",
+   "file": "community/assistant_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "\"Worth a look\" counts not_found and failed gaps, but its \"See the questions\" link shows only not_found",
+   "file": "templates/community/assistant/insights.html",
+   "line": 15,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Questions refused because the AI service is unavailable are never counted, so \"Couldn't answer (service busy or an error)\" and the gap signal undercount",
+   "file": "community/assistant.py",
+   "line": 1690,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "\"Which model answered\" counts the daily synonym-learning calls as answers",
+   "file": "community/assistant_insights.py",
+   "line": 494,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "\"Picked another\" counts people who kept the default in the setup wizard",
+   "file": "community/assistant_insights.py",
+   "line": 330,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "90-day and 12-month charts end with a short partial bucket labeled as a full week or month",
+   "file": "community/assistant_insights.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "The blanket rename produced garbled text in the sysadmin Help guide and docs, and rewrote historical decision records",
+   "file": "community/guide_files/sysadmin.txt",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Helper insights shows kept question text to sysadmins, who cannot open What people asked",
+   "file": "community/assistant_insights.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "examples only with assistant.review (board), test added"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "'One dimension per row' and 'fewer than 3' do not stop the counts being tied to one person in a 44-lot community",
+   "file": "community/assistant_insights.py",
+   "line": 646,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "record_sent and record_feedback are not guarded the way record_question is, so a failed count turns a successful send into an error page",
+   "file": "community/assistant_views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "fixed in the round-1 fix commit"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Helper insights shows sysadmins owners' kept question text, which only the board could read before",
+   "file": "community/assistant_insights.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "examples only with assistant.review (board), test added"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "On days with one question, the per-day tallies tie the kept question back to its hour, device and page; the new AssistantQuestion.helper column can tie it to the person",
+   "file": "community/assistant_insights.py",
+   "line": 201,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Helper insights shows owners' kept question text to the sysadmin, a role that cannot open What people asked",
+   "file": "community/assistant_insights.py",
+   "line": 470,
+   "outcome": "fixed",
+   "note": "examples only with assistant.review (board), test added"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Small-group protection is partial: the Manager row, exact funnel counts and per-day series identify one person's helper use in a 44-lot community",
+   "file": "community/assistant_insights.py",
+   "line": 630,
+   "outcome": "catch-up",
+   "note": "low: display or counting edge case, no data or money at risk",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-020",
+   "severity": "low",
+   "title": "The blanket rename produced garbled text in the sysadmin Help guide and docs, and rewrote historical decision records",
+   "file": "docs/decisions.md",
+   "line": 632,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The Needs action count badge leaves out waiting decisions, key changes and the alerts the card lists",
+   "file": "core/sysadmin_views.py",
+   "line": 91,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The disaster recovery de-duplication keeps the vaguer item and drops the failed test's date and reason",
+   "file": "core/sysadmin_views.py",
+   "line": 77,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "One failed helper lookup also throws away the question's topic",
+   "file": "community/assistant.py",
+   "line": 1610,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "The topics card still promises example questions to a sysadmin who is no longer shown any",
+   "file": "templates/community/assistant/insights.html",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "The blanket rename produced garbled text in the sysadmin Help guide and docs, and rewrote historical decision records",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 292,
+   "outcome": "catch-up",
+   "note": "low: wording or dashboard badge detail",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "info",
+   "title": "The two new helper insights tests are claimed by no catalogue feature",
+   "file": "regression/catalogue/helper_insights.yaml",
+   "line": 6,
+   "outcome": "fixed",
+   "note": "round-2 fix commit"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "The topics note sends non-board sysadmins to What people asked, and promises the board example questions, even when the board keeps no questions",
+   "file": "templates/community/assistant/insights.html",
+   "line": 48,
+   "outcome": "catch-up",
+   "note": "low/info: wording when no questions are kept; extra test",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "info",
+   "title": "No test keeps the round-2 fix: a failed helper lookup still keeping the question's topic",
+   "file": "community/assistant.py",
+   "line": 1610,
+   "outcome": "catch-up",
+   "note": "low/info: wording when no questions are kept; extra test",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "info",
+   "title": "New scoping allowlist reason says email_per_day counts rows, but it sums each row's recipients",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 1006,
+   "outcome": "fixed",
+   "note": "reason reworded"
+  },
+  {
+   "id": "SIR-050",
+   "severity": "low",
+   "title": "Board and manager questions are recorded as audience 'staff', which Helper insights never reads, so the board's use always shows 0",
+   "file": "community/assistant.py",
+   "line": 1443,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-051",
+   "severity": "low",
+   "title": "A refused or failing weather key quietly stops after-storm inspections, and nothing on System administration shows it",
+   "file": "operations/tasks.py",
+   "line": 63,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
+  },
+  {
+   "id": "SIR-052",
+   "severity": "info",
+   "title": "CLM-001 still lists no pay-code pages although main's anonymous pay-code pages are now on this branch",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "catch-up",
+   "note": "low/info: counting label, rain-watch alerting (0.147), claim wording",
+   "issue": "#333"
+  }
+ ]
+}

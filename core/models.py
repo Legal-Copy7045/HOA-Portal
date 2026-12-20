@@ -601,6 +601,24 @@ class OpsTally(models.Model):
         return f"{self.name} {self.hour:%Y-%m-%d %H}:00 ({self.count})"
 
 
+class ServerSample(models.Model):
+    """The server's memory once an hour (D-SYSADMIN, owner 2026-12-18), from
+    the VM agent's last report (D39), for the memory graph on System
+    administration. Sizes and load only; kept 30 days (core.ops_trends)."""
+
+    hour = models.DateTimeField(unique=True)
+    mem_total_mb = models.PositiveIntegerField()
+    mem_used_mb = models.PositiveIntegerField()
+    swap_used_mb = models.PositiveIntegerField(default=0)
+    load1 = models.FloatField(default=0)
+
+    class Meta:
+        ordering = ["-hour"]
+
+    def __str__(self) -> str:
+        return f"server {self.hour:%Y-%m-%d %H}:00"
+
+
 class ProviderCheck(models.Model):
     """One automated provider test result (D107, core/provider_checks.py):
     which provider, passed or not, a short code and plain words. Never a

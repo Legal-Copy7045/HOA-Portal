@@ -32,6 +32,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import auto_install, task_mail
 from core.models import UpdateStatus
+from core.tests.ops_pages import ops_page
 from core.tests.script_env import script_env
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -153,7 +154,7 @@ def test_system_status_and_server_tasks_show_the_switch_on_a_test_system(client,
     _status()
     client.force_login(admin)
     for page in ("system_status", "server_tasks"):
-        html = client.get(reverse(page)).content.decode()
+        html = ops_page(client, page).content.decode()
         assert 'data-testid="auto-install-box"' in html, page
         assert "Automatic installs: off" in html
         assert 'data-testid="auto-install-toggle"' in html
@@ -164,7 +165,7 @@ def test_system_status_and_server_tasks_show_the_switch_on_a_test_system(client,
     )
     assert response.status_code == 302 and response.url == reverse("server_tasks")
     assert UpdateStatus.objects.get(pk=1).auto_install is True
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert "Automatic installs: on" in html and "Turn off automatic installs" in html
 
 
@@ -227,7 +228,7 @@ def test_the_production_stage_shows_no_switch_and_the_post_is_refused(client, pr
     _status()
     client.force_login(admin)
     for page in ("system_status", "server_tasks"):
-        html = client.get(reverse(page)).content.decode()
+        html = ops_page(client, page).content.decode()
         assert 'data-testid="auto-install-box"' not in html, page
         assert "auto_install" not in html
     response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
@@ -246,10 +247,10 @@ def test_a_failed_automatic_install_is_shown_and_not_retried(client, poc, admin)
         auto_install_commit="bbbbbbb",
     )
     client.force_login(admin)
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     assert "Last update failed: The rebuild stopped" in html
     assert 'data-testid="auto-install-waiting"' in html
-    tasks = client.get(reverse("server_tasks")).content.decode()
+    tasks = ops_page(client, "server_tasks").content.decode()
     assert "(automatic install, test system)." in tasks and "Needs attention" in tasks
 
 

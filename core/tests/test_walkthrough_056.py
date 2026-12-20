@@ -70,9 +70,10 @@ def test_votes_and_surveys_is_one_tile(rf):
 
 def test_a_sysadmin_has_keys_and_incidents_in_the_menu_and_the_board_does_not(client):
     sysadmin = _labels(client, make_member(roles=[Role.SYSADMIN]))
-    assert "Keys and connections" in sysadmin and "Incidents" in sysadmin
+    # D-SYSADMIN: Incidents is an area of System administration.
+    assert "Keys and connections" in sysadmin and "System administration" in sysadmin
     board = _labels(client, make_member(board=True))
-    assert "Keys and connections" not in board and "Incidents" not in board
+    assert "Keys and connections" not in board and "System administration" not in board
 
 
 def test_my_account_says_when_online_payments_are_off(client, monkeypatch):

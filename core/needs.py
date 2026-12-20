@@ -74,7 +74,15 @@ PLACES: dict[str, Place] = {
             aliases=("System status, Keys and connections", "System status → Keys and connections"),
         ),
         Place("keys_service", "Keys and connections", "keys_service", "system.manage_keys"),
-        Place("status", "System status", "system_status", "system.view_status"),
+        # D-SYSADMIN: System status became System administration (the old
+        # name still links, from text written before).
+        Place(
+            "status",
+            "System administration",
+            "sysadmin_home",
+            "system.view_status",
+            aliases=("System status",),
+        ),
         Place("server_tasks", "Server tasks", "server_tasks", "system.view_tasks"),
         Place("approval_rules", "Approval rules", "approval_rules", "approval_rules.change"),
         Place("renewals", "Renewals", "renewals", "renewals.record", in_prose=False),

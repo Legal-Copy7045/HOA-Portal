@@ -159,32 +159,35 @@ def test_auditor_tree(client, w):
 def test_sysadmin_tree(client, w):
     tree = _tree(_nav(client, w["sysadmin"]))
     assert "Admin" not in tree and "Settings" not in tree
-    assert tree["Server"][:4] == [
-        "System status",
-        "Server tasks",
+    # D-SYSADMIN (owner 2026-12-18): one entry for System status, Server
+    # tasks, Incidents and Error reports.
+    assert tree["Server"][:3] == [
+        "System administration",
         "Keys and connections",
-        "Incidents",
+        "Approval rules",  # D181
     ]
-    # 0.82.0: Error reports, then Site settings stays a sysadmin entry, last
-    # under Server (Branding when it is the one page).
-    assert tree["Server"][4] == "Error reports"
-    assert tree["Server"][5] == "Approval rules"  # D181
-    assert tree["Server"][6] in ("Site settings", "Branding")
+    # Site settings stays a sysadmin entry, last under Server (Branding when
+    # it is the one page).
+    assert tree["Server"][3] in ("Site settings", "Branding")
 
 
 def test_sysadmin_on_the_board_keeps_server_tasks_and_incidents(client, w):
     both = make_member(board=True, roles=[Role.SYSADMIN])
     tree = _tree(_nav(client, both))
-    assert tree["Server"][:4] == [
-        "System status",
-        "Server tasks",
+    # D-SYSADMIN (owner 2026-12-18): one entry for System status, Server
+    # tasks, Incidents and Error reports.
+    assert tree["Server"][:3] == [
+        "System administration",
         "Keys and connections",
-        "Incidents",
+        "Approval rules",
     ]
     assert tree["Settings"] == ["→ Settings"]
-    nav = _nav(client, both, url=reverse("server_tasks"))
-    current = [i["label"] for s in nav["sections"] for i in navigation.entries(s) if i["current"]]
-    assert current == ["Server tasks"]
+    for url in (reverse("sysadmin_area", args=["backups"]), reverse("incidents")):
+        nav = _nav(client, both, url=url)
+        current = [
+            i["label"] for s in nav["sections"] for i in navigation.entries(s) if i["current"]
+        ]
+        assert current == ["System administration"]
 
 
 def test_arc_reviewer_tree(client, w):

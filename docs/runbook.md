@@ -25,7 +25,7 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   link pooled ballots taken during an open vote and is kept like `.env`.
 - Third-party service keys (email, Stripe, SimpleFIN, USPS, the bounce
   mailbox, Gemini, the vendor document key) are entered in the browser:
-  System status -> Keys and connections (D93). Sysadmins only, after a fresh
+  Keys and connections (D93). Sysadmins only, after a fresh
   passkey check; each key is tested with its provider first, stored
   encrypted, never shown again, and the board is emailed about every change.
   SimpleFIN changes wait for another board member's approval; Stripe's first
@@ -36,19 +36,19 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   Medium and Low. The set-*.sh scripts below still work as an
   optional fallback; a value saved in the portal wins over `.env`.
 - Since D136 the server's own secrets are changed in the portal, never in a
-  console: Server tasks -> Rotate the Django secret key, Rotate the database
+  console: System administration -> Rotate the Django secret key, Rotate the database
   passwords, Rotate the key-encryption key, Replace the Cloudflare tunnel
   token, Bring back an earlier secret key (a vote that cannot close after a
   ballot-pool key error). A board member who did not ask approves each; the
   agent makes the new value on the server. Afterwards download a new
-  recovery kit (Server tasks -> Recovery kit): it holds the backup key and
+  recovery kit (System administration -> Recovery kit): it holds the backup key and
   CREDENTIALS_KEK, encrypted with your passphrase, for the password manager.
 - Recovering on a new server: run the one-time install command, sign in,
-  Server tasks -> Restore from a recovery kit (the kit file and its
+  System administration -> Restore from a recovery kit (the kit file and its
   passphrase), Keys and connections -> Off-site backups (the bucket keys),
-  then Server tasks -> Restore from a backup.
-- If System status says neither the update agent nor the health check timer
-  answers, System status -> Repair says so (sysadmins only; the page names no
+  then System administration -> Restore from a backup.
+- If System administration says neither the update agent nor the health check timer
+  answers, System administration -> Repair says so (sysadmins only; the page names no
   command, D117): run the install command again with --repair in the VM
   console (docs/disaster-recovery.md, step A4); it repairs and changes nothing
   that is set up.
@@ -142,7 +142,7 @@ sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --ref main    # main's tip,
 sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --ref <branch>  # another branch, on purpose
 ```
 
-Or from the portal: **System status** → Check now / Install now / Install
+Or from the portal: **System administration** → Check now / Install now / Install
 tonight (the VM agent, D25/D38). "Update available" means a newer release tag
 than the running code: it shows that release's number, how many commits it
 adds and their titles. The local `main` branch is fast-forwarded to the tag,
@@ -153,9 +153,9 @@ on purpose). The "Install" button installs from `main`, or from the one branch n
 `ALLOW_BRANCH` in `.env` (a deliberate test, review R2-011), which installs
 that branch's tip. A checkout on any other branch (a preview, or a
 pre-release branch deployed by hand and since deleted on GitHub) checks and
-installs as `main` (0.91.2, D206): System status offers the newest release,
+installs as `main` (0.91.2, D206): System administration offers the newest release,
 and Install now switches the checkout back to `main`. A check that cannot
-reach GitHub says so on System status instead of leaving "Last checked" to go
+reach GitHub says so on System administration instead of leaving "Last checked" to go
 stale, and a failed update is cleared once the server runs the newest release
 anyway (for example after `update-portal.sh` was run by hand).
 
@@ -164,7 +164,7 @@ anyway (for example after `update-portal.sh` was run by hand).
 The `migrate` service applies migrations (as the
 owner role) before web and worker start; web and worker then check they are
 connected as the app role and refuse to start otherwise. The sysadmin
-**System status** page shows the deployed commit.
+**System administration** page shows the deployed commit.
 
 POC only: to (re)load demo data the `.env` must also contain
 `DEPLOYMENT_STAGE=poc` (added by `make-env.sh` since the 2026-11 security
@@ -348,7 +348,7 @@ scan**. The worker tries it again two minutes after the upload and then every
 10 minutes while ClamAV answers, so waiting files clear by themselves once
 the scanner is back.
 
-System status → **Waiting for a scan** lists each waiting file: where it
+System administration → **Waiting for a scan** lists each waiting file: where it
 belongs (Document library, ARC request attachment, Owner request photo, ...),
 when it was uploaded, how long it has waited, its size, how many scans were
 tried and what the last one said (scanner unreachable, timed out, never
@@ -386,7 +386,7 @@ version tag and a digest, so the server runs exactly what was tested.
 Dependabot (`docker-compose` in `.github/dependabot.yml`) checks weekly and
 opens a pull request for each new release; CI validates both compose files,
 builds the portal image and scans the images with Trivy. After the pull
-request is merged, the update reaches the VM like any other: System status →
+request is merged, the update reaches the VM like any other: System administration →
 Install now (or Install tonight). A new Postgres major version is not
 proposed: it needs a dump and restore, planned separately.
 
@@ -483,7 +483,7 @@ board members can sign in to each, with MFA):
 
 - [ ] `DEPLOYMENT_STAGE=production`. A server put in by the one-command
       install starts as the test system ("Development site"): a sysadmin
-      switches it once in the portal, Server tasks → Make this the
+      switches it once in the portal, System administration → Make this the
       production site (D178; demo data must be gone first; the pre-launch
       mail hold goes on first; it also sets `SEED_DEMO_ALLOWED=false`,
       `EMAIL_REDIRECT_ALL_TO` empty, `BOARD_SEAT_SECOND_APPROVAL=true`,
@@ -507,19 +507,19 @@ board members can sign in to each, with MFA):
 **Backups**:
 
 - [ ] Off-site backups to a locked bucket (Keys and connections → Off-site
-      backups (bucket with object lock); lock proved with Server tasks →
+      backups (bucket with object lock); lock proved with System administration →
       Check the off-site lock). In production the Backups health
       check fails without an off-site copy less than 36 hours old.
-- [ ] A restore drill passed (Admin → Server tasks → Restore drill, and once
+- [ ] A restore drill passed (Admin → System administration → Restore drill, and once
       from the off-site copy), the first disaster recovery test passed
-      (Server tasks → Disaster recovery test) and a recovery kit downloaded
-      (Server tasks → Recovery kit), all written up. In production the health check
+      (System administration → Disaster recovery test) and a recovery kit downloaded
+      (System administration → Recovery kit), all written up. In production the health check
       fails when the last passed drill is more than 90 days old.
 - [ ] Proxmox/VPS backups that contain `.env` are encrypted.
 
 **Before the first real vote and first real owners**:
 
-- [ ] The deployed version (System status → Version) includes the
+- [ ] The deployed version (System administration → Version) includes the
       secret-ballot fix (secret ballots stored unlinkable, D21 and the
       security review). Do not open a real secret ballot on an older version.
 - [ ] Audit IP retention confirmed with the association's counsel.
@@ -569,8 +569,8 @@ backups cannot be restored. Backups land in `/var/backups/hoa-portal/<date>/`
 example Cloudflare R2), and the nightly run uploads the already-encrypted
 files (see "Off-site backups that cannot be deleted" below).
 
-To take a backup at any other time, use the portal: **Admin → Server tasks →
-Back up now** (sysadmins; also on System status next to the Backups
+To take a backup at any other time, use the portal: **Admin → System administration →
+Back up now** (sysadmins; also on System administration next to the Backups
 check). The server's agent runs it within a minute and the page shows the
 result, for example "Backup 2026-11-26T1830Z, 5.3M, copied off-site" (D36).
 If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`.
@@ -596,7 +596,7 @@ prints a warning: use it only for a backup you know you made.
 
 ### Restore the live portal from a backup (D98)
 
-**Admin → Server tasks → Backups → Restore from a backup** (sysadmins). Confirm
+**Admin → System administration → Backups → Restore from a backup** (sysadmins). Confirm
 it's you with your passkey (or authenticator app), choose a backup point (on
 the server or an off-site copy: date and time, size, the release that made
 it), read what happens, type `RESTORE` and press **Restore this backup**. The
@@ -637,11 +637,11 @@ In the Cloudflare dashboard, under R2:
 3. **Bucket → Settings → Object lifecycle rules:** delete objects under `backups/` after **365 days**.
 4. **Manage R2 API tokens → Create API token:** permission "Object Read & Write", applied to this bucket only. Note the Access Key ID, the Secret Access Key and the Account ID.
 
-Then a sysadmin enters the four values on **System status → Keys and
+Then a sysadmin enters the four values on **System administration → Keys and
 connections → Off-site backups (bucket with object lock)** (fresh passkey or
 authenticator check; the page tests them before saving, with a probe outside
 `backups/`, and stores them encrypted; D136). Then prove the lock with
-**Admin → Server tasks → Check the off-site lock** (Cloudflare R2 does not
+**Admin → System administration → Check the off-site lock** (Cloudflare R2 does not
 report bucket lock rules to the key test). Fallback when the portal is down, on the VM:
 
 ```bash
@@ -659,14 +659,14 @@ The probe files stay in the bucket until the lock expires. They hold no data.
 
 Afterwards:
 
-- System status → Health checks → **Backups** shows the age of the last local and off-site copies and when the lock was last verified. The sysadmins get an email if either copy is more than 36 hours old.
-- Re-check the lock at any time: **Admin → Server tasks → Check the off-site lock**. If the portal is down:
+- System administration → Health checks → **Backups** shows the age of the last local and off-site copies and when the lock was last verified. The sysadmins get an email if either copy is more than 36 hours old.
+- Re-check the lock at any time: **Admin → System administration → Check the off-site lock**. If the portal is down:
 
   ```bash
   sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml exec worker python manage.py check_offsite_lock
   ```
 
-- Prove the off-site copy restores: **Admin → Server tasks → Restore drill from the off-site copy** (or, if the portal is down, the command below). It downloads the newest complete backup, checks its keyed checksum, refuses it unless the time signed inside the checksum is the time in its name and not in the future, so an old backup copied under a newer name cannot pass, then restores it into the scratch copy:
+- Prove the off-site copy restores: **Admin → System administration → Restore drill from the off-site copy** (or, if the portal is down, the command below). It downloads the newest complete backup, checks its keyed checksum, refuses it unless the time signed inside the checksum is the time in its name and not in the future, so an old backup copied under a newer name cannot pass, then restores it into the scratch copy:
 
   ```bash
   sudo bash /opt/hoa-portal/infra/poc/restore-drill.sh --from-offsite
@@ -684,13 +684,13 @@ error rate has a problem (and again when it recovers):
 sudo bash /opt/hoa-portal/infra/poc/health-timer.sh
 ```
 
-The same checks are on Admin > System status; to run them now and email any
-change, use Admin → Server tasks → Run the health checks.
+The same checks are on Admin > System administration; to run them now and email any
+change, use Admin → System administration → Run the health checks.
 
 ### Server errors: reading the list (D45)
 
 When the Server errors check fails, the email lists the five most common kinds
-of error in the last hour, and System status → Recent server errors lists every
+of error in the last hour, and System administration → Recent server errors lists every
 kind from the last 24 hours, newest first. Each kind reads in plain words
 first: which page or background job failed, why (a bug in the portal's code,
 the database or another service not answering, email sending down, the portal
@@ -718,7 +718,7 @@ Counts and signatures are removed after 30 days.
 
 ### The incident timeline and the other checks (D74)
 
-System status → Incident timeline (and "See the whole timeline", `/ops/timeline/`)
+System administration → Incident timeline (and "See the whole timeline", `/ops/timeline/`)
 is one list, newest first, of what happened to the portal as a system in the
 last 90 days: each health check when it **started failing** and when it
 **recovered**, each health email (and one that reached nobody), backups,
@@ -735,7 +735,7 @@ The checks added with it:
 
 - **Background jobs**: a job that failed in the last day, keeps retrying (more
   than 3 tries), has hung (running over 45 minutes) or is waiting over 20
-  minutes to start. System status → Background job problems says which job in
+  minutes to start. System administration → Background job problems says which job in
   plain words with its task name underneath. A failed job runs again at its
   next time; if one keeps failing, look in the worker's log for the task name
   (`sudo docker compose logs worker --since 24h | grep <task name>`), fix the
@@ -744,7 +744,7 @@ The checks added with it:
 - **Payment processing** (once Stripe is set up): payments that did not match
   Stripe's record, automatic payments that failed for a technical reason,
   Stripe not answering or refusing the key (`sudo docker compose exec web
-  python manage.py check_stripe`; enter a new key on System status → Keys and
+  python manage.py check_stripe`; enter a new key on System administration → Keys and
   connections → Online payments (Stripe) if the key was revoked), or an unusual number of declines in a day. One decline is normal:
   the payer was emailed, and a failed automatic payment is on the board's My
   items until it is resolved.
@@ -755,7 +755,7 @@ The checks added with it:
   the board's warning (Settings → Community setup → Server warnings, default 60
   days). Free space (old Docker images: `sudo docker image prune`), grow the VM's
   disk, or move uploads to R2 (`move-files-to-r2.sh`). The figures and a 90-day
-  line are on System status → Storage and database growth.
+  line are on System administration → Storage and database growth.
 
 ## Host security
 
@@ -763,8 +763,8 @@ Run once on the VM:
 
     sudo bash /opt/hoa-portal/infra/poc/harden-host.sh
 
-To re-apply it later (after updates, or when System status shows a service
-off), use Admin → Server tasks → Re-apply host security; the command above is
+To re-apply it later (after updates, or when System administration shows a service
+off), use Admin → System administration → Re-apply host security; the command above is
 the fallback when the portal is down.
 
 It sets up:
@@ -776,7 +776,7 @@ It sets up:
 
 Emails go to every active sysadmin through the portal's mail settings, and each one is audited (`system.host_alert`, with how many were sent). `host_alert` exits with an error when it reached nobody, so make sure at least one sysadmin has an email address.
 
-Falco's packages are trusted only through Falco's signing key with the fingerprint Falco publishes (the "Trusted" row of the key table at https://falco.org/docs/setup/packages/; pinned in `harden-host.sh` as `478B2FBBC75F4237B731DA4365106822B35B1B1F`, checked 2026-11-26). If the downloaded key does not match, the script prints the fingerprints it found and stops before installing Falco. When Falco rotates its key (announced on falco.org/blog), compare the new fingerprint with that page and re-run with it: `sudo HOA_FALCO_KEY_FPR=<fingerprint> bash /opt/hoa-portal/infra/poc/harden-host.sh`, then update the pinned value in the script. System status → Host security shows whether each service is running.
+Falco's packages are trusted only through Falco's signing key with the fingerprint Falco publishes (the "Trusted" row of the key table at https://falco.org/docs/setup/packages/; pinned in `harden-host.sh` as `478B2FBBC75F4237B731DA4365106822B35B1B1F`, checked 2026-11-26). If the downloaded key does not match, the script prints the fingerprints it found and stops before installing Falco. When Falco rotates its key (announced on falco.org/blog), compare the new fingerprint with that page and re-run with it: `sudo HOA_FALCO_KEY_FPR=<fingerprint> bash /opt/hoa-portal/infra/poc/harden-host.sh`, then update the pinned value in the script. System administration → Host security shows whether each service is running.
 
 If an alert is unexpected:
 
@@ -827,7 +827,7 @@ SimpleFIN Bridge (beta-bridge.simplefin.org) with the HOA's shared email
 address and the board's password manager, connect the association's bank
 there, then create a **Setup Token** (My account -> New connection).
 
-**2. Paste it on Keys and connections.** A sysadmin: System status -> Keys
+**2. Paste it on Keys and connections.** A sysadmin: System administration -> Keys
 and connections -> Bank feed (SimpleFIN Bridge). **Test** only reads the token
 (it works once, so the test never uses it); **Test and save** claims it on the
 server, which gets back the Access URL: the one secret, sealed with
@@ -846,7 +846,7 @@ new one. Put new accounts in the books on Bank accounts and funds.
 manager can press **Sync now**. The bridge allows only a few requests a day:
 the portal makes at most 4 (the page says how many are left). Each request
 covers at most 90 days; older history comes from statement files. Pending
-card lines are stored once they post. System status shows a **Bank feed**
+card lines are stored once they post. System administration shows a **Bank feed**
 check that fails when the access was refused (enter a new Setup Token), the
 last sync failed, there was no sync for 3 days, or the bridge reports a
 problem with the bank connection (reconnect the bank at SimpleFIN Bridge).
@@ -931,7 +931,7 @@ items.
    debit card by mistake becomes a board My item "Refund $X surcharge to lot
    N (debit card)"; refund it in the Stripe dashboard and the portal closes
    the item when it sees the refund.)
-3. A sysadmin enters the key on **System status → Keys and connections →
+3. A sysadmin enters the key on **Keys and connections →
    Online payments (Stripe)** (fresh passkey or authenticator check; tested
    before it is saved, stored encrypted, never shown again; D93, D135). Never
    paste a key into a chat, ticket or the repository. Only a restricted key
@@ -1125,10 +1125,10 @@ The association is self-managed, so these are the treasurer's (and the board's) 
 2. Check the draft on "Budget compared": last year's budget, actuals and the new figures, with the monthly charge per home (rounded up as the board's rule says) and the change.
 3. Edit lines on the budget page, send the proposed budget to owners, adopt it, then send the adopted notice and set the new monthly amount in Community settings.
 
-## Server tasks (D36)
+## System administration (D36)
 
 Reusable host operations are started in the portal, not in a terminal:
-**Admin → Server tasks** (sysadmins start them; the board sees the history).
+**Admin → System administration** (sysadmins start them; the board sees the history).
 The web app only records the request; the VM's agent
 (`infra/poc/portal-agent.sh`, every minute) runs the fixed command for it
 from `infra/poc/host-tasks.sh` and writes back the state and a one-line
@@ -1147,13 +1147,13 @@ the line with the real error, not the restart that followed it.
 | Re-apply host security | `infra/poc/harden-host.sh` | 25 min |
 | Run the health checks | `manage.py health_check --alert` in the web container | 5 min |
 | Reseed with demo data | `infra/poc/reseed-demo.sh <dataset>` (only on the POC with demo data on; started from Settings → Demo data) | 25 min |
-| Restart the portal | `infra/poc/restart-portal.sh` (started from System status → Restart the portal) | 5 min |
-| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from Server tasks → Restore from a backup) | 28 min |
+| Restart the portal | `infra/poc/restart-portal.sh` (started from System administration → Restart the portal) | 5 min |
+| Restore from a backup | `infra/poc/restore-portal.sh --local\|--offsite <stamp>` (started from System administration → Restore from a backup) | 28 min |
 
 If the page says tasks will not run, the agent has not been seen for five
 minutes: check `systemctl status hoa-portal-agent.timer` and
 `journalctl -u hoa-portal-agent.service` on the VM. Keys typed by a person are
-entered on System status → Keys and connections (off-site backups, Stripe,
+entered on Keys and connections (off-site backups, Stripe,
 Cloudflare R2, and the rest; D93, D136) and the file store move is Server
 tasks → File store: move files to Cloudflare R2; their server scripts remain
 only as a fallback for when the portal is down. One-time setup
@@ -1186,7 +1186,7 @@ Only on the POC (`DEPLOYMENT_STAGE=poc` and `SEED_DEMO_ALLOWED=true` in
    owner; untick it to come back as sysadmin only (then
    `demo_make_me_owner` gives you a home). Other kept logins get only their
    login, person and sysadmin role.
-4. The result is on Server tasks (and Demo data). Full output:
+4. The result is on System administration (and Demo data). Full output:
    `/var/log/hoa-portal-tasks.log` on the VM.
 
 With Blank, the box gives a board seat only (there are no homes): the setup
@@ -1221,7 +1221,7 @@ With USPS tracking on, the portal reads USPS scans of barcoded paper mail itself
 
 1. **USPS accounts.** The association needs a USPS Business Customer Gateway (BCG) account (it also gives the Mailer ID for the barcode, see "Printing paper notices"). The account's Business Service Administrator (BSA), or a BSA Delegate, gives the user the portal will sign in as access to the **Informed Visibility Mail Tracking & Reporting (IV-MTR)** service. Use a dedicated user for the portal, with a long password kept in the HOA's password manager.
 2. **Test first (CAT).** USPS has a test environment, CAT. Ask InformedVisibility@usps.gov for a CAT test account for IV-MTR. USPS is changing its sign-in in 2026 and it is not confirmed whether the API's sign-in changes with it, so always prove the connection in CAT before production.
-3. **Enter the login on Keys and connections** (a sysadmin: System status → Keys and connections → USPS tracking; never by email or in a chat). Choose the USPS test environment (CAT, the default) or Production, type the BCG user name and the password; the page signs in once before it saves them (no mail is looked up), stores them encrypted and never shows the password again. To change the login, enter it again there. When CAT works, enter it again with Production. Fallback when the portal is down: `sudo bash /opt/hoa-portal/infra/poc/set-usps.sh` on the VM (it checks with `manage.py check_usps_iv` in the same way).
+3. **Enter the login on Keys and connections** (a sysadmin: Keys and connections → USPS tracking; never by email or in a chat). Choose the USPS test environment (CAT, the default) or Production, type the BCG user name and the password; the page signs in once before it saves them (no mail is looked up), stores them encrypted and never shows the password again. To change the login, enter it again there. When CAT works, enter it again with Production. Fallback when the portal is down: `sudo bash /opt/hoa-portal/infra/poc/set-usps.sh` on the VM (it checks with `manage.py check_usps_iv` in the same way).
 4. **Switch it on:** Settings → Features (board) → USPS tracking. Settings → Paper mail settings then shows "Connected to the USPS test environment (CAT)" (or "Connected to USPS Informed Visibility") and when it last checked. The tracking barcode must be on for the mailing: only letters printed with it can be followed.
 
 **What the statuses mean** (mailing page, USPS tracking card):
@@ -1236,7 +1236,7 @@ With USPS tracking on, the portal reads USPS scans of barcoded paper mail itself
 | Gave up after 30 days | USPS keeps scans for 30 days; the portal stops asking. |
 | USPS would not show it | USPS answered "not yours": the barcode's Mailer ID is not on this BCG account. |
 
-**Problems.** System status → "USPS tracking" fails when USPS refuses the sign-in (the sysadmins also get one email a day: enter the login again on Keys and connections → USPS tracking, check the password has not expired and the user still has IV-MTR access), when USPS refuses every letter (check that the Mailer ID on Paper mail settings belongs to this account), or when no check has worked for a day (the worker, or USPS, is down). The portal keeps under 400 requests a minute (USPS allows 500).
+**Problems.** System administration → "USPS tracking" fails when USPS refuses the sign-in (the sysadmins also get one email a day: enter the login again on Keys and connections → USPS tracking, check the password has not expired and the user still has IV-MTR access), when USPS refuses every letter (check that the Mailer ID on Paper mail settings belongs to this account), or when no check has worked for a day (the worker, or USPS, is down). The portal keeps under 400 requests a minute (USPS allows 500).
 
 ## Bounced email (D74)
 
@@ -1260,7 +1260,7 @@ that bounced, until a mailing for that home is prepared or someone presses
    `bounces+<token>@<domain>` (the From line people see does not change), so the
    provider must deliver plus-addresses to the mailbox (most do). Check that SPF
    still passes for that domain (see "Email deliverability").
-3. **Enter the login on Keys and connections** (a sysadmin: System status →
+3. **Enter the login on Keys and connections** (a sysadmin: System administration →
    Keys and connections → Bounce mailbox (IMAP): server, port, user name,
    password or app password, folder; tested before it is saved; never by
    email or in a chat). Only for the optional envelope sender, or when the
@@ -1281,7 +1281,7 @@ that bounced, until a mailing for that home is prepared or someone presses
    sender, that one setting is switched off again (many SMTP relays refuse it).
    With SMTP2Go or Amazon SES (Keys and connections → Email through SMTP2Go or Email through Amazon SES) no bounce mailbox is needed: the provider reports
    bounces. To change the mailbox, run it again.
-4. **Switch it on:** Settings → Features (board) → Bounced email. System status then has a
+4. **Switch it on:** Settings → Features (board) → Bounced email. System administration then has a
    "Bounce mailbox" check (last read, hard bounces in the last 7 days), and the
    Community setup's server step shows it as set up.
 
@@ -1332,7 +1332,7 @@ whatever their email choice) and mark the mailing as mailed as usual.
 
 ## Vendor onboarding (D79)
 
-**Key set-up (sysadmin, once).** System status → Keys and connections → Vendor document key → **Make the key**: the portal makes it from the server's random source (nothing to type or shown) and stores it encrypted under `CREDENTIALS_KEK`. Fallback when the portal is down: `sudo bash infra/poc/set-vendor-key.sh` on the VM makes it in `.env` and runs `manage.py check_vendor_key` (the script removes its `.env.before-vendor-key` copy itself, EXP-004); copy a key made that way into the HOA's password manager. Keep that copy apart from the backups: the backups hold the encrypted documents only. The setup wizard's server step shows "Vendor document key: Set up".
+**Key set-up (sysadmin, once).** Keys and connections → Vendor document key → **Make the key**: the portal makes it from the server's random source (nothing to type or shown) and stores it encrypted under `CREDENTIALS_KEK`. Fallback when the portal is down: `sudo bash infra/poc/set-vendor-key.sh` on the VM makes it in `.env` and runs `manage.py check_vendor_key` (the script removes its `.env.before-vendor-key` copy itself, EXP-004); copy a key made that way into the HOA's password manager. Keep that copy apart from the backups: the backups hold the encrypted documents only. The setup wizard's server step shows "Vendor document key: Set up".
 
 **Rotating the key.** Keys and connections → Vendor document key → **Rotate the key** (or, with the portal down, `sudo bash infra/poc/set-vendor-key.sh --rotate`) keeps the old key in `VENDOR_DOCUMENT_KEY_FALLBACKS`, makes a new one and re-encrypts every stored document; `check_vendor_key` then reports "0 under an old key". Remove the fallback only after that, and store the new key in the password manager. A restore needs the key that was current when the backup was taken (or the fallbacks).
 

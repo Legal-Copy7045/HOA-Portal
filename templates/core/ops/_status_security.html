@@ -1,0 +1,4 @@
+{% load portal %}
+  <section class="card" id="security" data-testid="status-security"><h2>Security level and setup mode</h2>
+    <dl class="kv"><dt>Security level</dt><dd>{{ security.label }}{% if security.pending %} · <span class="status tone-warning">{{ security.pending.summary }}: waiting</span>{% endif %}</dd>
+      <dt>Initial setup mode</dt><dd>{% if security.setup_mode.on %}<span class="status tone-warning">On</span> one person can approve everything; live payment keys are refused{% else %}Off{% endif %} · <a href="{% url 'setup_mode' %}">Details</a></dd></dl></section>

@@ -1,0 +1,207 @@
+"""System administration (D-SYSADMIN, owner 2026-12-18): one dashboard and
+its area pages in place of System status, Server tasks, Incidents and Error
+reports in the menu ("these pages are very long and the difference between
+them isn't clear"; the owner chose to fold all four).
+
+Presentation only: every area keeps the permission its content had (the
+health figures ``system.view_status``, sysadmins; the backups, update, task
+list and history ``system.view_tasks``, which the board also holds, read
+only), and every button posts to the view that handled it before, which
+checks its own permission again (``system.run_task`` to start a task).
+
+Each server task belongs to exactly one area (``AREAS``; a guard test checks
+every kind the portal offers is placed once).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from django.urls import reverse
+
+from core import policy
+
+
+@dataclass(frozen=True)
+class Area:
+    slug: str
+    title: str
+    # Who opens the page: the widest permission any of its parts needs.
+    permission: str
+    blurb: str
+    # The server tasks offered on this page, in this order.
+    kinds: tuple[str, ...] = ()
+    # The "Send a test email" row (a System status action, not a host task).
+    test_email: bool = False
+    # A page of its own elsewhere (Incidents): the card links there.
+    url_name: str = ""
+    sections: tuple[str, ...] = field(default=())
+
+
+AREAS: tuple[Area, ...] = (
+    Area(
+        "health",
+        "Health checks",
+        "system.view_status",
+        "Every check, the outside providers and records integrity.",
+        kinds=("health_check", "test_alert", "restart_record_chain"),
+        test_email=True,
+    ),
+    Area(
+        "backups",
+        "Backups and recovery",
+        "system.view_tasks",
+        "Back up, restore, drills, the recovery kit and the schedule.",
+        kinds=(
+            "backup",
+            "prune_backups",
+            "restore_drill",
+            "restore_drill_offsite",
+            "offsite_lock_check",
+            "restore_backup",
+            "dr_test",
+            "recovery_kit",
+            "restore_kit",
+        ),
+    ),
+    Area(
+        "updates",
+        "Updates and restarts",
+        "system.view_tasks",
+        "Install a release, try a preview, restart and repair.",
+        kinds=(
+            "install_preview",
+            "update_log",
+            "restart_app",
+            "reboot_server",
+            "repair_agent",
+            "repair_health_timer",
+        ),
+    ),
+    Area(
+        "host",
+        "Host security",
+        "system.view_status",
+        "Firewall, live patching, intrusion monitoring and alerts.",
+        kinds=("harden_host", "livepatch_on", "livepatch_off"),
+    ),
+    Area(
+        "secrets",
+        "Server secrets",
+        "system.view_tasks",
+        "The Django key, database passwords, the key-encryption key and the tunnel.",
+        kinds=(
+            "rotate_secret_key",
+            "rotate_db_password",
+            "rotate_kek",
+            "restore_secret_key",
+            "replace_tunnel_token",
+            "tunnel_orphans",
+        ),
+    ),
+    Area(
+        "files",
+        "Files and storage",
+        "system.view_status",
+        "The file store, malware scanning, disk, memory and database growth.",
+        kinds=("files_to_r2", "files_to_local", "files_remove_local", "free_disk"),
+    ),
+    Area(
+        "usage",
+        "Email and AI usage",
+        "system.view_status",
+        "Email sent against the limits, delivery reports and AI spend.",
+    ),
+    Area(
+        "errors",
+        "Errors and jobs",
+        "system.view_status",
+        "Server errors, background job problems and Error reports.",
+    ),
+    Area(
+        "incidents",
+        "Incidents",
+        "system.run_task",
+        "Declare one, follow it to its review, and the timeline.",
+        url_name="incidents",
+    ),
+    Area(
+        "testing",
+        "Test site and demo",
+        "system.view_tasks",
+        "This site, the test box, testers, demo data and going live.",
+        kinds=("reseed_demo", "send_test_copy", "refresh_test_copy", "make_production"),
+    ),
+    Area(
+        "access",
+        "Access",
+        "system.view_status",
+        "Security level, setup mode, suspended logins and invitations.",
+    ),
+    Area(
+        "helper",
+        "Helper insights",
+        "system.helper_insights",
+        "Which helper people use, what they ask, how well it answers and what it costs.",
+        url_name="helper_insights",
+    ),
+    Area(
+        "history",
+        "Task history",
+        "system.view_tasks",
+        "Every server task: who asked, when, and what it reported.",
+    ),
+)
+
+BY_SLUG = {a.slug: a for a in AREAS}
+
+# Where each section of the old System status lives now (its anchor id).
+SECTION_AREA = {
+    "health": "health",
+    "providers": "health",
+    "record-chain": "health",
+    "dr-test": "backups",
+    "backups": "backups",
+    "email": "usage",
+    "ai": "usage",
+    "server-errors": "errors",
+    "jobs": "errors",
+    "growth": "files",
+    "scan-queue": "files",
+    "security": "access",
+    "environment": "testing",
+}
+
+
+def area_for_kind(kind: str) -> Area | None:
+    for a in AREAS:
+        if kind in a.kinds:
+            return a
+    return None
+
+
+def url(slug: str, anchor: str = "") -> str:
+    area = BY_SLUG[slug]
+    base = reverse(area.url_name) if area.url_name else reverse("sysadmin_area", args=[slug])
+    return base + (f"#{anchor}" if anchor else "")
+
+
+def visible(user) -> list[Area]:
+    """The areas this login may open, in order."""
+    return [a for a in AREAS if policy.can(user, a.permission)]
+
+
+def tasks_for(area: Area, tasks) -> list:
+    """The offered tasks that belong on ``area``, in its order."""
+    by_kind = {str(t.kind): t for t in tasks}
+    return [by_kind[k] for k in area.kinds if k in by_kind]
+
+
+def check_href(item: dict) -> str:
+    """Where a failing check on the dashboard opens: its area page at the
+    section that explains it (or the page it named, e.g. Online payments)."""
+    href = item.get("href") or ""
+    if href and not href.startswith("#"):
+        return href
+    anchor = item.get("anchor") or "health"
+    return url(SECTION_AREA.get(anchor, "health"), anchor)

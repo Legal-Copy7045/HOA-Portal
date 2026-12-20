@@ -127,7 +127,7 @@ def _signatures():
         # downloads fail, or the load did not happen and a restart forces it.
         return False, (
             f"Signatures are {age} days old: downloads are failing or were not loaded "
-            "(Server tasks, Restart the server, loads what was downloaded)"
+            "(System administration, Restart the server, loads what was downloaded)"
         )
     return True, f"Signatures {age} day(s) old"
 
@@ -147,7 +147,7 @@ def _scan_queue():
         return False, (
             f"{count} cannot be downloaded until scanned; the oldest has waited {oldest} "
             "minutes. Check the Malware scanner line above, then use Scan waiting files now "
-            "on System status"
+            "on System administration"
         )
     return True, f"{count} waiting, the oldest for {oldest} minutes (retried every 10 minutes)"
 
@@ -401,7 +401,7 @@ def _tunnel_network():
     if stale:
         return False, (
             f"The server's agent has not reported cloudflared's networks for {stale} minutes: "
-            "the last report may no longer be true. Open System status."
+            "the last report may no longer be true. Open System administration."
         )
     extra = [
         name
@@ -411,7 +411,7 @@ def _tunnel_network():
     if extra:
         return False, (
             f"cloudflared is also on {', '.join(extra)[:200]}: it belongs on the edge network "
-            "only. Restart the portal from System status to put it back on edge alone."
+            "only. Restart the portal from System administration to put it back on edge alone."
         )
     return True, "cloudflared is on the edge network only"
 
@@ -450,8 +450,8 @@ def _egress_firewall():
         # state now (EXP-003, 0.56.0 review).
         return False, (
             f"The outbound firewall has not been reported for {stale} minutes: the server's "
-            "agent stops before it. Open System status; Server tasks -> Re-apply host "
-            "security repairs it."
+            "agent stops before it. System administration, Host security, Re-apply "
+            "host security repairs it."
         )
     state = str(states.get("egress") or "unknown")
     networks = str(states.get("egress_networks") or "0")
@@ -463,8 +463,8 @@ def _egress_firewall():
         )
     problem = EGRESS_PROBLEMS.get(state, EGRESS_PROBLEMS["unknown"])
     return False, (
-        f"The outbound firewall {problem}. Run System status -> Server tasks -> "
-        "Re-apply host security (or System status, Repair, if the server's agent does not "
+        f"The outbound firewall {problem}. Run System administration -> "
+        "Re-apply host security (or System administration, Repair, if the server's agent does not "
         "answer)."
     )
 
@@ -493,7 +493,7 @@ def _reboot_required():
     if st["scheduled"]:
         return True, detail + "; a restart is scheduled tonight"
     if since and timezone.now() - since > datetime.timedelta(hours=REBOOT_ALERT_HOURS):
-        return False, detail + ". Server tasks, Restart the server (now or tonight)."
+        return False, detail + ". System administration, Restart the server (now or tonight)."
     return True, detail
 
 
@@ -685,7 +685,7 @@ def alert(results: list[Result], *, now=None) -> int:
     body = (
         "Portal health report:\n\n"
         + "\n".join(news)
-        + f"\n\nDetails: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
+        + f"\n\nDetails: {settings.PORTAL_BASE_URL}/ops/\n\n-- \n{settings.SITE_NAME}"
     )
     subject = f"[{short_name()}] Health: {news[0].split(':')[0].strip()}"
     sent = 0

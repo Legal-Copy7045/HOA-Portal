@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}{{ svc.label }} · Keys and connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / <a href="{% url 'keys_connections' %}">Keys and connections</a> / {{ svc.label }}</div>
+  <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / <a href="{% url 'keys_connections' %}">Keys and connections</a> / {{ svc.label }}</div>
   <div class="page-head"><div><h1>{{ svc.label }}</h1>
     <p class="subtitle">{{ svc.summary }}</p>{% if svc.method == "smtp2go" or svc.method == "ses" %}<p class="small muted" data-testid="keys-email-compare">{{ email_api_comparison }}</p>{% endif %}{% if bank_connection %}<p class="small" data-testid="bank-connection-name">For the bank connection <strong>{{ bank_connection.label }}</strong>. For a change of this key, {{ change_rule }}; the {{ svc.pinned|lower }} is pinned, and moving it needs {{ pin_words }} (Approval rules).</p>{% endif %}</div></div>
   {% if svc.method %}<section class="card" data-testid="sending-method"><h2>Sending method</h2>
@@ -105,8 +105,8 @@
     <p class="small muted">The background worker pings every 5 minutes. In the monitor, set the period to 5 minutes and the grace to 10 minutes: it alerts you when pings stop for 15 minutes, even if the whole server is down.</p>
   </section>{% endif %}
   {% if svc.key == "offsite_backup" and info.configured %}<section class="card" id="object-lock"><h2>Turn on object lock</h2>
-    <p class="small">Sets a 90-day compliance retention on the bucket where the provider's API allows it (the bucket must have been created with object lock). Nothing in it can then be deleted or overwritten for 90 days, even with these keys. Cloudflare R2 uses bucket lock rules instead: add one on backups/ in the R2 dashboard. Either way, Server tasks, Check the off-site lock proves it. The background worker does it: it alone holds the bucket's key.</p>
-    {% if lock_result %}<p class="small" data-testid="lock-result">{% if lock_result.ok %}Last request: {{ lock_result.words }}{% else %}Last request failed: {{ lock_result.words }}. With Cloudflare R2, add a bucket lock rule on backups/ (90 days) in the R2 dashboard instead, then run Check the off-site lock on Server tasks.{% endif %}</p>{% endif %}
+    <p class="small">Sets a 90-day compliance retention on the bucket where the provider's API allows it (the bucket must have been created with object lock). Nothing in it can then be deleted or overwritten for 90 days, even with these keys. Cloudflare R2 uses bucket lock rules instead: add one on backups/ in the R2 dashboard. Either way, System administration, Check the off-site lock proves it. The background worker does it: it alone holds the bucket's key.</p>
+    {% if lock_result %}<p class="small" data-testid="lock-result">{% if lock_result.ok %}Last request: {{ lock_result.words }}{% else %}Last request failed: {{ lock_result.words }}. With Cloudflare R2, add a bucket lock rule on backups/ (90 days) in the R2 dashboard instead, then run Check the off-site lock on System administration.{% endif %}</p>{% endif %}
     <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
       <label class="checkbox"><input type="checkbox" name="confirm" required> Turn on a 90-day lock that nobody can shorten.</label>
       <div class="inline-form"><button type="submit" name="action" value="lock">Turn on object lock</button></div></form>
