@@ -1,0 +1,356 @@
+"""Which ownership account a ledger entry belongs to (D33-acctfix-1).
+
+A lot's money is kept per ``community.Account`` (one ownership period):
+every entry carries the account it was posted under, and payments and
+credits are applied only to charges of the same account. After a sale the
+seller's credit (or debt) stays on the old, dormant account and the buyer
+starts clean. The lot's balance is the sum over its accounts.
+
+An entry belongs to the account whose period covers its posting date
+(``posted_on``, which for a charge is its due date), so a check dated before
+the sale is the seller's even when it is entered later. A reversal (or a
+recorded refund) belongs to the account of the entry it corrects; a late
+fee to the account of the month's dues it penalises; an online payment to
+the account of the person who paid (stored on its checkout). Entries dated
+when no account covers the day (before the lot's first owner on record, in
+a gap between two owners, or after the last one left) belong to no account
+(``None``), a group of their own the board deals with (D-OWN-ERA, owner
+2026-12-15: an owner is never liable for charges from before their
+ownership, so such entries never land on the next owner's account).
+
+When the account periods change afterwards (a sale recorded with an earlier
+date), entries posted by the rule on the old periods that now belong to
+another account are moved (``moves_after_change``, D34-fixmoney-1): each is
+reversed on its old account and posted again, unchanged, on the right one
+(``LedgerEntry.moved_from``). Nothing is edited; owner pages leave such a
+pair out (``MOVED_AWAY``), the board sees both.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.db.models import Q
+from django.utils import timezone
+
+from core.scoping import internal
+
+# Readers take ``account=ALL`` (the whole lot, the default), ``CURRENT`` (the
+# account open today: what current owners and contacts see), an account id,
+# or None (entries with no account).
+ALL = "all"
+CURRENT = "current"
+
+
+# An entry moved to another account, and the reversal that took it off this
+# one (D34-fixmoney-1): they cancel out, and were never this account's
+# owners' money, so owner pages leave them out.
+MOVED_AWAY = Q(moved_to__isnull=False) | Q(reverses__moved_to__isnull=False)
+
+
+def periods(lot_id: int) -> list[tuple[int, datetime.date, datetime.date | None]]:
+    """The lot's account periods as (id, opened_on, closed_on), oldest first;
+    read once per page and home (0.56.0). Not per person: the same rows for
+    whoever asks (callers check their own permissions)."""
+    from core import request_cache
+
+    return list(request_cache.remember(f"ledger.periods:{lot_id}", lambda: _read_periods(lot_id)))
+
+
+@internal("ledger accounts")
+def _read_periods(lot_id: int) -> list[tuple[int, datetime.date, datetime.date | None]]:
+    from community.models import Account
+
+    return list(
+        Account.objects.filter(lot_id=lot_id)
+        .order_by("opened_on", "id")
+        .values_list("pk", "opened_on", "closed_on")
+    )
+
+
+def account_on(lot_id: int, on: datetime.date) -> int | None:
+    """The id of the lot's account for an entry posted on ``on``."""
+    return pick(periods(lot_id), on)
+
+
+def pick(accounts: list[tuple[int, datetime.date, datetime.date | None]], on) -> int | None:
+    """The rule on plain (id, opened_on, closed_on) rows, oldest first (also
+    used by migration 0015 to assign the entries posted before it)."""
+    covering = [
+        pk for pk, opened, closed in accounts if opened <= on and (closed is None or closed > on)
+    ]
+    if covering:
+        return covering[-1]
+    # Before the first owner on record, between two owners, or after the last
+    # one left: nobody on record owned the home that day, so no owner's
+    # account answers for it (owner 2026-12-15, D-OWN-ERA: an account is one
+    # owner and one home; an owner never owes what came before their time).
+    return None
+
+
+def case_account_id(case) -> int | None:
+    """The ownership account a collection case concerns (BUG-004): the one
+    open when the case was opened. A sale while the case is open leaves its
+    arrears, costs and any plan with the seller's account, never the buyer's."""
+    return account_on(case.lot_id, timezone.localtime(case.opened_at).date())
+
+
+def household_since(lot_id: int) -> datetime.date | None:
+    """When today's ownership account began: what everyone on it sees their
+    money from (owner 2026-12-15, D-OWN-ERA): the household shares one
+    account, so a person added without a transfer (a spouse, a trust, a
+    contact) sees exactly what the existing owners see. Accounts split only
+    on a transfer of ownership."""
+    on = timezone.localdate()
+    for _pk, opened, closed in periods(lot_id):
+        if opened <= on and (closed is None or closed > on):
+            return opened
+    return None
+
+
+def current_account_id(lot_id: int) -> int | None:
+    """The account current owners and contacts see: the one open today."""
+    return account_on(lot_id, timezone.localdate())
+
+
+def resolve(lot_id: int, account):
+    """``account`` as an id (or None), or ALL."""
+    if account == CURRENT:
+        return current_account_id(lot_id)
+    return account
+
+
+def account_q(lot_id: int, account, field: str = "account_id") -> Q:
+    """A filter for ``account`` (ALL: no filter)."""
+    account = resolve(lot_id, account)
+    if account == ALL:
+        return Q()
+    if account is None:
+        return Q(**{f"{field}__isnull": True})
+    return Q(**{field: account})
+
+
+@internal("ledger accounts")
+def for_new_entry(entry) -> int | None:
+    """The account a new entry belongs to (set when it is first saved)."""
+    from ledger.models import LedgerEntry
+
+    if entry.reverses_id:
+        return (
+            LedgerEntry.objects.filter(pk=entry.reverses_id)
+            .values_list("account_id", flat=True)
+            .first()
+        )
+    if entry.kind == "late_fee" and entry.period:
+        dues = _dues_account(entry.lot_id, entry.period)
+        if dues is not _NONE:
+            return dues
+    return account_on(entry.lot_id, entry.posted_on)
+
+
+_NONE = object()
+
+
+def _dues_account(lot_id: int, period: str):
+    """The account of the month's dues still standing (_NONE: no such dues)."""
+    from ledger.models import LedgerEntry
+
+    rows = list(
+        LedgerEntry.objects.filter(
+            lot_id=lot_id, kind="assessment", period=period, reversed_by__isnull=True
+        )
+        .order_by("-id")
+        .values_list("account_id", flat=True)[:1]
+    )
+    return rows[0] if rows else _NONE
+
+
+@internal("ledger accounts")
+def moves_after_change(lot_id: int, before: list) -> list[tuple]:
+    """The entries to move after the lot's account periods changed from
+    ``before`` to what they are now, as (entry, target account id), oldest
+    first (D34-fixmoney-1).
+
+    Only entries the rule had put where they are move, and only to an
+    account (never to "no account"): an account the board chose by hand for
+    an entry, such as a refund check for a former owner's credit, is kept.
+    An entry is the rule's when its account is the one the old periods gave
+    its date, or (fixres BUG-001: an ownership ended with an earlier date,
+    the buyer recorded in a later step) when the old periods gave its date
+    no account, it sits on the account whose period ended last before that
+    date, and it was posted before that closing was recorded (so it was
+    posted while the account still covered its date). The entries a closing
+    left on the closed account are so moved by whichever later step gives
+    their date an account again. Reversals and
+    recorded refunds follow their entry, so a reversed pair stays together
+    on its account; online payments stay with the person who paid; a late
+    fee moves with the month's dues it penalises."""
+    from community.models import Account
+    from ledger.models import LedgerEntry
+    from payments.services import online_entry_ids
+
+    after = periods(lot_id)
+    if after == before:
+        return []
+    closed_at = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "closed_recorded_at"))
+    entries = list(LedgerEntry.objects.filter(lot_id=lot_id).order_by("id"))
+    reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
+    online = online_entry_ids()
+
+    def fixed(e) -> bool:
+        return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online
+
+    dated = {e.pk: e.posted_on for e in entries}
+
+    def day(e):
+        """The date the rule places ``e`` by. A copy moved to no account
+        (D-OWN-ERA) is placed by its original's date: a closed month dates
+        the copy today (0.117 review BUG-003)."""
+        if e.account_id is None and e.moved_from_id in dated:
+            return dated[e.moved_from_id]
+        return e.posted_on
+
+    def placed_by_rule(e) -> bool:
+        old = pick(before, day(e))
+        if e.account_id == old:
+            return True
+        if old is not None or e.account_id != last_closed(before, day(e)):
+            return False
+        recorded = closed_at.get(e.account_id)
+        return recorded is None or e.created_at < recorded
+
+    def by_date(e) -> int | None:
+        new = pick(after, day(e))
+        if new not in (None, e.account_id) and placed_by_rule(e):
+            return new
+        return None
+
+    plan: dict[int, int] = {}
+    for e in entries:
+        if fixed(e) or (e.kind == "late_fee" and e.period):
+            continue
+        target = by_date(e)
+        if target is not None:
+            plan[e.pk] = target
+    dues = {
+        (e.period, e.account_id): e.pk
+        for e in entries
+        if e.kind == "assessment" and e.pk not in reversed_ids
+    }
+    for e in entries:
+        if fixed(e) or e.kind != "late_fee" or not e.period:
+            continue
+        month = dues.get((e.period, e.account_id))
+        if month in plan:
+            plan[e.pk] = plan[month]
+        elif month is None:  # no dues for the month on its account: by its date
+            target = by_date(e)
+            if target is not None:
+                plan[e.pk] = target
+    by_pk = {e.pk: e for e in entries}
+    return [(by_pk[pk], plan[pk]) for pk in sorted(plan)]
+
+
+@internal("ledger accounts")
+def before_opening(lot_id: int) -> list:
+    """Entries sitting on an ownership account although they are dated
+    before that account opened (D-OWN-ERA, owner 2026-12-15): the rule
+    before 0.115 put charges from before a home's first owner on record, and
+    from a gap between two owners, on the next owner's account. They belong
+    to no account: the new owner never owes them. Each charge the old rule
+    placed (no account covered its date and it went to the next one) is
+    listed with the target ``None``, oldest first, with the late fees of
+    the months whose dues move. Payments, credits, reversals, refunds and
+    anything the board put on the account by hand stay."""
+    from ledger.allocation import CHARGE_KIND_VALUES
+    from ledger.models import LedgerEntry
+    from payments.services import online_entry_ids
+
+    rows = periods(lot_id)
+    opened = {pk: start for pk, start, _closed in rows}
+    if not opened:
+        return []
+    entries = list(
+        LedgerEntry.objects.filter(lot_id=lot_id, account_id__isnull=False).order_by("id")
+    )
+    reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
+    online = online_entry_ids()
+
+    def old_rule(e) -> bool:
+        """Placed by the rule before 0.115: no account covered its date and
+        it went to the next one to open. An entry the board put on an
+        account by hand (dated while another account covered the day) stays
+        (0.117 review BUG-002)."""
+        if pick(rows, e.posted_on) is not None:
+            return False
+        later = [pk for pk, start, _closed in rows if start > e.posted_on]
+        return bool(later) and later[0] == e.account_id
+
+    def owed(e) -> bool:
+        """A charge: what an owner would be held liable for. Payments and
+        credits stay (money in is never a debt; the board may have chosen
+        the account)."""
+        if e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online:
+            return False
+        return e.amount_cents > 0 and e.kind in CHARGE_KIND_VALUES
+
+    moving = [
+        e
+        for e in entries
+        if e.account_id in opened and e.posted_on < opened[e.account_id] and owed(e) and old_rule(e)
+    ]
+    plan = {e.pk: (e, None) for e in moving}
+    # A late fee follows the month's dues it penalises.
+    months = {(e.period, e.account_id) for e in moving if e.kind == "assessment" and e.period}
+    for e in entries:
+        key = (e.period, e.account_id)
+        if e.kind == "late_fee" and e.pk not in plan and key in months and owed(e):
+            plan[e.pk] = (e, None)
+    return [plan[pk] for pk in sorted(plan)]
+
+
+def last_closed(accounts: list, on) -> int | None:
+    """The account whose period ended last on or before ``on``."""
+    ended = [
+        (closed, opened, pk)
+        for pk, opened, closed in accounts
+        if closed is not None and closed <= on
+    ]
+    return max(ended)[2] if ended else None
+
+
+@internal("ledger accounts")
+def lot_accounts(lot_id: int) -> list:
+    """The lot's accounts, newest first, each with its ``balance_cents``."""
+    from django.db.models import Sum
+
+    from community.models import Account
+    from ledger.models import LedgerEntry
+
+    sums = dict(
+        LedgerEntry.objects.filter(lot_id=lot_id)
+        .values_list("account_id")
+        .annotate(s=Sum("amount_cents"))
+        .values_list("account_id", "s")
+    )
+    out = list(Account.objects.filter(lot_id=lot_id).order_by("-opened_on", "-id"))
+    for account in out:
+        account.balance_cents = sums.get(account.pk) or 0
+    return out
+
+
+@internal("ledger accounts")
+def check_account(lot_id: int, account_id) -> int | None:
+    """An account chosen for a new entry: one of this lot's, else an error."""
+    from community.models import Account
+    from ledger.services import LedgerError
+
+    if account_id in (None, ""):
+        return None
+    try:
+        account_id = int(account_id)
+    except (TypeError, ValueError) as exc:
+        raise LedgerError("Choose one of this home's accounts.") from exc
+    if not Account.objects.filter(lot_id=lot_id, pk=account_id).exists():
+        raise LedgerError("Choose one of this home's accounts.")
+    return account_id
