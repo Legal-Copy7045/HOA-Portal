@@ -1,0 +1,440 @@
+"""The ARC decision email and whether it reached the applicant (0.43.0).
+
+When a decision (or an appeal decision, or a deemed approval) is recorded,
+the worker emails the applicant that it is ready, with a link to the request
+(sign-in needed: the letter itself stays behind the sign-in). It is sent as
+an official notice (a bounce asks the board for a paper copy, D74) and
+tagged ``arc_decision:<id>``, so the board sees on the ARC request whether it
+was delivered, bounced or is still pending (SMTP2Go's or Amazon SES's delivery reports,
+comms/delivery.py). A retry never emails an address that already got it.
+
+An approval (D-ARC-ACK, owner 2026-12-04) also goes to every owner of the
+home who owned it at the decision, with the decision letter attached (PDF)
+and "About this approval" in the text, asking them to acknowledge it on the
+request's page (arc/approval_notice.py); a denial stays link-only.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.core.mail import EmailMessage, send_mail
+from django.db import transaction
+from django.urls import reverse
+
+from core.scoping import system_access
+from core.site_name import short_name
+
+ABOUT = "arc_decision"
+
+
+def about(decision) -> str:
+    return f"{ABOUT}:{decision.pk}"
+
+
+def queue_decision_email(decision) -> None:
+    """After the decision's transaction commits, the worker sends it."""
+    from comms.tasks import send_arc_decision_email
+
+    decision_id = decision.pk
+    transaction.on_commit(lambda: send_arc_decision_email.defer(decision_id=decision_id))
+
+
+def _addresses(person) -> list[str]:
+    from community import services as community
+
+    out = []
+    login = person.user.email if person.user_id else ""
+    for address in [login or person.email, *community.notice_emails(person)]:
+        if address and address.lower() not in [a.lower() for a in out]:
+            out.append(address)
+    return out
+
+
+def _recipients(decision, req) -> tuple:
+    """(the approval notice or None, [(person id, address)]) the decision
+    email goes to. The caller holds system access."""
+    from arc import approval_notice
+
+    notice = approval_notice.notice_for(decision)
+    if notice is None:
+        applicant = req.applicant
+        return notice, [(applicant.pk, a) for a in _addresses(applicant)]
+    # D-ARC-ACK (owner 2026-12-04): an approval is an official notice
+    # to every owner of the home then and now, by email only to those
+    # who chose it (D44, review H1) and never to a bounced address;
+    # the others get the letter once by Paper mail.
+    owners = approval_notice.owners_still(req, decision)
+    targets = approval_notice.email_targets(owners)
+    return notice, [(pid, a) for pid in owners for a in targets.get(pid, [])]
+
+
+def send_decision_email(decision_id: int) -> int:
+    """Email the applicant (one message per address). Returns how many were
+    sent now."""
+    from arc.models import Decision
+    from comms import bounces
+    from comms.models import OutgoingEmail
+    from core.email import NOTICE, mail_about, mail_kind
+
+    decision = Decision.objects.filter(pk=decision_id).select_related("request").first()
+    if decision is None:
+        return 0
+    from arc import approval_notice
+
+    with system_access("ARC decision email"):
+        req = decision.request
+        notice, recipients = _recipients(decision, req)
+        done = set(
+            OutgoingEmail.objects.filter(about=about(decision)).values_list(
+                "address_hash", flat=True
+            )
+        )
+    letters = approval_notice.Letters(req, decision) if notice is not None else None
+    sent = 0
+    seen: set[str] = set()
+    for person_id, address in recipients:
+        if address.lower() in seen or bounces.address_hash(address) in done:
+            continue  # this address already got it (a retry, or twice listed)
+        seen.add(address.lower())
+        data = letters.for_person(person_id) if letters is not None else None
+        subject, body = decision_email(decision, req, attached=data is not None)
+        with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
+            if notice is None:
+                sent += send_mail(subject, body, None, [address])
+                continue
+            message = EmailMessage(subject, body, None, [address])
+            # Owner 2026-12-12: the link's button says what it is for.
+            message.portal_buttons = {ack_link(req): ACK_BUTTON}
+            if data is not None:
+                message.attach(
+                    approval_notice.letter_filename(req, decision), data, "application/pdf"
+                )
+            # A failure raises, as send_mail does: the worker retries, and an
+            # address that already got it is skipped then.
+            sent += message.send()
+    return sent
+
+
+# What the applicant does next, by outcome (0.60.0: every email says it).
+NEXT_STEP = {
+    "approved": "You may start the work as approved. Keep the decision letter.",
+    "approved_with_conditions": (
+        "You may start the work once you meet the conditions in the decision letter."
+    ),
+    "approved_pending_permit": (
+        "Get the township permit, then upload it on the request's page; the committee "
+        "confirms it and gives the full approval."
+    ),
+    "denied": (
+        "Do not start the work. Read the reasons in the decision letter; if you disagree, the "
+        "letter says how to appeal and by when."
+    ),
+}
+
+
+# Owner 2026-12-12: an approval's email asks for the acknowledgment first.
+ACK_BUTTON = "Acknowledge Approval"  # = approval_notice.ACK_BUTTON (a test checks)
+ACK_STEP = {
+    "approved": (
+        "Acknowledge the approval. Once you acknowledge, you may start the work as approved. "
+        "Keep the decision letter."
+    ),
+    "approved_with_conditions": (
+        "Acknowledge the approval. Once you acknowledge, you may start the work as approved, "
+        "meeting the conditions in the decision letter. Keep the decision letter."
+    ),
+    "approved_pending_permit": (
+        "Acknowledge the approval. Do not start the work yet: get the township permit and "
+        "upload it on the request's page; the committee confirms it and gives the full "
+        "approval. Keep the decision letter."
+    ),
+}
+
+
+def ack_link(req) -> str:
+    return settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
+
+
+def _letter_holds(decision) -> str:
+    """What the decision letter holds beyond the outcome, for the email."""
+    from arc.models import APPEALABLE, ArcState
+
+    if decision.is_appeal:
+        return "the reasons and any conditions"
+    if decision.outcome == ArcState.DENIED:
+        return "the reasons and how to appeal"
+    if decision.outcome in APPEALABLE:
+        return "the conditions and how to appeal"
+    if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
+        return "the conditions, if any"
+    return ""
+
+
+def _home(req) -> str:
+    lot = getattr(req, "lot", None)
+    return lot.street_address if lot is not None and lot.street_address else ""
+
+
+def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
+    """The applicant's decision email: the project and home, who decided and
+    when, the outcome, what to do next and the link (the letter itself, with
+    the reasons and conditions, stays behind the sign-in)."""
+    from django.utils import timezone
+
+    from arc.models import ArcState
+    from core.text import single_line
+
+    outcome = dict(ArcState.choices).get(decision.outcome, decision.outcome)
+    who = "The board" if decision.is_appeal else "The architectural committee"
+    title = single_line(req.title)
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    day = timezone.localtime(decision.decided_at)
+    how = "decided your appeal on" if decision.is_appeal else "decided your request on"
+    happened = f"{who} {how} {day:%B} {day.day}, {day.year}: \u201c{title}\u201d{at}."
+    if decision.deemed:
+        happened = (
+            f"Your request \u201c{title}\u201d{at} is approved because the review period "
+            f"ended on {day:%B} {day.day}, {day.year} without a decision (deemed approval)."
+        )
+    todo = NEXT_STEP.get(decision.outcome, "Read the decision letter.")
+    if decision.is_appeal:
+        todo = "Read the board's decision letter on the request's page."
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    subject = f"[{short_name()}] Architectural request \u201c{short_title}\u201d: {outcome.lower()}"
+    if decision.is_appeal:
+        subject = f"[{short_name()}] Appeal of \u201c{short_title}\u201d: {outcome.lower()}"
+    from arc import approval_notice
+
+    with system_access("ARC decision email: approval wording"):
+        notice = approval_notice.notice_for(decision)
+    # D-ARC-APPEAL (owner 2026-12-12): only a denial or an approval with
+    # conditions may be appealed; a plain approval never mentions an appeal.
+    inside = _letter_holds(decision)
+    inside_colon = f": {inside}" if inside else ""
+    inside_paren = f" ({inside})" if inside else ""
+    if notice is not None:
+        # D-ARC-ACK: the letter is attached; the owner acknowledges the
+        # wording on the request's page (sign-in needed, no one-click link).
+        # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
+        # the button reads Acknowledge Approval (send_decision_email names it).
+        todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+        body = (
+            f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
+            "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
+            f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
+            f"{ACK_BUTTON}:\n{ack_link(req)}\n\n"
+            f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
+            + (
+                f"The decision letter is attached (PDF){inside_colon}. "
+                if attached
+                else f"The decision letter{inside_paren} is on the request's page. "
+            )
+            + "Until someone from your home acknowledges the approval, we will remind you every "
+            f"few days.\n\n-- \n{settings.SITE_NAME}"
+        )
+        return subject[:200], body
+    body = (
+        f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
+        f"Sign in to read the decision letter{inside_paren}:\n"
+        f"{link}\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject[:200], body
+
+
+def delivery_for(req, user) -> dict:
+    """Decision id -> delivery rows, for the board on the ARC request page.
+    Only for those who can see every ARC request and are not on the
+    homeowner's side of this one (the caller already got the request through
+    its scoped lookup). No addresses."""
+    from arc import services
+    from comms import delivery
+    from core import policy
+
+    if not policy.can(user, "arc.view_all") or services.is_recused(user, req):
+        return {}
+    out = {}
+    for d in req.decisions.all():
+        rows = delivery.status_for(about(d))
+        for r in rows:
+            # Owner 2026-12-12: "Pending" read as never sent. The email was
+            # handed to the email service; only the delivery report waits
+            # (or never comes, with plain SMTP).
+            if r["status"] == delivery.PENDING:
+                r["label"] = "Sent" if not r["tracked"] else "Sent, not yet confirmed"
+                r["tone"] = "success" if not r["tracked"] else "neutral"
+        out[d.pk] = rows
+    return out
+
+
+# How long after a decision its email should have gone (owner 2026-12-12:
+# past this, the page says so instead of "within minutes" for ever).
+EMAIL_DUE_MINUTES = 15
+
+
+def unsent_for(req, user) -> dict:
+    """Owner 2026-12-12: decision id -> what the board reads when no email
+    about the decision has been recorded yet, in plain words (never an
+    internal term): {"label", "tone", "text"}. Nobody to email (every owner
+    chose paper, or no address): no email goes, the letter goes by mail.
+    Otherwise it is on its way, or, past EMAIL_DUE_MINUTES, late, with
+    whether the portal's background sending is running (System status)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from comms.models import OutgoingEmail
+
+    if not delivery_for(req, user):
+        return {}
+    out = {}
+    with system_access("ARC decision email: who"):
+        decisions = list(req.decisions.all())
+        sent = set(
+            OutgoingEmail.objects.filter(about__in=[about(d) for d in decisions]).values_list(
+                "about", flat=True
+            )
+        )
+        for d in decisions:
+            if about(d) in sent:
+                continue
+            notice, recipients = _recipients(d, req)
+            if not recipients:
+                out[d.pk] = {
+                    "label": "Not emailed",
+                    "tone": "neutral",
+                    "text": (
+                        "no email goes out, because the owners of the home get official "
+                        "notices on paper. Mail the letter once: it waits in My items for "
+                        "whoever sends Paper mail (or use Send by paper mail here)."
+                        if notice is not None
+                        else "no email goes out, because the applicant has no email address "
+                        "on record. Mail or hand over the letter instead."
+                    ),
+                }
+                continue
+            late = timezone.now() - d.decided_at > datetime.timedelta(minutes=EMAIL_DUE_MINUTES)
+            if not late:
+                out[d.pk] = {
+                    "label": "Sending",
+                    "tone": "neutral",
+                    "text": "the portal emails it on its own within a few minutes. "
+                    "Nothing for you to do.",
+                }
+                continue
+            from core import health
+
+            running, _ = health._worker()
+            out[d.pk] = {
+                "label": "Not sent yet",
+                "tone": "warning",
+                "text": (
+                    "it should have gone by now. The portal's background sending is running, "
+                    "so it may be waiting on the email service: see System administration."
+                    if running
+                    else "it should have gone by now, and the portal's background sending "
+                    "has stopped (System administration shows it). Ask your system "
+                    "administrator to restart it; meanwhile use Send by email or the Letter."
+                ),
+            }
+    return out
+
+
+def notify_permit_submitted(req) -> None:
+    """D119: the owner sent the township permit; the committee (not recused)
+    is told through the usual update email (comms.notify.send_update)."""
+    from comms import threads
+
+    threads.notify_staff("arc", req, event="permit_submitted")
+
+
+def notify_permit_returned(req) -> None:
+    """D119: the committee returned the permit (it does not match): the
+    owner side is told to read the reasons and upload another."""
+    from comms import threads
+
+    threads.notify_owner_side("arc", req, event="permit_returned")
+
+
+def notify_permit_requested(req) -> None:
+    """Owner 2026-12-14: the committee needs the township permit(s) before
+    it approves. The applicant is emailed after commit (a link only)."""
+    from django.db import transaction
+
+    transaction.on_commit(lambda: send_permit_requested_email(req.pk))
+
+
+def send_permit_requested_email(request_id: int) -> int:
+    from arc.models import ArcRequest
+    from core.text import single_line
+
+    with system_access("ARC permit requested email"):
+        req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
+        if req is None:
+            return 0
+    # 0.108 review EXP-002: only while the applicant still owns the home.
+    from arc.completion import _addresses as owner_addresses
+
+    addresses = owner_addresses(req)
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    title = single_line(req.title)
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    subject = f"[{short_name()}] Township permit needed: \u201c{short_title}\u201d"[:200]
+    body = (
+        f"The architectural committee needs the township permit(s) for your request "
+        f"\u201c{title}\u201d{at} before it can approve it.\n\nNothing has been approved yet: "
+        "please do not start the work.\n\nWhat to do: sign in, upload the permit(s) the "
+        f"committee asked for and press Submit all Permits:\n{link}\n\n-- \n{settings.SITE_NAME}"
+    )
+    sent = 0
+    for address in addresses:
+        sent += send_mail(subject, body, None, [address])
+    return sent
+
+
+def late_acknowledgement(req) -> None:
+    """0.48.0: a neighbor answered after the deadline, once the request had
+    gone to the committee: the committee (not recused) is told, and the
+    request shows the late answer before it decides."""
+    from comms import threads
+
+    threads.notify_staff("arc", req, event="late_acknowledgement")
+
+
+def notify_changes_requested(req) -> None:
+    """Owner 2026-12-01: the committee sent the request back for changes.
+    The applicant is emailed after commit (a link only; the comments are on
+    the request page), and the owner side's thread is told."""
+    from django.db import transaction
+
+    transaction.on_commit(lambda: send_changes_requested_email(req.pk))
+
+
+def send_changes_requested_email(request_id: int) -> int:
+    from arc.models import ArcRequest
+    from core.text import single_line
+
+    with system_access("ARC changes requested email"):
+        req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
+        if req is None:
+            return 0
+        addresses = _addresses(req.applicant)
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    title = single_line(req.title)
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    subject = f"[{short_name()}] Changes requested: \u201c{short_title}\u201d"[:200]
+    body = (
+        f"The architectural committee asked for changes to your request \u201c{title}\u201d{at} "
+        "before it decides.\n\nNothing has been decided yet, and the review period is paused until "
+        "you resubmit.\n\nWhat to do: sign in, read the committee's comments, update the "
+        f"request and send it back:\n{link}\n\n-- \n{settings.SITE_NAME}"
+    )
+    sent = 0
+    for address in addresses:
+        sent += send_mail(subject, body, None, [address])
+    return sent

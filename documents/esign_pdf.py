@@ -1,0 +1,160 @@
+"""The signed PDF of an envelope (D121): the original pages unchanged, then
+a certificate of completion, with a footer stamped on every page
+("Signing <ID> · page x of n · fingerprint <first 12 hex>"). Reading a copy
+back for the verification page.
+
+pypdf reads the original and writes the result; the certificate page and the
+footer overlays are drawn by ``core.pdf`` (escaped Latin-1 text only, so
+nothing a person typed reaches the PDF operators). Copies uploaded to the
+verification page are hostile: parsing is capped (size, pages) and any error
+means "could not be read", never a failed page.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import time
+from dataclasses import dataclass, field
+
+from core import pdf as portal_pdf
+
+MAX_PAGES = 500  # an original longer than this is refused; a copy is read up to it
+INSPECT_SECONDS = 10  # reading a copy's footers stops after this long (hostile files)
+FOOTER_SIZE = 7
+FOOTER_RE = re.compile(
+    r"Signing (S-[0-9A-Z]{10})\W+page (\d{1,4}) of (\d{1,4})\W+fingerprint ([0-9a-f]{12})"
+)
+
+
+class PdfProblem(ValueError):
+    """The file is not a PDF the portal can send for signature."""
+
+
+def _reader(data: bytes):
+    from pypdf import PdfReader
+
+    return PdfReader(io.BytesIO(data), strict=False)
+
+
+def page_count(data: bytes) -> int:
+    """Pages of a PDF to send. Refuses an unreadable, encrypted, empty or
+    over-long file."""
+    try:
+        reader = _reader(data)
+        if reader.is_encrypted:
+            raise PdfProblem("The PDF is password-protected: send an unprotected copy.")
+        n = len(reader.pages)
+    except PdfProblem:
+        raise
+    except Exception as exc:
+        raise PdfProblem("The file could not be read as a PDF.") from exc
+    if n < 1:
+        raise PdfProblem("The PDF has no pages.")
+    if n > MAX_PAGES:
+        raise PdfProblem(f"The PDF has more than {MAX_PAGES} pages.")
+    return n
+
+
+def footer_text(ref: str, page: int, pages: int, fingerprint: str) -> str:
+    return f"Signing {ref} · page {page} of {pages} · fingerprint {fingerprint[:12]}"
+
+
+def _clamp(v: float) -> float:
+    return float(min(max(v, 72.0), 1224.0))
+
+
+def _overlay(text: str, width: float, height: float):
+    width, height = _clamp(width), _clamp(height)
+    data = portal_pdf.render_placed(
+        [[portal_pdf.Text(width / 2, 14, text, size=FOOTER_SIZE, align="center")]],
+        width=width,
+        height=height,
+        title="Footer",
+    )
+    return _reader(data).pages[0]
+
+
+def build(original: bytes, certificate: list, *, ref: str, fingerprint: str, title: str) -> bytes:
+    """The original's pages, then the certificate pages (``core.pdf.render``
+    paragraphs), each page stamped with its footer."""
+    from pypdf import PdfWriter
+
+    source = _reader(original)
+    cert = _reader(portal_pdf.render(certificate, title="Certificate of completion"))
+    writer = PdfWriter()
+    for page in source.pages:
+        writer.add_page(page)
+    for page in cert.pages:
+        writer.add_page(page)
+    n = len(writer.pages)
+    for i, page in enumerate(writer.pages):
+        page.transfer_rotation_to_content()
+        box = page.mediabox
+        overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), box.width, box.height)
+        page.merge_translated_page(overlay, float(box.left), float(box.bottom))
+    writer.add_metadata(
+        {
+            "/Title": portal_pdf.safe_text(title)[:200],
+            "/Subject": f"Signing {ref}",
+            "/Keywords": f"esign {ref} {fingerprint}",
+            "/Producer": "HOA portal electronic signatures",
+        }
+    )
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+@dataclass
+class Inspection:
+    readable: bool
+    pages: int = 0
+    # (ref, page, of, fingerprint prefix) found in each page's footer, by page.
+    footers: list = field(default_factory=list)
+    refs: set = field(default_factory=set)
+    keywords: str = ""
+
+    @property
+    def page_numbers(self) -> list[int]:
+        return [f[1] for f in self.footers if f]
+
+    @property
+    def stated_total(self) -> int | None:
+        totals = {f[2] for f in self.footers if f}
+        return totals.pop() if len(totals) == 1 else None
+
+
+def inspect(data: bytes) -> Inspection:
+    """What a copy says about itself: its page count, the footers it carries
+    and the envelope IDs they name. Never raises."""
+    try:
+        reader = _reader(data)
+        if reader.is_encrypted:
+            return Inspection(False)
+        pages = len(reader.pages)
+        footers = []
+        refs = set()
+        started = time.monotonic()
+        for page in list(reader.pages)[:MAX_PAGES]:
+            text = ""
+            if time.monotonic() - started < INSPECT_SECONDS:
+                try:
+                    text = page.extract_text() or ""
+                except Exception:
+                    text = ""
+            found = FOOTER_RE.findall(text)
+            if found:
+                ref, num, of, fp = found[-1]
+                footers.append((ref, int(num), int(of), fp))
+                refs.add(ref)
+            else:
+                footers.append(None)
+        keywords = ""
+        try:
+            keywords = str((reader.metadata or {}).get("/Keywords", ""))[:200]
+        except Exception:
+            keywords = ""
+        return Inspection(True, pages, footers, refs, keywords)
+    except Exception:
+        return Inspection(False)
