@@ -11,9 +11,9 @@ adds an entry here.
 A tidier sign-in page and pay codes only for homes without a login (owner, 2026-12-20; D-PAY-CODE addenda).
 
 - Changed (owner: "Drop the text under a passkey"): no line of text under Sign in with a passkey.
-- Changed (owner: "If you want to use a password, don't ask for the mail address again"): the sign-in page asks for the email once; Email me a sign-in code and the folded Use a password instead both use it. Enter in the password box signs in.
-- Changed (owner: "Show Password should be the EYE icon at the end of the field"): every password box (sign-in and an invitation's Rather use a password?) has an eye at its right end that shows or hides the password, in place of the Show password checkbox.
-- Changed (owner: "If Pay by Code is turned on, it should only appear on statements for people that don't have an account"): a mailed statement carries a pay code only when no owner of the home has a working login; a home with one gets the usual Pay online code (sign in, My account).
+- Changed (owner: "If you want to use a password, don't ask for the mail address again"): the sign-in page asks for the email once; Email me a sign-in code and the folded Use a password instead both use it. Pressing Enter signs in once a password is typed.
+- Changed (owner: "Show Password should be the EYE icon at the end of the field"): the sign-in and invitation (Rather use a password?) password boxes have an eye at its right end that shows or hides the password, in place of the Show password checkbox.
+- Changed (owner: "If Pay by Code is turned on, it should only appear on statements for people that don't have an account"): a mailed statement carries a pay code only when no owner of the home has signed up (a passkey, app or working phone codes); a home with one gets the usual Pay online code (sign in, My account).
 - Changed (owner: "The code doesn't pay anything"): "The code only lets you pay your home's amount due" on the pay page and the statement.
 - Changed (owner: move Pay by Code off the sign-in page): the pay page stays at its own address, /pay/, which the statement prints; the sign-in page keeps only a small "Have a statement code? Pay here" link at its foot.
 

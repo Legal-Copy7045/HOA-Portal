@@ -624,6 +624,16 @@ def test_an_inactive_login_counts_as_no_login(on):
     assert "no sign-in needed" in str(paras)
 
 
+def test_a_login_with_no_way_in_yet_counts_as_no_login(on):
+    """Release 0.149 review SIR-501: an accepted invitation with no passkey, app
+    or working phone codes can't sign in, so the statement keeps the code."""
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.filter(user=on["owner"]).delete()
+    assert not pay_codes.home_has_login(on["lot"].pk)
+    assert pay_codes.home_has_login(on["other_lot"].pk)
+
+
 def test_a_former_owners_login_does_not_count(on):
     """A sold home: the seller's ownership ended, so the seller's login is not the home's."""
     from community.models import Ownership

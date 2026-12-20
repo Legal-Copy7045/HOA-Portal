@@ -65,18 +65,28 @@ def enabled(request=None) -> bool:
 
 
 def home_has_login(lot_id: int) -> bool:
-    """An owner of the home on record has a working sign-in (owner 2026-12-20:
-    "it should only appear on statements for people that don't have an
-    account"): such a household signs in to pay, so its statement carries the
-    usual "Pay online" QR code and no pay code."""
+    """An owner of the home on record has signed up (owner 2026-12-20: "it
+    should only appear on statements for people that don't have an account"):
+    a switched-on login with a passkey or authenticator app, or working codes
+    by phone (``accounts.rollout``'s "signed up"). Such a household signs in to
+    pay, so its statement carries the usual "Pay online" QR code and no pay
+    code. A login that accepted its invitation but has no way in yet still
+    gets the code (release 0.149 review SIR-501)."""
+    from accounts import phone_signin
+    from accounts.rollout import _strong_counts
     from community.models import Ownership
 
     with system_access("pay code: does the home have a login"):
-        return (
+        user_ids = set(
             Ownership.objects.active()
             .filter(lot_id=lot_id, person__user__isnull=False, person__user__is_active=True)
-            .exists()
+            .values_list("person__user_id", flat=True)
         )
+        if not user_ids:
+            return False
+        if _strong_counts(user_ids):
+            return True
+        return bool(phone_signin.working_user_ids(user_ids))
 
 
 def _hash(raw: str) -> str:

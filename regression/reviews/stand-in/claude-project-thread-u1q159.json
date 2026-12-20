@@ -1,0 +1,73 @@
+{
+ "branch": "claude/project-thread-u1q159",
+ "reviewed_commit": "61a25c72708dbe59bb6992adefb182fc4b9a5dfe",
+ "reviewed_at": "2026-12-20 02:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Enter or a password manager's auto-submit in the password box asks for an emailed code instead of signing in, unless app.js has run",
+   "file": "templates/account/login.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "Enter anywhere in the form signs in once a password is typed (app.js)"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Pay codes printed before a home got a login keep working until they expire",
+   "file": "payments/pay_codes.py",
+   "line": 67,
+   "outcome": "catch-up",
+   "note": "Low: older codes run out within pay_code_days; pre-production",
+   "issue": "345"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "home_has_login counts a login that cannot sign in, so the statement drops the pay code for an owner who cannot use Pay online",
+   "file": "payments/pay_codes.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "home_has_login uses rollout's signed-up test (passkey/app or working phone codes); test added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Enter submits through the form's first button ('Email me a sign-in code') everywhere except the password box with the script running",
+   "file": "templates/account/login.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "same fix as SIR-001; MAN-1350 wording matches"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A revealed password stays type=text when the form is submitted",
+   "file": "static/js/app.js",
+   "line": 263,
+   "outcome": "fixed",
+   "note": "submit handler hides a shown password before sending"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Rule help text and reference docs still say every printed statement gets a pay code",
+   "file": "community/rules.py",
+   "line": 1771,
+   "outcome": "fixed",
+   "note": "rule help, finance.md, security.md, catalogue updated"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'Every password box has an eye' is not true: Change password, reset-from-key and re-authentication pages have none",
+   "file": "docs/decisions.md",
+   "line": 3988,
+   "outcome": "fixed",
+   "note": "docs and changelog name only the sign-in and invitation boxes"
+  }
+ ]
+}

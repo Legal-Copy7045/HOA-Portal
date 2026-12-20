@@ -270,15 +270,27 @@ var portalContent = (function () {
     b.setAttribute("aria-pressed", show ? "true" : "false");
     b.setAttribute("aria-label", show ? "Hide password" : "Show password");
   });
-  // <input data-enter-presses="button-id">: Enter in this field presses that button, not
-  // the form's first one (the sign-in page's password and its "Sign in", owner 2026-12-20).
+  // <input data-enter-presses="button-id">: Enter anywhere in that field's form presses
+  // that button once the field holds something (the sign-in page: a typed password signs
+  // in, never sends a code; owner 2026-12-20, release 0.149 review SIR-001/SIR-502).
   document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || e.isComposing) return;
-    var id = e.target.getAttribute && e.target.getAttribute("data-enter-presses");
-    var button = id && document.getElementById(id);
+    if (e.key !== "Enter" || e.isComposing || !e.target.form || e.target.tagName !== "INPUT") return;
+    var field = e.target.form.querySelector("input[data-enter-presses]");
+    if (!field || !field.value) return;
+    var button = document.getElementById(field.getAttribute("data-enter-presses"));
     if (!button) return;
     e.preventDefault();
     button.click();
+  });
+  // A password shown with the eye goes back to hidden before its form is sent, so it is
+  // never kept in form history or left showing on Back (release 0.149 review SIR-503).
+  document.addEventListener("submit", function (e) {
+    Array.prototype.forEach.call(e.target.querySelectorAll("button[data-reveal-password]"), function (b) {
+      var input = document.getElementById(b.getAttribute("data-reveal-password"));
+      if (input && input.type === "text") input.type = "password";
+      b.setAttribute("aria-pressed", "false");
+      b.setAttribute("aria-label", "Show password");
+    });
   });
 
   // <select data-submit-on-change> sends its GET form at once (the Inbox's
