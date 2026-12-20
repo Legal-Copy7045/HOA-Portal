@@ -1,0 +1,195 @@
+"""The board's meeting workspace (WD-BOARD-022, WP-BOARD-020; owner 2026-12-03,
+decision 3).
+
+One page runs a meeting in Board Mode: a stage strip (Notice, Agenda, Packet,
+Meeting, Minutes) showing what is done and what is next, and one section per
+step holding what used to be four pages: the meeting page's board panel, the
+board agenda for the meeting (``meeting_agenda``), the packet builder
+(``meeting_packet``) and the notice. The old addresses redirect here
+(``?step=agenda``, ``?step=packet``); their POSTs keep working.
+
+Presentation only (D116): who may act is still decided by each service and
+``core.policy``; a step shows its controls only to whoever may use them.
+Owners (and anyone in Homeowner Mode, or with ``?view=owner``) see the public
+meeting page: notice, public agenda, owner packet, approved minutes; never
+board-only items or the executive session.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from django.utils import timezone
+
+from core import policy
+
+STEPS = ("notice", "agenda", "packet", "meeting", "minutes")
+LABELS = {
+    "notice": "Notice",
+    "agenda": "Agenda",
+    "packet": "Packet",
+    "meeting": "Meeting",
+    "minutes": "Minutes",
+}
+TOOL_ACTIONS = ("meeting.manage", "agenda.view", "meeting.packet_build")
+
+
+def has_tools(user) -> bool:
+    """Whether this person runs meetings (board and manager)."""
+    return any(policy.can(user, a) for a in TOOL_ACTIONS)
+
+
+def wanted(request) -> bool:
+    """The workspace is drawn for whoever runs meetings, in Board Mode (or
+    with no mode switch), unless they asked for the owners' view."""
+    from core import navigation
+
+    if not has_tools(request.user) or request.GET.get("view") == "owner":
+        return False
+    return navigation.current_mode(request) != navigation.HOME_MODE
+
+
+def chosen_step(request) -> str:
+    step = request.GET.get("step", "")
+    return step if step in STEPS else ""
+
+
+@dataclass
+class Step:
+    key: str
+    label: str
+    status: str  # done, current, future, skipped, outcome
+    detail: str = ""
+
+    @property
+    def number(self) -> int:
+        return STEPS.index(self.key) + 1
+
+
+def _day(value) -> str:
+    return f"{timezone.localtime(value):%b} {timezone.localtime(value).day}"
+
+
+def steps(meeting, *, items: int, packets: dict, approval, publication) -> list[Step]:
+    """Where the meeting is on its five steps. The first step not done (and
+    not passed by) is current; a canceled meeting ends at Meeting."""
+    from governance import agenda
+    from governance.models import MeetingKind, MeetingStatus
+
+    held = meeting.status == MeetingStatus.HELD
+    cancelled = meeting.status == MeetingStatus.CANCELLED
+    executive = meeting.kind == MeetingKind.EXECUTIVE
+    out: list[Step] = []
+    # 1. Notice
+    if executive:
+        out.append(Step("notice", "Notice", "skipped", "Not for executive sessions"))
+    elif meeting.notice_sent_at:
+        out.append(Step("notice", "Notice", "done", f"Sent {_day(meeting.notice_sent_at)}"))
+    elif held or cancelled:
+        out.append(Step("notice", "Notice", "skipped", "Not sent"))
+    else:
+        out.append(Step("notice", "Notice", "", "Not sent yet"))
+    # 2. Agenda
+    _intro, typed = agenda.text_agenda(meeting.agenda)
+    count = items + len(typed)
+    if count:
+        out.append(Step("agenda", "Agenda", "done", f"{count} item{'s' if count != 1 else ''}"))
+    elif held or cancelled:
+        out.append(Step("agenda", "Agenda", "skipped", "No items"))
+    else:
+        out.append(Step("agenda", "Agenda", "", "No items yet"))
+    # 3. Packet (optional: passed by once the meeting is held)
+    if packets:
+        built = " and ".join(
+            {"owner": "owner", "board": "board"}[v] for v in ("owner", "board") if v in packets
+        )
+        out.append(Step("packet", "Packet", "done", f"{built.capitalize()} built"))
+    elif held or cancelled:
+        out.append(Step("packet", "Packet", "skipped", "None built"))
+    else:
+        out.append(Step("packet", "Packet", "", "Not built yet"))
+    # 4. Meeting
+    if cancelled:
+        out.append(Step("meeting", "Canceled", "outcome", _day(meeting.starts_at)))
+    elif held:
+        out.append(Step("meeting", "Meeting", "done", f"Held {_day(meeting.starts_at)}"))
+    elif timezone.now() >= meeting.starts_at:
+        out.append(Step("meeting", "Meeting", "", "Under way: mark it held after"))
+    else:
+        out.append(Step("meeting", "Meeting", "", _day(meeting.starts_at)))
+    # 5. Minutes
+    if cancelled:
+        pass
+    elif approval is not None and (publication is not None or executive):
+        detail = (
+            f"Approved {_day_date(approval.approved_on)}"
+            if executive
+            else f"Approved, published {_day(publication.published_at)}"
+        )
+        out.append(Step("minutes", "Minutes", "done", detail))
+    elif approval is not None:
+        out.append(Step("minutes", "Minutes", "", "Approved, not yet published"))
+    elif publication is not None:
+        out.append(Step("minutes", "Minutes", "", "Published, not yet approved"))
+    elif meeting.minutes_document_id:
+        out.append(Step("minutes", "Minutes", "", "Draft attached"))
+    else:
+        out.append(Step("minutes", "Minutes", "", "After the meeting"))
+    current = next((s for s in out if s.status == ""), None)
+    for s in out:
+        if s.status == "":
+            s.status = "current" if s is current else "future"
+    return out
+
+
+def _day_date(value) -> str:
+    return f"{value:%b} {value.day}"
+
+
+def next_line(meeting, current: Step | None, *, approval, publication, notice_by) -> str:
+    """What the board does next, in one line ("" when nothing waits)."""
+    if current is None:
+        return ""
+    key = current.key
+    if key == "notice":
+        return (
+            f"Send the notice to owners by {_day_date(notice_by)}"
+            if notice_by
+            else "Send the notice to owners"
+        )
+    if key == "agenda":
+        return "Put items on the agenda"
+    if key == "packet":
+        return "Build the packet for the board and owners"
+    if key == "meeting":
+        if timezone.now() >= meeting.starts_at:
+            return "Mark the meeting held, then upload its minutes"
+        return "Hold the meeting; record the board's votes on each item"
+    if approval is None and not meeting.minutes_document_id:
+        return "Upload the minutes"
+    if approval is None:
+        return "Approve the minutes (usually at the next meeting)"
+    if publication is None:
+        return "Publish the agenda and minutes to owners"
+    return ""
+
+
+def notice_rule(meeting) -> dict:
+    """The owners' notice rule (days and citation) and the last day to send
+    it, for the Notice step: the legal step stays visible (decision 3)."""
+    import datetime
+
+    from community.rules import rule_with_citation
+    from governance.models import MeetingKind
+
+    if meeting.kind == MeetingKind.EXECUTIVE:
+        return {}
+    days, citation = rule_with_citation("meeting.owner_notice_days")
+    if days is None:
+        return {"days": None, "citation": "", "send_by": None}
+    from community.rule_input import is_demo_citation
+
+    if is_demo_citation(citation):
+        citation = "demo data, not a real document"
+    send_by = timezone.localdate(meeting.starts_at) - datetime.timedelta(days=days)
+    return {"days": days, "citation": citation, "send_by": send_by}

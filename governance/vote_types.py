@@ -1,0 +1,152 @@
+"""Types of formal vote and their thresholds (G-02, owner 2026-12-12: "the
+ability to set different voting thresholds per type of vote - set the
+defaults to match").
+
+A general vote passes on ``vote.pass_percent`` of the ballots cast, as
+before. Each other type has its own share (``vote.<type>_percent``) and what
+that share is measured against (``vote.<type>_basis``): the ballots cast, or
+all homes that can vote (homes with no owner are not counted, D175), so a
+home that does not vote counts against. Both are frozen on the vote when it
+opens, with their citations, like the quorum (the database refuses a change
+once a vote is open).
+"""
+
+from __future__ import annotations
+
+import re
+
+GENERAL = "general"
+CAST, ALL = "cast", "all"
+BASES = {CAST: "the ballots cast", ALL: "all homes that can vote"}
+
+# (key, label shown when creating a vote)
+TYPES: tuple[tuple[str, str], ...] = (
+    (GENERAL, "General vote (the community's pass rule)"),
+    ("declaration_amendment", "Amend the Declaration"),
+    ("bylaws_amendment", "Amend the Bylaws"),
+    ("capital_improvement", "Capital improvement over the Declaration's limit"),
+    ("termination", "End (terminate) the planned community"),
+    ("director_removal", "Remove a director"),
+    ("budget_rejection", "Reject the adopted budget"),
+)
+LABELS = dict(TYPES)
+BYLAWS = "bylaws_amendment"
+
+
+def rule_keys(vote_type: str) -> tuple[str, str | None]:
+    """The rule keys for the share and the basis of this type."""
+    if vote_type == GENERAL:
+        return "vote.pass_percent", None
+    return f"vote.{vote_type}_percent", f"vote.{vote_type}_basis"
+
+
+def threshold(vote_type: str) -> tuple[int | None, str, str]:
+    """(share, basis, citation) in force now for this type of vote."""
+    from community.rules import rule_with_citation
+
+    percent_key, basis_key = rule_keys(vote_type)
+    percent, p_cite = rule_with_citation(percent_key)
+    basis, b_cite = (CAST, "") if basis_key is None else rule_with_citation(basis_key)
+    basis = basis if basis in BASES else CAST
+    cite = p_cite if not b_cite or b_cite == p_cite else f"{p_cite}; {b_cite}"
+    return (None if percent is None else int(percent)), basis, cite
+
+
+def needed(percent: int, base: int) -> int:
+    """The smallest whole number of votes that is at least ``percent`` of ``base``."""
+    return -(-percent * base // 100)
+
+
+# 0.103 review BUG-005 (owner 2026-12-12, 0.104.0): a formal vote whose
+# wording names one of the typed matters cannot be filed as General, so its
+# own threshold always applies; 0.105.0 (EXP-004, owner 2026-12-13): nor
+# under any other type than the one(s) it names. The portal cannot know a vote's subject for
+# certain; these catch the plain wordings ("Amend the Declaration's section
+# 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
+# near each other, so "the special assessment vote under the Declaration" or
+# "amend the pool rules" stay General.
+_WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
+WORDING: tuple[tuple[str, re.Pattern], ...] = (
+    (
+        "declaration_amendment",
+        re.compile(
+            rf"\bamend\w*\s+{_WORDS}(?:the\s+)?declaration\b|\bdeclaration\s+amendments?\b",
+            re.I,
+        ),
+    ),
+    (
+        "bylaws_amendment",
+        re.compile(rf"\bamend\w*\s+{_WORDS}(?:the\s+)?by-?laws\b|\bby-?laws\s+amendments?\b", re.I),
+    ),
+    (
+        "termination",
+        re.compile(
+            r"\bterminat\w*\s+(?:of\s+)?(?:the\s+)?(?:planned\s+community|community)\b"
+            r"|\bend\s+(?:the\s+)?planned\s+community\b",
+            re.I,
+        ),
+    ),
+    (
+        "director_removal",
+        re.compile(
+            r"\bremov\w*\s+(?:of\s+)?(?:a\s+|the\s+)?(?:directors?|board\s+members?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "budget_rejection",
+        re.compile(
+            r"\breject\w*\s+(?:of\s+)?(?:the\s+)?(?:\d{4}\s+)?(?:adopted\s+)?budget\b", re.I
+        ),
+    ),
+    (
+        "capital_improvement",
+        re.compile(r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\b)", re.I),
+    ),
+)
+
+
+def named_types(*texts: str) -> list[str]:
+    """Every typed matter a vote's wording names, in WORDING's order."""
+    text = "\n".join(t or "" for t in texts)
+    return [key for key, pattern in WORDING if pattern.search(text)]
+
+
+def named_type(*texts: str) -> str | None:
+    """The typed matter a vote's wording names, or None (BUG-005)."""
+    found = named_types(*texts)
+    return found[0] if found else None
+
+
+def required_type(*texts: str) -> str | None:
+    """The one type a vote with this wording must be filed under, or None
+    (no typed matter, or several: see :func:`wording_refusal`)."""
+    named = named_types(*texts)
+    return named[0] if len(named) == 1 else None
+
+
+def wording_refusal(vote_type: str, *texts: str) -> str:
+    """Why a vote filed under ``vote_type`` is refused, or "" (BUG-005,
+    0.104.0; 0.105.0 EXP-004, owner 2026-12-13). A vote whose wording names a
+    typed matter is filed under that matter's type, whatever type was chosen:
+    General or another specific type (a removal filed as "Reject the adopted
+    budget" would otherwise pass on the lower share). Wording that names
+    several typed matters is refused under every type (0.105.0 review
+    BUG-001: one extra phrase must never unlock a weaker share, and which of
+    two thresholds is stricter depends on turnout): a separate vote for
+    each, or wording that names only the matter decided."""
+    named = named_types(*texts)
+    if not named:
+        return ""
+    if len(named) > 1:
+        words = " and ".join(f'"{LABELS[k]}"' for k in named)
+        return (
+            f"This vote's wording is about more than one matter with its own threshold ({words}): "
+            "hold a separate vote for each, or word it so it names only the one it decides."
+        )
+    if vote_type == named[0]:
+        return ""
+    return (
+        "This vote's wording is about a matter with its own threshold: choose the type "
+        f'"{LABELS[named[0]]}" so its share to pass applies.'
+    )
