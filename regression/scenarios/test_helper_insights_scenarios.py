@@ -53,5 +53,14 @@ def test_everyone_else_is_refused(world, as_, effects, who):
 
 @pytest.mark.scenario(FUNCTION, persona="anonymous")
 def test_a_visitor_is_sent_to_sign_in(world, as_):
+    from django.utils import timezone
+
+    from community.models import AssistantTally
+
+    AssistantTally.objects.create(day=timezone.localdate(), dimension="topic", value="arc", count=4)
+    before = AssistantTally.objects.count()
     response = as_("anonymous").get(reverse("helper_insights"))
     assert response.status_code == 302 and "login" in response["Location"]
+    # Nothing is shown or counted for a visitor: no figures, no new rows.
+    assert b"fences, sheds" not in response.content
+    assert AssistantTally.objects.count() == before
