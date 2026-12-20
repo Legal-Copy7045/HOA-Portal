@@ -1,136 +1,95 @@
 """The rain watch (D-INSPECT, owner 2026-12-18: "Automatic rain watch + manual").
 
-Twice a day the portal reads the hourly observations of one National Weather
-Service station (api.weather.gov: free, no key, no account) and adds up each
-day's rain in the community's time zone. When a day's rain is over a plan's
-amount (Declaration Exhibit C: "after every run-off event > 1 inch of rain"),
-an after-storm inspection is opened for that plan, due ``rain_days`` after the
-rain, and the plan's assignee (else the board) is told. Nothing is sent about
-anyone; only the station's id leaves the portal.
-
-How a day is added up: a station's routine report (once an hour, at the same
-minute) gives the rain of the hour before it; special reports between two
-routine ones repeat part of that hour. So the reports are grouped by the
-routine report that closes their hour and the largest value of each group is
-taken, which never counts the same rain twice.
+Twice a day the worker reads the rain at the community's location from Pirate
+Weather through ``core.weather`` (owner 2026-12-19: an open weather service,
+not an airport's station; then Pirate Weather for both the rain watch and the
+helper): yesterday's hours from the historic service and today's rain so far
+from the current reading, in the community's time zone and never a forecast.
+That is four reads a day of the key's 10,000 a month. When a day's rain is
+over a plan's amount (Declaration Exhibit C: "after every run-off event > 1
+inch of rain"), an after-storm inspection is opened for that plan, due
+``rain_days`` after the rain, and the plan's assignee (else the board) is told
+by email with the due date; it waits in their My items until filed. Nothing is
+sent about anyone; only the community's location, rounded to about a
+kilometer, leaves the portal.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
-import json
 import logging
-import re
-import urllib.error
-import urllib.parse
-from collections import Counter
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from core.outbound import http_request
+from core import weather
 
 log = logging.getLogger(__name__)
 
-BASE = "https://api.weather.gov"
-STATION_RE = re.compile(r"^[A-Z0-9]{3,5}$")
-TIMEOUT = 20
-MAX_BYTES = 4 * 1024 * 1024
-MM_PER_HUNDREDTH = 0.254
+RainWatchError = weather.WeatherError
+parse_location = weather.parse_location
+location = weather.location
+place_key = weather.place_key
 
 
-class RainWatchError(Exception):
-    pass
-
-
-def station() -> str:
-    """The station set in Settings (blank: no rain watch)."""
-    from community.rules import rule
-
-    value = (rule("inspection.rain_station") or "").strip().upper()
-    return value if STATION_RE.match(value) else ""
-
-
-def _get(url: str) -> dict:
-    request = http_request(url, headers={"Accept": "application/geo+json"})
-    opener = _opener()
+def rain_by_day(
+    loc: tuple[float, float], today: _dt.date, now: _dt.datetime | None = None
+) -> dict[_dt.date, int]:
+    """Yesterday's and today's rain in hundredths of an inch: yesterday from
+    its hours, today so far from a fresh current reading (which also leaves
+    the current weather in the shared cache for the helper). A day left out
+    was not read in full: its kept total stays and nothing opens for it
+    (stand-in review SIR-001/501). One host failing still reads the other
+    (SIR-502); both failing is an error."""
+    yesterday = today - _dt.timedelta(days=1)
+    out: dict[_dt.date, int] = {}
+    failed = None
     try:
-        with opener.open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
-            data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise RainWatchError("The weather service did not answer.") from exc
-    if len(data) > MAX_BYTES:
-        raise RainWatchError("The weather service's answer was too large.")
+        hours = weather.past_hours(yesterday, loc, now)
+    except weather.WeatherError as exc:
+        failed, hours = exc, None
+    if hours is not None and len(hours) >= _hours_in(yesterday):
+        out[yesterday] = daily_hundredths(hours, now).get(yesterday, 0)
+    elif hours is not None:
+        log.warning("Rain watch: the historic read covered %s of yesterday's hours", len(hours))
     try:
-        return json.loads(data)
-    except ValueError as exc:
-        raise RainWatchError("The weather service's answer could not be read.") from exc
-
-
-def _opener():
-    """No redirects: only api.weather.gov is ever read."""
-    import urllib.request
-
-    class _NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-
-    return urllib.request.build_opener(_NoRedirect)
-
-
-_UNITS = {"wmoUnit:mm": 1.0, "wmoUnit:m": 1000.0}
-
-
-def observations(
-    code: str, start: _dt.datetime, end: _dt.datetime
-) -> list[tuple[_dt.datetime, float]]:
-    """(time, rain in the hour before, in mm) for each report with a value."""
-    if not STATION_RE.match(code):
-        raise RainWatchError("A station id is 3 to 5 letters or digits, like KPIT.")
-    query = urllib.parse.urlencode(
-        {"start": start.isoformat(timespec="seconds"), "end": end.isoformat(timespec="seconds")}
-    )
-    data = _get(f"{BASE}/stations/{code}/observations?{query}")
-    out = []
-    for feature in data.get("features") or []:
-        props = (feature or {}).get("properties") or {}
-        rain = props.get("precipitationLastHour") or {}
-        value = rain.get("value")
-        stamp = props.get("timestamp")
-        # The unit the service names (release 0.144 review SIR-005): millimetres
-        # today; metres would be scaled; anything else is skipped, never guessed.
-        scale = _UNITS.get(rain.get("unitCode") or "wmoUnit:mm")
-        if value is None or not stamp or scale is None:
-            continue
-        try:
-            when = _dt.datetime.fromisoformat(stamp)
-            mm = float(value) * scale
-        except (TypeError, ValueError):
-            continue
-        if when.tzinfo is None or not 0 <= mm < 500:
-            continue
-        out.append((when, mm))
+        current = weather.reading(loc, fresh=True) or {}
+    except weather.WeatherError:
+        if failed is not None:
+            raise
+        log.warning("Rain watch: the current read failed; yesterday read alone")
+        current = {}
+    if failed is not None:
+        log.warning("Rain watch: the historic read failed; today read alone")
+    if current.get("today_in") is not None:
+        out[today] = round(current["today_in"] * 100)
     return out
 
 
-def daily_hundredths(obs: list[tuple[_dt.datetime, float]]) -> dict[_dt.date, int]:
-    """Each local day's rain in hundredths of an inch (see the module's note)."""
-    if not obs:
-        return {}
-    minute = Counter(t.minute for t, _ in obs).most_common(1)[0][0]
-    hours: dict[_dt.datetime, float] = {}
-    for when, mm in obs:
-        utc = when.astimezone(_dt.UTC).replace(second=0, microsecond=0)
-        close = utc.replace(minute=minute)
-        if close < utc:
-            close += _dt.timedelta(hours=1)
-        hours[close] = max(hours.get(close, 0.0), mm)
+def _hours_in(day: _dt.date) -> int:
+    """How many hours the community's ``day`` has (23 or 25 on clock changes)."""
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime.combine(day, _dt.time(0), tzinfo=tz)
+    end = _dt.datetime.combine(day + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz)
+    # Subtracting in UTC: two times in one zone subtract as wall clocks.
+    return round((end.astimezone(_dt.UTC) - start.astimezone(_dt.UTC)).total_seconds() / 3600)
+
+
+def daily_hundredths(
+    hours: list[tuple[_dt.datetime, float]], now: _dt.datetime | None = None
+) -> dict[_dt.date, int]:
+    """Each local day's rain in hundredths of an inch, from the hours already
+    over. An hour is labelled by its end, so the hour ending at midnight is
+    the day before's."""
+    now = now or timezone.now()
     days: dict[_dt.date, float] = {}
-    for close, mm in hours.items():
-        day = timezone.localtime(close).date()
-        days[day] = days.get(day, 0.0) + mm
-    return {day: round(mm / MM_PER_HUNDREDTH) for day, mm in days.items()}
+    for end, inches in hours:
+        if end > now:
+            continue  # a forecast, not rain that fell
+        day = timezone.localtime(end - _dt.timedelta(minutes=1)).date()
+        days[day] = days.get(day, 0.0) + inches
+    return {day: round(total * 100) for day, total in days.items()}
 
 
 def check(today: _dt.date | None = None) -> int:
@@ -138,18 +97,18 @@ def check(today: _dt.date | None = None) -> int:
     inspections where a plan's amount was passed. Returns how many opened."""
     from operations.inspection_models import InspectionPlan, RainReading
 
-    code = station()
-    if not code:
+    loc = location()
+    if loc is None or not weather.configured():
         return 0
     plans = list(InspectionPlan.objects.filter(active=True, rain_hundredths__isnull=False))
     today = today or timezone.localdate()
-    tz = timezone.get_current_timezone()
-    start = _dt.datetime.combine(today - _dt.timedelta(days=1), _dt.time.min, tzinfo=tz)
-    end = min(timezone.now(), _dt.datetime.combine(today, _dt.time.max, tzinfo=tz))
-    totals = daily_hundredths(observations(code, start, end))
+    totals = rain_by_day(loc, today)
+    code = place_key(loc)
     opened = 0
     for day in (today - _dt.timedelta(days=1), today):
-        amount = totals.get(day, 0)
+        if day not in totals:
+            continue  # not read: keep what was there, open nothing
+        amount = totals[day]
         RainReading.objects.update_or_create(
             station=code, day=day, defaults={"hundredths": amount, "read_at": timezone.now()}
         )
@@ -190,7 +149,7 @@ def _open_storm(plan, day: _dt.date, amount: int, code: str) -> bool:
             rain_hundredths=min(amount, 2000),
             round_due=day + _dt.timedelta(days=plan.rain_days),
             started_by=None,
-            weather=f"Rain watch: station {code}",
+            weather=f"Rain watch: {weather.SOURCE} at {code}",
         )
         record_event(
             "inspection.started",

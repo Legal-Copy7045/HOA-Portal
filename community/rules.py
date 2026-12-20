@@ -734,6 +734,20 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("plain", "Help (no character)"),
             ),
         ),
+        # D-ACORN-WEATHER (owner 2026-12-19): a short remark about snow, a storm or strong
+        # wind in the helper's first message.
+        RuleSpec(
+            "assistant.weather",
+            "The helper mentions snow, storms and strong wind",
+            BOOL,
+            "true",
+            "Help assistant",
+            "When it is snowing, a thunderstorm is about or the wind is very strong, the "
+            "helper's first message may carry one short friendly remark about it. The weather "
+            "comes from the community's weather service (Pirate Weather) at the "
+            "community's location; nothing about anyone is sent, and nothing about the weather "
+            "goes to the AI. Without the community's location there is no remark.",
+        ),
         RuleSpec(
             "assistant.keep_days",
             "Days the help assistant keeps questions (without names)",
@@ -2929,6 +2943,10 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.
 RETIRED: dict[str, str] = {
+    "inspection.rain_station": (
+        "D-INSPECT (owner 2026-12-19): the rain watch reads an open weather service at the "
+        "community's location (weather.location), not an airport's station."
+    ),
     "books.surplus_from_reserve": (
         "D-NOVEMBER (owner 2026-12-14): nothing is paid out of the reserve; a surplus "
         "distribution is always the operating fund's."
@@ -3040,10 +3058,8 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: plain text on one line, with no line breaks or "
                 "hidden characters. Type it again rather than pasting it."
             )
-        if key in STATION_RULES and raw and not re.fullmatch(r"[A-Za-z0-9]{3,5}", raw):
-            raise ValueError(
-                f"{spec.shown_label}: the station's 3 to 5 letters or digits, like KPIT."
-            )
+        if key in LOCATION_RULES and raw and not _location_ok(raw):
+            raise ValueError(f"{spec.shown_label}: latitude, then longitude, like 40.70, -79.80.")
         if key in LOT_NUMBER_RULES and not LOT_NUMBERS.fullmatch(raw):
             # 0.125 review EXP-001/BUG-004: lot numbers only (no ranges or
             # suffixes, which would be silently ignored).
@@ -3055,8 +3071,17 @@ def validate_value(key: str, raw: str) -> str:
 
 # Free-text rules whose value is a list of lot numbers (0.125).
 LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
-# D-INSPECT: a weather station's id (3 to 5 letters or digits).
-STATION_RULES = frozenset({"inspection.rain_station"})
+# D-INSPECT: a place as "latitude, longitude" (owner 2026-12-19: an open
+# weather service by location, not an airport's station).
+LOCATION_RULES = frozenset({"weather.location"})
+
+
+def _location_ok(raw: str) -> bool:
+    from core.weather import parse_location
+
+    return parse_location(raw) is not None
+
+
 # Blank, or at least one lot number (Aikido PR 186: "," alone is refused).
 LOT_NUMBERS = re.compile(r"(?:[ ,]*[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
@@ -3451,20 +3476,50 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
     "their invitation anyway.",
 )
 
-# The rain watch (D-INSPECT, owner 2026-12-18): which weather station's
-# reports open after-storm inspections. Weather, not a governing rule.
-REGISTRY["inspection.rain_station"] = RuleSpec(
-    "inspection.rain_station",
-    "Weather station for the rain watch",
+# The rain watch (D-INSPECT, owner 2026-12-18; 2026-12-19 by location): where
+# rain is measured to open after-storm inspections. Weather, not a governing rule.
+REGISTRY["weather.location"] = RuleSpec(
+    "weather.location",
+    "The community's location, for its weather",
     TEXT,
     "",
     "Inspections",
-    "The National Weather Service station nearest the community, by its letters (for "
-    "example KPIT for Pittsburgh International Airport; find yours on weather.gov). Twice a "
-    "day the portal adds up its rain, and when a day passes an inspection plan's amount it "
+    "The community's location as latitude, longitude (for example 40.70, -79.80). On a "
+    "computer, right-click the stormwater basin in Google Maps and click the numbers to copy "
+    "them. The portal reads that spot's weather from Pirate Weather, a free weather "
+    "service (it needs the service's free key): twice a day its rain, "
+    "and when a day passes an inspection plan's amount it "
     "opens an after-storm inspection and tells the board. Leave blank for no rain watch; "
     "storms can still be logged by hand.",
     optional=True,
+)
+
+
+# The weather right now (D-WEATHER-WIDGET, owner 2026-12-19): the dashboard's weather card and
+# how often the weather is read for it and the helper's remark.
+REGISTRY["weather.dashboard"] = RuleSpec(
+    "weather.dashboard",
+    "Show the weather on the dashboard",
+    BOOL,
+    "true",
+    "Inspections",
+    "A small card at the top right of the dashboard on a computer: the temperature, the sky "
+    "and the wind at the community's location, in each person's own units (My profile). "
+    "Hidden when there is no recent reading. Needs the community's location.",
+)
+REGISTRY["weather.read_minutes"] = RuleSpec(
+    "weather.read_minutes",
+    "Minutes between weather readings",
+    INT,
+    "15",
+    "Inspections",
+    "How often the portal reads the weather for the dashboard card and the helper's remark. "
+    "Pirate Weather's free use is 10,000 calls a month: every 15 minutes is about 2,900, "
+    "leaving room for the rain watch. A reading older than one and a "
+    "half times this is never shown, so only the weather as it is now appears. Pages never "
+    "wait for a reading.",
+    minimum=15,
+    maximum=360,
 )
 
 

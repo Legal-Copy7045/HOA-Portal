@@ -95,3 +95,26 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 - Settings workbook and citation kinds (0.103, D-RULESBOOK): Community settings > Import from a workbook (`rules_workbook`, `rules_workbook_download`, `rules_workbook_apply`; board, `community.manage_rules`) previews before saving through `set_rule`; `rules.citation_kind` ("documents", "board_call", "law", "operational") decides which settings need a citation (`rules_needing_attention`; a citation is any non-empty free text, and "the documents are silent" answers (`SILENT_GATES`) make their settings the board's call, no citation); Setup guide > Settings that need attention (`setup_needs`) lists every open setting from every step on one page; each step's law panel is folded to one line and a long intro folds under its first words (B2).
 
 - My account and the dashboard's money (owner 2026-12-13): My account reads top to bottom: the home and Amount due (status badge, what it is made of), Autopay, the bank payment on its way, Make a payment (three solid buttons, stacked on phones), How to pay, Open charges, then the Statement section (downloads, "Statement for..." with the yearly summary inside it). While bank payments on their way cover the whole amount due (`payments.bank_status.covers_balance`), the status reads "Payment processing" instead of "Past due", the buttons stay but outlined, and the dashboard's You owe card says the payment is processing; a part payment keeps "Past due". The dashboard shows Pay now once: the You owe card; For you to do drops the "Pay $X" step when the card has Pay now or says processing (`dashboard_zones.drop_pay_rows`); a home without online payment keeps its Pay by check step. "Waiting for you" tags a late item inside its row (Overdue, Due soon), never a coloured band.
+
+
+## The weather right now (D-WEATHER-WIDGET)
+
+Owner 2026-12-19 ("show the weather in the top right of the dashboard as a little widget", "give
+options in my profile for units of measure", "Make them independent", "put a ? for help", "No
+weather needed on the cell version"). `community/weather_now.py`: the worker task
+`community.tasks.helper_weather` wakes every 15 minutes and reads `core.weather.reading(fresh=True)`
+(the one shared lookup: Pirate Weather, owner "Do pirate weather and drop the credit on the main
+page, use it for both purposes, put the credit on the help page"; 10,000 free calls a month, 15
+minutes is about 2,900; the sky as a WMO code or a Pirate icon name, `ICON_CODES`) once
+`weather.read_minutes` (15, 15-360) has passed and something shows the weather
+(`weather.dashboard`, or the helper remark); the numbers go in the cache. Pages read only the cache;
+a reading older than 1.5 intervals (at least 25 minutes) is hidden. The dashboard card
+(`partials/weather_card.html`, `.wx`, hidden at 960px and below) shows the temperature, sky and
+wind in the person's units (`User.temp_unit` f/c, `User.wind_unit` mph/kmh, separate, US by
+default; My profile -> Units, `units_save`), snow looks like any card (owner: "I don't think it needs differentiation"), storm and very windy amber, no credit on the
+card, and a "?" to About the weather (`weather_help`: source, refresh, units, the Pirate Weather
+credit). Clicking the card opens the weather page (D-WEATHER-PAGE, `weather_page`, /weather/,
+`community/weather_page.py`): NWS alerts, current details, next hour, 48 hours, 8 days, sun and
+moon, the board's rain watch (inspection.view), a "Change units" link; from the same single read
+(`weather_now.PAGE_KEY`, cache only); charts in svg (the CSP refuses inline styles); lengths
+follow the wind unit.

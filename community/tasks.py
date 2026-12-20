@@ -261,3 +261,16 @@ def assistant_learn_synonyms(timestamp: int) -> int:
     from community import assistant
 
     return assistant.learn_synonyms()
+
+
+@app.periodic(cron="2,17,32,47 * * * *")  # every 15 minutes; reads when the board's interval says
+@app.task(queue="maintenance", queueing_lock="helper_weather")
+def helper_weather(timestamp: int) -> bool:
+    """The weather right now (D-ACORN-WEATHER, D-WEATHER-WIDGET): read the community's current
+    weather every ``weather.read_minutes`` and keep it for the helper's welcome and the
+    dashboard. Nothing is read while neither shows it, or without the community's location."""
+    from community import weather_now
+
+    if not weather_now.wanted() or not weather_now.due():
+        return False
+    return weather_now.refresh() is not None

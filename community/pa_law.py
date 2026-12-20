@@ -1597,13 +1597,13 @@ GUIDES["guide.state_pack"] = Guide(
 )
 GROUP_NOTES["Inspections"] = (
     "Not regulated by the Act: the Declaration (here § 4.2 and Exhibit C) says how often the "
-    "stormwater facilities are inspected, including after heavy rain. Which weather station the "
-    "portal reads to notice heavy rain is a working choice, not a governing rule."
+    "stormwater facilities are inspected, including after heavy rain. Where the "
+    "portal measures rain is a working choice, not a governing rule."
 )
-GUIDES["inspection.rain_station"] = Guide(
+GUIDES["weather.location"] = Guide(
     BOARD,
     "The Act says nothing about it; the Declaration's after-storm inspections are what it serves.",
-    "KPIT (Pittsburgh International Airport), the nearest National Weather Service station.",
+    "The stormwater basin's latitude and longitude, from a map.",
 )
 
 GROUP_NOTES["Help assistant"] = (
@@ -1657,6 +1657,21 @@ GUIDES["assistant.helper"] = Guide(
     BOARD,
     "The Act says nothing about it; a look-and-feel choice for the help assistant.",
     "Acorn: board decision recorded in the minutes.",
+)
+GUIDES["assistant.weather"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the help assistant.",
+    "On: board decision recorded in the minutes.",
+)
+GUIDES["weather.read_minutes"] = Guide(
+    BOARD,
+    "The Act says nothing about it; how often the weather is read for the portal.",
+    "Every 15 minutes: board decision recorded in the minutes.",
+)
+GUIDES["weather.dashboard"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a look-and-feel choice for the dashboard.",
+    "On: board decision recorded in the minutes.",
 )
 GUIDES["ai.monthly_limit_cents"] = Guide(
     BOARD,

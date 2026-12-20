@@ -273,6 +273,20 @@
     </form>
   </section>{% endif %}
 
+  {# Units for the weather (D-WEATHER-WIDGET, owner 2026-12-19: "give options in my profile for units of measure", "Make them independent, C shouldn't mean kph") #}
+  {% if units %}<section class="card units-strip" id="units" data-testid="units-card">
+    <div><h2>Units</h2><p class="small muted">How the weather on your dashboard is shown, for you only, on every device.</p></div>
+    <form method="post" action="{% url 'units_save' %}">{% csrf_token %}
+      <fieldset class="segmented"><legend>Temperature</legend>
+        {% for value, words in units.temp_choices %}<label for="temp-unit-{{ value }}"><input id="temp-unit-{{ value }}" type="radio" name="temp_unit" value="{{ value }}"{% if value == units.temp %} checked{% endif %}> {{ words }}</label>{% endfor %}
+      </fieldset>
+      <fieldset class="segmented"><legend>Wind speed</legend>
+        {% for value, words in units.wind_choices %}<label for="wind-unit-{{ value }}"><input id="wind-unit-{{ value }}" type="radio" name="wind_unit" value="{{ value }}"{% if value == units.wind %} checked{% endif %}> {{ words }}</label>{% endfor %}
+      </fieldset>
+      <div class="form-actions"><button type="submit" class="secondary" data-testid="units-save">Save units</button></div>
+    </form>
+  </section>{% endif %}
+
   {# Appearance (D182), across the page: the mode and the seven schemes #}
   <section class="card appearance-strip" id="appearance" data-testid="appearance-card">
     <div><h2>Appearance</h2><p class="small muted">How the portal looks for you only, on every device. This changes colors only, never what you can do.</p></div>

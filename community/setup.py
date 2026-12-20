@@ -559,7 +559,7 @@ STEPS: list[Step] = [
         "common_areas",
         "Common areas and bookings",
         "The community's common areas, whether owners can book them, and the inspections "
-        "and upkeep they need (with the rain watch's weather station).",
+        "and upkeep they need (with where the rain watch measures rain).",
         kind=RULES,
         groups=("Common areas", "Inspections"),
         features=("reservations", "inspections"),
@@ -910,6 +910,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "people": ("twilio_verify",),
     # The association inbox's login and reply address (0.70.0).
     "inbox": ("inbox",),
+    # The rain watch's weather key, next to the community's location (2026-12-19).
+    "common_areas": ("weather",),
     "server": (
         "smtp2go",
         "ses",
@@ -939,6 +941,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "livepatch",
         # The outside heartbeat (0.119.0).
         "heartbeat",
+        # The weather for the rain watch and the helper (2026-12-19).
+        "weather",
         # The test box's public key (D132).
         "test_box",
     ),
