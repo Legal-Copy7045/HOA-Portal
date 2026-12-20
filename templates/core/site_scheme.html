@@ -2,7 +2,7 @@
 {% load portal static %}
 {% block title %}Site color scheme · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <nav class="crumbs" aria-label="Breadcrumb">{% url 'system_status' as ss %}<a href="{{ ss }}">System status</a> › Site color scheme</nav>
+  <nav class="crumbs" aria-label="Breadcrumb">{% url 'sysadmin_home' as ss %}<a href="{{ ss }}">System administration</a> › Site color scheme</nav>
   <div class="page-head"><div><h1>Site color scheme</h1><p class="subtitle">The color scheme people see on this site until they pick their own under My profile, Appearance. It is also used on the sign-in pages and for the installed app's icon.</p></div></div>
   <section class="card" data-testid="site-scheme-card">
     <h2>{% icon "server" %} This is the {{ view.name }}</h2>

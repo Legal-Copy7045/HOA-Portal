@@ -168,7 +168,7 @@ AREA_NAV = {
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
     "Security": "security_level",
-    "Server tasks": "",
+    "System administration": "",
     "Sign-in and security": "",
 }
 
@@ -207,7 +207,7 @@ AREA_ICONS = {
     "Incidents": "alert",
     "Keys and connections": "key",
     "Security": "lock",
-    "Server tasks": "key",
+    "System administration": "key",
     "Sign-in and security": "key",
 }
 
@@ -245,7 +245,7 @@ AREAS = [
     "Incidents",
     "Keys and connections",
     "Security",
-    "Server tasks",
+    "System administration",
     "Setup",
     "Sign-in and security",
 ]

@@ -668,8 +668,8 @@ SERVICES: tuple[Service, ...] = (
         "file_store_r2",
         "File store (Cloudflare R2)",
         "A private R2 bucket for the portal's uploaded files. Saving the keys changes "
-        "nothing yet: Server tasks, Move files to Cloudflare R2 copies and checks every file "
-        "first.",
+        "nothing yet: System administration, Files and storage, Move files to "
+        "Cloudflare R2 copies and checks every file first.",
         (
             Field(
                 "R2_ACCOUNT_ID",
@@ -835,7 +835,7 @@ SERVICES: tuple[Service, ...] = (
                 "TEST_BOX_PUBLIC_KEY",
                 "The test box's public key (paste on production)",
                 TEXT,
-                "Shown on the test box's System status; starts with hoatest1:.",
+                "Shown on the test box's System administration; starts with hoatest1:.",
                 required=False,
                 max_length=120,
             ),
@@ -843,7 +843,7 @@ SERVICES: tuple[Service, ...] = (
                 "PRODUCTION_COPY_PUBLIC_KEY",
                 "Production's copy-signing key (paste on the test box)",
                 TEXT,
-                "Shown on production's System status; starts with hoaprod1:.",
+                "Shown on production's System administration; starts with hoaprod1:.",
                 required=False,
                 max_length=120,
             ),

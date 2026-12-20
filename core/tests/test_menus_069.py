@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from community.tests.factories import LotFactory, make_member
 from core import navigation
+from core.tests.ops_pages import ops_page
 from core.tests.test_nav_streamline import role_users
 
 pytestmark = pytest.mark.django_db
@@ -95,7 +96,7 @@ def test_board_menu_has_invitations_people_and_records_requests(client, users):
 def test_the_sysadmin_has_no_invitations_entry_but_a_link_on_system_status(client, users):
     nav = _nav(client, users["sysadmin"])
     assert "invitations" not in _names(nav) and "rollout" not in _names(nav)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert reverse("invitations") in page
 
 

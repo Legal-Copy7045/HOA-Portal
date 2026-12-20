@@ -206,7 +206,7 @@ def check():
     more = len(found) - 1
     detail = first.plain
     if more:
-        detail += f" (and {more} more problem{'s' if more != 1 else ''}: see System status)"
+        detail += f" (and {more} more problem{'s' if more != 1 else ''}: see System administration)"
     return False, detail
 
 

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ spec.label }} · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{{ spec.label }} · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / {{ spec.label }}</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / {{ spec.label }}</div>
   <div class="page-head"><div><h1>{{ spec.label }}</h1>
     <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by|audit_name }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
   <section class="card"><h2>What it does</h2><p>{{ spec.effect }}</p>
@@ -36,7 +36,7 @@
   </section>
   {% if needs_input %}<section class="card" id="input"><h2>{% if spec.input == "token" %}Paste the new tunnel token{% else %}An earlier secret key (optional){% endif %}</h2>
     <p class="small">{% if spec.input == "token" %}From the Cloudflare dashboard (Zero Trust, Networks, Tunnels, your tunnel, its install command): the long value that starts with eyJ. Pasting the whole install line is fine.{% else %}Leave it empty to use the earlier keys the server kept when the key was rotated here, or paste one from the password manager.{% endif %} It is sealed in this request for the server's own key and never stored or shown; it cannot be read back.</p>
-    {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so nothing can be handed to it. Re-apply host security on Server tasks, then try again.</span></div>{% endif %}
+    {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so nothing can be handed to it. Re-apply host security on System administration, then try again.</span></div>{% endif %}
     <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="action" value="input">
       <div class="field"><label for="id_value">{% if spec.input == "token" %}Tunnel token{% else %}Earlier secret key{% endif %}</label>{{ form.value }}</div>
       <div class="inline-form"><button type="submit" class="danger">Hand it to the server</button></div></form>

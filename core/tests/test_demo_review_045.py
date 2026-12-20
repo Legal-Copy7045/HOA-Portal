@@ -29,6 +29,7 @@ from core import demo_mode, fresh_mfa, host_tasks, policy
 from core.models import DemoSeed, HostTask, UpdateStatus
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -358,7 +359,7 @@ def test_the_requesters_id_is_kept_and_audited_without_the_login(client, w):
     event = AuditEvent.objects.get(action="system.task_finished")
     assert event.metadata["requested_by_user_id"] == 987654
     client.force_login(requester)
-    page = client.get(reverse("server_tasks")).content.decode()
+    page = ops_page(client, "server_tasks").content.decode()
     assert "a login not in this data (login #987654)" in page
     assert task.pk
 

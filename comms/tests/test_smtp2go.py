@@ -26,6 +26,7 @@ from core import features
 from core.logging import JsonFormatter
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -525,7 +526,7 @@ def test_system_status_shows_provider_last_send_last_pull_and_bounce_count(fake,
     delivery.pull()
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     card = page.split('id="email"', 1)[1].split("</section>", 1)[0]
     assert "SMTP2Go (HTTP API)" in card
     assert "Last successful send" in card and "None recorded yet" not in card

@@ -1718,10 +1718,25 @@ def _silent_note(question: str, cited: list) -> str:
     return ""
 
 
-def _record_question(text, audience, outcome, cited) -> int | None:
+def _record_question(text, audience, outcome, cited, *, actor=None, request=None) -> int | None:
+    from community import assistant_insights
     from community.models import AssistantQuestion
     from community.rules import rule
 
+    # A count must never cost the answer (D-HELPER-INSIGHTS): each guarded alone.
+    try:
+        topic = assistant_insights.topic_of(text)
+    except Exception:
+        topic = assistant_insights.OTHER[0]
+    try:
+        helper = assistant_insights.helper_for(actor, request) if actor is not None else ""
+    except Exception:
+        helper = ""
+    # Helper insights (D-HELPER-INSIGHTS): counts only, one dimension at a
+    # time, kept even when the board keeps no questions.
+    assistant_insights.record_question(
+        outcome=outcome, audience=audience, topic=topic, helper=helper, request=request
+    )
     if int(rule("assistant.keep_days") or 0) <= 0:
         return None
     day = timezone.localdate()
@@ -1732,6 +1747,8 @@ def _record_question(text, audience, outcome, cited) -> int | None:
         text=text[:500],
         outcome=outcome,
         sources="; ".join(p.label for p in cited)[:500],
+        topic=topic,
+        helper=helper,
     )
     return row.pk
 
@@ -1800,7 +1817,14 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # usual way, so the answer is the same as before, only quicker.
         mine = assistant_mine.answer(quick, actor, request, raw)
         if mine is not None:
-            _record_question(scrub_unknown_names(scrub(raw)), _audience(actor), "mine", [])
+            _record_question(
+                scrub_unknown_names(scrub(raw)),
+                _audience(actor),
+                "mine",
+                [],
+                actor=actor,
+                request=request,
+            )
             return Answer("mine", mine=mine, quick=True)
     if not ai_usage.usable():
         from community import helpers
@@ -1889,7 +1913,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     answer.budget = assistant_mine.budget_sets(actor, request)
     answer.documents_asked = documents
     answer.question_id = _record_question(
-        scrub_unknown_names(clean), audience, answer.outcome, cited
+        scrub_unknown_names(clean), audience, answer.outcome, cited, actor=actor, request=request
     )
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
@@ -1940,9 +1964,12 @@ def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:
     from community.models import AssistantQuestion
 
     policy.require(actor, PERMISSION)
-    AssistantQuestion.objects.filter(pk=question_id, helpful__isnull=True).update(
-        helpful=bool(helpful)
-    )
+    rows = AssistantQuestion.objects.filter(pk=question_id, helpful__isnull=True)
+    question = rows.first()
+    if question is not None and rows.update(helpful=bool(helpful)):
+        from community import assistant_insights
+
+        assistant_insights.record_feedback(question, bool(helpful))
 
 
 def purge(now=None) -> int:
@@ -1959,6 +1986,9 @@ def purge(now=None) -> int:
     used, _ = AssistantUse.objects.filter(
         at__lt=now - datetime.timedelta(days=USE_KEEP_DAYS)
     ).delete()
+    from community import assistant_insights
+
+    assistant_insights.purge(now)
     # A word tried for synonyms that matched nothing came from a question:
     # it goes when the questions go (release review EXP-002). Learned words
     # stay, shown to the board on What people asked.

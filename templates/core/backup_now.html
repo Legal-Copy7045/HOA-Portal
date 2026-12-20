@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Back up now · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Back up now · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Back up now</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Back up now</div>
   <div class="page-head"><div><h1>Back up now</h1>
     <p class="subtitle">Takes a backup straight away instead of waiting for the scheduled one, for example before testing a fresh backup with the <a href="{% url 'dr_test' %}">disaster recovery test</a>. The portal only asks; the server's own agent takes the backup and reports back here.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}

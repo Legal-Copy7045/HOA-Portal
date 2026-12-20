@@ -87,8 +87,7 @@ STATUS_WORDS = {
 }
 
 FAILURE_WORDS = {
-    "not_configured": "no PostGrid API key is set: a sysadmin enters it on System status, Keys "
-    "and connections",
+    "not_configured": "no PostGrid API key is set: a sysadmin enters it on Keys and connections",
     "bad_key": "the saved key does not look like a PostGrid API key (test_sk_... or "
     "live_sk_...): enter it again on Keys and connections",
     "auth": "PostGrid refused the API key (wrong or revoked): make a new key in PostGrid "

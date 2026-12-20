@@ -28,6 +28,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from core.tests.ops_pages import ops_page
 from regression.scenarios import matrix
 from regression.scenarios import personas as P
 
@@ -278,7 +279,7 @@ def test_ses_delivery_system_status_shows_ses_its_sandbox_and_the_count(
     mid = _notice_to(world, ses_sending, "sole_owner")
     ses_sending.report(mid, world["sole_owner"].email)
     _pull()
-    page = as_("sysadmin").get(reverse("system_status")).content.decode()
+    page = ops_page(as_("sysadmin"), "system_status").content.decode()
     card = page.split('id="email"', 1)[1].split("</details>", 1)[0]
     assert "Amazon SES (HTTP API)" in card and "Sandbox" in card
     assert "Bounces in the last 7 days</dt><dd>1" in card

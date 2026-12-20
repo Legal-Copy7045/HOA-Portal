@@ -155,8 +155,7 @@ STATUS_WORDS = {
 }
 
 FAILURE_WORDS = {
-    "not_configured": "no Click2Mail login is set: a sysadmin enters it on System status, Keys "
-    "and connections",
+    "not_configured": "no Click2Mail login is set: a sysadmin enters it on Keys and connections",
     "bad_key": "the saved Click2Mail user name does not look like one: enter it again on Keys "
     "and connections",
     "auth": "Click2Mail refused the user name or password (wrong, or for the other site: "

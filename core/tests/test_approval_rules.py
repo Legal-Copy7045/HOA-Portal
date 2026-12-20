@@ -40,6 +40,7 @@ from community.tests.factories import LotFactory, PersonFactory, make_member
 from core import approval_rules as ar
 from core import credentials, delayed, fresh_mfa, security_level, setup_mode
 from core.models import ApprovalRuleChange, ApprovalRuleUse, DelayedAction
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -1131,7 +1132,7 @@ def test_the_menus(client, b1, admin):
     page = client.get(reverse("settings_hub")).content.decode()
     assert reverse("approval_rules") in page
     client.force_login(admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert reverse("server_approval_rules") in page
 
 

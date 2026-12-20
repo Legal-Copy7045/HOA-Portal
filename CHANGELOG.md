@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.148.0 — 2026-12-20
+
+One System administration page in place of four, and Helper insights inside it (owner, 2026-12-18; D-SYSADMIN, D-HELPER-INSIGHTS).
+
+- New (owner: "Server tasks and System status are too long and the difference isn't clear"; D-SYSADMIN, core 0050): Server > System administration replaces System status, Server tasks, Incidents and Error reports. It opens with Needs action, then what is running, six figures, 30-day graphs (disk and database, memory, email per day, errors and failed jobs, nightly backups, AI spend) and twelve area pages: Health checks, Backups and recovery, Updates and restarts, Host security, Server secrets, Files and storage, Email and AI usage, Errors and jobs, Incidents, Test site and demo, Access, and Task history. Each area holds its part of the old pages, its own tasks and their last runs. Who may see or run what is unchanged: the board still reads Backups, Updates, Secrets, Test site and Task history without Run buttons. The old addresses go to the new pages. Keys and connections, Approval rules and Site settings keep their own menu entries.
+- New (owner: "which persona is used the most, what questions get asked, general analytics"; D-HELPER-INSIGHTS, community 0062): System administration > Helper insights, for sysadmins. It shows counts only: which helper people use and the first-use answers, the top topics from a fixed word list, how questions were answered, hours, phone or computer, the page asked from, and the AI model and monthly cost against the cap. Groups of one or two people show as "fewer than 3". Counts are kept two years, even when the board keeps no questions. Example questions are shown only to sysadmins who are also on the board, since reading questions is the board's job (What people asked).
+- Fixed (release review): a count that fails never costs someone their answer, rating or request to the board; Needs action shows its count and lists a failed disaster recovery test or a waiting task once; saving email limits, queueing scans and testing providers return to their area; Repair and the update review link to the area that holds the task. Other review lows are queued in #333.
+
 ## 0.147.0 — 2026-12-19
 
 The weather: one Pirate Weather lookup for the rain watch and the helpers, a weather card on the dashboard, a weather page, and units on My profile (owner, 2026-12-19; D-INSPECT addenda, D-ACORN-WEATHER, D-WEATHER-WIDGET, D-WEATHER-PAGE).

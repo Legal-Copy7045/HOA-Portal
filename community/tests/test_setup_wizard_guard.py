@@ -252,10 +252,10 @@ def test_the_server_step_shows_the_environment(client, board, settings):
     settings.TEST_EMAIL_INBOX = ""
     page = _page(client, "server")
     assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page
-    # The test phone (owner 2026-12-08): set on Server tasks, Testers.
+    # The test phone (owner 2026-12-08): set on Test site and demo (D-SYSADMIN).
     settings.TEST_SMS_NUMBER = ""
     page = _page(client, "server")
-    assert "the test phone (not set" in page and "Server tasks, Testers" in page
+    assert "the test phone (not set" in page and "System administration, Test site and demo" in page
     settings.TEST_SMS_NUMBER = "+15555550142"
     page = _page(client, "server")
     assert "(set, ends 0142)" in page and "+15555550142" not in page

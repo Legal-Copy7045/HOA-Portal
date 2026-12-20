@@ -14,6 +14,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.health import Result
 from core.models import UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -43,33 +44,38 @@ def test_status_leads_with_the_failing_checks(client, admin, monkeypatch):
         ],
     )
     client.force_login(admin)
-    response = client.get(reverse("system_status"))
-    html = response.content.decode()
-    first = response.context["do_first"]
+    # D-SYSADMIN: the failing checks lead the dashboard's Needs action and
+    # the Health checks page; each opens the area that holds it.
+    dashboard = client.get(reverse("sysadmin_home"))
+    first = dashboard.context["failing"]
     assert [d["label"] for d in first] == [
         "Background jobs",
         "File store (provider test)",
         "Server memory",
     ]
     assert [d["anchor"] for d in first] == ["jobs", "providers", "health"]
-    assert html.index('data-testid="do-first"') < html.index('id="security"')
+    jobs = reverse("sysadmin_area", args=["errors"]) + "#jobs"
+    assert f'href="{jobs}"' in dashboard.content.decode()
+    html = client.get(reverse("sysadmin_area", args=["health"])).content.decode()
     assert html.index('data-testid="do-first"') < html.index('id="health"')
-    assert 'href="#jobs"' in html and "12 jobs waiting" in html
+    assert f'href="{jobs}"' in html and "12 jobs waiting" in html
     # The sections below fold; the ones holding a problem start open.
     assert (
         '<details class="card collapsible status-fold" id="health" open data-collapse-narrow>'
         in html
     )
     assert '<details class="card collapsible status-fold" id="providers" open>' in html
-    assert '<details class="card collapsible status-fold" id="timeline">' in html
+    errors = client.get(reverse("sysadmin_area", args=["errors"])).content.decode()
+    assert '<details class="card collapsible status-fold" id="timeline">' in errors
 
 
 def test_status_says_all_is_well_when_nothing_fails(client, admin, monkeypatch):
     _checks(monkeypatch, [Result("database", "Database", True, "Responding")])
     client.force_login(admin)
-    html = client.get(reverse("system_status")).content.decode()
+    html = client.get(reverse("sysadmin_area", args=["health"])).content.decode()
     assert "Every health check passes." in html and "Do these first" not in html
-    assert '<details class="card collapsible status-fold" id="jobs">' in html
+    errors = client.get(reverse("sysadmin_area", args=["errors"])).content.decode()
+    assert '<details class="card collapsible status-fold" id="jobs">' in errors
 
 
 @pytest.mark.parametrize("who", ["owner", "manager", "auditor"])
@@ -80,7 +86,7 @@ def test_status_is_still_refused_to_others(client, who):
         "auditor": lambda: make_member(roles=[Role.AUDITOR]),
     }[who]()
     client.force_login(user)
-    assert client.get(reverse("system_status")).status_code == 403
+    assert ops_page(client, "system_status").status_code == 403
 
 
 # --- Server tasks ---------------------------------------------------------------------------
@@ -96,7 +102,7 @@ def test_tasks_are_grouped_with_folded_descriptions(client, admin):
 
     _agent_alive()
     client.force_login(admin)
-    response = client.get(reverse("server_tasks"))
+    response = ops_page(client, "server_tasks")
     html = response.content.decode()
     groups = response.context["task_groups"]
     titles = [g["title"] for g in groups]
@@ -107,26 +113,28 @@ def test_tasks_are_grouped_with_folded_descriptions(client, admin):
     assert "Other" not in titles  # every kind today has a named group
     named = {k for _title, kinds in TASK_GROUPS for k in kinds}
     assert {str(t.kind) for t in host_tasks.offered()} <= named
-    assert html.count('data-testid="task-group"') == len(groups)
+    # D-SYSADMIN: each area page lists its own tasks, folded the same way.
     assert '<details class="task-about"><summary>What it does</summary>' in html
-    assert html.count('value="test_email"') == 1  # the test email sits once, in Checks
+    health = client.get(reverse("sysadmin_area", args=["health"])).content.decode()
+    assert health.count('value="test_email"') == 1  # the test email sits once, in Health
 
 
 def test_tasks_do_first_lists_missing_backups(client, admin):
     _agent_alive()
     client.force_login(admin)
-    response = client.get(reverse("server_tasks"))
-    html = response.content.decode()
+    response = ops_page(client, "server_tasks")
     labels = [d["label"] for d in response.context["do_first"]]
     assert "Backups need attention" in labels
-    assert html.index('data-testid="tasks-do-first"') < html.index('id="backups"')
+    backups = client.get(reverse("sysadmin_area", args=["backups"])).content.decode()
+    assert backups.index('data-testid="tasks-do-first"') < backups.index('id="backups"')
 
 
 def test_tasks_do_first_gives_the_board_no_task_links(client):
     board = make_member(board=True)
     client.force_login(board)
-    html = client.get(reverse("server_tasks")).content.decode()
+    html = ops_page(client, "server_tasks").content.decode()
     assert 'name="kind"' not in html and 'value="test_email"' not in html
+    html = client.get(reverse("sysadmin_area", args=["backups"])).content.decode()
     assert 'data-testid="tasks-do-first"' in html
     block = html.split('data-testid="tasks-do-first"', 1)[1].split("</section>", 1)[0]
     # A board member sees what needs doing, but no link to start a task.
@@ -278,7 +286,7 @@ def test_status_sends_online_payments_to_the_stripe_differences(client, monkeypa
     features.set_feature("online_payments", True, actor=SYSTEM)
     board = make_member(board=True, roles=[Role.SYSADMIN])
     client.force_login(board)
-    html = client.get(reverse("system_status")).content.decode()
+    html = ops_page(client, "system_status").content.decode()
     target = reverse("online_payments") + "#stripe-differences"
     assert f'href="{target}"' in html
     assert client.get(reverse("online_payments")).status_code == 200
@@ -290,8 +298,11 @@ def test_status_keeps_online_payments_on_the_page_without_finance(client, admin,
 
     _checks(monkeypatch, [Result("payments", "Online payments", False, "1 difference(s)")])
     client.force_login(admin)
-    response = client.get(reverse("system_status"))
+    response = ops_page(client, "system_status")
     if policy.can(admin, "finance.view"):
         pytest.skip("this role map lets a sysadmin open Finance")
-    assert response.context["do_first"][0]["href"] == "#health"
+    # D-SYSADMIN: it opens its row on Health checks.
+    assert response.context["do_first"][0]["href"] == (
+        reverse("sysadmin_area", args=["health"]) + "#health"
+    )
     assert reverse("online_payments") not in response.content.decode()

@@ -16,6 +16,7 @@ from django.urls import reverse
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core.tests.ops_pages import ops_page
 from core.tests.test_nav_streamline import entry, menu
 
 pytestmark = pytest.mark.django_db
@@ -23,25 +24,26 @@ pytestmark = pytest.mark.django_db
 
 def test_a_sysadmin_on_the_board_has_server_tasks_under_system_status(client):
     both = make_member(board=True, roles=[Role.SYSADMIN], lots=[LotFactory()])
+    # D-SYSADMIN (owner 2026-12-18): Server tasks became the System
+    # administration areas; its address opens the dashboard.
     admin = menu(client, both)["Server"]  # 0.78.0: was "Admin"
-    assert admin.index("Server tasks") == admin.index("System status") + 1
-    item = entry(client, both, "Server tasks", reverse("server_tasks"))
-    assert item["current"] and item["url"] == reverse("server_tasks")
+    assert admin[0] == "System administration"
+    backups = reverse("sysadmin_area", args=["backups"])
+    item = entry(client, both, "System administration", backups)
+    assert item["current"] and item["url"] == reverse("sysadmin_home")
     # The Association overview (which holds the Sysadmin activity log since
     # 0.78.0) does not also claim the page.
-    assert not entry(client, both, "Association overview", reverse("server_tasks"))["current"]
+    assert not entry(client, both, "Association overview", backups)["current"]
 
 
 def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
     assert menu(client, sysadmin)["Server"] == [
-        "System status",
-        "Server tasks",
+        # D-SYSADMIN (owner 2026-12-18): System status, Server tasks,
+        # Incidents and Error reports in one entry.
+        "System administration",
         # 0.55.0 walkthrough WT-012: a sysadmin's daily jobs in the menu.
         "Keys and connections",
-        "Incidents",
-        # 0.82.0: Error reports (owner 2026-12-07).
-        "Error reports",
         # D181: Approval rules (owner 2026-12-08).
         "Approval rules",
         # 0.77.0: Branding and Microsoft Clarity, so the hub's own name.
@@ -55,8 +57,11 @@ def test_a_board_member_who_is_not_a_sysadmin_has_no_entry(client):
     assert "Server" not in sections
     assert not any("Server tasks" in labels for labels in sections.values())
     # The history still opens from the Sysadmin activity log (WT-007), an
-    # Association overview page since 0.78.0.
-    assert entry(client, board, "Association overview", reverse("server_tasks"))["current"]
+    # Association overview page since 0.78.0; the old address leads there.
+    history = reverse("sysadmin_area", args=["history"])
+    client.force_login(board)
+    assert client.get(reverse("server_tasks"))["Location"] == history
+    assert entry(client, board, "Association overview", history)["current"]
 
 
 @pytest.mark.parametrize(
@@ -71,7 +76,7 @@ def test_others_never_see_it(client, make):
     user = make()
     sections = menu(client, user)
     assert not any("Server tasks" in items for items in sections.values())
-    assert client.get(reverse("server_tasks")).status_code == 403
+    assert ops_page(client, "server_tasks").status_code == 403
     page = client.get(reverse("search"), {"q": "server tasks"}).content.decode()
     assert reverse("server_tasks") not in page
 
@@ -79,9 +84,10 @@ def test_others_never_see_it(client, make):
 def test_system_status_has_a_prominent_button(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
-    page = client.get(reverse("system_status")).content.decode()
-    assert 'data-testid="open-server-tasks"' in page
-    assert f'class="btn" href="{reverse("server_tasks")}"' in page
+    # D-SYSADMIN: the tasks live on the dashboard's area pages.
+    page = client.get(reverse("sysadmin_home")).content.decode()
+    assert 'data-testid="ops-areas"' in page
+    assert f'href="{reverse("sysadmin_area", args=["backups"])}"' in page
 
 
 @pytest.mark.parametrize("q", ["server tasks", "backup", "restore drill", "Server"])
@@ -114,4 +120,4 @@ def test_page_search_follows_the_menu_permissions():
     assert "server_tasks" not in names and "system_status" not in names
     sysadmin = make_member(roles=[Role.SYSADMIN])
     names = {name for _label, name in page_search._pages(sysadmin)}
-    assert {"server_tasks", "system_status", "keys_connections"} <= names
+    assert {"server_tasks", "sysadmin_home", "keys_connections"} <= names

@@ -2449,6 +2449,17 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "former_owner", "anonymous"),
     ),
 )
+# D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights (test_helper_insights_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.helper_insights",
+        "Staff",
+        "Helper insights: the sysadmin sees which helper people use, what they ask and what it "
+        "costs, as counts only; everyone else is refused",
+        ("helper_insights.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -6009,4 +6020,10 @@ DECISIONS["volunteer.run"] = D(
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
     ("volunteer.run", "volunteer.view_all"),
+)
+# D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
+DECISIONS["sysadmin.helper_insights"] = D(
+    ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.helper_insights",),
 )

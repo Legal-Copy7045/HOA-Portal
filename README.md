@@ -27,9 +27,9 @@ code followed by an authenticator app or passkey.
   budgets and reserves, accounting export and bank reconciliation (optional
   bank feed), meetings, packets, minutes, resolutions and written consent,
   reports, access reviews and retention.
-- **Sysadmins** (operations only, never owner data): System status (health
+- **Sysadmins** (operations only, never owner data): System administration (health
   checks, updates, malware scanning and the files waiting for a scan, server
-  errors), Server tasks (backups, restore drills, host hardening), and the
+  errors), System administration (backups, restore drills, host hardening), and the
   board-visible sysadmin activity log.
 
 Everything financial, legal or audit-related is append-only; corrections are

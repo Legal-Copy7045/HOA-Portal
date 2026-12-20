@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Keys and connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Keys and connections</div>
+  <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / Keys and connections</div>
   <div class="page-head"><div><h1>Keys and connections</h1>
     <p class="subtitle">Whether each service the portal uses is set up. Open one to see who set it and when, test it or change it.</p></div></div>
   <p class="small" data-testid="keys-config-export">To start another portal with these settings, <a href="{% url 'config_export' %}">export the configuration</a> (the email, texting, printing and document-reading keys can go in it, locked with a passphrase).</p>
@@ -42,7 +42,7 @@
   </section>
 
   <section class="card" id="server-only"><h2>The server's own secrets</h2>
-    <p class="small muted">Kept only in the server's settings and changed from <a href="{% url 'server_tasks' %}">Server tasks</a>; this page never sees them.</p>
+    <p class="small muted">Kept only in the server's settings and changed from <a href="{% url 'server_tasks' %}">System administration</a>; this page never sees them.</p>
     <ul class="list">{% for r in server_only %}<li data-server-only="{{ r.name }}"><div class="grow"><div class="title">{{ r.label }}</div>
       <div class="small muted">{{ r.why }}{% if r.visible and not r.set %} <strong>Missing.</strong>{% endif %}{% if r.url %} <a href="{{ r.url }}">{{ r.todo }}</a>.{% endif %}</div></div>
       {% if r.visible %}<span class="status tone-{% if r.set %}success{% else %}warning{% endif %}">{% if r.set %}Set{% else %}Missing{% endif %}</span>{% endif %}</li>{% endfor %}</ul>

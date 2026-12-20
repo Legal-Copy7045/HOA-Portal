@@ -42,20 +42,23 @@ ROUTES = {
 CAUSES = {
     errors.HEALTHZ_DB_DOWN: (
         "because the database could not be reached",
-        "Check that the database is running (System status → Database).",
+        "Check that the database is running (System administration → Database).",
     ),
     errors.EMAIL_UNAVAILABLE: (
         "because email sending is down",
-        "Check Outgoing email on System status. No action if it stops by itself.",
+        "Check Outgoing email on System administration. No action if it stops by itself.",
     ),
-    "EmailUnavailable": ("because email sending is down", "Check Outgoing email on System status."),
+    "EmailUnavailable": (
+        "because email sending is down",
+        "Check Outgoing email on System administration.",
+    ),
     "OperationalError": (
         "because the database could not be reached",
-        "Check that the database is running (System status → Database).",
+        "Check that the database is running (System administration → Database).",
     ),
     "InterfaceError": (
         "because the database could not be reached",
-        "Check that the database is running (System status → Database).",
+        "Check that the database is running (System administration → Database).",
     ),
     "TimeoutError": ("because a service the portal relies on did not answer", WAIT),
     "ConnectionError": ("because a service the portal relies on did not answer", WAIT),
@@ -63,27 +66,30 @@ CAUSES = {
     "ConnectionResetError": ("because a service the portal relies on did not answer", WAIT),
     "timeout": ("because a service the portal relies on did not answer", WAIT),
     "URLError": ("because a service the portal relies on did not answer", WAIT),
-    "SMTPException": ("because email sending is down", "Check Outgoing email on System status."),
+    "SMTPException": (
+        "because email sending is down",
+        "Check Outgoing email on System administration.",
+    ),
     "SMTPServerDisconnected": (
         "because email sending is down",
-        "Check Outgoing email on System status.",
+        "Check Outgoing email on System administration.",
     ),
     "ClientError": (
         "because the file store could not be reached",
-        "Check File store on System status.",
+        "Check File store on System administration.",
     ),
     "EndpointConnectionError": (
         "because the file store could not be reached",
-        "Check File store on System status.",
+        "Check File store on System administration.",
     ),
     "PoolKeyError": (
         "because secret ballots waiting to be mixed could not be opened with the server's key",
-        "A sysadmin opens Server tasks, Bring back an earlier secret key (a board member "
+        "A sysadmin opens System administration, Bring back an earlier secret key (a board member "
         "approves it; D136); the vote stays open and no ballot is lost until then.",
     ),
     "MemoryError": (
         "because the server ran out of memory",
-        "Check Server memory on System status.",
+        "Check Server memory on System administration.",
     ),
 }
 

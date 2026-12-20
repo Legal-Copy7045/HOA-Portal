@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Use preview · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Use preview · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Use preview</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Use preview</div>
   <div class="page-head"><div><h1>Use preview</h1>
     <p class="subtitle">Try the next release's combined code on this test system while its full test suite runs. Never offered on the production site.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -21,7 +21,7 @@
       {% elif b.kind == "list" %}<ul>{% for text, action in b.rows %}<li{% if action %} class="action-line"{% endif %}>{{ text }}</li>{% endfor %}</ul>
       {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}
       {% else %}<p class="small muted">This preview has no draft notes yet.</p>{% endif %}</details>
-    {% else %}<p class="small muted" data-testid="preview-none">No preview of the next release has been published yet. The server's update check looks for one every 15 minutes; Check now on System status looks at once.</p>{% endif %}
+    {% else %}<p class="small muted" data-testid="preview-none">No preview of the next release has been published yet. The server's update check looks for one every 15 minutes; Check now on System administration looks at once.</p>{% endif %}
   </section>
   <section class="card" id="confirm"><h2>Confirm</h2>
     <div class="alert warning" role="note" data-testid="preview-warning">{% icon "alert" %}<span>{{ warning }} <a href="{% url 'backup_now' %}" data-testid="preview-backup-now">Back up now</a></span></div>

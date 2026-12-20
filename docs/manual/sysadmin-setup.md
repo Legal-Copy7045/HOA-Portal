@@ -2,7 +2,7 @@
 
 This guide takes you from an empty server to a live portal, in order. Do the parts in the order they are written. Each part says where to go in the portal, what to type or choose, and why.
 
-Menu paths are written like this: **Server → System status → Keys and connections → Email through SMTP2Go**. A sysadmin who is also on the board finds **Server** after Community in the menu (just above My profile); a sysadmin who is not on the board sees it first. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
+Menu paths are written like this: **Server → Keys and connections → Email through SMTP2Go**. A sysadmin who is also on the board finds **Server** after Community in the menu (just above My profile); a sysadmin who is not on the board sees it first. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
 
 All examples use the fictional demo community (homes such as "100 Makebelieve Creek Drive" or "12 Fictional Meadow Lane", addresses such as `portalexample.org`). Never paste a real key, password or token into a chat, an email, a ticket or this repository. Keys go only into the portal's **Keys and connections** page or, as a fallback, the guided server scripts.
 
@@ -15,8 +15,8 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 5. [Keys and connections, service by service](#5-keys-and-connections-service-by-service)
 6. [Load the homes and owners, invite a second board member](#6-load-the-homes-and-owners-and-invite-a-second-board-member)
 7. [The Setup guide, step by step](#7-the-setup-guide-step-by-step)
-8. [Server tasks: backups, the recovery kit, the disaster recovery test, updates](#8-server-tasks)
-9. [System status and the health checks](#9-system-status-and-the-health-checks)
+8. [System administration: backups, the recovery kit, the disaster recovery test, updates](#8-server-tasks)
+9. [System administration and the health checks](#9-system-status-and-the-health-checks)
 10. [Turning initial setup mode off](#10-turning-initial-setup-mode-off)
 11. [Go-live checklist](#11-go-live-checklist)
 
@@ -29,11 +29,11 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
 7. Work through the **Setup guide**'s 36 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
-8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
-9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
+8. On **System administration**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
+9. Check **System administration** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
 11. Go through the go-live checklist; only then allow live payments and save the live Stripe key ([11](#11-go-live-checklist), [5.3](#53-stripe-online-payments-and-automatic-payments)).
-12. From then on, install each new release from System status ([8.8](#88-updates-and-release-notes-d25-d38-d141)).
+12. From then on, install each new release from System administration ([8.8](#88-updates-and-release-notes-d25-d38-d141)).
 
 ---
 
@@ -43,7 +43,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 
 | Part | Role needed | Why |
 |---|---|---|
-| Keys and connections, Server tasks, System status | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
+| Keys and connections, System administration | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
 | The Setup guide, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
 | Approving a key change, a server secret, a second approval | **A different board member** | Two-person rules (D93, D111, D136). While initial setup mode is on, one board member may do it alone (D112). |
 
@@ -91,7 +91,7 @@ Then it runs by itself for 15 to 25 minutes:
 - prepares the server (security updates, SSH by key only, firewall, Docker);
 - makes `.env` with every server secret generated on the server (mode 600), including `CREDENTIALS_KEK`, which encrypts the keys you will enter on Keys and connections;
 - hardens the host (automatic security updates, auditd, AIDE, Falco, and the outbound firewall for the containers, D101);
-- builds and starts the portal, the update agent (which runs Server tasks) and the 10-minute health check timer;
+- builds and starts the portal, the update agent (which runs System administration) and the 10-minute health check timer;
 - checks every container is healthy, the database is migrated, the tunnel container is on its own network only, the outbound firewall is on and the tunnel is connected;
 - prints a **one-time sign-in link** for you on the screen (never in the log).
 
@@ -138,20 +138,20 @@ While it is on:
 
 - **One board member with a fresh passkey or authenticator check can complete any step that normally needs a second person**: granting sysadmin, a board seat, a key change, a server secret, a second approval. Each is recorded as "approved alone in setup mode" (append-only, audited).
 - A change that would normally wait for a notice period takes effect at once.
-- **Server tasks that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is fresh (the security level's window); the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
+- **System administration that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is fresh (the security level's window); the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
 - **No real money can move**: Keys and connections refuses live Stripe keys (`sk_live_`, `rk_live_`) and accepts the bank feed only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`); one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete"); **Allow live payments** cannot be saved.
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
 
 It **ends by itself** when every work step of the Setup guide is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
 
-**Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
+**Where to see it:** Server → System administration → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
 
 ### 4.3 The pre-launch message hold (D173, D178)
 
-**Records integrity after a schema change (0.88.0).** Every night the portal checks that kept records (money, votes, decisions, the activity log) were not changed. An update that changes the layout of one of those record tables makes that check report a mismatch, although no record was changed; the release notes say so with an "Action needed" line. System status's Records integrity card then says the mismatch is that expected schema change and links to Server tasks → **Start a new records integrity run**. Open it (a fresh passkey or authenticator check), give the reason the release notes give (for example "schema change in 0.86.0"), and type RESTART. Another board member approves it, as the Approval rules page says; the board and the sysadmins are emailed with your reason. The server then starts a new run: every record is sealed afresh as it is now and checked straight away (0.89.0), so the Records integrity card and the health check show the new run's result at once instead of the old mismatch, and the board and the sysadmins are emailed that a new run started. If that first check cannot run, the card says "A new records integrity run started <when>; the next check confirms it" until the nightly check does. A real mismatch in the new run still shows and is emailed. The same happens after a restore from a backup. Use it only for a mismatch the card or the release notes explain: any other mismatch is a possible tampering incident (see the incident procedure), and a new run nobody expected is a warning sign.
+**Records integrity after a schema change (0.88.0).** Every night the portal checks that kept records (money, votes, decisions, the activity log) were not changed. An update that changes the layout of one of those record tables makes that check report a mismatch, although no record was changed; the release notes say so with an "Action needed" line. System administration's Records integrity card then says the mismatch is that expected schema change and links to System administration → **Start a new records integrity run**. Open it (a fresh passkey or authenticator check), give the reason the release notes give (for example "schema change in 0.86.0"), and type RESTART. Another board member approves it, as the Approval rules page says; the board and the sysadmins are emailed with your reason. The server then starts a new run: every record is sealed afresh as it is now and checked straight away (0.89.0), so the Records integrity card and the health check show the new run's result at once instead of the old mismatch, and the board and the sysadmins are emailed that a new run started. If that first check cannot run, the card says "A new records integrity run started <when>; the next check confirms it" until the nightly check does. A real mismatch in the new run still shows and is emailed. The same happens after a restore from a backup. Use it only for a mismatch the card or the release notes explain: any other mismatch is a possible tampering incident (see the incident procedure), and a new run nobody expected is a warning sign.
 
-**Making the server the production site.** The one-time install sets a server up as the test system, so System status says "Development site". When it is the one the community will use, a sysadmin goes to Server tasks → **Make this the production site** (with a fresh passkey or authenticator check). The page lists what changes and what must be fixed first: demo data must be gone (replace it with the Blank dataset on Settings → Demo data); Stripe test keys stop working; the Testers list is cleared afterwards. Type PRODUCTION to confirm. The message hold below is switched on first, the server changes its own settings and restarts the portal (about a minute), and if the portal does not come back it puts the earlier settings back. The board is emailed before and after. There is no way back from the portal. When it is done, the task's page leads to **Open mail to the community**.
+**Making the server the production site.** The one-time install sets a server up as the test system, so System administration says "Development site". When it is the one the community will use, a sysadmin goes to System administration → **Make this the production site** (with a fresh passkey or authenticator check). The page lists what changes and what must be fixed first: demo data must be gone (replace it with the Blank dataset on Settings → Demo data); Stripe test keys stop working; the Testers list is cleared afterwards. Type PRODUCTION to confirm. The message hold below is switched on first, the server changes its own settings and restarts the portal (about a minute), and if the portal does not come back it puts the earlier settings back. The board is emailed before and after. There is no way back from the portal. When it is done, the task's page leads to **Open mail to the community**.
 
 A production portal also starts with the **pre-launch message hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch message hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
 
@@ -161,13 +161,13 @@ While it is on:
 - **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by type and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 
-**Where to see it:** Board Mode → Settings → **Pre-launch message hold** (the banner links there), the "Pre-launch message hold" box on System status, and the Setup guide's Review step.
+**Where to see it:** Board Mode → Settings → **Pre-launch message hold** (the banner links there), the "Pre-launch message hold" box on System administration, and the Setup guide's Review step.
 
 **Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
-**Where:** Settings → Setup guide → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
+**Where:** Settings → Setup guide → **Security level** step, or the Security level page linked from System administration. Board members change it; the manager, auditor and sysadmins can read it.
 
 Three presets of the two-person rules: **High**, **Medium** (the default) and **Low**.
 
@@ -198,7 +198,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 ## 5. Keys and connections, service by service
 
-**Where:** Board Mode → Server → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
+**Where:** Board Mode → Server → **Keys and connections** (System administration also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
 
 **A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. Live Stripe keys and **Allow live payments** (5.14) come last, after setup mode has ended.
 
@@ -226,9 +226,9 @@ The money amounts are governing rules: the preset applies until the board record
 | Vendor document key, push keys | Made in the portal; no approval. |
 | Off-site backups: read-only key, USPS, bounce mailbox | No board approval (the read-only key's test must pass). |
 
-Open and recent changes show on System status and on the board's My items ("Keys and connections"). A board member who has not decided may **Refuse**; the requester may **Cancel this change** until it takes effect. The approver opens the change from **Decisions waiting for you** or the System status card.
+Open and recent changes show on System administration and on the board's My items ("Keys and connections"). A board member who has not decided may **Refuse**; the requester may **Cancel this change** until it takes effect. The approver opens the change from **Decisions waiting for you** or the System administration card.
 
-**What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from Server tasks (section 8.6).
+**What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from System administration (section 8.6).
 
 ### 5.2 Email: SMTP2Go or Amazon SES (recommended), or an SMTP server
 
@@ -278,18 +278,18 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
    ```
 
    Store the secret access key in the password manager.
-5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System status shows the sandbox state and SES's own daily quota until then and after.
+5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System administration shows the sandbox state and SES's own daily quota until then and after.
 6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
 
 Switching between SMTP2Go and Amazon SES is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its keys stay saved: remove them only after that week.
 
-**Email limits.** System status → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System status fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System status (**Save limits**), a board member in Community setup → Server warnings.
+**Email limits.** System administration → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System administration fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System administration (**Save limits**), a board member in Community setup → Server warnings.
 
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
 **Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
-**Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
+**Test email.** Server → System administration → **Send me a test email**, or Server → System administration → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
 **Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go or Amazon SES, bounces come from their reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
@@ -395,7 +395,7 @@ The nightly encrypted backups are copied to a bucket that refuses deletes for th
 
 **In the portal:**
 
-1. Keys and connections → **Off-site backups (bucket with object lock)**: **Endpoint** `https://<account id>.r2.cloudflarestorage.com` (https only, no path), **Bucket**, **Region** (`auto` for R2), **Access key ID**, **Secret access key**. The test lists the bucket and writes, reads and deletes a probe outside `backups/`, and reports the lock. **Turn on object lock** sets a 90-day compliance lock where the provider's API allows it; R2 uses the bucket lock rule from step 2 instead. Then Server tasks → **Check the off-site lock** proves the lock (section 8.1).
+1. Keys and connections → **Off-site backups (bucket with object lock)**: **Endpoint** `https://<account id>.r2.cloudflarestorage.com` (https only, no path), **Bucket**, **Region** (`auto` for R2), **Access key ID**, **Secret access key**. The test lists the bucket and writes, reads and deletes a probe outside `backups/`, and reports the lock. **Turn on object lock** sets a 90-day compliance lock where the provider's API allows it; R2 uses the bucket lock rule from step 2 instead. Then System administration → **Check the off-site lock** proves the lock (section 8.1).
 2. Keys and connections → **Off-site backups: read-only key**: **Read-only access key ID** and **Read-only secret access key** (not the key above). The test must prove it can list and read and is refused a write and a delete; **a key that can write is refused, with no save anyway**. The recovery kit carries this key, never the write key.
 
 Keep both keys in the password manager too. Changing either marks the recovery kit out of date. Approval: the off-site bucket follows the email rule (24-hour notice at Medium); the read-only key needs no approval. Entering these keys here is the normal way; the guided server script for off-site backups remains only as a fallback for whoever manages the server.
@@ -512,7 +512,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 - On/off settings are always a drop-down (for example On / Off, or "Keep everything forever (no disposal)" / "Follow the retention schedule"), never typed, both here and on **Community settings** (Settings → Community settings), where the board can change any one rule later with its citation.
 - **Finish the Setup guide** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
 - **Initial setup mode ends when every step except Review is completed** (not skipped).
-- The wizard never has a field for a key. Steps that depend on a service key show it as "Configured" (on Keys and connections, or on the server) or "Not configured: a sysadmin enters it on System status, Keys and connections". The card's note "a board member approves each change" is true only for some services; the approval rule of each is in section 5.1.
+- The wizard never has a field for a key. Steps that depend on a service key show it as "Configured" (on Keys and connections, or on the server) or "Not configured: a sysadmin enters it on Keys and connections". The card's note "a board member approves each change" is true only for some services; the approval rule of each is in section 5.1.
 
 ### Step 1. Community details
 
@@ -548,7 +548,7 @@ Every optional part of the portal, on or off, with its description. A switched-o
 
 ### Step 5. Server and email
 
-A status-only summary for the board (the step's introduction still says backups and the off-site copy "stay on the server"; the off-site bucket and its read-only key are entered on Keys and connections, the schedule on Server tasks): outgoing email and its provider, the test email, bounces, backups and the backup schedule, the off-site copy, the disaster recovery test, the recovery kit, Stripe and the bank feed, the vendor document key, USPS, push and texts, file storage, the outbound firewall, provider tests, and every Keys and connections service as Configured or Not configured. A sysadmin fixes anything red as described in sections 5, 8 and 9.
+A status-only summary for the board (the step's introduction still says backups and the off-site copy "stay on the server"; the off-site bucket and its read-only key are entered on Keys and connections, the schedule on System administration): outgoing email and its provider, the test email, bounces, backups and the backup schedule, the off-site copy, the disaster recovery test, the recovery kit, Stripe and the bank feed, the vendor document key, USPS, push and texts, file storage, the outbound firewall, provider tests, and every Keys and connections service as Configured or Not configured. A sysadmin fixes anything red as described in sections 5, 8 and 9.
 
 ### Step 6. People and access
 
@@ -710,9 +710,9 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 ---
 
-## 8. Server tasks
+## 8. System administration
 
-**Where:** Board Mode → Server → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
+**Where:** Board Mode → Server → **System administration** (right under System administration; also a button on System administration). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
 The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
@@ -748,7 +748,7 @@ Fetches the newest off-site backup with the read-only key, restores it into a th
 
 ### 8.4 Recovery kit
 
-**Where:** Server tasks → **Recovery kit**. Make one at the end of setup and after every key rotation.
+**Where:** System administration → **Recovery kit**. Make one at the end of setup and after every key rotation.
 
 The server puts the keys a new server needs to open the backups (the backup encryption key, its signing key and `CREDENTIALS_KEK`) and the off-site bucket's name, endpoint and **read-only** key, with recovery steps, into one file encrypted with **your passphrase** (at least 16 characters or 5 words; use the password manager's generator). Needs a board member who did not ask to approve (alone in setup mode). You **download it once within 24 hours** (**Download the kit (.txt)** or **Open the printable QR sheet instead**: either one ends the download). Keep the kit and, as a separate item, its passphrase in the password manager.
 
@@ -756,13 +756,13 @@ Not in the kit, on purpose: the Django secret key, the database passwords and th
 
 Kits made from 0.53.0 on state the ids (one-way fingerprints, never the keys) of the backup key, the key-encryption key and the off-site endpoint's host; older kits still open.
 
-**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, Server tasks → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
+**Restore from a recovery kit** (only on a new server): install with the one-time command, sign in, System administration → Recovery kit → **Restore from a recovery kit**: **Recovery kit file**, **Its passphrase**, **Type RESTORE to confirm**, then **Restore the keys** (a fresh check; a board member who did not ask approves, or you alone while setup mode is on). The task's page shows **What it would replace**: each key id on this server now and from the kit. It is refused on a server whose setup is complete ("Restore from a recovery kit is only for a new server, before its setup is complete"), so a kit cannot replace the keys of a working portal. Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
 
-System status and My items say when the kit is out of date.
+System administration and My items say when the kit is out of date.
 
 ### 8.5 File store
 
-**Where:** Server tasks → **File store**. After saving the R2 keys (section 5.12):
+**Where:** System administration → **File store**. After saving the R2 keys (section 5.12):
 
 - **Move files to Cloudflare R2** (type **MOVE**): every file is copied and checked (count and SHA-256), then the portal switches to R2 (about a minute's restart). The local copies stay so you can move back.
 - **Move files back to the server** (type **MOVE**).
@@ -789,33 +789,33 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System status → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the portal** (System administration → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
 | **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
-| **Repair the update agent** / **Repair the health check timer** (System status → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
+| **Repair the update agent** / **Repair the health check timer** (System administration → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
 | **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
-**Where:** Server → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
+**Where:** Server → System administration → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
 
-Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
+Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System administration. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
 #### Install new releases automatically: test systems only (D-AUTOINSTALL)
 
-**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), System status's Version tile or Server tasks' Portal update card → **Install new releases automatically**.
+**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), System administration's Version tile or System administration' Portal update card → **Install new releases automatically**.
 
-With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included (unless it was already tried). It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System status. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System status afterwards and do any "Action needed" steps.
+With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included (unless it was already tried). It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System administration. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System administration afterwards and do any "Action needed" steps.
 
-If an automatic install fails, System status shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. It stays on, release after release, until you press **Turn off automatic installs**; refreshing the test box from a masked copy keeps it on.
+If an automatic install fails, System administration shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. It stays on, release after release, until you press **Turn off automatic installs**; refreshing the test box from a masked copy keeps it on.
 
 #### Use preview: the next release on a test system (D198)
 
-**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), System status's Version tile or Server tasks' Portal update card → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
+**Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), System administration's Version tile or System administration' Portal update card → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
 
 The page shows the preview the server found by itself (nobody types a branch or a version): its version and preview number, its build, when the server's update check first found it, and the draft release notes. Read the warning: **A preview may change before release. Take a backup first.** (the **Back up now** link is beside it). A preview may also change the database the way the release will; going back keeps those changes, so restore a backup if the release cannot work with them. Confirm with your passkey or authenticator app, check the box and press **Use preview**. The board is emailed. As the Approval rules page says (row "Use a preview of the next release on a test system", one sysadmin to start), it starts within a minute; if the board tightened that row, another sysadmin or a board member who did not ask approves it first on the task's page.
 
-While a preview runs, System status and Server tasks say **Preview of <version> (<build>)**. **Back to the release** opens the usual release notes review and **Install now** installs the newest release again (the normal update). A later preview replaces an earlier one the same way. If the server refuses (the preview was replaced on GitHub, it is not on an integration branch, or this is the production site), the task's result says so in plain words.
+While a preview runs, System administration say **Preview of <version> (<build>)**. **Back to the release** opens the usual release notes review and **Install now** installs the newest release again (the normal update). A later preview replaces an earlier one the same way. If the server refuses (the preview was replaced on GitHub, it is not on an integration branch, or this is the production site), the task's result says so in plain words.
 
 ### 8.9 The test box: a masked copy of production (D132)
 
@@ -823,16 +823,16 @@ A **test box** is a second server running the same release on a **masked copy** 
 
 **Refresh the test box** (two steps, a few minutes each):
 
-1. **On production**, Server tasks → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, Server tasks → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
-2. **On the test box**, Server tasks → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
+1. **On production**, System administration → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, System administration → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
+2. **On the test box**, System administration → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
 
-The test box sends email only to its test inbox and texts only to its test phone (set on **Server tasks → Testers**, or the server's `TEST_SMS_NUMBER`; see 8.10), never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
+The test box sends email only to its test inbox and texts only to its test phone (set on **System administration → Testers**, or the server's `TEST_SMS_NUMBER`; see 8.10), never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **System administration → Paused jobs** runs one once when a test needs it.
 
 ### 8.10 Testers: who a test system's mail reaches (D163)
 
-On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a cell number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **System administration → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a cell number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
 
-**Test phone** (owner 2026-12-08): on the same page, the one phone that gets the texts and sign-in codes no tester should get (on the test box, every text and code). Type the number and choose **Save test phone**; the portal first asks you to confirm it is you with your passkey or authenticator app, and the board is emailed that it changed (sign-in codes go to it). It is checked, then shown only as "Set (ends 1234)". A number saved here takes the place of the server's `TEST_SMS_NUMBER`, which stays the fallback; the page says which one is in effect without showing the server's number, and **Remove it** goes back to the fallback. Without either, no text or code is sent. Each environment (the live portal, the test box, a development site) keeps its own, by its name rather than by the machine: refreshing the test box keeps it, a copy of another environment's database never brings its number, and a backup of the same environment restored on a new machine brings it back. System status's Environment card shows "Test phone: set (ends 1234)". The live portal never uses it (texts and codes go to the real number there) and has no Testers page. Saving and removing are recorded in the audit log by name only, never the number.
+**Test phone** (owner 2026-12-08): on the same page, the one phone that gets the texts and sign-in codes no tester should get (on the test box, every text and code). Type the number and choose **Save test phone**; the portal first asks you to confirm it is you with your passkey or authenticator app, and the board is emailed that it changed (sign-in codes go to it). It is checked, then shown only as "Set (ends 1234)". A number saved here takes the place of the server's `TEST_SMS_NUMBER`, which stays the fallback; the page says which one is in effect without showing the server's number, and **Remove it** goes back to the fallback. Without either, no text or code is sent. Each environment (the live portal, the test box, a development site) keeps its own, by its name rather than by the machine: refreshing the test box keeps it, a copy of another environment's database never brings its number, and a backup of the same environment restored on a new machine brings it back. System administration's Environment card shows "Test phone: set (ends 1234)". The live portal never uses it (texts and codes go to the real number there) and has no Testers page. Saving and removing are recorded in the audit log by name only, never the number.
 
 Where each email goes:
 
@@ -845,15 +845,15 @@ Every such email's subject starts **[TEST]**, and a red banner at the top lists 
 
 ---
 
-## 9. System status and the health checks
+## 9. System administration and the health checks
 
-**Where:** Board Mode → Server → **System status**. Sysadmins only. System health only: no owner data (D9).
+**Where:** Board Mode → Server → **System administration**. Sysadmins only. System health only: no owner data (D9).
 
 It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
 
-**Site color scheme.** **System status → Site color scheme** sets the color scheme people on this site see until they pick their own on My profile (and on the sign-in pages and the installed app's icon). The live portal usually shows Oak Green; the test box and the development site Creek Blue, so no one mistakes one for another, and they also tint the browser tab. Each site keeps its own choice. Copying the live data to the test box, or restoring a backup, never carries one site's choice to another: after a restore the site shows its usual scheme until you pick again. One sysadmin can change it; it is recorded by setting name. It is not a security change, so it is not on the Approval rules page.
+**Site color scheme.** **System administration → Site color scheme** sets the color scheme people on this site see until they pick their own on My profile (and on the sign-in pages and the installed app's icon). The live portal usually shows Oak Green; the test box and the development site Creek Blue, so no one mistakes one for another, and they also tint the browser tab. Each site keeps its own choice. Copying the live data to the test box, or restoring a backup, never carries one site's choice to another: after a restore the site shows its usual scheme until you pick again. One sysadmin can change it; it is recorded by setting name. It is not a security change, so it is not on the Approval rules page.
 
-The health checks run every 10 minutes on the server; a change (failure or recovery) emails the sysadmins and goes on the **Incident timeline** (System status → See the whole timeline). **Clear** forgets a remembered failure for Outgoing email, Server errors and Background jobs once fixed.
+The health checks run every 10 minutes on the server; a change (failure or recovery) emails the sysadmins and goes on the **Incident timeline** (System administration → See the whole timeline). **Clear** forgets a remembered failure for Outgoing email, Server errors and Background jobs once fixed.
 
 ### 9.1 What each check means and how to fix it
 
@@ -863,22 +863,22 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Background worker** | No report for 20 minutes. | Restart the portal. |
 | **Disk space** | 90% or more used. | Lower backup retention (two people below defaults), move files to R2, or give the server more disk. |
 | **File store** | A probe write and delete fails. | Check the R2 keys (Keys and connections → File store) or the local store; Restart the portal. |
-| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | The scanner downloads new signatures twice a day and loads each download within about 10 minutes, without a restart. Signatures that stay old mean the downloads fail: check outbound HTTPS (the scanner fetches signatures). If they still stay old, **Server tasks → Restart the server** loads what was downloaded. |
+| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | The scanner downloads new signatures twice a day and loads each download within about 10 minutes, without a restart. Signatures that stay old mean the downloads fail: check outbound HTTPS (the scanner fetches signatures). If they still stay old, **System administration → Restart the server** loads what was downloaded. |
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
 | **Outgoing email** | A send failed in the last day, or SMTP2Go or Amazon SES is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
 | **Email delivery reports** (SMTP2Go or Amazon SES only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. SES: the IAM policy needs sqs:ReceiveMessage and sqs:DeleteMessage on the queue, and the queue URL must be in the SES region. |
-| **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System status → Email if the plan allows more. |
+| **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System administration → Email if the plan allows more. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
-| **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | Server tasks → Back up now; set up off-site (7.5); run a Restore drill. |
-| **Disaster recovery test** | The last test failed or is overdue. | Read the result on Server tasks; fix; run it again. |
+| **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | System administration → Back up now; set up off-site (7.5); run a Restore drill. |
+| **Disaster recovery test** | The last test failed or is overdue. | Read the result on System administration; fix; run it again. |
 | **Server memory** | Under 10% free for 10 minutes. | Restart the portal; give the server more memory. |
 | **Tunnel network** | The tunnel container is on a network other than its own. | **Restart the portal** puts it back. |
-| **Outbound firewall** | The firewall is absent, missing, stale, or covers no network. | Server tasks → **Re-apply host security** (or Repair if the agent does not answer). |
-| **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | Server tasks → **Restart the server** (now or tonight). |
+| **Outbound firewall** | The firewall is absent, missing, stale, or covers no network. | System administration → **Re-apply host security** (or Repair if the agent does not answer). |
+| **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | System administration → **Restart the server** (now or tonight). |
 | **Database connections** | Over 80% in use (warning). | Restart the portal; report if it persists. |
-| **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | Server tasks → **Free disk space** first (see [9.5](#95-disk-space-and-updates-free-disk-space)); if it still warns, plan disk, backup retention or R2. |
+| **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | System administration → **Free disk space** first (see [9.5](#95-disk-space-and-updates-free-disk-space)); if it still warns, plan disk, backup retention or R2. |
 | **Bank feed** | Access refused, last sync failed, no sync for 3 days, or the bridge reports a bank connection problem. | New Setup Token (7.4) or reconnect the bank at SimpleFIN Bridge. |
 | **Online payments** | The daily reconciliation found a mismatch. | The board checks Finance → Online payments. |
 | **Payment processing** | Mismatched payments, technical autopay failures, Stripe trouble, decline bursts. | Keys and connections → Stripe → Test; the board reviews My items. |
@@ -889,7 +889,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 
 ### 9.2 Incidents
 
-Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
+Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System administration, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
 
 ### 9.3 Error reports for the maintainer
 
@@ -897,15 +897,15 @@ Server → **Error reports** lists the last 7 days of server errors, failed emai
 
 ### 9.4 Repair
 
-When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
+When neither the update agent nor the health check timer has reported, System administration shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
 
 ### 9.5 Disk space and updates (Free disk space)
 
-**What the warning means.** *Storage and database growth* on System status fits a line through the last 90 days of disk use and says when, at that rate, the disk is full. Each update builds a new copy of the portal's program on the server. Before 0.88.0 the older copies and Docker's build cache were never removed, so a week with many releases could add gigabytes while the database grew by megabytes (measured: about 50 MB per release that changes only code, about 360 MB when a Python package changes, more on the weekly base-image refresh). The estimate then read "Disk full in about 27 days" on a server holding 71 MB of data.
+**What the warning means.** *Storage and database growth* on System administration fits a line through the last 90 days of disk use and says when, at that rate, the disk is full. Each update builds a new copy of the portal's program on the server. Before 0.88.0 the older copies and Docker's build cache were never removed, so a week with many releases could add gigabytes while the database grew by megabytes (measured: about 50 MB per release that changes only code, about 360 MB when a Python package changes, more on the weekly base-image refresh). The estimate then read "Disk full in about 27 days" on a server holding 71 MB of data.
 
 **Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous`, are always kept; the previous one is kept so a sysadmin can go back to it by hand on the server, as there is no Server task for going back yet) and the build cache beyond 2 GB (a cap: the clean-up asks this server's Docker for it with `docker buildx prune --max-used-space` where that option exists, else `docker builder prune --keep-storage`, and never `--reserved-space`, which in newer Docker means "always keep at least this much"). **The build-cache trim is server-wide:** Docker's build cache is shared by everything that builds on the server, so it can remove unused build cache of other projects too. It is only a cache and is rebuilt when needed, and image removal is limited to the portal's own labeled images. The portal's server is meant to be dedicated to the portal; if it also hosts other projects, know this before running it. If Docker refuses the trim, the clean-up still finishes and the task's result says why in plain words (for example "build cache NOT trimmed (Docker is not reachable)"; Docker's own message goes to the server's log only). It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. Days when an update or a clean-up freed space are left out of the estimate (the card says how many), so freed space does not hide growth; growth on update days still counts, so an update that leaves more behind shows.
 
-**On demand:** Server tasks → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
+**On demand:** System administration → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
 
 **Before 0.88.0 is installed**, a sysadmin with the server's console who wants the space back now can run, once:
 
@@ -927,7 +927,7 @@ Setup mode ends by itself when every wizard step except Review is **completed**.
 - the recovery kit;
 - the security level.
 
-To end it early: the setup mode page (System status → Security level and setup mode → **Details**) → the **End it now** card → **End initial setup mode** (one board member, at once; the board is told). From then on every two-person rule applies, and live payments can be allowed.
+To end it early: the setup mode page (System administration → Security level and setup mode → **Details**) → the **End it now** card → **End initial setup mode** (one board member, at once; the board is told). From then on every two-person rule applies, and live payments can be allowed.
 
 **Reopening it** (0.105.0, any portal, production included): two board members are needed. One opens the setup mode page, confirms it's them and presses **Ask to reopen setup mode** with a reason; a **different** board member agrees on the same page or from Decisions waiting, also after confirming it's them. Nobody agrees to their own request, and no fallback lets one person do it. The board is emailed at each step, both names are in the audit log, any board member may cancel the request, and it lapses after 7 days. Once reopened, a new Setup guide run starts; only the two board members who reopened it may approve steps alone, and setup mode ends by itself after 72 hours (or sooner when that run is complete or a board member ends it). While it is on, owners' payments keep working; disbursement checks and new live payment keys are refused. A sysadmin on a test portal can still enter it alone (**Enter setup mode again**, with a fresh check).
 
@@ -946,11 +946,11 @@ Work through it with the board before real owners, real data or live payments.
 
 **Server and settings:**
 
-- [ ] `DEPLOYMENT_STAGE=production` (Server tasks → Make this the production site, section 4.3) and fresh production secrets (never reuse a test portal's).
+- [ ] `DEPLOYMENT_STAGE=production` (System administration → Make this the production site, section 4.3) and fresh production secrets (never reuse a test portal's).
 - [ ] Malware scanning on and enforced; nothing waiting for a scan.
 - [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
 - [ ] Last, once the register's email addresses are checked: a board member switches off the message hold (Settings → Pre-launch message hold → **Open mail to the community**, section 4.3) and chooses which held messages to send: none, all or some.
-- [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
+- [ ] System administration all green, including Outbound firewall, Tunnel network and Server restart.
 - [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
 
 **Backups:**
@@ -975,7 +975,7 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] Allow live payments, then the live restricted key.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
-**Before the first real vote:** the deployed version is current (System status → Version) and the board has tested a secret ballot on a test portal.
+**Before the first real vote:** the deployed version is current (System administration → Version) and the board has tested a secret ballot on a test portal.
 
 ## Cloudflare edge: the token and the checklist
 

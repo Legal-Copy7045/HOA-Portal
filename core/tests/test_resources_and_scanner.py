@@ -8,13 +8,13 @@ import subprocess  # nosec B404 - runs the repository's own agent snippet
 from pathlib import Path
 
 import pytest
-from django.urls import reverse
 from django.utils import timezone
 
 from community.models import Role
 from community.tests.factories import make_member
 from core import health
 from core.models import UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 GB = 1024 * 1024  # kB
@@ -67,12 +67,12 @@ def test_status_page_shows_resources_and_scanner(client, settings):
     settings.DOCUMENT_SCANNER = "clamd"
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     _report(2 * GB)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert "Server resources" in page and "2.0 of 4.0 GB in use" in page
     assert "Waiting to be scanned" in page and "Scanned, last 7 days" in page
     assert "Not answering" in page  # no clamd in tests
     client.force_login(make_member(board=True))
-    assert client.get(reverse("system_status")).status_code == 403
+    assert ops_page(client, "system_status").status_code == 403
 
 
 def test_scan_summary_counts_and_waiting():

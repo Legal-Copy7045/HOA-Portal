@@ -1,6 +1,6 @@
 # Incident response procedure
 
-Oak Creek Farms HOA portal. Owner decision D108 (0.50.0). This is the written procedure for a security or operational failure of the portal; the portal's **Incidents** page (`ops/incidents/`, linked from Sysadmin activity, System status and My items) is where each incident is declared, worked and closed. Keep this document short enough to follow under pressure; the reasoning is in `docs/decisions.md` D108.
+Oak Creek Farms HOA portal. Owner decision D108 (0.50.0). This is the written procedure for a security or operational failure of the portal; the portal's **Incidents** page (`ops/incidents/`, linked from Sysadmin activity, System administration and My items) is where each incident is declared, worked and closed. Keep this document short enough to follow under pressure; the reasoning is in `docs/decisions.md` D108.
 
 This procedure is operational guidance, not legal advice. Where it touches the association's legal duties (section 7), the board consults the association's counsel.
 
@@ -12,7 +12,7 @@ Declare an incident when any of these happens or is suspected:
 - **Privacy** (possible exposure of personal information): owners' names with addresses, account balances, ARC or violation records, contact details or uploaded documents seen by someone who should not see them, sent to the wrong person, or copied out.
 - **Operational**: the portal down or unusable for more than an hour; payments, autopay or statements wrong for more than one home; email not going out for a day; backups failing for more than 36 hours or a restore drill failing; data lost or damaged.
 
-A single failing health check that the sysadmin fixes within the hour is not an incident: the incident timeline on System status already records it. When in doubt, declare: it costs a few minutes and an email.
+A single failing health check that the sysadmin fixes within the hour is not an incident: the incident timeline on System administration already records it. When in doubt, declare: it costs a few minutes and an email.
 
 ## 2. Roles
 
@@ -40,10 +40,10 @@ Raise or lower the severity with a timeline entry ("Severity changed") as facts 
 ## 4. The first hour: checklist
 
 1. **Declare** it on Incidents (title in a few words, kind, severity, what was noticed). The board and sysadmins get an email with the severity and a link. Write operations words only: no names, addresses, account numbers or keys anywhere in the incident.
-2. **Preserve evidence** before changing anything that would erase it: note the times; do not delete logs, uploads or accounts. The audit log, Sysadmin activity, the incident timeline on System status, server error signatures and the host's journal are kept already; record where to look in a timeline entry.
+2. **Preserve evidence** before changing anything that would erase it: note the times; do not delete logs, uploads or accounts. The audit log, Sysadmin activity, the incident timeline on System administration, server error signatures and the host's journal are kept already; record where to look in a timeline entry.
 3. **Decide the lead and the board contact** (a timeline entry).
 4. **Contain** (section 5) as far as the facts justify; record each step as a "Containment step" entry, with the time.
-5. **Check the blast radius**: which logins, homes, documents or payments may be involved, from the audit log (board: Sysadmin activity and each record's history; sysadmin: System status). Record counts, not names.
+5. **Check the blast radius**: which logins, homes, documents or payments may be involved, from the audit log (board: Sysadmin activity and each record's history; sysadmin: System administration). Record counts, not names.
 6. **Tell the board contact** whether personal information may be involved (that starts section 7) and whether money may be.
 7. **Set the next check time** in a timeline entry and keep going until the incident is contained.
 
@@ -51,14 +51,14 @@ Raise or lower the severity with a timeline entry ("Severity changed") as facts 
 
 Use what fits; each is audited by the portal itself, and each goes on the incident's timeline too.
 
-- **Rotate a third-party key**: System status → Keys and connections (D93: sysadmin, fresh passkey or authenticator, tested before saving; a SimpleFIN change needs a second board member; a change of the Stripe keys in use needs another board member to confirm it in person within 48 hours, D135; email, Gemini, the seal certificate and the other keys need a second board member at High and give the board 24 hours' notice at Medium and Low). The off-site backup keys and Cloudflare R2's file store keys are replaced on the same page. First revoke the old key in the provider's own dashboard (Stripe, SMTP2Go, Google AI, USPS, the bank feed), then save the new one. The vendor document key is rotated on the same page (old keys stay as fallbacks).
-- **Server-only secrets**: Admin → Server tasks → Rotate the Django secret key, Rotate the database passwords, Rotate the key-encryption key (`CREDENTIALS_KEK`), Replace the Cloudflare tunnel token (D136: a sysadmin asks, another board member approves, the server's agent makes the new value; never in chat or email). `AUDIT_HASH_KEY` is never rotated. A new Django secret key signs everyone out. Afterwards download a new recovery kit (Server tasks → Recovery kit). Only if the portal itself is down, the guided scripts in `infra/poc/` and `docs/runbook.md` do the same on the server.
+- **Rotate a third-party key**: Keys and connections (D93: sysadmin, fresh passkey or authenticator, tested before saving; a SimpleFIN change needs a second board member; a change of the Stripe keys in use needs another board member to confirm it in person within 48 hours, D135; email, Gemini, the seal certificate and the other keys need a second board member at High and give the board 24 hours' notice at Medium and Low). The off-site backup keys and Cloudflare R2's file store keys are replaced on the same page. First revoke the old key in the provider's own dashboard (Stripe, SMTP2Go, Google AI, USPS, the bank feed), then save the new one. The vendor document key is rotated on the same page (old keys stay as fallbacks).
+- **Server-only secrets**: Admin → System administration → Rotate the Django secret key, Rotate the database passwords, Rotate the key-encryption key (`CREDENTIALS_KEK`), Replace the Cloudflare tunnel token (D136: a sysadmin asks, another board member approves, the server's agent makes the new value; never in chat or email). `AUDIT_HASH_KEY` is never rotated. A new Django secret key signs everyone out. Afterwards download a new recovery kit (System administration → Recovery kit). Only if the portal itself is down, the guided scripts in `infra/poc/` and `docs/runbook.md` do the same on the server.
 - **End sessions and lock logins**: a person's sign-ins are ended by resetting their authenticators with the two-board-member reset (D58); for a login that must stop now, `python manage.py breakglass_lock_user --actor ... --reason ...` (audited); a role or seat that was misused: `breakglass_end_role` / the board's own pages. Rotating `DJANGO_SECRET_KEY` ends every session at once.
 - **Disable a provider**: switch the feature off in Settings → Features (online payments, bank feeds, texts, push, bounce tracking, AI reading of forms), or remove the key on Keys and connections; the portal then refuses that path instead of using it.
-- **Take the portal off the internet**: stop `cloudflared` on the server (`docker compose stop cloudflared`); the portal keeps running for the sysadmin on the VM console. Restart it with System status → Restart the portal or `start-portal.sh`.
-- **Restore from a backup**: Admin → Server tasks → Backups → Restore from a backup (D98: sysadmin, fresh second factor, `RESTORE` typed; the board is told before and after; a safety backup is taken first). Choose a backup point from before the damage; record which one. Note that a restore brings back the logins the backup held.
+- **Take the portal off the internet**: stop `cloudflared` on the server (`docker compose stop cloudflared`); the portal keeps running for the sysadmin on the VM console. Restart it with System administration → Restart the portal or `start-portal.sh`.
+- **Restore from a backup**: Admin → System administration → Backups → Restore from a backup (D98: sysadmin, fresh second factor, `RESTORE` typed; the board is told before and after; a safety backup is taken first). Choose a backup point from before the damage; record which one. Note that a restore brings back the logins the backup held.
 - **Malware**: the file stays blocked by the scan gate; rescan with `rescan_files`; check Sysadmin activity and the document's access history for who downloaded it.
-- **Host**: Re-apply host security (Server tasks) restores the firewall and monitoring; for a suspected compromise of the VM itself, take it off the network at the Proxmox level, keep its disk for evidence, and build a new server as in `docs/disaster-recovery.md` (the one-command install, Restore from a recovery kit, then Restore from a backup).
+- **Host**: Re-apply host security (System administration) restores the firewall and monitoring; for a suspected compromise of the VM itself, take it off the network at the Proxmox level, keep its disk for evidence, and build a new server as in `docs/disaster-recovery.md` (the one-command install, Restore from a recovery kit, then Restore from a backup).
 
 ## 6. Owners and other people
 
@@ -80,8 +80,8 @@ What this means for the portal:
 
 ## 8. Recovery and closing
 
-- Bring each service back and confirm it: System status health checks and provider tests passing (D107), a test email, a payment check in Stripe's test mode on the POC.
-- Watch for a recurrence for at least a week (the incident timeline on System status, Sysadmin activity).
+- Bring each service back and confirm it: System administration health checks and provider tests passing (D107), a test email, a payment check in Stripe's test mode on the POC.
+- Watch for a recurrence for at least a week (the incident timeline on System administration, Sysadmin activity).
 - **Close the incident with its review** on the incident's page: the cause, the post-incident review (what happened, what worked, what did not), follow-ups, and the breach assessment. The board and sysadmins are emailed.
 
 ## 9. Post-incident review

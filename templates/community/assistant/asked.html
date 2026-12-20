@@ -9,6 +9,7 @@
       <a href="{% url 'assistant_asked' %}"{% if not outcome %} aria-current="page"{% endif %}>All</a>
       {% for value, label in outcomes %}<a href="?outcome={{ value }}"{% if outcome == value %} aria-current="page"{% endif %} data-testid="asked-filter-{{ value }}">{{ label }} ({{ totals|get_item:value|default:0 }})</a>{% endfor %}
     </nav></div>
+    {% if topic_label %}<p class="small" data-testid="asked-topic">Only questions about {{ topic_label|lower }}. <a href="{% url 'assistant_asked' %}">Show every question</a></p>{% endif %}
     {% if unhelpful %}<p class="small" data-testid="asked-unhelpful">{{ unhelpful }} answer{{ unhelpful|pluralize }} marked not helpful.</p>{% endif %}
     {% if rows %}
     <div class="table-wrap"><table class="stack-sm" data-testid="asked-table">

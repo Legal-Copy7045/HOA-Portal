@@ -13,7 +13,7 @@
   {% elif not scan_ok %}
     <section class="card">
       <h2>{% icon "shield" %} Checking the file for malware…</h2>
-      {% if scan == "error" %}<p>The malware scanner could not check the file just now. Nothing can be imported until it has been checked. Try again in a few minutes; if it keeps failing, ask a sysadmin to look at System status.</p>
+      {% if scan == "error" %}<p>The malware scanner could not check the file just now. Nothing can be imported until it has been checked. Try again in a few minutes; if it keeps failing, ask a sysadmin to look at System administration.</p>
       {% else %}<p>The file has not been confirmed clean by the malware scanner yet, so it cannot be imported. Check again, or ask a sysadmin whether the scanner is running.</p>{% endif %}
       <form method="post" action="{% url 'arc_neighbor_import_rescan' record.pk %}">{% csrf_token %}<button type="submit">Check again</button></form>
     </section>

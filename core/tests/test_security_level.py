@@ -22,6 +22,7 @@ from community.tests.factories import PersonFactory, make_member
 from core import delayed, fresh_mfa, security_level
 from core.models import DelayedActionEvent, SecurityLevelChange
 from core.policy import SYSTEM
+from core.tests.ops_pages import ops_page
 from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
@@ -378,7 +379,7 @@ def test_raising_on_the_page(client, b1):
 
 def test_system_status_shows_the_level(client):
     client.force_login(make_member(roles=[Role.SYSADMIN]))
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="status-security"' in page and "Medium" in page
 
 

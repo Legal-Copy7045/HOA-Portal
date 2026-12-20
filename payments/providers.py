@@ -47,7 +47,7 @@ class Config:
 FULL_KEY_REFUSED = (
     "STRIPE_SECRET_KEY is a full secret key (sk_...), which is refused. Only a restricted "
     'key (rk_...) with the rights in docs/runbook.md "Online payments (Stripe)" is '
-    "accepted: create one in Stripe and enter it on System status -> Keys and connections."
+    "accepted: create one in Stripe and enter it on Keys and connections."
 )
 
 

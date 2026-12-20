@@ -96,7 +96,7 @@ contact, the tenant and the former owner.
   own statements and requests), nothing after the sale and no community pages.
 - The manager never sees Approve, Decide, Mark cured, Refer or vote buttons.
 - The auditor sees finance and records pages without any buttons.
-- The sysadmin sees operations pages only (System status, Server tasks,
+- The sysadmin sees operations pages only (System administration,
   Sysadmin activity, Invitations), no owner data.
 
 ## Own matters and recusal (segregation of duties)

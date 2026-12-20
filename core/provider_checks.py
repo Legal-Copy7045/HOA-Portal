@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 audit_actions.register(
     audit_actions.ActionSpec(
         "system.provider_checks_requested",
-        "Provider tests requested from System status",
+        "Provider tests requested from System administration",
         frozenset({"queued"}),
     )
 )

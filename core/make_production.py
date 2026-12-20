@@ -167,7 +167,7 @@ def checks() -> list[Check]:
                 "Server agent",
                 BLOCK,
                 "The server's update agent is not answering, so nothing on the server can change.",
-                "See System status, Repair.",
+                "See System administration, Repair.",
             )
         )
     hold = mailhold.setting_on()

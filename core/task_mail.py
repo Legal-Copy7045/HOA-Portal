@@ -208,14 +208,14 @@ def update_finished(status) -> int:
         *(
             [
                 "Asked for by: automatic installs on this test system "
-                "(System status, Install new releases automatically)."
+                "(System administration, Install new releases automatically)."
                 + (" A release that failed is not tried again by itself." if not ok else "")
             ]
             if getattr(status, "auto_requested", False)
             else []
         ),
         "",
-        f"Details: {_url('system_status')}",
+        f"Details: {_url('sysadmin_home')}",
         "",
         "-- ",
         settings.SITE_NAME,

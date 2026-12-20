@@ -20,7 +20,6 @@ from django.conf import settings
 from django.core import mail
 from django.core.management import CommandError, call_command
 from django.db import connection
-from django.urls import reverse
 
 from audit.models import AuditEvent
 from audit.services import record_event
@@ -36,6 +35,7 @@ from core.models import (
     ChainWatermark,
     OpsEvent,
 )
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -528,7 +528,7 @@ def test_the_health_check_and_the_system_status_card(client, sysadmin):
     assert ok and detail.startswith("Verified")
     assert "record_chain" in {r.key for r in health.run_checks()}
     client.force_login(sysadmin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'id="record-chain"' in page and "All records match" in page
 
 

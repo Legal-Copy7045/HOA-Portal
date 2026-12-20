@@ -39,11 +39,11 @@ _SALT = b"oak-creek-portal vendor onboarding"
 
 MISSING_TEXT = (
     "Vendor documents can't be stored or opened: the server's document key is not set up. "
-    "A sysadmin makes it on System status, Keys and connections (Vendor document key)."
+    "A sysadmin makes it on Keys and connections (Vendor document key)."
 )
 MISMATCH_TEXT = (
     "This document can't be opened with the server's document key. The key may have been "
-    "changed without keeping the old one; a sysadmin should check it on System status, "
+    "changed without keeping the old one; a sysadmin should check it on System administration, "
     "Keys and connections."
 )
 

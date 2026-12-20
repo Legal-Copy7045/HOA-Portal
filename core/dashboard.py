@@ -63,13 +63,14 @@ CHECK_ACTIONS = {
     "backups": ("Back up now", "backup_now", ""),
     "email": ("Open Keys and connections", "keys_connections", ""),
     "email_delivery": ("Open Keys and connections", "keys_connections", ""),
-    "email_usage": ("Open System status", "system_status", "#email"),
-    "ai_usage": ("Open System status", "system_status", "#ai"),
+    # D-SYSADMIN: "area:<slug>" opens a System administration area page.
+    "email_usage": ("Open Email and AI usage", "area:usage", "#email"),
+    "ai_usage": ("Open Email and AI usage", "area:usage", "#ai"),
     "bounce_mailbox": ("Open Keys and connections", "keys_connections", ""),
     "payments": ("Open Keys and connections", "keys_connections", ""),
     "bank_feed": ("Open Keys and connections", "keys_connections", ""),
     "worker": ("Restart the portal", "system_restart", ""),
-    "jobs": ("Open Server tasks", "server_tasks", ""),
+    "jobs": ("Open Errors and jobs", "area:errors", "#jobs"),
     "dr_test": ("Open Disaster recovery test", "dr_test", ""),
     "reboot_required": ("Restart the server", "server_reboot", ""),
 }
@@ -115,15 +116,23 @@ def check_action(key: str, *, agent_ok: bool = True) -> dict:
     if key in AGENT_FIXES and not agent_ok:
         label, name, anchor = ("Repair the server connection", "system_repair", "")
     else:
-        label, name, anchor = CHECK_ACTIONS.get(key, ("Open System status", "system_status", ""))
-    return {"label": label, "url": reverse(name) + anchor, "impact": CHECK_IMPACT.get(key, "")}
+        label, name, anchor = CHECK_ACTIONS.get(
+            key, ("Open Health checks", "area:health", f"#check-{key}")
+        )
+    if name.startswith("area:"):
+        from core import sysadmin
+
+        url = sysadmin.url(name[5:])
+    else:
+        url = reverse(name)
+    return {"label": label, "url": url + anchor, "impact": CHECK_IMPACT.get(key, "")}
 
 
 # Roles that are never assigned anything (no My items): their dashboard
 # shows the pages they use most instead of an always-empty to-do card (WT-016).
 ROLE_SHORTCUTS = {
     policy.AUDITOR: ["reports", "accounting", "sysadmin_activity", "community_settings"],
-    policy.SYSADMIN: ["system_status", "server_tasks", "sysadmin_activity"],
+    policy.SYSADMIN: ["sysadmin_home", "sysadmin_activity"],
 }
 
 

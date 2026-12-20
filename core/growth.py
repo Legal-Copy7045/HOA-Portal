@@ -334,7 +334,7 @@ def growth_check():
     if days < est["warn_days"]:
         return False, (
             f"At this rate the server's disk is full in about {days} days (warning at "
-            f"{est['warn_days']}){note}. Run Free disk space on Server tasks, or move "
+            f"{est['warn_days']}){note}. Run Free disk space on System administration, or move "
             "uploads to R2, before then"
         )
     return True, f"At this rate the disk is full in about {days} days{note}"

@@ -83,5 +83,9 @@ def test_the_pages_moved_on_2026_12_18_lead_with_their_actions():
     for name, head in first.items():
         heads = _headings((TEMPLATES / name).read_text(encoding="utf-8"))
         assert heads and heads[0].startswith(head), (name, heads[:2])
-    server = _headings((TEMPLATES / "core/server_tasks.html").read_text(encoding="utf-8"))
-    assert server[:3] == ["Do these first", "Now", "Waiting for a decision"], server[:3]
+    # Server tasks moved into System administration's area pages (D-SYSADMIN):
+    # "Do these first" (backups) is included before the area's own sections,
+    # and waiting decisions come before the running task.
+    area = (TEMPLATES / "core/ops/area.html").read_text(encoding="utf-8")
+    assert area.index("_tasks_do_first.html") < area.index('id="waiting"')
+    assert _headings(area)[:2] == ["Waiting for a decision", "Running now"], _headings(area)[:2]

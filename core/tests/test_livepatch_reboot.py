@@ -22,6 +22,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import browser_ops, credential_checks, credentials, health, host_tasks
 from core.models import HostTask, HostTaskDecision, UpdateStatus
+from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
 
@@ -187,7 +188,7 @@ def test_reapply_host_security_without_a_token(admin, agent_key):
 def test_system_status_shows_kernel_live_patching(client, admin):
     _states(egress="active", pro="attached", livepatch_state="enabled")
     _mfa(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="kernel-live-patching"' in page
 
 
@@ -204,7 +205,7 @@ def test_restart_needed_shows_and_alerts_after_a_day(client, admin):
     ok, detail = health._reboot_required()
     assert ok and "3 packages" in detail
     _mfa(client, admin)
-    page = client.get(reverse("system_status")).content.decode()
+    page = ops_page(client, "system_status").content.decode()
     assert 'data-testid="reboot-needed"' in page and "3 packages" in page
     _need_restart(25)
     ok, detail = health._reboot_required()

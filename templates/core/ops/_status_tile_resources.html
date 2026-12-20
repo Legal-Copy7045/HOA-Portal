@@ -1,0 +1,4 @@
+{% load portal %}
+    {% if resources %}<div class="stat {% if resources.available_percent < 10 %}tone-danger{% elif resources.available_percent < 20 %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Server resources</div><div class="value small-value">{{ resources.used_gb }} of {{ resources.total_gb }} GB in use</div>
+      <ul class="stat-list"><li><span>Memory free</span><span>{{ resources.available_percent }}%</span></li><li><span>Swap in use</span><span>{{ resources.swap_used_mb }} MB{% if resources.swap_total_mb %} of {{ resources.swap_total_mb }}{% endif %}</span></li><li><span>Load (1, 5, 15 min)</span><span>{{ resources.load.0 }} · {{ resources.load.1 }} · {{ resources.load.2 }}</span></li><li><span>Processor cores</span><span>{{ resources.cpus }}</span></li></ul>
+      <div class="hint">Memory in use leaves out the disk cache, which Proxmox counts as used.</div></div>{% endif %}

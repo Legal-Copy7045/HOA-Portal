@@ -759,7 +759,7 @@ def _inbox() -> TestResult:
     return passed(
         f"Signed in to {cfg.host}:{cfg.port} over TLS; no message was read. "
         f"{sent['sent']} test email(s) sent to the reply address and the topic addresses: the "
-        "Association inbox check on System status shows within a few minutes whether they "
+        "Association inbox check on System administration shows within a few minutes whether they "
         "arrived."
     )
 
@@ -1073,9 +1073,9 @@ def _offsite_backup() -> TestResult:
     words = {
         "off": "Object lock is off: turn it on below where the provider allows it, or add a "
         "bucket lock rule on backups/ in the provider's dashboard, then run Check the "
-        "off-site lock on Server tasks.",
+        "off-site lock on System administration.",
         "unknown": "The provider does not report object lock through this API (Cloudflare R2 "
-        "uses bucket lock rules): Check the off-site lock on Server tasks proves it.",
+        "uses bucket lock rules): Check the off-site lock on System administration proves it.",
     }.get(lock, f"Object lock is {lock}.")
     return passed(f"The bucket was listed, and a probe written, read and deleted. {words}")
 
