@@ -1,14 +1,7 @@
-# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
-# CodeRabbit (free for public repositories), used only if the owner installs its GitHub app (D-STAND-IN,
-# 2026-12-19). Its job is Aikido's old one: security and logic bugs at medium and up, not style.
-# Release and builder pull requests start as drafts and some target another claude/ branch (stacks), so
-# drafts and every base branch are reviewed (the defaults skip both, which is why it seemed not to work).
-# Fewer than 10 stars: CodeRabbit reviews only on request ("@coderabbitai review" comment); these
-# settings shape those reviews. Never tick its Autofix box.
-# Its conversations count in ci-result's "Review conversations answered" step like Aikido's.
+# CodeRabbit sweep only (quiet): never merged.
 language: en-US
 early_access: false
-tone_instructions: "Plain American English. One finding per comment, with its severity and the fix."
+tone_instructions: Plain American English. One finding per comment, with its severity and the fix.
 reviews:
   profile: chill
   high_level_summary: false
@@ -21,20 +14,34 @@ reviews:
     drafts: true
     auto_incremental_review: true
     base_branches:
-      - ".*"
+    - .*
   path_instructions:
-    - path: "**/*.py"
-      instructions: >-
-        Report only security issues and logic bugs a person could hit (authorization and scoping through
-        core/policy.py and core/scoping.py, injection, unsafe HTML, secrets or personal data in logs,
-        append-only financial, vote and audit records edited in place, money not in integer cents, races
-        and double submits, missing rate limits, unchecked uploads, SSRF), with a severity (critical, high,
-        medium, low). Skip style, naming, docstrings and refactors. Rules: CLAUDE.md and docs/claude/.
-    - path: ".github/**"
-      instructions: >-
-        Check workflow injection (untrusted input in run:), over-broad permissions, pull_request_target,
-        secrets reaching untrusted code, and actions not pinned by commit.
-    - path: "**/templates/**"
-      instructions: "Report only unsafe HTML (|safe, mark_safe on input), missing CSRF tokens and data shown out of scope."
+  - path: '**'
+    instructions: 'This pull request shows EXISTING code as new so it can be reviewed once as a whole (review-only
+      sweep, never merged). Review it as production code: security and logic bugs a person could hit, with a severity.
+      Skip style.'
+  - path: '**/*.py'
+    instructions: 'Report only security issues and logic bugs a person could hit (authorization and scoping through
+      core/policy.py and core/scoping.py, injection, unsafe HTML, secrets or personal data in logs, append-only
+      financial, vote and audit records edited in place, money not in integer cents, races and double submits, missing
+      rate limits, unchecked uploads, SSRF), with a severity (critical, high, medium, low). Skip style, naming,
+      docstrings and refactors. Rules: CLAUDE.md and docs/claude/.'
+  - path: .github/**
+    instructions: Check workflow injection (untrusted input in run:), over-broad permissions, pull_request_target,
+      secrets reaching untrusted code, and actions not pinned by commit.
+  - path: '**/templates/**'
+    instructions: Report only unsafe HTML (|safe, mark_safe on input), missing CSRF tokens and data shown out of
+      scope.
+  in_progress_fortune: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  related_issues: false
+  related_prs: false
+  estimate_code_review_effort: false
+  changed_files_summary: false
+  enable_prompt_for_ai_agents: false
+  review_progress: true
 chat:
-  auto_reply: true
+  auto_reply: false
