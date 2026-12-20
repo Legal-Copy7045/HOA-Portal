@@ -1,0 +1,19 @@
+# CodeQL (D57), weekly and on demand only (D86, STANDARD.md 1.5), through the standard's reusable workflow.
+# The repository is public, so the reusable workflow uploads the findings to the Security tab.
+# GitHub's CodeQL "default setup" stays off (Settings -> Code security), since it would run on every push.
+name: CodeQL
+on:
+  schedule:
+    - cron: "17 5 * * 0"  # Sundays, two hours after this project's weekly CI slot (03:17)
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  codeql:
+    permissions:
+      contents: read
+      actions: read  # the action reads its own workflow run (required in private repositories)
+      security-events: write  # the action's status reports (and uploads, once enabled)
+    uses: Legal-Copy7045/project-standards/.github/workflows/codeql.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    with:
+      languages: '["actions", "python", "javascript-typescript"]'

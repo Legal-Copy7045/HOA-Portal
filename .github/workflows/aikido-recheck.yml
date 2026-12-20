@@ -1,0 +1,75 @@
+name: Aikido recheck
+
+# D-AIKIDO-LAST (owner 2026-12-18): ci-result fails while a conversation Aikido started ends with Aikido
+# (a new finding, or "Partially fixed... This issue remains" after our reply); from D-STAND-IN (2026-12-19)
+# the same for CodeRabbit's conversations, and for CodeRabbit's review finishing. Reviewers often write after
+# CI has finished, so whenever a review comment or review changes on a ready pull request, this
+# re-runs the job ci-result of the pull request's latest finished CI run, which reads the conversations
+# again. Nothing else is re-run: the other jobs' results are kept. A run in progress is left alone (its
+# ci-result reads them at its end). Drafts and forks: nothing. About 10 seconds, GITHUB_TOKEN only.
+# Resolving a conversation alone is no workflow event (GitHub has no pull_request_review_thread
+# trigger; 0.140.0): answer it with a reply, or the next CI run reads it.
+on:
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+  pull_request_review:
+    types: [submitted, dismissed]
+  # D-STAND-IN: CodeRabbit's review finishing (its check run on the head commit) also re-runs ci-result,
+  # which waits while that review runs, even when CodeRabbit posts no review or comment.
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Another app's check_run (skipped below) never shares a group with a real recheck (SIR-010).
+  group: aikido-recheck-${{ github.event_name }}-${{ github.event.check_run.app.slug }}-${{ github.event.pull_request.number || github.event.check_run.pull_requests[0].number }}
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    # check_run: only CodeRabbit's, only for a pull request of this repository (a fork's check run lists
+    # no pull request); a draft's ci-result re-run just fails as a draft again.
+    if: >-
+      (github.event_name != 'check_run' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'check_run' &&
+      github.event.check_run.app.slug == 'coderabbitai' &&
+      github.event.check_run.pull_requests[0] != null)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180  # owner 2026-12-04: no job limit under 3 hours; the step takes ~10 s
+    permissions:
+      actions: write  # re-run the job ci-result
+    steps:
+      - name: Re-run ci-result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # Give a burst of comments (one review, several conversations) a moment to land together.
+          sleep 20
+          latest() {
+            gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA&per_page=1" \
+              --jq '.workflow_runs[0] | select(.) | "\(.id) \(.status) \(.run_attempt)"'
+          }
+          run=$(latest)
+          if [ -z "$run" ]; then echo "No CI run for this commit yet: its ci-result will read the conversations."; exit 0; fi
+          read -r id status attempt <<< "$run"
+          # An earlier re-run of ci-result (attempt 2 or later) may have read the conversations before this
+          # change: wait for it (it takes seconds), then re-run again. A first attempt still running reads
+          # them at its end.
+          for _ in $(seq 1 12); do
+            [ "$status" = completed ] && break
+            if [ "$attempt" = 1 ]; then echo "CI is still running: its ci-result will read the conversations."; exit 0; fi
+            sleep 15
+            read -r id status attempt <<< "$(latest)"
+          done
+          if [ "$status" != completed ]; then echo "ci-result's re-run is still going after 3 minutes."; exit 1; fi
+          job=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name == "ci-result") | .id' | head -1)
+          if [ -z "$job" ]; then echo "No ci-result job in run $id."; exit 0; fi
+          gh api -X POST "repos/$REPO/actions/jobs/$job/rerun" >/dev/null
+          echo "Re-ran ci-result (run $id)."

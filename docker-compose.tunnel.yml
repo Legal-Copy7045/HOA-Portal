@@ -1,0 +1,121 @@
+# POC / production overlay: the site is reachable ONLY through a Cloudflare
+# Tunnel. Use with the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+#
+# (infra/poc/start-portal.sh runs exactly this.)
+#
+# Differences from local development:
+#   - production settings (DEBUG off, secure cookies, HTTPS, strict hosts);
+#   - the web container publishes NO port; cloudflared reaches it over the
+#     private compose network, and the VM accepts no inbound connections;
+#   - cloudflared has a fixed address, and only that address is trusted to
+#     supply the client IP and scheme headers (decision D6);
+#   - Mailpit is not started; email goes through the SMTP settings in .env.
+
+x-production-env: &production-env
+  DJANGO_SETTINGS_MODULE: core.settings.production
+  DJANGO_DEBUG: "false"
+  DEPLOYMENT_STAGE: ${DEPLOYMENT_STAGE:-production}
+  SESSION_COOKIE_SECURE: "true"
+  CSRF_COOKIE_SECURE: "true"
+  ADMIN_ENABLED: "false"
+  TRUSTED_PROXY_CIDRS: 172.30.50.10/32
+  CLIENT_IP_HEADER: CF-Connecting-IP
+  # Empty means the stage's default: a year in production, an hour on the POC.
+  # Production settings refuse less than a year in production (D57).
+  SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-}
+  # Every upload is scanned by the clamav service below and only files it
+  # passed can be downloaded. Set here, not only in .env, so an old or edited
+  # .env cannot switch scanning off; production settings refuse anything else
+  # on the POC and in production (D57).
+  DOCUMENT_SCANNER: clamd
+  DOCUMENT_CLAMD_ADDRESS: clamav:3310
+  DOCUMENT_REQUIRE_CLEAN_SCAN: "true"
+
+services:
+  # Malware scanning for every upload (decision D21). Signatures update
+  # themselves; the first start downloads them (a few minutes, ~1.5 GB RAM).
+  clamav:
+    image: clamav/clamav:1.5.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
+    restart: unless-stopped
+    logging: {driver: local, options: {max-size: "10m", max-file: "3"}}
+    environment:
+      FRESHCLAM_CHECKS: "2"   # signature checks per day
+    volumes:
+      - clamdata:/var/lib/clamav
+      - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro   # reload in place (D26)
+      - ./docker/clamav/clamd-check.sh:/opt/portal/clamd-check.sh:ro
+    # Answers PING, and reloads signatures freshclam downloaded while clamd
+    # was still loading at start, which clamd itself never notices (B083).
+    healthcheck:
+      test: ["CMD", "sh", "/opt/portal/clamd-check.sh"]
+      interval: 5m
+      timeout: 10s
+      start_period: 300s
+      retries: 10
+
+  web:
+    # Start without waiting for the scanner: uploads are held as "not yet
+    # scanned" until it is ready, so an update does not wait minutes for it.
+    depends_on:
+      clamav: {condition: service_started}
+    ports: !reset []
+    environment: *production-env
+    # The only service on both networks: cloudflared can reach web and
+    # nothing else (not Postgres, not the object store) - security review E3.
+    networks: [default, edge]
+  worker:
+    environment: *production-env
+    # The server agent's public key as the agent wrote it on the host (0.63.0,
+    # review EXP-001): the worker seals the Ubuntu Pro token only when it
+    # matches the key published in the database, which web could change. A
+    # folder, so the agent's atomic rename is seen; read-only; worker only.
+    volumes:
+      - /var/lib/hoa-portal/agent-pub:/run/hoa-agent:ro
+  migrate:
+    environment: *production-env
+  create-bucket:
+    environment: *production-env
+  # Holds the root key and the web key while it re-wraps: production settings
+  # too (0.61.0 review EXP-002).
+  keys-rewrap:
+    environment: *production-env
+
+  mailpit:
+    profiles: ["local-only"]
+
+  cloudflared:
+    # Pinned to a release and digest (D57). cloudflared cannot self-update in
+    # a container and Cloudflare stops supporting old releases, so Dependabot
+    # (docker-compose, weekly) proposes each new release as a pull request;
+    # CI validates the compose files and scans the images, and the merged
+    # update reaches the VM through the portal's normal update (System
+    # status -> Install). No daily pull of "latest" any more.
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    restart: unless-stopped
+    logging: {driver: local, options: {max-size: "10m", max-file: "3"}}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (from the Cloudflare dashboard)}
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks:
+      edge:
+        ipv4_address: 172.30.50.10
+    depends_on:
+      web: {condition: service_healthy}
+
+networks:
+  # edge: cloudflared <-> web only. Dynamic addresses come from the upper
+  # half, so nothing else can be handed cloudflared's fixed, trusted .10
+  # (review E9).
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+          ip_range: 172.30.50.128/25
+
+volumes:
+  clamdata:
