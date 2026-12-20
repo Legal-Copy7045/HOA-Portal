@@ -1,0 +1,1074 @@
+"""Roll-out (0.55): inviting every home's owners in batches and getting them
+signed up.
+
+Builds on the invitations of D4/D50/D59: an invitation grants nothing, goes
+only to the email on the person's record (or, with the optional feature
+``paper_invitations``, as a printed letter to the postal address on the
+record), its link or code is single use, expires and is never a second
+factor. This module adds what a go-live needs:
+
+- one status per owner, derived from their login, authenticators,
+  invitations and bounces (``owner_status``), with the last action and date;
+- batches of invitation emails and one-click gentle reminders under a daily
+  cap (governing rule ``invitations.daily_cap``) that protects the
+  association's sending reputation; the cap is counted from the audit log
+  (append-only) and taken under an advisory lock, so two board members
+  sending at once cannot pass it;
+- printed letters with a one-time sign-up code and a QR code, made on demand
+  and never stored, recorded as printed and then as mailed on the
+  invitation itself (not in Paper mail: a mailing keeps its letter text and
+  reprints from it, which would keep or reprint the codes);
+- a My items line and a weekly board email (digest-aware) with the count of
+  owners who haven't signed up some days after their invitation.
+
+Board only (``invite.send``): the roll-out lists the register of owners,
+which the sysadmin never sees (D9). Audit carries ids and counts only, never
+a name, address or code, and nothing here logs.
+"""
+
+from __future__ import annotations
+
+import datetime
+import secrets
+from dataclasses import dataclass, field
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Min
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts import services
+from accounts.models import Invitation, InvitationChannel
+from audit.services import record_event
+from core.policy import require
+from core.scoping import system_access
+
+STATUS_LABELS = {
+    "not_invited": "Not invited",
+    "invited": "Invited",
+    "opened": "Opened the invitation",
+    "expired": "Invitation expired",
+    "no_authenticator": "Signed in, no passkey or app yet",
+    "signed_up": "Signed up",
+    "backup_set": "Signed up, with a backup way in",
+    "bounced": "Email does not arrive",
+    "no_email": "No email on record",
+    "login_off": "Sign-in switched off",
+}
+STATUS_TONES = {
+    "not_invited": "warning",
+    "invited": "info",
+    "opened": "info",
+    "expired": "warning",
+    "no_authenticator": "warning",
+    "signed_up": "success",
+    "backup_set": "success",
+    "bounced": "danger",
+    "no_email": "warning",
+    "login_off": "neutral",
+}
+SIGNED_UP = frozenset({"signed_up", "backup_set"})
+# Who a batch email may go to, who a reminder may go to, who gets a letter.
+SENDABLE = frozenset({"not_invited", "expired"})
+WAITING = frozenset({"invited", "opened", "expired"})
+FILTERS = (
+    ("needs", "Not invited yet", frozenset({"not_invited", "expired"})),
+    ("waiting", "Invited, waiting", frozenset({"invited", "opened"})),
+    ("paper", "No email or bouncing", frozenset({"no_email", "bounced"})),
+    ("started", "No passkey or app yet", frozenset({"no_authenticator"})),
+    ("signed", "Signed up", SIGNED_UP),
+)
+NEXT_SIZES = (10, 20)
+MAX_BATCH = 200
+
+# The printed letter's code: 16 characters of an alphabet without 0/O and
+# 1/I/L look-alikes (31 symbols, about 79 bits), typed in groups of four.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # nosec B105 - an alphabet, not a secret
+CODE_LENGTH = 16
+
+
+class RolloutError(ValueError):
+    """Safe to show to the board."""
+
+
+# --- Status -------------------------------------------------------------------
+
+
+def owner_status(
+    *,
+    has_login: bool,
+    login_active: bool = True,
+    strong: int = 0,
+    by_phone: bool = False,
+    has_email: bool,
+    bouncing: bool,
+    invitation=None,
+    now=None,
+) -> str:
+    """One owner's roll-out status (pure: everything is passed in).
+
+    A login decides first (switched off, no passkey or app yet, signed up
+    (a passkey or app, or working codes by phone), or signed up with a second
+    strong way in). Without one: a live printed
+    letter is "invited"/"opened"; an emailed invitation to a bouncing address
+    is "bounced" (it never arrived); otherwise no email, a bouncing address,
+    a live invitation (opened or not), an expired one, or none."""
+    now = now or timezone.now()
+    if has_login:
+        if not login_active:
+            return "login_off"
+        if strong >= 2:
+            return "backup_set"
+        # D164: codes by phone that work for this homeowner-side login are
+        # its way in, so it is signed up (never "no passkey or app yet").
+        return "signed_up" if strong == 1 or by_phone else "no_authenticator"
+    inv = invitation if invitation is not None and not invitation.revoked_at else None
+    live = inv is not None and not inv.accepted_at and inv.expires_at > now
+    paper = inv is not None and inv.channel == InvitationChannel.PAPER
+    if live and (paper or not bouncing) and (paper or has_email):
+        return "opened" if inv.opened_at else "invited"
+    if not has_email:
+        return "no_email"
+    if bouncing:
+        return "bounced"
+    if inv is not None and not inv.accepted_at and inv.expires_at <= now:
+        return "expired"
+    return "not_invited"
+
+
+def last_action(invitation, *, joined_at=None, bounce_at=None) -> tuple[str, object]:
+    """(what happened last, when) for the roll-out's "Last action" column."""
+    events: list[tuple[object, str]] = []
+    inv = invitation
+    if inv is not None:
+        paper = inv.channel == InvitationChannel.PAPER
+        events.append((inv.created_at, "Letter prepared" if paper else "Invitation queued"))
+        if inv.sent_at:
+            if paper:
+                label = "Letter printed"
+            elif inv.reminded_at and inv.sent_at >= inv.reminded_at:
+                label = "Reminder emailed"
+            else:
+                label = "Invitation emailed"
+            events.append((inv.sent_at, label))
+        if inv.reminded_at:
+            events.append((inv.reminded_at, "Reminder queued"))
+        if inv.mailed_at:
+            events.append((inv.mailed_at, "Letter mailed"))
+        if inv.opened_at:
+            events.append((inv.opened_at, "Typed the code" if paper else "Opened the link"))
+        if inv.accepted_at:
+            events.append((inv.accepted_at, "Created a login"))
+        if inv.revoked_at:
+            events.append((inv.revoked_at, "Invitation canceled"))
+    if joined_at and (inv is None or not inv.accepted_at):
+        events.append((joined_at, "Created a login"))
+    if bounce_at:
+        events.append((bounce_at, "Email bounced"))
+    if not events:
+        return ("", None)
+    at, label = max(events, key=lambda e: e[0])
+    return (label, at)
+
+
+def _strong_counts(user_ids) -> dict[int, int]:
+    from allauth.mfa.models import Authenticator
+
+    out: dict[int, int] = {}
+    totp: set[int] = set()
+    for user_id, kind in Authenticator.objects.filter(
+        user_id__in=list(user_ids),
+        type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
+    ).values_list("user_id", "type"):
+        if kind == Authenticator.Type.WEBAUTHN:
+            out[user_id] = out.get(user_id, 0) + 1
+        elif user_id not in totp:
+            totp.add(user_id)
+            out[user_id] = out.get(user_id, 0) + 1
+    return out
+
+
+def _bounce_last(person):
+    from comms import bounces
+
+    found = bounces.bouncing(person)
+    return max((b["last"] for b in found), default=None) if found else None
+
+
+@dataclass
+class Overview:
+    homes: list  # [{"lot", "owners": [entry, ...]}]
+    owners: list  # every owner entry once (a person owning two homes: once)
+    counts: dict
+    total: int
+    signed: int
+
+
+def overview(now=None) -> Overview:
+    """Every home with its current owners and each owner's status, last
+    action and what the roll-out can do for them. Board only: the caller
+    checks ``invite.send``."""
+    from community.models import Lot, Ownership
+
+    now = now or timezone.now()
+    with system_access("roll-out"):
+        lots = list(Lot.objects.order_by("number"))
+        owned = list(
+            Ownership.objects.active()
+            .select_related("person", "person__user", "lot")
+            .order_by("lot__number", "person__display_name", "person_id")
+        )
+        people = {o.person_id: o.person for o in owned}
+        latest: dict[int, Invitation] = {}
+        for inv in Invitation.objects.filter(person_id__in=list(people)).order_by(
+            "created_at", "id"
+        ):
+            latest[inv.person_id] = inv
+        strong = _strong_counts(p.user_id for p in people.values() if p.user_id)
+        from accounts import phone_signin
+
+        by_phone = phone_signin.working_user_ids(
+            p.user_id for p in people.values() if p.user_id and not strong.get(p.user_id)
+        )
+        entries: dict[int, dict] = {}
+        for pid, person in people.items():
+            inv = latest.get(pid)
+            has_login = person.user_id is not None
+            bounce_at = None
+            if not has_login and person.email:
+                bounce_at = _bounce_last(person)
+            status = owner_status(
+                has_login=has_login,
+                login_active=bool(has_login and person.user.is_active),
+                strong=strong.get(person.user_id, 0),
+                by_phone=person.user_id in by_phone,
+                has_email=bool(person.email),
+                bouncing=bounce_at is not None,
+                invitation=inv,
+                now=now,
+            )
+            label, at = last_action(
+                inv,
+                joined_at=person.user.date_joined if has_login else None,
+                bounce_at=bounce_at,
+            )
+            live_paper = (
+                inv is not None
+                and inv.channel == InvitationChannel.PAPER
+                and inv.status == "pending"
+            )
+            entries[pid] = {
+                "person": person,
+                "status": status,
+                "label": STATUS_LABELS[status],
+                "tone": STATUS_TONES[status],
+                "last_label": label,
+                "last_at": at,
+                "invitation": inv,
+                "can_email": status in SENDABLE,
+                "can_letter": not has_login and (not person.email or bounce_at is not None),
+                "letter_to_mail": live_paper and inv.mailed_at is None,
+                "homes": [],
+            }
+    homes = []
+    by_lot: dict[int, list] = {}
+    for o in owned:
+        entry = entries[o.person_id]
+        entry["homes"].append(o.lot)
+        by_lot.setdefault(o.lot_id, []).append(entry)
+    for lot in lots:
+        homes.append({"lot": lot, "owners": by_lot.get(lot.pk, [])})
+    counts = dict.fromkeys(STATUS_LABELS, 0)
+    for entry in entries.values():
+        counts[entry["status"]] += 1
+    signed = sum(counts[s] for s in SIGNED_UP)
+    return Overview(homes, list(entries.values()), counts, len(entries), signed)
+
+
+def filter_homes(ov: Overview, key: str) -> list:
+    """Homes with only the owners matching a filter (``FILTERS`` key, a
+    single status, or "stale"); no filter: every home."""
+    statuses = {k: s for k, _label, s in FILTERS}.get(key)
+    if statuses is None and key in STATUS_LABELS:
+        statuses = frozenset({key})
+    if key == "stale":
+        ids = set(stale_person_ids())
+        out = []
+        for home in ov.homes:
+            owners = [e for e in home["owners"] if e["person"].pk in ids]
+            if owners:
+                out.append({"lot": home["lot"], "owners": owners})
+        return out
+    if statuses is None:
+        return ov.homes
+    out = []
+    for home in ov.homes:
+        owners = [e for e in home["owners"] if e["status"] in statuses]
+        if owners:
+            out.append({"lot": home["lot"], "owners": owners})
+    return out
+
+
+def next_not_invited(ov: Overview, n: int) -> list[int]:
+    """The next ``n`` owners (by home number) an invitation email can go to."""
+    out: list[int] = []
+    for home in ov.homes:
+        for entry in home["owners"]:
+            pid = entry["person"].pk
+            if entry["can_email"] and pid not in out:
+                out.append(pid)
+                if len(out) >= n:
+                    return out
+    return out
+
+
+# --- The daily cap -------------------------------------------------------------
+
+
+def daily_cap() -> int:
+    from community.rules import rule
+
+    return int(rule("invitations.daily_cap") or 40)
+
+
+def _day_start(now=None) -> datetime.datetime:
+    now = now or timezone.now()
+    day = timezone.localdate(now)
+    return timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+
+
+def sent_today(now=None) -> int:
+    """Invitation and reminder emails queued since midnight (community time),
+    counted from the audit log: every new email invitation (batches, Invite
+    everyone, a person's page, an approved account change) and every
+    re-send or reminder. Printed letters are not email."""
+    from audit.models import AuditEvent
+
+    events = AuditEvent.objects.filter(
+        action__in=("invite.created", "invite.resent"), occurred_at__gte=_day_start(now)
+    )
+    return events.count() - events.filter(metadata__channel=InvitationChannel.PAPER).count()
+
+
+def remaining_today(now=None) -> int:
+    return max(0, daily_cap() - sent_today(now))
+
+
+@dataclass
+class BatchResult:
+    sent: int = 0
+    skipped: int = 0
+    capped: int = 0
+    # Who was sent, skipped or held back for another day (person ids), for
+    # callers that report per person (Transfer to new owner).
+    sent_ids: list = field(default_factory=list)
+    skipped_ids: list = field(default_factory=list)
+    capped_ids: list = field(default_factory=list)
+
+
+def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchResult:
+    """Send invitations (``items`` are Person records) or gentle reminders
+    (``items`` are Invitations) until today's cap is reached; the rest are
+    counted as ``capped`` and wait for another day. One advisory lock per
+    day serialises batches, so two board members cannot pass the cap."""
+    from core.locks import lock
+
+    require(actor, "invite.resend" if reminder else "invite.send")
+    result = BatchResult()
+    items = list(items)[:MAX_BATCH]
+    if not items:
+        return result
+    with transaction.atomic():
+        lock("accounts_invitation_daily_cap", timezone.localdate().toordinal())
+        left = remaining_today()
+        for item in items:
+            pid = item.person_id if reminder else item.pk
+            if result.sent >= left:
+                result.capped += 1
+                result.capped_ids.append(pid)
+                continue
+            try:
+                if reminder:
+                    services.resend_invitation(item, actor=actor, request=request, reminder=True)
+                else:
+                    services.create_invitation(person=item, actor=actor, request=request)
+            except services.InvitationError:
+                result.skipped += 1
+                result.skipped_ids.append(pid)
+                continue
+            result.sent += 1
+            result.sent_ids.append(pid)
+        record_event(
+            "invite.batch_sent",
+            actor=actor,
+            request=request,
+            metadata={
+                "count": result.sent,
+                "skipped": result.skipped,
+                "capped": result.capped,
+                "reminder": reminder,
+            },
+        )
+    return result
+
+
+def send_batch(person_ids, *, actor, request=None) -> BatchResult:
+    """The roll-out's "Send": invitation emails to the chosen owners who can
+    get one (not invited yet, or expired); anyone else is skipped."""
+    require(actor, "invite.send")
+    wanted = _ids(person_ids)
+    ov = overview()
+    chosen = [e["person"] for e in ov.owners if e["person"].pk in wanted and e["can_email"]]
+    result = send_capped(chosen, actor=actor, request=request)
+    result.skipped += len(wanted) - len(chosen)
+    return result
+
+
+def reminders_due(ov: Overview, days: int | None = None, now=None) -> list[Invitation]:
+    """Emailed invitations a reminder would go to: the owner hasn't signed up,
+    the address doesn't bounce, and the last email or reminder is at least
+    ``invitations.reminder_days`` old."""
+    from community.rules import rule
+
+    now = now or timezone.now()
+    days = int(days if days is not None else (rule("invitations.reminder_days") or 7))
+    cutoff = now - datetime.timedelta(days=days)
+    out = []
+    for e in ov.owners:
+        inv = e["invitation"]
+        if e["status"] not in WAITING or inv is None or inv.channel != InvitationChannel.EMAIL:
+            continue
+        last = inv.reminded_at or inv.sent_at or inv.created_at
+        if last <= cutoff:
+            out.append(inv)
+    return out
+
+
+def send_reminders(*, actor, request=None) -> BatchResult:
+    require(actor, "invite.resend")
+    require(actor, "invite.send")
+    return send_capped(reminders_due(overview()), actor=actor, request=request, reminder=True)
+
+
+def preview(*, reminder: bool = False, version: str = "owner") -> dict:
+    """The email as people will get it, with made-up details and the personal
+    link shown as a placeholder (the link is made only when the email is
+    sent). ``version``: "owner", "household" or "no_home" (B084)."""
+    from accounts import invite_email
+
+    ttl = datetime.timedelta(hours=settings.INVITE_TTL_HOURS)
+    link = settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/"
+    if version not in (invite_email.OWNER, invite_email.HOUSEHOLD, invite_email.NO_HOME):
+        version = invite_email.OWNER
+    parts = invite_email.compose(
+        person=None,
+        link=link,
+        expires_at=timezone.now() + ttl,
+        sample=version,
+        reminder=reminder,
+    )
+    return {"subject": parts["subject"], "body": parts["text"]}
+
+
+def _ids(values) -> set[int]:
+    out = set()
+    for v in values or ():
+        text = str(v).strip()
+        if text.isascii() and text.isdigit() and len(text) < 10:
+            out.add(int(text))
+    return out
+
+
+# --- Who hasn't signed up (My items, the weekly board email) -------------------
+
+
+def nudge_days() -> int:
+    from community.rules import rule
+
+    return int(rule("invitations.board_nudge_days") or 14)
+
+
+def stale_person_ids(days: int | None = None, now=None) -> list[int]:
+    """Current owners first invited at least ``days`` ago (an invitation not
+    cancelled) who still have no login with a passkey or app (or working
+    codes by phone, D164). A few queries,
+    no bounce lookups: cheap enough for My items."""
+    from allauth.mfa.models import Authenticator
+
+    from community.models import Ownership, Person
+
+    now = now or timezone.now()
+    cutoff = now - datetime.timedelta(days=days if days is not None else nudge_days())
+    with system_access("roll-out stale count"):
+        # One query (0.56.0): the owners and the signed-up people as subqueries.
+        owners = Ownership.objects.active().values("person_id")
+        enrolled = Authenticator.objects.filter(
+            type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+        ).values("user_id")
+        signed = Person.objects.filter(user__isnull=False, user_id__in=enrolled).values("pk")
+        first = (
+            Invitation.objects.filter(person_id__in=owners, revoked_at__isnull=True)
+            .exclude(person_id__in=signed)
+            .values("person_id")
+            .annotate(first=Min("created_at"))
+            .filter(first__lte=cutoff)
+            .values_list("person_id", flat=True)
+        )
+        found = set(first)
+        if not found:
+            return []
+        # D164: a homeowner-side login whose codes by phone work signed up
+        # too (asked only when someone is left, so My items stays cheap).
+        logins = dict(
+            Person.objects.filter(pk__in=found, user__isnull=False).values_list("pk", "user_id")
+        )
+    if logins:
+        from accounts import phone_signin
+
+        by_phone = phone_signin.working_user_ids(logins.values())
+        found -= {pk for pk, uid in logins.items() if uid in by_phone}
+    return sorted(found)
+
+
+def stale_title(n: int, days: int) -> str:
+    verb = "hasn't" if n == 1 else "haven't"
+    return f"Invitations: {n} owner{'' if n == 1 else 's'} {verb} signed up after {days} days"
+
+
+def board_items(user) -> list:
+    """My items for the board (``invite.send``): one line with the count."""
+    from core.my_items import Item
+    from core.policy import can
+
+    if not can(user, "invite.send"):
+        return []
+    days = nudge_days()
+    n = len(stale_person_ids(days))
+    if not n:
+        return []
+    return [
+        Item(
+            "Invitations",
+            stale_title(n, days),
+            "Send a gentle reminder, or print a letter for those with no working email",
+            reverse("rollout") + "?status=stale",
+            "info",
+            nav="rollout",
+        )
+    ]
+
+
+def weekly_board_nudge(now=None) -> int:
+    """The Monday board email (held for a digest by members who chose one):
+    the count only, and a link to Invitations. Returns the count."""
+    from comms.notify import mail_board
+    from community.services import board_emails
+
+    days = nudge_days()
+    n = len(stale_person_ids(days, now=now))
+    if not n:
+        return 0
+    body = (
+        f"{stale_title(n, days)[len('Invitations: ') :]}.\n\n"
+        "From Invitations you can send them a gentle reminder (a new link; the old one "
+        "stops working) or print a letter with a sign-up code for owners whose email is "
+        "missing or bouncing.\n\n"
+        f"{settings.PORTAL_BASE_URL}{reverse('rollout')}?status=stale\n\n"
+        f"-- \n{settings.SITE_NAME}"
+    )
+    mail_board(board_emails(), subject=stale_title(n, days), body=body, area="People")
+    record_event("invite.rollout_nudge", metadata={"count": n, "days": days})
+    return n
+
+
+# --- Printed letters (feature paper_invitations) --------------------------------
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def format_code(code: str) -> str:
+    return "-".join(code[i : i + 4] for i in range(0, len(code), 4))
+
+
+def normalize_code(text: str) -> str:
+    """A typed code without spaces or dashes, upper case; "" if it cannot be
+    one (wrong length or a character outside the alphabet)."""
+    raw = "".join(ch for ch in (text or "")[:64] if ch not in " -\t").upper()
+    if len(raw) != CODE_LENGTH or any(ch not in CODE_ALPHABET for ch in raw):
+        return ""
+    return raw
+
+
+def code_url(code: str) -> str:
+    return settings.PORTAL_BASE_URL + reverse("invite_landing", args=[code])
+
+
+def entry_url() -> str:
+    return settings.PORTAL_BASE_URL + reverse("invite_code")
+
+
+def _require_letters(actor) -> None:
+    from core import features
+
+    require(actor, "invite.send")
+    if not features.enabled("paper_invitations"):
+        raise RolloutError("Printed invitation letters are switched off (Features).")
+
+
+def names_words(names: list[str]) -> str:
+    """ "Morgan Lee", "Morgan Lee and Casey Lee", "A, B and C"."""
+    names = [n for n in names if n]
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def home_groups(entries) -> list[tuple]:
+    """One printed letter per home (D-OWNER-SETUP, owner 2026-12-19): the
+    chosen owners grouped by their first home, in the order chosen. An owner
+    with no home on record gets a letter of their own."""
+    groups: dict = {}
+    for entry in entries:
+        homes = entry.get("homes") or homes_of(entry["person"])
+        key = ("lot", homes[0].pk) if homes else ("person", entry["person"].pk)
+        groups.setdefault(key, (homes[0] if homes else None, []))[1].append(entry)
+    return list(groups.values())
+
+
+def _home_invitations(lot, group, *, actor, request) -> list[Invitation]:
+    """A paper invitation for each owner of ``group`` (one home's letter),
+    each naming the home; owners who can't get one are left out."""
+    out = []
+    for entry in group:
+        try:
+            inv = services.create_invitation(
+                person=entry["person"],
+                actor=actor,
+                request=request,
+                send_email=False,
+                channel=InvitationChannel.PAPER,
+            )
+        except services.InvitationError:
+            continue
+        if lot is not None:
+            with system_access("printed invitation: home"):
+                Invitation.objects.filter(pk=inv.pk).update(letter_lot=lot)
+                inv.letter_lot = lot
+        out.append(inv)
+    return out
+
+
+def _share_code(invitations, code: str, *, mailed: bool = False) -> None:
+    """Give the letter's code to every owner it covers (only its hash is kept)."""
+    now = timezone.now()
+    with system_access("printed invitation"):
+        for inv in invitations:
+            locked = Invitation.objects.select_for_update().get(pk=inv.pk)
+            locked.token_hash = services.token_hash(code)
+            locked.sent_at = now
+            locked.send_count = (locked.send_count or 0) + 1
+            locked.save(update_fields=["token_hash", "sent_at", "send_count"])
+            inv.token_hash, inv.sent_at, inv.send_count = (
+                locked.token_hash,
+                locked.sent_at,
+                locked.send_count,
+            )
+
+
+def _bind_letter(invitations) -> None:
+    """Tie the invitations of one mailed letter together before its code is
+    made: they share a hash nobody holds (the code is made at the final
+    render), so a later letter for one of the home's owners is never
+    rotated by this one."""
+    placeholder = services.token_hash(new_code())
+    with system_access("printed invitation: one letter"):
+        Invitation.objects.filter(pk__in=[i.pk for i in invitations]).update(token_hash=placeholder)
+    for inv in invitations:
+        inv.token_hash = placeholder
+
+
+def letter_siblings(inv: Invitation) -> list[Invitation]:
+    """The open printed invitations one home's letter covers (``inv`` first):
+    those of the same home that share this letter's current code."""
+    if not inv.letter_lot_id or not inv.token_hash:
+        return [inv]
+    with system_access("printed invitation: the home's owners"):
+        others = list(
+            Invitation.objects.pending()
+            .filter(
+                channel=InvitationChannel.PAPER,
+                letter_lot_id=inv.letter_lot_id,
+                token_hash=inv.token_hash,
+            )
+            .exclude(pk=inv.pk)
+            .select_related("person")
+            .order_by("created_at", "pk")
+        )
+    return [inv, *others]
+
+
+def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
+    """Make a printed invitation for the chosen owners with no login whose
+    email is missing or bouncing, ONE LETTER PER HOME (D-OWNER-SETUP, owner
+    2026-12-19), and return (PDF, letters). Each letter has a new one-time
+    code (only its hash is kept), shared by every owner it covers and valid
+    for ``invitations.letter_days``; printing again replaces the earlier
+    code. The PDF is made inside the transaction and never stored: if it
+    cannot be made, no code is issued."""
+    _require_letters(actor)
+    wanted = _ids(person_ids)
+    ov = overview()
+    chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
+    if not chosen:
+        raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+    letters = []
+    with transaction.atomic():
+        for lot, group in home_groups(chosen[:MAX_BATCH]):
+            invs = _home_invitations(lot, group, actor=actor, request=request)
+            if not invs:
+                continue
+            code = new_code()
+            _share_code(invs, code)
+            entry = next(e for e in group if e["person"].pk == invs[0].person_id)
+            letters.append(
+                {
+                    "entry": entry,
+                    "invitation": invs[0],
+                    "code": code,
+                    "names": names_words([i.person.display_name for i in invs]),
+                    "invitations": invs,
+                }
+            )
+        if not letters:
+            raise RolloutError("None of these owners can get a letter now.")
+        data = letters_pdf(letters)
+        people = [i.person_id for x in letters for i in x["invitations"]]
+        record_event(
+            "invite.letters_printed",
+            actor=actor,
+            request=request,
+            # Which owners got a code (ids only, BUG-004): a sign-up from a
+            # letter can be traced to the letter and who printed it.
+            metadata={
+                "count": len(letters),
+                "skipped": len(wanted) - len(people),
+                "person_ids": ",".join(str(x) for x in people),
+            },
+        )
+    return data, len(letters)
+
+
+def homes_of(person) -> list:
+    """The homes ``person`` is on the deed of today (oldest first)."""
+    from community.models import Ownership
+
+    with system_access("printed invitation: homes"):
+        return [
+            o.lot
+            for o in Ownership.objects.active()
+            .filter(person=person)
+            .select_related("lot")
+            .order_by("start_date", "pk")
+        ]
+
+
+def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
+    """One printed invitation (the same two pages as Print letters) for a
+    letter sent by mail (0.71.0, comms/document_send.py), covering every owner
+    of the home it was made for (D-OWNER-SETUP). ``final`` (it is being
+    printed or handed to the print-and-mail service) gives it a new one-time
+    code, replacing any earlier one; otherwise a sample code is shown and
+    nothing changes."""
+    with system_access("printed invitation"):
+        person = inv.person
+        letter_home = inv.letter_lot
+    homes = homes_of(person)
+    if letter_home is not None:
+        # The home the letter was made for comes first (an owner of two homes).
+        homes = [letter_home, *(h for h in homes if h.pk != letter_home.pk)]
+    siblings = letter_siblings(inv)
+    code = "X" * CODE_LENGTH
+    if final:
+        if inv.status in ("accepted", "revoked", "expired"):
+            raise RolloutError("This invitation can no longer be used.")
+        code = new_code()
+        with transaction.atomic():
+            _share_code(siblings, code)
+    with system_access("printed invitation: names"):
+        names = names_words([i.person.display_name for i in siblings])
+    entry = {"person": person, "homes": homes}
+    return letters_pdf([{"entry": entry, "invitation": inv, "code": code, "names": names}])
+
+
+def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=None) -> dict:
+    """Send printed invitations by mail (owner 2026-12-04): for each chosen
+    owner with no login whose email is missing or bouncing, a paper
+    invitation (as Print letters) in a Paper mail letter of its own, sent at
+    once through the print-and-mail service when it is ready (its code is
+    made only then, so the letter the service prints is the one that
+    works), otherwise waiting in Paper mail, where printing it makes the
+    code. Nothing needs to come back: the owner signs up with the code or
+    the QR link. Returns counts and the mailing ids."""
+    from comms import document_send
+
+    _require_letters(actor)
+    require(actor, "mail.print")
+    wanted = _ids(person_ids)
+    ov = overview()
+    chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
+    if not chosen:
+        raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+    out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
+    for lot, group in home_groups(chosen[:MAX_BATCH]):
+        # One letter per home (D-OWNER-SETUP): its owners share one code.
+        invs = _home_invitations(lot, group, actor=actor, request=request)
+        out["skipped"] += len(group) - len(invs)
+        if not invs:
+            continue
+        _bind_letter(invs)
+        inv = invs[0]
+        try:
+            result = document_send.send(
+                "invitation",
+                str(inv.pk),
+                channel=document_send.MAIL,
+                mail_class=mail_class,
+                actor=actor,
+                request=request,
+                prepared=True,
+            )
+        except document_send.SendError:
+            out["skipped"] += len(invs)
+            continue
+        out["mailings"].append(result["mailing_id"])
+        post = result["post"]
+        if post in ("service", "service_queued"):
+            out["sent"] += 1
+            record_mailed([i.pk for i in invs], actor=actor, request=request)
+        elif post == "service_test":
+            out["test"] += 1
+        elif post == "service_failed":
+            out["failed"] += 1
+        else:
+            out["waiting"] += 1
+    out["skipped"] += len(wanted) - len(chosen)
+    if not out["mailings"]:
+        raise RolloutError("None of these owners can get a letter now.")
+    return out
+
+
+def _long(value) -> str:
+    day = timezone.localdate(value) if isinstance(value, datetime.datetime) else value
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def letters_pdf(letters: list[dict]) -> bytes:
+    """The printed invitations in the house style (0.58.0), two pages per
+    owner, each owner starting on a new sheet. Page 1: the letterhead, the
+    owner at the envelope window, the date and the board's welcome letter
+    (D157) with the closing. Page 2, "Getting started with the owner portal":
+    the personal sign-up code in a box with its QR code, the sign-up steps and
+    how to pay. Both pages carry the letterhead and the footer."""
+    from community import welcome_letter
+    from community.services import postal_address
+    from core import pdf
+
+    paras: list = []
+    for i, letter in enumerate(letters):
+        entry = letter["entry"]
+        person = entry["person"]
+        lot = entry["homes"][0] if entry["homes"] else None
+        address, _source = postal_address(person, lot)
+        if i:
+            paras.append(("pagebreak", ""))
+        # Page 1: the board's formal welcome letter (owner 2026-12-01, D157).
+        names = letter.get("names") or person.display_name
+        paras += welcome_letter.letter_pdf_paragraphs(
+            names=names,
+            address_lines=[x for x in (address or "").splitlines() if x.strip()],
+            salutation=names,
+            person=person,
+            lot=lot,
+        )
+        paras += pdf.letter_closing()
+        # "Prefer to get these by email?" (owner 2026-12-02).
+        paras += pdf.prefer_email_box("invitation")
+        paras.append(("pagebreak", ""))
+        paras += getting_started_paragraphs(letter, lot)
+    return pdf.render(paras, title="Invitation letters")
+
+
+def getting_started_paragraphs(letter: dict, lot) -> list:
+    """Page 2 of a printed invitation: the sign-up code box with its QR code,
+    the steps to sign up, and how to pay the monthly charge."""
+    from community.terms import term_text
+    from core import pdf
+    from core.qr import matrix
+    from ledger.services import check_payment_details
+    from payments.services import (
+        ONLINE_METHODS,
+        autopay_on,
+        check_lead,
+        checks_accepted,
+        online_payments_enabled,
+    )
+
+    inv, code = letter["invitation"], letter["code"]
+    out: list = [
+        *pdf.letterhead(continues=True),
+        ("gap", ""),
+        ("heading", "Getting started with the owner portal"),
+        ("space", ""),
+        (
+            "para",
+            f"You are invited to create your login to the owner portal at "
+            f"{pdf.portal_address()}. Your home's sign-up code:",
+        ),
+        ("box_start", ""),
+        ("big", format_code(code)),
+        (
+            "normal",
+            f"Go to {pdf.plain(entry_url())} and type the code, or scan the QR code "
+            "below with your phone's camera.",
+        ),
+        (
+            "qr",
+            pdf.QrBlock(
+                matrix(code_url(code)),
+                caption=(
+                    "**Scan to sign up**",
+                    "Opens the sign-up page with your code filled in.",
+                    "",
+                    f"**The code works once and expires on {_long(inv.expires_at)}.**",
+                    "Keep this letter private: the code is for your home's owners only. It "
+                    "is not a password, and nobody from the association will ask you for it.",
+                    "You were sent this letter because you have been added as a member "
+                    "of the association. Questions? Ask the board.",
+                    # 0.88.0 review P-L4: the neutral safety line, as in the email.
+                    f"To be safe, you can also open the portal by typing "
+                    f"{pdf.portal_address()} into your browser.",
+                ),
+            ),
+        ),
+        ("box_end", ""),
+        ("space", ""),
+        ("subheading", "Signing up"),
+        # D-OWNER-SETUP (owner 2026-12-19): one code per home, no password.
+        ("normal", "1.  Pick your name (one code per home; you can invite the other owners)."),
+        ("normal", "2.  Confirm an email address of your own (we email you a 6-digit number)."),
+        (
+            "normal",
+            "3.  Choose how you sign in: a passkey, an authenticator app or a text code. "
+            "No password needed.",
+        ),
+        ("space", ""),
+        (
+            "para",
+            "You need an email address to use the portal. If you would rather not, nothing "
+            "changes: official notices keep coming by mail.",
+        ),
+        ("subheading", term_text("Paying your {term}")),
+    ]
+    if online_payments_enabled():
+        out.append(
+            (
+                "para",
+                # Online first (owner 2026-12-04).
+                "**Pay online, the quickest way:** in the owner portal, use **Pay now** on My "
+                f"account to pay {ONLINE_METHODS}."
+                + (
+                    " Or set up autopay there so your charges are paid automatically when due."
+                    if autopay_on()
+                    else ""
+                ),
+            )
+        )
+    else:
+        out.append(("para", "In the owner portal you can see your account and statements."))
+    if lot is not None:
+        details = check_payment_details(lot)
+        # The check paragraph only while checks are accepted (D161, rule
+        # payments.accept_checks) and a remit-to address is set.
+        if details["remit_lines"] and checks_accepted():
+            out.append(
+                (
+                    "para",
+                    f"{check_lead()}Make it payable to **{pdf.plain(details['payable_to'])}**, "
+                    f"mail it to {pdf.plain(', '.join(details['remit_lines']))} and write your "
+                    f"account number **{pdf.plain(details['account_number'])}** in the memo.",
+                )
+            )
+        elif not online_payments_enabled():
+            out.append(("para", "To pay, please contact the board to arrange payment."))
+    out += [
+        ("gap", ""),
+        (
+            "small",
+            "You were sent this letter because you have been added as a member of "
+            "the association. If you have any questions, please ask the board.",
+        ),
+    ]
+    return out
+
+
+def letters_to_mail() -> list[Invitation]:
+    """Printed letters still open and not yet recorded as mailed."""
+    with system_access("letters to mail"):
+        rows = list(
+            Invitation.objects.pending()
+            # Printed (a code was made): a letter waiting in Paper mail only
+            # holds a placeholder hash and no sent_at.
+            .filter(channel=InvitationChannel.PAPER, mailed_at__isnull=True, sent_at__isnull=False)
+            .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
+            .order_by("created_at")
+        )
+    # One letter per home (D-OWNER-SETUP): its owners share a code, one row.
+    seen, out = set(), []
+    for inv in rows:
+        if inv.token_hash in seen:
+            continue
+        seen.add(inv.token_hash)
+        out.append(inv)
+    return out
+
+
+def record_mailed(invitation_ids, *, actor, request=None) -> int:
+    """The board posted the letters: record them as mailed (the roll-out's
+    "Letter mailed"). Returns how many."""
+    _require_letters(actor)
+    wanted = _ids(invitation_ids)
+    now = timezone.now()
+    with transaction.atomic(), system_access("record letters mailed"):
+        # A home's letter covers its owners (D-OWNER-SETUP): mark them all.
+        hashes = set(
+            Invitation.objects.pending()
+            .filter(pk__in=wanted, channel=InvitationChannel.PAPER)
+            .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
+            .values_list("token_hash", flat=True)
+        )
+        if hashes:
+            wanted |= set(
+                Invitation.objects.pending()
+                .filter(channel=InvitationChannel.PAPER, token_hash__in=hashes)
+                .values_list("pk", flat=True)
+            )
+        rows = list(
+            Invitation.objects.select_for_update()
+            .pending()
+            .filter(pk__in=wanted, channel=InvitationChannel.PAPER, mailed_at__isnull=True)
+        )
+        for inv in rows:
+            inv.mailed_at = now
+            inv.mailed_by = actor
+            inv.save(update_fields=["mailed_at", "mailed_by"])
+        if rows:
+            record_event(
+                "invite.letters_mailed",
+                actor=actor,
+                request=request,
+                metadata={"count": len(rows)},
+            )
+    return len(rows)
