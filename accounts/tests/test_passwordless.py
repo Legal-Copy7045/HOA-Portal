@@ -206,6 +206,68 @@ def test_the_sign_in_email_has_a_link_that_keeps_the_code_off_the_server(client)
     assert "?code=" not in body
 
 
+# --- Sign-in page tidy (owner 2026-12-20) ----------------------------------------------
+
+
+def test_the_sign_in_page_asks_for_the_email_once(client):
+    """ "If you want to use a password, don't ask for the mail address again": one
+    Email field for the emailed code and the folded password."""
+    page = client.get(reverse("account_login")).content.decode()
+    assert page.count('type="email"') == 1
+    assert 'name="login"' in page and 'name="email"' not in page
+    # The code button sends the one form to the code request; the password's own
+    # Sign in button and the Enter key in the password box sign in.
+    assert f'formaction="{reverse("account_request_login_code")}"' in page
+    assert 'id="password_sign_in"' in page and 'data-enter-presses="password_sign_in"' in page
+    assert page.index('data-testid="email-code"') < page.index('data-testid="signin-password"')
+
+
+def test_no_explanation_under_the_passkey_button(client):
+    page = client.get(reverse("account_login")).content.decode()
+    assert "Sign in with a passkey" in page
+    assert "fingerprint" not in page and "screen lock" not in page
+
+
+def test_show_password_is_an_eye_at_the_end_of_the_box(client):
+    page = client.get(reverse("account_login")).content.decode()
+    assert "Show password</label>" not in page and "data-show-password" not in page
+    box = re.search(r'<div class="password-box">(.*?)</div>', page, re.S).group(1)
+    assert box.index('id="id_password"') < box.index('data-reveal-password="id_password"')
+    assert 'aria-label="Show password"' in box and 'aria-pressed="false"' in box
+    assert "icons.svg#eye" in box and "icons.svg#eye-off" in box
+
+
+def test_the_shared_field_requests_a_sign_in_code(client):
+    """SigninCodeForm reads the email from ``login`` when no ``email`` is sent."""
+    user = make_member(lots=[LotFactory()])
+    mail.outbox = []
+    response = client.post(
+        reverse("account_request_login_code"),
+        {"login": user.email, "password": ""},  # nosec B105 - test-only
+    )
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_confirm_login_code"))
+    assert mail.outbox and mail.outbox[-1].to == [user.email]
+
+
+def test_the_shared_field_still_signs_in_with_a_password(client):
+    user = make_member(lots=[LotFactory()])
+    secret = "a long test password 41"  # nosec B105 - test-only
+    user.set_password(secret)
+    user.save()
+    response = client.post(reverse("account_login"), {"login": user.email, "password": secret})
+    # Password accepted: the second step (MFA or setup) follows, never this page again.
+    assert response.status_code == 302
+
+
+def test_an_unknown_email_gets_the_same_answer_as_a_known_one(client):
+    """No account enumeration through the shared field."""
+    mail.outbox = []
+    response = client.post(reverse("account_request_login_code"), {"login": "nobody@example.com"})
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_confirm_login_code"))
+
+
 def test_the_setup_window_skips_the_re_check_only_on_sign_in_method_pages(client):
     """Inside a passwordless sign-up's window the first sign-in method needs no
     re-check, but changing the email address still does."""

@@ -123,5 +123,5 @@ def signup_links() -> dict:
         letters = False
     from payments import pay_codes
 
-    # D-PAY-CODE: "Just want to pay?" while statement pay codes work.
+    # D-PAY-CODE: the "Pay here" link while statement pay codes work.
     return {"invite_code": letters, "pay_code": pay_codes.enabled()}

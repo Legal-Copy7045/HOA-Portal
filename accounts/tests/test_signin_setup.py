@@ -67,7 +67,10 @@ def test_invite_page_states_the_rule_and_helps_under_the_field(client):
     assert "at least 12 characters" in page
     assert 'id="id_password1_help"' in page and 'aria-describedby="id_password1_help"' in page
     assert page.index('id="id_password1"') < page.index('id="id_password1_help"')
-    assert 'data-show-password="id_password1 id_password2"' in page
+    # Owner 2026-12-20: an eye at the end of each password box, not a checkbox.
+    assert 'data-reveal-password="id_password1"' in page
+    assert 'data-reveal-password="id_password2"' in page
+    assert "data-show-password" not in page
     assert 'aria-current="step"' in page and "Choose a password" in page
     assert "passphrase" not in page.lower()
 

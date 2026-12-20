@@ -17,7 +17,6 @@
     <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="password">
       {% include "accounts/_password_field.html" with field=form.password1 minlength=form.min_length %}
       {% include "accounts/_password_field.html" with field=form.password2 %}
-      <label class="choice show-password"><input type="checkbox" data-show-password="{{ form.password1.auto_id }} {{ form.password2.auto_id }}"> Show password</label>
       <div class="form-actions"><button type="submit" class="secondary block">Save password and continue</button></div>
     </form>
   </details>

@@ -234,11 +234,14 @@ def _pay_online(lot: Lot):
 
 def _pay_code_block(lot: Lot, account: int | None = None):
     """A mailed statement's pay code and QR code (D-PAY-CODE, feature
-    ``statement_pay_codes``): a new code for every statement printed; it pays
-    this home's amount due without signing in. None while the feature is off."""
+    ``statement_pay_codes``): a new code for every statement printed; it lets
+    whoever holds it pay this home's amount due without signing in. None while
+    the feature is off, and for a home where an owner has a sign-in (owner
+    2026-12-20: only for people without an account; they get the usual
+    "Pay online" code instead)."""
     from payments import pay_codes
 
-    if not pay_codes.enabled():
+    if not pay_codes.enabled() or pay_codes.home_has_login(lot.pk):
         return None
     from accounts.rollout import format_code
     from core.qr import matrix
@@ -254,7 +257,7 @@ def _pay_code_block(lot: Lot, account: int | None = None):
             f"Scan the code, or go to {pdf.plain(pay_codes.entry_url())} and type "
             f"**{format_code(raw)}**.",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "The code pays this statement's amount due and nothing else. Keep it private.",
+            "This code only lets you pay this home's amount due. Keep it private.",
         ),
     )
 

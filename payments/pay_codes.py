@@ -64,6 +64,21 @@ def enabled(request=None) -> bool:
         return False
 
 
+def home_has_login(lot_id: int) -> bool:
+    """An owner of the home on record has a working sign-in (owner 2026-12-20:
+    "it should only appear on statements for people that don't have an
+    account"): such a household signs in to pay, so its statement carries the
+    usual "Pay online" QR code and no pay code."""
+    from community.models import Ownership
+
+    with system_access("pay code: does the home have a login"):
+        return (
+            Ownership.objects.active()
+            .filter(lot_id=lot_id, person__user__isnull=False, person__user__is_active=True)
+            .exists()
+        )
+
+
 def _hash(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 

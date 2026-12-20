@@ -257,14 +257,28 @@ var portalContent = (function () {
     Array.prototype.forEach.call(document.forms, function (form) { releaseWorking(form, ""); });
   });
 
-  // <input type="checkbox" data-show-password="id1 id2"> shows or hides those passwords.
-  document.addEventListener("change", function (e) {
-    var ids = e.target.getAttribute && e.target.getAttribute("data-show-password");
-    if (!ids) return;
-    ids.split(" ").forEach(function (id) {
-      var input = document.getElementById(id);
-      if (input) input.type = e.target.checked ? "text" : "password";
-    });
+  // <button data-reveal-password="id"> (the eye at the end of a password field, owner
+  // 2026-12-20) shows or hides that password; hidden until this script runs.
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-reveal-password]"), function (b) { b.hidden = false; });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button[data-reveal-password]");
+    if (!b) return;
+    var input = document.getElementById(b.getAttribute("data-reveal-password"));
+    if (!input) return;
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.setAttribute("aria-pressed", show ? "true" : "false");
+    b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  });
+  // <input data-enter-presses="button-id">: Enter in this field presses that button, not
+  // the form's first one (the sign-in page's password and its "Sign in", owner 2026-12-20).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    var id = e.target.getAttribute && e.target.getAttribute("data-enter-presses");
+    var button = id && document.getElementById(id);
+    if (!button) return;
+    e.preventDefault();
+    button.click();
   });
 
   // <select data-submit-on-change> sends its GET form at once (the Inbox's

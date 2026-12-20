@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.149.0 — 2026-12-20
+
+A tidier sign-in page and pay codes only for homes without a login (owner, 2026-12-20; D-PAY-CODE addenda).
+
+- Changed (owner: "Drop the text under a passkey"): no line of text under Sign in with a passkey.
+- Changed (owner: "If you want to use a password, don't ask for the mail address again"): the sign-in page asks for the email once; Email me a sign-in code and the folded Use a password instead both use it. Enter in the password box signs in.
+- Changed (owner: "Show Password should be the EYE icon at the end of the field"): every password box (sign-in and an invitation's Rather use a password?) has an eye at its right end that shows or hides the password, in place of the Show password checkbox.
+- Changed (owner: "If Pay by Code is turned on, it should only appear on statements for people that don't have an account"): a mailed statement carries a pay code only when no owner of the home has a working login; a home with one gets the usual Pay online code (sign in, My account).
+- Changed (owner: "The code doesn't pay anything"): "The code only lets you pay your home's amount due" on the pay page and the statement.
+- Changed (owner: move Pay by Code off the sign-in page): the pay page stays at its own address, /pay/, which the statement prints; the sign-in page keeps only a small "Have a statement code? Pay here" link at its foot.
+
 ## 0.147.0 — 2026-12-19
 
 The weather: one Pirate Weather lookup for the rain watch and the helpers, a weather card on the dashboard, a weather page, and units on My profile (owner, 2026-12-19; D-INSPECT addenda, D-ACORN-WEATHER, D-WEATHER-WIDGET, D-WEATHER-PAGE).

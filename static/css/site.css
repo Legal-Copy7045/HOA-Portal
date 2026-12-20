@@ -1122,7 +1122,17 @@ input.narrow { width: 5.5rem; }
 p.center { text-align: center; }
 .or-divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: 1.1rem 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.show-password { margin: -.4rem 0 .6rem; }
+/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
+.password-box { position: relative; max-width: 32rem; }
+.auth-card .password-box { max-width: none; }
+.password-box input { padding-right: 3rem; }
+.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
+.password-box button.reveal-password[hidden] { display: none; }
+.password-box button.reveal-password:hover, .password-box button.reveal-password:focus-visible { color: var(--ink); background: none; }
+.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
+.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
+.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
+.signin-pay-link { margin-top: 1.25rem; }
 .setup-list { padding-left: 1.2rem; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
