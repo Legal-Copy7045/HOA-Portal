@@ -618,6 +618,9 @@ def save_answer(
     wordings = _wordings(wordings)
     runner = _clean(runner, 100, "who runs it")
     link = clean_link(link)
+    if guidance or (key or "").startswith(GUIDANCE_PREFIX):
+        # Guidance is only its words: no section, runner or website (stand-in SIR-506).
+        section, runner, link = "qa", "", ""
     with transaction.atomic():
         if key is None:
             # One board answer at a time gets the next number.
@@ -625,7 +628,9 @@ def save_answer(
 
             lock(GuideEntry, QA_PREFIX)
             if refuse_answered and is_answered(question):
-                raise AlreadyAnswered("That question is already answered in the Community guide.")
+                raise AlreadyAnswered(
+                    "That question already has an answer or guidance in the Community guide."
+                )
             key = _next_qa_key(GUIDANCE_PREFIX if guidance else QA_PREFIX)
             added = True
         else:
@@ -1062,7 +1067,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
             continue
         # A question about the asker's own account ("When is my next payment") is the portal's
         # to answer from their records, never the guide's (owner 2026-12-21).
-        if assistant_mine.quick_intent(text):
+        if assistant_mine.quick_intent(text) in assistant_mine.ACCOUNT_ONLY:
             continue
         words = set(words_of(text))
         if not words:

@@ -302,3 +302,48 @@ def test_another_board_member_on_a_new_lot_sees_the_same_guidance(board):
     assert [i.key for i in cg.guidance_items()] == [entry.key]
     cg.save_answer(entry.key, question=entry.question, answer="Ask your hauler.", actor=other)
     assert cg.guidance_items()[0].note == "Ask your hauler."
+
+
+# --- Stand-in review (SIR-506..509, SIR-601) --------------------------------------------------
+
+
+def test_a_summary_that_copies_the_guidance_word_for_word_is_not_shown(on, owner):
+    _guidance(on)
+    answer, _sent, _called = _ask(
+        "When is bulk trash pickup?",
+        owner,
+        {
+            "found": True,
+            "summary": BULK,
+            "passages": [],
+            "guidance": ["G1"],
+            "next_step": "none",
+            "intent": "none",
+        },
+    )
+    assert answer.outcome == "not_found"
+
+
+def test_guidance_keeps_only_its_words(board):
+    entry = cg.save_answer(
+        None,
+        question="Bulk pickup",
+        answer=BULK,
+        runner="Lakeview Township",
+        link="https://lakeview.example",
+        section="trash",
+        actor=board,
+        guidance=True,
+    )
+    assert (entry.section, entry.runner, entry.link) == ("qa", "", "")
+
+
+def test_a_guided_answer_under_own_records_says_where_it_comes_from():
+    answer = assistant.Answer("answered", guided=True)
+    assert answer.more_label == "See more from what the board has told me"
+
+
+def test_only_account_questions_are_kept_off_the_boards_list():
+    _kept("When is the next meeting?")
+    _kept("When is my next payment?")
+    assert [g.question for g in cg.gaps()] == ["When is the next meeting?"]

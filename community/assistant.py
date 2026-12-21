@@ -1407,6 +1407,8 @@ class Answer:
             return "See more from the governing documents"
         if any(q.source == "community" for q in self.quotes):
             return "See more from the Community guide"
+        if self.guided and not self.quotes:
+            return "See more from what the board has told me"
         return "See more from the Help guide"
 
 
@@ -1900,6 +1902,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 and (cited or used)
                 and summary
                 and supported(summary, [*cited, *used], clean)
+                and not _repeats_a_note(summary, used)
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -1962,6 +1965,22 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     # the moment it would name who asked a question the board reads without
     # names. The person's count (AssistantUse) holds no text.
     return answer
+
+
+GUIDANCE_RUN = 8  # words in a row shared with a note: a quote, not an answer
+
+
+def _repeats_a_note(summary: str, notes: list) -> bool:
+    """The summary repeats the board's guidance word for word (``GUIDANCE_RUN`` words in a row):
+    guidance is never quoted to the person (D-ACORN-GUIDANCE, stand-in SIR-601)."""
+    said = WORD.findall(summary.lower())
+    runs = {tuple(said[i : i + GUIDANCE_RUN]) for i in range(max(0, len(said) - GUIDANCE_RUN + 1))}
+    for note in notes:
+        words = WORD.findall(note.text.lower())
+        for i in range(max(0, len(words) - GUIDANCE_RUN + 1)):
+            if tuple(words[i : i + GUIDANCE_RUN]) in runs:
+                return True
+    return False
 
 
 def _guidance_for(question: str) -> list:

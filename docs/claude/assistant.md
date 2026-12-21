@@ -637,7 +637,9 @@ direct Gemini, rather than absolute answers."
 - Checks: an answer is shown only when `found`, cited passages or used notes exist (unknown ids
   count for nothing), and `supported()` holds against the cited passages plus used notes; the
   usual approval wording (`without_yes_or_no`), account figures from the portal only, and the
-  answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note.
+  answer ends "From what the board has told me." (`Answer.guided`) with no quote of the note: a
+  summary sharing `GUIDANCE_RUN` (8) words in a row with a used note is not shown. Guidance
+  saves no section, runner or website. Only `ACCOUNT_ONLY` quick questions leave the gap lists.
 
 ### Not in the repository
 
