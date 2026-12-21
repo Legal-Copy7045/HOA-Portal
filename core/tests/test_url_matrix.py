@@ -99,6 +99,16 @@ PUBLIC = {
     "amendment_photo_start",
     "amendment_photo",
     "amendment_photo_done",
+    # The Claude connector (D-CONNECTOR, owner 2026-12-21): called by Claude's servers with no
+    # session; the bearer token (or the code with its PKCE verifier) is the credential, the
+    # metadata documents are public by the OAuth standards, and every one answers 404 while
+    # the board has the connector off (accounts/tests/test_connector.py checks each).
+    "oauth_token",
+    "oauth_revoke",
+    "mcp_endpoint",
+    "oauth_server_metadata",
+    "oauth_resource_metadata",
+    "oauth_resource_metadata_mcp",
 }
 # Links emailed before sign-in became mandatory (D24): sign-in first, then
 # only the neighboring lot's owner is sent on to their review page.
@@ -1407,6 +1417,10 @@ PK_ONE = {
     "refund_request_new",
     "refund_request",
     "refund_request_decide",
+    # D-CONNECTOR: the signed-in board member's own Claude connector page and the consent page
+    # (no id; a client ID works only for the login that made it).
+    "connector_page",
+    "oauth_authorize",
 }
 
 
@@ -1471,6 +1485,7 @@ def build_world():
             "vendor_reviews",  # D140
             "volunteering",  # D-VOLUNTEER
             "help_assistant",  # D-ASSISTANT
+            "claude_connector",  # D-CONNECTOR
             "paper_invitations",  # 0.55
             "inbox",  # association inbox, 0.70.0
         ):

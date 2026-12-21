@@ -874,6 +874,31 @@ FEATURES.append(
         default=False,
     )
 )
+# The Claude connector (D-CONNECTOR, owner 2026-12-21): board members connect Claude to
+# the portal, read only. Off by default; switching it on needs a second board member;
+# switching it off ends every connection at once (accounts.connector.end_all).
+FEATURES.append(
+    _f(
+        "claude_connector",
+        "Claude connector (AI, board only)",
+        "Board members may connect Claude (Anthropic's AI assistant) to the portal and ask it "
+        "what needs the board, their own items and the calendar, from any Claude chat. Claude "
+        "reads only what that board member's pages show and can't change anything. Each "
+        "member connects with a fresh passkey or authenticator check; connections last 7 days. "
+        "Turning it on needs a second board member; switching it off ends every connection.",
+        {
+            "connector_page",
+            "oauth_authorize",
+            "oauth_token",
+            "oauth_revoke",
+            "mcp_endpoint",
+            "oauth_server_metadata",
+            "oauth_resource_metadata",
+            "oauth_resource_metadata_mcp",
+        },
+        default=False,
+    )
+)
 # The Community guide (D-COMMUNITY-GUIDE, owner 2026-12-18): everyday facts the board fills in.
 FEATURES.append(
     _f(
@@ -1101,15 +1126,21 @@ def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
 
 # Features whose switching ON needs a second board member (approval rule
 # key; D-ASSISTANT, owner 2026-12-17). Off is always one board member's.
-SECOND_PERSON_ON = {"help_assistant": "assistant.turn_on"}
+SECOND_PERSON_ON = {
+    "help_assistant": "assistant.turn_on",
+    # D-CONNECTOR (owner 2026-12-21): the Claude connector, like the help assistant.
+    "claude_connector": "connector.turn_on",
+}
 TURN_ON_KIND = "feature_turn_on"
+# Each feature's proposals have their own notice kind (one approval rule per kind).
+TURN_ON_KINDS = {"help_assistant": TURN_ON_KIND, "claude_connector": "connector_turn_on"}
 
 
 def pending_turn_on(key: str):
     """The open proposal to switch ``key`` on, else None."""
     from core import delayed
 
-    for action in delayed.open_actions(TURN_ON_KIND):
+    for action in delayed.open_actions(TURN_ON_KINDS[key]):
         if (action.payload or {}).get("feature") == key:
             return action
     return None
@@ -1129,7 +1160,7 @@ def _propose_turn_on(key: str, actor, request):
         return existing
     proposal = approval_rules.propose(
         rule,
-        TURN_ON_KIND,
+        TURN_ON_KINDS[key],
         actor=actor,
         request=request,
         payload={"feature": key, "proposed_by": actor.pk},
@@ -1152,7 +1183,7 @@ def _apply_turn_on(action) -> str:
 
     payload = action.payload or {}
     key = payload.get("feature")
-    if key not in SECOND_PERSON_ON:
+    if key not in SECOND_PERSON_ON or TURN_ON_KINDS.get(key) != action.kind:
         return "Unknown feature."
     proposer = get_user_model().objects.filter(pk=payload.get("proposed_by")).first()
     if proposer is None:
@@ -1181,7 +1212,7 @@ def _cancel_turn_on(key: str, actor, request=None) -> None:
     waiting for a second board member (Aikido 2026-12-17, PR 211)."""
     from core import delayed
 
-    for action in delayed.open_actions(TURN_ON_KIND):
+    for action in delayed.open_actions(TURN_ON_KINDS[key]):
         if (action.payload or {}).get("feature") == key:
             try:
                 delayed.cancel(
@@ -1198,21 +1229,23 @@ def _cancel_turn_on(key: str, actor, request=None) -> None:
 def _turn_on_url(action) -> str:
     from django.urls import reverse
 
-    return reverse("setup_step", args=["help_assistant"])
+    key = (action.payload or {}).get("feature")
+    return reverse("setup_step", args=[key if key in SECOND_PERSON_ON else "help_assistant"])
 
 
 def register_delayed() -> None:
     from core import delayed
 
-    delayed.register(
-        TURN_ON_KIND,
-        delayed.Handler(
-            apply=_apply_turn_on,
-            url=_turn_on_url,
-            area="Keys, server and data",
-            rule_key="assistant.turn_on",
-        ),
-    )
+    for key, kind in TURN_ON_KINDS.items():
+        delayed.register(
+            kind,
+            delayed.Handler(
+                apply=_apply_turn_on,
+                url=_turn_on_url,
+                area="Keys, server and data",
+                rule_key=SECOND_PERSON_ON[key],
+            ),
+        )
 
 
 def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool = False):
@@ -1258,6 +1291,11 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
     )
     if key in SECOND_PERSON_ON and not enabled_:
         _cancel_turn_on(key, actor, request)
+    if key == "claude_connector" and not enabled_:
+        # D-CONNECTOR: switched off, every Claude connection ends at once.
+        from accounts import connector
+
+        connector.end_all("feature_off", actor=None if actor is SYSTEM else actor, request=request)
     if key in SECOND_PERSON_ON and enabled_ and not was and actor is not SYSTEM and not _agreed:
         from core import approval_rules
 

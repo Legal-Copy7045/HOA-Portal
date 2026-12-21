@@ -410,6 +410,12 @@ REGISTRY: dict[str, str] = {
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    # D-CONNECTOR (owner 2026-12-21): a board member's Claude connector client ID and the
+    # consent page that lets Claude read the portal as them.
+    "accounts.connector:make_client": "Make a Claude connector client ID",
+    "accounts.connector:issue_code": "Allow Claude to read the portal as oneself",
+    "accounts.connector_views:connector_page": "Make a Claude connector client ID",
+    "accounts.connector_views:oauth_authorize": "Allow Claude to read the portal as oneself",
     "comms.testphone:save": "Set a test system's test phone (sign-in codes go to it)",
     # D184 follow-up (0.86.0): who sees a household's private requests.
     "community.views:community_rule_save": "Change who sees a household's private requests "

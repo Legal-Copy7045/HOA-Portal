@@ -713,6 +713,8 @@ FRESH_MFA_ACTIONS = {
     "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
     "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
+    "connector.use": "making a Claude connector client ID and allowing Claude to read the "
+    "portal as oneself (D-CONNECTOR)",
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",

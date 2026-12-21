@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from accounts import (
     access_review,
     board_views,
+    connector_views,
     phone_views,
     recovery_views,
     reminder_views,
@@ -151,5 +152,28 @@ urlpatterns = [
         "board/people/sign-in-methods.csv",
         signin_methods.signin_methods_csv,
         name="people_signin_methods",
+    ),
+    # D-CONNECTOR (owner 2026-12-21): the Claude connector. The person's own page and the
+    # consent page need a signed-in board member; the token, revoke and MCP endpoints and the
+    # two metadata documents are called by Claude's servers (the token is the credential).
+    path("account/claude/", connector_views.connector_page, name="connector_page"),
+    path("oauth/authorize", connector_views.oauth_authorize, name="oauth_authorize"),
+    path("oauth/token", connector_views.oauth_token, name="oauth_token"),
+    path("oauth/revoke", connector_views.oauth_revoke, name="oauth_revoke"),
+    path("mcp", connector_views.mcp_endpoint, name="mcp_endpoint"),
+    path(
+        ".well-known/oauth-authorization-server",
+        connector_views.oauth_server_metadata,
+        name="oauth_server_metadata",
+    ),
+    path(
+        ".well-known/oauth-protected-resource",
+        connector_views.oauth_resource_metadata,
+        name="oauth_resource_metadata",
+    ),
+    path(
+        ".well-known/oauth-protected-resource/mcp",
+        connector_views.oauth_resource_metadata,
+        name="oauth_resource_metadata_mcp",
     ),
 ]

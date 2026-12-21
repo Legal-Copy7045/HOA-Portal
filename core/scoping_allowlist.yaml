@@ -8,6 +8,14 @@
   "rows": {uses: 2, reason: "access review"}
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
+"accounts/connector.py":
+  "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}
+  "client_for_authorize": {uses: 1, reason: "Claude connector: the client named in the request; the page then refuses it unless it is the signed-in member's own"}
+  "end_all": {uses: 1, reason: "Claude connector: the board switched it off, so every open connection ends"}
+  "exchange_code.locked": {uses: 1, reason: "Claude connector: the one-time code matching the presented code's hash, checked with its PKCE verifier (the code is the credential)"}
+  "note_call": {uses: 1, reason: "Claude connector: counting a call on the connection that was just authenticated"}
+  "refresh_tokens.locked": {uses: 2, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
+  "revoke_token": {uses: 2, reason: "Claude connector: the connection matching the presented token's hash, ended only when the client ID matches too"}
 "accounts/home_signup.py":
   "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
   "_create_coowner_invitation": {uses: 1, reason: "co-owner invitation: the invitee checked to be an owner of record of the sender's own home first"}
@@ -2078,6 +2086,7 @@
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
   "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
   "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}
+  "home_has_login": {uses: 1, reason: "pay code: whether the statement's one home has an owner who signed up (yes or no only)"}
   "issue": {uses: 1, reason: "pay code: a new code for the home a mailed statement is for (statement rendering, no actor)"}
   "own_checkout": {uses: 1, reason: "pay code: a checkout started with this session's own code only"}
   "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Make my account (names only on the page)"}

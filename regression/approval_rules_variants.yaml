@@ -66,6 +66,9 @@ variants:
   assistant.turn_on:
     persona: "board member"
     variant: "Turn on the AI help assistant: set Who approves to 'one board member' (a loosening: a second board member agrees); one board member then switches it on alone, and it is recorded as approved alone."
+  connector.turn_on:
+    persona: "board member"
+    variant: "Turn on the Claude connector: set Who approves to 'one board member' (a loosening: a second board member agrees); one board member then switches it on alone, and it is recorded as approved alone."
   server.backups_fewer:
     persona: "sysadmin"
     variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

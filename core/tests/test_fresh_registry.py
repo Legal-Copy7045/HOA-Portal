@@ -137,6 +137,8 @@ FRESH_ACTIONS = {
     "inbox.save_address_propose",
     # D178 (owner 2026-12-08): opening mail with the held messages reviewed.
     "mail_hold.open",
+    # D-CONNECTOR (owner 2026-12-21): a Claude connector client ID and allowing Claude in.
+    "connector.use",
 }
 
 

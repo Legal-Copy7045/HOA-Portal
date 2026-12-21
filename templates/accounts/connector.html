@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Claude connector · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-CONNECTOR (owner 2026-12-21): a board member connects Claude to the portal, read only. #}
+  <div class="page-head"><h1>Claude connector</h1></div>
+  {% if refusal %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ refusal }}</span></div>{% endif %}
+  {% if connections %}
+  <section class="card" aria-labelledby="connections-h">
+    <h2 id="connections-h">Connected now</h2>
+    <ul class="plain-list">
+      {% for c in connections %}
+      <li>
+        <span>Connected {{ c.created_at|date:"M j, g:i A" }} · last used {{ c.last_used_at|date:"M j, g:i A" }} · {{ c.calls }} call{{ c.calls|pluralize }} · ends {{ c.expires_at|date:"M j, g:i A" }} at the latest</span>
+        <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><input type="hidden" name="grant" value="{{ c.pk }}"><button type="submit" class="secondary">Disconnect</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <section class="card" aria-labelledby="what-h">
+    <h2 id="what-h">What it does</h2>
+    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, and the coming meetings and events.</p>
+    <ul>
+      <li>Claude reads only what your own pages show you. It can't approve, send, pay, vote or change anything.</li>
+      <li>Owners' details Claude reads go to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
+      <li>Keep this connector in its own Claude project, without your email connected, so text an owner wrote can't steer Claude into sending anything.</li>
+      <li>A connection lasts {{ connection_days }} days at most, or until {{ idle_hours }} hours pass without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
+    </ul>
+  </section>
+  {% if not refusal %}
+  <section class="card" aria-labelledby="how-h">
+    <h2 id="how-h">How to connect</h2>
+    {% if client %}
+    <ol>
+      <li>In Claude, open Settings, then Connectors, and choose Add custom connector.</li>
+      <li>Name it "HOA portal" and paste this address: <code data-testid="server-url">{{ server_url }}</code></li>
+      <li>Open Advanced settings and paste your client ID: <code data-testid="client-id">{{ client.client_id }}</code>. Leave the client secret empty.</li>
+      <li>Choose Connect. Claude opens this portal: confirm it's you with your passkey or authenticator app, and choose Allow.</li>
+    </ol>
+    <p class="small muted">Your client ID works only for you. Making a new one ends every connection that used the old one.</p>
+    {% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="client">
+      <div class="form-actions"><button type="submit"{% if client %} class="secondary"{% endif %}>{% if client %}Make a new client ID{% else %}Get my client ID{% endif %}</button></div>
+    </form>
+    <p class="small muted">Asks you to confirm it's you with your passkey or authenticator app.</p>
+  </section>
+  {% endif %}
+{% endblock %}

@@ -188,6 +188,8 @@ def test_the_registry_covers_every_inventory_action():
         "books.close_history",
         # D-ASSISTANT (owner 2026-12-17): a second board member turns the AI assistant on.
         "assistant.turn_on",
+        # D-CONNECTOR (owner 2026-12-21): a second board member turns the Claude connector on.
+        "connector.turn_on",
         # D-NOLOGIN (owner 2026-12-17): an owner's request for email or mail.
         "community.delivery_request",
         # D-REFUND-REQUEST (owner 2026-12-17): refund an online payment.
@@ -431,6 +433,8 @@ OLD = {
     "books.close_history": [(OTHER, None, None, True, True)] * 3,
     # D-ASSISTANT (owner 2026-12-17): a different board member; no fresh check.
     "assistant.turn_on": [(OTHER, None, None, True, False)] * 3,
+    # D-CONNECTOR (owner 2026-12-21): the same as the help assistant.
+    "connector.turn_on": [(OTHER, None, None, True, False)] * 3,
     # D-NOLOGIN (owner 2026-12-17): new; a different board member at High.
     "community.delivery_request": [(OTHER, None, None, True, True)]
     + [(ONE, None, None, True, True)] * 2,
