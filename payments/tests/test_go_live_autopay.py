@@ -87,6 +87,21 @@ def test_a_first_charge_day_after_the_due_day_still_charges_its_month(client, aw
     assert len(_intent_posts(aw["fake"])) == 1
 
 
+def test_a_yearly_payer_s_first_month_window_opens_on_the_first_charge_day(client, aw):
+    # Release stand-in SIR-601: the yearly charge too.
+    import dataclasses
+
+    _enrol(client, aw, "card")
+    first = aw["due"] + datetime.timedelta(days=10)
+    _first_charge(aw, first)
+    account = _account(aw["lot"])
+    st = dataclasses.replace(autopay.state(account.pk), annual_month=first.month)
+    from core.scoping import system_access
+
+    with system_access("t"):
+        assert autopay.next_annual_date(account, st) == first
+
+
 # --- G6: pause every automatic payment ----------------------------------------------------
 
 

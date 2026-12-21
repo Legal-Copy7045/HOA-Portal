@@ -119,6 +119,7 @@ def test_my_account_says_nothing_is_due_and_drops_the_check_address(client, w):
     assert 'data-testid="first-charge-line"' in page
     assert "April 1, 2027" in page
     assert 'data-testid="pay-by-check"' not in page
+    assert 'data-testid="pay-online-first"' not in page  # SIR-603
 
 
 def test_the_dashboard_tells_owners_to_keep_paying_as_today(client, w):

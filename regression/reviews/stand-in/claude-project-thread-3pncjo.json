@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3pncjo",
- "reviewed_commit": "ea8f6ca6f90caa59dbc5c515397517ee31be68ee",
- "reviewed_at": "2026-12-21 22:35 UTC",
+ "reviewed_commit": "81fccaa139b3c6d57ec35fb02e3c1d36305e4f07",
+ "reviewed_at": "2026-12-21 22:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -132,6 +132,118 @@
    "line": 1,
    "outcome": "fixed",
    "note": "mapped to mail.prelaunch_hold in matrix.py"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "Before the first portal charge, owners with an open balance are still told to pay online, and every path is refused",
+   "file": "templates/ledger/my_account.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "same as SIR-603"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "low",
+   "title": "The agreeing member's own homes are left out without notice, and the board is told the full file took effect",
+   "file": "ledger/opening_import.py",
+   "line": 360,
+   "outcome": "catch-up",
+   "note": "email wording",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "low",
+   "title": "The first-charge window fix (SIR-502) covers monthly charges only, not the annual schedule",
+   "file": "payments/autopay.py",
+   "line": 1771,
+   "outcome": "fixed",
+   "note": "same as SIR-601"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "The yearly autopay charge still uses the due day's window, so a yearly payer whose month is the first charge month is not charged yearly that year",
+   "file": "payments/autopay.py",
+   "line": 1774,
+   "outcome": "fixed",
+   "note": "annual charge and next_annual_date use _window_opens; test added"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The late bank failure catch-up still measures the first month's window from the due day",
+   "file": "payments/autopay.py",
+   "line": 1829,
+   "outcome": "fixed",
+   "note": "late bank failure window from _window_opens"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Before the first charge, My account still tells owners to pay online and links to payments that quote refuses",
+   "file": "templates/ledger/my_account.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "pay-online line and pay-now link hidden before the first charge"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The board-pause line also shows on homes whose own autopay is paused or being set up, and says they need do nothing",
+   "file": "ledger/views.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "paused line only when the home's autopay is on"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "When the agreeing member's own homes are left out, the board is told the original count and totals were posted",
+   "file": "ledger/opening_import.py",
+   "line": 362,
+   "outcome": "catch-up",
+   "note": "email wording",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Dry run warns that both amounts 'are posted' for a row it is leaving out as already loaded",
+   "file": "ledger/opening_import.py",
+   "line": 200,
+   "outcome": "fixed",
+   "note": "no both-posted warning on skipped rows"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "With fewer than three board members able to act, a board member's own home can never be loaded, yet the refusal says another member will load it",
+   "file": "ledger/opening_import.py",
+   "line": 302,
+   "outcome": "catch-up",
+   "note": "one/two-member boards",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "Upcoming charges list the first month's dues due before the first charge day",
+   "file": "ledger/services.py",
+   "line": 285,
+   "outcome": "catch-up",
+   "note": "display date",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-609",
+   "severity": "info",
+   "title": "Module docstring still says an already-loaded home is refused in the dry run",
+   "file": "ledger/opening_import.py",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "docstring"
   }
  ]
 }

@@ -10,8 +10,8 @@ usually the books' start date) and the citation (the resolution that loads
 them).
 
 * **Dry run first**: the file is read and checked row by row (an unknown or
-  repeated home, an amount that is not money, a negative amount, a home
-  already loaded) and the totals shown. Nothing is posted.
+  repeated home, an amount that is not money, a negative amount) and the
+  totals shown; a home already loaded is left out. Nothing is posted.
 * **Two board members**: the board member who checked it sends it, and a
   different board member posts it (approval rule ``ledger.opening_import``,
   ``core.delayed`` kind ``ledger.opening_import``), as the rule's fallbacks
@@ -197,7 +197,7 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
                 # already loaded is left out, never posted twice.
                 row.skipped = "Already loaded: left out."
             seen.add(lot.pk)
-        if not row.problem and row.owed_cents and row.prepaid_cents:
+        if not row.problem and not row.skipped and row.owed_cents and row.prepaid_cents:
             out.warnings.append(
                 f"Line {number} ({row.label}) has both an amount owed and an amount paid ahead; "
                 "both are posted."

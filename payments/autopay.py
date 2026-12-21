@@ -1771,8 +1771,9 @@ def charge_due(today: datetime.date | None = None) -> int:
         if st.schedule == ANNUAL and st.annual_month:
             due_on = datetime.date(today.year, st.annual_month, due_day)
             since = st.schedule_since or st.since
-            if due_on <= today <= due_on + window and not (
-                since and timezone.localdate(since) > due_on
+            opens = _window_opens(due_on)  # SIR-601: the first month's window
+            if due_on <= today <= opens + window and not (
+                since and timezone.localdate(since) > opens
             ):
                 first, through = annual_window(account.pk, _period(due_on))
                 if (
@@ -1826,7 +1827,7 @@ def _failed_after_window(
     Only a payment for the month's own charges (``charge_ids``), or a typed
     amount with none chosen, counts: one the owner chose for a fine or
     another month never left this month to it (0.99.0 review BUG-002)."""
-    window_end = due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    window_end = _window_opens(due_on) + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
     rows = PendingCheckout.objects.unscoped("autopay late bank failure").filter(
         account=account, method="bank", state=CheckoutState.FAILED
     )
@@ -2194,10 +2195,11 @@ def next_annual_date(account, st: State) -> datetime.date | None:
     today = _from_day()
     due_day = _due_day()
     due_on = datetime.date(today.year, st.annual_month, due_day)
+    opens = _window_opens(due_on)
     since = st.schedule_since or st.since
     usable = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (since and timezone.localdate(since) > due_on)
+        today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+        and not (since and timezone.localdate(since) > opens)
         and not AutopayAttempt.objects.filter(account=account, period=f"{due_on.year:04d}").exists()
     )
     if usable:

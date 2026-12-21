@@ -377,7 +377,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # G6: the board paused every automatic payment.
         a["autopay_paused"] = (
             bool(a["autopay_line"])
-            and a["autopay_line"]["chip"] != "Autopay: Off"  # only homes on autopay (SIR-505)
+            # only homes whose autopay is on (SIR-505, SIR-604)
+            and a["autopay_line"]["chip"]
+            not in ("Autopay: Off", "Autopay: Paused", "Autopay: Being set up")
             and _autopay_all_paused()
         )
         # Which upcoming charges autopay pays (B082): the dues, and special
@@ -388,7 +390,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         # How to pay an installment autopay does not pay (owner 2026-12-10):
         # Pay now, or include special assessments in monthly auto-pay.
-        a["pay_now_url"] = hub.option_url(lot.pk, hub.PAY) if a["can_pay_online"] else ""
+        a["pay_now_url"] = (
+            hub.option_url(lot.pk, hub.PAY)
+            if a["can_pay_online"] and not a["first_charge"]  # SIR-603: nothing taken yet
+            else ""
+        )
         a["include_url"] = (
             hub.option_url(lot.pk, hub.MONTHLY, include=1)
             if a["can_pay_online"]
