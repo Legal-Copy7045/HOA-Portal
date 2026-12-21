@@ -43,3 +43,25 @@ def weather_page(request):
     context = wp.page(request.user)
     context["every"] = weather_now.effective_minutes()
     return render(request, "community/weather_page.html", context)
+
+
+@login_required
+@require_GET
+def weather_radar(request):
+    """The weather page's radar loop (D-WEATHER-RADAR): the National Weather Service's local
+    radar GIF as the worker last read it, served from the portal so a visitor's browser never
+    contacts the weather service. 404 when the weather page is off or there is no recent loop."""
+    from django.http import Http404, HttpResponse
+
+    from community import weather_now
+    from community import weather_radar as radar
+
+    if not weather_now.dashboard_on():
+        raise Http404
+    kept = radar.current()
+    if kept is None:
+        raise Http404
+    response = HttpResponse(kept["gif"], content_type="image/gif")
+    response["Cache-Control"] = "private, max-age=300"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

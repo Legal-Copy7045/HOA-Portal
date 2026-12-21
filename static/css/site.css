@@ -873,6 +873,10 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
+/* D-WEATHER-RADAR: a weather service alert on the card (the card turns amber) and the radar loop on the weather page. */
+.wx-alert { align-items: center; gap: .3rem; font-size: .78rem; font-weight: 700; color: var(--warning); line-height: 1.2; padding-bottom: .15rem; }
+.wx-alert .icon { width: 15px; height: 15px; vertical-align: middle; }
+.wp-radar { display: block; width: 100%; max-width: 600px; height: auto; border-radius: 10px; border: 1px solid var(--line); }
 /* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
    its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
 .season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }

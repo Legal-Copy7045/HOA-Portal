@@ -2,16 +2,18 @@
 {% load portal %}
 {% block title %}Weather · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  {# D-WEATHER-PAGE (owner 2026-12-19: "Maybe build a weather page if it's clicked on ... desktop only", "Include what you can from the dataset, forecast etc", "have a link to set the units somewhere on the page"). From the worker's last read only (community.weather_page). Charts are svg (inline styles are refused by the CSP); their labels are drawn at an even scale, never stretched. #}
+  {# D-WEATHER-PAGE (D-WEATHER-RADAR adds the radar loop, served from the portal, and the alerts anchor the dashboard card links to; owner 2026-12-19: "Maybe build a weather page if it's clicked on ... desktop only", "Include what you can from the dataset, forecast etc", "have a link to set the units somewhere on the page"). From the worker's last read only (community.weather_page). Charts are svg (inline styles are refused by the CSP); their labels are drawn at an even scale, never stretched. #}
   <div class="page-head"><div><h1>Weather at {{ SHORT_NAME }}</h1>
     <p class="subtitle">{% if reading %}{{ card.updated }} · {% endif %}<a href="{% url 'my_profile' %}#units" data-testid="weather-units-link">Change units</a> · <a href="{% url 'weather_help' %}">About the weather</a></p></div></div>
 
   {% if not reading %}
     <section class="card" data-testid="weather-none"><p>The weather isn't available right now. The portal tries again every {{ every }} minutes; old weather is never shown.</p></section>
   {% else %}
+    {% if alerts %}<div id="weather-alerts" data-testid="weather-alerts">{% endif %}
     {% for alert in alerts %}
       <div class="alert warning" data-testid="weather-alert">{% icon "alert" %}<span><strong>{{ alert.title }}</strong>{% if alert.until %} {{ alert.until }}{% endif %}, from the National Weather Service.{% if alert.description %} <span class="wp-alert-text">{{ alert.description|truncatechars:240 }}</span>{% endif %}{% if alert.url %} <a href="{{ alert.url }}" rel="noopener noreferrer" target="_blank">Read the full alert</a>{% endif %}</span></div>
     {% endfor %}
+    {% if alerts %}</div>{% endif %}
 
     <section class="card wp-now actions-row" data-testid="weather-now">
       <div class="actions-row">{% include "partials/weather_icon.html" with pic=card.picture cls="wp-bigi" %}
@@ -29,6 +31,14 @@
       <svg class="wp-min" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g class="wp-minbars">{% for b in minutes.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}" rx="1.5"/>{% endfor %}</g></svg>
       <div class="wp-axis actions-row small muted" aria-hidden="true"><span>Now</span><span>15 min</span><span>30 min</span><span>45 min</span><span>60 min</span></div>
       {% endif %}
+    </section>
+    {% endif %}
+
+    {% if radar %}
+    <section class="card" data-testid="weather-radar">
+      <div class="card-head"><h2>Radar</h2><span class="small muted">The last hour of rain and snow, from the National Weather Service's {{ radar.station }} radar</span></div>
+      <img class="wp-radar" src="{% url 'weather_radar' %}" width="600" height="550" alt="Weather radar loop for the last hour around the community, from the National Weather Service" data-testid="weather-radar-img">
+      {% if radar.page %}<p class="small"><a href="{{ radar.page }}" rel="noopener noreferrer" target="_blank">Open the full radar</a></p>{% endif %}
     </section>
     {% endif %}
 

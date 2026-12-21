@@ -126,6 +126,7 @@ def refresh() -> dict | None:
         if now.get("is_day") in (0, 1)
         else (0 if str(now.get("icon") or "").endswith("-night") else None),
         "read_at": timezone.now().isoformat(),
+        **_card_extras(found),
     }
     cache.set(CACHE_KEY, reading, timeout=stale_minutes() * 60)
     # The weather page's part of the same read: no second call to the service.
@@ -141,6 +142,74 @@ def refresh() -> dict | None:
         timeout=stale_minutes() * 60,
     )
     return reading
+
+
+def _iso(when) -> str:
+    return when.isoformat() if isinstance(when, _dt.datetime) else ""
+
+
+def _card_extras(found: dict) -> dict:
+    """What the card shows beside the sky (D-WEATHER-RADAR, owner 2026-12-20: "If it can pull
+    alerts, it would be good to put them on the dashboard, or a warning sign in the weather box
+    that puts the alert on the weather page", "sunrise, sunset, feels like, chance of precip"):
+    kept in the card's own cache entry so the dashboard reads the cache once, as before."""
+    details = found.get("details") or {}
+    forecast = found.get("forecast") or {}
+    days = [
+        {
+            "at": _iso(d.get("at")),
+            "high_f": d.get("high_f"),
+            "low_f": d.get("low_f"),
+            "chance": d.get("chance") or 0.0,
+            "kind": d.get("kind") or "",
+        }
+        for d in (forecast.get("days") or [])[:2]
+        if isinstance(d, dict)
+    ]
+    alerts = [
+        {"title": a.get("title") or "", "expires": _iso(a.get("expires"))}
+        for a in (forecast.get("alerts") or [])
+        if isinstance(a, dict) and a.get("title")
+    ]
+    return {"feels_f": details.get("feels_f"), "days": days, "alerts": alerts}
+
+
+def _when(text) -> _dt.datetime | None:
+    try:
+        when = _dt.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def today_row(rows: list[dict]) -> dict | None:
+    """Today's daily row (the community's day), or None: after midnight a reading taken the
+    evening before still starts with yesterday (issue 337, SIR-513)."""
+    from django.utils import timezone
+
+    today = timezone.localdate()
+    for row in rows:
+        at = row.get("at")
+        at = at if isinstance(at, _dt.datetime) else _when(at)
+        if at is not None and timezone.localtime(at).date() == today:
+            return row
+    return None
+
+
+def active_alerts(rows: list[dict]) -> list[dict]:
+    """The alerts not yet expired (an alert with no end time stays)."""
+    from django.utils import timezone
+
+    now = timezone.now()
+    out = []
+    for row in rows:
+        raw = row.get("expires")
+        if raw:
+            ends = raw if isinstance(raw, _dt.datetime) else _when(raw)
+            if ends is None or ends < now:
+                continue  # over, or an end time that can't be read: left out, never guessed
+        out.append(row)
+    return out
 
 
 def page_reading() -> dict | None:
@@ -262,11 +331,37 @@ def widget(user) -> dict | None:
     elif wind:
         wind = f"Wind {wind}"
     minutes = int((timezone.now() - _read_at(reading)).total_seconds() // 60)
+    feels = ""
+    feels_f, temp_f = reading.get("feels_f"), reading.get("temp_f")
+    if feels_f is not None and temp_f is not None and abs(feels_f - temp_f) >= 3:
+        feels = f"Feels like {temperature(feels_f, temp_unit)}"
+    today = today_row(reading.get("days") or [])
+    outlook = ""
+    if today:
+        parts = []
+        if today.get("high_f") is not None and today.get("low_f") is not None:
+            parts.append(
+                f"High {temperature(today['high_f'], temp_unit)}, "
+                f"low {temperature(today['low_f'], temp_unit)}"
+            )
+        if (today.get("chance") or 0) >= 0.1:
+            what = {"snow": "snow", "sleet": "sleet", "ice": "ice"}.get(today.get("kind"), "rain")
+            parts.append(f"{round(today['chance'] * 100)}% chance of {what}")
+        outlook = " · ".join(parts)
+    alerts = active_alerts(reading.get("alerts") or [])
+    alert = ""
+    if alerts:
+        alert = alerts[0]["title"] + (f" (+{len(alerts) - 1} more)" if len(alerts) > 1 else "")
     return {
         "temp": temperature(reading.get("temp_f"), temp_unit),
+        "feels": feels,
+        "outlook": outlook,
+        "alert": alert,
         "words": words,
         "picture": picture,
         "wind": wind,
-        "tone": {"snow": "snow", "storm": "storm", "wind": "storm"}.get(kind, ""),
+        "tone": "storm"
+        if alerts
+        else {"snow": "snow", "storm": "storm", "wind": "storm"}.get(kind, ""),
         "updated": "Updated just now" if minutes < 1 else f"Updated {minutes} min ago",
     }

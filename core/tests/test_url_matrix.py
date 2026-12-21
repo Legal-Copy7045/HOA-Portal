@@ -284,6 +284,9 @@ MEMBER_PAGES = {
     # D-WEATHER-PAGE: the forecast from the last read; the board alone also sees the rain
     # watch (inspection.view) (community/tests/test_weather_page.py).
     "weather_page",
+    # D-WEATHER-RADAR: the National Weather Service's radar loop as the worker last read it,
+    # the same picture for everyone signed in (community/tests/test_weather_radar.py).
+    "weather_radar",
     # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
     # schedule, the same for every home; the board's booking details are
     # shown to finance roles only (ledger/tests/test_fees_and_fines.py).

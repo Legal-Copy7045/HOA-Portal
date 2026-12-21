@@ -96,6 +96,18 @@ def chance(value) -> str:
     return f"{round(value * 100)}%" if value else ""
 
 
+def smoke(value) -> str:
+    """Near-surface smoke, named only once it is noticeable, by the EPA's fine-particle bands
+    (µg/m³ over a day: above 9 moderate, 35.5 unhealthy for sensitive groups, 55.5 unhealthy,
+    125.5 very unhealthy). An hour's reading is a guide, not the official air quality."""
+    if value is None or value <= 9:
+        return ""
+    for top, words in ((35.5, "Some"), (55.5, "Heavy"), (125.5, "Very heavy")):
+        if value < top:
+            return words
+    return "Extreme"
+
+
 def _kind_words(kind: str) -> str:
     return {"snow": "snow", "sleet": "sleet", "ice": "freezing rain"}.get(kind, "rain")
 
@@ -123,6 +135,8 @@ def _facts(details: dict, today_in, temp_unit: str, wind_unit: str, wind: str) -
             "",
         ),
         ("Rain and melted snow today", length(today_in, metric), ""),
+        ("Chance of rain or snow now", chance(details.get("chance")), ""),
+        ("Wildfire smoke", smoke(details.get("smoke")), ""),
     ]
     storm = details.get("storm_mi")
     if storm is not None:
@@ -322,6 +336,10 @@ def rain_watch(user, today_in) -> dict | None:
 def page(user) -> dict:
     """The page's context for ``user`` (their units). ``reading`` is None when there's no
     recent reading: the page then says so instead of showing old weather."""
+    from django.utils import timezone
+
+    from community import weather_radar
+
     temp_unit = getattr(user, "temp_unit", "f") or "f"
     wind_unit = getattr(user, "wind_unit", "mph") or "mph"
     card = weather_now.widget(user)
@@ -331,6 +349,11 @@ def page(user) -> dict:
     details = kept.get("details") or {}
     forecast = kept.get("forecast") or {}
     days = forecast.get("days") or []
+    today = weather_now.today_row(days)
+    if today is not None:
+        days = days[days.index(today) :]  # after midnight, yesterday's row is gone (SIR-513)
+    else:
+        days = [d for d in days if d.get("at") is not None and d["at"] > timezone.now()]
     wind = ""
     reading = weather_now.current() or {}
     if reading.get("wind_mph") is not None:
@@ -344,7 +367,7 @@ def page(user) -> dict:
     for fact in facts:
         if fact["label"] == "Wind":
             fact["sub"] = gusts
-    today = days[0] if days else None
+    radar = weather_radar.current()
     return {
         "reading": True,
         "card": card,
@@ -361,4 +384,11 @@ def page(user) -> dict:
         "sun": _sun(today),
         "rain_watch": rain_watch(user, kept.get("today_in")),
         "metric": weather_now.metric(wind_unit),
+        "radar": {
+            "page": weather_radar.page_url(radar["station"]),
+            "station": radar["station"],
+            "read_at": radar["read_at"],
+        }
+        if radar
+        else None,
     }
