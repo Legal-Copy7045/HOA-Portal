@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "96027573408f9945c418269be89ce594c47061dd",
- "reviewed_at": "2026-12-21 19:20 UTC",
+ "reviewed_commit": "d59ff3aa47a91c1fcc6d0536e66c7f7b2ce7018a",
+ "reviewed_at": "2026-12-21 19:24 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -455,6 +455,42 @@
    "line": 38,
    "outcome": "fixed",
    "note": "passkey_nudge.on_login asks nothing after a remembered-device sign-in; test added."
+  },
+  {
+   "id": "SIR-861",
+   "severity": "low",
+   "title": "An owner who has a passkey or app and still has phone codes is refused e-signing on a remembered device, as if they had used a text code",
+   "file": "accounts/new_methods.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "A remembered session counts as a phone session only when the login has no working passkey or app (new_methods.has_active); test added."
+  },
+  {
+   "id": "SIR-871",
+   "severity": "medium",
+   "title": "An owner who kept phone codes as a backup beside an app is refused e-signing on a remembered device, and the refusal's remedy cannot work on that browser",
+   "file": "accounts/new_methods.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-861."
+  },
+  {
+   "id": "SIR-872",
+   "severity": "low",
+   "title": "A held passkey or app of an owner without phone codes is told only by the generic 'sign-in method changed' email: no 24-hour wait and no way to cancel",
+   "file": "accounts/new_methods.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "tell_added sends the held version of the email (starts working in 24 hours) for a remembered-device session without phone codes; test added."
+  },
+  {
+   "id": "SIR-873",
+   "severity": "info",
+   "title": "Docstrings and manual still say the passkey nudge follows a remembered-device sign-in and that phone_session ignores remembered sessions",
+   "file": "accounts/passkey_nudge.py",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "passkey_nudge and remembered_session docstrings and the manual updated."
   }
  ]
 }
