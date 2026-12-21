@@ -34,6 +34,7 @@ PERMISSION = "system.helper_insights"
 KEEP_DAYS = 731
 PERIODS = (30, 90, 365)
 SMALL = 3  # a group of people smaller than this shows as "fewer than 3"
+UNANSWERED_SHOWN = 8  # groups of unanswered questions on the page; the rest on What people asked
 LOOK_AT = 3  # this many gaps, "Not helpful" taps or sends on a topic make it worth a look
 
 # (key, label, pattern). The first match wins, so the narrower topics come first.
@@ -601,9 +602,12 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     gaps = now_totals.get("topic_gap", {})
     unhelpful_by_topic = now_totals.get("topic_unhelpful", {})
     sent_by_topic = now_totals.get("topic_sent", {})
+    # Question types, the ones it couldn't answer first (owner 2026-12-20: "It's more
+    # important I know what questions didn't get an answer than those that did").
     ranked = sorted(
-        (k for k in topic if k != OTHER[0]), key=lambda k: (-topic[k], TOPIC_LABELS.get(k, k))
-    )[:10]
+        topic, key=lambda k: (-gaps.get(k, 0), -topic[k], k == OTHER[0], TOPIC_LABELS.get(k, k))
+    )
+    top_topic = max([*topic.values(), 1])
     sparks = _sparks(w.last)
     # The kept questions' words are the board's to read (assistant.review, What people
     # asked); a sysadmin who is not on the board sees counts only (D9, release review).
@@ -616,6 +620,9 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
             "count": topic[k],
             "change": topic[k] - topic_before.get(k, 0),
             "answered": _pct(topic[k] - gaps.get(k, 0), topic[k]),
+            "not_answered": min(gaps.get(k, 0), topic[k]),
+            "answered_width": round(100 * (topic[k] - min(gaps.get(k, 0), topic[k])) / top_topic),
+            "gap_width": round(100 * min(gaps.get(k, 0), topic[k]) / top_topic),
             "unhelpful": unhelpful_by_topic.get(k, 0),
             "example": examples.get(k, ""),
             "spark": _spark_points(sparks.get(k, [0] * 8)),
@@ -623,18 +630,8 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         for k in ranked
     ]
 
+    # Questions it couldn't answer have their own section at the top (``unanswered``).
     look = []
-    for k, n in sorted(gaps.items(), key=lambda kv: -kv[1]):
-        if n >= LOOK_AT:
-            look.append(
-                {
-                    "kind": "gap",
-                    "count": n,
-                    "topic": TOPIC_LABELS.get(k, k),
-                    "key": k,
-                    "filter": "not_found",
-                }
-            )
     for k, n in sorted(unhelpful_by_topic.items(), key=lambda kv: -kv[1]):
         if n >= LOOK_AT:
             look.append(
@@ -711,8 +708,8 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "helpers": helper_rows,
         "choices": choices,
         "topics": topics,
-        "other_topic": topic.get(OTHER[0], 0),
         "look": look,
+        "unanswered": _unanswered(user, outcome, gaps, can_review),
         "can_review": can_review,
         "heat": heat,
         "busiest": _busiest(heat),
@@ -721,6 +718,38 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "pages": [p for p in split("page", page_pairs) if p["count"]][:6],
         "models": _models(w),
         "months": _months(w.last),
+    }
+
+
+def _unanswered(user, outcome: dict[str, int], gaps: dict[str, int], can_review: bool) -> dict:
+    """The page's first section (owner 2026-12-20): what the helper couldn't answer. For
+    who may read the questions (the board), the kept ones grouped by meaning, most asked
+    first, each with the one step that teaches the helper (``groups``); for a sysadmin
+    who may not, only the counts by topic (``by_topic``)."""
+    from community import community_guide as cg
+    from core import features, policy
+
+    guide_on = features.enabled(cg.FEATURE)
+    can_answer = guide_on and policy.can(user, cg.EDIT)
+    groups = []
+    if can_review and guide_on:
+        try:
+            groups = cg.gaps(limit=UNANSWERED_SHOWN)
+        except Exception:  # the guide can't be read: the counts still show
+            groups = []
+    by_topic = [
+        {"key": k, "label": TOPIC_LABELS.get(k, k), "count": n}
+        for k, n in sorted(gaps.items(), key=lambda kv: (-kv[1], TOPIC_LABELS.get(kv[0], kv[0])))
+        if n
+    ]
+    return {
+        "not_found": outcome.get("not_found", 0),
+        "failed": outcome.get("failed", 0),
+        "total": outcome.get("not_found", 0) + outcome.get("failed", 0),
+        "groups": groups,
+        "by_topic": by_topic,
+        "can_answer": can_answer,
+        "guide_on": guide_on,
     }
 
 

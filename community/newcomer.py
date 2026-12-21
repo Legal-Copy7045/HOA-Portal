@@ -70,3 +70,20 @@ def places(user) -> list[tuple[str, str]]:
     if policy.can(user, "document.view_owner"):
         out.append(("Read the rules", reverse("documents")))
     return out
+
+
+def payment_link(user, request=None) -> str:
+    """The Set up payments link when this person could pay their home automatically and
+    hasn't (owner 2026-12-20: "prompt payment setup if the payment setup hasn't been
+    done"), else "". The same test as the getting-started list's optional autopay step:
+    on for one of their homes, or that step skipped, counts as done."""
+    from community import checklist
+    from core import policy
+
+    try:
+        step = checklist._autopay_step(
+            user, policy.roles_for(user), checklist._marks(user), request
+        )
+    except Exception:  # payments unavailable: the card shows its usual places
+        return ""
+    return step.url if step is not None and not step.done else ""
