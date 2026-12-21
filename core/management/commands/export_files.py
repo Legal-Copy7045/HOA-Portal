@@ -25,12 +25,7 @@ class Command(BaseCommand):
             sys.stdout.buffer.flush()
             self.stderr.write(f"Exported {count} files.")
         else:
-            # The owner only (CodeRabbit sweep): the archive holds every upload.
-            import os
-
-            fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "wb") as fh:
+            with open(out, "wb") as fh:
                 count = export_files(fh)
             self.stdout.write(f"Exported {count} files.")
         # Run nightly by the backup timer, so no person to name; audited (SEC-009).

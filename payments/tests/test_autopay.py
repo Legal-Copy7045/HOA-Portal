@@ -686,8 +686,9 @@ def test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay(
         contact = AccountContact.objects.get(person__user=authorized, end_date__isnull=True)
     community.end_account_contact(contact, actor=SYSTEM)
     aw["fake"].complete_setup(setup.session_id)
+    # Their return page is now out of reach, so the 15-minute check finishes it.
     with django_capture_on_commit_callbacks(execute=True):
-        client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
+        autopay.poll_setups()
     assert _setup(setup.pk).state == SetupState.MISMATCH
     assert [e.pk for e in _events()] == [owners.pk]
     assert autopay.state(owners.account_id).method.payment_method_id == owners.payment_method_id

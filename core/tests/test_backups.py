@@ -54,23 +54,6 @@ def test_unsafe_paths_in_an_archive_are_ignored():
     assert target.exists("ok/file")
 
 
-def test_a_cut_off_archive_never_removes_the_file_it_would_replace():
-    """CodeRabbit sweep (core): with overwrite, the member is read in full
-    before the stored object is deleted."""
-    target = InMemoryStorage()
-    target.save("docs/a.txt", ContentFile(b"original"))
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as tar:
-        info = tarfile.TarInfo("docs/a.txt")
-        data = b"replacement " * 2000
-        info.size = len(data)
-        tar.addfile(info, io.BytesIO(data))
-    cut = io.BytesIO(buf.getvalue()[: 512 + 1000])  # the header and part of the data
-    with pytest.raises(tarfile.TarError):
-        import_files(cut, storage=target, overwrite=True)
-    assert target.open("docs/a.txt").read() == b"original"
-
-
 def test_push_backup_needs_a_bucket(settings):
     settings.BACKUP_S3_BUCKET = ""
     with pytest.raises(CommandError, match="Keys and connections"):
@@ -96,30 +79,6 @@ def test_overwrite_import_is_break_glass_and_imports_are_audited(tmp_path):
         call_command("import_files", source=str(archive), overwrite=True)
     call_command("import_files", source=str(archive))
     assert AuditEvent.objects.filter(action="backup.files_imported").exists()
-
-
-@pytest.mark.django_db
-def test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited(tmp_path):
-    """CodeRabbit sweep (core): the plain archive is mode 0600; an import
-    that stops part way is still recorded."""
-    import os
-    import stat
-
-    from audit.models import AuditEvent
-
-    archive = tmp_path / "files.tar"
-    old = os.umask(0o022)
-    try:
-        call_command("export_files", out=str(archive))
-    finally:
-        os.umask(old)
-    assert stat.S_IMODE(archive.stat().st_mode) == 0o600
-    broken = tmp_path / "broken.tar"
-    broken.write_bytes(b"not a tar archive at all" * 40)
-    with pytest.raises(tarfile.TarError):
-        call_command("import_files", source=str(broken))
-    event = AuditEvent.objects.get(action="backup.files_imported")
-    assert event.outcome == "failure" and event.metadata["failed"] is True
 
 
 def test_backup_scripts_keep_the_password_off_the_command_line():

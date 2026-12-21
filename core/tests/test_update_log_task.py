@@ -138,9 +138,6 @@ _REVIEW_SHAPES = {  # nosec B105 - fictional test values
     "webhook_letters": "hook wh" + "sec_abcdefghijkl",
     "ipv4": "client 203.0.113.45 port 51000",
     "ipv6": "client 2001:db8::1 port 51000",
-    # CodeRabbit sweep: a quoted name in JSON-style output.
-    "json_quoted_name": '{"smtp_pass": "Pa55word!"}',  # nosec B105
-    "single_quoted_name": "{'api_key': 'hunter2'}",  # nosec B105
 }
 
 

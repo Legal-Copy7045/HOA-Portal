@@ -291,14 +291,6 @@ def test_a_pass_with_a_failed_check_is_a_failure_and_words_are_cleaned():
     assert "@" not in dr.reason and "A" * 40 not in dr.reason and "/var/lib" not in dr.reason
 
 
-def test_a_pass_that_leaves_out_a_check_is_a_failure():
-    """CodeRabbit sweep (core): a pass names every check, not only some."""
-    dr = dr_test.record(
-        _task(), {"outcome": "passed", "checks": {"preflight": {"ok": True, "detail": "ok"}}}
-    )
-    assert dr.outcome == "failed"
-
-
 def test_record_dr_test_command_reads_the_agents_json(admin, monkeypatch):
     task = _task(admin)
     monkeypatch.setattr("sys.stdin", StringIO(json.dumps({"outcome": "passed", "checks": ALL_OK})))

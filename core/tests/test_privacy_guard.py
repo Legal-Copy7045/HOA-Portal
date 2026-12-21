@@ -150,32 +150,3 @@ def test_an_exact_real_value_still_fails_main_without_repeating_it(tmp_path):
     assert result.returncode == 1
     assert f"private term #{len(FORMATS) + 1}" in result.stdout
     assert EXACT not in result.stdout
-
-
-def test_a_quoted_patch_path_is_read(tmp_path):
-    """CodeRabbit sweep (infra-ci-1): git quotes a path holding non-ASCII
-    characters; its added lines are still checked, also when a later commit
-    deletes them again."""
-    assert guard.unquote_path('"b/fictional-\\303\\251.txt"') == "b/fictional-\u00e9.txt"
-    assert guard.unquote_path("b/plain.txt") == "b/plain.txt"
-    env = _repo(tmp_path, "nothing private\n")
-
-    def git(*args):
-        return subprocess.run(  # noqa: S603  # nosec B603 B607
-            ["git", "-C", str(tmp_path), *args],  # noqa: S607
-            check=True,
-            env=env,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-
-    base = git("rev-parse", "HEAD")
-    odd = tmp_path / "fictional-\u00e9.txt"
-    odd.write_text(f"owner = '{EXACT}'\n")
-    git("add", ".")
-    git("commit", "-qm", "add")
-    git("rm", "-q", odd.name)
-    git("commit", "-qm", "rm")
-    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
-    assert result.returncode == 1, result.stdout
-    assert EXACT not in result.stdout

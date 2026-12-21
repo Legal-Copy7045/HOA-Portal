@@ -33,25 +33,13 @@ class Command(BreakGlassCommand):
             if not opts.get("actor") or not opts.get("reason"):
                 raise CommandError("--overwrite replaces stored files: give --actor and --reason.")
             actor = self.resolve_actor(opts)
+        if source == "-":
+            count = import_files(sys.stdin.buffer, overwrite=overwrite)
+        else:
+            with open(source, "rb") as fh:
+                count = import_files(fh, overwrite=overwrite)
         if actor is not None:
-            # Recorded before anything is replaced (CodeRabbit sweep), so a
-            # run that stops part way is still on the record.
-            self.audit(actor, opts, "file store")
-        try:
-            if source == "-":
-                count = import_files(sys.stdin.buffer, overwrite=overwrite)
-            else:
-                with open(source, "rb") as fh:
-                    count = import_files(fh, overwrite=overwrite)
-        except Exception:
-            record_event(
-                "backup.files_imported",
-                actor=actor,
-                channel=Channel.CLI,
-                outcome="failure",
-                metadata={"count": 0, "overwrite": overwrite, "failed": True},
-            )
-            raise
+            self.audit(actor, opts, f"{count} files")
         record_event(
             "backup.files_imported",
             actor=actor,

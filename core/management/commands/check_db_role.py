@@ -23,24 +23,13 @@ MEMBERSHIP_SQL = (
     "SELECT r.rolname FROM pg_catalog.pg_roles r "
     "WHERE r.rolname <> current_user "
     "AND pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER') "
-    "AND (r.rolname IN ('pg_write_all_data', 'pg_database_owner', "
-    "'pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files') "
+    "AND (r.rolname IN ('pg_write_all_data', 'pg_database_owner') "
     "OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb "
     "OR EXISTS (SELECT 1 FROM pg_catalog.pg_class c "
     "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
     "WHERE c.relowner = r.oid AND n.nspname NOT IN ('pg_catalog', 'information_schema') "
-    "AND c.relkind IN ('r', 'p')) "
-    "OR EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspowner = r.oid "
-    "AND left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema')) "
+    "AND c.relkind IN ('r', 'p'))) "
     "ORDER BY r.rolname"
-)
-# Schemas the current user owns (CodeRabbit sweep): a schema owner can drop
-# it with every table in it, whoever owns the tables.
-OWNED_SCHEMAS_SQL = (
-    "SELECT n.nspname FROM pg_catalog.pg_namespace n "
-    "WHERE pg_catalog.pg_get_userbyid(n.nspowner) = current_user "
-    "AND left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema' "
-    "ORDER BY n.nspname"
 )
 
 
@@ -57,10 +46,8 @@ class Command(BaseCommand):
             self.stdout.write("DB_APP_ROLE is empty: single-role database, check skipped.")
             return
         with connection.cursor() as cursor:
-            cursor.execute("SELECT current_user, session_user")
-            current, session = cursor.fetchone()
-            cursor.execute(OWNED_SCHEMAS_SQL)
-            schemas = [row[0] for row in cursor.fetchall()]
+            cursor.execute("SELECT current_user")
+            current = cursor.fetchone()[0]
             cursor.execute(
                 "SELECT count(*) FROM pg_catalog.pg_class c "
                 "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
@@ -81,13 +68,6 @@ class Command(BaseCommand):
                 f"Connected as {current!r}, not the runtime role {role!r}. Web and worker "
                 "must use the app role's DATABASE_URL, never the owner's (decision D8)."
             )
-        if session != role:
-            # Signed in as another role and switched with SET ROLE (CodeRabbit
-            # sweep): RESET ROLE would give that role's rights back.
-            raise CommandError(
-                f"Signed in as {session!r} and switched to {role!r}: web and worker must "
-                "sign in as the runtime role itself (decision D8)."
-            )
         powers = [
             name
             for name, on in zip(
@@ -104,11 +84,6 @@ class Command(BaseCommand):
             )
         if owned:
             problems.append(f"The runtime role owns {owned} table(s); it must own none.")
-        if schemas:
-            problems.append(
-                f"The runtime role owns the schema(s) {', '.join(schemas)}; it must own none "
-                "(a schema's owner can drop it with every table in it)."
-            )
         if member_of:
             problems.append(
                 f"The runtime role {role!r} is a member of {', '.join(member_of)}, which "

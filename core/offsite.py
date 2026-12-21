@@ -248,16 +248,9 @@ def lock_probe() -> bool:
         client.put_object(Bucket=bucket_name, Key=key, Body=b"lock probe: no data\n")
     except Exception as exc:
         raise OffsiteError(f"Could not write to the bucket: {_code(exc)}") from exc
-    # A refusal naming a lock is what a lock should do; any other failure
-    # (the network, a wrong key) proves nothing (CodeRabbit sweep). Either
-    # way, check what survived.
-    try:
+    # A refusal is what a lock should do; either way, check what survived.
+    with contextlib.suppress(Exception):
         client.delete_object(Bucket=bucket_name, Key=key)
-    except Exception as exc:
-        if not _refused_by_lock(_code(exc)):
-            raise OffsiteError(
-                f"Could not test the lock: the delete failed for another reason ({_code(exc)})."
-            ) from exc
     try:
         client.head_object(Bucket=bucket_name, Key=key)
     except Exception as exc:

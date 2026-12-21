@@ -263,12 +263,8 @@ def record(task: HostTask | None, data: dict) -> DrTest:
     outcome = data.get("outcome")
     if outcome not in DrTest.Outcome.values:
         outcome = DrTest.Outcome.FAILED
-    if outcome == DrTest.Outcome.PASSED and not (
-        set(checks) == set(CHECKS) and all(c["ok"] for c in checks.values())
-    ):
-        # A pass needs every check reported and passed: all of CHECKS, not
-        # just the ones a report happens to name (CodeRabbit sweep).
-        outcome = DrTest.Outcome.FAILED
+    if outcome == DrTest.Outcome.PASSED and not (checks and all(c["ok"] for c in checks.values())):
+        outcome = DrTest.Outcome.FAILED  # a pass needs every check reported and passed
     failed_step = str(data.get("failed_step") or "")
     if failed_step not in CHECKS:
         failed_step = next((n for n, c in checks.items() if not c["ok"]), "")

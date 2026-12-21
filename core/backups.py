@@ -85,13 +85,11 @@ def import_files(fileobj, storage=None, *, overwrite: bool = False) -> int:
             # Never trust paths from an archive (no absolute paths, no "..").
             if name.startswith("/") or ".." in name.split("/"):
                 continue
-            if storage.exists(name) and not overwrite:
-                continue
-            # The whole member is read before the stored object is replaced
-            # (CodeRabbit sweep): a cut-off archive leaves the original.
-            data = tar.extractfile(member).read()
             if storage.exists(name):
+                if not overwrite:
+                    continue
                 storage.delete(name)
+            data = tar.extractfile(member).read()
             saved = storage.save(name, ContentFile(data))
             if saved != name:  # the backend renamed it: keep keys exact
                 storage.delete(saved)

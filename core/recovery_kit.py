@@ -114,19 +114,16 @@ def status() -> dict:
     changed = None
     key_changed = ""
     if kit is not None:
-        # Measured from when the agent made the kit (it read the keys then),
-        # not from the download up to a day later (CodeRabbit sweep).
-        made = kit.finished_at or kit.downloaded_at
         changed = (
             HostTask.objects.filter(
                 kind__in=stale_kinds(),
                 state=HostTask.State.SUCCEEDED,
-                finished_at__gt=made,
+                finished_at__gt=kit.downloaded_at,
             )
             .order_by("-finished_at")
             .first()
         )
-        key_changed = key_changed_since(made)
+        key_changed = key_changed_since(kit.downloaded_at)
     if kit is None:
         state = "deferred" if deferral else "none"
     elif changed is not None or key_changed:

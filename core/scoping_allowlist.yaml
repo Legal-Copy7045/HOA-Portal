@@ -1636,7 +1636,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
-  "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
+  "recipient_person_ids": {uses: 1, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
   "reserved_cents": {uses: 1, reason: "disbursement credit"}
@@ -1836,7 +1836,6 @@
   "_notice_title": {uses: 1, reason: "special assessment notice"}
   "_on_release": {uses: 1, reason: "special assessment notice"}
   "_posted_numbers": {uses: 1, reason: "special assessment posted"}
-  "_refuse_own_homes": {uses: 1, reason: "special assessment: homes it is levied on, for the own-matter refusal"}
   "due_by_month": {uses: 1, reason: "special assessment installments by month"}
   "for_lot": {uses: 1, reason: "special assessments for an owner"}
   "homes": {uses: 1, reason: "special assessment homes"}
