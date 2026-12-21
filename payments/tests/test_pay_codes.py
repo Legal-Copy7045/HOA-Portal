@@ -308,7 +308,8 @@ def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(
     with system_access("t"):
         assert StatementPayCode.objects.filter(lot=on["lot"]).count() == 1
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=False)
-    assert "no sign-in needed" not in str(paras)
+    # D-ONE-QR: the emailed copy points to the pay page, with no code of its own.
+    assert "and type the pay code from a mailed statement" in str(paras)
     with system_access("t"):
         assert StatementPayCode.objects.count() == 1
 
@@ -651,4 +652,5 @@ def test_the_wording_never_says_the_code_pays(client, on):
     assert "Type the pay code from your latest paper statement." in page
     assert "code pays" not in page and "only lets you pay" not in page  # shorter (2026-12-20)
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
-    assert "only lets you pay" in str(paras) and "code pays" not in str(paras)
+    # Owner 2026-12-20: fewer words; the statement only says to keep it private.
+    assert "Keep this code private" in str(paras) and "code pays" not in str(paras)

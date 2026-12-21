@@ -8,6 +8,7 @@ The where-step is run here with bash for each case. No database needed."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess  # nosec B404 - runs the workflow's own step with bash
 from pathlib import Path
@@ -153,8 +154,17 @@ def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     db = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
     assert db["run"] == "bash .github/scripts/test_database.sh"
     script = Path(".github/scripts/test_database.sh").read_text()
-    assert '-p "127.0.0.1:${PGPORT}:5432"' in script
-    assert job["env"]["PGPORT"] == "55432"
+    # Run by hand: the PGPORT given. In a workflow (owner 2026-12-21, two hoa-local
+    # runners): Docker picks a free loopback port, handed on with DATABASE_URL.
+    assert 'publish="127.0.0.1:${PGPORT}:5432"' in script
+    assert 'publish="127.0.0.1::5432"' in script
+    assert '-p "$publish"' in script
+    publishes = re.findall(r'publish="([^"]*)"', script)
+    assert publishes and all(p.startswith("127.0.0.1:") for p in publishes), publishes
+    assert ":5432:5432" not in script
+    assert 'echo "PGPORT=$PGPORT"' in script
+    assert 'echo "DATABASE_URL=postgres://' in script
+    assert job["env"]["PGPORT"] == "55432"  # the hand-run default; never 5432
     assert job["env"]["DATABASE_URL"].endswith("@localhost:55432/hoa")
     migrations = next(s for s in job["steps"] if s.get("name") == "Missing migrations")
     assert migrations["if"] == "startsWith(matrix.shard, '0/')"  # once per run, either runner
@@ -517,3 +527,111 @@ def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
         '"$RUNNER_TEMP/walk-tools"',
     ):
         assert name in clean["run"], name
+
+
+def _run_test_database(tmp_path, **extra) -> tuple[str, dict, str]:
+    """Run .github/scripts/test_database.sh with stand-in docker, psql and
+    pg_isready on PATH (nothing is started); return docker's arguments, the
+    variables handed to later steps (GITHUB_ENV) and the script's output."""
+    import os
+
+    bash = shutil.which("bash")
+    if bash is None:  # every runner (GitHub's and the PC's WSL) has bash
+        pytest.fail("bash is needed to run the workflow's database script")
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    log = tmp_path / "docker.log"
+    (stubs / "docker").write_text(
+        "#!/bin/bash\n"
+        f'echo "$*" >> "{log}"\n'
+        'case "$1" in port) echo "127.0.0.1:49731";; run) echo cid;; esac\n'
+        "exit 0\n"
+    )
+    (stubs / "pg_isready").write_text("#!/bin/bash\nexit 0\n")
+    (stubs / "psql").write_text(
+        "#!/bin/bash\n"
+        'case "$*" in *max_locks_per_transaction*) echo 512;; *"SHOW fsync"*) echo off;; '
+        "*) cat >/dev/null;; esac\n"
+    )
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("GITHUB_", "RUNNER_", "HOA_", "PG", "DATABASE_URL"))
+    }
+    env.update(
+        PATH=f"{stubs}:{env.get('PATH', '/usr/bin:/bin')}",
+        PG_IMAGE="localhost/pg:test",
+        PG_NAME="hoa-ci-postgres-1",
+        PGHOST="localhost",
+        PGPORT="55432",
+        PGPASSWORD="ci-superuser",  # nosec B106 - CI's throwaway values (ci.yml)
+        HOA_DB_NAME="hoa",
+        HOA_OWNER_DB_USER="hoa_owner",
+        HOA_OWNER_DB_PASSWORD="ci-owner",  # nosec B106 - CI's throwaway values (ci.yml)
+        HOA_APP_DB_USER="hoa_app",
+        HOA_APP_DB_PASSWORD="ci-app",  # nosec B106 - CI's throwaway values (ci.yml)
+    )
+    env.update(extra)
+    result = subprocess.run(  # noqa: S603  # nosec B603 - the repository's own script
+        [bash, ".github/scripts/test_database.sh"], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    handed = {}
+    if extra.get("GITHUB_ENV"):
+        for line in Path(extra["GITHUB_ENV"]).read_text().splitlines():
+            key, _, value = line.partition("=")
+            handed[key] = value
+    return log.read_text(), handed, result.stdout
+
+
+def test_two_runs_on_the_pc_each_get_their_own_database_port(tmp_path):
+    """Owner 2026-12-21 (two hoa-local runners on Bruce): in a workflow run Docker
+    picks a free loopback port, and the later steps get it with DATABASE_URL, so
+    two runs at once never meet on 55432."""
+    github_env = tmp_path / "github_env"
+    github_env.write_text("")
+    docker, handed, out = _run_test_database(tmp_path, GITHUB_ENV=str(github_env))
+    run = next(line for line in docker.splitlines() if line.startswith("run "))
+    assert "-p 127.0.0.1::5432 " in run
+    assert "55432" not in run and run.count(" -p ") == 1
+    assert handed["PGPORT"] == "49731"
+    assert handed["DATABASE_URL"] == "postgres://hoa_owner:ci-owner@localhost:49731/hoa"
+    assert "127.0.0.1:49731" in out
+
+
+def test_run_by_hand_the_database_keeps_the_port_given(tmp_path):
+    docker, handed, _ = _run_test_database(tmp_path)
+    run = next(line for line in docker.splitlines() if line.startswith("run "))
+    assert "-p 127.0.0.1:55432:5432 " in run
+    assert not any(line.startswith("port ") for line in docker.splitlines())
+    assert handed == {}
+
+
+def test_the_pc_runners_can_share_one_state_folder(tmp_path):
+    """HOA_CI_STATE_DIR (each runner's .env on the PC): the kept template and the
+    last failures live in one folder the hoa-local runners share; without it,
+    beside the runner's own checkouts."""
+    github_env = tmp_path / "github_env"
+    common = {
+        "GITHUB_ENV": str(github_env),
+        "RUNNER_ENVIRONMENT": "self-hosted",
+        "RUNNER_WORKSPACE": str(tmp_path / "runner" / "_work" / "HOA-Portal"),
+        "GITHUB_JOB": "test-shard",
+        "GITHUB_REF": "refs/pull/7/merge",
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    github_env.write_text("")
+    _, handed, _ = _run_test_database(tmp_path, **common, HOA_CI_STATE_DIR=str(tmp_path / "shared"))
+    assert handed["HOA_TEST_TEMPLATE_STORE"] == str(tmp_path / "shared" / "_hoa_test_template")
+    failfast = tmp_path / "shared" / "_hoa_test_failfast" / "o_r" / "pr-7.json"
+    assert handed["HOA_TEST_FAILFAST_FILE"] == str(failfast)
+    github_env.write_text("")
+    (tmp_path / "docker.log").unlink()
+    for stub in (tmp_path / "bin").iterdir():
+        stub.unlink()
+    (tmp_path / "bin").rmdir()
+    _, handed, _ = _run_test_database(tmp_path, **common)
+    beside = tmp_path / "runner" / "_work" / "_hoa_test_template"
+    assert handed["HOA_TEST_TEMPLATE_STORE"] == str(beside)

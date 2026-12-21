@@ -1006,6 +1006,10 @@ PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
 PE_TITLE = "Save the association money: get these notices by email"
 PE_FEE_TITLE = "Avoid the fee: get statements by email"  # D-PAPERFEE
+# Who the box speaks to (``PreferEmailBox.audience``): "" anyone (both
+# routes), or a home where nobody has signed up.
+PE_NO_ACCOUNT = "no_account"
+PE_AUDIENCES = ("", PE_NO_ACCOUNT)
 _PE_TITLE_SIZE = 12.5
 
 
@@ -1022,8 +1026,15 @@ class PreferEmailBox:
     ``cost`` what one paper letter costs the association ("$1.06"), or ""
     when not known; ``invite`` the printed address where an owner without a
     sign-in enters the code from their invitation letter ("" when printed
-    invitations are off: then they ask the management office). Drawn in the
-    house fonts only."""
+    invitations are off: then they ask the board). Drawn in the house fonts
+    only.
+
+    ``audience`` fits the box to the home it is mailed to (owner 2026-12-20:
+    a nudge must never lead somewhere that can't help): "no_account" when
+    nobody at the home has signed up (no account is needed: send the board
+    your email address, ``contact``; D-NOLOGIN), else "" (sign in and choose
+    email, or sign up first). A "no_account" box has no QR code: the short
+    link only signs in."""
 
     address: str
     modules: tuple = ()
@@ -1034,9 +1045,13 @@ class PreferEmailBox:
     # paper fee, the short lines saying so (comms.paper_fee.box_lines), in
     # bold under the title; () on every other letter.
     fee: tuple = ()
+    audience: str = ""
+    contact: str = ""
 
     def __post_init__(self):
-        for name in ("address", "cost", "invite"):
+        if self.audience not in PE_AUDIENCES:
+            raise ValueError("Unknown audience for the prefer-email box.")
+        for name in ("address", "cost", "invite", "contact"):
             if not isinstance(getattr(self, name), str):
                 raise TypeError(f"The {name} is text.")
         if not isinstance(self.fee, tuple) or not all(isinstance(f, str) for f in self.fee):
@@ -1052,36 +1067,44 @@ class PreferEmailBox:
             else "Each paper letter costs the association postage and printing."
         )
         scan = "or scan the code with your phone's camera." if self.modules else ""
-        signup = (
-            f"No sign-in yet? Use your invitation letter's code at {self.invite},"
-            if self.invite
-            else "No sign-in yet? Ask the association's management office for your invitation,"
-        )
         if self.fee:
             out = [("/F2", _PE_TITLE_SIZE, PE_FEE_TITLE, 15)]
             out += [("/F2", _PE_SMALL + 0.5, line, 12.5) for line in self.fee]
             out.append(("/F1", _PE_SMALL, "", 4))
         else:
             out = [("/F2", _PE_TITLE_SIZE, PE_TITLE, 15), ("/F1", _PE_SMALL, cost, 13)]
+        if self.audience == PE_NO_ACCOUNT:
+            # Nobody at the home has signed up: the board switches them on
+            # request, no account needed (D-NOLOGIN), so that comes first.
+            out += [
+                ("/F1", _PE_SMALL, "No account needed: send your email address to", 12),
+                ("/F2", _PE_BODY, self.contact or "a board member", 15),
+                ("/F1", _PE_SMALL, "and ask for these by email.", 12),
+            ]
+            if self.invite:
+                out.append(
+                    (
+                        "/F1",
+                        _PE_SMALL,
+                        f"Or set up an account with your home letter's code at {self.invite}.",
+                        12,
+                    )
+                )
+            return tuple(out)
         out += [
-            (
-                "/F1",
-                _PE_SMALL,
-                "To switch, sign in and choose email notices at",
-                12,
-            ),
+            ("/F1", _PE_SMALL, "To switch, sign in and choose email notices at", 12),
             ("/F2", _PE_BODY, self.address, 15),
         ]
         if scan:
             out.append(("/F1", _PE_SMALL, scan, 12))
+        signup = (
+            f"No sign-in yet? Use your invitation letter's code at {self.invite},"
+            if self.invite
+            else "No sign-in yet? Ask the board for your invitation letter,"
+        )
         out += [
             ("/F1", _PE_SMALL, signup, 12),
-            (
-                "/F1",
-                _PE_SMALL,
-                "then choose email notices.",
-                12,
-            ),
+            ("/F1", _PE_SMALL, "then choose email notices.", 12),
         ]
         return tuple(out)
 
@@ -1128,6 +1151,12 @@ def _printed(url: str) -> str:
     if host.startswith("www."):
         host = host[4:]
     return host + parts.path.rstrip("/")
+
+
+def short_address(url: str) -> str:
+    """A full portal address as printed on letters ("example.org/pay"):
+    no scheme, no leading "www.", no trailing slash."""
+    return _printed(url)
 
 
 def portal_address() -> str:
@@ -1194,29 +1223,66 @@ def invite_address() -> str:
     return _printed(settings.PORTAL_BASE_URL.rstrip("/") + reverse("invite_code"))
 
 
-def prefer_email_block(kind: str, fee: tuple = ()) -> PreferEmailBox | None:
+def home_audience(lot) -> str:
+    """``PreferEmailBox.audience`` for a letter to one home: "no_account"
+    when no owner of it has signed up (payments.pay_codes.home_has_login, the
+    same test the statement's pay code uses); else "" (both routes: the
+    paper copy may go to a co-owner who has no sign-in, review SIR-502), as
+    when there is no home or the check can't run."""
+    if lot is None:
+        return ""
+    try:
+        from payments.pay_codes import home_has_login
+
+        return "" if home_has_login(getattr(lot, "pk", lot)) else PE_NO_ACCOUNT
+    except Exception:  # never break a letter on the check: both routes
+        return ""
+
+
+def board_contact() -> str:
+    """How an owner reaches the board, as printed: the sign-in help contact,
+    else the letters' contact (Community settings); "" when neither is set."""
+    try:
+        from community.models import CommunityProfile
+
+        profile = CommunityProfile.get()
+    except Exception:
+        return ""
+    return (profile.signin_help_contact or profile.letter_contact or "").strip()
+
+
+def prefer_email_block(
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True
+) -> PreferEmailBox | None:
     """``fee``: the paper fee lines of a letter that carries the board's fee
-    (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box."""
+    (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box.
+    ``lot``: the home the letter goes to, which fits the wording to it
+    (``home_audience``). ``qr``: False on a letter that already carries a QR
+    code (a statement's Pay online code: one code per letter, owner
+    2026-12-20)."""
     if not prefers_email(kind):
         return None
     from core.qr import matrix
 
+    audience = home_audience(lot)
     return PreferEmailBox(
         address=prefer_email_address(),
-        modules=matrix(prefer_email_url()),
+        modules=matrix(prefer_email_url()) if qr and audience != PE_NO_ACCOUNT else (),
         cost=letter_cost_words(),
         invite=invite_address(),
         fee=tuple(fee),
+        audience=audience,
+        contact=board_contact() if audience == PE_NO_ACCOUNT else "",
     )
 
 
-def prefer_email_box(kind: str, fee: tuple = ()) -> list:
+def prefer_email_box(kind: str, fee: tuple = (), *, lot=None, qr: bool = True) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
     signature (owner request, 0.90.0: below the letter, not above it; a
     statement, which is not signed, after its summary); ``render`` draws it
     where it is put, whole on one page."""
-    box = prefer_email_block(kind, fee)
+    box = prefer_email_block(kind, fee, lot=lot, qr=qr)
     return [] if box is None else [("prefer_email", box)]
 
 

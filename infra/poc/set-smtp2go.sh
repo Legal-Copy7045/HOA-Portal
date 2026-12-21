@@ -32,6 +32,7 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 KEYS=(EMAIL_PROVIDER SMTP2GO_API_KEY SMTP2GO_REGION DEFAULT_FROM_EMAIL)
 
 restart() {

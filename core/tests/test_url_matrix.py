@@ -290,6 +290,12 @@ MEMBER_PAGES = {
     "fees_and_fines",
 }
 
+# Pictures every signed-in member sees alike, with no id in the URL; 404 until there is one to
+# serve, so they are not in MEMBER_PAGES' 200 check.
+# D-WEATHER-RADAR: the National Weather Service's radar loop as the worker last read it (no home
+# or person data; community/tests/test_weather_radar.py serves it).
+MEMBER_PICTURES = {"weather_radar"}
+
 # Governance streamlining (2026-11-26): old list pages that now redirect to
 # the one Voting page with their type preselected (bookmarks, emailed links).
 VOTING_REDIRECTS = {
@@ -1426,6 +1432,7 @@ def test_every_named_url_is_classified():
         | OLD_EMAIL_LINKS
         | OWN_ACCOUNT
         | MEMBER_PAGES
+        | MEMBER_PICTURES
         | set(VOTING_REDIRECTS)
         | set(MERGED_REDIRECTS)
         | set(PROTECTED)
@@ -2918,6 +2925,15 @@ def test_member_pages_require_sign_in(client, world, name):
     response = client.get(reverse(name))
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("account_login"))
+
+
+@pytest.mark.parametrize("name", sorted(MEMBER_PICTURES))
+def test_member_pictures_need_a_sign_in_and_are_404_until_there_is_one(client, world, name):
+    response = client.get(reverse(name))
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_login"))
+    client.force_login(world["owner_a"])
+    assert client.get(reverse(name)).status_code == 404
 
 
 @pytest.mark.parametrize("name", sorted(MEMBER_PAGES))

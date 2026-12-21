@@ -49,6 +49,7 @@ backup_stamp_ok "$STAMP" || { echo "Refusing: a backup point is a stamp like 202
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
 OWNER_USER="$(env_value HOA_OWNER_DB_USER)"

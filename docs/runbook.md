@@ -395,6 +395,49 @@ cloudflared used to follow `latest` with a daily pull on the VM
 merging the cloudflared pull requests: Cloudflare stops supporting releases
 older than about a year.
 
+The image guard (D-TUNNEL-GUARD, D-UPDATES) watches the service images after
+every update and every minute after that. cloudflared's health check asks
+cloudflared itself whether the tunnel is connected. A new cloudflared that
+does not connect within about three minutes (ClamAV: 30 minutes, it loads its
+signatures first) is held back: the server puts back the last version that
+was healthy, and tries the new one again in 7 days or when a newer one
+arrives with an update. A tunnel connector that is stuck on a version that
+worked before is recreated, at most once every 10 minutes. Postgres and the
+file store hold data and are never put back by themselves: the panel and the
+Server updates health check say when one is not healthy after an update.
+System administration → Updates and restarts shows Server software (every
+component, its version, its last change) and Tunnel connector (running, in
+this release, newest from Cloudflare). On the server the state is in
+`/var/lib/hoa-portal/image-guard/<service>/` (`last-good`, `hold.yml`,
+`failed`, `event`); `sudo bash infra/poc/image-guard.sh check` prints what the
+agent sees. To undo a hold by hand: `sudo rm
+/var/lib/hoa-portal/image-guard/<service>/hold.yml` and `sudo bash
+infra/poc/restart-portal.sh` (the guard holds it back again if it still fails).
+
+## The server's own software (D-UPDATES)
+
+Ubuntu installs its security updates every day (unattended-upgrades,
+`harden-host.sh`) and never reboots on its own; System administration says
+when a restart is waiting. Docker Engine, Compose, containerd, Buildx and
+Falco come from their own package sources, which those updates do not cover:
+`infra/poc/host-updates.sh run` updates them every Sunday at 04:30 (server
+time; timer `hoa-host-updates.timer`, installed by `start-portal.sh`). It
+waits for the server agent's lock, does nothing while the portal is
+unhealthy, notes the versions, installs the newer ones, checks that Docker
+answers, every container is healthy and the tunnel connects (and Falco runs),
+and otherwise puts the noted versions back (`apt-get --allow-downgrades`).
+A Docker update restarts the containers: about a minute without the site.
+The result is on Updates and restarts → Server software; the Server updates
+health check fails while the last run had to go back or failed, the weekly
+run has not run for 15 days, or Ubuntu's automatic updates have not run for
+3 days. By hand: `sudo bash infra/poc/host-updates.sh run`; state in
+`/var/lib/hoa-portal/host-updates/`.
+
+Planned upgrades, not weekly ones: Django 6.2 LTS (by April 2028), Postgres
+17 (16 ends November 2028, a dump and restore), the Ubuntu release, Python
+3.14. Playwright, axe-core, Trivy, ZAP, Nuclei and CI's Postgres services are
+in `.github/upstreams.yaml` for the Monday maintenance session.
+
 The portal image's base (`python:3.13-slim-bookworm` in the `Dockerfile`)
 stays on its tag: `start-portal.sh` refreshes it weekly for security fixes,
 and Dependabot's `docker` entry proposes new tags. The Postgres image of the
