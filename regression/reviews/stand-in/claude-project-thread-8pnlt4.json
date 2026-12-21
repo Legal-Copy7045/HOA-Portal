@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "ff4c57060c80f8479e6fe66cbace0aa6125e970d",
- "reviewed_at": "2026-12-21 17:45 UTC",
+ "reviewed_commit": "d894827e6d03cef85a60902b0b1cc9c4d4c57216",
+ "reviewed_at": "2026-12-21 18:00 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -138,9 +138,13 @@
    "severity": "low",
    "title": "A former owner's period does not split their purchase day: on a notice carried through two sales they read the earlier owner's messages from that morning",
    "file": "comms/threads.py",
-   "line": 253,
-   "outcome": "fixed",
-   "note": "Former period's purchase day split at its recorded moment"
+   "line": 254,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Former period's purchase day split at its recorded moment"
+   ],
+   "note": "Needs a start moment for former periods in core.policy; dead split code removed; queued",
+   "issue": "411"
   },
   {
    "id": "SIR-512",
@@ -149,7 +153,10 @@
    "file": "templates/mfa/webauthn/authenticator_list.html",
    "line": 64,
    "outcome": "fixed",
-   "note": "Note says the only passkey you can sign in with now"
+   "history": [
+    "fixed: Note says the only passkey you can sign in with now"
+   ],
+   "note": "The note shows only when no listed passkey is in its wait"
   },
   {
    "id": "SIR-513",

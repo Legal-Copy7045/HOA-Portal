@@ -314,7 +314,7 @@ def test_a_saved_worker_only_secret_is_never_sent_to_a_new_host(saved, settings)
         assert (
             credentials.secrets_to_retype("bounce", {"BOUNCE_IMAP_HOST": "imap.example.org"}) == []
         )
-        assert credentials.secrets_to_retype("bounce", {**moved, "BOUNCE_IMAP_PASSWORD": "x"}) == []
+        assert credentials.secrets_to_retype("bounce", {**moved, "BOUNCE_IMAP_PASSWORD": "x"}) == []  # nosec B105 - test value
 
 
 def test_a_typed_secret_is_tested_in_web_as_before(saved, settings, client, monkeypatch):

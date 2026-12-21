@@ -132,10 +132,8 @@ def _office_problem(archive: zipfile.ZipFile, kind: FileType) -> str | None:
 
 def _external_relationship(data: bytes) -> str | None:
     """Why a relationships part is refused, or None."""
-    from xml.etree.ElementTree import ParseError
-
     from defusedxml import DefusedXmlException
-    from defusedxml.ElementTree import fromstring
+    from defusedxml.ElementTree import ParseError, fromstring
 
     try:
         root = fromstring(data)

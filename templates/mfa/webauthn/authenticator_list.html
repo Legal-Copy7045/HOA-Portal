@@ -61,7 +61,7 @@
             {% endelement %}
         {% endelement %}
     {% endif %}
-    {% if authenticators and not can_remove %}
+    {% if authenticators and not can_remove and not waiting_ids %}
         {% element p %}
             The only passkey you can sign in with now cannot be removed. To replace it, add the new one first, then remove the old.
         {% endelement %}

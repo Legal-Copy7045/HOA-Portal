@@ -251,9 +251,6 @@ def _in_owners_era(lot_id, at, user) -> bool:
     # A seller who can still open a carried notice reads only what came in
     # their own time, never the buyer's messages after the sale (SIR-001).
     for start, end in periods:
-        began = moments.get((lot_id, start))
-        if day == start and began is not None and at < began:
-            continue  # the morning of their purchase day was the earlier owner's
         if start <= day < end:
             return True
         moment = moments.get((lot_id, end))

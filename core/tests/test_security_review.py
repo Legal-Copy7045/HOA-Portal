@@ -398,7 +398,9 @@ def test_break_glass_counts_only_board_members_who_can_sign_in_now(db):
     for _ in range(2):
         waiting = make_member(board=True, mfa=False)
         method = Authenticator.objects.create(
-            user=waiting, type=Authenticator.Type.TOTP, data={"secret": "x"}
+            user=waiting,
+            type=Authenticator.Type.TOTP,
+            data={"secret": "x"},  # nosec B105 - test value
         )
         new_methods.hold(waiting, method)
     out = io.StringIO()
