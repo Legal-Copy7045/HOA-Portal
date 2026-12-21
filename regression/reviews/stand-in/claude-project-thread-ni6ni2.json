@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-ni6ni2",
- "reviewed_commit": "dbf1ed7ba247ee9ea94345c946db35f1c47bc368",
- "reviewed_at": "2026-12-21 23:12 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "b7bdcf4dc1febb98650e876cde3a70abfe205f5a",
+ "reviewed_at": "2026-12-21 23:35 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -174,6 +174,51 @@
    "line": 25,
    "outcome": "not-real",
    "note": "accepted: info, watch image scan (#432)"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "high",
+   "title": "queue() row-locks an append-only DocumentVersion, refused to the runtime role",
+   "file": "community/scantext.py",
+   "line": 178,
+   "outcome": "fixed",
+   "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "high",
+   "title": "queue() row-locks DocumentVersion (append-only): listing a PDF and Read again fail on the live server",
+   "file": "community/scantext.py",
+   "line": 178,
+   "outcome": "fixed",
+   "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "STALE_MINUTES 240 is not above the longest run",
+   "file": "community/scantext.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "STALE_MINUTES 480 (OCR 45 + Gemini ~160 + pictures); started_at heartbeat queued with #433"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A file over 300 pages is refused but retried by the sweep",
+   "file": "community/scantext.py",
+   "line": 314,
+   "outcome": "fixed",
+   "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "_finish_no_scan records has_text even when nothing changed",
+   "file": "community/scantext.py",
+   "line": 266,
+   "outcome": "fixed",
+   "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
   }
  ]
 }

@@ -54,9 +54,10 @@ MAX_PAGES = 300
 OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
 IMAGE_TIMEOUT = 60
 IMAGE_DPI = 110
-STALE_MINUTES = 240  # a queued or running reading older than this no longer blocks: above
+STALE_MINUTES = 480  # a queued or running reading older than this no longer blocks: above
 # the longest run (OCR_TIMEOUT, then MAX_PAGES / CHUNK_PAGES Gemini requests; review SIR-502)
 RETRY_FAILED_HOURS = 1
+TOO_LONG = "The file has"  # a refusal for length: the sweep never retries it (SIR-603)
 RETRY_ONE_READER_HOURS = 6
 MAX_ATTEMPTS = 4  # readings of one scan the sweep starts by itself
 MIN_PAGE_CHARS = 40  # a page with fewer letters than this has no real text
@@ -146,6 +147,8 @@ def _due(source) -> bool:
         return False
     age = timezone.now() - last.created_at
     if last.state == m.ScanReading.State.FAILED:
+        if last.error.startswith(TOO_LONG):
+            return False  # the same file can't get shorter (stand-in SIR-603)
         return age >= datetime.timedelta(hours=RETRY_FAILED_HOURS)
     if last.state == m.ScanReading.State.DONE and last.pages and once_only_pages(last):
         return age >= datetime.timedelta(hours=RETRY_ONE_READER_HOURS) and _ai_ready()
@@ -175,7 +178,11 @@ def queue(document, *, actor=None, request=None, again: bool = False):
     with transaction.atomic():
         # One active reading per scan: a sweep and a board press wait here for each other
         # (release review SIR-502).
-        type(source).objects.select_for_update().filter(pk=source.pk).first()
+        # An advisory lock: DocumentVersion is append-only, so the runtime role may not
+        # row-lock it (D8; stand-in SIR-101/SIR-601).
+        from core import locks
+
+        locks.lock(source)
         _end_stale(source)
         if _busy(source) or not (again or _due(source)):
             return None
@@ -270,11 +277,12 @@ def _fail(reading, message: str) -> None:
 
 def _finish_no_scan(reading) -> int:
     m = _models()
-    m.ScanReading.objects.filter(pk=reading.pk, state=m.ScanReading.State.RUNNING).update(
+    if not m.ScanReading.objects.filter(pk=reading.pk, state=m.ScanReading.State.RUNNING).update(
         state=m.ScanReading.State.DONE,
         error="The file has text already: nothing to read.",
         finished_at=timezone.now(),
-    )
+    ):
+        return 0  # ended meanwhile: no outcome recorded (SIR-604)
     record_event(
         "setup.scan_text_done",
         target=reading.document,
@@ -314,7 +322,7 @@ def _read(reading, ocr, reader, image) -> int:
     if count is not None and count > MAX_PAGES:
         # Refused before OCR, so a long file never holds the worker (release review SIR-003).
         raise ScanTextError(
-            f"The file has {count} pages; the portal reads at most {MAX_PAGES}. "
+            f"{TOO_LONG} {count} pages; the portal reads at most {MAX_PAGES}. "
             "Split it and list the governing document part."
         )
     earlier = _earlier(reading)
@@ -408,9 +416,11 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
     with transaction.atomic():
         # A reading ended meanwhile (marked stale, or another finished) stores nothing
         # (release review SIR-502).
+        from community.models_scantext import ScanReading
+
         if not (
-            m.ScanReading.objects.select_for_update()
-            .filter(pk=reading.pk, state=m.ScanReading.State.RUNNING)
+            ScanReading.objects.select_for_update()
+            .filter(pk=reading.pk, state=ScanReading.State.RUNNING)
             .exists()
         ):
             raise ScanTextError("This reading was ended before it finished.")

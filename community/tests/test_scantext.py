@@ -567,7 +567,7 @@ def test_a_reading_stopped_midway_is_ended_and_read_again(board, ai_key):
     document = _upload(board)
     stuck = ScanReading.objects.get(document=document)
     ScanReading.objects.filter(pk=stuck.pk).update(
-        state=ScanReading.State.RUNNING, created_at=timezone.now() - datetime.timedelta(hours=5)
+        state=ScanReading.State.RUNNING, created_at=timezone.now() - datetime.timedelta(hours=9)
     )
     status = scantext.status(document)
     assert status["can_again"] and "stopped" in status["text"]
@@ -665,6 +665,11 @@ def test_a_file_over_the_page_limit_is_refused_before_ocr(board, ai_key):
         reading = _run(document, ocr=ocr, reader=_reader())
     assert reading.state == ScanReading.State.FAILED and "at most 1" in reading.error
     ocr.assert_not_called()  # SIR-003
+    # The same file is never retried by the sweep (stand-in SIR-603).
+    ScanReading.objects.filter(pk=reading.pk).update(
+        created_at=timezone.now() - datetime.timedelta(hours=2)
+    )
+    assert scantext.sweep() == 0
 
 
 def test_a_file_that_cannot_be_split_keeps_the_first_reading(board, ai_key):
