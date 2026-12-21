@@ -1219,3 +1219,18 @@ def test_switching_the_assistant_on_alone_still_asks_for_the_rules_fresh_check(b
     assert not features.enabled("help_assistant")
     features.set_feature("help_assistant", True, actor=b1, request=fresh(b1))
     assert features.enabled("help_assistant")
+
+
+def test_the_features_address_asks_for_the_fresh_check_instead_of_failing(client, b1):
+    """Stand-in review SIR-502: a switch posted to the Features address
+    prompts for the rule's fresh check; nothing changes and no error page."""
+    from core import features
+
+    set_now("assistant.turn_on", ar.APPROVERS, ONE)
+    set_now("assistant.turn_on", ar.FRESH, True)
+    client.force_login(b1)
+    response = client.post(
+        reverse("feature_settings"), {"feature": "help_assistant", "enabled": "on"}
+    )
+    assert response.status_code == 302
+    assert not features.enabled("help_assistant")

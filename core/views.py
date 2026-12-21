@@ -1122,6 +1122,12 @@ def feature_settings(request):
             return redirect("setup_step", step="people")
         else:
             on = request.POST.get("enabled") == "on"
+            if on and features.needs_fresh_to_turn_on(key, request):
+                # Its two-person rule asks for a fresh check first (SIR-502).
+                from core import fresh_mfa
+
+                messages.info(request, str(features.FreshCheckNeeded()))
+                return fresh_mfa.resume_prompt(request, reverse("setup_step", args=["features"]))
             proposal = features.set_feature(key, on, actor=request.user, request=request)
             label = features.BY_KEY[key].label
             if proposal is not None:  # review BUG-005: a second board member agrees first

@@ -1,7 +1,7 @@
 {
- "branch": "part1",
- "reviewed_commit": "427876acb86f2c52ab72d6fef8867ce793f72fd1",
- "reviewed_at": "2026-12-21 17:40 UTC",
+ "branch": "claude/project-thread-8pnlt4",
+ "reviewed_commit": "ff4c57060c80f8479e6fe66cbace0aa6125e970d",
+ "reviewed_at": "2026-12-21 17:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -123,6 +123,52 @@
    "outcome": "catch-up",
    "note": "Who owns a recovered copy is a product choice; queued",
    "issue": "411"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The new fresh check on switching the assistant on alone raises FreshCheckNeeded that no caller catches: a 403 page with no prompt",
+   "file": "core/views.py",
+   "line": 1125,
+   "outcome": "fixed",
+   "note": "Features address prompts for the rule's fresh check before switching on; test added"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A former owner's period does not split their purchase day: on a notice carried through two sales they read the earlier owner's messages from that morning",
+   "file": "comms/threads.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "Former period's purchase day split at its recorded moment"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Passkey list note still says 'Your only passkey cannot be removed' while a waiting passkey is listed with Remove",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Note says the only passkey you can sign in with now"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A former owner the board adds to a carried notice's conversation can post on it but never reads the replies after the sale",
+   "file": "comms/threads.py",
+   "line": 248,
+   "outcome": "catch-up",
+   "note": "Whether a former owner added to the conversation reads post-sale messages is a product choice; queued",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "The SIR-001 test assertion is conditional and passes without checking anything if the seller cannot open the notice",
+   "file": "compliance/tests/test_violations.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "Test asserts the seller opens the notice"
   }
  ]
 }

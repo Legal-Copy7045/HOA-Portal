@@ -20846,3 +20846,4 @@ UNIT-35105: "reports/tests/test_report_pdfs.py::test_financial_reports_have_a_si
 UNIT-35106: "reports/tests/test_report_pdfs.py::test_pdf_authorization_is_the_csv_authorization"
 UNIT-35107: "reports/tests/test_report_pdfs.py::test_owners_and_anonymous_get_no_pdf"
 UNIT-35108: "reports/tests/test_report_pdfs.py::test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then"
+UNIT-35109: "core/tests/test_approval_rules.py::test_the_features_address_asks_for_the_fresh_check_instead_of_failing"
