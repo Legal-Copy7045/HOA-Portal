@@ -421,6 +421,8 @@ def test_a_house_number_before_a_street_is_not_kept_as_a_year():
         assert list(kept.values()) == ["2027"] and "2027" not in protected
     # Everyday words before an address never make its number a year (review SIR-516).
     for topic in (
+        "Approve the 1984 Hillcrest Road fence application",
+        "Send the notice to the 2011 Lakeview Drive owner",
         "Send the violation notice to 1984 Hillcrest Road",
         "Waive the late fee for 2011 Lakeview Drive",
         "Fine the owner of 1984 Hillcrest Road",
@@ -430,6 +432,15 @@ def test_a_house_number_before_a_street_is_not_kept_as_a_year():
         assert kept == {}, topic
     protected, kept = motion_words._protect("Raise the dues in 2027")
     assert list(kept.values()) == ["2027"]
+    # The community's own name after a year is never an address, in any case (review SIR-520).
+    for topic in (
+        "Adopt the 2027 Oak Creek Farms Budget",
+        "Hold the 2027 Oak Creek Farms Annual Meeting",
+        "Approve the budget for 2027 Oak Creek Farms",
+        "Adopt the 2027 Oak Creek Farms.",
+    ):
+        protected, kept = motion_words._protect(topic)
+        assert list(kept.values()) == ["2027"], topic
 
 
 def test_the_booklet_keeps_paragraphs_and_wraps_a_long_heading(amend_w):

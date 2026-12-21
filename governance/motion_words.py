@@ -34,17 +34,32 @@ KEEP = re.compile(
 )
 # A bare year followed by a named street ("1984 Hillcrest Road") is a house number: left for
 # the scrub to take out with the address (review SIR-508). It is kept as a year only when a word
-# before it can only mean a year ("in 2027", "fiscal 2027"), or after "the" when a plain word
-# follows the street-like name ("the 2027 Oak Creek Farms budget"). Everyday words such as "to",
-# "for" or "of" come before addresses too, so they never make it a year (review SIR-516).
+# before it can only mean a year ("in 2027", "fiscal 2027"), or when the "street" is the
+# community's own name ("the 2027 Oak Creek Farms budget"; reviews SIR-511, SIR-516, SIR-520).
+# Everyday words such as "the", "to", "for" or "of" come before addresses too, so they never
+# make it a year.
 BARE_YEAR = re.compile(r"(?:19|20)\d{2}")
-STREET_AFTER = re.compile(rf"\s+(?:[A-Za-z]+\s+){{1,2}}(?:{STREET_WORDS})\b", re.I)
+STREET_AFTER = re.compile(rf"\s+((?:[A-Za-z]+\s+){{1,2}}(?:{STREET_WORDS}))\b", re.I)
 YEAR_WORDS = re.compile(
     r"\b(?:in|fiscal|fy|during|since|until|through|year|years)\s*$",
     re.I,
 )
-THE_BEFORE = re.compile(r"\bthe\s*$", re.I)
-PLAIN_WORD_AFTER = re.compile(r"\s+[a-z]")
+_ASSOCIATION_WORDS = re.compile(
+    r"\s+(?:hoa|homeowners'?|home\s+owners'?|owners'?|association|community|inc\.?)\b.*$", re.I
+)
+
+
+def _community_names() -> set[str]:
+    from django.conf import settings
+
+    from core.site_name import short_name
+
+    names = set()
+    for name in (settings.SITE_NAME, short_name()):
+        name = _ASSOCIATION_WORDS.sub("", " ".join((name or "").split())).strip().lower()
+        if name:
+            names.add(name)
+    return names
 
 
 def _house_number(text: str, m: re.Match) -> bool:
@@ -55,8 +70,7 @@ def _house_number(text: str, m: re.Match) -> bool:
         return False
     if YEAR_WORDS.search(text, 0, m.start()):
         return False
-    year_like = THE_BEFORE.search(text, 0, m.start()) and PLAIN_WORD_AFTER.match(text, street.end())
-    return not year_like
+    return " ".join(street.group(1).split()).lower() not in _community_names()
 
 
 class MotionWordsError(ValueError):

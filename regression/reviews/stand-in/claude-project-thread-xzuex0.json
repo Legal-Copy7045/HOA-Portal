@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xzuex0",
- "reviewed_commit": "812b127e603ca2f74aa6da10b4811566b66940f3",
- "reviewed_at": "2026-12-21 17:25 UTC",
+ "reviewed_commit": "10cdcd10674663d8600377c8a9e7b8d7a6148518",
+ "reviewed_at": "2026-12-21 18:09 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -88,12 +88,13 @@
    "severity": "low",
    "title": "A house number from 1900 to 2099 is kept as a 'year' before the scrub, so the register address rule no longer matches it",
    "file": "governance/motion_words.py",
-   "line": 40,
+   "line": 53,
    "outcome": "fixed",
    "history": [
-    "fixed: a 19xx/20xx number before a street word is not kept, so the scrub sees the address"
+    "fixed: a 19xx/20xx number before a street word is not kept, so the scrub sees the address",
+    "fixed: year words now only in/fiscal/during/since/until/through/year; 'the' only before a plain word; tests for to/for/of/from addresses"
    ],
-   "note": "year words now only in/fiscal/during/since/until/through/year; 'the' only before a plain word; tests for to/for/of/from addresses"
+   "note": "'the' is no longer a year signal; tests for 'the 1984 Hillcrest Road fence application' and 'the 2011 Lakeview Drive owner'"
   },
   {
    "id": "SIR-509",
@@ -118,9 +119,12 @@
    "severity": "low",
    "title": "The new year rule drops a year (and the words after it) when a street-like word follows within two words, e.g. the community's own name 'Oak Creek Farms'",
    "file": "governance/motion_words.py",
-   "line": 34,
+   "line": 44,
    "outcome": "fixed",
-   "note": "a bare year before a street word is dropped only when no year word precedes it"
+   "history": [
+    "fixed: a bare year before a street word is dropped only when no year word precedes it"
+   ],
+   "note": "a year before the community's own name (SITE_NAME / short name, association words dropped) is kept in any case; tests added"
   },
   {
    "id": "SIR-512",
@@ -196,6 +200,42 @@
    "line": 138,
    "outcome": "fixed",
    "note": "where_in annotated str | None; comments now cite SIR-515"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A year after 'the' is dropped, with the community's name, when a capitalised word follows ('the 2027 Oak Creek Farms Annual Meeting')",
+   "file": "governance/motion_words.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "same fix as SIR-511: capitalized and sentence-final cases tested"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "Someone counted in by the live page (or QR) who opens the join link sees 'You're checked in.' twice",
+   "file": "templates/governance/join.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "the duplicate 'You're checked in.' alert is gone"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "low",
+   "title": "Committee minutes say 'added by the chair' on the line of someone who joined online by the link",
+   "file": "governance/live_minutes.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "minutes say 'added by the chair' only when the first join was a walk-in"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "info",
+   "title": "The join page says 'You're checked in.' twice for someone in by another way",
+   "file": "templates/governance/join.html",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "same fix as SIR-521"
   }
  ]
 }

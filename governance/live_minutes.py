@@ -220,12 +220,13 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
 
 def _attendance_lines(meeting, live_row) -> list[str]:
     from governance import attendance_log, checkin
+    from governance.models_live import AttendanceHow
 
     if meeting.kind == MeetingKind.COMMITTEE:
         # A committee meeting: who was there, never the board's quorum (review SIR-502).
         # Everyone the attendance log has (join link, live page, phone, QR and walk-ins
         # all log there), not only QR arrivals (review SIR-518).
-        walk_ins = {r["person_id"] for r in checkin.arrivals(meeting) if r["walk_in"]}
+        # "Added by the chair" only when that is how they first came in (review SIR-540).
         people = attendance_log.first_joins(meeting)
         if not people:
             return []
@@ -233,7 +234,7 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             "Present: "
             + "; ".join(
                 f"{r['name']} ({_where_words(r['where'])}{_time(r['at'])}"
-                f"{', added by the chair' if r['person_id'] in walk_ins else ''})"
+                f"{', added by the chair' if r['how'] == AttendanceHow.WALK_IN else ''})"
                 for r in people
             )
             + "."
