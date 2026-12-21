@@ -6,7 +6,7 @@ feature or a change people notice raises MINOR, fixes alone raise PATCH, and
 1.0.0 is the go-live with real owners. Every merge to `main` bumps the version
 and adds an entry here.
 
-Each entry opens with a one-sentence summary, then any `Action needed:` steps,
+Each entry opens with a short summary, then any `Action needed:` steps,
 then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
@@ -138,7 +138,7 @@ The owner setup wizard with passwordless sign-up, a signed copy of each online a
 
 ### Added
 
-- Owners sign up with no password (a passkey, an app or, for owners only, a text code; the password is folded below), and sign in with a passkey or an emailed sign-in code (never a second factor). One printed letter and code per home leads to "Which owner are you?"; co-owners are invited by email only; every new login gets "Your account was set up" with "This wasn't me". The owner setup wizard (Your home, How we reach you, Paying, Your helper, All set; every step skippable) and, on Invitations, the board's Owner setup table (steps done, never choices) and "Try the owner setup steps yourself". One reminder a week after an owner stops. The statement pay code follows in a later release.
+- Owners sign up with no password (a passkey, an app or, for owners only, a text code; the password is folded below), and sign in with a passkey or an emailed sign-in code (never a second factor). One printed letter and code per home leads to "Which owner are you?"; co-owners are invited by email only; every new login gets "Your account was set up" with "This wasn't me". The owner setup wizard (Your home, How we reach you, Paying, Your helper, All set; every step skippable) and, on Invitations, the board's Owner setup table (steps done, never choices) and "Try the owner setup steps yourself". One reminder a week after an owner stops.
 - Each online amendment ballot submission makes a filled-in ballot form, sealed with the association's seal when one is set up, kept append-only for the home's owners only and emailed to the owner who voted; a failed copy never stops the vote and the owner can make it from the ballot page.
 
 ### Changed
@@ -194,7 +194,7 @@ Record scoping, receipts on each payment line, a go-live grace period that holds
 ### Added
 
 - Each online payment line on My account has a small receipt icon that downloads its receipt; the separate Online payments list is gone. Only the account's own people see it; after a sale the buyer never sees the seller's receipts.
-- An optional 60-day go-live period with no late fees: board rule `golive.grace_all_charges` lets the go-live grace period also hold charges made during it: no late fee, interest, reminder or notice letter while it runs, and owners see "No late fees until <date>". Needs the board resolution as its citation; off by default.
+- An optional go-live period with no late fees (between the grace period's two dates): board rule `golive.grace_all_charges` lets the go-live grace period also hold charges made during it: no late fee, interest, reminder or notice letter while it runs, and owners see "No late fees until <date>". Needs the board resolution as its citation; off by default.
 - While the pre-launch message hold is on, the board may send one announcement past it. It goes only after two board members other than its writer approve it, each with a fresh passkey or app check (approval rule `owner_comms.prelaunch`, fixed at two); it emails every owner with an address on file, without a sign-in link, and mails the rest. Everything else stays held.
 - When Acorn's AI model stays busy it tries Gemini 3.1 Flash-Lite, then Gemini 2.5 Flash-Lite, each with its own thinking setting; 3.1 Flash-Lite priced at $0.25 / $1.50 per million tokens.
 
@@ -217,7 +217,7 @@ Record scoping, receipts on each payment line, a go-live grace period that holds
 
 ## 0.138.0 — 2026-12-18
 
-Acorn improvements and queued fixes: Acorn opens at once, knows the page he is opened on, welcomes people new to the portal and answers owners' common questions; the Ask Acorn button never covers a page's buttons; security lows.
+Acorn improvements and smaller fixes: Acorn opens at once, knows the page he is opened on, welcomes people new to the portal and answers owners' common questions; the Ask Acorn button never covers a page's buttons; security lows.
 
 ### Added
 
@@ -295,9 +295,15 @@ Startup costs: what board and committee members paid themselves before the assoc
 
 - Claim an expense has a Startup cost box, ticked by default while the books have no bank account, and an optional period (first month and 1 to 60 months) for a cost such as an insurance premium or a year's web address, spread over its months as a prepaid cost.
 - An approved claim is the expense in its month, owed to the member under the new fixed chart account 2150 Due to board and committee members, kept apart from 2100 Accounts payable; paying the member back clears 2150 with no second expense. Older approved claims keep 2100, so closed months never move.
-- Reimbursements shows what the association owes each board and committee member and the startup costs in all, paid back and still owed, with a Startup costs only filter; a member sees only their own.
+- Reimbursements shows what the association owes each board and committee member (approved claims not yet paid, with their startup part) and the startup costs in all, paid back and still owed, with a Startup costs only filter; a member sees only their own.
+
+### Changed
+
 - Repayment only for now; giving up a repayment as a donation awaits the accountant's advice.
-- Security and accounting: a claim approved before the books had a start date and still owed on the start now enters 2150 the day after the start, so paying it back never lands as the expense; the payables aging and month-end package no longer list members' claims as vendor bills.
+
+### Fixed
+
+- A claim approved before the books had a start date and still owed on the start now enters 2150 the day after the start, so paying it back never lands as the expense; the payables aging and month-end package no longer list members' claims as vendor bills.
 
 ## 0.134.0 — 2026-12-18
 
@@ -580,7 +586,7 @@ Finance fix 1: the chart of accounts and the budget use one list, and money one 
 ### Changed
 
 - A budget line's Category list is the chart of accounts' expense accounts, by number, under their headings (5000 Operating expenses, 6000 Fees, taxes and adjustments); picking an account with no expense line yet makes one. Income lines name the account they read.
-- The reserve contribution is a transfer between funds, never an expense. 1960 Due from the operating fund, 2960 Due to the reserve fund, 1970 Due from the reserve fund and 2970 Due to the operating fund are standard accounts on every chart. A one-time update retires the old "RESERVE Reserve contribution" expense line (it no longer shows under Needs a number) and moves draft budgets' lines on it to the one reserve contribution line.
+- The reserve contribution is a transfer between funds (3900), never an expense. 1960 Due from the operating fund, 2960 Due to the reserve fund, 1970 Due from the reserve fund and 2970 Due to the operating fund are standard accounts on every chart. A one-time update retires the old "RESERVE Reserve contribution" expense line (it no longer shows under Needs a number) and moves draft budgets' lines on it to the one reserve contribution line.
 - When one fund holds the other's money (a reserve special assessment collected into operating, the contribution held until the annual transfer), the books show it as due to / due from in each fund. The balance sheet adds an All funds table whose totals leave those amounts out.
 - The reserve is reported as its fund balance, with the cash in its own accounts beneath, on the Finance overview, the resale certificate and percent funded.
 - The November sweep measures the operating fund balance: cash plus what homes owe, less bills approved but not yet paid and prepayments. It moves reserve money operating holds to the reserve, whatever the target, as far as cash allows.
@@ -601,8 +607,8 @@ Releases are no longer held up by cosmetic findings.
 - In a pull request's walk, a problem with how a page looks (cut-off text, spacing, alignment, wrapping, sizes, label wording) is a low finding. It no longer fails the merge check; the run lists it in a notice, the next morning's list keeps it until it is fixed, and the next release fixes it. Anything about what a page or flow does (errors, downloads, who sees what, a flow that does not finish) still stops the merge.
 - A release's walk no longer crawls pages; it runs only the multi-person flows its changes touch (and the guide checks). Every page is still crawled every night on main, and what that finds goes on the morning list. Measured: the release walk drops from 30-58 minutes to about 10.
 - A multi-person flow that fails in the walk is tried once more on its own before it counts (at most three flows; more failures than that is not a flake). One that passes the second time is listed as flaky and stays on the morning list until its cause is fixed; one that fails again stops the merge as before.
-- The weekly full CI run on main (Sundays) gets a script that lists its failing tests in one notice for the next release check, so they are fixed in the next release; the CI step that runs it follows in a later release. It had been red since 2026-11-29 on one test that read the weekly run's own simulation setting; that test is fixed.
-- Release process: releases no longer wait for a screenshot review. Screenshots accompany meaningful visual changes only, and adjustments follow in a later release.
+- The weekly full CI run on main (Sundays) gets a script that lists its failing tests in one notice for the next release check, so they are fixed in the next release. It had been red since 2026-11-29 on one test that read the weekly run's own simulation setting; that test is fixed.
+- Release process: releases no longer wait for a screenshot review. Screenshots accompany meaningful visual changes only.
 - Release process: automated review comments on a release are fixed in one push before the full CI run; after the first round only a real security issue or a medium-or-higher weakness holds the merge, and lower findings are deferred.
 
 ## 0.120.1 — 2026-12-16
@@ -664,21 +670,18 @@ The portal on oakcreekhoa.com: the edge plan, a guided address change and the pa
 
 Fixes for the security scan's verified logic findings. None was reachable by an outsider.
 
-### Changed
-
-- Phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once a later board meeting has been held or run live. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review, and the draft and executive-session minutes filed in the library are withheld from them.
-
 ### Fixed
 
-- A paper statement prepared before a sale keeps the account it was made for, and never prints the buyer's account to the seller. A neighbor acknowledgment made on the closing day belongs to the owner of that moment, not the whole day; ballots the same.
-- A board member can no longer edit, withdraw, remove, sign or send their own matter's agenda item; when the office named for approving a reversal, an owner credit or a charge reversal is recused or hasn't acted, the board permissions' fallback lets the rest of the board finish it, so the request is never stranded (a member still can't approve one on their own home). A written consent and a meeting vote on the same item can't both be open.
-- The Inbox re-checks a message under its lock before adding it to a thread, and "Email checked" now also needs the sender's authentication. The participant list no longer names homeowners added while a thread was anonymous. Members held back by the elevation guard no longer get role mail (action items, test-system copies).
-- E-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
 - An agenda item's description shows as paragraphs again (since 0.111 it showed "<p>" as text). Turning on official notices for another email asks a phone-code login to confirm it's them, then comes back.
 
 ### Security
 
 - A code check Twilio refuses counts toward the wrong-code limit; per-person and per-address locks on phone code checks; each sign-in number keeps its own verified date; a Stripe charge the books never recorded is tied to its checkout's home; the update refuses a release tag that moved; record merges, rule edits, demo approvals, key decisions, interfund transfers, check clearing, legal holds and sole-board records re-check under their locks.
+- A board member can no longer edit, withdraw, remove, sign or send their own matter's agenda item; when the office named for approving a reversal, an owner credit or a charge reversal is recused or hasn't acted, the board permissions' fallback lets the rest of the board finish it, so the request is never stranded (a member still can't approve one on their own home). A written consent and a meeting vote on the same item can't both be open.
+- The Inbox re-checks a message under its lock before adding it to a thread, and "Email checked" now also needs the sender's authentication. The participant list no longer names homeowners added while a thread was anonymous. Members held back by the elevation guard no longer get role mail (action items, test-system copies).
+- E-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
+- A paper statement prepared before a sale keeps the account it was made for, and never prints the buyer's account to the seller. A neighbor acknowledgment made on the closing day belongs to the owner of that moment, not the whole day; ballots the same.
+- Phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once a later board meeting has been held or run live. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review, and the draft and executive-session minutes filed in the library are withheld from them.
 
 ## 0.117.0 — 2026-12-16
 
@@ -689,16 +692,10 @@ Security fixes from an automated code scan. Nothing on screen changes.
 - HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
 - The edge plan's country check (`--country-allow US`) is now a one-click browser check on the sign-in, reset, recovery, invitation and registration pages and the vendor form only, never a block and never other pages.
 
-### Fixed
-
-- Forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
-
 ### Security
 
 - Dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
-
-### Maintenance
-
+- Forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
 - The Dependabot auto-merge job runs only for a pull request from Dependabot's own branch in this repository, never a fork's run (the repository is public). No CI time change.
 - The regression tools pass the authenticator command its secret as an argument, never through a shell.
 
@@ -727,7 +724,7 @@ Three features: the budget proposes the monthly assessment (changed only by a bo
 ### Changed
 
 - A budget has **one reserve contribution line**, the rest of the assessment (income less operating expenses). It is never typed and moves only with the proposed amount; Start next year's budget turns a reserve plan contribution into a proposed amount that covers it.
-- **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps..."). Adopting schedules it as before.
+- **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps ..."). Adopting schedules it as before.
 - **The monthly amount changes only by a board resolution adopting or restating a budget**, since it changes the budget's income and reserve contribution too. Community settings shows the amount and its schedule with a link to Restate budget, but no longer changes or cancels it; the first amount in setup is the only one typed there.
 - A change typed on Community settings before this release, for a month still to come, is **held** and never applies; the board cancels it to clear it.
 - Auto-pay set-up (monthly and annual) shows three cost cards like One-time payment: Bank account, Debit card and Credit card, each with the amount, any surcharge, the HOA's processing cost (when shown to payers), one Cheapest badge and its own Set up button; side by side on a wide screen, one above another on a phone. The radio buttons and Continue to Stripe are gone. Debit and credit both open Stripe's card page; the surcharge follows the card Stripe reports, as before.
@@ -738,7 +735,7 @@ Three features: the budget proposes the monthly assessment (changed only by a bo
 ### Fixed
 
 - Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
-- Getting started: "Pay... automatically" no longer says "(optional)".
+- Getting started: "Pay ... automatically" no longer says "(optional)".
 - Annual auto-pay cards show the yearly amount for the month selected, the same figure the authorization names; choosing a month whose year differs returns to the cards with that month's amounts before anything is set up.
 
 ### Security
@@ -822,25 +819,25 @@ Email and paper mail told apart everywhere, and layout checks for the kinds of p
 
 - Buttons side by side in a row (committee cards and about 120 other rows) keep a gap between them.
 - Every section that opens looks the same: Record a purchase and the other investment forms, Add an account, Retired accounts, Correct this certificate, the paper mail folds and a policy's All the details now show the + box like Add a question; small folds (Why?, Show the schedule, the FAQ) show an arrow again.
-- Found by the walk gate: Send for board approval, Acknowledge on a records request, the decision buttons on Decisions waiting for you (no longer out of line), Present by phone in a live meeting and Stop including special assessments keep 16 px above what follows; Print checks and Record as issued sit in one button row under the fields; the ARC neighbor buttons (Send by email, Send by paper mail, Print a paper form) form one tidy row; an invitation's Re-send and Revoke keep a gap; on a phone every link in a waiting strip is a full tap target.
-- The Board agenda no longer fails with a server error when it is opened on two screens at once (two page loads added the same waiting item; found by the faster walk).
-- Found by the new checks: reports (ARC, collections, open invoices, violations, work orders) and the Activity log's action list show steps and statuses in words, never program names; a capital project's history says what changed in words; Help pages and a person's page offer Ask the board and Send invitation once; buttons at the end of a paragraph or form keep a gap above what follows; the general ledger's account tables and the payables aging tables line up their columns; the bank page's Not matched list no longer squeezes descriptions into a strip; the setup wizard's "Check or correct" stays folded unless a correction failed, so no hole opens beside the fields; the Clarity page's notes read as sentences; a household member reading a resale certificate no longer gets a link to the list that refuses them; the historic budget's note sits under its heading; the vendor review photo description label no longer wraps.
+- Send for board approval, Acknowledge on a records request, the decision buttons on Decisions waiting for you (no longer out of line), Present by phone in a live meeting and Stop including special assessments keep 16 px above what follows; Print checks and Record as issued sit in one button row under the fields; the ARC neighbor buttons (Send by email, Send by paper mail, Print a paper form) form one tidy row; an invitation's Re-send and Revoke keep a gap; on a phone every link in a waiting strip is a full tap target.
+- The Board agenda no longer fails with a server error when it is opened on two screens at once (two page loads added the same waiting item).
+- Reports (ARC, collections, open invoices, violations, work orders) and the Activity log's action list show steps and statuses in words, never program names; a capital project's history says what changed in words; Help pages and a person's page offer Ask the board and Send invitation once; buttons at the end of a paragraph or form keep a gap above what follows; the general ledger's account tables and the payables aging tables line up their columns; the bank page's Not matched list no longer squeezes descriptions into a strip; the setup wizard's "Check or correct" stays folded unless a correction failed, so no hole opens beside the fields; the Clarity page's notes read as sentences; a household member reading a resale certificate no longer gets a link to the list that refuses them; the historic budget's note sits under its heading; the vendor review photo description label no longer wraps.
 
 ### Maintenance
 
-- Checks: the walk checks every page it opens, at desktop and phone width, for twelve problems taken from testing reports: words broken letter by letter in a squeezed column, side-by-side fields whose boxes don't line up, a tinted strip running to one edge only, program names on screen, the same button twice, ragged rows of buttons, labels going two ways in one form, a heading crowding the box above, a table column squeezed into a tall strip, an icon that draws nothing, buttons side by side that touch, and a section that opens without showing a + or arrow. A button now needs 16 px from the next section (was 8 px); like tables line up their columns across the whole page.
-- Checks: every report has a small reproduction in `regression/tests/test_reported_layouts.py` that must be caught, with its fix that must pass; the multi-person flows run the same layout checks after every step; the walk opens up to 3 different records per page type (last, middle, first), skipping ones that look the same.
-- Checks: page-specific spacing in `static/css/site.css` is frozen at its current count and may only shrink; templates carry no inline layout styles (`core/tests/test_layout_one_offs.py`); `docs/claude/ui-review.md` holds the layout checklist used before screenshots are shared.
-- CI: a pull request that changes pages, styles or the walk runs the walk on the project's own build machine (the nightly walk's runner) whenever its tests run there, and any layout failure (or a new failure against the baseline) stops the release.
-- Speed: the walk serves pages from several server workers, crawls desktop and phone together and runs the flows in parallel lanes on copies of the demo database (`WALK_SERVER_WORKERS`, `WALK_CONCURRENCY`, `WALK_FLOW_LANES`).
-- Walk: the Help guides' pictures are checked on a fresh demo site of their own beside the multi-person flows (on the walk's site the effort pass had approved the pictured invoice and the flows' scene signed board and committee members out); a row of buttons that wraps is judged as the row a person sees, through wrappers drawn as part of it; the lot map and resale certificate flows follow the map on the directory page (0.108) and the corrected certificate (0.107).
+- The walk checks every page it opens, at desktop and phone width, for twelve problems taken from testing reports: words broken letter by letter in a squeezed column, side-by-side fields whose boxes don't line up, a tinted strip running to one edge only, program names on screen, the same button twice, ragged rows of buttons, labels going two ways in one form, a heading crowding the box above, a table column squeezed into a tall strip, an icon that draws nothing, buttons side by side that touch, and a section that opens without showing a + or arrow. A button now needs 16 px from the next section (was 8 px); like tables line up their columns across the whole page.
+- Every reported layout problem has a small reproduction in `regression/tests/test_reported_layouts.py` that must be caught, with its fix that must pass; the multi-person flows run the same layout checks after every step; the walk opens up to 3 different records per page type (last, middle, first), skipping ones that look the same.
+- Page-specific spacing in `static/css/site.css` is frozen at its current count and may only shrink; templates carry no inline layout styles (`core/tests/test_layout_one_offs.py`); `docs/claude/ui-review.md` holds the layout checklist used before screenshots are shared.
+- A pull request that changes pages, styles or the walk runs the walk on the project's own build machine (the nightly walk's runner) whenever its tests run there, and any layout failure (or a new failure against the baseline) stops the release.
+- The walk serves pages from several server workers, crawls desktop and phone together and runs the flows in parallel lanes on copies of the demo database (`WALK_SERVER_WORKERS`, `WALK_CONCURRENCY`, `WALK_FLOW_LANES`).
+- The Help guides' pictures are checked on a fresh demo site of their own beside the multi-person flows (on the walk's site the effort pass had approved the pictured invoice and the flows' scene signed board and committee members out); a row of buttons that wraps is judged as the row a person sees, through wrappers drawn as part of it; the lot map and resale certificate flows follow the map on the directory page (0.108) and the corrected certificate (0.107).
 - A pull request's walk on the build machine installs its tools into a folder of its own and removes every sign-in file, never touching what the nightly walk uses; a crashed flow lane fails the walk instead of dropping its flows; lane copies are always removed; the dark pass runs after the flows.
 
 ## 0.109.0 — 2026-12-14
 
 The November sweep to the reserve target with an owner credit, a full activity log, and every email and letter checked against the service that sent it.
 
-- Action needed: Set the operating minimum with this year's reserve target on the Reserve page.
+- Action needed: After installing, the board sets the operating minimum with this year's reserve target on the Reserve page.
 
 ### Added
 
@@ -988,7 +985,7 @@ Governing settings with their citations, three Declaration duties and setup wiza
 
 - Community settings > Import from a workbook: download every setting as an Excel workbook with a Needs column (settings needing attention first), fill values and citations, upload, check the preview (each change with its citation, loosenings waiting for the approval rules, left-out rows with a reason) and save. Board only; formulas are read as text, never run; large files, zip bombs and macros are refused.
 - Vote thresholds per type of vote: a Voting thresholds group sets each type's share and whether it counts ballots cast or all homes (Declaration amendment 75% of all homes, Bylaws 51%, capital improvement 67%, termination 80%, director removal 67% of ballots, budget rejection 51%); a vote keeps its threshold from the moment voting opens.
-- Itemized accounting, 9 + 3: nine months actual and three budgeted per line, as a page and a PDF, published to every owner in Documents and on the base calendar (55 days by default).
+- Itemized accounting, 9 + 3 (Declaration § 8.8): nine months actual and three budgeted per line, as a page and a PDF, published to every owner in Documents and on the base calendar (55 days by default).
 - The Treasurer's monthly disbursement register: Invoices > Disbursement register lists each month's payments out; the Treasurer signs it (another board member when there is none or the Treasurer was paid; nobody signs a month that pays them); signatures are append-only and a later change shows "Changed since it was signed".
 - Setup guide > Settings that need attention lists every setting still missing a value or citation, linked from My items and the setup home; the law panel and long intros fold; the save bar has a clear edge.
 
@@ -1039,7 +1036,7 @@ Fixes and requested changes in one release.
 
 - Approving an ARC request pending a township permit has its own box for the permits; the Decisions card no longer says "not sent yet" for owners who chose paper.
 - Possible double payments shows one card per home and month with payment chips, names each repeated amount, and no longer counts paying off an old balance as paying twice.
-- Approvals waiting on a second person reach the board: proposed write-offs (My items, board agenda), opening balance corrections, draft contracts, work order estimates and release previews. The person who started one sees "Waiting for another board member". A guard checks every Approval rules row.
+- Approvals waiting on a second person reach the board: proposed write-offs (My items, Decisions, board agenda), opening balance corrections, draft contracts, work order estimates and release previews. The person who started one sees "Waiting for another board member". A guard checks every Approval rules row.
 - Buttons keep a gap above the next section on every page; the ARC Decisions card, Year over year, Budget and Approval rules columns line up.
 - The budget page, board pack, owner page and notices agree on the monthly assessment, split into operating costs and reserve contribution, with a "Keep today's amount" box (checked by default) and capital contributions going to the reserve. Budget grids switch to quarters on narrow screens again (a stray CSS line had disabled it).
 - Live meetings: a QR check-in counts as present, the chair cannot vote for members who checked themselves in, closed votes are read-only, and the QR code lands on the meeting.
@@ -1152,7 +1149,7 @@ Four meeting rules from the current Uniform Planned Community Act (Act 115 of 20
 
 A base operational calendar for the board.
 
-- Action needed: On Settings → Governing rules → Operational calendar, check the timings against the Bylaws and add citations, then confirm the year on Calendar → Base calendar.
+- Action needed: After installing, the board checks the timings on Settings → Governing rules → Operational calendar against the Bylaws and adds citations, then confirms the year on Calendar → Base calendar.
 
 ### Added
 
@@ -1200,7 +1197,7 @@ Faster test runs; test code only, nothing in the portal changes and no test is s
 
 Three features, built and reviewed one by one and released together.
 
-- Action needed: On Settings → Lot map, type the five street names and check that each drawn lot shows the right home (the page warns if they don't line up).
+- Action needed: After installing, a board member opens Settings → Lot map, types the five street names and checks that each drawn lot shows the right home (the page warns if they don't line up).
 
 ### Added
 
@@ -1277,7 +1274,7 @@ Yearly summaries, insurance policies with real fields, more agenda sources and b
 
 The chair's live meeting, QR check-in, fuller meeting packets, insurance pages read by AI and release previews on test systems.
 
-- Action needed: In Community settings → Meetings, check "Days before a meeting the board packet is ready" (default 7; 0 turns the notice off) and record where it comes from.
+- Action needed: After installing, in Community settings → Meetings, check "Days before a meeting the board packet is ready" (default 7; 0 turns the notice off) and record where it comes from.
 
 ### Added
 
@@ -1314,7 +1311,7 @@ The chair's live meeting, QR check-in, fuller meeting packets, insurance pages r
 
 A complete resale certificate, signed and sealed; documents that go with the home; emails for claims, vendors and refunds; and tidier community pages.
 
-- Action needed: Check "Goes with the home" on any home documents the next owner should see.
+- Action needed: After installing, check "Goes with the home" on any home documents the next owner should see.
 - Action needed: Before the first resale certificate, answer the resale setup questions, record the association's insurance under Renewals, and give each governing document its amended-through date and recording reference.
 
 ### Added
@@ -1660,7 +1657,7 @@ Show the last update log from Server tasks, and installs that say why they stopp
 
 ### Fixed
 
-- An install could stop after a few seconds with "Not installed:... still running" because the update wrongly decided only documentation had changed and skipped the rebuild. It now always rebuilds when program files changed.
+- An install could stop after a few seconds with "Not installed: ... still running" because the update wrongly decided only documentation had changed and skipped the rebuild. It now always rebuilds when program files changed.
 - An update on a server running a test version newer than the release no longer stops without restarting when that test version had not finished starting.
 - On an iPad the menu now reaches the bottom of the screen while you scroll, and the Server heading's arrow lines up with the other sections' arrows.
 - A release install never builds a commit made on the server itself (it stops and says the server's copy has changes); the update log hides more kinds of keys and passwords and also IP addresses, and the portal checks it again with the same rules; a program file moved into the documentation folder still counts as a program change.
@@ -1848,7 +1845,7 @@ Four reported fixes: a clearer Portal update card, open incidents at the top of 
 
 ### Added
 
-- A committee's proposed sender name now appears in board members' My items under Committees ("Sender name proposed for the Social committee:..."), with Accept or decline on the committee's settings. The member who proposed it never sees it as their own to decide.
+- A committee's proposed sender name now appears in board members' My items under Committees ("Sender name proposed for the Social committee: ..."), with Accept or decline on the committee's settings. The member who proposed it never sees it as their own to decide.
 
 ### Changed
 
@@ -2141,7 +2138,7 @@ A simpler homeowner home page.
 
 Letters mailed through a print-and-mail service read the homes' town, state and ZIP.
 
-- Action needed: In Community settings (or the setup wizard's first step), type the town, state and ZIP the homes share, e.g. "Anytown, PA 17000", before mailing letters to homes through a print-and-mail service.
+- Action needed: After installing, in Community settings (or the setup wizard's first step), type the town, state and ZIP the homes share, e.g. "Anytown, PA 17000", before mailing letters to homes through a print-and-mail service.
 
 ### Changed
 
@@ -2202,7 +2199,7 @@ Safer bank matching and the Ubuntu Pro token handed only to the server agent's o
 
 ### Security
 
-- The saved Ubuntu Pro token is handed to the server only for the server agent's own key: the agent now also writes its key on the server where only the background worker can read it, and the worker refuses (nothing handed over, the sysadmins emailed, the audit log and incident timeline told) when the key in the database is a different one. The web server can no longer change that key in the database at all (it was on the backlog).
+- The saved Ubuntu Pro token is handed to the server only for the server agent's own key: the agent now also writes its key on the server where only the background worker can read it, and the worker refuses (nothing handed over, the sysadmins emailed, the audit log and incident timeline told) when the key in the database is a different one. The web server can no longer change that key in the database at all.
 
 ### Maintenance
 
@@ -2266,10 +2263,8 @@ Fewer keys on the web server, clearer menus and phone layout fixes.
 - The backup sign-in reminder's "Don't remind me" is only on Sign-in and security (the reminder's Fix button opens it), no longer on the dashboard and My items rows.
 - System status: an update whose result was not recorded (the 0.60.0 agent's clean-up) shows as a warning with the version now running, not a red "Last update failed"; no double full stop.
 - Release notes before an update: an "Action needed" paragraph that runs over several lines is highlighted as one item (only its first line was).
-- The push private key set in the server's .env no longer reaches the web container (worker only, like the other worker-only keys); a test checks every worker-only name.
 - Space under the Previous/Next pager, so it no longer touches the card below.
 - The one-time key re-wrap runs with production settings on the server.
-- My requests: ARC requests waiting for a township permit count as open; an auditor who also owns a home sees only their own requests there.
 - The split expense-claims check judges each claim by the approvals fixed on it.
 - An update that stopped without a result says that whether it finished is not known (page and email alike), instead of "Installed".
 
@@ -2277,6 +2272,8 @@ Fewer keys on the web server, clearer menus and phone layout fixes.
 
 - Known limitation, fixed in 0.63.0: a narrow path by which code inside web could have the worker seal the Ubuntu Pro token to a key of its own.
 - The web server holds fewer keys: it can no longer open the key-encryption key or the USPS, bounce mailbox, push and off-site backup secrets, which only the background worker opens. Saving on Keys and connections still works from the browser. The install adds the web server's own key and re-wraps the saved keys by itself. By the board's decision the bank feed (SimpleFIN and Stripe financial accounts) and Ubuntu Pro keys are worker-only too: Refresh and Sync on the bank feed run in the background ("Syncing…", the result within a minute), and Turn on Livepatch shows "Being handed to the server" for a moment.
+- The push private key set in the server's .env no longer reaches the web container (worker only, like the other worker-only keys); a test checks every worker-only name.
+- My requests: ARC requests waiting for a township permit count as open; an auditor who also owns a home sees only their own requests there.
 
 ### Maintenance
 
@@ -2307,7 +2304,7 @@ The update agent records its result again.
 
 Board permissions by office, Click2Mail, nominations and voting notices, daily resolution summaries and a dashboard redesign.
 
-- Action needed: (1) review Board permissions (Settings) if the board wants any action limited to certain offices; every box starts ticked, so nothing changes until the board narrows something; (2) to send letters through Click2Mail, enter its keys on Keys and connections and choose it on Print and mail service.
+- Action needed: After installing, (1) review Board permissions (Settings) if the board wants any action limited to certain offices; every box starts ticked, so nothing changes until the board narrows something; (2) to send letters through Click2Mail, enter its keys on Keys and connections and choose it on Print and mail service.
 
 ### Added
 
@@ -2379,7 +2376,7 @@ Go-live tools: carried-over collection stages, opening statements and possible d
 
 Transfer to new owner as a guided flow, one house style for every PDF, and a warmer welcome letter.
 
-- Action needed: (1) read the new default welcome letter (Letters and certificates, now full width); a wording you saved earlier is kept; (2) print one invitation letter and check the address sits in your envelope window (Paper mail settings set the position).
+- Action needed: After installing, (1) read the new default welcome letter (Letters and certificates, now full width); a wording you saved earlier is kept; (2) print one invitation letter and check the address sits in your envelope window (Paper mail settings set the position).
 
 ### Added
 
@@ -2403,7 +2400,7 @@ Transfer to new owner as a guided flow, one house style for every PDF, and a war
 
 The dashboard as a work hub, payments by check as a setting, a go-live grace period and owner phone sign-in codes.
 
-- Action needed: (1) on Settings, decide whether to accept payments by check (Automatic, Yes or No) and, if you want one, set the go-live grace period's two dates with the board resolution as citation; (2) owner phone sign-in codes are off until the board turns them on in the setup wizard (People and access), and need a Twilio Verify key on Keys and connections; (3) on the dev site, add testers on Server tasks -> Testers, or test-site mail goes only to the fallback inbox.
+- Action needed: After installing, (1) on Settings, decide whether to accept payments by check (Automatic, Yes or No) and, if you want one, set the go-live grace period's two dates with the board resolution as citation; (2) owner phone sign-in codes are off until the board turns them on in the setup wizard (People and access), and need a Twilio Verify key on Keys and connections; (3) on the dev site, add testers on Server tasks -> Testers, or test-site mail goes only to the fallback inbox.
 
 ### Added
 
@@ -2432,7 +2429,7 @@ The dashboard as a work hub, payments by check as a setting, a go-live grace per
 
 ARC decisions by two matching votes, Send back for changes, a formal welcome letter and the Cloudflare edge plan.
 
-- Action needed: (1) ARC requests now need 2 matching committee votes, and appeals 2 board members not involved: check the two new rules (ARC approvals required, appeal approvals required) in Community settings; (2) record each board office's duties from the Bylaws (setup wizard, Governance step) if you want them shown on Who can do what; (3) read and, if you like, reword the welcome letter (Letters and certificates).
+- Action needed: After installing, note that (1) ARC requests now need 2 matching committee votes, and appeals 2 board members not involved: check the two new rules (ARC approvals required, appeal approvals required) in Community settings; (2) record each board office's duties from the Bylaws (setup wizard, Governance step) if you want them shown on Who can do what; (3) read and, if you like, reword the welcome letter (Letters and certificates).
 
 ### Added
 
@@ -2525,7 +2522,7 @@ One source for the association's money, several bank connections, financial cont
 
 An editable chart of accounts, adjusting entries, charge-backs and a board menu by section.
 
-- Action needed: After installing, (1) open Finance → Accounting → Chart of accounts and give any account listed under "Needs a number" its number (for example Insurance 5400); (2) the board's menu is now grouped by section, each with an overview page; rare tasks (President's letter, Paper mail, Signatures, Renewals) are on the overview pages.
+- Action needed: After installing, (1) open Finance → Accounting → Chart of accounts and give any account listed under "Needs a number" its number (for example Insurance 5400, Administration 5300); (2) the board's menu is now grouped by section, each with an overview page; rare tasks (President's letter, Paper mail, Signatures, Renewals) are on the overview pages.
 
 ### Added
 
@@ -2595,7 +2592,7 @@ Bank balances per account, historic budgets, ACH payment status and setup-mode s
 
 Make a Payment with pay-ahead, starting the books where the history ends, Back up now, and fixes to pages that failed on 0.51.0.
 
-- Action needed: After installing, (1) if a historic import, a signature, a refund, a month close or a reimbursement gave an error page on 0.51.0, do it again now; nothing was saved then. (2) Import the history, then Finance → Historic data → "Start the books where the history ends" (a second board member confirms; alone in setup mode). (3) In the Stripe Dashboard, turn on Cards and ACH Direct Debit, and leave Stripe's own email receipts off (the portal sends its own). (4) Download a new recovery kit if you saved the off-site read-only key. Released before the full check, at the owner's request; the full check follows with its fixes in the next release.
+- Action needed: After installing, (1) if a historic import, a signature, a refund, a month close or a reimbursement gave an error page on 0.51.0, do it again now; nothing was saved then. (2) Import the history, then Finance → Historic data → "Start the books where the history ends" (a second board member confirms; alone in setup mode). (3) In the Stripe Dashboard, turn on Cards and ACH Direct Debit, and leave Stripe's own email receipts off (the portal sends its own). (4) Download a new recovery kit if you saved the off-site read-only key.
 
 ### Added
 
@@ -2709,8 +2706,8 @@ Board agenda, budgets, banking, security levels, document-reading setup, e-signa
 
 ### Added
 
-- Board agenda: items arrive by themselves (budgets, reserve changes, contracts, collections at final notice); "Send for board approval" decides without a meeting by default (unanimous unless the Bylaws allow a majority), moving to the next meeting if it lapses; "Decisions waiting for you" takes one passkey or app check for a whole batch, including invoices, disbursements, reimbursements, payment plans, vendor activations and capital projects. Private (executive-session) items show owners one unchanging line; agendas, minutes and resolutions are published as PDFs and a searchable archive. Owners can request a meeting topic.
-- Budgets: expense lines in accounting setup, monthly amounts with a total line, one tile per year, Balance to Zero (a budget must balance to be adopted), adoption of exactly the figures the board approved, restatement by resolution. Reserve: a board-adopted minimum without components; year end as three resolutions (new minimum, sweep to reserve above an operating cash floor).
+- Board agenda: items arrive by themselves (budgets, reserve changes, contracts, collections at final notice, owner topic requests and 14 yearly governance topics); "Send for board approval" decides without a meeting by default (unanimous unless the Bylaws allow a majority), moving to the next meeting if it lapses; "Decisions waiting for you" takes one passkey or app check for a whole batch, including invoices, disbursements, reimbursements, payment plans, vendor activations and capital projects. Private (executive-session) items show owners one unchanging line; agendas, minutes and resolutions are published as PDFs and a searchable archive. Owners can request a meeting topic.
+- Budgets: expense lines in accounting setup, monthly amounts with a total line, one tile per year, Balance to Zero (a budget must balance to be adopted), adoption of exactly the figures the board approved, restatement by resolution. Reserve: a board-adopted minimum without components; year end as three resolutions (new minimum, sweep to reserve above an operating cash floor, owner credits proposed when the reserve is more than 10% over the minimum and nothing planned would take it below).
 - Banking: SimpleFIN replaces Teller; statement import from CSV, Excel, OFX/QFX and PDF (read by Gemini) with a preview, per-month totals, duplicate and wrong-month checks, reversal of a whole import, and upload on the Reconcile page; Find the difference; deposit suggestions; opening balances locked once transactions exist.
 - Audit export for any period, unusual-payment detection, PDF versions of every report, owner balances shown as amounts.
 - Security level High / Medium (default) / Low with a configurable confirmation time, delayed-with-notice changes, and an "always two people" list; initial setup mode (one person can approve while setting up; no real money moves).
@@ -2795,7 +2792,7 @@ Homes picked by address, demo mode, and restore from a backup.
 
 ### Maintenance
 
-- Full checks are due weekly, every 5 releases, before material security or accounting changes and before major releases. A backlog file lists agreed work not yet scheduled.
+- Full checks are due weekly, every 5 releases, before material security or accounting changes and before major releases.
 
 ## 0.44.0 — 2026-11-28
 
@@ -2868,7 +2865,7 @@ Security fixes from the full check.
 - A candidate cannot open, extend or close their own election.
 - Account recovery: "still waiting" emails at most once a day; statement and digest emails cannot be switched off during the lock afterwards.
 - Online payments accept only a restricted Stripe key (rk_...): if the POC uses a full key, run set-stripe-key.sh again with a restricted one.
-- The server refuses a database role with superuser rights; text messages refuse redirects; the sign-in picture is malware-scanned; the USPS password reaches only the worker; key scripts remove their.env backup copies.
+- The server refuses a database role with superuser rights; text messages refuse redirects; the sign-in picture is malware-scanned; the USPS password reaches only the worker; key scripts remove their .env backup copies.
 
 ## 0.40.0 — 2026-11-27
 
@@ -2966,7 +2963,7 @@ Walkthrough fixes and phone layout.
 
 ### Fixed
 
-- The dashboard and Community settings no longer print a developer note. Board, executive and committee meetings no longer offer owners a proxy or show an owners' quorum (owners may attend and speak; they do not vote there), and the portal refuses such a proxy. The meeting packet.zip downloads for everyone again: a file that cannot be read is left out and listed in NOT-INCLUDED.txt. Delinquency notices are no longer offered on Paper mail for every home: the collection case's letter has "Also prepare a paper copy" for that one home. Voting's Open list no longer shows drafts; the board has a Drafts filter. Community setup shows each law once per step, with the law panel closed on phones.
+- The dashboard and Community settings no longer print a developer note. Board, executive and committee meetings no longer offer owners a proxy or show an owners' quorum (owners may attend and speak; they do not vote there), and the portal refuses such a proxy. The meeting packet .zip downloads for everyone again: a file that cannot be read is left out and listed in NOT-INCLUDED.txt. Delinquency notices are no longer offered on Paper mail for every home: the collection case's letter has "Also prepare a paper copy" for that one home. Voting's Open list no longer shows drafts; the board has a Drafts filter. Community setup shows each law once per step, with the law panel closed on phones.
 - Phones: every table reads as cards, "Unsaved changes" stays hidden until something changes, amounts on the dashboard never break over two lines, Save bars sit above the tab bar, Community settings has "Jump to section", Sysadmin activity counts repeats on one row (100 rows a page), Record payments starts with three rows and adds rows without losing what was typed, the surplus form keeps the homes to pay by check in a closed panel, a home's account has one small Actions menu per entry, Calendar's New event and New meeting open in place, Home neighbors has one Save all, and People has a find box and sign-up filters.
 
 ## 0.31.0 — 2026-11-26
@@ -2983,7 +2980,7 @@ Timeboxed votes and elections with live turnout.
 
 ### Added
 
-- Votes and elections are timeboxed: opening one needs an opening and a closing time, at least the shortest voting period apart (a Community setting, 7 days by default). Voting closes by itself at the deadline and the results are counted then, secret ballots included. The board can extend a deadline once, with a reason, before it passes (owners are told), never shorten it, and close early only if Community settings allow it. Owners who have not voted get a reminder with their personal link 48 hours before the close, and everyone is told of an extension, straight away even if they chose the weekly summary. The deadline shows on the Voting list, the page, the email and My items ("Vote by...").
+- Votes and elections are timeboxed: opening one needs an opening and a closing time, at least the shortest voting period apart (a Community setting, 7 days by default). Voting closes by itself at the deadline and the results are counted then, secret ballots included. The board can extend a deadline once, with a reason, before it passes (owners are told), never shorten it, and close early only if Community settings allow it. Owners who have not voted get a reminder with their personal link 48 hours before the close, and everyone is told of an extension, straight away even if they chose the weekly summary. The deadline shows on the Voting list, the page, the email and My items ("Vote by ...").
 - Turnout while voting is open: the board and the manager see "N of M homes have voted", the quorum needed and whether it is reached so far, a progress bar and which homes have voted (addresses only, with a CSV download); surveys show how many people have responded. Nobody sees how the votes are going until voting closes, for votes, elections and surveys alike. Owners see whether their own home has voted, and the turnout only if Community settings allow it. My items tells the board "Vote closes in 30 hours: 61% turnout, quorum met".
 - Community setup: the voting period, early close and owner turnout settings are in the meetings and voting step; the server step now shows where uploaded files are kept; a check keeps every setting, feature and server script in the wizard as they are added.
 
@@ -3123,7 +3120,7 @@ Phone-friendly pages, in-place filters and main actions first.
 
 - Phones: every button and link is at least a thumb's size, buttons wrap instead of running off their card, and money tables (My account, home accounts, Invoices, Collections, Invitations and more) become one card per row. A bar at the bottom of the screen opens the Dashboard, My account or My items, Voting or Search, and the Menu.
 - Filters and tabs (My requests, Voting, Homes and owners, Invoices, Invitations, Resolutions) change the list in place, without reloading or jumping to the top; Back and Forward work.
-- One button per form: "Ask the board a question", "Ask for approval of a project" and the Voting and Resolutions "New..." buttons open their form where they are and hide while it is open.
+- One button per form: "Ask the board a question", "Ask for approval of a project" and the Voting and Resolutions "New ..." buttons open their form where they are and hide while it is open.
 - Main actions first: Pay online and the statement under the balance on My account; Record a payment, Post a charge and Post a credit at the top of a home account; the deposit total and Record deposit at the top of Accounting.
 - The month to charge is a list of months in words with already-posted months marked. With automatic posting on, the card shows when the month was posted and the next run; if a month is missed, the board is emailed once, it appears in My items and on System status, and the card offers the button for that month.
 - File inputs look like the portal's buttons; date fields match the other inputs; committee forms have visible labels; Community settings and ARC request types fold into sections.
@@ -3166,7 +3163,7 @@ Meetings on the calendar, with places, join links and Add to calendar.
 
 ### Changed
 
-- Meetings are now part of the Calendar: one menu entry, with All / Meetings / Events and Past meetings. Board members and the manager schedule meetings with "New meeting" next to "New event". The old Meetings address leads to the calendar's Meetings list. Executive sessions show only in the board's view.
+- Meetings are now part of the Calendar: one menu entry, with All / Meetings / Events and Past meetings (approved minutes are linked there). Board members and the manager schedule meetings with "New meeting" next to "New event". The old Meetings address leads to the calendar's Meetings list. Executive sessions show only in the board's view.
 - Clicking an event anywhere (calendar, dashboard, search) opens its page; a meeting opens its meeting page.
 - The meeting page shows the board's steps in order and only those that apply now, in one panel that starts closed on phones.
 
@@ -3226,7 +3223,7 @@ An easier account statement with a Pay online QR code.
 
 ### Changed
 
-- The account statement is easier to read: a box at the top says the amount due and the date to pay by ("Past due since..." when late), or "You have a credit of $X. Nothing to pay.", or "Nothing to pay. Thank you."; then what the amount is made of (each unpaid charge, partly paid ones marked), months already paid ahead by a credit, how to pay, and the account activity with payments in their own column and a "Balance brought forward" line. The tear-off slip stays at the foot; a long history moves the activity to the next page so the summary and slip fit on page 1.
+- The account statement is easier to read: a box at the top says the amount due and the date to pay by ("Past due since ..." when late), or "You have a credit of $X. Nothing to pay.", or "Nothing to pay. Thank you."; then what the amount is made of (each unpaid charge, partly paid ones marked), months already paid ahead by a credit, how to pay, and the account activity with payments in their own column and a "Balance brought forward" line. The tear-off slip stays at the foot; a long history moves the activity to the next page so the summary and slip fit on page 1.
 
 ### Fixed
 
