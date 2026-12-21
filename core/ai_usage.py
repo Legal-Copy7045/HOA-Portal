@@ -45,6 +45,7 @@ FEATURES = {
     "declarations": "Insurance declarations pages",
     "letter": "Annual Board Letter",
     "assistant": "Help assistant",
+    "motion": "Motion wording",
 }
 
 # Paid prices in dollars per million tokens (input, output), checked

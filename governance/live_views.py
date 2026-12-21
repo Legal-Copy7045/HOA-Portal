@@ -253,7 +253,14 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "forward":
-            live_chair.bring_forward(meeting, post.get("choice", ""), actor=user, request=request)
+            brought = live_chair.bring_forward_many(
+                meeting, post.getlist("choice"), actor=user, request=request
+            )
+            if len(brought) > 1:
+                done = (
+                    f"{len(brought)} items brought forward from the floor. They are now on "
+                    "this meeting's agenda."
+                )
         elif action == "action_add":
             live_chair.add_action(
                 meeting,
@@ -573,6 +580,10 @@ def meeting_leave(request, pk):
     return redirect(_after_checkin(request.user, meeting))
 
 
+# The join page without JavaScript: the link is offered once this session has joined online.
+_JOINED_KEY = "meeting_joined_online_{}"
+
+
 @login_required
 def meeting_join(request, pk):
     """The portal's join page (owner 2026-12-16): what invitations link to,
@@ -587,11 +598,20 @@ def meeting_join(request, pk):
             attendance_log.join_by_link(meeting, where=where, actor=request.user, request=request)
         except attendance_log.AttendanceError as exc:
             messages.error(request, str(exc))
+            if request.headers.get("X-Requested-With") == "fetch":
+                return JsonResponse({"ok": False}, status=400)
             return redirect("meeting_join", pk=meeting.pk)
         if where == "online":
-            # The stored link only (https, checked when saved): never one
-            # taken from the request.
-            return redirect(meeting.join_url)
+            # Owner 2026-12-20: a redirect to the video link after a form post is blocked by
+            # the site's form-action policy (an untitled blank page). The page's script posts
+            # in the background and opens the link this answer gives in the window it opened;
+            # without the script this page comes back offering the link. Either way the link
+            # is given only after the join is logged, and it is the stored one (https, checked
+            # when saved), never one from the request.
+            if request.headers.get("X-Requested-With") == "fetch":
+                return JsonResponse({"ok": True, "url": meeting.join_url})
+            request.session[_JOINED_KEY.format(meeting.pk)] = True
+            return redirect("meeting_join", pk=meeting.pk)
         return redirect(_after_checkin(request.user, meeting))
     return render(
         request,
@@ -603,6 +623,8 @@ def meeting_join(request, pk):
             "early": not attendance_log.join_open(meeting) and not checkin.ended(meeting),
             "meeting_url": _after_checkin(request.user, meeting),
             "me_in": _me_in(meeting, request.user),
+            "joined_online": meeting.is_online
+            and bool(request.session.get(_JOINED_KEY.format(meeting.pk))),
         },
     )
 
@@ -729,3 +751,19 @@ def action_item(request, pk):
             messages.success(request, "Action item done.")
         return redirect("action_item", pk=action.pk)
     return render(request, "governance/live/action_item.html", {"a": action})
+
+
+@login_required
+@require_POST
+def word_motion(request):
+    """The "Word it as a motion" button (owner 2026-12-20): the typed topic back as a formal
+    motion, for the board to read and edit in the box. JSON only; nothing is saved."""
+    from governance import motion_words
+
+    try:
+        motion = motion_words.word(
+            request.POST.get("text", ""), actor=request.user, request=request
+        )
+    except motion_words.MotionWordsError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "motion": motion})

@@ -189,16 +189,10 @@ class VoteForm(forms.Form):
             "thresholds): of the ballots cast, or of all homes that can vote. A vote about "
             "amending the Declaration or Bylaws, ending the community, removing a director, "
             "rejecting the budget or a capital improvement is filed under that type, never "
-            "General or another type."
-        ),
-    )
-    amends_bylaws = forms.BooleanField(
-        label="This vote amends the Bylaws",
-        required=False,
-        help_text=(
-            "68 Pa.C.S. § 5306(a)(6)(ii): taken only at the meeting chosen above, noticed at "
-            "least 14 days ahead; online ballots are absentee ballots and close when the "
-            "meeting starts; the board names an independent reviewer before voting opens."
+            "General or another type. Amend the Bylaws follows 68 Pa.C.S. § 5306(a)(6)(ii): "
+            "taken only at the meeting chosen above, noticed at least 14 days ahead; online "
+            "ballots are absentee ballots and close when the meeting starts; the board names "
+            "an independent reviewer before voting opens."
         ),
     )
 

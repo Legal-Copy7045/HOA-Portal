@@ -142,6 +142,8 @@ urlpatterns = [
     path("meetings/<int:pk>/watch/", lmv.meeting_live_status, name="meeting_live_status"),
     path("meetings/<int:pk>/present/", lmv.meeting_present, name="meeting_present"),
     path("meetings/phone-votes/", lmv.phone_votes, name="phone_votes"),
+    # Word a topic as a motion with the AI (owner 2026-12-20).
+    path("meetings/word-motion/", lmv.word_motion, name="word_motion"),
     # 0.90.0 (D195, D196): QR check-in, the minutes' review, action items.
     path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
     path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),

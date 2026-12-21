@@ -1,0 +1,91 @@
+"""Word a topic as a motion (owner 2026-12-20).
+
+The board types a topic or rough notes in a motion box ("to change the date of the annual
+meeting") and "Word it as a motion" asks the AI (Gemini, ``core.ai.word_motion``) to phrase it
+as a formal motion ("Resolved, that the Board of Directors ..."). The result only fills the
+box: the board reads and edits it, and nothing is saved or decided until they submit the form
+as before.
+
+What goes to the AI: the typed text alone, with the register's names, addresses, emails and
+phone numbers taken out first (``community.assistant.scrub``); amounts and dates are kept by
+standing in placeholders through the scrub and are put back in the answer. Who: board members
+who write motions (``agenda.send``). Audited by length only, never the text.
+"""
+
+from __future__ import annotations
+
+import re
+
+from audit.services import record_event
+from core.policy import require
+
+TOPIC_LIMIT = 1000
+# What is kept through the scrub (it removes amounts): money, percentages and dates.
+KEEP = re.compile(
+    r"\$\s?\d[\d,]*(?:\.\d{1,2})?"
+    r"|\b\d{1,3}(?:\.\d+)?\s?%"
+    r"|\b(?:January|February|March|April|May|June|July|August|September|October|November|"
+    r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?"
+    r"(?:,?\s+\d{4})?"
+    r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
+    r"|\b(?:19|20)\d{2}\b",
+    re.I,
+)
+
+
+class MotionWordsError(ValueError):
+    pass
+
+
+def _protect(text: str) -> tuple[str, dict[str, str]]:
+    kept: dict[str, str] = {}
+
+    def one(m):
+        key = f"KEPT{len(kept) + 1}"
+        kept[key] = m.group(0)
+        return key
+
+    return KEEP.sub(one, text), kept
+
+
+def _restore(text: str, kept: dict[str, str]) -> str:
+    # Longest key first, so KEPT1 never eats the start of KEPT12.
+    for key in sorted(kept, key=len, reverse=True):
+        text = text.replace(key, kept[key])
+    return text
+
+
+def available() -> bool:
+    from core import ai_usage
+
+    return ai_usage.usable()
+
+
+def word(text: str, *, actor, request=None) -> str:
+    """The motion, worded by the AI from the topic the board typed. Raises MotionWordsError
+    with words to show."""
+    from community import assistant
+    from core import ai, ai_usage
+
+    require(actor, "agenda.send", request=request)
+    topic = " ".join((text or "").split())
+    if not topic:
+        raise MotionWordsError("Type the topic or details first.")
+    if len(topic) > TOPIC_LIMIT:
+        raise MotionWordsError(f"Keep it under {TOPIC_LIMIT} characters.")
+    if not ai_usage.usable():
+        raise MotionWordsError("The AI isn't available right now. Write the motion yourself.")
+    protected, kept = _protect(topic)
+    clean = assistant.scrub(protected)
+    try:
+        motion = ai.word_motion(clean)
+    except ai.AIError as exc:
+        raise MotionWordsError(str(exc)) from exc
+    motion = _restore(motion, kept)
+    record_event(
+        "meeting.motion_worded",
+        actor=actor,
+        request=request,
+        metadata={"topic_chars": len(topic), "motion_chars": len(motion)},
+    )
+    return motion

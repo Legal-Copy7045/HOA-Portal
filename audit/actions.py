@@ -1847,6 +1847,13 @@ _SPECS = [
         "item_id",
         "from_meeting_id",
     ),
+    # Owner 2026-12-20: a topic worded as a motion by the AI (lengths only, never the text).
+    _spec(
+        "meeting.motion_worded",
+        "Motion worded by the AI",
+        "topic_chars",
+        "motion_chars",
+    ),
     # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item made a motion.
     _spec(
         "meeting.item_made_motion",

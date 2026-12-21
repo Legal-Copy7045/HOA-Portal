@@ -126,6 +126,9 @@ def _managed(request, pk) -> AmendmentBallot:
 def _run(request, fn, ok: str):
     try:
         result = fn()
+    except amendments.AmendmentNotYet as exc:
+        messages.info(request, str(exc))
+        return None
     except amendments.AmendmentError as exc:
         messages.error(request, str(exc))
         return None
@@ -241,10 +244,15 @@ def amendment_ballot(request, pk):
                     }
                 ),
                 "amendment_form": AmendmentForm(),
+                # The status first: it rebuilds the library the sections are read from.
+                "section_status": {
+                    doc: amendments.library_status(doc) for doc in AmendDocument.values
+                },
                 "sections": {doc: amendments.library_sections(doc) for doc in AmendDocument.values},
                 "documents": AmendDocument.choices,
                 "teller_choices": amendments.teller_choices(),
                 "closes_default": amendments.default_closes_at(ballot),
+                "notice": _notice_state(ballot),
             }
         )
     if state == "certified":
@@ -302,7 +310,26 @@ def amendment_sections(request, pk):
     return redirect(reverse("amendment_ballot", args=[ballot.pk]) + "#amendments")
 
 
+def _notice_state(ballot) -> dict:
+    """Where the meeting's notice stands, for the "Open the ballot" steps (owner 2026-12-20:
+    a step still to do reads as one, never as an error)."""
+    from django.utils import timezone
+
+    from governance import statute_rules
+
+    meeting = ballot.meeting
+    by = statute_rules.notice_deadline(meeting)
+    sent = meeting.notice_sent_at
+    return {
+        "sent": sent,
+        "by": by,
+        "in_time": sent is not None and sent <= by,
+        "late": (sent is not None and sent > by) or (sent is None and timezone.now() > by),
+    }
+
+
 def _amendment_page(request, ballot, form, amendment=None, status=200):
+    amendments.refresh_library()
     return render(
         request,
         "governance/amendment_edit.html",
@@ -311,6 +338,17 @@ def _amendment_page(request, ballot, form, amendment=None, status=200):
             "form": form,
             "amendment": amendment,
             "kind_notes": amendments.KIND_NOTES,
+            "kinds": [
+                {"value": k, "label": label, "note": amendments.KIND_NOTES.get(k, "")}
+                for k, label in AmendKind.choices
+            ],
+            "documents": AmendDocument.choices,
+            # Today's text of each section the portal can read, filled in as the board picks a
+            # section (owner 2026-12-20: a guided form). Board-only page; governing documents.
+            "today_text": {
+                doc: {s["section"]: s["text"] for s in amendments.library_sections(doc)}
+                for doc in AmendDocument.values
+            },
             "preview": _shown(amendment) if amendment is not None else None,
         },
         status=status,

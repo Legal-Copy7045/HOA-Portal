@@ -316,7 +316,13 @@ def assemble_texts(meeting) -> tuple[str, str]:
     # R2 (owner 2026-12-17): when the previous minutes are an item on this
     # agenda, that item says what the board did with them.
     has_minutes_item = any(i.kind == agenda.MINUTES_KIND for i in agenda.meeting_items(meeting))
-    previous = "" if has_minutes_item else _previous_minutes_line(meeting)
+    # Only a board meeting reports on the previous board minutes (owners' and committee
+    # meetings run live too, owner 2026-12-20).
+    previous = (
+        ""
+        if has_minutes_item or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+        else _previous_minutes_line(meeting)
+    )
     if previous:
         open_lines += ["", previous]
     private_lines: list[str] = []

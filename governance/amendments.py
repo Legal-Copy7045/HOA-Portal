@@ -23,6 +23,7 @@ purpose of the amendments, through Paper mail (paper_voting.py).
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.conf import settings
 from django.db import transaction
@@ -68,8 +69,16 @@ KIND_NOTES = {
 }
 
 
+log = logging.getLogger(__name__)
+
+
 class AmendmentError(ValueError):
     pass
+
+
+class AmendmentNotYet(AmendmentError):
+    """A step still to do before the ballot opens (the meeting's notice, with time left to
+    send it): shown as information, not as an error."""
 
 
 # --- Reading ------------------------------------------------------------------------------
@@ -154,6 +163,80 @@ def library_sections(document: str) -> list[dict]:
         {"section": e["section"], "text": e["text"]}
         for e in amendment_record.as_amended(document, library_base(document))
     ]
+
+
+def refresh_library() -> None:
+    """Build the help assistant's library of the documents when it is out of date (it was
+    built only when someone asked the assistant). Cheap when nothing changed."""
+    from community import assistant
+
+    try:
+        assistant.ensure_library()
+    except Exception:  # never let a broken file stop the ballot page
+        log.warning("amendment page: library rebuild failed", exc_info=True)
+
+
+def library_status(document: str) -> dict:
+    """Why the portal has no sections of ``document`` to offer, in words the board can act on
+    (owner 2026-12-20: he uploaded the PDF to Documents and still read "no readable text").
+    Returns {"why": key, "text": words, "fix_url": link or ""}; why is "" when sections were
+    found. Builds the help assistant's library first when it is out of date: it was built only
+    when someone asked the assistant, so a document added since never reached this page."""
+    from community import assistant, docread
+    from community.models_assistant import AssistantPassage
+    from documents.models import Visibility
+
+    label = AmendDocument(document).label
+    setup = reverse("setup_step", args=["documents"])
+    refresh_library()
+    if library_base(document):
+        return {"why": "", "text": "", "fix_url": ""}
+    source = docread.sources().single.get(document)
+
+    def out(why, text, fix_url=setup):
+        return {"why": why, "text": text, "fix_url": fix_url}
+
+    if source is None:
+        return out(
+            "not_listed",
+            f"The portal doesn't know which document is the {label}. Uploading it to "
+            f"Documents isn't enough: in Community setup, Governing documents, choose it as "
+            f"the {label} (or upload it there).",
+        )
+    if source.visibility != Visibility.OWNERS:
+        return out(
+            "board_only",
+            f"The {label} listed in Governing documents is board-only. The portal reads the "
+            "owners' copy: share it with all owners in Documents.",
+            reverse("document_detail", args=[source.pk]),
+        )
+    if assistant.DRAFT.search(source.title or ""):
+        return out(
+            "draft",
+            f'The {label} listed is titled as a draft or proposal ("{source.title}"), so the '
+            "portal doesn't treat it as the document in force. Rename it, or list the adopted "
+            "copy.",
+            reverse("document_detail", args=[source.pk]),
+        )
+    ok, why = docread.readable(source)
+    if not ok:
+        return out("unreadable", f"The {label}'s file can't be read yet: {why}")
+    has_text = AssistantPassage.objects.filter(
+        source=AssistantPassage.Source.DOCUMENT, document=source
+    ).exists()
+    if not has_text:
+        return out(
+            "no_text",
+            f"The {label}'s file has no text the portal can read: it looks like a scan "
+            "(pictures of pages). Upload a copy with text (a PDF saved from Word, or one run "
+            "through text recognition) in Community setup, Governing documents.",
+        )
+    return out(
+        "no_sections",
+        f"The portal read the {label} but found no numbered sections in it (Section 5.1, "
+        "§ 5.1 or 5.1 at the start of a line).",
+        "",
+    )
 
 
 def library_base(document: str) -> list[dict]:
@@ -356,6 +439,10 @@ def _validated(data: dict) -> dict:
                 "or nothing)."
             )
     if kind == AmendKind.MOVE:
+        # Two documents only: a move goes to the other one (owner 2026-12-20: the guided
+        # form doesn't ask).
+        if not d["moves_to_document"] and d["document"] in AmendDocument.values:
+            d["moves_to_document"] = next(v for v in AmendDocument.values if v != d["document"])
         if d["moves_to_document"] not in AmendDocument.values:
             raise AmendmentError("Choose the document the section moves to.")
         if d["moves_to_document"] == d["document"]:
@@ -549,6 +636,8 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
             statute_rules.check_amendment_meeting(
                 meeting, deadline, noun="amendment ballot", short="amendment ballot"
             )
+        except statute_rules.NoticeNotSentYet as exc:
+            raise AmendmentNotYet(str(exc)) from exc
         except statute_rules.StatuteError as exc:
             raise AmendmentError(str(exc)) from exc
         if ballot.teller_id is None:
