@@ -52,5 +52,28 @@ def test_minimum_length_is_twelve(password):
         validate_password(password)
 
 
-def test_long_simple_passphrase_needs_no_symbols():
-    validate_password("rivers and orchards in autumn")
+@pytest.mark.parametrize(
+    ("password", "missing"),
+    [
+        ("rivers and orchards in autumn", "a capital letter, a number and a symbol"),
+        ("Rivers and orchards 2026", "a symbol"),
+        ("RIVERS & ORCHARDS 2026", "a lower-case letter"),
+    ],
+    ids=["words-only", "no-symbol", "no-lower-case"],
+)
+def test_a_new_password_must_be_complex(password, missing):
+    with pytest.raises(ValidationError, match=missing) as raised:
+        validate_password(password)
+    assert "password_not_complex" in [e.code for e in raised.value.error_list]
+
+
+def test_a_complex_password_passes():
+    validate_password("Rivers & orchards 2026")
+
+
+def test_the_complexity_rule_is_stated_as_help():
+    from django.contrib.auth.password_validation import password_validators_help_texts
+
+    assert "capital and lower-case letters, a number and a symbol" in " ".join(
+        password_validators_help_texts()
+    )

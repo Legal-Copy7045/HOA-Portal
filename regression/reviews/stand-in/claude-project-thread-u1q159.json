@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "61a25c72708dbe59bb6992adefb182fc4b9a5dfe",
- "reviewed_at": "2026-12-20 02:06 UTC",
+ "reviewed_commit": "f323a7a8632ef413970508859ebc8238f39704e9",
+ "reviewed_at": "2026-12-21 15:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -68,6 +68,123 @@
    "line": 3988,
    "outcome": "fixed",
    "note": "docs and changelog name only the sign-in and invitation boxes"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Any POST to invite_accept now creates the login, including a stale paper-email 'change' or 'send code' button",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-508"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "'No letter?' turns any contact text containing '@' into one mailto link",
+   "file": "templates/accounts/invite_code.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-510"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "First sysadmin (and every staff invitee) can no longer choose a password at sign-up; an app-only login is locked out while email is not working",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Board/office/staff invitees may choose a complex password (Rather use a password?); installer, runbook, docs say so"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Every invitation email and the board's 'new setup link' confirmations still promise 'You'll choose a password'",
+   "file": "accounts/invite_email.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Invite email, setup-link confirms and docs no longer say choose a password"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Any POST to invite_accept now creates the login, including stray paper-flow posts after the email is confirmed",
+   "file": "accounts/views.py",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "Only step=passwordless (or an elevated invitee's step=password) creates the login"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Send a new code' now gives no feedback at all",
+   "file": "templates/account/messages/login_code_sent.txt",
+   "line": 1,
+   "outcome": "catch-up",
+   "issue": "#379"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The 'No letter?' mailto link breaks when the sign-in help contact is more than a bare address",
+   "file": "templates/accounts/invite_code.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "mailto only for a bare address (is_bare_email)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG section, while the catalogue already says since 0.150.0",
+   "file": "VERSION",
+   "line": 1,
+   "outcome": "not-real",
+   "note": "VERSION/CHANGELOG come with the release PR (0.150 folds this)"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "My profile's password rule leaves out the 12-character minimum and names a 'Security' section that is called 'Sign-in and security'",
+   "file": "templates/community/my_profile.html",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "Hint states 12 characters; docs say Sign-in and security"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/tests/test_enrollment_review.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Refusal test now checks the password field is unchanged; the elevated password path is tested in community/tests/test_commands.py"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The sysadmin setup manual, the POC README and the demo test guide still say 'choose a password' as the first sign-up step",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "sysadmin-setup, POC README, demo guide point to Rather use a password? / Continue"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "UNIT-34400..34417 were reassigned to different tests, against the file's never-renumber rule",
+   "file": "regression/ids/unit.yaml",
+   "line": 20740,
+   "outcome": "not-real",
+   "note": "Unreleased branch-only IDs, reissued before any merge"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/services.py",
+   "line": 513,
+   "outcome": "catch-up",
+   "issue": "#381"
   }
  ]
 }

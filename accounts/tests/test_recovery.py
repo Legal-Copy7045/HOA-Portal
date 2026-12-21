@@ -831,7 +831,7 @@ def test_password_reset_never_opens_the_enrollment_window(
     path = re.search(r"(/accounts/password/reset/key/[^\s]+/)", mail.outbox[-1].body).group(1)
     url = client.get(path)["Location"]
     client.post(url, {"step": "verify", "code": totp_code(secret)})
-    new = "another long passphrase 2026"  # nosec B105 - test-only
+    new = "Another long passphrase 2026!"  # nosec B105 - test-only
     client.post(url, {"password1": new, "password2": new})
     owner.refresh_from_db()
     assert owner.check_password(new)

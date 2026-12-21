@@ -16,4 +16,4 @@ def current_totp(secret: str) -> str:
     return totp_code(secret)
 
 
-PASSWORD = "correct horse battery staple 42"  # nosec B105 - test-only
+PASSWORD = "Correct horse battery staple 42!"  # nosec B105 - test-only

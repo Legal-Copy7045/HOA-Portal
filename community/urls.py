@@ -221,6 +221,11 @@ urlpatterns = [
     path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
     path("ops/helper/", assistant_views.helper_insights, name="helper_insights"),
     path(
+        "ops/helper/answer/",
+        assistant_views.helper_insights_answer,
+        name="helper_insights_answer",
+    ),
+    path(
         "help/assistant/send/<int:pk>/",
         assistant_views.assistant_send,
         name="assistant_send",

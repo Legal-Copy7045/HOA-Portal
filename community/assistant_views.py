@@ -432,3 +432,83 @@ def helper_insights(request):
     response = render(request, "community/assistant/insights.html", data)
     patch_cache_control(response, private=True, no_store=True)
     return response
+
+
+@login_required
+@require_POST
+def helper_insights_answer(request):
+    """Teach the helper in one step from Helper insights (owner 2026-12-20: "help easily
+    tune the AI with topics that get asked. It has to be easy"): a group of questions it
+    couldn't answer, answered right there, becomes a Community guide question and answer
+    with those wordings, which the helper reads from then on. The sysadmin page's action,
+    for who may also edit the guide (the board): ``community_guide.save_answer`` checks
+    and audits it as the guide's own form does."""
+    from django.contrib import messages
+    from django.urls import reverse
+
+    from community import community_guide as cg
+    from community import guide_catalogue as catalogue
+
+    policy.require(request.user, assistant_insights.PERMISSION)
+    policy.require(request.user, cg.EDIT)
+    form = {
+        # Acorn keeps questions up to 300 characters; the guide's question is shorter, and
+        # is_answered compares the same cut, so the group leaves the list once answered.
+        "question": request.POST.get("question", "").strip()[: cg.MAX_QUESTION].strip(),
+        "answer": request.POST.get("answer", ""),
+        "wordings": request.POST.get("wordings", ""),
+        "section": "qa",
+        "runner": "",
+        "link": "",
+        "check_months": "12",
+        "count": "",
+    }
+    try:
+        days = int(request.POST.get("days") or 30)
+    except ValueError:
+        days = 30
+    back = reverse("helper_insights") + (
+        f"?days={days}" if days in assistant_insights.PERIODS and days != 30 else ""
+    )
+    # Already answered (a second Save, or another board member first): never a second
+    # live answer to one question (stand-in review SIR-003/502).
+    if form["question"].strip() and cg.is_answered(form["question"]):
+        messages.info(request, "That question is already answered in the Community guide.")
+        return redirect(back + "#unanswered")
+    try:
+        cg.save_answer(
+            None,
+            question=form["question"],
+            answer=form["answer"],
+            wordings=form["wordings"],
+            actor=request.user,
+            request=request,
+            refuse_answered=True,
+        )
+    except cg.AlreadyAnswered as exc:
+        messages.info(request, str(exc))
+        return redirect(back + "#unanswered")
+    except cg.GuideError as exc:
+        # The guide's own form, filled in as typed, says what to change: nothing is lost.
+        response = render(
+            request,
+            "community/community_guide/answer_form.html",
+            {
+                "item": None,
+                "form": form,
+                "error": str(exc),
+                "match": None,
+                "sections": [*catalogue.SECTIONS, catalogue.QA_SECTION],
+                "check_choices": cg.CHECK_CHOICES,
+                "history": [],
+                # Sent again, it goes to the guide's own form, which keeps every field.
+                "form_action": reverse("community_guide_answer"),
+            },
+            status=400,
+        )
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+    messages.success(request, "Saved to the Community guide. The helper answers it from now on.")
+    for w in cg.warnings(form["answer"]):
+        messages.warning(request, w)
+    return redirect(back + "#unanswered")

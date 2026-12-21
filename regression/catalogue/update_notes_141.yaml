@@ -31,3 +31,7 @@
   since: 0.60.1
   docs: CHANGELOG.md
   match: ["^unit:core/tests/test_update_agent_result.py"]
+- feature: "Release notes follow one formal layout: a dated heading, a summary sentence, Action needed lines, then Added, Changed, Removed, Fixed, Security and Maintenance in that order; no quotes, decision numbers, migration names, issue numbers, review codes or build tool names"
+  since: "0.150"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_changelog_format\\.py::"]
