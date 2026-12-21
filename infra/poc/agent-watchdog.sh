@@ -21,6 +21,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 LOCK="${HOA_AGENT_LOCK:-/run/hoa-portal-agent.lock}"
 
 env_value() { local v; v="$(env_get "$APP_DIR/.env" "$1" || true)"; v="${v//\"/}"; printf '%s' "${v//\'/}"; }

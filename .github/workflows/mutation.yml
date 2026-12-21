@@ -61,8 +61,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      # In memory, on its own port (not CI's 55432 or the simulation's 55433),
-      # so it runs beside them on the PC.
+      # In memory, on a free loopback port Docker picks (handed on as PGPORT and
+      # DATABASE_URL; 55434 above is only the hand-run default), so it runs
+      # beside CI's runs and the simulation on the PC.
       - name: Test database (as CI's test job)
         env:
           PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)

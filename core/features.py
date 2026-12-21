@@ -890,6 +890,7 @@ FEATURES.append(
             "community_guide_answer",
             "community_guide_import",
             "community_guide_export",
+            "helper_insights_answer",
         },
     )
 )

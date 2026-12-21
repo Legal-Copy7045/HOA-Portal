@@ -222,13 +222,14 @@ def test_the_dashboard_never_calls_the_weather_service(client):
 # --- The "?" and About the weather -----------------------------------------------------------
 
 
-def test_the_card_has_a_help_link_and_no_branding(client):
+def test_the_card_says_it_opens_and_carries_no_branding(client):
     """Owner: "Do pirate weather and drop the credit on the main page ... put the credit on the
-    help page"."""
+    help page"; 2026-12-21: "move the ? to the main weather page, and maybe show something that
+    indicates you can open it" (D-WEATHER-RADAR)."""
     _keep(CLOUDY)
     page = _home(client, _owner())
-    assert f'href="{reverse("weather_help")}"' in page
-    assert 'data-testid="weather-help-link"' in page
+    assert 'data-testid="weather-card-more"' in page and "Open the forecast and radar" in page
+    assert 'data-testid="weather-help-link"' not in page
     assert "Weather data by" not in page
 
 

@@ -221,6 +221,11 @@ urlpatterns = [
     path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
     path("ops/helper/", assistant_views.helper_insights, name="helper_insights"),
     path(
+        "ops/helper/answer/",
+        assistant_views.helper_insights_answer,
+        name="helper_insights_answer",
+    ),
+    path(
         "help/assistant/send/<int:pk>/",
         assistant_views.assistant_send,
         name="assistant_send",
@@ -282,6 +287,7 @@ urlpatterns = [
     ),
     # D-WEATHER-WIDGET: before help/<slug>/.
     path("weather/", weather_views.weather_page, name="weather_page"),
+    path("weather/radar.webp", weather_views.weather_radar, name="weather_radar"),
     path("help/weather/", weather_views.weather_help, name="weather_help"),
     path(
         "help/community/manage/export/",

@@ -83,7 +83,9 @@ def _pages(data: bytes) -> list[str]:
 
 def _has_box(data: bytes) -> bool:
     text = pdf_text(data)
-    return TITLE in text and SHORT in text
+    # A statement to a home where nobody has signed up asks for the email
+    # address instead of the short link (owner 2026-12-20).
+    return TITLE in text and (SHORT in text or "No account needed" in text)
 
 
 def _box_after_signature(data: bytes) -> bool:
@@ -360,7 +362,7 @@ def test_owners_without_a_sign_in_get_the_invitation_route(base):
 
     board = make_member(board=True)
     features.set_feature("paper_invitations", False, actor=board)
-    assert "management office" in " ".join(
+    assert "Ask the board for your invitation letter" in " ".join(
         t for *_x, t, _s in pdf.prefer_email_block("letter").lines()
     )
     features.set_feature("paper_invitations", True, actor=board)

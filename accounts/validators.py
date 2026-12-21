@@ -60,3 +60,32 @@ class BreachedPasswordValidator:
 
     def get_help_text(self) -> str:
         return "Your password must not appear in known data breaches."
+
+
+class ComplexPasswordValidator:
+    """A password has upper- and lower-case letters, a number and a symbol (owner
+    2026-12-20: "If they are setting a password, it needs to be complex"). Applies
+    whenever a password is set or changed; with the length, common and breached
+    checks above. Passwords are optional: a passkey or an emailed code needs none."""
+
+    KINDS = (
+        (str.islower, "a lower-case letter"),
+        (str.isupper, "a capital letter"),
+        (str.isdigit, "a number"),
+        (lambda c: not c.isalnum() and not c.isspace(), "a symbol such as ! or #"),
+    )
+
+    def validate(self, password, user=None):
+        missing = [words for test, words in self.KINDS if not any(test(c) for c in password)]
+        if missing:
+            raise ValidationError(
+                "Your password needs " + _words(missing) + ".",
+                code="password_not_complex",
+            )
+
+    def get_help_text(self):
+        return "Use capital and lower-case letters, a number and a symbol."
+
+
+def _words(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]

@@ -18,7 +18,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Helper insights
 
-**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Worth a look** at the top lists topics the helper often couldn't answer, that got "Not helpful" taps, or that people sent on to the board: add a line to the Help guide or the documents and the answers improve. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
+**Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Questions it couldn't answer** comes first: how many questions it couldn't answer, and, if you are also on the board and the Community guide is on, those questions grouped by meaning, most asked first. Press **Answer it**, type the answer and **Save answer**: it goes into the Community guide's board questions and answers, with each way it was asked, and the helper answers from it straight away (change or take it down on the Community guide's page). A question that sounds like a rule is left to the governing documents. **What people ask** lists each type of question, the ones it couldn't answer first. **Worth a look** lists topics that got "Not helpful" taps or that people sent on to the board. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
 
 ## Error reports (0.82.0)
 
@@ -71,6 +71,8 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 ## Updates
 
 System administration → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
+
+**The server's own software** (D-UPDATES): System administration → **Updates and restarts** → **Server software** lists each piece (the portal, the tunnel connector, the malware scanner, the database, the file store, Docker, intrusion monitoring and Ubuntu's security updates) with its version and its last change. Nothing to do by hand: Ubuntu installs security updates every day; Docker and intrusion monitoring update on Sunday nights (about a minute without the site) and go back to the earlier version by themselves if the portal does not come back healthy; the tunnel connector and the malware scanner arrive with releases and go back by themselves if a new version does not work. **Tunnel connector** shows the version running, the one in this release and Cloudflare's newest. The **Server updates** and **Tunnel software** health checks tell you when something had to go back, stopped updating, or (the tunnel) is getting close to the end of Cloudflare's one-year support.
 
 ## Demo mode and demo data (test portals only)
 

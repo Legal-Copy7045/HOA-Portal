@@ -57,6 +57,8 @@ not_persona:
   server_secrets_rollback_0841.yaml: server_or_deployment
   setup_polish_084.yaml: layout_or_wording
   clamav_reload.yaml: server_or_deployment
+  tunnel_guard.yaml: server_or_deployment  # D-TUNNEL-GUARD: the server's image guard and the sysadmin-only tunnel card (permissions unchanged, tested in core/tests/test_tunnel_guard.py)
+  server_updates.yaml: server_or_deployment  # D-UPDATES: the weekly host update and the sysadmin-only Server software panel (permissions unchanged, tested in core/tests/test_server_updates.py)
   install_progress_b083.yaml: server_or_deployment
   persona_suite_084.yaml: tooling
   accounting_scenarios.yaml: tooling

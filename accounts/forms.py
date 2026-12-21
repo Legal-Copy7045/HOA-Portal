@@ -30,6 +30,11 @@ def password_min_length() -> int:
 
 
 class AcceptInvitationForm(forms.Form):
+    """The optional password on an invitation, offered only to a board, office or
+    staff login (stand-in SIR-506): the first officer signs up before email works,
+    and an app-only login with no password could not get back in without email.
+    Owners sign up passwordless only (owner 2026-12-20)."""
+
     password1 = forms.CharField(
         label="Choose a password",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
@@ -45,8 +50,8 @@ class AcceptInvitationForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.min_length = password_min_length()
         self.fields["password1"].help_text = (
-            f"At least {self.min_length} characters. A few unrelated words work well. "
-            "Don't reuse a password from another site."
+            f"At least {self.min_length} characters, with capital and lower-case letters, "
+            "a number and a symbol. Don't reuse a password from another site."
         )
 
     def clean(self):

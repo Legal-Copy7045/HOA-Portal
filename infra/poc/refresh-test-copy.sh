@@ -40,6 +40,7 @@ cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
 
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 [ "$(env_value ENVIRONMENT)" = test ] \
   || { echo "Refusing: this is not the test box (.env has no ENVIRONMENT=test)." >&2; exit 1; }

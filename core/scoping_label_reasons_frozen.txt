@@ -107,7 +107,6 @@ accounts/suspension.py :: listing :: 2
 accounts/suspension.py :: staff_logins :: 1
 accounts/suspension.py :: waiting_for :: 1
 accounts/templatetags/phone_signin.py :: phone_signin_state :: 1
-accounts/views.py :: invite_accept :: 1
 arc/approval_notice.py :: _name :: 1
 arc/approval_notice.py :: _ownerships :: 1
 arc/approval_notice.py :: _user_name :: 1

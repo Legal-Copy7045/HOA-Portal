@@ -1,0 +1,135 @@
+{
+ "branch": "claude/project-thread-c9svsb",
+ "reviewed_commit": "1a14414e6f4c2f4bbfbc47f7e44c2e2c03434300",
+ "reviewed_at": "2026-12-21 15:56 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A truncated radar GIF passes the check and is kept and served",
+   "file": "community/weather_radar.py",
+   "line": 256,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "http.client.IncompleteRead from the radar read escapes and fails the weather task",
+   "file": "community/weather_radar.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A truncated radar download escapes as an exception and fails the helper_weather job after the weather was already saved",
+   "file": "community/weather_radar.py",
+   "line": 277,
+   "outcome": "fixed",
+   "note": "fixed in the review commit"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "UNIT-34708 and UNIT-34710 store real NUL/control characters, so they never match pytest's escaped test ids",
+   "file": "regression/ids/unit.yaml",
+   "line": 20748,
+   "outcome": "fixed",
+   "note": "fixed in the review commit"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The radar loop is read only on the weather's quota-driven interval, so it can be hours old while the page calls it 'The last hour'",
+   "file": "community/tasks.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "fixed in the review commit"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "About the weather contradicts the new alert line and promises radar/alerts when the weather page is off",
+   "file": "templates/community/weather_help.html",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "fixed in the review commit"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "Every weather page view loads the whole radar GIF from the database cache just to read its station and time",
+   "file": "community/weather_page.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "fixed in the review commit"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A malformed map-service geometry raises TypeError, escaping RadarError and dropping the radar draw",
+   "file": "community/weather_radar.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The radar requests reveal the community's ~1 km location to two more services, though the docs say only the area leaves",
+   "file": "community/weather_radar.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The radar draw runs before the weather read and can hold up the weather by several minutes",
+   "file": "community/tasks.py",
+   "line": 276,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "The radar draw runs before the weather read and stamps read_at at its end, so a slow radar tick makes the next tick skip both reads and the card, helper and radar go blank",
+   "file": "community/tasks.py",
+   "line": 284,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The radar picture has a fixed URL with max-age=300, so the browser can show an older loop (or another place's) under a newer 'up to' time",
+   "file": "community/weather_views.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "About the weather still credits radar and alerts when the weather page is off or the community is outside the radar's area",
+   "file": "templates/community/weather_help.html",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "The pictures are written before their metadata, so a request between the two writes gets a 404 (broken image)",
+   "file": "community/weather_radar.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "fixed in the round-2 fix commit"
+  }
+ ]
+}

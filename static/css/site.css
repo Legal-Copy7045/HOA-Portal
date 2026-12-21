@@ -537,6 +537,15 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 details.signin-password, details.setup-password { margin: 1rem 0 .5rem; }
 details.signin-password > summary, details.setup-password > summary { cursor: pointer; text-align: center; color: var(--green-700); text-decoration: underline; padding: .3rem 0; }
 details.signin-password[open] > summary, details.setup-password[open] > summary { margin-bottom: .6rem; }
+/* "Other sign-in options" (owner 2026-12-20, his mockup): a quiet fold under a rule, three centred lines. */
+details.signin-password { border-top: 1px solid var(--line); padding-top: 1rem; }
+details.signin-password > summary { display: flex; flex-direction: column; align-items: center; gap: .15rem; list-style: none; color: var(--ink); text-decoration: none; }
+details.signin-password > summary::-webkit-details-marker { display: none; }
+details.signin-password > summary::before { content: none; }
+details.signin-password > summary strong::after { content: " \2304"; }
+details.signin-password[open] > summary strong::after { content: " \2303"; }
+.signin-more { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: var(--surface-2); }
+.signin-more-title { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; margin: 0 0 .25rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
 .auth-card.wizard-card { max-width: 620px; }
 .wizard-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -670,9 +679,21 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
 .acorn-hello-card h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
 .acorn-hello-card p { margin: 0 0 .6rem; }
 .acorn-hello-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; padding: 0; list-style: none; }
-.acorn-hello-links a { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
-.acorn-hello-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-.acorn-hello-actions button { width: auto; }
+.acorn-hello-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
+/* Hide me in the top-right corner; Ask me anything on the chips' line; Set up payments leads (owner 2026-12-20). */
+.acorn-hello-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .3rem; }
+.acorn-hello-card .acorn-hello-head h2 { margin: 0; }
+.acorn-hello-hide { flex: none; margin: 0; }
+.acorn-hello-hide button, .acorn-hello-ask button { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+.acorn-hello-hide button { width: auto; min-height: 34px; padding: 0 .75rem; font-size: .88rem; }
+.acorn-hello-row { display: flex; gap: .6rem; align-items: center; }
+.acorn-hello-row .acorn-hello-links { flex: 1; min-width: 0; align-items: center; margin: 0; }
+.acorn-hello-ask { flex: none; }
+@media (max-width: 760px) { .acorn-hello-row { flex-direction: column; align-items: flex-start; gap: .4rem; } }
+.acorn-hello-ask button { width: auto; min-height: 40px; border-radius: 999px; padding: 0 1rem; font-size: .9rem; white-space: nowrap; }
+/* One line on a desktop, the payment chip included: tighter chips that never break inside. */
+@media (min-width: 761px) { .acorn-hello-links a { padding: 0 .6rem; font-size: .88rem; white-space: nowrap; } .acorn-hello-links { gap: .3rem; } .acorn-hello-row { gap: .4rem; } }
+.acorn-hello-links a.acorn-hello-pay { gap: .35rem; background: var(--green-50); border-color: var(--green-700, #1f5e45); }
 @media (max-width: 760px) { .acorn-hello-card { flex-direction: column; gap: .5rem; } .acorn-hello-card .acorn-port-hello { width: 52px; height: 52px; } }
 .assistant-panel.has-tips { height: min(calc(100vh - 48px), 780px); }
 .acorn-tips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
@@ -873,6 +894,27 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
+/* D-WEATHER-RADAR: a weather service alert is a warning sign beside the card's ? (the card turns amber); the radar loop on the weather page. */
+.wx-warn { position: absolute; top: .4rem; right: 1.85rem; z-index: 1; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; color: var(--warning); }
+.wx-warn .icon { width: 18px; height: 18px; vertical-align: middle; }
+.wx-warn:hover, .wx-warn:focus-visible { color: var(--ink); }
+.wx-more { position: absolute; top: .45rem; right: .5rem; color: var(--muted); }
+.wx-more .icon { width: 17px; height: 17px; vertical-align: middle; }
+.wx-link:hover .wx-more, .wx-link:focus-visible .wx-more { color: var(--ink); }
+.wx { flex-wrap: nowrap; }
+/* The ? moved from the card to the weather page's heading (owner 2026-12-21). */
+.wx-help.wp-help { position: static; display: inline-block; vertical-align: middle; font-size: .8rem; }
+.wp-radar-box { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.wp-radar { display: block; width: 100%; height: auto; }
+.wp-radar-dark { display: none; }
+html[data-theme="dark"] .wp-radar-light { display: none; }
+html[data-theme="dark"] .wp-radar-dark { display: block; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .wp-radar-light { display: none; } html:not([data-theme="light"]) .wp-radar-dark { display: block; } }
+.wp-radar-key { align-items: center; margin-top: .6rem; }
+.wp-radar-scale { width: 7.5rem; height: .5rem; }
+/* The radar's own colors (NOAA's reflectivity scale), the same in both themes. */
+.wp-rg0 { stop-color: #9ab0d8; } .wp-rg1 { stop-color: #3fbf8f; } .wp-rg2 { stop-color: #2e9e2e; }
+.wp-rg3 { stop-color: #f2d43a; } .wp-rg4 { stop-color: #e8762c; } .wp-rg5 { stop-color: #d62f2f; }
 /* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
    its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
 .season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }
@@ -890,6 +932,18 @@ div.form-section h2 { margin-bottom: .15rem; }
 .season-key li { display: flex; align-items: center; gap: .35rem; }
 .season-key .block { width: .95rem; height: .95rem; }
 @media print { .block.done { background: #000; } .block.taken { background: #ccc; } }
+
+/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
+.password-box { position: relative; max-width: 32rem; }
+.auth-card .password-box { max-width: none; }
+.password-box input { padding-right: 3rem; }
+.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
+.password-box button.reveal-password[hidden] { display: none; }
+@media (hover: hover) { .password-box button.reveal-password:hover { color: var(--ink); } }
+.password-box button.reveal-password:focus-visible { color: var(--ink); }
+.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
+.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
+.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
 
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
@@ -1122,17 +1176,6 @@ input.narrow { width: 5.5rem; }
 p.center { text-align: center; }
 .or-divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: 1.1rem 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
-.password-box { position: relative; max-width: 32rem; }
-.auth-card .password-box { max-width: none; }
-.password-box input { padding-right: 3rem; }
-.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
-.password-box button.reveal-password[hidden] { display: none; }
-.password-box button.reveal-password:hover, .password-box button.reveal-password:focus-visible { color: var(--ink); }
-.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
-.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
-.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
-.signin-pay-link { margin-top: 1.25rem; }
 .setup-list { padding-left: 1.2rem; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -1290,6 +1333,8 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .appearance-strip { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-start; }
 .appearance-strip > div { flex: 1 1 16rem; }
 .appearance-strip > form { flex: 2 1 26rem; min-width: 0; }
+/* The weather units share the Appearance card (owner 2026-12-20), on a row of their own. */
+.appearance-strip > .appearance-units { flex: 1 1 100%; border-top: 1px solid var(--line); }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; padding: 0; margin: 0 0 .75rem; }
 .segmented label { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 1rem; cursor: pointer; }
 .segmented label + label { border-left: 1px solid var(--line); }
@@ -3556,6 +3601,15 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-spark polyline { fill: none; stroke: var(--info); stroke-width: 1.6; }
 .hi-low { color: var(--warning-text, var(--warning)); font-weight: 600; }
 .hi-example { font-style: italic; }
+/* Questions it couldn't answer, first, each answered in one step (owner 2026-12-20). */
+.hi-gap { fill: var(--warning); background: var(--warning); }
+.hi-type-bar { min-width: 6rem; }
+.hi-gaps > li { align-items: flex-start; }
+.hi-answer > summary { list-style: none; cursor: pointer; justify-self: start; }
+.hi-answer > summary::-webkit-details-marker { display: none; }
+.hi-answer form { max-width: 40rem; }
+.hi-answer textarea { width: 100%; max-width: none; }
+.hi-answer form button { width: auto; justify-self: start; }
 .hi-heat { display: block; width: 100%; max-width: 40rem; height: auto; }
 .hi-heat rect { fill: var(--info); }
 .hi-heat .hi-l0 { fill: var(--line-2); }

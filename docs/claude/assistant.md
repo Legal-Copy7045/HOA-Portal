@@ -129,11 +129,24 @@ question (nothing about who asked is kept anywhere).
 
 A sysadmin page inside System administration (`helper_insights`, `/ops/helper/`, permission
 `system.helper_insights`, sysadmins only; owner 2026-12-18 chose it over the board's menu; the
-board keeps What people asked). It shows: Worth a look first (a topic with 3 or more questions
-the helper couldn't answer, 3 "Not helpful" taps or 3 sends to the board), six figures, questions
+board keeps What people asked). It shows, first (owner 2026-12-20: "It's more important I know
+what questions didn't get an answer than those that did"; tuning "has to be easy"), Questions it
+couldn't answer: how many of the period's weren't answered (not in the documents, or the AI
+service busy or failed); for a sysadmin who may also read the questions (`assistant.review`) the
+kept `not_found` questions grouped by meaning (`community_guide.gaps`, at most
+`UNANSWERED_SHOWN` 8), each with Answer it: a box whose answer POSTs to `helper_insights_answer`
+(`/ops/helper/answer/`; needs `system.helper_insights` and `community_guide.edit`; 404 while the
+Community guide feature is off) and becomes a board question and answer with the group's
+wordings (`community_guide.save_answer`, audited `community_guide.saved`), back to
+`#unanswered`; a blank or refused answer opens the guide's own answer form filled as typed,
+posting to `community_guide_answer`. A group matching a blank ready-made topic also links to fill
+that topic in; a rule-shaped question gets no box (the documents answer it). A sysadmin off the
+board sees counts by topic only. Then What people ask: every topic (Didn't fit a topic too),
+those with unanswered questions first, each with questions, not answered, an answered/not bar,
+change, 8 weeks and Not helpful. Then Worth a look (3 "Not helpful" taps or 3 sends to the board
+on a topic), six figures, questions
 per day, how it answered, each helper's questions and helpful rate (and, once the choosable
-helpers are in, how many logins chose each and the first-use answers), the top 10 topics with an
-example, a weekday-by-hour grid, owners or board, phone or computer, the page asked from, which
+helpers are in, how many logins chose each and the first-use answers), a weekday-by-hour grid, owners or board, phone or computer, the page asked from, which
 AI model answered and the helper's monthly cost against the AI limit. 30 days, 90 days or 12
 months.
 
@@ -359,9 +372,14 @@ household, or at go-live, everyone will be new". `community.newcomer`: new = the
 (invitation accepted) in the last `NEW_DAYS` (30) days. While Acorn is on and the person hasn't
 hidden it, the Dashboard shows his card under the hello: "Welcome aboard, {first name}!", a line
 pointing to the to-do list, chips to pages they may open (owners' guide, what needs approval for
-those who may send ARC requests, the board, the documents), "Ask me anything" (opens his panel)
-and "Hide this" (POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
-`acorn_welcome`, append-only). His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
+those who may send ARC requests, the board, the documents) with "Ask me anything" (opens his
+panel) on the chips' line (its right end on a desktop, under the chips on a phone), and "Hide me"
+in the card's top-right corner (owner 2026-12-20; POST `acorn_welcome_hide`, this login's own `HelpMark` DISMISSED
+`acorn_welcome`, append-only). Owner 2026-12-20, "prompt payment setup if the payment setup
+hasn't been done": while the getting-started list's optional autopay step is offered and not
+done (`newcomer.payment_link`: automatic payments on, a home they may pay, autopay not on for any
+of their homes and the step not skipped), the greeting adds "First, set up your payments." and
+Set up payments, to that step's page, is the first chip; a failure there leaves it out. His welcome look (D-ACORN-LOOKS, first `WELCOME_DAYS` = 7 days of
 the login, not a home purchase) holds a WELCOME banner instead of his book; the card always
 draws that look.
 
