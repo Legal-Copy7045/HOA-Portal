@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d1fgyq",
- "reviewed_commit": "83fc299c1ee5460d2753f4c613218b158d5f67e5",
- "reviewed_at": "2026-12-21 20:52 UTC",
+ "reviewed_commit": "227303048156aaa99bc1937c96496f6c6fa35134",
+ "reviewed_at": "2026-12-21 21:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -217,6 +217,36 @@
    "line": 152,
    "outcome": "fixed",
    "note": "allauth password_changed/set/reset end the login's connections and spend unused codes; a post_save on session_generation ends them at once; test through the real Change password page"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "end_for_user marks long-expired or idle connections as 'signed_out' and audits a disconnect that did not happen now",
+   "file": "accounts/connector.py",
+   "line": 677,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A code exchanged while a recovery or reset is committing makes a stale-generation connection that the new post_save sweep misses",
+   "file": "accounts/connector.py",
+   "line": 391,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "connect_optional_signals lost its docstring: the post_save hook was inserted above it",
+   "file": "accounts/signals.py",
+   "line": 124,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
   }
  ]
 }
