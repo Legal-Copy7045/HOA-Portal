@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-iq7b6n",
- "reviewed_commit": "232e07e183c65668e6c9d744dbb7b4096c794965",
- "reviewed_at": "2026-12-21 23:48 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "cba87f7e376d926aa3525f65a4e84b7b1eae2cbb",
+ "reviewed_at": "2026-12-21 23:52 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -203,6 +203,35 @@
    "outcome": "catch-up",
    "note": "low/info edge case (pre-production rule)",
    "issue": "#437"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The signature records the consent version current at submit time, not the wording the signer was shown",
+   "file": "documents/esign.py",
+   "line": 963,
+   "outcome": "catch-up",
+   "note": "only a signer who opens the page before the install and signs after it; low",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "Signings and letters sent before this release still stamp pictures at the old, larger size",
+   "file": "documents/esign.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "release notes say from now on"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "A letter preview with no resolvable signers still draws the old 200x40 signature box",
+   "file": "documents/board_letters.py",
+   "line": 467,
+   "outcome": "catch-up",
+   "note": "preview-only layout, info",
+   "issue": "#436"
   }
  ]
 }
