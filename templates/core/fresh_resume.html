@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Finish saving · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Finish saving your change</h1>
+    <p class="subtitle">Confirmed. Saving what you entered before the check{% if labels %}:{% else %}.{% endif %}</p></div></div>
+  <section class="card" data-testid="fresh-resume">
+    {% if labels %}<ul class="list">{% for text in labels %}<li>{{ text }}</li>{% endfor %}{% if more %}<li class="muted">and {{ more }} more</li>{% endif %}</ul>{% endif %}
+    <form method="post" action="{{ action }}" id="fresh-resume-form" data-auto-submit="1">{% csrf_token %}
+      {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <div class="form-actions"><button type="submit">Save</button>{% if back %} <a href="{{ back }}" class="button secondary">Don't save</a>{% endif %}</div>
+    </form>
+    <p class="small muted">If this page does not save on its own, press Save.</p>
+  </section>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/fresh-resume.js' %}"></script>{% endblock %}

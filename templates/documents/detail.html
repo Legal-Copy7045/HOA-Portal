@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ document.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'documents' %}">Documents</a> / {{ document.get_category_display }}</div>
+  <div class="page-head">
+    <div><h1>{{ document.title }}</h1><div class="meta"><span>{{ document.get_category_display }}</span><span>{% icon "lock" %}{{ document.get_visibility_display }}{% if document.lot %} ({{ document.lot.label }}){% endif %}</span>{% if document.archived %}<span class="status tone-neutral">Archived</span>{% endif %}</div></div>
+    <div class="actions">{% if document.current_version and not current_disposed %}<a class="btn" href="{% url 'document_download' document.pk %}">{% icon "download" %} Download</a>{% endif %}{% if can_access_history %}<a class="btn secondary" href="{% url 'document_access' document.pk %}">{% icon "clock" %} Access history</a>{% endif %}{% if comparable %}<a class="btn secondary" href="{% url 'document_compare' document.pk %}">Compare versions</a>{% endif %}</div>
+  </div>
+  {% if current_disposed %}<div class="alert warning" role="status">{% icon "info" %}<span>The current file was disposed of under the records retention schedule. Its record is kept below.</span></div>{% endif %}
+  {% if holds %}<div class="alert info" role="status">{% icon "lock" %}<span>Under a legal hold: none of its files can be disposed of.{% for h in holds %} {{ h.reason }}{% endfor %}</span></div>{% endif %}
+  {% if document.description %}<section class="card prose">{{ document.description|linebreaks }}</section>{% endif %}
+  {% if versions %}
+    <h2>Version history</h2>
+    <div class="table-card"><div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Version</th><th>File</th><th>Uploaded</th><th class="num">Size</th><th><span class="sr-only">Download</span></th></tr></thead>
+      <tbody>{% for v in versions %}<tr><td class="cell-title">Version {{ v.number }}</td><td data-label="File">{{ v.original_filename }}{% if v.note %}<div class="small muted">{{ v.note }}</div>{% endif %}</td><td class="nowrap" data-label="Uploaded">{{ v.uploaded_at|date:"M j, Y" }}</td><td class="num" data-label="Size">{{ v.size|filesizeformat }}</td><td class="actions" data-label="Download">{% if v.disposal_record %}<span class="small muted">Disposed of {{ v.disposal_record.disposed_at|date:"M j, Y" }}</span>{% else %}<a href="{% url 'document_version_download' document.pk v.number %}">Download</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+  {% endif %}
+  {% if can_manage and document.visibility != "lot" %}
+    <details class="panel"><summary>File in a folder{% if document.folder %} (now: {{ document.folder.name }}){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_move' document.pk %}" class="inline-form" data-confirm="The document takes the folder's visibility. Continue?">{% csrf_token %}
+        <select name="folder" aria-label="Folder"><option value="">(no folder)</option>{% for f in folders %}<option value="{{ f.pk }}"{% if f.pk == document.folder_id %} selected{% endif %}>{{ f.name }} · {{ f.get_visibility_display }}</option>{% endfor %}</select>
+        <button type="submit" class="secondary">File</button></form></div></details>
+  {% endif %}
+  {% if can_manage and document.visibility == "lot" and not can_set_goes %}<p class="small muted" data-testid="goes-with-home-readonly">Goes with the home: {% if document.transfers_with_lot %}yes{% else %}no{% endif %} (a board member decides).</p>{% endif %}
+  {% if can_set_goes %}
+    <details class="panel" data-testid="goes-with-home"><summary>Goes with the home{% if document.transfers_with_lot %} (now: yes){% else %} (now: no){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_transfers_with_lot' document.pk %}" class="inline-form">{% csrf_token %}<label class="choice" for="goes-with-home"><input type="checkbox" id="goes-with-home" name="transfers_with_lot"{% if document.transfers_with_lot %} checked{% endif %}> Goes with the home</label><button type="submit" class="secondary">Save</button></form>
+      <p class="small muted">For property records such as a survey, permit or recorded easement; the next owner can see it. Unchecked, only the owners of the home when it was added see it.</p></div></details>
+  {% endif %}
+  {% if can_manage %}
+    <details class="panel"><summary>Document date{% if document.dated_on %} (now: {{ document.dated_on|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_set_date' document.pk %}" class="inline-form">{% csrf_token %}<input type="date" name="dated_on" value="{{ document.dated_on|date:'Y-m-d' }}" aria-label="Document date"><button type="submit" class="secondary">Save</button></form>
+      <p class="small muted">Its own date (a statement's period end, a signing date). Retention periods "after the document's date" count from it; blank means the day it was added.</p></div></details>
+    {% if document.category == "governing" or document.category == "policies" %}
+    <details class="panel" id="governing-details"{% if not document.amended_through or not document.recording_reference %} open{% endif %} data-testid="governing-details"><summary>Amended through and recording{% if document.amended_through %} (amended through {{ document.amended_through|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_set_date' document.pk %}">{% csrf_token %}<input type="hidden" name="section" value="governing">
+        <label for="gov-through">Amended through</label><input id="gov-through" type="date" name="amended_through" value="{{ document.amended_through|date:'Y-m-d' }}">
+        <label for="gov-rec">Recording reference</label><input id="gov-rec" name="recording_reference" maxlength="200" value="{{ document.recording_reference }}" placeholder="e.g. Recorder of Deeds, Instrument No. 2005-000123">
+        <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
+      <p class="small muted">The date of the last amendment this copy includes, and where it is recorded. A resale certificate lists both for the Declaration, the Bylaws and the Rules and Regulations, and cannot be issued without them.</p></div></details>
+    {% endif %}
+  {% endif %}
+  {% if can_hold %}
+    <details class="panel"><summary>Place a legal hold</summary><div class="panel-body">
+      <form method="post" action="{% url 'records_hold_place' %}">{% csrf_token %}<input type="hidden" name="document" value="{{ document.pk }}"><label for="hold-reason">Reason</label><input id="hold-reason" name="reason" required maxlength="300" placeholder="e.g. Claim against the association, 2027"><div class="form-actions"><button type="submit">Place hold</button></div></form>
+      <p class="small muted">While a hold is in place none of this document's files can be disposed of. Holds are released on Records retention.</p></div></details>
+  {% endif %}
+  {% if can_manage %}
+    <details class="panel" id="new-version"><summary>Publish a new version</summary><div class="panel-body"><form method="post" action="{% url 'document_add_version' document.pk %}" enctype="multipart/form-data">{% csrf_token %}{{ version_form }}<div class="form-actions"><button type="submit">Publish</button></div></form></div></details>
+    <form method="post" action="{% url 'document_archive' document.pk document.archived|yesno:'restore,archive' %}"{% if not document.archived %} data-confirm="Archive this document? Owners will no longer see it."{% endif %}>{% csrf_token %}<button type="submit" class="{% if document.archived %}secondary{% else %}danger{% endif %}">{% if document.archived %}Restore{% else %}Archive (hide from owners){% endif %}</button></form>
+  {% endif %}
+{% endblock %}

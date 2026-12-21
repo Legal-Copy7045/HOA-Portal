@@ -1,0 +1,3 @@
+{% load portal %}
+    <div class="stat"><div class="label">Background jobs</div><div class="value small-value">{% for status, n in jobs %}{{ status }} {{ n }}{% if not forloop.last %} · {% endif %}{% empty %}None{% endfor %}</div>
+      {% if failed_jobs %}<div class="hint">Failed: {% for name, n in failed_jobs %}{{ name }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}</div>

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ spec.label }} · System administration · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / {{ spec.label }}</div>
+  <div class="page-head"><div><h1>{{ spec.label }}</h1>
+    <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by|audit_name }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
+  <section class="card"><h2>What it does</h2><p>{{ spec.effect }}</p>
+    {% if task.state == "sealing" %}<p class="small muted" role="status">The background worker is handing the saved token to the server, sealed for the server's own key (the web server cannot open it). Refresh this page in a minute.</p>{% endif %}
+    {% if task.progress and task.state == "running" %}<p class="small" data-testid="progress">Now: {{ task.progress }}</p>{% endif %}
+    {% if row.summary %}<p class="small"><strong>Result:</strong> {{ row.summary }}</p>{% endif %}
+    {% if row.tail %}<details><summary>Last lines of output</summary><pre class="small task-output">{{ row.tail }}</pre></details>{% endif %}
+  </section>
+  {% if task.kind == "make_production" and task.state == "succeeded" %}<section class="card" data-testid="production-next"><h2>{% icon "send" %} Next: open mail to the community</h2>
+    <p>This is the production site now. The pre-launch message hold is on: only the board and the sysadmins get messages. When the register is checked, a board member opens mail to the community and decides which of the messages waiting to be sent go out: none, all or some.</p>
+    <div class="form-actions"><a class="btn" href="{% url 'mail_hold_open' %}" data-testid="production-next-open">Open mail to the community</a><a class="btn secondary" href="{% url 'mail_hold' %}">Pre-launch message hold</a></div></section>
+  {% elif task.kind == "make_production" and task.state == "failed" %}<p class="alert warning" data-testid="production-failed">The server put its earlier settings back, so this is still the test system. Check the result above, fix what it says and ask again.</p>{% endif %}
+  {% if replaces %}<section class="card" data-testid="kit-replaces"><h2>What it would replace</h2>
+    <p class="small">The ids are one-way fingerprints of the keys, never the keys. The server checks that the kit's keys match the ids it states before it uses them.</p>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">On this server</th><th scope="col">Now</th><th scope="col">From the kit</th></tr></thead><tbody>
+      {% for r in replaces %}<tr><th scope="row">{{ r.label }}</th><td data-label="Now"><code>{{ r.now }}</code></td><td data-label="From the kit"><code>{{ r.kit }}</code>{% if r.changes %} <span class="status tone-warning">changes</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if kit_no_ids %}<div class="alert warning" role="alert" data-testid="kit-no-ids">{% icon "alert" %}<span>{{ kit_no_ids }}</span></div>{% endif %}
+    {% if restore_problem %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ restore_problem }}</span></div>{% endif %}
+  </section>{% endif %}
+  <section class="card"><h2>Decisions</h2>
+    <ul class="list">{% for d in decisions %}<li><div class="grow">{{ d.get_decision_display }} by {{ d.by|audit_name }}{% if d.alone %} (alone: nobody else could approve it, or setup mode){% endif %}</div><span class="small muted">{{ d.at|date:"M j, Y g:i A" }}</span></li>{% empty %}<li class="muted">None yet.</li>{% endfor %}</ul>
+    {% if can_decide or can_cancel %}
+      {% if can_decide and spec.fresh and not fresh %}<p class="small"><a class="btn secondary small" href="{{ reveal_url }}">Confirm it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %}</a> to decide.</p>{% endif %}
+      <form method="post">{% csrf_token %}<div class="inline-form">
+        {% if can_decide %}<button type="submit" name="action" value="approve">Approve</button><button type="submit" name="action" value="reject" class="secondary">Refuse</button>{% endif %}
+        {% if can_cancel %}<button type="submit" name="action" value="cancel" class="secondary">Cancel my request</button>{% endif %}
+      </div></form>
+    {% endif %}
+    {% if task.state == "approval" and not can_decide %}<p data-testid="host-task-waiting-other"><strong>Waiting for another board member{% if task.kind == "install_preview" %} or sysadmin{% endif %}.</strong> <span class="small muted">{% if task.requested_by_id == request.user.pk %}You asked for this, so someone other than you approves or refuses it.{% else %}Another board member, not the person who asked, approves or refuses this.{% endif %}</span></p>{% endif %}
+  </section>
+  {% if needs_input %}<section class="card" id="input"><h2>{% if spec.input == "token" %}Paste the new tunnel token{% else %}An earlier secret key (optional){% endif %}</h2>
+    <p class="small">{% if spec.input == "token" %}From the Cloudflare dashboard (Zero Trust, Networks, Tunnels, your tunnel, its install command): the long value that starts with eyJ. Pasting the whole install line is fine.{% else %}Leave it empty to use the earlier keys the server kept when the key was rotated here, or paste one from the password manager.{% endif %} It is sealed in this request for the server's own key and never stored or shown; it cannot be read back.</p>
+    {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so nothing can be handed to it. Re-apply host security on System administration, then try again.</span></div>{% endif %}
+    <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="action" value="input">
+      <div class="field"><label for="id_value">{% if spec.input == "token" %}Tunnel token{% else %}Earlier secret key{% endif %}</label>{{ form.value }}</div>
+      <div class="inline-form"><button type="submit" class="danger">Hand it to the server</button></div></form>
+  </section>{% endif %}
+{% endblock %}

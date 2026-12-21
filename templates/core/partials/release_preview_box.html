@@ -1,0 +1,5 @@
+{# D198: a preview of the next release, running or on offer (never on the production stage). #}
+{% if release_preview and release_preview.running or release_preview and release_preview.offer and not release_preview.offer_is_running %}<div class="hint preview-box" data-testid="preview-box">
+  {% if release_preview.running %}<p><span class="status tone-warning" data-testid="preview-running-label">{{ release_preview.running.label }}</span> runs here, not a release.{% if release_preview.can_use %} <a class="btn secondary small" href="{% url 'system_update_review' %}{% if back %}?next=server_tasks{% endif %}" data-testid="preview-back-to-release">Back to the release</a>{% endif %}</p>{% endif %}
+  {% if release_preview.offer and not release_preview.offer_is_running %}<p data-testid="preview-offer-line">Preview of the next release: {{ release_preview.offer.version }} (build {{ release_preview.offer.short }}). {{ release_preview.warning }}{% if release_preview.can_use %} <a class="btn secondary small" href="{% url 'system_preview' %}" data-testid="use-preview">Use preview</a>{% endif %}</p>{% endif %}
+</div>{% endif %}
