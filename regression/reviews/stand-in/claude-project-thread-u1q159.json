@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "d59ff3aa47a91c1fcc6d0536e66c7f7b2ce7018a",
- "reviewed_at": "2026-12-21 19:24 UTC",
+ "reviewed_commit": "36d57fca5aca8b0cbd8cc8146283282c8adbde55",
+ "reviewed_at": "2026-12-21 19:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -479,9 +479,12 @@
    "severity": "low",
    "title": "A held passkey or app of an owner without phone codes is told only by the generic 'sign-in method changed' email: no 24-hour wait and no way to cancel",
    "file": "accounts/new_methods.py",
-   "line": 224,
+   "line": 286,
    "outcome": "fixed",
-   "note": "tell_added sends the held version of the email (starts working in 24 hours) for a remembered-device session without phone codes; test added."
+   "history": [
+    "fixed: tell_added sends the held version of the email (starts working in 24 hours) for a remembered-device session without phone codes; test added."
+   ],
+   "note": "The held email now links the new sign-in method page (mfa_new_method), where it can be canceled; test checks the link."
   },
   {
    "id": "SIR-873",
@@ -491,6 +494,60 @@
    "line": 5,
    "outcome": "fixed",
    "note": "passkey_nudge and remembered_session docstrings and the manual updated."
+  },
+  {
+   "id": "SIR-881",
+   "severity": "low",
+   "title": "A remembered-device session that stood in for a text code becomes able to e-sign once a passkey or app finishes its wait, while a real text-code session stays refused",
+   "file": "accounts/new_methods.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "phone_stage._remembered records which step the device stood in for (phone or strong) at sign-in; phone_session reads that, not today's methods; test added."
+  },
+  {
+   "id": "SIR-882",
+   "severity": "low",
+   "title": "An owner with an app and phone codes gets two emails for one held passkey on a remembered device",
+   "file": "accounts/new_methods.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "tell_added sends the held email only when the login has no phone codes (otherwise the hold's notice already went); one notice per method."
+  },
+  {
+   "id": "SIR-883",
+   "severity": "low",
+   "title": "The held email always says 'starts working in 24 hours', but the wait is the approval rule's setting",
+   "file": "accounts/new_methods.py",
+   "line": 280,
+   "outcome": "fixed",
+   "note": "The held email reads the wait from the approval rule (new_methods.wait())."
+  },
+  {
+   "id": "SIR-891",
+   "severity": "medium",
+   "title": "phone_session judges a remembered session by the login's methods now, not by what the sign-in skipped: a phone-only owner's emailed-code-only session can e-sign once any passkey finishes its wait",
+   "file": "accounts/new_methods.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-881."
+  },
+  {
+   "id": "SIR-892",
+   "severity": "low",
+   "title": "An owner with phone codes beside an app gets two 'a method was added' emails (and a text) for one passkey added on a remembered device",
+   "file": "accounts/new_methods.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-882."
+  },
+  {
+   "id": "SIR-893",
+   "severity": "low",
+   "title": "The held email always says 'starts working in 24 hours', but the wait is the board's Approval rules setting",
+   "file": "accounts/new_methods.py",
+   "line": 281,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-883."
   }
  ]
 }
