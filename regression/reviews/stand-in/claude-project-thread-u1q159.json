@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "8ec5f5cf10e58923e6376be6ed5045e06d56117f",
- "reviewed_at": "2026-12-21 19:13 UTC",
+ "reviewed_commit": "96027573408f9945c418269be89ce594c47061dd",
+ "reviewed_at": "2026-12-21 19:20 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -419,6 +419,42 @@
    "line": 184,
    "outcome": "fixed",
    "note": "owner_session docstrings, docs/claude/security.md and docs/manual/security.md updated (print contents, 24-hour wait)."
+  },
+  {
+   "id": "SIR-841",
+   "severity": "medium",
+   "title": "A phone-code owner on a remembered device can now sign electronically, although a phone code never signs (D164)",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "phone_session is true for a remembered session of a phone-code login (TRUSTED_KEY counts as the phone record), so e-signing is refused as after a text code; app-only owners unchanged; test added."
+  },
+  {
+   "id": "SIR-851",
+   "severity": "medium",
+   "title": "A passkey or app held from a remembered-device session of an owner without phone codes is told to nobody",
+   "file": "accounts/new_methods.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "tell_added skips only for phone_session (hold's phone notice); an app-only owner's held method is emailed; test added."
+  },
+  {
+   "id": "SIR-852",
+   "severity": "medium",
+   "title": "A phone-only owner on a remembered device can e-sign with the emailed code alone, while the same owner after a real text code is refused",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-841."
+  },
+  {
+   "id": "SIR-853",
+   "severity": "low",
+   "title": "The 'Add a passkey on this device?' nudge after a remembered-device sign-in adds a passkey that silently does not work for 24 hours",
+   "file": "accounts/passkey_nudge.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "passkey_nudge.on_login asks nothing after a remembered-device sign-in; test added."
   }
  ]
 }
