@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 
 from audit.services import record_event
+from community.assistant import STREET_WORDS
 from core.policy import require
 
 TOPIC_LIMIT = 1000
@@ -28,7 +29,9 @@ KEEP = re.compile(
     r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?"
     r"(?:,?\s+\d{4})?"
     r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
-    r"|\b(?:19|20)\d{2}\b",
+    # A year, but never a house number before a street ("1984 Hillcrest Road"): the scrub
+    # must still see the address (review SIR-508, 2026-12-21).
+    rf"|\b(?:19|20)\d{{2}}\b(?!\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b)",
     re.I,
 )
 

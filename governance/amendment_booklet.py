@@ -57,6 +57,7 @@ KIND_TAGS = {
 }
 
 NORMAL, BOLD, DEL, INS = "n", "b", "del", "ins"
+BREAK = "\n"  # a line break inside a run (a new paragraph or clause)
 
 
 def tag_of(a: Amendment) -> str:
@@ -232,11 +233,17 @@ class _Pages:
         segments (x from the line's start, text, kind); a run of words in one
         kind is one segment, so its line or underline crosses the spaces."""
         runs = self.runs_for_print(runs)
-        atoms: list[tuple[str, str, bool]] = []  # (word, kind, space before)
+        atoms: list[tuple[str, str, bool]] = []  # (word or BREAK, kind, space before)
         pending = False
         for text, kind in runs:
-            for piece in re.split(r"(\s+)", text.replace("\n", " ")):
+            text = text.replace("\r\n", "\n")
+            for piece in re.split(r"(\n|[^\S\n]+)", text):
                 if not piece:
+                    continue
+                if piece == "\n":
+                    # Paragraphs and clauses keep their own lines (review SIR-505).
+                    atoms.append((BREAK, kind, False))
+                    pending = False
                     continue
                 if piece.isspace():
                     pending = True
@@ -251,22 +258,48 @@ class _Pages:
         x = 0.0
         # safe_text trims a lone space, so measure one between two letters.
         space = pdf.text_width("a a", size) - 2 * pdf.text_width("a", size)
+        breaks = 0
         for word, kind, before in atoms:
+            if word == BREAK:
+                breaks += 1
+                if breaks <= 2:  # at most one empty line between paragraphs
+                    lines.append([])
+                    x = 0.0
+                continue
+            breaks = 0
             bold = kind in (BOLD, INS)
-            w = pdf.text_width(word, size, bold)
-            line = lines[-1]
-            gap = space if (before and line) else 0.0
-            if line and x + gap + w > width:
-                lines.append([])
-                line, x, gap = lines[-1], 0.0, 0.0
-            if (line and line[-1].kind == kind and kind != NORMAL) or (
-                line and line[-1].kind == kind
-            ):
-                line[-1].text += (" " if gap else "") + word
-            else:
-                line.append(_Seg(x + gap, word, kind))
-            x += gap + w
-        return lines if lines[0] else []
+            for part in self._fit_word(word, size, bold, width):
+                w = pdf.text_width(part, size, bold)
+                line = lines[-1]
+                gap = space if (before and line) else 0.0
+                if line and x + gap + w > width:
+                    lines.append([])
+                    line, x, gap = lines[-1], 0.0, 0.0
+                if line and line[-1].kind == kind:
+                    line[-1].text += (" " if gap else "") + part
+                else:
+                    line.append(_Seg(x + gap, part, kind))
+                x += gap + w
+                before = False
+        while lines and not lines[-1]:
+            lines.pop()
+        while lines and not lines[0]:
+            lines.pop(0)
+        return lines
+
+    @staticmethod
+    def _fit_word(word: str, size: float, bold: bool, width: float) -> list[str]:
+        """A word wider than the line (a long web address) cut into pieces that
+        fit (review SIR-506); any other word as it is."""
+        if pdf.text_width(word, size, bold) <= width:
+            return [word]
+        parts, current = [], ""
+        for ch in word:
+            if current and pdf.text_width(current + ch, size, bold) > width:
+                parts.append(current)
+                current = ""
+            current += ch
+        return [*parts, current] if current else parts
 
     def draw_line(self, segs: list[_Seg], x0: float, y: float, size: float, rgb=INK) -> None:
         for seg in segs:
@@ -407,7 +440,9 @@ def _redline(before: str, after: str) -> list:
 
 
 def _plain(text: str) -> list:
-    return [(" ".join((text or "").split()), NORMAL)]
+    """Text as one run, its paragraphs kept (review SIR-505)."""
+    lines = [" ".join(line.split()) for line in (text or "").strip().splitlines()]
+    return [("\n".join(lines), NORMAL)]
 
 
 def _cover(p: _Pages, ballot: AmendmentBallot, rows: list[Amendment]) -> None:
@@ -504,12 +539,27 @@ def _amendment(p: _Pages, a: Amendment) -> None:
     p.text(MARGIN, top - 26, num, 28, BRAND, True)
     x = MARGIN + pdf.text_width(num, 28, True) + 12
     heading = a.heading or ("New section" if a.kind == AmendKind.ADD else a.label)
-    p.text(x, top - 12, heading, 15, INK, True)
+    # A long heading wraps (review SIR-001/SIR-506); where and the tag go under it.
+    head_lines = p.wrap([(heading, BOLD)], 15, W - MARGIN - x)
+    y = top - 12
+    for i, segs in enumerate(head_lines):
+        if i:
+            y -= 18
+        for seg in segs:
+            p.text(x + seg.x, y, seg.text, 15, INK, True)
     where = where_of(a)
-    p.text(x, top - 27, where, 9.5, MUTED)
+    tag = tag_of(a)
     _label, bg, fg = KIND_TAGS[a.kind]
-    p.tag(x + pdf.text_width(where, 9.5) + 8, top - 27, tag_of(a), bg, fg)
-    p.y = top - 34
+    y -= 15
+    tag_w = pdf.text_width(tag, 7.5, True) + 12
+    where_room = W - MARGIN - x - tag_w - 8
+    where_lines = p.wrap(_plain(where), 9.5, where_room)
+    for i, segs in enumerate(where_lines):
+        p.draw_line(segs, x, y - i * 12, 9.5, MUTED)
+    last = where_lines[-1] if where_lines else []
+    end = max((s.x + pdf.text_width(s.text, 9.5) for s in last), default=0)
+    p.tag(x + end + 8, y - (len(where_lines) - 1) * 12, tag, bg, fg)
+    p.y = min(top - 34, y - (len(where_lines) - 1) * 12 - 7)
     p.hline(MARGIN, MARGIN + WIDTH, p.y, BRAND, 2)
     p.y -= 4
     p.para([(in_brief(a), BOLD)], size=12, after=4)
@@ -536,7 +586,7 @@ def _amendment(p: _Pages, a: Amendment) -> None:
     if a.kind == AmendKind.CHANGE or a.reworded:
         p.box("The change", _redline(a.current_text, a.proposed_text), PANEL, border=LINE)
     elif a.kind == AmendKind.STRIKE:
-        p.box("Taken out", [(" ".join(a.current_text.split()), DEL)], PANEL, border=LINE)
+        p.box("Taken out", [(_plain(a.current_text)[0][0], DEL)], PANEL, border=LINE)
         p.para(
             [
                 ("Once taken out, the section reads ", NORMAL),

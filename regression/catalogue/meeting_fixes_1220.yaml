@@ -26,11 +26,11 @@
 - feature: "Any meeting runs live: owners' (annual, special) and committee meetings start on the live page; their typed agenda becomes items; agenda, notes, attendance, owners' quorum of homes and the meeting's votes, elections and amendment ballots; no board motions, owner-vote requests, bring-forward or executive session there"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(an_owners_or_committee|the_board_votes_on_no_motion|owners_and_the_manager_still)", "^manual:meeting fixes 1220: run an annual meeting live"]
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(an_owners_or_committee|an_owners_meeting_tables|the_board_votes_on_no_motion|owners_and_the_manager_still)", "^manual:meeting fixes 1220: run an annual meeting live"]
 - feature: "Word it as a motion: the AI phrases a typed topic as a formal motion (\"Resolved, that the Board of Directors ...\") in the box for the board to edit; board only (agenda.send), only while the AI can be used; names and addresses out, amounts and dates kept by placeholders; audited by length only"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(a_topic_comes_back|word_motion_is|the_button_shows|kept_values)", "^unit:core/tests/test_url_matrix\\.py::test_.*word_motion", "^manual:meeting fixes 1220: word it as a motion"]
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(a_topic_comes_back|word_motion_is|the_button_shows|kept_values|a_house_number)", "^unit:core/tests/test_url_matrix\\.py::test_.*word_motion", "^manual:meeting fixes 1220: word it as a motion"]
 - feature: "Moved and reworded shown plainly to owners (page, booklet, paper ballot, cover letter, signed copy); marked changes keep the spaces between words"
   since: "0.150.0"
   docs: docs/decisions.md
@@ -38,4 +38,4 @@
 - feature: "Changes booklet easier to read: cover with At a glance, one amendment per page, one-line summaries; color for email and Download the booklet, black and white for the print-and-mail service; the voting page in the same layout with large For and Against buttons"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_the_(booklet_has|booklet_download|voting_page_reads)", "^unit:governance/tests/test_amendment_paper\\.py::test_the_cover_letter_carries", "^unit:core/tests/test_url_matrix\\.py::test_.*amendment_booklet", "^manual:meeting fixes 1220: the changes booklet"]
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_the_(booklet_has|booklet_download|voting_page_reads|booklet_keeps)", "^unit:governance/tests/test_amendment_paper\\.py::test_the_cover_letter_carries", "^unit:core/tests/test_url_matrix\\.py::test_.*amendment_booklet", "^manual:meeting fixes 1220: the changes booklet"]

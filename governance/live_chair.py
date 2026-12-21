@@ -260,6 +260,13 @@ def _current(meeting, actor, request, action):
 def table(meeting, *, actor, request=None) -> LiveItemWork:
     """Table the current item to the next meeting: it moves there when the
     meeting ends (or back to the agenda inbox when none is scheduled)."""
+    if not live.board_decides(meeting):
+        # Tabled items move to the next board meeting, so an owners' or
+        # committee meeting doesn't table (review SIR-503, 2026-12-21).
+        raise LiveMeetingError(
+            "Only a board meeting tables an item to its next meeting. Here, choose No action "
+            "needed and put the item on the next meeting's agenda."
+        )
     with transaction.atomic():
         live_row, item = _current(meeting, actor, request, "live_table")
         if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
@@ -891,7 +898,8 @@ def meeting_votes(meeting) -> list[dict]:
             "state": v.get_status_display(),
             "url": reverse("vote_detail", args=[v.pk]),
         }
-        for v in Vote.objects.filter(meeting=meeting).order_by("pk")
+        # An amendment question shows as its ballot below (review SIR-509).
+        for v in Vote.objects.filter(meeting=meeting, amendment__isnull=True).order_by("pk")
     ]
     rows += [
         {

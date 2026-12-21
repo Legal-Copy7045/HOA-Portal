@@ -1,0 +1,108 @@
+{
+ "branch": "claude/project-thread-xzuex0",
+ "reviewed_commit": "edf489c348c581917b7f5c559f417fd33446f895",
+ "reviewed_at": "2026-12-21 16:41 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Amendment heading in the booklet is drawn on one unwrapped line and runs off the page",
+   "file": "governance/amendment_booklet.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "headings wrap; where and tag go under the last line"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New catalogue file meeting_fixes_1220.yaml is not mapped, so the catalogue guard fails in CI",
+   "file": "regression/catalogue/meeting_fixes_1220.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "meeting_fixes_1220.yaml mapped to board.live_meeting_090"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Live minutes of an owners' or committee meeting are titled 'board meeting' and carry the board's quorum line",
+   "file": "governance/live_minutes.py",
+   "line": 308,
+   "outcome": "fixed",
+   "note": "minutes title names the meeting kind; owners' quorum of homes for annual/special"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Tabling an item at an owners' or committee meeting moves it to the next board meeting",
+   "file": "governance/live_chair.py",
+   "line": 640,
+   "outcome": "fixed",
+   "note": "tabling refused and hidden at owners' and committee meetings"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "Without JavaScript, the join page says 'You're counted as joining online' even when nothing was logged, and keeps offering the link after the person leaves",
+   "file": "governance/live_views.py",
+   "line": 613,
+   "outcome": "fixed",
+   "note": "link only once logged as in; early join gives no link; hidden after leaving"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The booklet joins every paragraph of a section into one: (a)/(b) clauses and paragraph changes disappear",
+   "file": "governance/amendment_booklet.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "booklet keeps paragraph and clause breaks"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A long amendment heading (or an unbroken long word) runs off the page in the booklet",
+   "file": "governance/amendment_booklet.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "headings wrap; long words cut to fit"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The emailed cover letter describes [square brackets] but the attached booklet is now the color edition without brackets",
+   "file": "governance/paper_voting.py",
+   "line": 578,
+   "outcome": "fixed",
+   "note": "cover letter describes the edition it sends"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A house number from 1900 to 2099 is kept as a 'year' before the scrub, so the register address rule no longer matches it",
+   "file": "governance/motion_words.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "a 19xx/20xx number before a street word is not kept, so the scrub sees the address"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Owners' votes at this meeting' lists every amendment question as a separate vote as well as the ballot",
+   "file": "governance/live_chair.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "amendment questions excluded; the ballot is listed once"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "enclosure_part's docstring still says it returns a ('flow', paragraphs, margin) part",
+   "file": "governance/amendment_paper.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "docstring says (ops, pages)"
+  }
+ ]
+}

@@ -406,3 +406,53 @@ def test_the_voting_page_reads_like_the_booklet(amend_w, client):
     assert 'data-testid="at-a-glance"' in page and "Two more seats on the board." in page
     assert 'data-testid="booklet-download"' in page
     assert "What it means for you" in page and 'data-testid="amend-brief"' in page
+
+
+# --- Review fixes (stand-in review, 2026-12-21) ------------------------------------------------
+
+
+def test_a_house_number_before_a_street_is_not_kept_as_a_year():
+    protected, kept = motion_words._protect("repair at 1984 Hillcrest Road for $2,400 in 2027")
+    assert "1984 Hillcrest Road" in protected
+    assert sorted(kept.values()) == ["$2,400", "2027"]
+
+
+def test_the_booklet_keeps_paragraphs_and_wraps_a_long_heading(amend_w):
+    from governance import amendment_booklet
+
+    long_heading = "Changes to the timing, notice and quorum of the annual meeting " * 3
+    ballot = _ballot(
+        amend_w,
+        _change(
+            heading=long_heading.strip()[:200],
+            current_text="(a) First clause.\n(b) Second clause.",
+            proposed_text="(a) First clause.\n(b) Second clause, amended.",
+        ),
+    )
+    p = amendment_booklet._Pages(True, "t")
+    lines = p.wrap(amendment_booklet._plain("(a) One.\n(b) Two."), 10, 300)
+    assert [" ".join(s.text for s in line) for line in lines] == ["(a) One.", "(b) Two."]
+    long_word = p.wrap([("https://example.org/" + "x" * 200, "n")], 10, 100)
+    assert len(long_word) > 1
+    for page in amendment_booklet.pages(ballot, color=True):
+        for op in page:
+            if op.endswith(" Td"):
+                x = float(op.split()[0])
+                assert 0 <= x <= amendment_booklet.W
+
+
+def test_an_owners_meeting_tables_nothing_and_its_minutes_name_it(live_w):
+    from governance import live_minutes
+
+    b = live_w["board"]
+    m = _owners_meeting(b[0])
+    chair = _client(b[0])
+    _post(chair, m, "start")
+    item = agenda.meeting_items(m)[1]
+    _post(chair, m, "item", item=item.pk)
+    with pytest.raises(live_meeting.LiveMeetingError, match="Only a board meeting tables"):
+        live_chair.table(m, actor=b[0])
+    open_text, _private = live_minutes.assemble_texts(m)
+    first = open_text.splitlines()[0]
+    assert first.startswith(f"Minutes of the {m.get_kind_display().lower()}")
+    assert "Owners' quorum:" in open_text and "serving board members present" not in open_text

@@ -301,9 +301,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
 
 
 def enclosure_part(mailing, letter: dict):
-    """("flow", paragraphs, margin) printed after the cover letter of an
-    amendment ballot's Paper mail batch: the booklet and that home's coded
-    ballot (``comms.papermail.letter_enclosure``)."""
+    """("ops", pages) printed after the cover letter of an amendment ballot's
+    Paper mail batch: the booklet's print edition (black and white) and that
+    home's coded ballot (``comms.papermail.letter_enclosure``)."""
     spec = (mailing.shared_values or {}).get("enclosure") or {}
     try:
         ballot_id = int(spec.get("ballot"))

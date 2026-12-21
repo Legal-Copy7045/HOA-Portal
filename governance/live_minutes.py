@@ -44,6 +44,7 @@ from governance import agenda
 from governance import live_meeting as live
 from governance.minutes_withheld import withhold_from_recused
 from governance.models import (
+    OWNER_MEETING_KINDS,
     AgendaState,
     BoardDecisionResult,
     BoardVote,
@@ -246,6 +247,17 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             )
             + "."
         )
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # An owners' meeting's quorum is of homes (review SIR-502, 2026-12-21).
+        from governance import elections
+
+        o = elections.quorum_status(meeting)
+        proxy = f" ({o['by_proxy']} by proxy)" if o.get("by_proxy") else ""
+        lines.append(
+            f"Owners' quorum: {o['represented']} of {o['eligible']} homes represented{proxy}, "
+            f"{o['needed']} needed: {'met' if o['met'] else 'not met'}."
+        )
+        return lines
     q = live.quorum(meeting)
     lines.append(
         f"Quorum: {q['present']} of {q['of']} serving board members present, {q['needed']} "
@@ -305,7 +317,9 @@ def assemble_texts(meeting) -> tuple[str, str]:
         raise MinutesError("This meeting was not run live.")
     works = live_chair.works(meeting)
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
-    kind = "executive session" if whole_executive else "board meeting"
+    # Owners' and committee meetings run live too (owner 2026-12-20): the
+    # title names the meeting's own kind (review SIR-502).
+    kind = "executive session" if whole_executive else meeting.get_kind_display().lower()
     title = f"Minutes of the {kind}, {_day(meeting.starts_at)} (draft)"
     chair = display_name(live_row.chair) or "the chair"
     open_lines = [title, ""]
