@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34419
+# highest issued: UNIT-35306
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20778,3 +20778,9 @@ UNIT-34416: "accounts/tests/test_passwords.py::test_a_new_password_must_be_compl
 UNIT-34417: "accounts/tests/test_passwords.py::test_a_new_password_must_be_complex[no-lower-case]"
 UNIT-34418: "accounts/tests/test_passwords.py::test_a_complex_password_passes"
 UNIT-34419: "accounts/tests/test_passwords.py::test_the_complexity_rule_is_stated_as_help"
+UNIT-35301: "community/tests/test_acorn_next_payment.py::test_a_login_with_no_home_is_told_plainly_without_the_ai"
+UNIT-35302: "community/tests/test_acorn_next_payment.py::test_the_ais_account_kind_from_a_login_with_no_home_is_never_a_gap"
+UNIT-35303: "community/tests/test_acorn_next_payment.py::test_an_owner_still_gets_their_own_figures"
+UNIT-35304: "community/tests/test_acorn_next_payment.py::test_own_account_questions_never_reach_the_guides_list"
+UNIT-35305: "community/tests/test_acorn_next_payment.py::test_answer_it_reads_close_once_open"
+UNIT-35306: "community/tests/test_acorn_next_payment.py::test_see_more_from_the_documents_never_turns_it_into_a_gap"

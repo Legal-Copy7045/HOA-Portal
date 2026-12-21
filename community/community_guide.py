@@ -946,6 +946,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     grouped by meaning: by the blank ready-made topic that would answer them, else by their
     words. Groups whose topic is answered now are left out; most asked first. ``since``
     (a datetime) keeps only questions asked from then (Helper insights' period)."""
+    from community import assistant_mine
     from community.models import AssistantQuestion
 
     asked = AssistantQuestion.objects.filter(outcome="not_found")
@@ -959,6 +960,10 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
         text = (text or "").strip()
         # As saved: a question or wording is kept cut to MAX_QUESTION characters.
         if not text or _as_saved(text) in answered_qs:
+            continue
+        # A question about the asker's own account ("When is my next payment") is the portal's
+        # to answer from their records, never the guide's (owner 2026-12-21).
+        if assistant_mine.quick_intent(text):
             continue
         words = set(words_of(text))
         if not words:

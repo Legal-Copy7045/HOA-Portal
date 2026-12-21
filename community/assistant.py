@@ -1815,7 +1815,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw)
+        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.no_home(
+            actor, quick
+        )
         if mine is not None:
             _record_question(
                 scrub_unknown_names(scrub(raw)),
@@ -1892,6 +1894,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 mine = assistant_mine.answer(intent, actor, request, clean)
+                if mine is None and answer.outcome != "answered":
+                    # An account question from a login with no home's account: said plainly,
+                    # and never counted as a gap the guide could fill (owner 2026-12-21).
+                    mine = assistant_mine.no_home(actor, intent)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
@@ -1911,6 +1917,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
                 if answer.outcome == "answered" and assistant_mine.about_assessments(clean):
                     answer.budget = assistant_mine.budget_sets(actor, request)
+    if answer.outcome == "not_found" and answer.mine is None:
+        # An own-account question the documents say nothing about (most often "See more from
+        # the governing documents" under a quick answer): the portal's answer stands, and it is
+        # never counted as a gap the guide could fill (owner 2026-12-21).
+        kind = assistant_mine.quick_intent(raw)
+        if kind:
+            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.no_home(
+                actor, kind
+            )
+            if mine is not None:
+                answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     answer.documents_asked = documents
     answer.question_id = _record_question(
         scrub_unknown_names(clean), audience, answer.outcome, cited, actor=actor, request=request

@@ -16,7 +16,7 @@
         {% if g.wordings|length > 1 %}<div class="small muted">Also asked as: {% for w in g.wordings|slice:"1:4" %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         {% if g.rule_like %}<div class="small muted" data-testid="hi-gap-rule">This sounds like a rule: the governing documents (or the next Rules draft) should answer it, not the guide.</div>
         {% elif u.can_answer %}{% if g.topic %}<div class="small muted">The Community guide's ready-made topic “{{ g.topic.title }}” may cover it: <a href="{% url 'community_guide_edit' g.topic.key %}" data-testid="hi-gap-fill">fill that in</a>, or answer it here.</div>{% endif %}
-          <details class="hi-answer stack" data-testid="hi-gap-answer"><summary class="btn small">Answer it</summary>
+          <details class="hi-answer stack" data-testid="hi-gap-answer"><summary class="btn small"><span class="hi-closed">Answer it</span><span class="hi-opened">Close</span></summary>
           <form method="post" action="{% url 'helper_insights_answer' %}" class="stack">{% csrf_token %}
             <input type="hidden" name="question" value="{{ g.question }}"><input type="hidden" name="days" value="{{ window.days }}">{% with kept=g.wordings|slice:"1:13" %}<input type="hidden" name="wordings" value="{% for w in kept %}{{ w }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}">
             {% if kept %}<p class="small muted" data-testid="hi-gap-wordings">Also saved as: {% for w in kept %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}{% endwith %}

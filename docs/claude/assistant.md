@@ -320,6 +320,17 @@ and adds when autopay takes the next payment (`payments.services.payment_method_
 autopay is paused or off. The question box hint is "Ask a question…" (owner: "just make sure it
 fits"; the long one was cut off on phones).
 
+Owner 2026-12-21 ("I don't understand why this question wasn't answered": Helper insights listed
+"When is my next payment" as a gap). Own-account questions are never recorded as not found:
+an account question (`assistant_mine.ACCOUNT_ONLY`) from a login that may not read a home's
+account (no `ledger.view_own`: a board, staff or sysadmin login with no home, a tenant) gets
+`assistant_mine.no_home` ("This login isn't on any home's account ..."), at once on the quick
+path and when the AI names the kind; and when the documents pass ("See more from the governing
+documents") finds nothing for a quick-path question, the portal's own answer stands (outcome
+`mine`). `community_guide.gaps` (Needs the board, Helper insights) leaves out any kept question
+the quick path recognizes, so older rows go too. Board Mode changes none of this: the mode is
+presentation only and the account answers read the home's ownership.
+
 ## Acorn in the phone's bottom bar (D-ACORN-TAB)
 
 Owner 2026-12-18: "The button still blocks other buttons underneath - do you have suggestions on
