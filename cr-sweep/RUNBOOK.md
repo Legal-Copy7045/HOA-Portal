@@ -62,3 +62,21 @@ Other commands: `plan`, `dry-run`, `status`, `hold 30` (release thread about to 
 
 Never mark a sweep PR ready, never merge it, never tick CodeRabbit's Autofix, never push to the sweep
 branches while a sweep PR is open.
+
+## Weekly incremental sweep on Bruce (owner 2026-12-21: runs with no Claude)
+
+- `sweep.py weekly`: reviews only files changed (added/modified/renamed) since the last sweep's snapshot,
+  in the same areas (90 files max), with the same rate-limit waits and release-PR yielding. After each area
+  it files ONE GitHub issue (labels catch-up, + security when a finding reads as security) listing every
+  Critical/Major as a checkbox, deduped by `cr-sweep:<snapshot>:<area>`. The last swept commit is the
+  `snapshot` in state.json; older sweeps are kept in history/<commit>/.
+- Progress, report and findings push to branch `claude/cr-sweep-state` after each step (failures logged in
+  RUNLOG.md). A LOCK file stops two runners driving the same sweep.
+- Bruce tasks (install-weekly.ps1): CR-Sweep-Weekly (Sundays 10 PM ET) and CR-Sweep-Resume (at logon,
+  carries on an unfinished sweep after a restart). Pause: create C:\Projects\cr-sweep\PAUSE.
+- One-time setup, after the full sweep has finished, in PowerShell on Bruce:
+  ```
+  git -C C:\Projects\cr-sweep-repo fetch origin claude/cr-sweep-state
+  cmd /c "git -C C:\Projects\cr-sweep-repo show FETCH_HEAD:cr-sweep/install-weekly.ps1 > %TEMP%\install-weekly.ps1"
+  powershell -ExecutionPolicy Bypass -File $env:TEMP\install-weekly.ps1
+  ```
