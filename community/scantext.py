@@ -115,6 +115,23 @@ def _busy(source) -> bool:
     ).exists()
 
 
+def _end_stale(source) -> None:
+    """A reading left queued or running past STALE_MINUTES (the worker
+    restarted mid-reading) is marked failed, so it is retried and the board
+    can press Read again (SIR-002)."""
+    m = _models()
+    since = timezone.now() - datetime.timedelta(minutes=STALE_MINUTES)
+    m.ScanReading.objects.filter(
+        version=source,
+        state__in=[m.ScanReading.State.QUEUED, m.ScanReading.State.RUNNING],
+        created_at__lt=since,
+    ).update(
+        state=m.ScanReading.State.FAILED,
+        error="The reading stopped before it finished. It is tried again.",
+        finished_at=timezone.now(),
+    )
+
+
 def _due(source) -> bool:
     """Whether the sweep should start a reading of this scan now: never read,
     or the last one failed (an hour ago) or was read once only (six hours
@@ -129,9 +146,7 @@ def _due(source) -> bool:
     age = timezone.now() - last.created_at
     if last.state == m.ScanReading.State.FAILED:
         return age >= datetime.timedelta(hours=RETRY_FAILED_HOURS)
-    if last.state == m.ScanReading.State.DONE and last.readers == m.ScanReading.Readers.TESSERACT:
-        if not last.pages:
-            return False
+    if last.state == m.ScanReading.State.DONE and last.pages and once_only_pages(last):
         return age >= datetime.timedelta(hours=RETRY_ONE_READER_HOURS) and _ai_ready()
     return False
 
@@ -155,6 +170,7 @@ def queue(document, *, actor=None, request=None, again: bool = False):
     source = source_version(version)
     if not downloadable(source):
         return None
+    _end_stale(source)
     if _busy(source) or not (again or _due(source)):
         return None
     m = _models()
@@ -185,6 +201,7 @@ def request_again(document, *, actor, request=None):
     version = document.current_version
     if version is None or version.content_type != "application/pdf":
         raise ScanTextError("Only a PDF can be read.")
+    _end_stale(source_version(version))
     if _busy(source_version(version)):
         raise ScanTextError("The pages are being read already. Refresh in a few minutes.")
     reading = queue(document, actor=actor, request=request, again=True)
@@ -252,6 +269,11 @@ def _finish_no_scan(reading) -> int:
         error="The file has text already: nothing to read.",
         finished_at=timezone.now(),
     )
+    record_event(
+        "setup.scan_text_done",
+        target=reading.document,
+        metadata={"reading": reading.pk, "outcome": "has_text", "pages": 0, "to_check": 0},
+    )
     return 0
 
 
@@ -302,18 +324,22 @@ def _read(reading, ocr, reader, image) -> int:
             ("Gemini isn't set up (Keys and connections), so the pages were read once."),
         )
     else:
-        try:
-            second = _second_reading(data, len(first), reader or ai.read_scanned_pages)
-        except ai.AIError as exc:
-            readers = _models().ScanReading.Readers.TESSERACT
-            note = f"The second reading wasn't made: {exc}"[:200]
+        second, problem = _second_reading(data, len(first), reader or ai.read_scanned_pages)
+        if problem:
+            note = f"The second reading wasn't finished: {problem}"[:200]
+            if all(page is None for page in second):
+                readers = _models().ScanReading.Readers.TESSERACT
     return _store(reading, first, second, readers, note, data, searchable, output, image)
 
 
-def _second_reading(data: bytes, pages: int, reader) -> list[str | None]:
-    """Gemini's reading, CHUNK_PAGES pages per request (the file split with
-    pypdf). A page missing from an answer stays None (read once)."""
+def _second_reading(data: bytes, pages: int, reader) -> tuple[list[str | None], str]:
+    """(Gemini's reading, why it stopped early or ""), CHUNK_PAGES pages per
+    request (the file split with pypdf). A page missing from an answer, or
+    after a request that failed, stays None (read once); the pages already
+    read are kept (SIR-508)."""
     import pypdf
+
+    from core import ai
 
     source = pypdf.PdfReader(io.BytesIO(data))
     out: list[str | None] = [None] * pages
@@ -326,18 +352,24 @@ def _second_reading(data: bytes, pages: int, reader) -> list[str | None]:
             writer.add_page(source.pages[i])
         buf = io.BytesIO()
         writer.write(buf)
-        found = reader(buf.getvalue(), stop - start)
+        try:
+            found = reader(buf.getvalue(), stop - start)
+        except ai.AIError as exc:
+            return out, str(exc)
         for number, text in (found or {}).items():
             if isinstance(number, int) and 1 <= number <= stop - start:
                 out[start + number - 1] = scancompare.clean(text, 40_000)
-    return out
+    return out, ""
 
 
 def _store(reading, first, second, readers, note, data, searchable, output, image) -> int:
     m = _models()
+    earlier_checks = _earlier_checks(reading)
     plans = []
     to_check = 0
-    for number, text in enumerate(first, start=1):
+    for number, raw in enumerate(first, start=1):
+        # Compared exactly as stored, so a line's number is the stored page's line (SIR-001).
+        text = scancompare.clean(raw, 40_000)
         other = second[number - 1] if number - 1 < len(second) else None
         runs = scancompare.compare(text, other) if other is not None else []
         to_check += len(runs)
@@ -345,23 +377,19 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
         plans.append((number, text, other, runs, picture))
     with transaction.atomic():
         for number, text, other, runs, picture in plans:
-            page = m.ScanPage(
-                reading=reading,
-                number=number,
-                tesseract=scancompare.clean(text, 40_000),
-                gemini=other or "",
-            )
+            page = m.ScanPage(reading=reading, number=number, tesseract=text, gemini=other or "")
             if picture:
                 page.image.save("page.png", ContentFile(picture), save=False)
             page.save()
             for run_ in runs:
-                m.ScanLine.objects.create(
+                line = m.ScanLine.objects.create(
                     page=page,
                     first=run_.first,
                     count=run_.count,
                     tesseract=run_.first_reading,
                     gemini=run_.second_reading,
                 )
+                _carry_check(line, earlier_checks.get((number, run_.first, run_.count, text)))
         if output is None and searchable is not None:
             output = _file_searchable_copy(reading, searchable)
         m.ScanReading.objects.filter(pk=reading.pk).update(
@@ -385,7 +413,46 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
                 "to_check": to_check,
             },
         )
+    _refresh_library()
     return to_check
+
+
+def _refresh_library() -> None:
+    """Rebuild the help assistant's library (which search and the amendment
+    tools read too) once the change is saved, in the worker (SIR-509)."""
+    from community.tasks import refresh_assistant_library
+
+    transaction.on_commit(lambda: refresh_assistant_library.defer())
+
+
+def _earlier_checks(reading) -> dict:
+    """(page, first line, count, page text) -> the newest check of that line in
+    the newest earlier reading of the same scan: reading again keeps what the
+    board already checked (SIR-003)."""
+    earlier = _earlier(reading)
+    if earlier is None:
+        return {}
+    lines = list(_models().ScanLine.objects.filter(page__reading=earlier).select_related("page"))
+    checks = _newest_checks(lines)
+    return {
+        (line.page.number, line.first, line.count, line.page.tesseract): checks[line.pk]
+        for line in lines
+        if line.pk in checks
+    }
+
+
+def _carry_check(line, check) -> None:
+    if check is None:
+        return
+    Choice = _models().ScanLineCheck.Choice
+    choice = (
+        Choice.TESSERACT
+        if check.text == line.tesseract
+        else Choice.GEMINI
+        if check.text == line.gemini
+        else Choice.TYPED
+    )
+    _models().ScanLineCheck.objects.create(line=line, choice=choice, text=check.text, by=check.by)
 
 
 def _file_searchable_copy(reading, searchable: bytes):
@@ -396,10 +463,12 @@ def _file_searchable_copy(reading, searchable: bytes):
     from core.policy import SYSTEM
     from core.scoping import system_access
     from documents import services as documents
+    from documents.models import Document
 
-    document = reading.document
     with system_access("searchable copy of a scanned governing document"):
-        document.refresh_from_db(fields=["current_version"])
+        # Locked until the copy is filed: an upload in between waits, then becomes the newer
+        # version (SIR-506).
+        document = Document.objects.select_for_update().get(pk=reading.document_id)
     if document.current_version_id != reading.version_id or len(searchable) > _limit():
         return None
     name = (reading.version.original_filename or "document.pdf").rsplit(".", 1)[0]
@@ -602,7 +671,9 @@ def once_only_pages(reading) -> int:
     m = _models()
     if reading.readers == m.ScanReading.Readers.TESSERACT:
         return reading.pages
-    return reading.page_rows.filter(gemini="").exclude(tesseract="").count()
+    # A page Gemini answered as blank while Tesseract found words is compared (its lines are
+    # listed), not "read once".
+    return reading.page_rows.filter(gemini="", lines__isnull=True).exclude(tesseract="").count()
 
 
 def status(document) -> dict | None:
@@ -619,7 +690,14 @@ def status(document) -> dict | None:
         return None
     out = {"reading": done or last, "to_check": 0, "once": 0, "can_again": False}
     if last is not None and last.state in (m.ScanReading.State.QUEUED, m.ScanReading.State.RUNNING):
-        out.update(tone="neutral", text="Reading the scanned pages. Refresh in a few minutes.")
+        stale = last.created_at < timezone.now() - datetime.timedelta(minutes=STALE_MINUTES)
+        out.update(
+            tone="warning" if stale else "neutral",
+            text="The reading stopped before it finished."
+            if stale
+            else "Reading the scanned pages. Refresh in a few minutes.",
+            can_again=stale,
+        )
         return out
     if done is None:
         if last.state == m.ScanReading.State.DONE:
@@ -678,6 +756,7 @@ def check_line(line, *, choice: str, typed: str = "", actor, request=None):
             target=reading.document,
             metadata={"reading": reading.pk, "line": line.pk, "choice": choice},
         )
+        _refresh_library()
     return check
 
 

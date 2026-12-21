@@ -230,6 +230,16 @@ def read_scanned_document(reading_id: int) -> int:
     return run(reading_id)
 
 
+@app.task(queue="maintenance", queueing_lock="refresh_assistant_library")
+def refresh_assistant_library() -> None:
+    """Rebuild the help assistant's library after a scanned document was read
+    or a line checked (D-SCAN-TEXT), so search and the amendment tools see it
+    without waiting for someone to ask the assistant. Cheap when unchanged."""
+    from community.assistant import ensure_library
+
+    ensure_library()
+
+
 @app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
 @app.task(queue="maintenance", queueing_lock="scan_text_sweep")
 def scan_text_sweep(timestamp: int) -> int:

@@ -547,3 +547,68 @@ def test_site_search_finds_a_governing_document_by_its_checked_text(board, ai_ke
     document.save(update_fields=["visibility"])
     assistant.ensure_library()
     assert search_documents(owner, "sheds require approval") == []
+
+
+# --- Review fixes (stand-in SIR-001, 002, 003, 508, 510) ---------------------------------------
+
+
+def test_a_page_starting_with_blank_lines_marks_the_right_line(board, ai_key):
+    document = _upload(board)
+    first = "\n\nThe fee is 30 dollars.\nSection 2. Other words."
+    second = "The fee is 36 dollars.\nSection 2. Other words."
+    reading = _run(document, ocr=_ocr(pages=(first, PAGE_2)), reader=_reader((second, PAGE_2)))
+    text = scantext.pages_for(reading.version)[0]
+    assert "30" not in text and text.startswith(scantext.PLACEHOLDER)
+    assert "Section 2. Other words." in text
+
+
+def test_a_reading_stopped_midway_is_ended_and_read_again(board, ai_key):
+    document = _upload(board)
+    stuck = ScanReading.objects.get(document=document)
+    ScanReading.objects.filter(pk=stuck.pk).update(
+        state=ScanReading.State.RUNNING, created_at=timezone.now() - datetime.timedelta(hours=3)
+    )
+    status = scantext.status(document)
+    assert status["can_again"] and "stopped" in status["text"]
+    assert scantext.sweep() == 1
+    stuck.refresh_from_db()
+    assert stuck.state == ScanReading.State.FAILED
+
+
+def test_reading_again_keeps_the_boards_checks(board, ai_key):
+    document = _upload(board)
+    first = _run(document, reader=_reader())
+    scantext.check_line(ScanLine.objects.get(page__reading=first), choice="tesseract", actor=board)
+    again = scantext.request_again(document, actor=board)
+    scantext.run(again.pk, ocr=_ocr(), reader=_reader(), image=lambda d, n: None)
+    assert scantext.unchecked(again) == 0
+    assert "within 45 days" in scantext.pages_for(document.current_version)[0]
+
+
+def test_pages_gemini_read_before_it_failed_are_kept(board, ai_key):
+    texts = [f"Section {i}.1. Page {i} of the fictional rules." for i in range(1, 11)]
+    document = _upload(board, data=_scan_pdf(10))
+    calls = []
+
+    def reader(data, count):
+        calls.append(count)
+        if len(calls) > 1:
+            raise ai.AIError("The reading service is busy right now.")
+        return {i + 1: texts[i] for i in range(count)}
+
+    reading = _run(document, ocr=_ocr(pages=texts), reader=reader)
+    assert reading.readers == ScanReading.Readers.BOTH
+    assert scantext.once_only_pages(reading) == 2 and "busy" in reading.second_note
+    # Due again after six hours, for the two pages read once.
+    ScanReading.objects.filter(pk=reading.pk).update(
+        created_at=timezone.now() - datetime.timedelta(hours=7)
+    )
+    assert scantext.sweep() == 1
+
+
+def test_a_file_with_text_records_its_outcome(board, ai_key):
+    paragraphs = [("para", f"Section {i}. Fictional words of the Declaration.") for i in range(3)]
+    document = _upload(board, data=pdf.render(paragraphs))
+    _run(document)
+    done = AuditEvent.objects.get(action="setup.scan_text_done")
+    assert done.metadata["outcome"] == "has_text"

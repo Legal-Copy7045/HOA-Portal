@@ -1342,6 +1342,11 @@ FIELDS: dict[str, dict[str, str]] = {
         "website": CLEAR,
     },
     "community.DocumentReading": {"documents": JSON_TEXT, "error": K, "state": K},
+    # D-SCAN-TEXT: the text read from a scan can hold names from a signature page.
+    "community.ScanReading": {"error": K, "readers": K, "second_note": K, "state": K},
+    "community.ScanPage": {"gemini": TEXT, "image": FILE, "tesseract": TEXT},
+    "community.ScanLine": {"gemini": TEXT, "tesseract": TEXT},
+    "community.ScanLineCheck": {"choice": K, "text": TEXT},
     "community.GoverningSource": {"action": K, "kind": K},
     "community.PhotoDecision": {"outcome": K, "reason": TEXT},
     "community.ReportDecision": {"outcome": K, "reason": TEXT},

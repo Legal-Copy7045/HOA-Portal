@@ -1,0 +1,126 @@
+{
+ "branch": "claude/project-thread-usqf96",
+ "reviewed_commit": "820754f82827943c433fb3f57d1aca471b3b74e1",
+ "reviewed_at": "2026-12-21 19:54 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Disagreeing line indexes are computed on the raw page but applied to the stripped page, so the wrong line is replaced and an unchecked reading is used as agreed",
+   "file": "community/scantext.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A reading left in queued or running (worker restart, lost job) blocks the document forever with no retry and no button",
+   "file": "community/scantext.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Reading a scan again silently discards the board's existing line checks",
+   "file": "community/scantext.py",
+   "line": 178,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Stored page text is stripped, so line indexes of disputed runs point at the wrong lines when a page starts with blank lines",
+   "file": "community/scantext.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A reading left queued or running (worker killed, lost job) blocks the document forever: no sweep retry and no Read again button",
+   "file": "community/scantext.py",
+   "line": 621,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Reading again discards every line the board already checked",
+   "file": "community/scantext.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The four new models are classified neither in core/maskcopy_fields.py nor in core/keep_config.py",
+   "file": "community/models_scantext.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "regression/catalogue/scan_text.yaml is not mapped in matrix.FUNCTIONS or catalogue_map.yaml",
+   "file": "regression/catalogue/scan_text.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'A newer upload is never replaced' is checked without a lock, before a malware scan that can take seconds",
+   "file": "community/scantext.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A scan over 15 MB has checked text but the rule reading still skips it and the step calls it 'Too large to read'",
+   "file": "community/docread.py",
+   "line": 774,
+   "outcome": "catch-up",
+   "note": "low: the setup rule reading still skips a scan over 15 MB; the assistant, search and amendment tools use its checked text; queued for catch-up"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A page missing from Gemini's answer is never retried by the sweep, contrary to the decision text",
+   "file": "community/scantext.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Search and the amendment tools read the assistant library, which is rebuilt only when someone asks Acorn (and never while AI is unusable)",
+   "file": "documents/search.py",
+   "line": 24,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "A text PDF gets setup.scan_text_requested but never setup.scan_text_done",
+   "file": "community/scantext.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "fixed on the branch with a test or guard entry"
+  }
+ ]
+}
