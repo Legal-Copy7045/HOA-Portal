@@ -115,6 +115,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "guide.owners": "Read the illustrated guide for owners and residents",
             "assistant.ask": "Ask the help assistant a question",
             "assistant.review": "See the questions asked of the help assistant (no names)",
+            "connector.use": "Connect Claude to read the portal as yourself (board members)",
             "community_guide.view": "Read the Community guide (trash day, utilities, who to call)",
             "community_guide.edit": "Fill in the Community guide and its questions and answers",
             "guide.board": "Read the illustrated guide for board members",

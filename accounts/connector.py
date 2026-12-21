@@ -168,6 +168,17 @@ def active_client(user):
     )
 
 
+def _refuse_if_locked(user) -> None:
+    """No new client ID or connection during the lock after an account
+    recovery (D58), like every other sensitive change."""
+    from accounts import recovery
+
+    try:
+        recovery.refuse_if_locked(user, "connect Claude")
+    except recovery.RecoveryLocked as exc:
+        raise OAuthError("access_denied", str(exc), 403) from exc
+
+
 def make_client(user, *, request=None):
     """A new client ID for ``user`` (their page asked for a fresh check
     first). Any earlier client ID and its connections end."""
@@ -177,6 +188,7 @@ def make_client(user, *, request=None):
 
     policy.require(user, "connector.use")
     fresh_mfa.require(request)
+    _refuse_if_locked(user)
     if not enabled(request):
         raise OAuthError("access_denied", "The Claude connector is switched off.", 403)
     now = timezone.now()
@@ -281,6 +293,7 @@ def issue_code(asked: AuthorizeRequest, user, *, request=None) -> str:
 
     policy.require(user, "connector.use")
     fresh_mfa.require(request)
+    _refuse_if_locked(user)
     if refusal(user):
         raise OAuthError("access_denied", refusal(user), 403)
     code = secrets.token_urlsafe(32)
@@ -310,7 +323,7 @@ def issue_code(asked: AuthorizeRequest, user, *, request=None) -> str:
 def _token_response(grant, access: str, refresh: str) -> dict:
     return {
         "access_token": access,
-        "token_type": "Bearer",
+        "token_type": "Bearer",  # nosec B105 - the OAuth token type name, not a secret
         "expires_in": ACCESS_SECONDS,
         "refresh_token": refresh,
         "scope": grant.scope,
@@ -371,6 +384,12 @@ def exchange_code(params, *, request=None) -> dict:
         row.save(update_fields=["used_at"])
         user = row.user
         if refusal(user):
+            record_event(
+                "connector.refused",
+                request=request,
+                outcome="denied",
+                metadata={"step": "code"},
+            )
             return OAuthError("invalid_grant", "This person may not connect Claude now.")
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = timezone.now()
@@ -385,6 +404,7 @@ def exchange_code(params, *, request=None) -> dict:
             access_hash=token_hash(access),
             access_expires_at=now + timedelta(seconds=ACCESS_SECONDS),
             refresh_hash=token_hash(refresh),
+            session_generation=user.session_generation,
         )
         record_event(
             "connector.connected",
@@ -430,6 +450,18 @@ def refresh_tokens(params, *, request=None) -> dict:
             .filter(refresh_hash=presented)
             .first()
         )
+        if grant is None:
+            # Two requests with one refresh token at once: the second waited on
+            # the first's row lock, which replaced the token; that is reuse too.
+            reused = (
+                ConnectorGrant.objects.unscoped("Claude connector: a reused refresh token")
+                .select_for_update()
+                .filter(previous_refresh_hash=presented, ended_at__isnull=True)
+                .first()
+            )
+            if reused is not None:
+                _end(reused, ConnectorGrant.Ended.REFRESH_REUSED, request=request)
+                return OAuthError("invalid_grant", "This refresh token was already used.")
         if grant is None or grant.client.client_id != client_id:
             record_event(
                 "connector.refused", request=request, outcome="denied", metadata={"step": "refresh"}
@@ -480,6 +512,10 @@ def _still_good(grant) -> str:
         return ConnectorGrant.Ended.EXPIRED
     if not enabled():
         return ConnectorGrant.Ended.FEATURE_OFF
+    if grant.session_generation != grant.user.session_generation:
+        # A password change, an account recovery or an MFA reset signs the
+        # login out everywhere; its Claude connections end with its sessions.
+        return ConnectorGrant.Ended.SIGNED_OUT
     if refusal(grant.user):
         return ConnectorGrant.Ended.NOT_ALLOWED
     return ""
@@ -521,13 +557,18 @@ def over_call_limit(grant) -> bool:
     ) or rate_limit.over(f"connector:callsday:{grant.pk}", CALLS_PER_DAY, window=86400)
 
 
-def note_call(grant) -> None:
+def note_call(grant, *, question: bool) -> None:
+    """Count a call; only a question (a tool call) keeps the connection from
+    ending after :data:`IDLE_HOURS` (a ping or a tool list does not)."""
     from django.db.models import F
 
     from accounts.models import ConnectorGrant
 
+    fields = {"calls": F("calls") + 1}
+    if question:
+        fields["last_used_at"] = timezone.now()
     ConnectorGrant.objects.unscoped("Claude connector: counting a call").filter(pk=grant.pk).update(
-        calls=F("calls") + 1, last_used_at=timezone.now()
+        **fields
     )
 
 
@@ -535,13 +576,22 @@ def note_call(grant) -> None:
 
 
 def _end(grant, reason: str, *, actor=None, request=None) -> None:
+    from accounts.models import ConnectorGrant
     from audit.services import record_event
 
     if grant.ended_at is not None:
         return
-    grant.ended_at = timezone.now()
-    grant.ended_reason = str(reason)
-    grant.save(update_fields=["ended_at", "ended_reason"])
+    now = timezone.now()
+    # A conditional update, so two requests ending one connection at once
+    # record it once.
+    ended = (
+        ConnectorGrant.objects.unscoped("Claude connector: ending this one connection")
+        .filter(pk=grant.pk, ended_at__isnull=True)
+        .update(ended_at=now, ended_reason=str(reason))
+    )
+    grant.ended_at, grant.ended_reason = now, str(reason)
+    if not ended:
+        return
     record_event(
         "connector.disconnected",
         actor=actor,
@@ -614,7 +664,12 @@ def connections_of(user) -> list:
 
     return list(
         ConnectorGrant.objects.for_user(user)
-        .filter(user=user, ended_at__isnull=True, expires_at__gt=timezone.now())
+        .filter(
+            user=user,
+            ended_at__isnull=True,
+            expires_at__gt=timezone.now(),
+            last_used_at__gt=timezone.now() - timedelta(hours=IDLE_HOURS),
+        )
         .order_by("-created_at")
     )
 

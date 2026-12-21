@@ -53,7 +53,11 @@ def connector_page(request):
         if action == "client":
             if not fresh_mfa.is_fresh(request):
                 return fresh_mfa.ask(request)
-            connector.make_client(user, request=request)
+            try:
+                connector.make_client(user, request=request)
+            except connector.OAuthError as exc:
+                messages.error(request, exc.description)
+                return redirect("connector_page")
             messages.success(request, "Your client ID is ready. Any earlier one no longer works.")
             return redirect("connector_page")
         if action == "disconnect":
@@ -95,7 +99,7 @@ def _back_to_client(asked_redirect: str, params: dict) -> HttpResponse:
 @login_required
 @never_cache
 def oauth_authorize(request):
-    from core import fresh_mfa, rate_limit
+    from core import fresh_mfa, policy, rate_limit
 
     source = request.POST if request.method == "POST" else request.GET
     params = {k: source.get(k, "") for k in AUTHORIZE_FIELDS}
@@ -112,12 +116,21 @@ def oauth_authorize(request):
                 },
             )
         return render(
-            request, "accounts/connector_authorize.html", {"problem": exc.description}, status=400
+            request,
+            "accounts/connector_authorize.html",
+            {
+                "problem": exc.description,
+                "may_open_page": policy.can(request.user, "connector.use"),
+            },
+            status=400,
         )
     problem = connector.refusal(request.user)
     if problem:
         return render(
-            request, "accounts/connector_authorize.html", {"problem": problem}, status=403
+            request,
+            "accounts/connector_authorize.html",
+            {"problem": problem, "may_open_page": policy.can(request.user, "connector.use")},
+            status=403,
         )
     if not fresh_mfa.is_fresh(request):
         return fresh_mfa.ask(request)
@@ -248,7 +261,7 @@ def mcp_endpoint(request):
     status, body, facts = connector_mcp.handle(
         request.body, grant=grant, header_version=request.headers.get("MCP-Protocol-Version", "")
     )
-    connector.note_call(grant)
+    connector.note_call(grant, question=bool(facts.get("tool")))
     if facts.get("tool"):
         record_event(
             "connector.call",

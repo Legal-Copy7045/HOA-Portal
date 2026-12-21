@@ -73,6 +73,7 @@ class ConnectorGrant(ScopedModel):
         REFRESH_REUSED = "refresh_reused", "An old refresh token was used again"
         NOT_ALLOWED = "not_allowed", "No longer allowed to connect"
         EXPIRED = "expired", "Ran out of time"
+        SIGNED_OUT = "signed_out", "Signed out everywhere (password change, recovery or reset)"
 
     client = models.ForeignKey(ConnectorClient, on_delete=models.PROTECT, related_name="grants")
     user = models.ForeignKey(
@@ -88,6 +89,9 @@ class ConnectorGrant(ScopedModel):
     refresh_hash = models.CharField(max_length=64, unique=True)
     # The refresh token this one replaced: seen again, the connection ends.
     previous_refresh_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    # The login's session generation when it connected: signing out everywhere
+    # (a password change, recovery or MFA reset bumps it) ends the connection.
+    session_generation = models.PositiveIntegerField(default=0)
     calls = models.PositiveIntegerField(default=0)
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_reason = models.CharField(max_length=20, choices=Ended.choices, blank=True)

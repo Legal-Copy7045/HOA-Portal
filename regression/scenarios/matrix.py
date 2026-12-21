@@ -2437,6 +2437,26 @@ FUNCTIONS += (
         ),
     ),
 )
+# D-CONNECTOR (owner 2026-12-21): the Claude connector (test_claude_connector_scenarios.py)
+FUNCTIONS += (
+    F(
+        "board.claude_connector",
+        "Board",
+        "Claude connector: with the board's switch on, each board member opens their own "
+        "connector page; everyone else is refused; /mcp asks for a token",
+        ("claude_connector.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "sole_owner",
+            "tenant",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
 # D-AMEND (owner 2026-12-18): amendment ballots (test_amendment_ballots.py)
 FUNCTIONS += (
     F(
@@ -6020,6 +6040,12 @@ DECISIONS["volunteer.run"] = D(
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
     ("volunteer.run", "volunteer.view_all"),
+)
+# D-CONNECTOR (owner 2026-12-21): the Claude connector, board seat holders only.
+DECISIONS["board.claude_connector"] = D(
+    ("manager", "auditor", "sysadmin", "sole_owner", "tenant", "former_owner", "anonymous"),
+    _NOT_WALKED,
+    ("connector.use",),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
 DECISIONS["sysadmin.helper_insights"] = D(

@@ -1,0 +1,144 @@
+{
+ "branch": "claude/project-thread-d1fgyq",
+ "reviewed_commit": "478010eb49376247abf57c0229d27a3c3091c8cc",
+ "reviewed_at": "2026-12-21 20:17 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Claude connections survive 'sign out everywhere' (password change, account recovery, assisted MFA reset)",
+   "file": "accounts/connector.py",
+   "line": 470,
+   "outcome": "fixed",
+   "note": "grant stores session_generation; a bump ends it (signed_out); test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The calendar tool still answers while the Calendar feature is switched off",
+   "file": "accounts/connector_tools.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "tools whose page's feature is off are not listed or callable; test added"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A Claude connection can be made during the post-recovery lock",
+   "file": "accounts/connector.py",
+   "line": 276,
+   "outcome": "fixed",
+   "note": "make_client and issue_code call recovery.refuse_if_locked; test added"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Refresh-token reuse detection is skipped when the old and new holders race",
+   "file": "accounts/connector.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "a refresh token not found is re-checked as a replaced one after the lock wait and ends the connection"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New permission connector.use has no label or area in core/role_map.py, so the role-map guard test fails",
+   "file": "core/policy.py",
+   "line": 524,
+   "outcome": "fixed",
+   "note": "connector.use labelled in role_map AREAS"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "regression/catalogue/claude_connector.yaml has no persona function and no catalogue_map entry, so the catalogue guard fails",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "persona scenario test_claude_connector_scenarios.py + FUNCTIONS/DECISIONS entry board.claude_connector"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "No link anywhere leads to the Claude connector page, although the manual says My profile -> Claude connector",
+   "file": "docs/manual/board.md",
+   "line": 375,
+   "outcome": "fixed",
+   "note": "My profile links the page for board members while on; test added"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Connected now lists connections that already ended for idleness",
+   "file": "accounts/connector.py",
+   "line": 612,
+   "outcome": "fixed",
+   "note": "connections_of leaves out quiet connections; test added"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The consent refusal page links people without a seat to a page that answers 403",
+   "file": "templates/accounts/connector_authorize.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "refusal page links the connector page only for connector.use; test added"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The 24-hour idle limit is reset by any authenticated POST, not only by a question",
+   "file": "accounts/connector_views.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "only tools/call moves last_used_at; test added"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "authenticate() ends a connection without a row lock, so concurrent calls double-audit the disconnect",
+   "file": "accounts/connector.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "_end is a conditional update; audits once"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The manual connector checks run on the test system, which Claude's servers cannot reach behind its whole-site Cloudflare Access",
+   "file": "regression/manual.yaml",
+   "line": 2486,
+   "outcome": "fixed",
+   "note": "manual checks run on the live portal with both Cloudflare rules"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "connector_tools docstring cites a test file that does not exist",
+   "file": "accounts/connector_tools.py",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "docstring names test_connector.py"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG section, though the catalogue says since 0.151",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 3,
+   "outcome": "not-real",
+   "note": "builder PR: the release thread bumps VERSION/CHANGELOG and sets the catalogue version (coordinator rule)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "A code refused because the person may no longer connect leaves no connector.refused audit row",
+   "file": "accounts/connector.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "connector.refused recorded for that step too"
+  }
+ ]
+}

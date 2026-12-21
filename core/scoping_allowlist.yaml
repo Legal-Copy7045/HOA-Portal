@@ -9,12 +9,13 @@
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
 "accounts/connector.py":
+  "_end": {uses: 1, reason: "Claude connector: ends the one connection already found (by its token, its owner or the board switch), once"}
   "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}
   "client_for_authorize": {uses: 1, reason: "Claude connector: the client named in the request; the page then refuses it unless it is the signed-in member's own"}
   "end_all": {uses: 1, reason: "Claude connector: the board switched it off, so every open connection ends"}
   "exchange_code.locked": {uses: 1, reason: "Claude connector: the one-time code matching the presented code's hash, checked with its PKCE verifier (the code is the credential)"}
   "note_call": {uses: 1, reason: "Claude connector: counting a call on the connection that was just authenticated"}
-  "refresh_tokens.locked": {uses: 2, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
+  "refresh_tokens.locked": {uses: 3, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
   "revoke_token": {uses: 2, reason: "Claude connector: the connection matching the presented token's hash, ended only when the client ID matches too"}
 "accounts/home_signup.py":
   "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}

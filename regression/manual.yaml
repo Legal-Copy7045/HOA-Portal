@@ -2484,8 +2484,8 @@
   last: "not done yet"
 
 - key: "claude connector connects"
-  check: "On the test system with the Claude connector on (two board members): as a board member, Claude connector page, Get my client ID (passkey prompt), add the custom connector in Claude on the web with the address and client ID (no secret), Connect: the portal asks for the passkey and shows Allow; Allow returns to Claude connected; every board member gets the 'connected Claude' email; the page lists the connection; Disconnect ends it and Claude asks to connect again (D-CONNECTOR)."
-  steps: "Test system, two board logins with passkeys; Claude on the web and on a phone; Cloudflare rule for the connector applied."
+  check: "On the live portal with the Claude connector on (two board members; the test system's Cloudflare Access login keeps Claude's servers out): as a board member, Claude connector page, Get my client ID (passkey prompt), add the custom connector in Claude on the web with the address and client ID (no secret), Connect: the portal asks for the passkey and shows Allow; Allow returns to Claude connected; every board member gets the 'connected Claude' email; the page lists the connection; Disconnect ends it and Claude asks to connect again (D-CONNECTOR)."
+  steps: "Live portal, two board logins with passkeys; Claude on the web and on a phone; both Cloudflare rules for the connector applied (docs/claude/deployment.md); switch the connector off again afterwards if not in use."
   last: "not done yet"
 
 - key: "claude connector answers"

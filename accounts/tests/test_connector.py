@@ -191,6 +191,9 @@ def test_owners_and_sysadmins_without_a_seat_cannot_connect(client, on):
         assert client.get(reverse("connector_page")).status_code == 403
         assert client.post(reverse("connector_page"), {"action": "client"}).status_code == 403
         assert not ConnectorClient.objects.unscoped("t").filter(user=person).exists()
+        page = client.get(reverse("oauth_authorize"), _authorize_params("hoa-not-theirs"))
+        assert page.status_code == 400
+        assert reverse("connector_page").encode() not in page.content  # review SIR-505
 
 
 def test_making_a_client_id_needs_a_fresh_check(client, board, on):
@@ -394,6 +397,68 @@ def test_a_board_seat_that_ends_stops_the_next_call(client, board, on):
         ConnectorGrant.objects.unscoped("t").get(user=board).ended_reason
         == ConnectorGrant.Ended.NOT_ALLOWED
     )
+
+
+def test_signing_out_everywhere_ends_the_connection(client, board, on):
+    # A password change, an account recovery or an MFA reset bumps the login's
+    # session generation (review SIR-001).
+    tokens = _tokens(client, board)[1]
+    board.session_generation += 1
+    board.save(update_fields=["session_generation"])
+    assert _mcp(client, tokens["access_token"], "tools/list").status_code == 401
+    assert (
+        ConnectorGrant.objects.unscoped("t").get(user=board).ended_reason
+        == ConnectorGrant.Ended.SIGNED_OUT
+    )
+
+
+def test_no_client_id_or_connection_during_the_recovery_lock(client, board, on, monkeypatch):
+    from accounts import recovery
+
+    _fresh(client, board)
+    monkeypatch.setattr(recovery, "lock_floor", lambda: True)
+    monkeypatch.setattr(recovery, "locked_until", lambda user: timezone.now() + timedelta(days=1))
+    client.post(reverse("connector_page"), {"action": "client"})
+    assert not ConnectorClient.objects.unscoped("t").filter(user=board).exists()
+
+
+def test_only_a_question_keeps_a_connection_from_going_quiet(client, board, on):
+    tokens = _tokens(client, board)[1]
+    quiet = timezone.now() - timedelta(hours=2)
+    ConnectorGrant.objects.unscoped("t").update(last_used_at=quiet)
+    assert _mcp(client, tokens["access_token"], "tools/list").status_code == 200
+    assert ConnectorGrant.objects.unscoped("t").get(user=board).last_used_at == quiet
+    call = _mcp(client, tokens["access_token"], "tools/call", {"name": "my_items", "arguments": {}})
+    assert call.status_code == 200
+    assert ConnectorGrant.objects.unscoped("t").get(user=board).last_used_at > quiet
+
+
+def test_a_quiet_connection_is_not_listed_as_connected(client, board, on):
+    _tokens(client, board)
+    assert connector.connections_of(board)
+    ConnectorGrant.objects.unscoped("t").update(
+        last_used_at=timezone.now() - timedelta(hours=connector.IDLE_HOURS + 1)
+    )
+    assert connector.connections_of(board) == []
+
+
+def test_a_switched_off_page_has_no_tool(client, board, on):
+    tokens = _tokens(client, board)[1]
+    features.set_feature("calendar", False, actor=SYSTEM)
+    listed = _mcp(client, tokens["access_token"], "tools/list").json()["result"]["tools"]
+    assert "calendar" not in {t["name"] for t in listed}
+    call = _mcp(client, tokens["access_token"], "tools/call", {"name": "calendar", "arguments": {}})
+    assert call.json()["result"]["isError"] is True
+
+
+def test_my_profile_links_the_page_only_for_board_members_while_on(client, board):
+    client.force_login(board)
+    assert b"claude-connector-link" not in client.get(reverse("my_profile")).content
+    features.set_feature(connector.FEATURE, True, actor=SYSTEM)
+    assert b"claude-connector-link" in client.get(reverse("my_profile")).content
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    assert b"claude-connector-link" not in client.get(reverse("my_profile")).content
 
 
 def test_a_new_client_id_ends_the_old_ones_connections(client, board, on):

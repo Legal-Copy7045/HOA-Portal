@@ -245,7 +245,7 @@
       <h2>Sign-in and security</h2>
       <ul class="facts-list">{% for label, on in signin_methods %}<li><span>{{ label }}</span><span class="badge {% if on %}tone-success{% else %}tone-neutral{% endif %}">{% if on %}On{% else %}Off{% endif %}</span></li>{% endfor %}</ul>
       <div class="card-foot">
-        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a></div>
+        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a>{% if show_claude_connector %} <a class="btn secondary" href="{% url 'connector_page' %}" data-testid="claude-connector-link">Claude connector</a>{% endif %}</div>
         <p class="small muted">Passkeys, authenticator apps, recovery codes and your password.</p>
       </div>
     </section>

@@ -187,6 +187,10 @@ OWN_ACCOUNT = {
     # D-HELPERS: this login's own helper, POST only, no id in the URL
     # (community/tests/test_helpers.py).
     "helper_save",
+    # D-CONNECTOR: the signed-in board member's own Claude connector page and the consent page
+    # (no id; a client ID works only for the login that made it).
+    "connector_page",
+    "oauth_authorize",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (

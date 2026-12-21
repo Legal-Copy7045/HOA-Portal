@@ -6,7 +6,7 @@
   <h1>Connect Claude to the portal?</h1>
   {% if problem %}
   <div class="alert danger" role="alert">{% icon "alert" %}<span>{{ problem }}</span></div>
-  <p>Nothing was connected. <a href="{% url 'connector_page' %}">Your Claude connector page</a> has the steps.</p>
+  <p>Nothing was connected.{% if may_open_page %} <a href="{% url 'connector_page' %}">Your Claude connector page</a> has the steps.{% endif %}</p>
   {% else %}
   <p>Claude (at <strong>{{ redirect_host }}</strong>) asks to use the portal as you:</p>
   <ul>{% for words in scope_words %}<li>{{ words }}</li>{% endfor %}</ul>

@@ -1,7 +1,7 @@
 """The Claude connector's tools (D-CONNECTOR): a fixed allowlist of named
 reads, each the same as a portal page and run as the signed-in board member.
 
-Rules every tool keeps (``accounts/tests/test_connector_tools.py``):
+Rules every tool keeps (``accounts/tests/test_connector.py``):
 
 * It names the page it mirrors (a URL name) and the permission that page
   checks; it calls ``policy.require(user, permission)`` first and reads only
@@ -264,9 +264,12 @@ BY_NAME = {t.name: t for t in TOOLS}
 
 
 def available(grant) -> list[Tool]:
-    """The tools this connection's scopes allow."""
+    """The tools this connection's scopes allow, leaving out any whose page
+    is switched off (a switched-off feature answers 404 everywhere)."""
+    from core import features
+
     scopes = set(grant.scope.split())
-    return [t for t in TOOLS if t.scope in scopes]
+    return [t for t in TOOLS if t.scope in scopes and features.url_name_enabled(t.page)]
 
 
 def call(grant, name: str, arguments) -> dict:
