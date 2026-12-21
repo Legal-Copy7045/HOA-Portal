@@ -410,3 +410,45 @@ def test_a_text_code_on_one_browser_keeps_the_others_remembered(monkeypatch):
     assert owner_session._fingerprint(owner) == before
     row.number = "+15555550101"
     assert owner_session._fingerprint(owner) != before
+
+
+def test_a_phone_code_owner_on_a_remembered_device_counts_as_a_phone_session():
+    """SIR-841/852: never stronger than a real text code (e-signing refused too)."""
+    from django.utils import timezone
+
+    from accounts import new_methods
+    from accounts.models import PhoneSignIn
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    PhoneSignIn.objects.unscoped("t").create(
+        user=owner, number="+15555550123", usable_from=timezone.now()
+    )
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = True
+    assert new_methods.phone_session(r, owner)
+
+
+def test_a_held_method_on_a_remembered_device_is_still_emailed(django_capture_on_commit_callbacks):
+    """SIR-851: an app-only owner has no phone notice, so the email goes."""
+    from accounts import new_methods
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = True
+    auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        new_methods.tell_added(None, r, owner, auth)
+    assert any("sign-in method changed" in m.subject for m in mail.outbox)
+
+
+def test_no_passkey_question_after_a_remembered_sign_in():
+    """SIR-853: a passkey added then would wait 24 hours."""
+    from allauth.account.internal.flows.login import record_authentication
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    record_authentication(r, owner, method="code", email=owner.email)
+    r.session[owner_session.TRUSTED_KEY] = True
+    passkey_nudge.on_login(r, owner)
+    assert not r.session.get(passkey_nudge.OFFER_KEY)

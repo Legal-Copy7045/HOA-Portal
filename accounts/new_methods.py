@@ -140,7 +140,13 @@ def phone_session(request, user) -> bool:
         if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
             return False
     records = session.get(SESSION_KEY) or []
-    if not any(isinstance(r, dict) and r.get("method") == "phone" for r in records):
+    from accounts.owner_session import TRUSTED_KEY
+
+    # A remembered-device sign-in of a phone-code login skipped the text code; it
+    # counts as a phone-code session (never stronger: e-signing is refused too;
+    # stand-in SIR-841/852).
+    phone_record = any(isinstance(r, dict) and r.get("method") == "phone" for r in records)
+    if not (phone_record or session.get(TRUSTED_KEY)):
         return False
     blocked = waiting_ids(user)
     return not any(i not in blocked for i in used_ids(session))
@@ -215,8 +221,8 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
     :func:`notify`). The first one, set up when the login is made, is not."""
     if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
         return
-    if request is not None and needs_hold(request, user):
-        return  # held and told by ``hold``
+    if request is not None and phone_session(request, user):
+        return  # held and told by ``hold`` (its phone notice)
     if len(strong_rows(user)) < 2:
         from core import request_cache
 

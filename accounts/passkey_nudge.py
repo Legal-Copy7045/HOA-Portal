@@ -41,6 +41,10 @@ def on_login(request, user) -> None:
         return
     if not _records(request, user):
         return  # not a sign-in by a person (a test's force_login, a script)
+    from accounts.owner_session import TRUSTED_KEY
+
+    if session.get(TRUSTED_KEY):
+        return  # a passkey added now would wait 24 hours (stand-in SIR-853)
     if _used_passkey(request, user):
         session.pop(OFFER_KEY, None)
         return
