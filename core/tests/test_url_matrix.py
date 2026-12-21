@@ -728,6 +728,12 @@ PROTECTED = {
     "setup_home": ("GET", None),
     "setup_start": ("POST", None),
     "setup_step": ("GET", None),
+    # D-SCAN-TEXT: the scanned-text check list, its page pictures, checking a line and
+    # reading again: board only, checked before any lookup (community/tests/test_scantext.py).
+    "setup_scan_check": ("GET", None),
+    "setup_scan_page_picture": ("GET", None),
+    "setup_scan_check_line": ("POST", None),
+    "setup_scan_read_again": ("POST", None),
     # D-CONFIG: start from an exported configuration (board, a blank install
     # only) and Settings -> Export configuration (board or sysadmin); both
     # ask for a fresh check (community/tests/test_config_transfer.py).
@@ -2596,6 +2602,8 @@ def _url(name, key, targets):
         kwargs["scan_id"] = 1
     elif name == "amendment_paper_file":
         kwargs.update(scan_id=1, file_id=1)
+    elif name.startswith("setup_scan_"):
+        kwargs = {"pk": 1}
     elif name == "amendment_copy_file":
         kwargs["copy_id"] = 1
     elif name == "bulk_confirm":

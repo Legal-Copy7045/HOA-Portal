@@ -3694,3 +3694,10 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .wp-bar { display: block; width: 100%; height: 6px; }
 .wp-bar-bg { fill: var(--line); }
 .wp-bar-fg { fill: var(--warning); }
+/* Scanned governing documents (D-SCAN-TEXT): the board's check list. The words the two readings
+   disagree on are marked (bold and underlined as well as tinted, so it never relies on color);
+   the page picture sits beside the lines on a wide screen and above them on a phone. */
+.scan-reading { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.scan-reading mark { background: var(--warning-bg); color: var(--warning); font-weight: 700; text-decoration: underline; }
+.scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+@media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }

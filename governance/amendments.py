@@ -235,14 +235,31 @@ def library_status(document: str) -> dict:
         source=AssistantPassage.Source.DOCUMENT, document=source
     ).exists()
     if not has_text:
+        from community import scantext
+
+        scan = scantext.status(source)
+        if scan is not None:
+            # The portal reads the scan itself (D-SCAN-TEXT): say where that reading stands.
+            return out(
+                "no_text",
+                Need(
+                    f"The {label}'s file is a scan (pictures of pages). {scan['text']} Its "
+                    "sections appear here once the reading is done; lines the two readings "
+                    "disagree on are checked in Community setup, Governing documents.",
+                    "setup_documents",
+                    action="See the reading",
+                ),
+            )
         return out(
             "no_text",
             Need(
                 f"The {label}'s file has no text the portal can read: it looks like a scan "
-                "(pictures of pages). Upload a copy with text (a PDF saved from Word, or one "
-                "run through text recognition) in Community setup, Governing documents.",
+                "(pictures of pages). The portal reads scans by itself shortly after they are "
+                "listed in Community setup, Governing documents, and asks the board to check "
+                "the lines its two readings disagree on; or upload a copy with text (a PDF "
+                "saved from Word).",
                 "setup_documents",
-                action="Upload it",
+                action="Open it",
             ),
         )
     return out(

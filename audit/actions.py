@@ -3402,6 +3402,24 @@ _SPECS = [
         "setup.governing_document_removed", "Governing document taken off the setup list", "kind"
     ),
     _spec("setup.document_reading_requested", "Governing documents sent for reading", "documents"),
+    # D-SCAN-TEXT: a scanned governing document read twice and checked (ids and counts only).
+    _spec(
+        "setup.scan_text_requested",
+        "Scanned governing document queued for reading",
+        "reading",
+        "version",
+        "again",
+    ),
+    _spec(
+        "setup.scan_text_done",
+        "Scanned governing document read",
+        "reading",
+        "outcome",
+        "readers",
+        "pages",
+        "to_check",
+    ),
+    _spec("setup.scan_line_checked", "Scanned text line checked", "reading", "line", "choice"),
     _spec(
         "setup.document_reading_done",
         "Governing documents read",

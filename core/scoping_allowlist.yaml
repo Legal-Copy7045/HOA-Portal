@@ -790,6 +790,8 @@
 "community/retention.py":
   "candidates": {uses: 1, reason: "retention: find former owners"}
   "run": {uses: 1, reason: "retention: clear contact details"}
+"community/scantext.py":
+  "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}

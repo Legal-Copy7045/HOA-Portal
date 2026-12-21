@@ -123,6 +123,37 @@ def test_the_page_says_the_document_is_not_listed_in_governing_documents(amend_w
     assert alert.count(reverse("setup_step", args=["documents"])) == 1 and "Fix it" not in alert
 
 
+def _scan_status(scan):
+    """library_status for a listed owners' copy whose file has no text, with the
+    portal's own reading of the scan standing at ``scan`` (D-SCAN-TEXT)."""
+    from documents.models import Visibility
+
+    source = mock.Mock(visibility=Visibility.OWNERS, title="Declaration", pk=1)
+    with (
+        mock.patch("governance.amendments.refresh_library"),
+        mock.patch("governance.amendments.library_base", return_value=[]),
+        mock.patch("community.docread.sources") as sources,
+        mock.patch("community.docread.readable", return_value=(True, "")),
+        mock.patch("community.scantext.status", return_value=scan),
+    ):
+        sources.return_value.single.get.return_value = source
+        return amendments.library_status("declaration")
+
+
+def test_a_scan_says_where_the_portals_own_reading_stands(amend_w):
+    status = _scan_status({"text": "Scanned pages read. 3 lines to check against the page."})
+    assert status["why"] == "no_text"
+    text = str(status["text"])
+    assert "is a scan" in text and "3 lines to check against the page" in text
+    assert "Governing documents" in text and "Upload a copy with text" not in text
+
+
+def test_a_scan_not_read_yet_says_the_portal_reads_it(amend_w):
+    status = _scan_status(None)
+    assert status["why"] == "no_text"
+    assert "The portal reads scans by itself" in str(status["text"])
+
+
 def test_the_page_builds_the_library_itself(amend_w):
     with mock.patch("community.assistant.ensure_library") as built:
         amendments.library_status("bylaws")

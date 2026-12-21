@@ -1982,7 +1982,7 @@ FUNCTIONS += (
         "Setup wizard Governing documents: the board lists them for owners, reading needs the "
         "Gemini key and runs on the worker, a board member confirms, edits or rejects each "
         "proposal (append-only, audited without text); everyone else 403",
-        ("governing_docs_048.yaml",),
+        ("governing_docs_048.yaml", "scan_text.yaml"),
         # variants: Gemini key absent/present
         ALL,
     ),
