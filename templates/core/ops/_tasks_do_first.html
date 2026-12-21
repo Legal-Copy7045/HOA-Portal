@@ -1,4 +1,0 @@
-{% load portal %}
-  {# WD-BOARD-027 (0.68.0): what to do first leads; the tasks are grouped and their descriptions fold. #}
-  {% if do_first %}<section class="card do-first tone-danger" id="do-first" data-testid="tasks-do-first"><h2>Do these first <span class="badge-count">{{ do_first|length }}</span></h2>
-    <ul class="list health-list">{% for d in do_first %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ d.label }}</div>{% if d.detail %}<div class="small muted">{% linked d.detail %}</div>{% endif %}</div>{% if can_run or d.url|slice:":1" == "#" %}<a class="btn secondary small" href="{{ d.url }}">{{ d.link }}</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}

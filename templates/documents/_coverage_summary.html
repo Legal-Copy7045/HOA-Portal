@@ -1,9 +1,0 @@
-{# Owner 2026-12-13: what is covered at a glance, from the recorded policy or the declarations page's reading. #}
-{% load portal %}
-{% if summary.any %}<section class="card" data-testid="coverage-summary"><h2>{{ summary_title|default:"What's covered" }}</h2>
-  {% if summary_note %}<p class="small muted">{{ summary_note }}</p>{% endif %}
-  <p data-testid="summary-head">{% if summary.insurer %}<strong>{{ summary.insurer }}</strong>{% endif %}{% if summary.kind_label %} · {{ summary.kind_label }}{% endif %}{% if summary.policy_number %} · policy {{ summary.policy_number }}{% endif %}<br>
-    {% if summary.starts_on or summary.ends_on %}<span data-testid="summary-period">Policy period: {% if summary.starts_on %}{{ summary.starts_on|date:"M j, Y" }}{% else %}?{% endif %} – {% if summary.ends_on %}{{ summary.ends_on|date:"M j, Y" }}{% else %}?{% endif %}</span>{% endif %}{% if summary.premium_cents is not None %} · <span data-testid="summary-premium">total premium {{ summary.premium_cents|cents }}</span>{% endif %}</p>
-  {% if summary.lines %}<ul class="list small" data-testid="summary-lines">{% for line in summary.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-  {% if summary_file_url %}<p class="small"><a href="{{ summary_file_url }}" data-testid="summary-file"{% if summary_file_new_tab %} target="_blank" rel="noopener"{% endif %}>Open the declarations page</a></p>{% endif %}
-</section>{% endif %}

@@ -1,3 +1,0 @@
-{% load portal %}
-  {% if testers %}<section class="card" id="testers-link" data-testid="testers-link"><h2>Testers</h2>
-    <p class="small">This is a test system: email, push notifications and texts reach only testers ({{ testers.count }} on the list{% if not testers.fallback %}, no fallback inbox{% endif %}). {% if user|can:"testers.manage" %}<a href="{% url 'testers' %}">Open Testers</a>{% else %}The system administrator keeps the list on Testers.{% endif %}</p></section>{% endif %}

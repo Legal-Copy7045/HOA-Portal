@@ -1,2 +1,0 @@
-{% load portal %}
-    {% if mail_hold.applies %}<div class="stat {% if mail_hold.on %}tone-warning{% endif %}" data-testid="status-mail-hold"><div class="label">Pre-launch message hold</div><div class="value small-value">{% if mail_hold.on %}On{% else %}Off{% endif %}</div><div class="hint">{% if mail_hold.on %}Only the board and the sysadmins get messages; {{ mail_hold.count }} held. {% else %}Mail to the community is open. {% endif %}<a href="{% url 'mail_hold' %}">Pre-launch message hold</a></div></div>{% endif %}

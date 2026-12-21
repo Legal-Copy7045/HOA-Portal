@@ -1,3 +1,0 @@
-{% load portal %}
-    <div class="stat {% if email_redirect %}tone-warning{% endif %}"><div class="label">Email redirect (POC)</div><div class="value small-value">{% if email_redirect %}On{% else %}Off{% endif %}</div>{% if email_redirect %}<div class="hint">All mail goes to one inbox</div>{% endif %}
-      <form method="post" class="hint">{% csrf_token %}<input type="hidden" name="action" value="test_email"><button type="submit" class="secondary small">Send me a test email</button></form></div>

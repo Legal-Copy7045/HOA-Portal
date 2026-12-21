@@ -1,7 +1,0 @@
-{% load portal %}
-<div class="grid grid-2"><div class="stat" id="keys"><div class="label">Keys and connections</div>
-  <div class="value small-value">Email, payments, bank, USPS, AI</div>
-  <div class="hint">Service keys, entered and tested there; stored encrypted.</div>
-  {% if key_changes.open %}<ul class="hint key-changes" data-testid="key-changes-open">{% for k in key_changes.open %}<li><a href="{% url 'keys_change' k.cs.change.pk %}">{{ k.label }}: {{ k.cs.change.get_kind_display|lower }}</a> · <span class="status tone-warning">{{ k.cs.words }}</span></li>{% endfor %}</ul>{% endif %}
-  {% if key_changes.latest %}<div class="hint" data-testid="key-changes-latest">{{ key_changes.recent }} change{{ key_changes.recent|pluralize }} in the last 2 weeks; latest: {{ key_changes.latest.label }}, {{ key_changes.latest.cs.change.requested_at|date:"M j" }}.</div>{% endif %}
-  <div class="inline-form"><a class="btn secondary small" href="{% url 'keys_connections' %}">Open</a></div></div></div>

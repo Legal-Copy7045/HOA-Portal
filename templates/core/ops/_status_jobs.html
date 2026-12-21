@@ -1,5 +1,0 @@
-{% load portal %}
-  <details class="card collapsible status-fold" id="jobs"{% if job_problems %} open{% endif %}><summary><h2>Background job problems</h2><span class="small muted">{% if job_problems %}{{ job_problems|length }}{% else %}None{% endif %}</span></summary>
-    {% if job_problems %}<ul class="list health-list">{% for p in job_problems %}<li><div class="todo-icon tone-{% if p.kind == 'failed' or p.kind == 'stuck' %}danger{% else %}warning{% endif %}">{% icon "alert" %}</div><div class="grow"><div class="title">{{ p.plain }}</div><div class="small muted">Technical: task <code>{{ p.task }}</code>, {{ p.kind }}</div></div></li>{% endfor %}</ul>
-    {% else %}<p class="muted">No background job failed in the last day, and none is hanging, retrying repeatedly or waiting too long.</p>{% endif %}
-    <p class="small muted">Read from the job queue's own tables: the task's name only, never what it was given. Failed jobs stay listed for a day; once the cause is fixed, Clear on the Background jobs check above starts afresh.</p></details>

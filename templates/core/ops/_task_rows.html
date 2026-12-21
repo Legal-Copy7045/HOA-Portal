@@ -1,9 +1,0 @@
-{% load portal %}
-{# An area's server tasks (D-SYSADMIN): the rows System administration listed, unchanged. #}
-    <ul class="list task-rows">{% for t in rows %}<li>
-      <div class="grow"><div class="title">{{ t.label }}</div><details class="task-about"><summary>What it does</summary><p class="small muted">{{ t.description }}</p></details></div>
-      {% if can_run %}{% if agent_warning %}<button type="button" class="secondary small" disabled data-testid="task-start-off" aria-describedby="tasks-off-why">Run</button>{% elif t.demo_only %}<a class="btn secondary small" href="{% url 'demo_data' %}">Choose a dataset</a>{% elif t.own_page == "server_secret" %}<a class="btn secondary small" href="{% url 'server_secret' t.kind %}">Set up</a>{% elif t.own_page %}<a class="btn secondary small" href="{% url t.own_page %}">Set up</a>{% else %}<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<input type="hidden" name="kind" value="{{ t.kind }}"><button type="submit" class="secondary small"{% if current %} disabled title="Another task is waiting or running"{% endif %}>Run</button></form>{% endif %}{% endif %}
-    </li>{% empty %}{% if not area.test_email %}<li class="muted">None of this area's tasks applies to this server.</li>{% endif %}{% endfor %}
-{% if area.test_email %}    <li><div class="grow"><div class="title">Send a test email</div><details class="task-about"><summary>What it does</summary><p class="small muted">Sends a test email to your own address, to check outgoing email works.</p></details></div>
-      {% if can_run %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="test_email"><button type="submit" class="secondary small">Run</button></form>{% endif %}</li>{% endif %}
-    </ul>

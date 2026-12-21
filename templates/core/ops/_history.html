@@ -1,6 +1,0 @@
-{% load portal %}
-{# Task history (D-SYSADMIN): every server task, 25 a page, by area and state. #}
-<nav class="filters" aria-label="Area" data-testid="history-area-filter"><a href="?{% if history_state %}state={{ history_state }}{% endif %}"{% if not history_area %} aria-current="true"{% endif %}>All areas</a>{% for a in history_areas %}<a href="?area={{ a.slug }}{% if history_state %}&amp;state={{ history_state }}{% endif %}"{% if a.slug == history_area %} aria-current="true"{% endif %}>{{ a.title }}</a>{% endfor %}</nav>
-<nav class="filters" aria-label="State" data-testid="history-state-filter"><a href="?{% if history_area %}area={{ history_area }}{% endif %}"{% if not history_state %} aria-current="true"{% endif %}>Any state</a>{% for value, label in history_states %}<a href="?state={{ value }}{% if history_area %}&amp;area={{ history_area }}{% endif %}"{% if value == history_state %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
-{% include "core/ops/_tasks_history.html" with history=history_rows %}
-{% include "partials/pager.html" with page=history_page %}
