@@ -1,0 +1,81 @@
+{
+ "branch": "claude/project-thread-5zksx4",
+ "reviewed_commit": "1aa2a260a99e45093534fe2ea4cb9308e7c0a318",
+ "reviewed_at": "2026-12-21 15:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Mailed statement copies without a pay code send a no-login home to /pay to type a code they may not have",
+   "file": "ledger/letters.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "Code-less /pay caption no longer promises a code: 'from a mailed statement. No code? Contact <board>'"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Emailed statement to a home without a login still carries the sign-in 'Pay online' QR",
+   "file": "ledger/letters.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "Any statement of a no-account home (emailed too) points to /pay while pay codes are on"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Box audience follows the home's current owners, not the statement's account or recipient",
+   "file": "ledger/letters.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "Former owner's statement passes no lot: both routes"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Real mailed statements without a code tell the owner to type 'the pay code from your latest mailed statement', which may not exist",
+   "file": "ledger/letters.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "Same as SIR-001: caption names whom to ask when there is no code"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Box audience is chosen per home, but paper statements are per person: a co-owner without a login is told to 'sign in and choose email'",
+   "file": "core/pdf.py",
+   "line": 1227,
+   "outcome": "fixed",
+   "note": "A home with a sign-in gets both routes (co-owner may have none); only no-account homes get the no-account wording"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A statement for a former owner's account gets the box audience of the current owners",
+   "file": "ledger/letters.py",
+   "line": 682,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Emailed statement of a home without an account still says 'sign in ... and open My account'",
+   "file": "ledger/letters.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "Same as SIR-002"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Docs still promise the old statement wording and the management office",
+   "file": "docs/decisions.md",
+   "line": 3997,
+   "outcome": "fixed",
+   "note": "comms.md management office -> board; decisions.md:3997 is the dated 0.149 record (kept as history); manual's 'only lets you pay' describes the pay page, still true"
+  }
+ ]
+}

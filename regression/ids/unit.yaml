@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34577
+# highest issued: UNIT-34813
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20909,3 +20909,17 @@ UNIT-34749: "community/tests/test_weather_radar.py::test_smoke_words[very-heavy]
 UNIT-34750: "community/tests/test_weather_radar.py::test_sunrise_and_sunset_are_on_the_page"
 UNIT-34751: "community/tests/test_weather_radar.py::test_the_help_page_credits_the_weather_service_for_radar_and_alerts"
 UNIT-34752: "community/tests/test_weather_radar.py::test_the_default_icon_set_carries_thunderstorm"
+UNIT-34800: "ledger/tests/test_statement_one_qr.py::test_a_mailed_statement_carries_exactly_one_qr_code[True]"
+UNIT-34801: "ledger/tests/test_statement_one_qr.py::test_a_mailed_statement_carries_exactly_one_qr_code[False]"
+UNIT-34802: "ledger/tests/test_statement_one_qr.py::test_a_home_with_an_account_scans_to_sign_in_and_pay"
+UNIT-34803: "ledger/tests/test_statement_one_qr.py::test_a_home_without_an_account_scans_to_the_pay_page_with_its_code"
+UNIT-34804: "ledger/tests/test_statement_one_qr.py::test_a_copy_without_a_code_still_points_to_the_pay_page"
+UNIT-34805: "ledger/tests/test_statement_one_qr.py::test_a_former_owners_statement_never_points_to_the_pay_page"
+UNIT-34806: "ledger/tests/test_statement_one_qr.py::test_while_pay_codes_are_off_every_home_scans_to_sign_in"
+UNIT-34807: "ledger/tests/test_statement_one_qr.py::test_a_home_without_an_account_is_told_to_email_the_board"
+UNIT-34808: "ledger/tests/test_statement_one_qr.py::test_the_invitation_route_is_offered_second_while_letters_are_on"
+UNIT-34809: "ledger/tests/test_statement_one_qr.py::test_with_no_contact_set_the_box_still_names_someone"
+UNIT-34810: "ledger/tests/test_statement_one_qr.py::test_an_emailed_statement_to_a_home_without_an_account_names_the_board"
+UNIT-34811: "ledger/tests/test_statement_one_qr.py::test_a_letter_with_no_home_keeps_both_routes_and_its_code"
+UNIT-34812: "ledger/tests/test_statement_one_qr.py::test_an_unknown_audience_is_refused"
+UNIT-34813: "ledger/tests/test_statement_one_qr.py::test_an_emailed_statement_to_a_home_without_an_account_points_to_the_pay_page"

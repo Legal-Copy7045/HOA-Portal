@@ -235,16 +235,13 @@ def _pay_online(lot: Lot):
 def _pay_code_block(lot: Lot, account: int | None = None):
     """A mailed statement's pay code and QR code (D-PAY-CODE, feature
     ``statement_pay_codes``): a new code for every statement printed; it lets
-    whoever holds it pay this home's amount due without signing in. None while
-    the feature is off, and for a home where an owner has a sign-in (owner
-    2026-12-20: only for people without an account; they get the usual
-    "Pay online" code instead)."""
-    from payments import pay_codes
-
-    if not pay_codes.enabled() or pay_codes.home_has_login(lot.pk):
-        return None
+    whoever holds it pay this home's amount due without signing in. The
+    caller (``_statement_qr``) checks the feature is on and that no owner of
+    the home has a sign-in (owner 2026-12-20: only for people without an
+    account). None when no code could be issued."""
     from accounts.rollout import format_code
     from core.qr import matrix
+    from payments import pay_codes
     from payments.services import ONLINE_METHODS, fee_summary
 
     raw = pay_codes.issue(lot, account=account)
@@ -254,12 +251,69 @@ def _pay_code_block(lot: Lot, account: int | None = None):
         matrix(pay_codes.open_url(raw)),
         caption=(
             "**Pay online: no sign-in needed**",
-            f"Scan the code, or go to {pdf.plain(pay_codes.entry_url())} and type "
+            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
             f"**{format_code(raw)}**.",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
-            "This code only lets you pay this home's amount due. Keep it private.",
+            "Keep this code private.",
         ),
     )
+
+
+def _pay_page_block():
+    """The /pay page's QR code, for a statement of a home without a sign-in
+    that carries no pay code of its own (an emailed copy, a preview, or a
+    copy the board prints for the home: codes are only made for the final
+    mailed print, release 0.146 review SIR-001/SIR-505). It never promises a
+    code: an owner without one is told whom to ask."""
+    from core.qr import matrix
+    from payments import pay_codes
+    from payments.services import ONLINE_METHODS, fee_summary
+
+    contact = pdf.board_contact()
+    ask = f"No code? Contact {pdf.plain(contact)}." if contact else "No code? Ask the board."
+    return pdf.QrBlock(
+        matrix(pay_codes.entry_url()),
+        caption=(
+            "**Pay online: no sign-in needed**",
+            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
+            f"the pay code from a mailed statement. {ask}",
+            f"Pay {ONLINE_METHODS}. {fee_summary()}",
+        ),
+    )
+
+
+def _statement_qr(lot: Lot, account, *, mailed: bool, pay_code: bool):
+    """The one QR code on a statement (owner 2026-12-20: "every printed
+    statement/mailed statement should include a QR code that either takes
+    them to login to pay (if there's an active account), or to the /pay
+    page"), or None when online payments are not usable.
+
+    A statement of a home where no owner has signed up, while pay codes are
+    on, goes to the pay page (signing in would lead nowhere): with its own
+    new code when it is the final mailed print of the account open today
+    (SIR-501: a former owner's statement must never pay the buyer's
+    account), else the plain /pay page (an emailed copy, a preview, a copy
+    the board prints). Every other statement goes to sign in and pay
+    (``_pay_online``): a home with an account; while pay codes are off, as
+    /pay does not exist then; and a former owner's statement, as /pay only
+    ever pays the account open today."""
+    from ledger.accounts import current_account_id
+    from payments import pay_codes
+
+    if (
+        account == current_account_id(lot.pk)
+        and pay_codes.enabled()
+        and not pay_codes.home_has_login(lot.pk)
+    ):
+        block = _pay_code_block(lot, account) if mailed and pay_code else None
+        return block or _pay_page_block()
+    return _pay_online(lot)
+
+
+def _home_signed_up(lot: Lot) -> bool:
+    from payments import pay_codes
+
+    return pay_codes.home_has_login(lot.pk)
 
 
 def _checks_accepted() -> bool:
@@ -575,11 +629,7 @@ def statement_paragraphs(
     # SIR-001/SIR-505): never a download, preview, notice or reprint, so
     # nobody can make a working code at will. Only for the account open today
     # (SIR-501: a former owner's statement must never pay the buyer's account).
-    qr = (
-        _pay_code_block(lot, account)
-        if mailed and pay_code and account == current_account_id(lot.pk)
-        else None
-    ) or _pay_online(lot)
+    qr = _statement_qr(lot, account, mailed=mailed, pay_code=pay_code)
     online = qr is not None or online_payments_enabled()
     # The tear-off slip's head follows online payments (friendly wording 0.86.0);
     # kept here because `online` is reused for the activity table below.
@@ -607,9 +657,12 @@ def statement_paragraphs(
     grace = go_live.owner_line(lot.pk)
     if grace:
         paras.append(("note", pdf.plain(grace)))
-    if not mailed and not past_due_amount:
+    if not mailed and not past_due_amount and _home_signed_up(lot):
         # The copy read on the portal or by email: no phone number (owner
         # 2026-12-03); questions go to Ask the board, a logged request.
+        # Only where an owner of the home has signed up: an emailed copy to
+        # a home without one points to the board's contact below instead
+        # (owner 2026-12-20: no nudge that leads nowhere).
         paras.append(
             (
                 "note",
@@ -617,20 +670,25 @@ def statement_paragraphs(
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
-    elif profile.letter_contact.strip() and not past_due_amount:  # else in the box
-        paras.append(
-            (
-                "note",
-                f"Questions about this statement? Contact {pdf.plain(profile.letter_contact)}.",
-            )
-        )
+    elif not past_due_amount and (profile.letter_contact.strip() or pdf.board_contact()):
+        # else in the box
+        contact = profile.letter_contact.strip() or pdf.board_contact()
+        paras.append(("note", f"Questions about this statement? Contact {pdf.plain(contact)}."))
 
     if mailed:
         # A statement printed to mail: "Prefer to get these by email?"
         # (owner 2026-12-02). Never on the emailed one.
         # D-PAPERFEE: a statement that carries the board's paper fee says so
         # in the box (``paper_fee``: comms.paper_fee.letter_words).
-        paras += pdf.prefer_email_box("statement", paper_fee)
+        # One QR code per statement (owner 2026-12-20): the box has none when
+        # the statement carries its Pay online code; worded for this home
+        # (no account: ask the board for email, no sign-in needed).
+        # A former owner's statement is worded for no single home (the
+        # current owners' sign-ins say nothing about the seller).
+        current = account == current_account_id(lot.pk)
+        paras += pdf.prefer_email_box(
+            "statement", paper_fee, lot=lot if current else None, qr=qr is None
+        )
 
     # 5. Account activity.
     activity = [
