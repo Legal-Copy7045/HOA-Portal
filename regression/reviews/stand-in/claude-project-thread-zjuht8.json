@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zjuht8",
- "reviewed_commit": "063b53c1e304aff8d373e12e1724b1c9e67c2874",
- "reviewed_at": "2026-12-21 16:02 UTC",
+ "reviewed_commit": "9a9d323634bc0ddd6ac45401508e49ec9d149967",
+ "reviewed_at": "2026-12-21 16:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -100,6 +100,26 @@
    "line": 175,
    "outcome": "fixed",
    "note": "re-check under the lock; the guide's own form refuses a new duplicate (refuse_answered when adding)"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Owner help still says to choose Can't sign in? on the sign-in page, but it is now hidden inside the closed Other sign-in options fold",
+   "file": "community/guide_files/owners.txt",
+   "line": 149,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#383"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Send a new code gives no sign that a new code was sent: the empty login_code_sent message also silences the resend",
+   "file": "templates/account/messages/login_code_sent.txt",
+   "line": 1,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#383"
   }
  ]
 }
