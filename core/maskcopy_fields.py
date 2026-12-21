@@ -919,6 +919,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "moves_to_section": K,
         "reason": TEXT,
         "impact": TEXT,
+        "summary": TEXT,
         "also_vote_type": K,
         "also_basis": K,
         "also_citation": K,

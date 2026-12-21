@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1362
+# highest issued: MAN-1367
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -635,3 +635,8 @@ MAN-1352: "sign-in other options, neutral code page and password on my profile"
 MAN-1360: "tunnel guard holds back a cloudflared that does not connect"
 MAN-1361: "weekly docker and falco update runs and shows on the panel"
 MAN-1362: "weather radar and alerts"
+MAN-1363: "meeting fixes 1220: guided amendment form on a phone"
+MAN-1364: "meeting fixes 1220: join a Teams or Zoom meeting from the join page"
+MAN-1365: "meeting fixes 1220: run an annual meeting live"
+MAN-1366: "meeting fixes 1220: word it as a motion"
+MAN-1367: "meeting fixes 1220: the changes booklet in color and in print"
