@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "ada15e4b3774a9365a4a763319b32c72be3c0262",
- "reviewed_at": "2026-12-21 19:32 UTC",
+ "reviewed_commit": "242d3fc82df0615a05e02753e89b3a9ae870d46d",
+ "reviewed_at": "2026-12-21 20:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -546,10 +546,12 @@
    "title": "The held email always says 'starts working in 24 hours', but the wait is the board's Approval rules setting",
    "file": "accounts/new_methods.py",
    "line": 387,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "fixed: Same fix as SIR-883."
-   ]
+   ],
+   "note": "already filed in round 6",
+   "issue": "416"
   },
   {
    "id": "SIR-901",
@@ -590,6 +592,60 @@
    "outcome": "catch-up",
    "note": "Low: queued for the catch-up builder (pre-production rule).",
    "issue": "416"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "high",
+   "title": "static/js/passkey-ask.js is not in the commit: production pages with the prompt raise a 500 and the new test fails",
+   "file": "templates/base.html",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "passkey-ask.js committed; test reads it"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "On a device without a platform authenticator, a board or staff login with one method never sees 'Add a backup' for the whole session",
+   "file": "templates/base.html",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "passkey_backup: hidden backup question shown by passkey-ask.js where no passkey can be made; UNIT-35270"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "info",
+   "title": "The platform-authenticator check also hides the prompt where a passkey can still be made on a phone",
+   "file": "static/js/passkey-ask.js",
+   "line": 11,
+   "outcome": "not-real",
+   "note": "owner asked for exactly this; My profile Add a passkey stays for phone or key"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "high",
+   "title": "static/js/passkey-ask.js is not committed: HEAD's base.html and test reference a file the branch does not contain",
+   "file": "templates/base.html",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "same as SIR-921"
+  },
+  {
+   "id": "SIR-925",
+   "severity": "low",
+   "title": "A board or staff login with one method on a device that cannot make a passkey now sees neither the passkey question nor 'Add a backup'",
+   "file": "templates/base.html",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "same as SIR-922"
+  },
+  {
+   "id": "SIR-926",
+   "severity": "low",
+   "title": "Manual and MAN-1370 still say the passkey question always appears after a non-passkey sign-in",
+   "file": "docs/manual/security.md",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "manual, docs/claude and MAN-1370 say it shows only where the device can make a passkey"
   }
  ]
 }
