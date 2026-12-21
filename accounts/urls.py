@@ -40,6 +40,7 @@ urlpatterns = [
     ),
     path("invite/accept/", views.invite_accept, name="invite_accept"),
     path("signin/console/<str:token>/", views.console_signin, name="console_signin"),
+    path("account/passkey-later/", views.passkey_later, name="passkey_later"),
     path("board/onboarding/", views.onboarding, name="onboarding"),
     # Printed invitation letters (0.55, feature paper_invitations): a sign-in
     # step where the letter's code is typed. Before the token route.

@@ -519,3 +519,20 @@ def console_signin(request, token):
             return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
         return redirect("mfa_index")
     return render(request, "accounts/console_signin.html", {})
+
+
+@login_required
+@require_POST
+def passkey_later(request):
+    """ "Not now" on "Sign in faster on this computer next time?" (accounts.passkey_nudge):
+    remembered on this browser for a year."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from accounts import passkey_nudge
+
+    back = request.POST.get("next") or ""
+    if not url_has_allowed_host_and_scheme(back, {request.get_host()}, request.is_secure()):
+        back = "/"
+    response = redirect(back)
+    passkey_nudge.later(request, response)
+    return response

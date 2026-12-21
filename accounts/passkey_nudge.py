@@ -1,0 +1,78 @@
+"""Ask once to add a passkey on this device (owner 2026-12-21: "Sign in faster on this
+computer next time? Add a passkey").
+
+After any sign-in that did not use a passkey (an emailed code with an app or text
+code, a remembered device, a password), the signed-in pages show one line with
+**Add a passkey** and **Not now**. "Not now" is remembered on this browser for a
+year (a cookie, ``COOKIE``), so it never nags; adding a passkey ends it too.
+
+Board and staff logins with only one passkey or app also see **Add a backup** (a
+second passkey, or an app) until they have two: an elevated login with one method
+cannot get back in without the two-board-member reset. Owners are never nagged
+about a backup (owner 2026-12-21: don't let the backup prompt nag owners).
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+
+OFFER_KEY = "offer_passkey"
+COOKIE = "hoa_passkey_later"
+YEAR = 365 * 24 * 60 * 60
+
+
+def _used_passkey(request, user) -> bool:
+    try:
+        from allauth.account.internal.flows.login import get_authentication_records
+
+        records = get_authentication_records(request, user)
+    except Exception:
+        return False
+    return any(r.get("method") == "mfa" and r.get("type") == "webauthn" for r in records)
+
+
+def on_login(request, user) -> None:
+    session = getattr(request, "session", None)
+    if session is None or request.COOKIES.get(COOKIE):
+        return
+    if _used_passkey(request, user):
+        session.pop(OFFER_KEY, None)
+        return
+    session[OFFER_KEY] = True
+
+
+def offered(request) -> bool:
+    session = getattr(request, "session", None)
+    return bool(session and session.get(OFFER_KEY)) and not request.COOKIES.get(COOKIE)
+
+
+def needs_backup(user) -> bool:
+    """A board or staff login with fewer than two passkeys or apps."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts.phone_signin import elevated
+
+    if user is None or not user.is_authenticated or not elevated(user):
+        return False
+    count = Authenticator.objects.filter(
+        user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+    ).count()
+    return count == 1
+
+
+def on_added(sender, request, user, authenticator, **kwargs) -> None:
+    session = getattr(request, "session", None)
+    if session is not None and authenticator.type == "webauthn":
+        session.pop(OFFER_KEY, None)
+
+
+def later(request, response) -> None:
+    request.session.pop(OFFER_KEY, None)
+    response.set_cookie(
+        COOKIE,
+        "1",
+        max_age=YEAR,
+        secure=settings.SESSION_COOKIE_SECURE,
+        httponly=True,
+        samesite="Lax",
+    )

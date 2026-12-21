@@ -54,6 +54,9 @@ def _logged_in(sender, request, user, **kwargs):
         from accounts import owner_session
 
         owner_session.apply_on_login(request, user)
+        from accounts import passkey_nudge
+
+        passkey_nudge.on_login(request, user)
         if getattr(request, "_device_trusted", False):
             request._remember_device_for = user
         else:
@@ -143,6 +146,9 @@ def connect_optional_signals() -> None:
     from accounts.new_methods import tell_added, tell_removed
 
     authenticator_added.connect(tell_added, weak=False, dispatch_uid="new_method_told")
+    from accounts.passkey_nudge import on_added
+
+    authenticator_added.connect(on_added, weak=False, dispatch_uid="passkey_nudge_added")
     authenticator_removed.connect(tell_removed, weak=False, dispatch_uid="removed_method_told")
     authenticator_removed.connect(
         _mfa("mfa.authenticator_removed"), weak=False, dispatch_uid="audit_mfa_removed"

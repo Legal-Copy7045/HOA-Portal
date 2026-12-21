@@ -144,3 +144,19 @@ def remember_device_days(context) -> int:
     from accounts import owner_session
 
     return owner_session.offer(context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
+def passkey_prompt(context) -> str:
+    """ "passkey" to ask to add a passkey on this device, "backup" to ask a board or
+    staff login for a second method, or "" (accounts.passkey_nudge)."""
+    from accounts import passkey_nudge
+
+    request = context.get("request")
+    if request is None or not getattr(request.user, "is_authenticated", False):
+        return ""
+    if passkey_nudge.offered(request):
+        return "passkey"
+    if passkey_nudge.needs_backup(request.user):
+        return "backup"
+    return ""

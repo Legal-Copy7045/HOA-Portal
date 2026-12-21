@@ -297,6 +297,8 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .message.warning, .warning, .alert.warning { border-color: var(--warning-line); background: var(--warning-bg); }
 .alert.info { border-color: var(--info-line); background: var(--info-bg); }
 .alert .icon, .message .icon { margin-top: 2px; }
+.alert.passkey-ask { flex-wrap: wrap; align-items: center; }
+.passkey-ask-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
