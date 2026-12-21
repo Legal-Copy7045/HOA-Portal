@@ -179,6 +179,15 @@ def test_set_up_payments_goes_once_automatic_payments_are_on(payable):
         assert checklist.payment_url(owner) == ""
 
 
+def test_a_bank_account_waiting_for_verification_counts_as_set_up(payable):
+    """Stand-in SIR-501: no second set-up while the first waits for the bank's check."""
+    owner = _owner()
+    assert checklist.payment_url(owner)
+    waiting = mock.Mock(exists=mock.Mock(return_value=True))
+    with mock.patch("payments.models.AutopaySetup.objects.filter", return_value=waiting):
+        assert checklist.payment_url(owner) == ""
+
+
 def test_finish_setting_up_leaves_payments_to_their_own_item():
     found = checklist.Checklist(
         [

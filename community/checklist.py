@@ -551,10 +551,18 @@ def _autopay_offer(user, roles, request) -> tuple[list, bool] | None:
         return None
     from community.models import Account
     from core.scoping import system_access
+    from payments.models import AutopaySetup, SetupState
 
     with system_access("own checklist autopay"):
         accounts = list(Account.objects.filter(lot_id__in=lots, closed_on__isnull=True))
-    return lots, any(state(a.pk).status != OFF for a in accounts)
+        # A bank account waiting for its verification counts as set up (stand-in SIR-501:
+        # "Autopay: Being set up" elsewhere; asking again would start a second set-up).
+        waiting = AutopaySetup.objects.filter(
+            account__in=accounts, state=SetupState.WAITING
+        ).exists()
+    # Link a home that has an open account (stand-in SIR-503: the autopay page 404s without).
+    with_account = sorted({a.lot_id for a in accounts}) or lots
+    return with_account, waiting or any(state(a.pk).status != OFF for a in accounts)
 
 
 def _autopay_step(user, roles, marks, request) -> Step | None:
