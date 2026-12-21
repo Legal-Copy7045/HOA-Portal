@@ -135,6 +135,7 @@ def _clean(settings):
         weather_radar.CACHE_KEY,
         weather_radar.PICTURE_KEY,
         weather_radar.MAP_KEY,
+        weather_radar.MAP_RETRY_KEY,
     )
     for key in (*keys, "weather:40.70,-79.80"):
         cache.delete(key)
@@ -230,6 +231,26 @@ def test_only_the_area_leaves_the_portal():
     for url in asked:
         assert "Hillcrest" not in url and "Oak" not in url
         assert "40.7" not in url  # the area in map meters, never the location itself
+    # Two places in the same quarter-degree square ask for the same area.
+    assert weather_radar.bbox((40.70, -79.80)) == weather_radar.bbox((40.66, -79.84))
+    assert weather_radar.center((40.70, -79.80)) == (40.75, -79.75)
+
+
+def test_a_draw_stops_at_its_time_limit():
+    import time
+
+    with pytest.raises(weather_radar.RadarError):
+        weather_radar._get(weather_radar.RADAR_URL, "image/png", 100, time.monotonic())
+
+
+def test_a_failed_base_map_waits_before_trying_again():
+    _set("weather.location", LOC)
+    patch, asked = _radar(fail=OSError("down"))
+    with patch:
+        assert weather_radar.refresh() is False
+        n = len(asked)
+        assert weather_radar.refresh() is False
+    assert len(asked) == n  # the second tick did not ask the map service again
 
 
 @pytest.mark.parametrize(
@@ -301,6 +322,8 @@ def test_odd_map_values_are_skipped_not_drawn():
         {"paths": [[[1, 2], ["x", 3], [True, 4], [5, 6]], "bad", [[1e99, 1]]]}
     )
     assert lines == [[(1.0, 2.0), (5.0, 6.0)]]
+    for odd in ("abc", 5, {"a": 1}, None):
+        assert weather_radar._lines({"rings": odd, "paths": odd}) == []
 
 
 def test_a_missing_older_frame_is_skipped_but_the_newest_must_be_there():
@@ -309,10 +332,10 @@ def test_a_missing_older_frame_is_skipped_but_the_newest_must_be_there():
     real = weather_radar._frame
     times = weather_radar.frame_times(timezone.now())
 
-    def some_missing(box, when):
+    def some_missing(box, when, deadline=None):
         if when == times[0]:
             raise weather_radar.RadarError("gone")
-        return real(box, when)
+        return real(box, when, deadline)
 
     with (
         patch,
@@ -323,10 +346,10 @@ def test_a_missing_older_frame_is_skipped_but_the_newest_must_be_there():
     with Image.open(io.BytesIO(weather_radar.picture("light"))) as img:
         assert img.n_frames == weather_radar.FRAMES - 1
 
-    def newest_missing(box, when):
+    def newest_missing(box, when, deadline=None):
         if when == times[-1]:
             raise weather_radar.RadarError("gone")
-        return real(box, when)
+        return real(box, when, deadline)
 
     cache.delete(weather_radar.CACHE_KEY)
     with (
@@ -352,15 +375,19 @@ def test_no_radar_outside_the_us_or_without_a_location():
 def test_an_old_loop_or_another_place_is_never_shown():
     _read()
     kept = cache.get(weather_radar.CACHE_KEY)
+    pics = cache.get(weather_radar.PICTURE_KEY)
     old = timezone.now() - _dt.timedelta(minutes=weather_radar.STALE_MINUTES + 1)
     cache.set(weather_radar.CACHE_KEY, {**kept, "read_at": old.isoformat()}, 3600)
+    cache.set(weather_radar.PICTURE_KEY, {**pics, "read_at": old.isoformat()}, 3600)
     assert weather_radar.current() is None
     assert weather_radar.picture("light") is None
     cache.set(weather_radar.CACHE_KEY, kept, 3600)
+    cache.set(weather_radar.PICTURE_KEY, pics, 3600)
     assert weather_radar.current() is not None
     assert weather_radar.picture("light") is not None
     _set("weather.location", "39.95, -75.17")  # the board moved the location
     assert weather_radar.current() is None
+    assert weather_radar.picture("light") is None
 
 
 def test_the_worker_task_reads_the_radar_only_while_the_page_can_show_it():
@@ -407,8 +434,9 @@ def test_the_page_shows_the_radar_from_the_portal_in_both_themes(client):
     with mock.patch.object(weather_radar, "_opener", side_effect=AssertionError("no call")):
         page = _get(client, _owner(), "weather_page")
     assert 'data-testid="weather-radar"' in page
-    assert f'src="{reverse("weather_radar")}"' in page
-    assert f'src="{reverse("weather_radar")}?dark=1"' in page
+    version = int(weather_radar.current()["read_at"].timestamp())
+    assert f'src="{reverse("weather_radar")}?v={version}"' in page
+    assert f'src="{reverse("weather_radar")}?dark=1&v={version}"' in page
     assert "opengeo" not in page and "tigerweb" not in page  # the browser never asks them
     assert 'alt="Radar loop of rain and snow' in page
     assert 'data-testid="weather-radar-when"' in page
@@ -504,6 +532,13 @@ def test_active_alerts_drop_unreadable_end_times():
 # --- The extra details ------------------------------------------------------------------------
 
 
+def test_the_question_mark_is_on_the_weather_page(client):
+    _read()
+    page = _get(client, _owner(), "weather_page")
+    assert 'data-testid="weather-help-link"' in page
+    assert f'href="{reverse("weather_help")}"' in page
+
+
 def test_the_card_keeps_its_original_look(client):
     """Owner 2026-12-21: "that box is getting too big ... Keep the iconography larger and the
     original feel": the card shows only the sky, temperature, wind and time, plus the sign."""
@@ -550,9 +585,13 @@ def test_sunrise_and_sunset_are_on_the_page(client):
 
 
 def test_the_help_page_credits_the_weather_service_for_radar_and_alerts(client):
+    _set("weather.location", LOC)
     page = _get(client, _owner(), "weather_help")
     assert 'data-testid="weather-help-alerts"' in page
-    assert "National Weather Service" in page
+    assert "National Weather Service" in page and "TIGERweb" in page
+    _set("weather.location", "51.50, -0.12")  # outside the radar: no radar promised
+    page = _get(client, _owner(), "weather_help")
+    assert "TIGERweb" not in page and "last hour of radar" not in page
     _set("weather.dashboard", "false")
     page = _get(client, _owner(), "weather_help")
     assert 'data-testid="weather-help-alerts"' not in page

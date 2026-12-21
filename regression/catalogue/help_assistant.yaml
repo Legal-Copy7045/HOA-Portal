@@ -140,7 +140,7 @@
   since: "0.147.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_weather\\.py::"]
-- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, storms and very strong wind highlighted (snow looks like any card), no credit on the card, clicking it opens the weather page (Pirate Weather's credit is on About the weather) and a ? to About the weather; hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
+- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, storms and very strong wind highlighted (snow looks like any card), no credit on the card, clicking it opens the weather page (Pirate Weather's credit is on About the weather; the card says Forecast and radar, and the ? to About the weather is on the weather page since D-WEATHER-RADAR); hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
   since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_card\\.py::"]

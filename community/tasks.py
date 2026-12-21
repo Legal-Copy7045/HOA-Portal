@@ -274,18 +274,19 @@ def helper_weather(timestamp: int) -> bool:
 
     if not weather_now.wanted():
         return False
+    # The weather first: a slow radar never delays it (stand-in SIR-003/506).
+    read = weather_now.due() and weather_now.refresh() is not None
     if weather_now.dashboard_on():
         # The weather page's radar loop (D-WEATHER-RADAR): only while the page can show it, on
-        # every tick (no key, no quota); a radar failure never fails the weather's read.
+        # every tick (no key, no quota), within its own time limit; a radar failure never
+        # fails the weather's read.
         from community import weather_radar
 
         if weather_radar.due():
             try:
                 weather_radar.refresh()
-            except Exception:  # logged; the weather below still runs
+            except Exception:  # logged; the weather above is already read
                 import logging
 
                 logging.getLogger(__name__).warning("weather radar read failed")
-    if not weather_now.due():
-        return False
-    return weather_now.refresh() is not None
+    return read

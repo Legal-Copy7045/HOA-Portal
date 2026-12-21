@@ -20,10 +20,10 @@
 
     {% if dashboard_on %}
     <h2>Weather alerts and radar</h2>
-    <p data-testid="weather-help-alerts">When the National Weather Service has a watch, warning or advisory for the community, the card turns amber with a small warning sign; clicking it opens the alert on the weather page. The weather page also shows the last hour of radar around the community. The portal draws it itself from the National Weather Service's radar and the Census Bureau's maps, so your browser doesn't contact either.</p>
+    <p data-testid="weather-help-alerts">When the National Weather Service has a watch, warning or advisory for the community, the card turns amber with a small warning sign; clicking it opens the alert on the weather page.{% if radar_on %} The weather page also shows the last hour of radar around the community. The portal draws it itself from the National Weather Service's radar and the Census Bureau's maps, so your browser doesn't contact either.{% endif %}</p>
     {% endif %}
 
     <h2>Credit</h2>
-    <p data-testid="weather-help-credit">Weather data by <a href="https://pirateweather.net/" rel="noopener" target="_blank">Pirate Weather</a>, converted to your units. Radar and alerts by the <a href="https://www.weather.gov/" rel="noopener" target="_blank">National Weather Service</a> (NOAA); radar base map from the U.S. Census Bureau (TIGERweb).</p>
+    <p data-testid="weather-help-credit">Weather data by <a href="https://pirateweather.net/" rel="noopener" target="_blank">Pirate Weather</a>, converted to your units.{% if dashboard_on %} Alerts{% if radar_on %} and radar{% endif %} by the <a href="https://www.weather.gov/" rel="noopener" target="_blank">National Weather Service</a> (NOAA){% if radar_on %}; radar base map from the U.S. Census Bureau (TIGERweb){% endif %}.{% endif %}</p>
   </section>
 {% endblock %}

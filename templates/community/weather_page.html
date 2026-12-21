@@ -3,8 +3,8 @@
 {% block title %}Weather · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# D-WEATHER-PAGE (D-WEATHER-RADAR adds the radar loop, served from the portal, and the alerts anchor the dashboard card links to; owner 2026-12-19: "Maybe build a weather page if it's clicked on ... desktop only", "Include what you can from the dataset, forecast etc", "have a link to set the units somewhere on the page"). From the worker's last read only (community.weather_page). Charts are svg (inline styles are refused by the CSP); their labels are drawn at an even scale, never stretched. #}
-  <div class="page-head"><div><h1>Weather at {{ SHORT_NAME }}</h1>
-    <p class="subtitle">{% if reading %}{{ card.updated }} · {% endif %}<a href="{% url 'my_profile' %}#units" data-testid="weather-units-link">Change units</a> · <a href="{% url 'weather_help' %}">About the weather</a></p></div></div>
+  <div class="page-head"><div><h1>Weather at {{ SHORT_NAME }} <a class="wx-help wp-help" href="{% url 'weather_help' %}" aria-label="About the weather" title="About the weather" data-testid="weather-help-link">?</a></h1>
+    <p class="subtitle">{% if reading %}{{ card.updated }} · {% endif %}<a href="{% url 'my_profile' %}#units" data-testid="weather-units-link">Change units</a></p></div></div>
 
   {% if not reading %}
     <section class="card" data-testid="weather-none"><p>The weather isn't available right now. The portal tries again every {{ every }} minutes; old weather is never shown.</p></section>
@@ -38,8 +38,8 @@
     <section class="card" data-testid="weather-radar">
       <div class="card-head"><h2>Radar</h2><span class="small muted" data-testid="weather-radar-when">The last hour, up to {{ radar.read_at }}</span></div>
       <div class="wp-radar-box">
-        <img class="wp-radar wp-radar-light" src="{% url 'weather_radar' %}" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community" data-testid="weather-radar-img">
-        <img class="wp-radar wp-radar-dark" src="{% url 'weather_radar' %}?dark=1" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community">
+        <img class="wp-radar wp-radar-light" src="{% url 'weather_radar' %}?v={{ radar.version }}" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community" data-testid="weather-radar-img">
+        <img class="wp-radar wp-radar-dark" src="{% url 'weather_radar' %}?dark=1&amp;v={{ radar.version }}" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community">
       </div>
       <div class="actions-row small muted wp-radar-key"><span>Light</span><svg class="wp-radar-scale" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs><linearGradient id="wp-radar-g"><stop class="wp-rg0" offset="0"/><stop class="wp-rg1" offset=".3"/><stop class="wp-rg2" offset=".55"/><stop class="wp-rg3" offset=".75"/><stop class="wp-rg4" offset=".9"/><stop class="wp-rg5" offset="1"/></linearGradient></defs><rect width="120" height="8" rx="4" fill="url(#wp-radar-g)"/></svg><span>Heavy</span><span>· The green dot is the community.</span><a href="{{ radar.full }}" rel="noopener noreferrer" target="_blank">Open the full radar</a></div>
     </section>

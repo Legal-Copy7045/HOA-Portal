@@ -16,9 +16,10 @@ The worker draws it (``refresh``, on every 15-minute tick while the weather page
 shows them from the portal (``weather_radar`` view), so a visitor's browser never contacts
 either service, the site's CSP stays ``img-src 'self'`` and nothing waits on a service. The
 base map is drawn once per location and kept 30 days. Two fixed hosts, no redirects, a size
-cap on every answer, and every picture from NOAA must be a PNG that Pillow decodes, or it is
-dropped. A loop older than 25 minutes is never shown; the page says when it was drawn. Only
-the community's area (about 300 km across, rounded) leaves the portal.
+cap on every answer, a 90-second limit on the whole draw, and every picture from NOAA must be a
+PNG that Pillow decodes, or it is dropped. A loop older than 25 minutes is never shown; the
+page says when it was drawn. Only the map's area leaves the portal: about 300 km across around
+a center snapped to a quarter-degree grid, so not where the community is within it.
 """
 
 from __future__ import annotations
@@ -125,8 +126,19 @@ def _merc(lat: float, lon: float) -> tuple[float, float]:
     return r * math.radians(lon), r * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
 
 
+GRID = 0.25  # degrees: the map's center is snapped to this grid (about 25 km)
+
+
+def center(loc: tuple[float, float]) -> tuple[float, float]:
+    """The map's center: ``loc`` snapped to a quarter-degree grid, so the services asked for the
+    map learn only the area, never where the community is within it (stand-in SIR-002)."""
+    return (round(loc[0] / GRID) * GRID, round(loc[1] / GRID) * GRID)
+
+
 def bbox(loc: tuple[float, float]) -> tuple[float, float, float, float]:
-    """The map's area in web mercator meters: ``SPAN_KM`` across, centered on ``loc``."""
+    """The map's area in web mercator meters: ``SPAN_KM`` across, centered on the snapped
+    ``center(loc)`` (the community is within about 18 km of the middle)."""
+    loc = center(loc)
     cx, cy = _merc(*loc)
     half_w = SPAN_KM * 500 / math.cos(math.radians(loc[0]))
     half_h = half_w * H / W
@@ -146,13 +158,22 @@ def _opener():
     return urllib.request.build_opener(_NoRedirect)
 
 
-def _get(url: str, kind: str, limit: int) -> bytes:
-    """One answer from a fixed host: ``kind`` content, at most ``limit`` bytes, or RadarError."""
+def _get(url: str, kind: str, limit: int, deadline: float | None = None) -> bytes:
+    """One answer from a fixed host: ``kind`` content, at most ``limit`` bytes, or RadarError.
+    ``deadline`` (a ``time.monotonic()`` moment) ends the whole draw: no request starts after
+    it and none waits past it (stand-in SIR-003/506)."""
+    import time
+
     if urllib.parse.urlsplit(url).hostname not in HOSTS:
         raise RadarError("Not a radar host.")
+    wait = TIMEOUT
+    if deadline is not None:
+        wait = min(TIMEOUT, deadline - time.monotonic())
+        if wait < 1:
+            raise RadarError("The radar draw ran out of time.")
     request = http_request(url, headers={"Accept": kind})
     try:
-        with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https hosts
+        with _opener().open(request, timeout=wait) as response:  # nosec B310 - fixed https hosts
             got = response.headers.get("Content-Type", "")
             data = response.read(limit + 1)
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
@@ -180,7 +201,12 @@ def _lines(geometry) -> list[list[tuple[float, float]]]:
     out = []
     if not isinstance(geometry, dict):
         return out
-    for part in (geometry.get("rings") or []) + (geometry.get("paths") or []):
+    parts = []
+    for key in ("rings", "paths"):
+        value = geometry.get(key)
+        if isinstance(value, list):
+            parts.extend(value)
+    for part in parts:
         if not isinstance(part, list):
             continue
         line = []
@@ -194,7 +220,7 @@ def _lines(geometry) -> list[list[tuple[float, float]]]:
     return out
 
 
-def _features(box) -> dict:
+def _features(box, deadline: float | None = None) -> dict:
     """The base map's features in ``box``: lines per layer and towns (name, lat, lon, main)."""
     found: dict = {}
     points = 0
@@ -213,7 +239,7 @@ def _features(box) -> dict:
         }
         url = MAP_URL.format(service=service, layer=layer) + "?" + urllib.parse.urlencode(query)
         try:
-            data = json.loads(_get(url, "application/json", MAX_JSON))
+            data = json.loads(_get(url, "application/json", MAX_JSON, deadline))
         except (ValueError, RecursionError):
             raise RadarError("The map service's answer could not be read.") from None
         rows = data.get("features") if isinstance(data, dict) else None
@@ -303,7 +329,7 @@ def _draw_map(features: dict, box, loc) -> dict:
             )
             if len(taken) >= 12:
                 break
-        mx, my = W / 2 * s, H / 2 * s
+        mx, my = px(*_merc(*loc))
         d.ellipse((mx - 11 * s, my - 11 * s, mx + 11 * s, my + 11 * s), fill=(*c["home"][:3], 70))
         d.ellipse((mx - 8 * s, my - 8 * s, mx + 8 * s, my + 8 * s), fill=c["home_ring"])
         d.ellipse((mx - 5.5 * s, my - 5.5 * s, mx + 5.5 * s, my + 5.5 * s), fill=c["home"])
@@ -341,7 +367,7 @@ def frame_times(now: _dt.datetime) -> list[_dt.datetime]:
     return [last - _dt.timedelta(minutes=STEP_MINUTES * k) for k in range(FRAMES - 1, -1, -1)]
 
 
-def _frame(box, when: _dt.datetime):
+def _frame(box, when: _dt.datetime, deadline: float | None = None):
     query = {
         "service": "WMS",
         "version": "1.3.0",
@@ -356,7 +382,8 @@ def _frame(box, when: _dt.datetime):
         "transparent": "true",
         "time": when.astimezone(_dt.UTC).strftime("%Y-%m-%dT%H:%M:00Z"),
     }
-    return _png(_get(RADAR_URL + "?" + urllib.parse.urlencode(query), "image/png", MAX_PNG))
+    url = RADAR_URL + "?" + urllib.parse.urlencode(query)
+    return _png(_get(url, "image/png", MAX_PNG, deadline))
 
 
 def _loop(layers: dict, frames: list) -> dict:
@@ -403,15 +430,27 @@ def place_key(loc: tuple[float, float]) -> str:
     return f"{loc[0]:.2f},{loc[1]:.2f}"
 
 
-def _map_for(loc) -> dict:
-    """The drawn base map for ``loc``, from the cache or drawn now (kept 30 days)."""
+MAP_RETRY_KEY = "weather_radar_map_failed"
+MAP_RETRY_SECONDS = 2 * 3600
+DRAW_SECONDS = 90  # the whole draw's limit
+
+
+def _map_for(loc, deadline: float | None = None) -> dict:
+    """The drawn base map for ``loc``, from the cache or drawn now (kept 30 days). After a
+    failed map read the next try waits ``MAP_RETRY_SECONDS``."""
     from django.core.cache import cache
 
     kept = cache.get(MAP_KEY)
     if isinstance(kept, dict) and kept.get("place") == place_key(loc) and kept.get("layers"):
         return kept["layers"]
+    if cache.get(MAP_RETRY_KEY) == place_key(loc):
+        raise RadarError("The map service failed a moment ago.")
     box = bbox(loc)
-    layers = _draw_map(_features(box), box, loc)
+    try:
+        layers = _draw_map(_features(box, deadline), box, loc)
+    except RadarError:
+        cache.set(MAP_RETRY_KEY, place_key(loc), timeout=MAP_RETRY_SECONDS)
+        raise
     cache.set(MAP_KEY, {"place": place_key(loc), "layers": layers}, timeout=MAP_SECONDS)
     return layers
 
@@ -432,6 +471,8 @@ def refresh() -> bool:
     """Draw the loop now and keep it (the worker). False when the radar doesn't cover the
     community or a service fails: the last loop then goes stale. A missing frame is skipped;
     the newest one must be there."""
+    import time
+
     from django.core.cache import cache
     from django.utils import timezone
 
@@ -439,24 +480,29 @@ def refresh() -> bool:
     if loc is None:
         cache.delete_many([CACHE_KEY, PICTURE_KEY])
         return False
+    started = timezone.now()  # the draw's time is when it began (stand-in SIR-506)
+    deadline = time.monotonic() + DRAW_SECONDS
     try:
-        layers = _map_for(loc)
+        layers = _map_for(loc, deadline)
         box = bbox(loc)
         frames = []
-        times = frame_times(timezone.now())
+        times = frame_times(started)
         for when in times:
             try:
-                frames.append((when, _frame(box, when)))
+                frames.append((when, _frame(box, when, deadline)))
             except RadarError:
                 if when == times[-1]:
                     raise
         pictures = _loop(layers, frames)
     except RadarError:
         return False
-    read_at = timezone.now().isoformat()
+    read_at = started.isoformat()
     keep = STALE_MINUTES * 60
-    cache.set(PICTURE_KEY, {**pictures, "read_at": read_at}, timeout=keep)
-    cache.set(CACHE_KEY, {"place": place_key(loc), "read_at": read_at}, timeout=keep)
+    meta = {"place": place_key(loc), "read_at": read_at}
+    # The pictures carry their own place and time, so the picture's address never depends on
+    # which of the two entries was saved first (stand-in SIR-509).
+    cache.set(PICTURE_KEY, {**pictures, **meta}, timeout=keep)
+    cache.set(CACHE_KEY, meta, timeout=keep)
     return True
 
 
@@ -477,29 +523,32 @@ def current() -> dict | None:
     """The kept loop's ``read_at`` (a datetime), or None when there's none, it's stale or the
     community's location has moved since. Never loads the pictures."""
     from django.core.cache import cache
+
+    when = _fresh(cache.get(CACHE_KEY))
+    return {"read_at": when} if when is not None else None
+
+
+def _fresh(kept) -> _dt.datetime | None:
+    """The draw time of ``kept`` when it is recent and of the community's place now."""
     from django.utils import timezone
 
-    kept = cache.get(CACHE_KEY)
     when = _read_at(kept)
     if when is None or timezone.now() - when > _dt.timedelta(minutes=STALE_MINUTES):
         return None
     loc = place()
     if loc is None or kept.get("place") != place_key(loc):
         return None
-    return {"read_at": when}
+    return when
 
 
 def picture(theme: str) -> bytes | None:
-    """The kept loop for ``theme`` (light or dark), when ``current()`` holds and the picture is
-    from the same draw."""
+    """The kept loop for ``theme`` (light or dark), when it is recent and of the community's
+    place now."""
     from django.core.cache import cache
 
     if theme not in THEMES:
         return None
-    meta = current()
     kept = cache.get(PICTURE_KEY)
-    if meta is None or not isinstance(kept, dict) or not isinstance(kept.get(theme), bytes):
+    if not isinstance(kept, dict) or not isinstance(kept.get(theme), bytes):
         return None
-    if _read_at(kept) != meta["read_at"]:
-        return None
-    return kept[theme]
+    return kept[theme] if _fresh(kept) is not None else None

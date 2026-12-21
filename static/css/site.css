@@ -874,9 +874,15 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
 /* D-WEATHER-RADAR: a weather service alert is a warning sign beside the card's ? (the card turns amber); the radar loop on the weather page. */
-.wx-warn { position: absolute; top: .4rem; right: 2.05rem; z-index: 1; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; color: var(--warning); }
+.wx-warn { position: absolute; top: .4rem; right: 1.85rem; z-index: 1; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; color: var(--warning); }
 .wx-warn .icon { width: 18px; height: 18px; vertical-align: middle; }
 .wx-warn:hover, .wx-warn:focus-visible { color: var(--ink); }
+.wx-more { position: absolute; top: .45rem; right: .5rem; color: var(--muted); }
+.wx-more .icon { width: 17px; height: 17px; vertical-align: middle; }
+.wx-link:hover .wx-more, .wx-link:focus-visible .wx-more { color: var(--ink); }
+.wx { flex-wrap: nowrap; }
+/* The ? moved from the card to the weather page's heading (owner 2026-12-21). */
+.wx-help.wp-help { position: static; display: inline-block; vertical-align: middle; font-size: .8rem; }
 .wp-radar-box { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
 .wp-radar { display: block; width: 100%; height: auto; }
 .wp-radar-dark { display: none; }
