@@ -106,5 +106,9 @@ def _remembered(request, user) -> bool:
     if not (has_strong_authenticator(user) or signin_refusal(user) == ""):
         return False
     request._device_trusted = True
-    request.session[owner_session.TRUSTED_KEY] = True
+    # Which second step the remembered device stood in for, fixed at sign-in
+    # (stand-in SIR-881/891): "phone" when it would have been a text code.
+    request.session[owner_session.TRUSTED_KEY] = (
+        "strong" if has_strong_authenticator(user) else "phone"
+    )
     return True

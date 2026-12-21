@@ -142,12 +142,12 @@ def phone_session(request, user) -> bool:
     records = session.get(SESSION_KEY) or []
     from accounts.owner_session import TRUSTED_KEY
 
-    # A remembered-device sign-in of a login whose second step would have been a
-    # text code (no working passkey or app) counts as a phone-code session: never
-    # stronger, so e-signing is refused too (stand-in SIR-841/852). A login with a
-    # passkey or app is never asked for a text code, so it doesn't (SIR-861/871).
+    # A remembered-device sign-in that stood in for a text code (recorded at sign-in,
+    # phone_stage._remembered) counts as a phone-code session for the whole session:
+    # never stronger, so e-signing is refused too (stand-in SIR-841/852/881/891). One
+    # that stood in for a passkey or app doesn't (SIR-861/871).
     phone_record = any(isinstance(r, dict) and r.get("method") == "phone" for r in records)
-    remembered_phone = bool(session.get(TRUSTED_KEY)) and not has_active(user)
+    remembered_phone = session.get(TRUSTED_KEY) == "phone"
     if not (phone_record or remembered_phone):
         return False
     blocked = waiting_ids(user)
@@ -227,7 +227,12 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
     if request is not None and phone_session(request, user):
         return  # held and told by ``hold`` (its phone notice)
     if request is not None and remembered_session(request, user):
-        _tell(user, authenticator, "added to", held=True)  # SIR-872: say it waits
+        from accounts.models import PhoneSignIn
+
+        with system_access("new sign-in method: phone notice sent"):
+            told = PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists()
+        if not told:  # the hold's notice goes only to logins with phone codes (SIR-882/892)
+            _tell(user, authenticator, "added to", held=True)  # SIR-872: say it waits
         return
     if len(strong_rows(user)) < 2:
         from core import request_cache
@@ -278,7 +283,9 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
             f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
             + (
                 "It was added right after a sign-in with only the emailed code, so it "
-                "starts working in 24 hours. Until then, sign in as before.\n\n"
+                f"starts working in {int(wait().total_seconds() // 3600)} hours. Until then, "
+                "sign in as before. To cancel it, open: "
+                f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
                 if held
                 else ""
             )

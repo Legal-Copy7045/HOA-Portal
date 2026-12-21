@@ -59,6 +59,7 @@
   "hold": {uses: 2, reason: "new sign-in method; new method"}
   "inherit": {uses: 2, reason: "SEC-002 option A: records the inherited 'not confirmed' mark on the person's own new passkey or app"}
   "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
+  "tell_added": {uses: 2, reason: "new sign-in method email: whether the login has phone codes (the hold already told it); the login's strong methods"}
 "accounts/owner_session.py":
   "offer": {uses: 1, reason: "remember-device offer: the login part-way through its own sign-in (not signed in yet)"}
 "accounts/password_purge.py":

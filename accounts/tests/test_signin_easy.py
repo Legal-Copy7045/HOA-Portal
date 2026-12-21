@@ -346,7 +346,7 @@ def test_a_method_added_on_a_remembered_device_waits_like_a_phone_one():
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
     assert not new_methods.needs_hold(r, owner)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "strong"
     assert new_methods.needs_hold(r, owner)
     # E-signing reads phone_session only, so a remembered owner can still sign (SIR-832).
     assert not new_methods.phone_session(r, owner)
@@ -424,7 +424,7 @@ def test_a_phone_code_owner_on_a_remembered_device_counts_as_a_phone_session():
         user=owner, number="+15555550123", usable_from=timezone.now()
     )
     r = _req(owner)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "phone"
     assert new_methods.phone_session(r, owner)
 
 
@@ -434,7 +434,7 @@ def test_a_held_method_on_a_remembered_device_is_still_emailed(django_capture_on
 
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "strong"
     auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
@@ -449,7 +449,7 @@ def test_no_passkey_question_after_a_remembered_sign_in():
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
     record_authentication(r, owner, method="code", email=owner.email)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "strong"
     passkey_nudge.on_login(r, owner)
     assert not r.session.get(passkey_nudge.OFFER_KEY)
 
@@ -466,7 +466,7 @@ def test_an_owner_with_an_app_and_phone_codes_can_still_e_sign_when_remembered()
         user=owner, number="+15555550124", usable_from=timezone.now()
     )
     r = _req(owner)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "strong"
     assert not new_methods.phone_session(r, owner)
     assert new_methods.needs_hold(r, owner)
 
@@ -477,10 +477,39 @@ def test_the_held_email_says_it_waits_24_hours(django_capture_on_commit_callback
 
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
-    r.session[owner_session.TRUSTED_KEY] = True
+    r.session[owner_session.TRUSTED_KEY] = "strong"
     auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         new_methods.tell_added(None, r, owner, auth)
     body = next(m.body for m in mail.outbox if "sign-in method changed" in m.subject)
-    assert "starts working in 24 hours" in body
+    assert "starts working in 24 hours" in body and "/account/new-sign-in-method/" in body
+
+
+def test_a_remembered_phone_session_stays_one_after_a_passkey_starts_working():
+    """SIR-881/891: decided at sign-in, not re-read from today's methods."""
+    from accounts import new_methods
+
+    owner = make_member(lots=[LotFactory()])  # an app now works
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = "phone"
+    from django.utils import timezone
+
+    from accounts.models import PhoneSignIn
+
+    PhoneSignIn.objects.unscoped("t").create(
+        user=owner, number="+15555550125", usable_from=timezone.now()
+    )
+    assert new_methods.phone_session(r, owner)
+
+
+def test_the_remembered_step_is_recorded_at_sign_in():
+    from accounts import phone_stage
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    import unittest.mock as m
+
+    with m.patch.object(owner_session, "trusted", lambda request, user: True):
+        assert phone_stage._remembered(r, owner)
+    assert r.session[owner_session.TRUSTED_KEY] == "strong"

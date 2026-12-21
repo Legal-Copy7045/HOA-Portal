@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34566
+# highest issued: UNIT-34568
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20845,3 +20845,5 @@ UNIT-34563: "accounts/tests/test_signin_easy.py::test_a_held_method_on_a_remembe
 UNIT-34564: "accounts/tests/test_signin_easy.py::test_no_passkey_question_after_a_remembered_sign_in"
 UNIT-34565: "accounts/tests/test_signin_easy.py::test_an_owner_with_an_app_and_phone_codes_can_still_e_sign_when_remembered"
 UNIT-34566: "accounts/tests/test_signin_easy.py::test_the_held_email_says_it_waits_24_hours"
+UNIT-34567: "accounts/tests/test_signin_easy.py::test_a_remembered_phone_session_stays_one_after_a_passkey_starts_working"
+UNIT-34568: "accounts/tests/test_signin_easy.py::test_the_remembered_step_is_recorded_at_sign_in"
