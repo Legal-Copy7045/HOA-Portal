@@ -28,6 +28,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 ROTATE=0
 case "${1:-}" in

@@ -1,0 +1,153 @@
+{
+ "branch": "claude/project-thread-yu3a0j",
+ "reviewed_commit": "71bd504f5e0a1fe9730d96582041ce52301e2641",
+ "reviewed_at": "2026-12-21 15:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A failed or rolled-back host update can be hidden: the row's problem depends on timestamps that can differ by a second and on any later run, even a skipped one",
+   "file": "core/updates_panel.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "sticky attention file, cleared only by an updated/current run; panel reads it"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A web start failure during an update that also bumps cloudflared makes the guard blame and hold back the new cloudflared",
+   "file": "infra/poc/start-portal.sh",
+   "line": 155,
+   "outcome": "fixed",
+   "note": "a created, never-started container is 'waiting': recreated if it stays, never rolled back"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "During a long tunnel outage the Tunnel software check flaps to OK and under-reports the downtime",
+   "file": "infra/poc/image-guard.sh",
+   "line": 155,
+   "outcome": "fixed",
+   "note": "restart keeps bad-since; down counted through starting"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The weekly-run-late warning never fires when the weekly run has never run",
+   "file": "core/updates_panel.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "timer state reported; agent reinstalls a missing timer; check fails if it stays missing"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Tunnel connector pill can contradict the problem text",
+   "file": "templates/core/ops/_status_tunnel.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "pill computed in Python in problem() order"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A later busy, skipped or failed-download weekly run clears a 'failed and could not be undone' Docker update",
+   "file": "core/updates_panel.py",
+   "line": 330,
+   "outcome": "fixed",
+   "note": "same as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A rolled-back or failed weekly update can be hidden by a one-second clock tick between record_pkg and record_run",
+   "file": "infra/poc/host-updates.sh",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "timestamp comparison removed (attention file)"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Servers that keep their files in R2 (no local file store) fail the Server updates health check forever: 'File store: Not healthy'",
+   "file": "core/updates_panel.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "absent watched service without a container gets no row and no problem"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "While the tunnel stays down, the Tunnel software check passes about half the time: each automatic restart resets bad-since",
+   "file": "infra/poc/image-guard.sh",
+   "line": 155,
+   "outcome": "fixed",
+   "note": "same as SIR-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The two new catalogue files are not in catalogue_map.yaml or matrix.FUNCTIONS, so test_catalogue_guard fails",
+   "file": "regression/catalogue/tunnel_guard.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "both files in catalogue_map.yaml as server_or_deployment"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The late-weekly-run message tells the sysadmin to restart the portal to set the timer up again, but a restart does not reinstall it",
+   "file": "core/updates_panel.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "message now points to Repair; agent reinstalls the timer"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A weekly timer that never ran is never reported as late",
+   "file": "core/updates_panel.py",
+   "line": 414,
+   "outcome": "fixed",
+   "note": "timer_missing check; Persistent timer runs a missed week at boot"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Docker and containerd versions are cut to 20 characters on their way into the panel",
+   "file": "infra/poc/lib.sh",
+   "line": 1207,
+   "outcome": "fixed",
+   "note": "guard_value limit 40"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The Tunnel connector card's pill can contradict the problem text under it",
+   "file": "templates/core/ops/_status_tunnel.html",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "same as SIR-005"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The weekly Falco upgrade runs without the FALCO_FRONTEND, FALCO_DRIVER_CHOICE and FALCOCTL_ENABLED settings that the install needed",
+   "file": "infra/poc/host-updates.sh",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "Falco install answers exported for the weekly run"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The systemd TimeoutStartSec (3600 s) is shorter than the run's worst case, so a rollback can be killed halfway",
+   "file": "infra/poc/host-updates.sh",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "TimeoutStartSec=7200"
+  }
+ ]
+}

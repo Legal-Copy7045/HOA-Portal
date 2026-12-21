@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# Guarded weekly updates of the server's own software that Ubuntu's automatic
+# security updates leave alone (D-UPDATES; owner 2026-12-21: "is there
+# anything else we should be checking for to keep updated?").
+#
+#   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh run       # the weekly timer (Sunday 04:30)
+#   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh report    # the agent, every minute
+#   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh install-timer   # start-portal.sh
+#
+# Ubuntu's own packages: unattended-upgrades installs security updates every
+# day (harden-host.sh) and never reboots; that stays. Docker Engine, Compose,
+# containerd and Buildx come from Docker's package source, and Falco from its
+# own, which those automatic updates do not cover, so they were never updated.
+# Once a week, at night, this script:
+#
+#  1. waits for the server agent's lock (never during a portal update or a
+#     server task) and does nothing while the portal is not healthy;
+#  2. notes each package's version, then installs the newer ones from the
+#     sources already on the server (signed, as set up by provision-vm.sh and
+#     harden-host.sh);
+#  3. checks the result: Docker answers, every portal container comes back
+#     healthy and the tunnel connects (image-guard.sh verify); Falco runs;
+#  4. if not, puts the noted versions back (apt-get --allow-downgrades) and
+#     checks again, and says so on System administration (Updates).
+#
+# A Docker update restarts every container: about a minute without the site,
+# at night. `report` prints one line per component for the agent (key=value
+# words only); it never changes anything.
+set -euo pipefail
+
+[ "$(id -u)" -eq 0 ] || [ -n "${HOST_UPDATES_TEST:-}" ] || { echo "Run with sudo." >&2; exit 1; }
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="${HOST_UPDATES_APP_DIR:-$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)}"
+# shellcheck source=infra/poc/lib.sh
+source "$(dirname "$SCRIPT_PATH")/lib.sh"
+COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
+
+DIR="${HOST_UPDATES_DIR:-/var/lib/hoa-portal/host-updates}"
+LOCK="${HOST_UPDATES_LOCK:-/run/hoa-portal-agent.lock}"
+WAIT_SECONDS="${HOST_UPDATES_WAIT:-300}"
+export DEBIAN_FRONTEND=noninteractive
+# Falco's package asks how to run; the answers harden-host.sh gave (D-UPDATES review SIR-510).
+export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no
+APT_OPTS=(-y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef)
+# Component name -> its packages (installed ones only are touched).
+COMPONENTS=(engine compose containerd buildx falco)
+packages_of() {
+  case "$1" in
+    engine) echo "docker-ce docker-ce-cli" ;;
+    compose) echo "docker-compose-plugin" ;;
+    containerd) echo "containerd.io" ;;
+    buildx) echo "docker-buildx-plugin" ;;
+    falco) echo "falco" ;;
+  esac
+}
+install -d -m 755 "$DIR"
+now() { if [ -n "${HOST_UPDATES_NOW:-}" ]; then echo "$HOST_UPDATES_NOW"; else date +%s; fi; }
+VERSION_CHARS='A-Za-z0-9.:~+-'
+installed_version() { { dpkg-query -W -f='${Status} ${Version}\n' "$1" 2>/dev/null || true; } \
+  | awk '$1 == "install" && $3 == "installed" {print $4}' | head -1 | tr -cd "$VERSION_CHARS"; }
+candidate_version() { { LC_ALL=C apt-cache policy "$1" 2>/dev/null || true; } \
+  | awk '$1 == "Candidate:" {print $2}' | head -1 | tr -cd "()$VERSION_CHARS"; }
+# The component's state file: "result epoch old new".
+record() { printf '%s %s %s %s\n' "$2" "$(now)" "${3:-}" "${4:-}" >"$DIR/$1.tmp" && mv -f "$DIR/$1.tmp" "$DIR/$1"; }
+record_run() {
+  printf '%s %s\n' "$1" "$(now)" >"$DIR/run.tmp" && mv -f "$DIR/run.tmp" "$DIR/run"
+  # What needs a person stays until a later run really checked the server:
+  # one that updated or found everything current (never busy or skipped).
+  case "$1" in
+    rolled-back|failed) printf '%s %s\n' "$1" "$(now)" >"$DIR/attention" ;;
+    updated|current) rm -f "$DIR/attention" ;;
+  esac
+}
+
+# portal_healthy: web, the worker and Postgres healthy (or running where they
+# have no health check), cloudflared connected. Prints what is not.
+portal_healthy() {
+  local svc id state ok=0
+  for svc in postgres web worker cloudflared; do
+    id="$("${COMPOSE[@]}" ps -q "$svc" 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
+    state=""
+    [ -z "$id" ] || state="$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null | tr -cd 'a-z/')" || true
+    case "$state" in running/healthy|running/none) ;; *) echo "$svc ${state:-missing}"; ok=1 ;; esac
+  done
+  return "$ok"
+}
+
+# wait_healthy: Docker answers and the portal is healthy within WAIT_SECONDS.
+wait_healthy() {
+  local deadline=$(( $(date +%s) + WAIT_SECONDS ))
+  until docker info >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "Docker does not answer." >&2; return 1; }
+    sleep "${HOST_UPDATES_POLL:-5}"
+  done
+  "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_SECONDS" >/dev/null 2>&1 || true
+  cloudflared_edge_only >/dev/null 2>&1 || true
+  egress_firewall_refresh >/dev/null 2>&1 || true
+  bash "$APP_DIR/infra/poc/image-guard.sh" verify >/dev/null 2>&1 || true
+  until portal_healthy >/dev/null; do
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "Not healthy after the update: $(portal_healthy | tr '\n' ' ')" >&2; return 1; }
+    sleep "${HOST_UPDATES_POLL:-5}"
+  done
+}
+
+falco_ok() {
+  systemctl is-active --quiet falco-modern-bpf.service 2>/dev/null && return 0
+  systemctl restart falco-modern-bpf.service >/dev/null 2>&1 || true
+  sleep "${HOST_UPDATES_POLL:-5}"
+  systemctl is-active --quiet falco-modern-bpf.service 2>/dev/null
+}
+
+run() {
+  local comp pkg cur cand docker_changed=0 falco_changed=0 problem=""
+  local -a upgrade=() rollback=() changed=()
+  declare -A OLD=() NEW=()
+  exec 8>"$LOCK"
+  if ! flock -w 1800 8; then echo "The server agent stayed busy; trying next week." >&2; record_run busy; return 0; fi
+  if [ -z "$(installed_version docker-ce)" ]; then
+    echo "Docker is not installed from Docker's packages here; nothing to update."; record_run not-managed; return 0
+  fi
+  if ! portal_healthy >/dev/null; then
+    echo "The portal is not healthy now; not updating ($(portal_healthy | tr '\n' ' '))." >&2
+    record_run skipped-unhealthy; return 0
+  fi
+  apt-get update -q -o DPkg::Lock::Timeout=600 >/dev/null 2>&1 || { record_run failed-download; echo "Package lists could not be downloaded." >&2; return 0; }
+  for comp in "${COMPONENTS[@]}"; do
+    for pkg in $(packages_of "$comp"); do
+      cur="$(installed_version "$pkg")"
+      [ -n "$cur" ] || continue
+      cand="$(candidate_version "$pkg")"
+      if [ -n "$cand" ] && [ "$cand" != "(none)" ] && [ "$cand" != "$cur" ] \
+         && dpkg --compare-versions "$cand" gt "$cur"; then
+        OLD[$pkg]="$cur"; NEW[$pkg]="$cand"
+        upgrade+=("$pkg"); rollback+=("$pkg=$cur")
+        changed+=("$comp")
+        case "$comp" in falco) falco_changed=1 ;; *) docker_changed=1 ;; esac
+      fi
+    done
+  done
+  if [ ${#upgrade[@]} -eq 0 ]; then echo "Everything is current."; record_run current; return 0; fi
+  echo "Updating: ${upgrade[*]}"
+  if ! apt-get install "${APT_OPTS[@]}" --only-upgrade "${upgrade[@]}" >/dev/null 2>&1; then
+    problem="the packages did not install"
+  elif [ "$docker_changed" -eq 1 ] && ! wait_healthy; then
+    problem="the portal did not come back healthy"
+  elif [ "$falco_changed" -eq 1 ] && ! falco_ok; then
+    problem="intrusion monitoring did not start"
+  fi
+  if [ -z "$problem" ]; then
+    for pkg in "${upgrade[@]}"; do record_pkg "$pkg" updated "${OLD[$pkg]}" "${NEW[$pkg]}"; done
+    record_run updated
+    echo "Updated and checked: ${upgrade[*]}"
+    return 0
+  fi
+  echo "WARNING: $problem; putting back ${rollback[*]}" >&2
+  if apt-get install "${APT_OPTS[@]}" --allow-downgrades "${rollback[@]}" >/dev/null 2>&1 \
+     && { [ "$docker_changed" -eq 0 ] || { systemctl restart docker >/dev/null 2>&1 || true; wait_healthy; }; } \
+     && { [ "$falco_changed" -eq 0 ] || falco_ok; }; then
+    for pkg in "${upgrade[@]}"; do record_pkg "$pkg" rolled-back "${NEW[$pkg]}" "${OLD[$pkg]}"; done
+    record_run rolled-back
+    echo "Put back the earlier versions; the portal is healthy." >&2
+  else
+    for pkg in "${upgrade[@]}"; do record_pkg "$pkg" failed "${OLD[$pkg]}" "${NEW[$pkg]}"; done
+    record_run failed
+    echo "ERROR: putting back the earlier versions did not work either; the server needs a person." >&2
+  fi
+  return 0
+}
+
+# record_pkg <package> <result> <a> <b>: under the component's name.
+record_pkg() {
+  local comp
+  for comp in "${COMPONENTS[@]}"; do
+    if [[ " $(packages_of "$comp") " == *" $1 "* ]]; then record "$comp" "$2" "$3" "$4"; fi
+  done
+}
+
+# security_counts: "<updates> <security>" waiting, from Ubuntu's apt-check
+# (cached an hour: it reads every package list).
+security_counts() {
+  local cache="$DIR/ubuntu-pending" at out
+  at="$(stat -c %Y "$cache" 2>/dev/null || echo 0)"
+  if [ $(( $(date +%s) - at )) -ge 3600 ]; then
+    out="$(/usr/lib/update-notifier/apt-check 2>&1 >/dev/null | tr -cd '0-9;' | tr ';' ' ')" || out=""
+    [[ "$out" =~ ^[0-9]{1,5}\ [0-9]{1,5}$ ]] || out=""
+    printf '%s\n' "$out" >"$cache"
+  fi
+  head -1 "$cache" 2>/dev/null | tr -cd '0-9 ' || true
+}
+
+# report: one line per component for the agent.
+report() {
+  local comp pkg version result at a b run_result run_at log_at pending security attention timer
+  read -r run_result run_at <<<"$(head -1 "$DIR/run" 2>/dev/null | tr -cd 'a-z0-9 -')" || true
+  attention="$(head -1 "$DIR/attention" 2>/dev/null | awk '{print $1}' | tr -cd 'a-z-')" || true
+  timer="$(systemctl is-enabled hoa-host-updates.timer 2>/dev/null | head -1 | tr -cd 'a-z-')" || true
+  for comp in "${COMPONENTS[@]}"; do
+    pkg="$(packages_of "$comp" | awk '{print $1}')"
+    version="$(installed_version "$pkg" || true)"
+    [ -n "$version" ] || continue
+    result=""; at=""; a=""; b=""
+    read -r result at a b <<<"$(head -1 "$DIR/$comp" 2>/dev/null | tr -cd "a-z0-9 $VERSION_CHARS")" || true
+    printf 'component=%s version=%s result=%s at=%s from=%s to=%s run=%s run_at=%s attention=%s timer=%s\n' \
+      "$comp" "$version" "$(tr -cd 'a-z-' <<<"${result:-}")" "$(tr -cd '0-9' <<<"${at:-}")" \
+      "$(tr -cd "$VERSION_CHARS" <<<"${a:-}")" "$(tr -cd "$VERSION_CHARS" <<<"${b:-}")" \
+      "$(tr -cd 'a-z-' <<<"${run_result:-}")" "$(tr -cd '0-9' <<<"${run_at:-}")" \
+      "${attention:-}" "${timer:-}"
+  done
+  # Ubuntu's own automatic security updates: when they last ran, what waits.
+  log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || true)"
+  read -r pending security <<<"$(security_counts)" || true
+  printf 'component=ubuntu version=%s result= at=%s from= to= run= run_at= pending=%s security=%s\n' \
+    "$( (. /etc/os-release 2>/dev/null && echo "${VERSION_ID:-}") | tr -cd '0-9.')" \
+    "$(tr -cd '0-9' <<<"${log_at:-}")" "$(tr -cd '0-9' <<<"${pending:-}")" "$(tr -cd '0-9' <<<"${security:-}")"
+}
+
+install_timer() {
+  cat >/etc/systemd/system/hoa-host-updates.service <<UNIT
+[Unit]
+Description=HOA portal: guarded weekly update of Docker and Falco (D-UPDATES)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/infra/poc/host-updates.sh run
+# The lock wait (30 min), an update, a check and a way back each with their own waits.
+TimeoutStartSec=7200
+UNIT
+  cat >/etc/systemd/system/hoa-host-updates.timer <<'UNIT'
+[Unit]
+Description=HOA portal: weekly guarded update of Docker and Falco, Sunday night
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now hoa-host-updates.timer >/dev/null 2>&1 \
+    || echo "WARNING: the weekly Docker and Falco update timer could not be started." >&2
+}
+
+case "${1:-}" in
+  run) run ;;
+  report) report ;;
+  install-timer) install_timer ;;
+  -h|--help) sed -n '2,30p' "$0" ;;
+  *) echo "Usage: host-updates.sh run|report|install-timer" >&2; exit 2 ;;
+esac

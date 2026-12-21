@@ -4041,3 +4041,27 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 **Owner's request** (Steve, 2026-12-19): "put a setting in for the board/committee on whether names are shown or not."
 
 **How**: `VolunteerActivity.show_names` (operations 0030, default on, the D-VOLUNTEER behavior): on, neighbors who accepted the terms see a first name and last initial on the activity, turn and swap pages; off, they see "Taken" and "A neighbor". The people running the activity (its committee and the board, plus the manager and auditor on the board side) always see full names. Set on the activity's form ("Show volunteers' names to neighbors") by whoever runs it; the change is audited like any other activity field. The season strip names nobody either way.
+
+## D-TUNNEL-GUARD. The tunnel connector keeps itself current and recovers from a bad update (owner, 2026-12-20)
+
+**Owner's request** (Steve, 2026-12-20): "There needs to be a way to keep the Cloudflare tunnel up to date, and auto recover if it fails to update."
+
+**Kept up to date** as before (D57): the compose file pins cloudflared by release and digest, Dependabot proposes each new release weekly, CI tests it, and the merged pin reaches the server with a portal release. Not a daily pull of `latest`: what runs is still what CI tested.
+
+**Recovery.** cloudflared now has a health check that asks cloudflared itself whether the tunnel is connected (`cloudflared tunnel ready`; the readiness page listens on the container's loopback only). The server remembers the last version that connected. A pinned version that does not connect for three minutes is held back and the last good one is put back (a small compose override every portal script adds, so no restart brings the failing one back); it is tried again when a newer version arrives or after seven days, in case the failure was an outage. A stuck connector on a version that worked is recreated, at most once every ten minutes. The check runs from the agent before anything that needs the database, so it works while the portal itself is down.
+
+**Visible** on System administration → Updates and restarts (Tunnel connector: running, in this release, newest from Cloudflare, last change) and as the "Tunnel software" health check, which fails while a version is held back, the tunnel has been down five minutes, or the running version is nine months behind the newest (Cloudflare supports a release for a year after a newer one).
+
+**Trade-offs.** A rollback after an outage that happened to coincide with an update keeps the older version up to seven days (still supported). The newest-release lookup reads cloudflared's public GitHub tags once a day from the host (no token, no personal data).
+
+## D-UPDATES. Every piece of the server's software kept current, checked and shown (owner, 2026-12-21)
+
+**Owner's question** (Steve, 2026-12-21): "the CF tunnel is one example, is there anything else we should be checking for to keep updated?" He approved the plan (the coordinator's relay, 15:12 UTC; "Yes, you can add them", 15:13 UTC).
+
+**What was already current**: Ubuntu's security updates (daily, no automatic reboot), the Python libraries and the Python base image (Dependabot, weekly, automatic merge on a green CI; security fixes at once), the service images (Dependabot, weekly), the virus signatures (twice a day), the GitHub Actions (Dependabot). Playwright, axe-core, Trivy, ZAP, Nuclei and CI's Postgres services are in `.github/upstreams.yaml` for the Monday maintenance session.
+
+**What was missing, and what was added**: (1) Docker Engine, Compose, containerd and Buildx (Docker's own package source) and Falco (its own) were never updated: a guarded weekly run on Sunday night updates them, checks the portal and the tunnel come back, and puts the old versions back if not. A Docker update restarts the containers, about a minute without the site, at night. (2) Only cloudflared went back by itself (D-TUNNEL-GUARD): ClamAV now does too; Postgres and the file store hold data, so they are watched and reported, never put back by themselves. (3) System administration → Updates and restarts shows Server software: each component, its version, its last change and whether it worked; the Server updates health check fails while something had to go back or failed, a weekly or daily run has stopped, or a service is unhealthy since its update.
+
+**Not added**: a Dependabot npm entry. The Playwright npm version must match the Playwright container image (a guard test), which Dependabot cannot move, so its pull requests would never pass on their own; Playwright and axe-core stay with the Monday maintenance session's upstream check, which moves both together. Mailpit is not run on the server (local development only).
+
+**Trade-offs**: an automatic downgrade needs the old package version still in the source (Docker's and Falco's keep them); if it is gone the run reports "failed" and a person decides. The weekly run never runs while the portal is unhealthy or during an update or server task.

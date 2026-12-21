@@ -1,0 +1,15 @@
+# The server's own software (D-UPDATES, owner 2026-12-21): Docker, Compose,
+# containerd, Buildx and Falco updated weekly with a check and a way back;
+# every component shown on System administration -> Updates and restarts.
+- feature: "Weekly guarded update of Docker Engine, Compose, containerd, Buildx and Falco: only newer versions, never while the portal is unhealthy, the portal and the tunnel checked afterwards (Falco restarted and checked), the noted versions put back when it does not come back healthy, a failed way back reported; nothing managed where Docker is not from Docker's packages; the timer and the agent's lock wired"
+  since: "0.150"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_server_updates\\.py::test_(newer_docker|an_update_that_leaves|a_rollback_that|nothing_is_touched|everything_current|an_older_candidate|falco_is|without_dockers|the_timer_and)"]
+- feature: "The host software report is one safe line per component (Docker, containerd, Falco, Ubuntu's automatic updates with what waits); a strange version never reaches it"
+  since: "0.150"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_server_updates\\.py::test_(the_report_is|a_strange_version)"]
+- feature: "Server software panel on Updates and restarts (sysadmins only): each component, its version and last change; Server updates health check fails while a weekly update had to go back (until a later good run), ClamAV is held back, the database is unhealthy since its update, the weekly run stopped for 15 days or Ubuntu's for 3; the tunnel left to its own check; strange values never reach the page; the failing check opens the panel"
+  since: "0.150"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_server_updates\\.py::test_(the_panel_lists|no_report_means|the_check_passes|a_rolled_back|a_held_back_clamav|a_stopped_weekly|the_tunnel_is_left|strange_values|the_updates_page|a_failing_check|weekly_and_daily)"]

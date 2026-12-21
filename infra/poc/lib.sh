@@ -1086,3 +1086,128 @@ keep_previous_image() {
   docker image rm "$PORTAL_IMAGE_REPO:building-from" >/dev/null 2>&1 || true
   return 0
 }
+
+# --- The image guard (D-TUNNEL-GUARD, D-UPDATES) -----------------------------
+# infra/poc/image-guard.sh watches the pinned service images after updates.
+# Its state is in $IMAGE_GUARD_DIR/<service>/: the last image that was healthy
+# (last-good) and, after a new one failed, hold.yml: a compose file that puts
+# last-good back. Every portal script adds the holds to its compose command
+# (image_holds_apply), so no restart or update brings a failing image back.
+IMAGE_GUARD_DIR="${IMAGE_GUARD_DIR:-/var/lib/hoa-portal/image-guard}"
+# The services whose image goes back by itself (stateless), and each one's
+# image repository. Postgres and the file store hold data: watched only.
+GUARD_ROLLBACK_SERVICES=(cloudflared clamav)
+# shellcheck disable=SC2034  # read by image-guard.sh
+GUARD_WATCH_SERVICES=(postgres seaweedfs)
+
+# guard_repo <service>: the image repository the compose files pin for it.
+guard_repo() {
+  case "$1" in
+    cloudflared) echo "cloudflare/cloudflared" ;;
+    clamav) echo "clamav/clamav" ;;
+    postgres) echo "postgres" ;;
+    seaweedfs) echo "chrislusf/seaweedfs" ;;
+    *) return 1 ;;
+  esac
+}
+
+# guard_ref_ok <service> <ref>: true for that service's pinned reference only
+# (its repository, a plain tag, a sha256 digest).
+guard_ref_ok() {
+  local repo
+  repo="$(guard_repo "$1")" || return 1
+  [[ "${2:-}" =~ ^[a-z0-9/._-]+:[A-Za-z0-9._-]{1,40}@sha256:[0-9a-f]{64}$ ]] || return 1
+  [ "${2%%:*}" = "$repo" ]
+}
+
+# guard_version <service> <ref>: the tag in a pinned reference.
+guard_version() {
+  local ref="${2:-}"
+  guard_ref_ok "$1" "$ref" || return 1
+  ref="${ref%%@*}"
+  printf '%s\n' "${ref##*:}"
+}
+
+# guard_pinned <service>: the image the checkout's compose files pin for it.
+guard_pinned() {
+  local repo ref dir="${APP_DIR:-.}"
+  repo="$(guard_repo "$1")" || return 1
+  ref="$(cat "$dir/docker-compose.yml" "$dir/docker-compose.tunnel.yml" 2>/dev/null \
+    | sed -nE "s#^[[:space:]]+image:[[:space:]]*(${repo//./\\.}:[^[:space:]\#]+).*#\\1#p" | head -1)" || true
+  guard_ref_ok "$1" "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# guard_hold_ref <service>: the image <service>'s hold file puts back, only
+# when the file is exactly what image-guard.sh writes (comments, three lines).
+guard_hold_ref() {
+  local svc="$1" file="$IMAGE_GUARD_DIR/$1/hold.yml" body ref
+  [ -f "$file" ] || return 1
+  body="$(grep -v -e '^#' -e '^[[:space:]]*$' "$file" 2>/dev/null | head -4)" || return 1
+  ref="$(sed -n '3s/^    image: //p' <<<"$body")"
+  [ "$(sed -n 1p <<<"$body")" = "services:" ] || return 1
+  [ "$(sed -n 2p <<<"$body")" = "  $svc:" ] || return 1
+  [ -z "$(sed -n 4p <<<"$body")" ] || return 1
+  guard_ref_ok "$svc" "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# guard_hold_write <service> <ref>: write its hold.yml (atomic rename).
+guard_hold_write() {
+  local svc="$1" ref="$2" dir="$IMAGE_GUARD_DIR/$1" tmp
+  guard_ref_ok "$svc" "$ref" || return 1
+  install -d -m 755 "$dir"
+  tmp="$(mktemp "$dir/.hold.XXXXXX")"
+  printf '%s\n' \
+    "# Written by infra/poc/image-guard.sh: the newer $svc image was not healthy," \
+    "# so the last one that was is put back. Removed by itself when a newer" \
+    "# image arrives with an update, or after 7 days to try again." \
+    "services:" "  $svc:" "    image: $ref" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dir/hold.yml"
+}
+
+# guard_hold_clear <service>: forget its hold (and what failed).
+guard_hold_clear() {
+  rm -f "$IMAGE_GUARD_DIR/$1/hold.yml" "$IMAGE_GUARD_DIR/$1/failed" "$IMAGE_GUARD_DIR/$1/held-at"
+}
+
+# image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
+# image back. A hold on an image the checkout no longer pins (a newer one came
+# with an update) is dropped instead, so the new one is tried. Needs COMPOSE.
+image_holds_apply() {
+  local svc hold failed pinned
+  for svc in "${GUARD_ROLLBACK_SERVICES[@]}"; do
+    hold="$IMAGE_GUARD_DIR/$svc/hold.yml"
+    [ -e "$hold" ] || continue
+    if ! guard_hold_ref "$svc" >/dev/null; then
+      echo "WARNING: ignoring $hold: it is not a hold written by image-guard.sh." >&2
+      continue
+    fi
+    failed="$(head -c 300 "$IMAGE_GUARD_DIR/$svc/failed" 2>/dev/null | head -1)" || true
+    pinned="$(guard_pinned "$svc")" || pinned=""
+    if [ -n "$pinned" ] && [ "$failed" != "$pinned" ]; then
+      echo "A newer $svc image ($(guard_version "$svc" "$pinned")) came with this update: trying it (the hold on the one that failed is lifted)."
+      guard_hold_clear "$svc"
+      continue
+    fi
+    COMPOSE+=(-f "$hold")
+  done
+  return 0
+}
+
+# guard_value <key> <allowed characters>  (stdin: one of image-guard.sh's
+# report line): that key's value, reduced to the characters given, at most 40.
+guard_value() {
+  local line word words=()
+  line="$(head -c 1000 | head -1)" || true
+  read -ra words <<<"$line" || true
+  for word in "${words[@]}"; do
+    if [ "${word%%=*}" = "$1" ]; then
+      word="$(printf '%s' "${word#*=}" | tr -cd "$2")"
+      printf '%s' "${word:0:40}"
+      return 0
+    fi
+  done
+  return 0
+}
