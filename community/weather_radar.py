@@ -1,20 +1,24 @@
 """Weather radar on the weather page (D-WEATHER-RADAR; owner 2026-12-20: "is there a map or
-radar that can also be shown on the actual weather page?").
+radar that can also be shown on the actual weather page?", then 2026-12-21 "can we make the
+radar nicer?").
 
-The picture is the National Weather Service's own local radar loop (radar.weather.gov, the
-"standard" RIDGE loop: an animated GIF of the last hour of rain and snow over a base map with
-towns and roads, about 300 KB). It is free, needs no key or account, and as a work of the
-U.S. government it carries no licence terms; its NWS heading is part of the picture.
+The portal draws its own radar map in the site's look, light and dark: a quiet base map of the
+area around the community (state and county lines, main roads, built-up areas and towns, from
+the Census Bureau's TIGERweb service), the National Weather Service's radar mosaic on top (base
+reflectivity, quality-controlled, from NOAA's map server, smoothed), the community as a green
+dot, and an hour's loop (seven frames ten minutes apart, the time on each) as an animated WebP.
+Both sources are U.S. government works: free, no key, no account, no licence terms and no
+credit rule, so the page names no one beside the map. The radar mosaic covers the lower 48
+states; a location outside it shows no radar.
 
-The radar site is the WSR-88D nearest the community's location (``STATIONS``, from the
-weather service's own station list; none farther than ``MAX_KM``, so a location outside the
-US shows no radar). The worker reads the loop on the same tick as the weather
-(``community.tasks.helper_weather``) and keeps it in the shared cache; the page shows it from
-the portal (``weather_radar`` view), so a visitor's browser never contacts the weather service,
-the site's CSP stays ``img-src 'self'`` and nothing waits on the service. One fixed host, no
-redirects, a size cap, and the answer must be a GIF that Pillow opens, within size, or it is
-dropped. It is read on every 15-minute tick whatever the weather interval, and a loop older
-than 25 minutes is never shown; the page says when it was read.
+The worker draws it (``refresh``, on every 15-minute tick while the weather page is on, from
+``community.tasks.helper_weather``) and keeps both pictures in the shared cache; the page
+shows them from the portal (``weather_radar`` view), so a visitor's browser never contacts
+either service, the site's CSP stays ``img-src 'self'`` and nothing waits on a service. The
+base map is drawn once per location and kept 30 days. Two fixed hosts, no redirects, a size
+cap on every answer, and every picture from NOAA must be a PNG that Pillow decodes, or it is
+dropped. A loop older than 25 minutes is never shown; the page says when it was drawn. Only
+the community's area (about 300 km across, rounded) leaves the portal.
 """
 
 from __future__ import annotations
@@ -22,225 +26,114 @@ from __future__ import annotations
 import datetime as _dt
 import http.client
 import io
+import json
 import math
-import re
 import urllib.error
+import urllib.parse
 
 from core.outbound import http_request
 
-HOST = "radar.weather.gov"
-LOOP_URL = "https://radar.weather.gov/ridge/standard/{station}_loop.gif"
-PAGE_URL = "https://radar.weather.gov/station/{station}/standard"
-CACHE_KEY = "weather_radar"  # the station and read time (small: the page reads it)
-GIF_KEY = "weather_radar_gif"  # the picture itself (only the picture's own address reads it)
-MAX_BYTES = 3 * 1024 * 1024
-MAX_SIDE = 1600
-MAX_FRAMES = 60
-# Read on every worker tick (the radar has no key and no quota), so the loop is never older
-# than this, whatever the board's weather interval (stand-in SIR-503).
+RADAR_URL = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
+MAP_URL = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/{service}/MapServer/{layer}/query"
+HOSTS = ("opengeo.ncep.noaa.gov", "tigerweb.geo.census.gov")
+FULL_RADAR = "https://radar.weather.gov/"
+CACHE_KEY = "weather_radar"  # the place and draw time (small: the page reads it)
+PICTURE_KEY = "weather_radar_pictures"  # the two loops (only the picture's own address reads it)
+MAP_KEY = "weather_radar_map"  # the drawn base map, per place (30 days)
+MAP_SECONDS = 30 * 24 * 3600
+W, H = 900, 600
+SPAN_KM = 300
+FRAMES = 7
+STEP_MINUTES = 10
+SCALE = 2  # the map is drawn at twice the size and scaled down (smooth lines)
+TIMEOUT = 30
+MAX_JSON = 6 * 1024 * 1024
+MAX_PNG = 2 * 1024 * 1024
+MAX_POINTS = 400_000
+# Read on every worker tick (no key, no quota), so the loop is never older than this,
+# whatever the board's weather interval.
 EVERY_MINUTES = 15
 STALE_MINUTES = 25
-MAX_KM = 400
-TIMEOUT = 20
-STATION_RE = re.compile(r"^[A-Z]{4}$")
+THEMES = ("light", "dark")
+# The radar mosaic's area (the lower 48 states, with a margin).
+CONUS = (23.0, 51.0, -126.0, -65.0)
 
-# (id, latitude, longitude): the weather service's WSR-88D sites with a RIDGE loop
-# (api.weather.gov/radar/stations?stationType=WSR-88D, 2026-12-21; the three overseas
-# military sites without a loop left out).
-STATIONS = (
-    ("KABR", 45.46, -98.41),
-    ("KABX", 35.15, -106.82),
-    ("KAKQ", 36.98, -77.01),
-    ("KAMA", 35.23, -101.71),
-    ("KAMX", 25.61, -80.41),
-    ("KAPX", 44.91, -84.72),
-    ("KARX", 43.82, -91.19),
-    ("KATX", 48.19, -122.5),
-    ("KBBX", 39.5, -121.63),
-    ("KBGM", 42.2, -75.98),
-    ("KBHX", 40.5, -124.29),
-    ("KBIS", 46.77, -100.76),
-    ("KBLX", 45.85, -108.61),
-    ("KBMX", 33.17, -86.77),
-    ("KBOX", 41.96, -71.14),
-    ("KBRO", 25.92, -97.42),
-    ("KBUF", 42.95, -78.74),
-    ("KBYX", 24.6, -81.7),
-    ("KCAE", 33.95, -81.12),
-    ("KCBW", 46.04, -67.81),
-    ("KCBX", 43.49, -116.24),
-    ("KCCX", 40.92, -78.0),
-    ("KCLE", 41.41, -81.86),
-    ("KCLX", 32.66, -81.04),
-    ("KCRP", 27.78, -97.51),
-    ("KCXX", 44.51, -73.17),
-    ("KCYS", 41.15, -104.81),
-    ("KDAX", 38.5, -121.68),
-    ("KDDC", 37.76, -99.97),
-    ("KDFX", 29.27, -100.28),
-    ("KDGX", 32.28, -89.98),
-    ("KDIX", 39.95, -74.41),
-    ("KDLH", 46.84, -92.21),
-    ("KDMX", 41.73, -93.72),
-    ("KDOX", 38.83, -75.44),
-    ("KDTX", 42.7, -83.47),
-    ("KDVN", 41.61, -90.58),
-    ("KDYX", 32.54, -99.25),
-    ("KEAX", 38.81, -94.26),
-    ("KEMX", 31.89, -110.63),
-    ("KENX", 42.59, -74.06),
-    ("KEOX", 31.46, -85.46),
-    ("KEPZ", 31.87, -106.7),
-    ("KESX", 35.7, -114.89),
-    ("KEVX", 30.57, -85.92),
-    ("KEWX", 29.7, -98.03),
-    ("KEYX", 35.1, -117.56),
-    ("KFCX", 37.02, -80.27),
-    ("KFDR", 34.36, -98.98),
-    ("KFDX", 34.63, -103.62),
-    ("KFFC", 33.36, -84.57),
-    ("KFSD", 43.59, -96.73),
-    ("KFSX", 34.57, -111.2),
-    ("KFTG", 39.79, -104.55),
-    ("KFWS", 32.57, -97.3),
-    ("KGGW", 48.21, -106.62),
-    ("KGJX", 39.06, -108.21),
-    ("KGLD", 39.37, -101.7),
-    ("KGRB", 44.5, -88.11),
-    ("KGRK", 30.72, -97.38),
-    ("KGRR", 42.89, -85.54),
-    ("KGSP", 34.88, -82.22),
-    ("KGWX", 33.9, -88.33),
-    ("KGYX", 43.89, -70.26),
-    ("KHDC", 30.52, -90.41),
-    ("KHDX", 33.08, -106.12),
-    ("KHGX", 29.47, -95.08),
-    ("KHNX", 36.31, -119.63),
-    ("KHPX", 36.74, -87.28),
-    ("KHTX", 34.93, -86.08),
-    ("KICT", 37.65, -97.44),
-    ("KICX", 37.59, -112.86),
-    ("KILN", 39.42, -83.82),
-    ("KILX", 40.15, -89.34),
-    ("KIND", 39.71, -86.28),
-    ("KINX", 36.17, -95.56),
-    ("KIWA", 33.29, -111.67),
-    ("KIWX", 41.36, -85.7),
-    ("KJAX", 30.48, -81.7),
-    ("KJGX", 32.67, -83.35),
-    ("KJKL", 37.59, -83.31),
-    ("KLBB", 33.65, -101.81),
-    ("KLCH", 30.13, -93.22),
-    ("KLGX", 47.12, -124.11),
-    ("KLNX", 41.96, -100.58),
-    ("KLOT", 41.6, -88.08),
-    ("KLRX", 40.74, -116.8),
-    ("KLSX", 38.7, -90.68),
-    ("KLTX", 33.99, -78.43),
-    ("KLVX", 37.98, -85.94),
-    ("KLWX", 38.98, -77.49),
-    ("KLZK", 34.84, -92.26),
-    ("KMAF", 31.94, -102.19),
-    ("KMAX", 42.08, -122.72),
-    ("KMBX", 48.39, -100.86),
-    ("KMHX", 34.78, -76.88),
-    ("KMKX", 42.97, -88.55),
-    ("KMLB", 28.11, -80.65),
-    ("KMOB", 30.68, -88.24),
-    ("KMPX", 44.85, -93.57),
-    ("KMQT", 46.53, -87.55),
-    ("KMRX", 36.17, -83.4),
-    ("KMSX", 47.04, -113.99),
-    ("KMTX", 41.26, -112.45),
-    ("KMUX", 37.16, -121.9),
-    ("KMVX", 47.53, -97.32),
-    ("KMXX", 32.54, -85.79),
-    ("KNKX", 32.92, -117.04),
-    ("KNQA", 35.34, -89.87),
-    ("KOAX", 41.32, -96.37),
-    ("KOHX", 36.25, -86.56),
-    ("KOKX", 40.87, -72.86),
-    ("KOTX", 47.68, -117.63),
-    ("KPAH", 37.07, -88.77),
-    ("KPBZ", 40.53, -80.22),
-    ("KPDT", 45.69, -118.85),
-    ("KPOE", 31.16, -92.98),
-    ("KPUX", 38.46, -104.18),
-    ("KRAX", 35.67, -78.49),
-    ("KRGX", 39.75, -119.46),
-    ("KRIW", 43.07, -108.48),
-    ("KRLX", 38.31, -81.72),
-    ("KRTX", 45.71, -122.96),
-    ("KSFX", 43.11, -112.69),
-    ("KSGF", 37.24, -93.4),
-    ("KSHV", 32.45, -93.84),
-    ("KSJT", 31.37, -100.49),
-    ("KSOX", 33.82, -117.64),
-    ("KSRX", 35.29, -94.36),
-    ("KTBW", 27.71, -82.4),
-    ("KTFX", 47.46, -111.39),
-    ("KTLH", 30.4, -84.33),
-    ("KTLX", 35.33, -97.28),
-    ("KTWX", 39.0, -96.23),
-    ("KTYX", 43.76, -75.68),
-    ("KUDX", 44.12, -102.83),
-    ("KUEX", 40.32, -98.44),
-    ("KVAX", 30.89, -83.0),
-    ("KVBX", 34.84, -120.4),
-    ("KVNX", 36.74, -98.13),
-    ("KVTX", 34.41, -119.18),
-    ("KVWX", 38.26, -87.72),
-    ("KYUX", 32.5, -114.66),
-    ("PABC", 60.79, -161.88),
-    ("PACG", 56.85, -135.53),
-    ("PAEC", 64.51, -165.29),
-    ("PAHG", 60.73, -151.35),
-    ("PAIH", 59.46, -146.3),
-    ("PAKC", 58.68, -156.63),
-    ("PAPD", 65.04, -147.5),
-    ("PGUA", 13.46, 144.81),
-    ("PHKI", 21.89, -159.55),
-    ("PHKM", 20.13, -155.78),
-    ("PHMO", 21.13, -157.18),
-    ("PHWA", 19.09, -155.57),
-    ("TJUA", 18.12, -66.08),
-)
+# (service, layer, fields, generalization in meters): TIGERweb's layers for the base map.
+LAYERS = {
+    "states": ("tigerWMS_Current", 80, "", 500),
+    "counties": ("tigerWMS_Current", 82, "", 400),
+    "urban": ("tigerWMS_Current", 88, "", 300),
+    "roads": ("Transportation", 1, "", 250),
+    "places": ("tigerWMS_Current", 28, "BASENAME,AREALAND,CENTLAT,CENTLON,CBSAPCI", 2000),
+}
+
+# Colors per theme (RGBA), quiet so the radar stands out; the page's card gives the background.
+STYLE = {
+    "light": {
+        "urban": (128, 128, 128, 34),
+        "county": (120, 120, 120, 70),
+        "road": (196, 140, 60, 120),
+        "state": (100, 100, 100, 170),
+        "dot": (110, 110, 110, 220),
+        "label": (88, 88, 88, 255),
+        "halo": (255, 255, 255, 170),
+        "home": (31, 90, 67, 255),
+        "home_ring": (255, 255, 255, 240),
+        "pill": (24, 34, 29, 190),
+    },
+    "dark": {
+        "urban": (200, 210, 205, 22),
+        "county": (190, 200, 195, 55),
+        "road": (214, 160, 80, 110),
+        "state": (210, 215, 212, 140),
+        "dot": (200, 206, 203, 220),
+        "label": (208, 214, 210, 255),
+        "halo": (15, 21, 18, 190),
+        "home": (111, 212, 154, 255),
+        "home_ring": (15, 21, 18, 240),
+        "pill": (232, 238, 234, 215),
+    },
+}
 
 
 class RadarError(Exception):
     pass
 
 
-def _km(a: tuple[float, float], b: tuple[float, float]) -> float:
-    lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = (
-        math.sin((lat2 - lat1) / 2) ** 2
-        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
-    )
-    return 6371.0 * 2 * math.asin(math.sqrt(min(1.0, h)))
+# --- Where ------------------------------------------------------------------------------------
 
 
-def nearest(loc: tuple[float, float] | None) -> str:
-    """The id of the radar site nearest ``loc`` ("" when none is within ``MAX_KM``)."""
+def covered(loc: tuple[float, float] | None) -> bool:
+    """Whether the radar mosaic covers ``loc``."""
     if loc is None:
-        return ""
-    best, best_km = "", float(MAX_KM)
-    for station, lat, lon in STATIONS:
-        km = _km(loc, (lat, lon))
-        if km <= best_km:
-            best, best_km = station, km
-    return best
+        return False
+    lat, lon = loc
+    return CONUS[0] <= lat <= CONUS[1] and CONUS[2] <= lon <= CONUS[3]
 
 
-def station() -> str:
-    """The community's radar site, from its location setting."""
+def place() -> tuple[float, float] | None:
+    """The community's location (rounded as the weather is), when the radar covers it."""
     from core import weather
 
-    return nearest(weather.location())
+    loc = weather.location()
+    return loc if covered(loc) else None
 
 
-def page_url(site: str) -> str:
-    return PAGE_URL.format(station=site.lower()) if STATION_RE.match(site or "") else ""
+def _merc(lat: float, lon: float) -> tuple[float, float]:
+    r = 6378137.0
+    lat = max(min(lat, 85.0), -85.0)
+    return r * math.radians(lon), r * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+
+
+def bbox(loc: tuple[float, float]) -> tuple[float, float, float, float]:
+    """The map's area in web mercator meters: ``SPAN_KM`` across, centered on ``loc``."""
+    cx, cy = _merc(*loc)
+    half_w = SPAN_KM * 500 / math.cos(math.radians(loc[0]))
+    half_h = half_w * H / W
+    return (round(cx - half_w), round(cy - half_h), round(cx + half_w), round(cy + half_h))
+
+
+# --- Reading ----------------------------------------------------------------------------------
 
 
 def _opener():
@@ -253,55 +146,281 @@ def _opener():
     return urllib.request.build_opener(_NoRedirect)
 
 
-def _checked(data: bytes, expected: int | None = None) -> bytes:
-    """``data`` when it is a whole GIF within the size limits, else RadarError. Every frame is
-    decoded: ``verify()`` alone passes a GIF cut short (stand-in SIR-001)."""
-    if len(data) > MAX_BYTES:
-        raise RadarError("The radar picture was too large.")
-    if expected is not None and len(data) != expected:
-        raise RadarError("The radar picture was cut short.")
-    if not data.startswith((b"GIF87a", b"GIF89a")):
-        raise RadarError("The radar picture was not a GIF.")
+def _get(url: str, kind: str, limit: int) -> bytes:
+    """One answer from a fixed host: ``kind`` content, at most ``limit`` bytes, or RadarError."""
+    if urllib.parse.urlsplit(url).hostname not in HOSTS:
+        raise RadarError("Not a radar host.")
+    request = http_request(url, headers={"Accept": kind})
+    try:
+        with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https hosts
+            got = response.headers.get("Content-Type", "")
+            data = response.read(limit + 1)
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
+        # HTTPException: a download cut off part way (IncompleteRead).
+        raise RadarError("The radar service did not answer.") from None
+    if len(data) > limit:
+        raise RadarError("The radar service's answer was too large.")
+    if not got.split(";")[0].strip().endswith(kind.split("/")[-1]):
+        raise RadarError("The radar service sent something else.")
+    return data
+
+
+def _number(value, low, high) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if low <= n <= high and math.isfinite(n) else None
+
+
+def _lines(geometry) -> list[list[tuple[float, float]]]:
+    """A feature's rings or paths as lists of (x, y), every number checked."""
+    out = []
+    if not isinstance(geometry, dict):
+        return out
+    for part in (geometry.get("rings") or []) + (geometry.get("paths") or []):
+        if not isinstance(part, list):
+            continue
+        line = []
+        for point in part:
+            if isinstance(point, list) and len(point) >= 2:
+                x, y = _number(point[0], -2.1e7, 2.1e7), _number(point[1], -2.1e7, 2.1e7)
+                if x is not None and y is not None:
+                    line.append((x, y))
+        if len(line) >= 2:
+            out.append(line)
+    return out
+
+
+def _features(box) -> dict:
+    """The base map's features in ``box``: lines per layer and towns (name, lat, lon, main)."""
+    found: dict = {}
+    points = 0
+    for name, (service, layer, fields, offset) in LAYERS.items():
+        query = {
+            "where": "1=1",
+            "geometry": ",".join(str(v) for v in box),
+            "geometryType": "esriGeometryEnvelope",
+            "inSR": 3857,
+            "outSR": 3857,
+            "spatialRel": "esriSpatialRelIntersects",
+            "outFields": fields,
+            "returnGeometry": "false" if name == "places" else "true",
+            "maxAllowableOffset": offset,
+            "f": "json",
+        }
+        url = MAP_URL.format(service=service, layer=layer) + "?" + urllib.parse.urlencode(query)
+        try:
+            data = json.loads(_get(url, "application/json", MAX_JSON))
+        except (ValueError, RecursionError):
+            raise RadarError("The map service's answer could not be read.") from None
+        rows = data.get("features") if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            raise RadarError("The map service's answer could not be read.")
+        if name == "places":
+            towns = []
+            for row in rows:
+                a = row.get("attributes") if isinstance(row, dict) else None
+                if not isinstance(a, dict):
+                    continue
+                label = a.get("BASENAME")
+                lat, lon = _number(a.get("CENTLAT"), -90, 90), _number(a.get("CENTLON"), -180, 180)
+                if not isinstance(label, str) or lat is None or lon is None:
+                    continue
+                area = _number(a.get("AREALAND"), 0, 1e12) or 0.0
+                towns.append(
+                    (" ".join(label.split())[:30], lat, lon, a.get("CBSAPCI") == "Y", area)
+                )
+            found[name] = towns
+            continue
+        lines = []
+        for row in rows:
+            for line in _lines(row.get("geometry") if isinstance(row, dict) else None):
+                points += len(line)
+                if points > MAX_POINTS:
+                    raise RadarError("The map service's answer was too large.")
+                lines.append(line)
+        found[name] = lines
+    return found
+
+
+def _font(size: int):
+    from PIL import ImageFont
+
+    return ImageFont.load_default(size=size)
+
+
+def _draw_map(features: dict, box, loc) -> dict:
+    """The base map (under the radar) and its labels (over it), per theme, as PNG bytes."""
+    from PIL import Image, ImageDraw
+
+    s = SCALE
+
+    def px(x, y):
+        return ((x - box[0]) / (box[2] - box[0]) * W * s, (box[3] - y) / (box[3] - box[1]) * H * s)
+
+    out = {}
+    for theme in THEMES:
+        c = STYLE[theme]
+        under = Image.new("RGBA", (W * s, H * s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(under, "RGBA")
+        for line in features.get("urban", []):
+            if len(line) > 2:
+                d.polygon([px(*p) for p in line], fill=c["urban"])
+        for line in features.get("counties", []):
+            d.line([px(*p) for p in line], fill=c["county"], width=s)
+        for line in features.get("roads", []):
+            d.line([px(*p) for p in line], fill=c["road"], width=round(1.6 * s), joint="curve")
+        for line in features.get("states", []):
+            d.line([px(*p) for p in line], fill=c["state"], width=round(1.6 * s))
+        over = Image.new("RGBA", (W * s, H * s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(over, "RGBA")
+        font = _font(13 * s)
+        towns = sorted(features.get("places", []), key=lambda t: (not t[3], -t[4]))
+        taken: list[tuple[float, float, float, float]] = []
+        for label, lat, lon, _main, _area in towns[:60]:
+            x, y = px(*_merc(lat, lon))
+            if not (30 * s < x < (W - 130) * s and 20 * s < y < (H - 45) * s):
+                continue
+            box_ = (x - 8 * s, y - 12 * s, x + (10 + 8 * len(label)) * s, y + 12 * s)
+            if any(
+                not (box_[2] < t[0] or box_[0] > t[2] or box_[3] < t[1] or box_[1] > t[3])
+                for t in taken
+            ):
+                continue
+            taken.append(box_)
+            d.ellipse((x - 2.5 * s, y - 2.5 * s, x + 2.5 * s, y + 2.5 * s), fill=c["dot"])
+            d.text(
+                (x + 6 * s, y),
+                label,
+                font=font,
+                fill=c["label"],
+                anchor="lm",
+                stroke_width=2 * s,
+                stroke_fill=c["halo"],
+            )
+            if len(taken) >= 12:
+                break
+        mx, my = W / 2 * s, H / 2 * s
+        d.ellipse((mx - 11 * s, my - 11 * s, mx + 11 * s, my + 11 * s), fill=(*c["home"][:3], 70))
+        d.ellipse((mx - 8 * s, my - 8 * s, mx + 8 * s, my + 8 * s), fill=c["home_ring"])
+        d.ellipse((mx - 5.5 * s, my - 5.5 * s, mx + 5.5 * s, my + 5.5 * s), fill=c["home"])
+        layers = {}
+        for name, img in (("under", under), ("over", over)):
+            buf = io.BytesIO()
+            img.resize((W, H), Image.LANCZOS).save(buf, format="PNG")
+            layers[name] = buf.getvalue()
+        out[theme] = layers
+    return out
+
+
+def _png(data: bytes):
+    """A checked PNG from NOAA as an RGBA image, else RadarError."""
     from PIL import Image
 
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RadarError("The radar picture was not a PNG.")
     try:
-        with Image.open(io.BytesIO(data)) as img:
-            if img.format != "GIF" or max(img.size) > MAX_SIDE:
-                raise RadarError("The radar picture could not be used.")
-            frames = getattr(img, "n_frames", 1)
-            if frames > MAX_FRAMES:
-                raise RadarError("The radar picture had too many frames.")
-            for frame in range(frames):
-                img.seek(frame)
-                img.load()
+        img = Image.open(io.BytesIO(data))
+        if img.format != "PNG" or img.size != (W // 2, H // 2):
+            raise RadarError("The radar picture could not be used.")
+        img.load()
+        return img.convert("RGBA")
     except RadarError:
         raise
     except Exception:  # Pillow raises many kinds for a broken or cut-off file
         raise RadarError("The radar picture could not be read.") from None
-    return data
 
 
-def fetch(site: str) -> bytes:
-    """The current loop for radar site ``site`` (the worker)."""
-    if not STATION_RE.match(site or ""):
-        raise RadarError("No radar site.")
-    request = http_request(LOOP_URL.format(station=site), headers={"Accept": "image/gif"})
-    try:
-        with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
-            kind = response.headers.get("Content-Type", "")
-            length = response.headers.get("Content-Length", "")
-            data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
-        # HTTPException: a download cut off part way (IncompleteRead) (stand-in SIR-002).
-        raise RadarError("The radar did not answer.") from None
-    if not kind.startswith("image/gif"):
-        raise RadarError("The radar picture was not a GIF.")
-    expected = int(length) if str(length).isdigit() else None
-    return _checked(data, expected)
+def frame_times(now: _dt.datetime) -> list[_dt.datetime]:
+    """The loop's moments, oldest first: the last one two minutes ago (the mosaic's delay),
+    then back in ``STEP_MINUTES`` steps; the map server gives the scan nearest each."""
+    last = (now - _dt.timedelta(minutes=2)).replace(second=0, microsecond=0)
+    return [last - _dt.timedelta(minutes=STEP_MINUTES * k) for k in range(FRAMES - 1, -1, -1)]
+
+
+def _frame(box, when: _dt.datetime):
+    query = {
+        "service": "WMS",
+        "version": "1.3.0",
+        "request": "GetMap",
+        "layers": "conus_bref_qcd",
+        "styles": "",
+        "crs": "EPSG:3857",
+        "bbox": ",".join(str(v) for v in box),
+        "width": W // 2,
+        "height": H // 2,
+        "format": "image/png",
+        "transparent": "true",
+        "time": when.astimezone(_dt.UTC).strftime("%Y-%m-%dT%H:%M:00Z"),
+    }
+    return _png(_get(RADAR_URL + "?" + urllib.parse.urlencode(query), "image/png", MAX_PNG))
+
+
+def _loop(layers: dict, frames: list) -> dict:
+    """The animated WebP per theme from the drawn map and the radar frames."""
+    from django.utils import timezone
+    from PIL import Image, ImageDraw, ImageFilter
+
+    smooth = []
+    for when, radar in frames:
+        radar = radar.resize((W, H), Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.4))
+        radar.putalpha(radar.getchannel("A").point(lambda v: int(min(255, v * 1.4) * 0.72)))
+        smooth.append((when, radar))
+    out = {}
+    font = _font(14)
+    for theme in THEMES:
+        c = STYLE[theme]
+        under = Image.open(io.BytesIO(layers[theme]["under"])).convert("RGBA")
+        over = Image.open(io.BytesIO(layers[theme]["over"])).convert("RGBA")
+        pictures = []
+        for when, radar in smooth:
+            pic = Image.alpha_composite(Image.alpha_composite(under, radar), over)
+            d = ImageDraw.Draw(pic, "RGBA")
+            d.rounded_rectangle((10, H - 36, 104, H - 10), 13, fill=c["pill"])
+            words = timezone.localtime(when).strftime("%I:%M %p").lstrip("0")
+            ink = (255, 255, 255, 255) if theme == "light" else (15, 21, 18, 255)
+            d.text((57, H - 23), words, font=font, fill=ink, anchor="mm")
+            pictures.append(pic)
+        buf = io.BytesIO()
+        pictures[0].save(
+            buf,
+            format="WEBP",
+            save_all=True,
+            append_images=pictures[1:],
+            duration=[600] * (len(pictures) - 1) + [2000],
+            loop=0,
+            quality=72,
+            method=4,
+        )
+        out[theme] = buf.getvalue()
+    return out
+
+
+def place_key(loc: tuple[float, float]) -> str:
+    return f"{loc[0]:.2f},{loc[1]:.2f}"
+
+
+def _map_for(loc) -> dict:
+    """The drawn base map for ``loc``, from the cache or drawn now (kept 30 days)."""
+    from django.core.cache import cache
+
+    kept = cache.get(MAP_KEY)
+    if isinstance(kept, dict) and kept.get("place") == place_key(loc) and kept.get("layers"):
+        return kept["layers"]
+    box = bbox(loc)
+    layers = _draw_map(_features(box), box, loc)
+    cache.set(MAP_KEY, {"place": place_key(loc), "layers": layers}, timeout=MAP_SECONDS)
+    return layers
+
+
+# --- The worker -------------------------------------------------------------------------------
 
 
 def due() -> bool:
-    """The worker's tick: read again once ``EVERY_MINUTES`` has passed (a minute early allowed)."""
+    """The worker's tick: draw again once ``EVERY_MINUTES`` has passed (a minute early allowed)."""
     from django.core.cache import cache
     from django.utils import timezone
 
@@ -310,24 +429,38 @@ def due() -> bool:
 
 
 def refresh() -> bool:
-    """Read the loop now and keep it (the worker, beside the weather). False when there's no
-    radar site near the community or the service fails: the last loop then goes stale."""
+    """Draw the loop now and keep it (the worker). False when the radar doesn't cover the
+    community or a service fails: the last loop then goes stale. A missing frame is skipped;
+    the newest one must be there."""
     from django.core.cache import cache
     from django.utils import timezone
 
-    site = station()
-    if not site:
-        cache.delete_many([CACHE_KEY, GIF_KEY])
+    loc = place()
+    if loc is None:
+        cache.delete_many([CACHE_KEY, PICTURE_KEY])
         return False
     try:
-        data = fetch(site)
+        layers = _map_for(loc)
+        box = bbox(loc)
+        frames = []
+        times = frame_times(timezone.now())
+        for when in times:
+            try:
+                frames.append((when, _frame(box, when)))
+            except RadarError:
+                if when == times[-1]:
+                    raise
+        pictures = _loop(layers, frames)
     except RadarError:
         return False
     read_at = timezone.now().isoformat()
     keep = STALE_MINUTES * 60
-    cache.set(GIF_KEY, {"gif": data, "read_at": read_at}, timeout=keep)
-    cache.set(CACHE_KEY, {"station": site, "read_at": read_at}, timeout=keep)
+    cache.set(PICTURE_KEY, {**pictures, "read_at": read_at}, timeout=keep)
+    cache.set(CACHE_KEY, {"place": place_key(loc), "read_at": read_at}, timeout=keep)
     return True
+
+
+# --- The page ---------------------------------------------------------------------------------
 
 
 def _read_at(kept) -> _dt.datetime | None:
@@ -341,8 +474,8 @@ def _read_at(kept) -> _dt.datetime | None:
 
 
 def current() -> dict | None:
-    """The kept loop's ``station`` and ``read_at`` (a datetime), or None when there's none, it's
-    stale or the community's location now points at another site. Never loads the picture."""
+    """The kept loop's ``read_at`` (a datetime), or None when there's none, it's stale or the
+    community's location has moved since. Never loads the pictures."""
     from django.core.cache import cache
     from django.utils import timezone
 
@@ -350,19 +483,23 @@ def current() -> dict | None:
     when = _read_at(kept)
     if when is None or timezone.now() - when > _dt.timedelta(minutes=STALE_MINUTES):
         return None
-    if kept.get("station") != station():
+    loc = place()
+    if loc is None or kept.get("place") != place_key(loc):
         return None
-    return {"station": kept["station"], "read_at": when}
+    return {"read_at": when}
 
 
-def picture() -> bytes | None:
-    """The kept loop's GIF, when ``current()`` holds and the picture is from the same read."""
+def picture(theme: str) -> bytes | None:
+    """The kept loop for ``theme`` (light or dark), when ``current()`` holds and the picture is
+    from the same draw."""
     from django.core.cache import cache
 
+    if theme not in THEMES:
+        return None
     meta = current()
-    kept = cache.get(GIF_KEY)
-    if meta is None or not isinstance(kept, dict) or not isinstance(kept.get("gif"), bytes):
+    kept = cache.get(PICTURE_KEY)
+    if meta is None or not isinstance(kept, dict) or not isinstance(kept.get(theme), bytes):
         return None
     if _read_at(kept) != meta["read_at"]:
         return None
-    return kept["gif"]
+    return kept[theme]

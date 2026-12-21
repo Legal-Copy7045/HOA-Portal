@@ -384,11 +384,7 @@ def page(user) -> dict:
         "sun": _sun(today),
         "rain_watch": rain_watch(user, kept.get("today_in")),
         "metric": weather_now.metric(wind_unit),
-        "radar": {
-            "page": weather_radar.page_url(radar["station"]),
-            "station": radar["station"],
-            "read_at": clock(radar["read_at"]),
-        }
+        "radar": {"read_at": clock(radar["read_at"]), "full": weather_radar.FULL_RADAR}
         if radar
         else None,
     }

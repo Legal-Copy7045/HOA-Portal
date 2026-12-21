@@ -4,9 +4,9 @@ can pull alerts, it would be good to put them on the dashboard, or a warning sig
 box that puts the alert on the weather page. Review what other datapoints that might be
 available to include - sunrise, sunset, feels like, change of precip").
 
-The radar loop is the National Weather Service's local RIDGE GIF, read by the worker beside the
-weather and served from the portal. The weather service's answers are made up here; the GIFs
-are drawn by Pillow. Fictional data only."""
+The radar is the portal's own drawing: a Census base map under NOAA's radar mosaic, drawn by
+the worker and served from the portal (owner 2026-12-21 "can we make the radar nicer?"). The
+services' answers are made up here; the pictures are drawn by Pillow. Fictional data only."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ import html
 import http.client
 import io
 import json
+import math
 from unittest import mock
+from urllib.parse import urlsplit
 
 import pytest
 from django.core.cache import cache
@@ -36,11 +38,41 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 LOC = "40.70, -79.80"  # near Pittsburgh: the KPBZ radar
 
 
-def _gif(size=(60, 55)) -> bytes:
+def _png(size=(weather_radar.W // 2, weather_radar.H // 2), rain=True) -> bytes:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    if rain:
+        for x in range(size[0] // 4, size[0] // 2):
+            for y in range(size[1] // 4, size[1] // 2):
+                img.putpixel((x, y), (60, 190, 140, 255))
     out = io.BytesIO()
-    frames = [Image.new("P", size, i) for i in (1, 2)]
-    frames[0].save(out, format="GIF", save_all=True, append_images=frames[1:], loop=0)
+    img.save(out, format="PNG")
     return out.getvalue()
+
+
+FEATURES = {
+    "states": {"features": [{"geometry": {"paths": [[[-8.95e6, 4.9e6], [-8.85e6, 5.0e6]]]}}]},
+    "counties": {
+        "features": [
+            {"geometry": {"rings": [[[-8.9e6, 4.93e6], [-8.86e6, 4.93e6], [-8.86e6, 4.98e6]]]}}
+        ]
+    },
+    "urban": {"features": []},
+    "roads": {"features": [{"geometry": {"paths": [[[-9.0e6, 4.96e6], [-8.8e6, 4.97e6]]]}}]},
+    "places": {
+        "features": [
+            {
+                "attributes": {
+                    "BASENAME": "Lakeview",
+                    "CENTLAT": "40.62",
+                    "CENTLON": "-79.95",
+                    "AREALAND": 9000000,
+                    "CBSAPCI": "Y",
+                }
+            },
+            {"attributes": {"BASENAME": "Hillcrest", "CENTLAT": "40.80", "CENTLON": "-79.60"}},
+        ]
+    },
+}
 
 
 class _Answer(io.BytesIO):
@@ -55,14 +87,26 @@ class _Answer(io.BytesIO):
         return False
 
 
-def _radar(data: bytes | None = None, kind: str = "image/gif"):
+def _radar(frame: bytes | None = None, kind: str = "image/png", features=None, fail=None):
+    """The two services, made up: TIGERweb's layers and NOAA's radar frames."""
     asked = []
-    data = _gif() if data is None else data
+    frame = _png() if frame is None else frame
+    by_layer = {
+        f"{svc}/MapServer/{layer}/": name
+        for name, (svc, layer, _f, _o) in weather_radar.LAYERS.items()
+    }
 
     class Opener:
         def open(self, request, timeout):
-            asked.append(request.full_url)
-            return _Answer(data, kind)
+            url = request.full_url
+            asked.append(url)
+            if fail is not None:
+                raise fail
+            if "tigerweb" in url:
+                name = next(v for k, v in by_layer.items() if k in url)
+                body = json.dumps((features or FEATURES)[name]).encode()
+                return _Answer(body, "application/json; charset=utf-8")
+            return _Answer(frame, kind)
 
     return mock.patch.object(weather_radar, "_opener", return_value=Opener()), asked
 
@@ -85,7 +129,13 @@ def _set(key, value):
 @pytest.fixture(autouse=True)
 def _clean(settings):
     settings.PIRATE_WEATHER_API_KEY = "demo0weather0key0fictional"
-    keys = (weather_now.CACHE_KEY, weather_now.PAGE_KEY, weather_radar.CACHE_KEY)
+    keys = (
+        weather_now.CACHE_KEY,
+        weather_now.PAGE_KEY,
+        weather_radar.CACHE_KEY,
+        weather_radar.PICTURE_KEY,
+        weather_radar.MAP_KEY,
+    )
     for key in (*keys, "weather:40.70,-79.80"):
         cache.delete(key)
     yield
@@ -114,96 +164,177 @@ def _get(client, user, name) -> str:
     return html.unescape(response.content.decode())
 
 
-# --- Which radar ------------------------------------------------------------------------------
+# --- Where -----------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("loc", "site"),
-    [
-        ((40.70, -79.80), "KPBZ"),
-        ((39.95, -75.17), "KDIX"),
-        ((51.50, -0.12), ""),  # outside the US: no radar
-        (None, ""),
-    ],
+    ("loc", "inside"),
+    [((40.70, -79.80), True), ((25.8, -80.2), True), ((51.50, -0.12), False), (None, False)],
+    ids=["oak-creek", "florida", "london", "none"],
 )
-def test_the_nearest_radar_site(loc, site):
-    assert weather_radar.nearest(loc) == site
+def test_the_radar_covers_the_lower_48_only(loc, inside):
+    assert weather_radar.covered(loc) is inside
 
 
-def test_every_site_has_a_plain_four_letter_id_and_a_place():
-    assert len(weather_radar.STATIONS) > 150
-    for site, lat, lon in weather_radar.STATIONS:
-        assert weather_radar.STATION_RE.match(site)
-        assert -90 <= lat <= 90 and -180 <= lon <= 180
+def test_the_map_area_is_about_300_km_around_the_community():
+    x0, y0, x1, y1 = weather_radar.bbox((40.70, -79.80))
+    width_km = (x1 - x0) / 1000 * math.cos(math.radians(40.70))
+    assert 290 < width_km < 310
+    assert (y1 - y0) / (x1 - x0) == pytest.approx(weather_radar.H / weather_radar.W, rel=0.01)
 
 
-def test_the_full_radar_link_is_the_weather_services_own_page():
-    assert weather_radar.page_url("KPBZ") == "https://radar.weather.gov/station/kpbz/standard"
-    assert weather_radar.page_url("../x") == ""
+def test_the_loop_is_an_hour_ten_minutes_apart():
+    now = timezone.now()
+    times = weather_radar.frame_times(now)
+    assert len(times) == weather_radar.FRAMES
+    assert times[-1] <= now - _dt.timedelta(minutes=2)
+    assert times[-1] - times[0] == _dt.timedelta(minutes=60)
 
 
-# --- Reading the loop -------------------------------------------------------------------------
+# --- Drawing the loop -------------------------------------------------------------------------
 
 
-def test_the_worker_reads_one_fixed_address_and_keeps_the_gif():
+def test_the_worker_draws_both_themes_from_the_two_fixed_hosts():
     _set("weather.location", LOC)
     patch, asked = _radar()
     with patch:
         assert weather_radar.refresh() is True
-    assert asked == ["https://radar.weather.gov/ridge/standard/KPBZ_loop.gif"]
-    assert weather_radar.current()["station"] == "KPBZ"
-    assert weather_radar.picture().startswith(b"GIF89a")
+    hosts = {urlsplit(u).hostname for u in asked}
+    assert hosts == set(weather_radar.HOSTS)
+    assert sum("opengeo" in u for u in asked) == weather_radar.FRAMES
+    for theme in ("light", "dark"):
+        pic = weather_radar.picture(theme)
+        assert pic[:4] == b"RIFF" and pic[8:12] == b"WEBP"
+        with Image.open(io.BytesIO(pic)) as img:
+            assert img.size == (weather_radar.W, weather_radar.H)
+            assert img.n_frames == weather_radar.FRAMES
+    assert weather_radar.picture("sepia") is None
+
+
+def test_the_base_map_is_drawn_once_per_place():
+    _set("weather.location", LOC)
+    patch, asked = _radar()
+    with patch:
+        assert weather_radar.refresh() is True
+        first = sum("tigerweb" in u for u in asked)
+        assert weather_radar.refresh() is True
+    assert first == len(weather_radar.LAYERS)
+    assert sum("tigerweb" in u for u in asked) == first  # the second draw reused the map
+
+
+def test_only_the_area_leaves_the_portal():
+    _set("weather.location", LOC)
+    patch, asked = _radar()
+    with patch:
+        weather_radar.refresh()
+    for url in asked:
+        assert "Hillcrest" not in url and "Oak" not in url
+        assert "40.7" not in url  # the area in map meters, never the location itself
 
 
 @pytest.mark.parametrize(
-    ("data", "kind"),
+    ("frame", "kind"),
     [
-        (b"<html>not a picture</html>", "image/gif"),
-        (b"GIF89a" + b"\x00" * 40, "image/gif"),  # a broken GIF
-        (None, "text/html"),  # a GIF sent as something else
-        (b"\x89PNG\r\n\x1a\n" + b"\x00" * 40, "image/gif"),
-        (_gif()[:-30], "image/gif"),  # cut short: verify() alone passes it (SIR-001)
+        (b"<html>not a picture</html>", "image/png"),
+        (b"\x89PNG\r\n\x1a\n" + b"\x00" * 40, "image/png"),  # a broken PNG
+        (None, "text/html"),  # a PNG sent as something else
+        (b"GIF89a" + b"\x00" * 40, "image/png"),
+        (_png((50, 50)), "image/png"),  # not the size asked for
     ],
-    ids=["html", "broken-gif", "sent-as-html", "png", "cut-short"],
+    ids=["html", "broken-png", "sent-as-html", "gif", "wrong-size"],
 )
-def test_anything_but_a_good_gif_is_dropped(data, kind):
+def test_anything_but_a_good_frame_is_dropped(frame, kind):
     _set("weather.location", LOC)
-    patch, _ = _radar(data, kind)
+    patch, _ = _radar(frame, kind)
     with patch:
         assert weather_radar.refresh() is False
     assert weather_radar.current() is None
 
 
+def test_a_cut_off_frame_is_dropped():
+    with pytest.raises(weather_radar.RadarError):
+        weather_radar._png(_png()[:-30])
+
+
 def test_a_too_large_answer_is_dropped():
-    big = b"GIF89a" + b"\x00" * (weather_radar.MAX_BYTES + 10)
+    big = b"\x89PNG" + b"\x00" * (weather_radar.MAX_PNG + 10)
+
+    class Big:
+        def open(self, request, timeout):
+            return _Answer(big, "image/png")
+
+    with (
+        mock.patch.object(weather_radar, "_opener", return_value=Big()),
+        pytest.raises(weather_radar.RadarError),
+    ):
+        weather_radar._get(weather_radar.RADAR_URL, "image/png", weather_radar.MAX_PNG)
+
+
+def test_only_the_two_hosts_are_ever_asked():
     with pytest.raises(weather_radar.RadarError):
-        weather_radar._checked(big)
-    with pytest.raises(weather_radar.RadarError):
-        weather_radar._checked(_gif((weather_radar.MAX_SIDE + 1, 10)))
+        weather_radar._get("https://example.com/x.png", "image/png", 100)
 
 
 @pytest.mark.parametrize(
     "error",
-    [OSError("no answer"), http.client.IncompleteRead(b"GIF89a", 300)],
+    [OSError("no answer"), http.client.IncompleteRead(b"{", 300)],
     ids=["no-answer", "cut-off-download"],
 )
 def test_a_failed_read_keeps_nothing_new(error):
     _set("weather.location", LOC)
-
-    class Down:
-        def open(self, request, timeout):
-            raise error
-
-    with mock.patch.object(weather_radar, "_opener", return_value=Down()):
+    patch, _ = _radar(fail=error)
+    with patch:
         assert weather_radar.refresh() is False
     assert weather_radar.current() is None
 
 
-def test_a_shorter_answer_than_announced_is_dropped():
-    data = _gif()
-    with pytest.raises(weather_radar.RadarError):
-        weather_radar._checked(data, len(data) + 10)
-    assert weather_radar._checked(data, len(data)) == data
+def test_a_strange_map_answer_is_dropped():
+    _set("weather.location", LOC)
+    odd = {**FEATURES, "roads": {"features": "not a list"}}
+    patch, _ = _radar(features=odd)
+    with patch:
+        assert weather_radar.refresh() is False
+
+
+def test_odd_map_values_are_skipped_not_drawn():
+    lines = weather_radar._lines(
+        {"paths": [[[1, 2], ["x", 3], [True, 4], [5, 6]], "bad", [[1e99, 1]]]}
+    )
+    assert lines == [[(1.0, 2.0), (5.0, 6.0)]]
+
+
+def test_a_missing_older_frame_is_skipped_but_the_newest_must_be_there():
+    _set("weather.location", LOC)
+    patch, _ = _radar()
+    real = weather_radar._frame
+    times = weather_radar.frame_times(timezone.now())
+
+    def some_missing(box, when):
+        if when == times[0]:
+            raise weather_radar.RadarError("gone")
+        return real(box, when)
+
+    with (
+        patch,
+        mock.patch.object(weather_radar, "frame_times", return_value=times),
+        mock.patch.object(weather_radar, "_frame", side_effect=some_missing),
+    ):
+        assert weather_radar.refresh() is True
+    with Image.open(io.BytesIO(weather_radar.picture("light"))) as img:
+        assert img.n_frames == weather_radar.FRAMES - 1
+
+    def newest_missing(box, when):
+        if when == times[-1]:
+            raise weather_radar.RadarError("gone")
+        return real(box, when)
+
+    cache.delete(weather_radar.CACHE_KEY)
+    with (
+        patch,
+        mock.patch.object(weather_radar, "frame_times", return_value=times),
+        mock.patch.object(weather_radar, "_frame", side_effect=newest_missing),
+    ):
+        assert weather_radar.refresh() is False
 
 
 def test_no_radar_outside_the_us_or_without_a_location():
@@ -218,16 +349,16 @@ def test_no_radar_outside_the_us_or_without_a_location():
     assert asked == []
 
 
-def test_an_old_loop_or_another_site_is_never_shown():
+def test_an_old_loop_or_another_place_is_never_shown():
     _read()
     kept = cache.get(weather_radar.CACHE_KEY)
     old = timezone.now() - _dt.timedelta(minutes=weather_radar.STALE_MINUTES + 1)
     cache.set(weather_radar.CACHE_KEY, {**kept, "read_at": old.isoformat()}, 3600)
     assert weather_radar.current() is None
-    assert weather_radar.picture() is None
+    assert weather_radar.picture("light") is None
     cache.set(weather_radar.CACHE_KEY, kept, 3600)
     assert weather_radar.current() is not None
-    assert weather_radar.picture() is not None
+    assert weather_radar.picture("light") is not None
     _set("weather.location", "39.95, -75.17")  # the board moved the location
     assert weather_radar.current() is None
 
@@ -240,7 +371,7 @@ def test_the_worker_task_reads_the_radar_only_while_the_page_can_show_it():
         mock.patch.object(weather_now, "refresh") as read,
         mock.patch.object(weather_radar, "refresh") as radar,
     ):
-        # The radar is read on every tick, even when the weather itself is not due (SIR-503).
+        # The radar is drawn on every tick, even when the weather itself is not due.
         assert tasks.helper_weather(0) is False
         assert radar.call_count == 1 and read.call_count == 0
         _set("weather.dashboard", "false")
@@ -248,7 +379,7 @@ def test_the_worker_task_reads_the_radar_only_while_the_page_can_show_it():
         assert radar.call_count == 1
 
 
-def test_the_radar_is_read_again_only_after_its_interval():
+def test_the_radar_is_drawn_again_only_after_its_interval():
     _read()
     assert weather_radar.due() is False
     kept = cache.get(weather_radar.CACHE_KEY)
@@ -271,16 +402,17 @@ def test_a_radar_failure_never_fails_the_weather_read():
 # --- The radar on the weather page ------------------------------------------------------------
 
 
-def test_the_page_shows_the_radar_from_the_portal(client):
+def test_the_page_shows_the_radar_from_the_portal_in_both_themes(client):
     _read()
     with mock.patch.object(weather_radar, "_opener", side_effect=AssertionError("no call")):
         page = _get(client, _owner(), "weather_page")
     assert 'data-testid="weather-radar"' in page
     assert f'src="{reverse("weather_radar")}"' in page
-    assert "radar.weather.gov/ridge" not in page  # the browser never asks the service
-    assert "https://radar.weather.gov/station/kpbz/standard" in page
-    assert 'alt="Weather radar loop' in page
+    assert f'src="{reverse("weather_radar")}?dark=1"' in page
+    assert "opengeo" not in page and "tigerweb" not in page  # the browser never asks them
+    assert 'alt="Radar loop of rain and snow' in page
     assert 'data-testid="weather-radar-when"' in page
+    assert "style=" not in page.split('data-testid="weather-radar"')[1].split("</section>")[0]
 
 
 def test_no_radar_section_without_a_loop(client):
@@ -292,12 +424,13 @@ def test_no_radar_section_without_a_loop(client):
 def test_the_radar_picture_is_served_to_anyone_signed_in(client):
     _read()
     client.force_login(_owner())
-    response = client.get(reverse("weather_radar"))
-    assert response.status_code == 200
-    assert response["Content-Type"] == "image/gif"
-    assert response["X-Content-Type-Options"] == "nosniff"
-    assert "private" in response["Cache-Control"]
-    assert response.content.startswith(b"GIF89a")
+    for query, theme in (("", "light"), ("?dark=1", "dark")):
+        response = client.get(reverse("weather_radar") + query)
+        assert response.status_code == 200
+        assert response["Content-Type"] == "image/webp"
+        assert response["X-Content-Type-Options"] == "nosniff"
+        assert "private" in response["Cache-Control"]
+        assert response.content == weather_radar.picture(theme)
 
 
 def test_the_radar_picture_needs_a_sign_in(client):
@@ -318,11 +451,11 @@ def test_the_radar_picture_is_gone_without_a_loop_or_with_the_page_off(client):
 # --- Alerts on the dashboard card -------------------------------------------------------------
 
 
-def test_an_alert_puts_a_warning_on_the_card_that_opens_it_on_the_page(client):
+def test_an_alert_puts_a_warning_sign_on_the_card_that_opens_it_on_the_page(client):
     _read()
     page = _get(client, _owner(), "home")
     assert 'data-testid="weather-card-alert"' in page
-    assert "Winter Weather Advisory" in page
+    assert 'aria-label="Weather alert: Winter Weather Advisory"' in page
     assert "wx-storm" in page  # amber
     assert reverse("weather_page") + "#weather-alerts" in page
     weather_page = _get(client, _owner(), "weather_page")
@@ -371,39 +504,22 @@ def test_active_alerts_drop_unreadable_end_times():
 # --- The extra details ------------------------------------------------------------------------
 
 
-def test_the_card_shows_feels_like_and_todays_outlook(client):
+def test_the_card_keeps_its_original_look(client):
+    """Owner 2026-12-21: "that box is getting too big ... Keep the iconography larger and the
+    original feel": the card shows only the sky, temperature, wind and time, plus the sign."""
     _read()
-    page = _get(client, _owner(), "home")
-    assert "Feels like 18°" in page  # 27° with wind: 18.2°
-    assert "High 30°, low 19°" in page
-    assert "85% chance of snow" in page
-
-
-def test_feels_like_only_when_it_differs(client):
-    payload = _payload(snow=False)
-    payload["currently"]["apparentTemperature"] = 26.0
-    _read(payload)
     page = _get(client, _owner(), "home")
     assert 'data-testid="weather-feels"' not in page
+    assert 'data-testid="weather-outlook"' not in page
+    assert "chance of snow" not in page
 
 
-def test_the_card_outlook_follows_the_persons_units(client):
-    _read()
-    me = _owner()
-    me.temp_unit = "c"
-    me.save(update_fields=["temp_unit"])
-    page = _get(client, me, "home")
-    assert "High -1°, low -7°" in page
-
-
-def test_after_midnight_the_page_and_card_skip_yesterday(client):
+def test_after_midnight_the_page_skips_yesterday(client):
     """A reading taken before midnight starts with yesterday's row (SIR-513)."""
     yesterday = timezone.now() - _dt.timedelta(days=1)
     _read(_payload(yesterday))
     me = _owner()
-    card = weather_now.widget(me)
     # Yesterday's row (30/19) is skipped; the next (31/20) is today's.
-    assert card["outlook"].startswith("High 31°, low 20°")
     context = wp.page(me)
     assert context["high"] == "31°" and context["days"][0]["name"] == "Today"
 

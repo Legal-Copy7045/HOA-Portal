@@ -1,13 +1,12 @@
-{# The weather right now (D-WEATHER-WIDGET; D-WEATHER-RADAR adds a warning line for a National Weather Service alert that opens the alert on the weather page, feels like, and today's high, low and chance of rain or snow; owner 2026-12-19: "Perhaps the desktop version shows the weather in the top right of the dashboard as a little widget?", "Looks good"). Read from the cache only (community.weather_now.widget), in the person's own units; hidden on a phone and when there is no recent reading. Clicking the card opens the weather page (D-WEATHER-PAGE, owner: "Maybe build a weather page if it's clicked on"). No credit on the card; the ? opens About the weather, which carries it (owner: "Do pirate weather and drop the credit on the main page ... put the credit on the help page"). #}
+{# The weather right now (D-WEATHER-WIDGET; D-WEATHER-RADAR adds a small warning sign beside the ? for a National Weather Service alert, opening the alert on the weather page (owner 2026-12-21: keep the card's original look, no extra lines); owner 2026-12-19: "Perhaps the desktop version shows the weather in the top right of the dashboard as a little widget?", "Looks good"). Read from the cache only (community.weather_now.widget), in the person's own units; hidden on a phone and when there is no recent reading. Clicking the card opens the weather page (D-WEATHER-PAGE, owner: "Maybe build a weather page if it's clicked on"). No credit on the card; the ? opens About the weather, which carries it (owner: "Do pirate weather and drop the credit on the main page ... put the credit on the help page"). #}
 {% load portal %}
 <aside class="wx actions-row{% if wx.tone %} wx-{{ wx.tone }}{% endif %}" aria-label="Weather at the community" data-testid="weather-card" data-picture="{{ wx.picture }}">
   {% include "partials/weather_icon.html" with pic=wx.picture cls="wxi" %}
   <a class="wx-link" href="{% url 'weather_page' %}{% if wx.alert %}#weather-alerts{% endif %}" data-testid="weather-page-link">
-    {% if wx.alert %}<div class="wx-alert actions-row" data-testid="weather-card-alert">{% icon "alert" %}<span>{{ wx.alert }}</span></div>{% endif %}
     <div class="wx-top actions-row">{% if wx.temp %}<span class="wx-t" data-testid="weather-temp">{{ wx.temp }}</span>{% endif %}<span class="wx-c" data-testid="weather-words">{{ wx.words }}</span></div>
-    {% if wx.wind or wx.feels %}<div class="wx-w" data-testid="weather-wind">{{ wx.wind }}{% if wx.wind and wx.feels %} · {% endif %}{% if wx.feels %}<span data-testid="weather-feels">{{ wx.feels }}</span>{% endif %}</div>{% endif %}
-    {% if wx.outlook %}<div class="wx-w" data-testid="weather-outlook">{{ wx.outlook }}</div>{% endif %}
+    {% if wx.wind %}<div class="wx-w" data-testid="weather-wind">{{ wx.wind }}</div>{% endif %}
     <div class="wx-f">{{ wx.updated }}</div>
   </a>
+  {% if wx.alert %}<a class="wx-warn" href="{% url 'weather_page' %}#weather-alerts" aria-label="Weather alert: {{ wx.alert }}" title="{{ wx.alert }}" data-testid="weather-card-alert">{% icon "alert" %}</a>{% endif %}
   <a class="wx-help" href="{% url 'weather_help' %}" aria-label="About the weather" title="About the weather" data-testid="weather-help-link">?</a>
 </aside>

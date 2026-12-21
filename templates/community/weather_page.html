@@ -36,9 +36,12 @@
 
     {% if radar %}
     <section class="card" data-testid="weather-radar">
-      <div class="card-head"><h2>Radar</h2><span class="small muted" data-testid="weather-radar-when">The hour of rain and snow up to {{ radar.read_at }}, from the National Weather Service's {{ radar.station }} radar</span></div>
-      <img class="wp-radar" src="{% url 'weather_radar' %}" width="600" height="550" alt="Weather radar loop for the last hour around the community, from the National Weather Service" data-testid="weather-radar-img">
-      {% if radar.page %}<p class="small"><a href="{{ radar.page }}" rel="noopener noreferrer" target="_blank">Open the full radar</a></p>{% endif %}
+      <div class="card-head"><h2>Radar</h2><span class="small muted" data-testid="weather-radar-when">The last hour, up to {{ radar.read_at }}</span></div>
+      <div class="wp-radar-box">
+        <img class="wp-radar wp-radar-light" src="{% url 'weather_radar' %}" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community" data-testid="weather-radar-img">
+        <img class="wp-radar wp-radar-dark" src="{% url 'weather_radar' %}?dark=1" width="900" height="600" loading="lazy" alt="Radar loop of rain and snow over the last hour around the community">
+      </div>
+      <div class="actions-row small muted wp-radar-key"><span>Light</span><svg class="wp-radar-scale" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs><linearGradient id="wp-radar-g"><stop class="wp-rg0" offset="0"/><stop class="wp-rg1" offset=".3"/><stop class="wp-rg2" offset=".55"/><stop class="wp-rg3" offset=".75"/><stop class="wp-rg4" offset=".9"/><stop class="wp-rg5" offset="1"/></linearGradient></defs><rect width="120" height="8" rx="4" fill="url(#wp-radar-g)"/></svg><span>Heavy</span><span>· The green dot is the community.</span><a href="{{ radar.full }}" rel="noopener noreferrer" target="_blank">Open the full radar</a></div>
     </section>
     {% endif %}
 

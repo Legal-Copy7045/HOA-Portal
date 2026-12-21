@@ -873,10 +873,21 @@ div.form-section h2 { margin-bottom: .15rem; }
 .wx-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .wx-link:hover .wx-c, .wx-link:focus-visible .wx-c { text-decoration: underline; }
 .wx-help { z-index: 1; }
-/* D-WEATHER-RADAR: a weather service alert on the card (the card turns amber) and the radar loop on the weather page. */
-.wx-alert { align-items: center; gap: .3rem; font-size: .78rem; font-weight: 700; color: var(--warning); line-height: 1.2; padding-bottom: .15rem; }
-.wx-alert .icon { width: 15px; height: 15px; vertical-align: middle; }
-.wp-radar { display: block; width: 100%; max-width: 600px; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+/* D-WEATHER-RADAR: a weather service alert is a warning sign beside the card's ? (the card turns amber); the radar loop on the weather page. */
+.wx-warn { position: absolute; top: .4rem; right: 2.05rem; z-index: 1; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; color: var(--warning); }
+.wx-warn .icon { width: 18px; height: 18px; vertical-align: middle; }
+.wx-warn:hover, .wx-warn:focus-visible { color: var(--ink); }
+.wp-radar-box { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.wp-radar { display: block; width: 100%; height: auto; }
+.wp-radar-dark { display: none; }
+html[data-theme="dark"] .wp-radar-light { display: none; }
+html[data-theme="dark"] .wp-radar-dark { display: block; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .wp-radar-light { display: none; } html:not([data-theme="light"]) .wp-radar-dark { display: block; } }
+.wp-radar-key { align-items: center; margin-top: .6rem; }
+.wp-radar-scale { width: 7.5rem; height: .5rem; }
+/* The radar's own colors (NOAA's reflectivity scale), the same in both themes. */
+.wp-rg0 { stop-color: #9ab0d8; } .wp-rg1 { stop-color: #3fbf8f; } .wp-rg2 { stop-color: #2e9e2e; }
+.wp-rg3 { stop-color: #f2d43a; } .wp-rg4 { stop-color: #e8762c; } .wp-rg5 { stop-color: #d62f2f; }
 /* Volunteering: the season strip (D-VOLUNTEER-STRIP). One block per turn; each look differs by
    its border as well as its color (dashed = open, outlined = offered, red fill = missed). */
 .season-strip { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; }

@@ -48,9 +48,10 @@ def weather_page(request):
 @login_required
 @require_GET
 def weather_radar(request):
-    """The weather page's radar loop (D-WEATHER-RADAR): the National Weather Service's local
-    radar GIF as the worker last read it, served from the portal so a visitor's browser never
-    contacts the weather service. 404 when the weather page is off or there is no recent loop."""
+    """The weather page's radar loop (D-WEATHER-RADAR): the portal's own drawing of the National
+    Weather Service radar over a Census base map, as the worker last drew it, in the page's
+    theme (``?dark=1`` for the dark one). A visitor's browser never contacts either service.
+    404 when the weather page is off or there is no recent loop."""
     from django.http import Http404, HttpResponse
 
     from community import weather_now
@@ -58,10 +59,10 @@ def weather_radar(request):
 
     if not weather_now.dashboard_on():
         raise Http404
-    gif = radar.picture()
-    if gif is None:
+    picture = radar.picture("dark" if request.GET.get("dark") == "1" else "light")
+    if picture is None:
         raise Http404
-    response = HttpResponse(gif, content_type="image/gif")
+    response = HttpResponse(picture, content_type="image/webp")
     response["Cache-Control"] = "private, max-age=300"
     response["X-Content-Type-Options"] = "nosniff"
     return response

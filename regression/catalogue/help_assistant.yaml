@@ -148,7 +148,7 @@
   since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_page\\.py::"]
-- feature: "Weather radar, alerts on the card and more details (D-WEATHER-RADAR, owner 2026-12-20): the weather page shows the National Weather Service's radar loop for the nearest site, read by the worker beside the weather and served from the portal (signed in; none outside the US, when stale, or with weather.dashboard off; only a checked GIF from the one host); an active NWS alert turns the dashboard card amber with a warning line that opens the alert on the weather page; the card adds feels like and today's high, low and chance of rain or snow; the page adds the chance now and wildfire smoke; after midnight yesterday's row is never today's; thunderstorm comes in Pirate Weather's default icons"
+- feature: "Weather radar, alerts on the card and more details (D-WEATHER-RADAR, owner 2026-12-20/21): the weather page shows the portal's own radar loop (Census base map, NOAA radar frames for the last hour, light and dark), drawn by the worker every 15 minutes and served from the portal (signed in; none outside the lower 48, when stale, or with weather.dashboard off; only checked answers from the two hosts; a missing newest frame drops the draw; a radar failure never fails the weather read); an active NWS alert turns the dashboard card amber with a small warning sign that opens the alert on the weather page, the card otherwise unchanged; the page adds the chance now and wildfire smoke; after midnight yesterday's row is never today's; thunderstorm comes in Pirate Weather's default icons"
   since: "0.150.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_radar\\.py::"]
