@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "36d57fca5aca8b0cbd8cc8146283282c8adbde55",
- "reviewed_at": "2026-12-21 19:30 UTC",
+ "reviewed_commit": "ada15e4b3774a9365a4a763319b32c72be3c0262",
+ "reviewed_at": "2026-12-21 19:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -545,9 +545,51 @@
    "severity": "low",
    "title": "The held email always says 'starts working in 24 hours', but the wait is the board's Approval rules setting",
    "file": "accounts/new_methods.py",
-   "line": 281,
-   "outcome": "fixed",
-   "note": "Same fix as SIR-883."
+   "line": 387,
+   "outcome": "open",
+   "history": [
+    "fixed: Same fix as SIR-883."
+   ]
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "With the new-method wait set to 0, the held email says it 'starts working in 0 hours' and sends the owner to a cancel page that lists nothing",
+   "file": "accounts/new_methods.py",
+   "line": 286,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-912",
+   "severity": "low",
+   "title": "With the wait set to 0, the held email says 'starts working in 0 hours' and links a cancel page that has nothing to cancel",
+   "file": "accounts/new_methods.py",
+   "line": 286,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-913",
+   "severity": "low",
+   "title": "No test covers the two behaviours this round claims: 'phone' recorded by the phone step, and one notice per method for an owner with an app and phone codes",
+   "file": "accounts/tests/test_signin_easy.py",
+   "line": 506,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-914",
+   "severity": "info",
+   "title": "remembered_session docstring still says phone_session counts it by today's methods",
+   "file": "accounts/new_methods.py",
+   "line": 161,
+   "outcome": "catch-up",
+   "note": "Low: queued for the catch-up builder (pre-production rule).",
+   "issue": "416"
   }
  ]
 }
