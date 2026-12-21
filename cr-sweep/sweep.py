@@ -922,7 +922,18 @@ def dry_run(repo: Path, ref: str) -> int:
     assert len({f for c in chunks for f in c["files"]}) == sum(len(c["files"]) for c in chunks), "file in 2 areas"
 
     # parsers on real CodeRabbit output saved from PR 306
-    sample = json.loads((HERE / "fixtures" / "pr306-sample.json").read_text())
+    fx = HERE / "fixtures" / "pr306-sample.json"
+    if fx.exists():
+        sample = json.loads(fx.read_text())
+    else:  # installer may have copied sweep.py alone: read the fixture from the tooling branch
+        try:
+            sample = json.loads(git(repo, "show", f"origin/{SYNC_BRANCH}:cr-sweep/fixtures/pr306-sample.json"))
+        except Exception:
+            sample = None
+    if sample is None:
+        print("  parse/simulate: skipped (no fixtures/pr306-sample.json; not needed for weekly runs)")
+        print(f"DRY RUN OK (builds only). {len(chunks)} PRs.")
+        return 0
     fs = parse_findings([dict(x, user={"login": BOT}) for x in sample["inline"]],
                         [{"user": {"login": BOT}, "body": sample["review"], "html_url": "u"}])
     sev = [f["severity"] for f in fs]

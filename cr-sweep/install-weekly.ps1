@@ -53,6 +53,8 @@ if (-not (Test-Path "$Dir\sweep.py.new") -or (Get-Item "$Dir\sweep.py.new").Leng
 }
 & $Py -I -m py_compile "$Dir\sweep.py.new"
 Move-Item -Force "$Dir\sweep.py.new" "$Dir\sweep.py"
+New-Item -ItemType Directory -Force "$Dir\fixtures" | Out-Null
+cmd /c "`"$Git`" -C $Repo show origin/claude/cr-sweep-state:cr-sweep/fixtures/pr306-sample.json > `"$Dir\fixtures\pr306-sample.json`"" 2>$null
 
 # 2. Last swept commit.
 if (Test-Path "$Dir\state.json") {
