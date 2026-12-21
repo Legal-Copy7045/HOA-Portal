@@ -189,14 +189,14 @@ report() {
   read -r latest latest_at <<<"$(read_file latest '0-9. ')" || true
   printf 'service=%s state=%s running=%s pinned=%s held=%s held_at=%s bad_since=%s event=%s event_at=%s event_a=%s event_b=%s latest=%s latest_at=%s\n' \
     "$svc" "$state" "$(tr -cd "$TAG_CHARS" <<<"$running")" "$pinned" "$held" \
-    "$( [ -n "$held" ] && epoch_of held-at || true)" \
-    "$( [ -f "$D/bad-since" ] && epoch_of bad-since || true)" \
+    "$(if [ -n "$held" ]; then epoch_of held-at; fi)" \
+    "$(if [ -f "$D/bad-since" ]; then epoch_of bad-since; fi)" \
     "$(tr -cd 'a-z-' <<<"${ev_word:-}")" "$(tr -cd '0-9' <<<"${ev_at:-}")" \
     "$(tr -cd "$TAG_CHARS" <<<"${ev_a:-}")" "$(tr -cd "$TAG_CHARS" <<<"${ev_b:-}")" \
     "$(tr -cd '0-9.' <<<"${latest:-}")" "$(tr -cd '0-9' <<<"${latest_at:-}")"
 }
 
-running_tag() { [ "$2" = - ] && echo "" || ver "$1" "$2"; }
+running_tag() { if [ "$2" = - ]; then echo ""; else ver "$1" "$2"; fi; }
 
 check_one() {
   local svc="$1" pinned status health started ref verdict since held

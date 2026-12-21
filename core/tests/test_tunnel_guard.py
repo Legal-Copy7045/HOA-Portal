@@ -220,6 +220,7 @@ def test_a_newer_pinned_version_lifts_the_hold(vm):
         "services:\n  cloudflared:\n    image: cloudflare/cloudflared:latest\n",
         "services:\n  cloudflared:\n    image: evil/cloudflared:2026.1.1@sha256:" + "a" * 64 + "\n",
     ],
+    ids=["another-service", "extra-setting", "no-digest", "other-repository"],
 )
 def test_a_hold_file_of_any_other_shape_is_ignored(vm, body):
     (vm / "guard" / "cloudflared" / "failed").write_text(NEW + "\n")

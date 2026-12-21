@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34310
+# highest issued: UNIT-34577
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20765,10 +20765,10 @@ UNIT-34524: "core/tests/test_tunnel_guard.py::test_an_update_that_connects_is_no
 UNIT-34525: "core/tests/test_tunnel_guard.py::test_a_new_version_that_never_connects_is_held_back_after_the_grace_time"
 UNIT-34526: "core/tests/test_tunnel_guard.py::test_every_portal_script_keeps_the_hold_while_the_same_version_is_pinned"
 UNIT-34527: "core/tests/test_tunnel_guard.py::test_a_newer_pinned_version_lifts_the_hold"
-UNIT-34528: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[body0]"
-UNIT-34529: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[body1]"
-UNIT-34530: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[services:\n  cloudflared:\n    image: cloudflare/cloudflared:latest\n]"
-UNIT-34531: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[body3]"
+UNIT-34528: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[another-service]"
+UNIT-34529: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[extra-setting]"
+UNIT-34530: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[no-digest]"
+UNIT-34531: "core/tests/test_tunnel_guard.py::test_a_hold_file_of_any_other_shape_is_ignored[other-repository]"
 UNIT-34532: "core/tests/test_tunnel_guard.py::test_the_held_version_is_tried_again_after_seven_days"
 UNIT-34533: "core/tests/test_tunnel_guard.py::test_a_stuck_connector_on_the_last_good_version_is_recreated_not_rolled_back"
 UNIT-34534: "core/tests/test_tunnel_guard.py::test_a_missing_connector_is_started"
@@ -20807,3 +20807,11 @@ UNIT-34566: "core/tests/test_server_updates.py::test_the_report_is_one_safe_line
 UNIT-34567: "core/tests/test_server_updates.py::test_a_strange_version_never_reaches_the_report"
 UNIT-34568: "core/tests/test_server_updates.py::test_the_timer_and_the_agent_report_are_wired"
 UNIT-34569: "core/tests/test_server_updates.py::test_weekly_and_daily_limits"
+UNIT-34570: "core/tests/test_tunnel_guard.py::test_down_counts_while_starting_after_a_restart"
+UNIT-34571: "core/tests/test_tunnel_guard.py::test_the_pill_follows_the_problem_order"
+UNIT-34572: "core/tests/test_tunnel_guard.py::test_a_connector_that_was_never_started_is_not_blamed"
+UNIT-34573: "core/tests/test_tunnel_guard.py::test_a_long_outage_keeps_its_start_time_through_restarts"
+UNIT-34574: "core/tests/test_server_updates.py::test_a_file_store_on_r2_has_no_row_and_no_problem"
+UNIT-34575: "core/tests/test_server_updates.py::test_a_missing_weekly_timer_fails"
+UNIT-34576: "core/tests/test_server_updates.py::test_a_rollback_needs_a_person_until_a_run_really_checks_again"
+UNIT-34577: "core/tests/test_server_updates.py::test_falco_is_updated_with_the_install_answers"
