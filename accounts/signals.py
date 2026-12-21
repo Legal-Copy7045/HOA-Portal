@@ -120,8 +120,9 @@ def _login_failed(sender, credentials, request=None, **kwargs):
 def country(request) -> dict:
     """The visitor's country as Cloudflare gives it (two letters; never the address),
     for Sign-in insights (owner 2026-12-21: friction or attacks?)."""
-    value = (request.META.get("HTTP_CF_IPCOUNTRY", "") if request is not None else "")[:2]
-    return {"country": value.upper()} if value.isalpha() else {}
+    value = request.META.get("HTTP_CF_IPCOUNTRY", "") if request is not None else ""
+    ok = len(value) == 2 and value.isascii() and value.isalpha()
+    return {"country": value.upper()} if ok else {}
 
 
 def connect_optional_signals() -> None:

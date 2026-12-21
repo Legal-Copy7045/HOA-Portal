@@ -1,6 +1,6 @@
 {# Local override: plain wording, styled buttons (owner feedback). #}
 {% extends "mfa/base_entrance.html" %}
-{% load signin i18n %}
+{% load signin i18n static %}
 {% load allauth %}
 {% load allauth static %}
 {% block head_title %}
@@ -48,6 +48,7 @@
             {% endelement %}
             {{ js_data|json_script:"js_data" }}
             {% include "mfa/webauthn/snippets/scripts.html" %}
+            <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_cancelled' %}"></script>
             <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">{
     "ids": {
         "authenticate": "mfa_webauthn_authenticate",

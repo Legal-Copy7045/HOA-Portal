@@ -1,7 +1,7 @@
 {# Local override of allauth's login page (UX review #3): no sign-up wording (accounts are #}
 {# by invitation), the passkey first, visible labels, and a way to get help. #}
 {% extends "account/base_entrance.html" %}
-{% load portal signin %}
+{% load portal signin static %}
 {% block head_title %}Sign in{% endblock head_title %}
 {% block content %}
   {% signup_links as SIGNUP_LINKS %}{% if SIGNUP_LINKS.invite_code %}
@@ -76,5 +76,6 @@
   {{ block.super }}
   {% if PASSKEY_LOGIN_ENABLED %}
     {% include "mfa/webauthn/snippets/login_script.html" with button_id="passkey_login" %}
+    <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_cancelled' %}"></script>
   {% endif %}
 {% endblock %}

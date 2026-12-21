@@ -87,6 +87,7 @@ _SPECS = [
     _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),
     # Owner 2026-12-21 (Sign-in insights): the other ways a sign-in fails.
     _spec("auth.code_rejected", "Wrong or expired emailed sign-in code", "country", "last_attempt"),
+    _spec("auth.passkey_cancelled", "Passkey cancelled or timed out on the device", "country"),
     _spec("auth.code_unknown_email", "Sign-in code asked for an email with no account", "country"),
     _spec(
         "auth.mfa_failed", "Wrong app code, recovery code or passkey at sign-in", "country", "type"
@@ -132,6 +133,8 @@ _SPECS = [
     _spec("mfa.authenticator_removed", "Authenticator removed", "type"),
     _spec("mfa.recovery_codes_regenerated", "Recovery codes regenerated", "type"),
     _spec("password.changed", "Password changed or set"),
+    # D-SIGNIN-EASY (owner 2026-12-21): a sysadmin removed a login's password.
+    _spec("password.removed", "Password removed (another way in remains)", "bulk"),
     _spec("password.reset", "Password reset by email link"),
     # D58: the emailed reset link still needs the passkey, app or a recovery code.
     _spec(

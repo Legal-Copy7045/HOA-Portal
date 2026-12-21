@@ -6027,3 +6027,9 @@ DECISIONS["sysadmin.helper_insights"] = D(
     _NOT_WALKED,
     ("system.helper_insights",),
 )
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+DECISIONS["sysadmin.signin_insights"] = D(
+    ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.signin_insights", "system.password_purge"),
+)
