@@ -1,0 +1,14 @@
+{% load portal %}{# 68 Pa.C.S. § 5308(d) pre-election session (0.95.0, D-STATUTE-0.95). #}
+{% if session_mine or session_requests or session %}<section class="card" id="candidate-session" data-testid="candidate-session"><h2>Meet the candidates</h2>
+  <p class="small muted">When there are more candidates than seats and a candidate asks, the association holds a session for owners to meet every candidate, each with equal time, at least {{ session_days }} days before the election (68 Pa.C.S. § 5308(d)). Voting can't open until then.</p>
+  {% if session %}<p data-testid="session-scheduled">{% icon "calendar" %} <a href="{% url 'meeting_detail' session.meeting_id %}">{{ session.meeting.title }}</a>, {{ session.meeting.starts_at|date:"l F j, Y g:i A" }}.{% if session_earliest and e.state == "nominations" %} Voting can open from {{ session_earliest|date:"F j, Y g:i A" }}.{% endif %}</p>
+  {% elif session_required %}<div class="alert warning" data-testid="session-needed">{% icon "alert" %}<span>A candidate asked for a session and there are more candidates than seats. {% if session_board %}Schedule it below{% else %}The board schedules it{% endif %} before voting opens.</span></div>
+  {% elif session_requests %}<p class="small" data-testid="session-not-yet-needed">Asked for. A session is required once there are more candidates than seats ({{ e.seats }}).</p>{% endif %}
+  {% if session_requests %}<p class="small">Asked by: {% for r in session_requests %}{{ r.candidate.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if session_mine %}<form method="post" action="{% url 'election_action' e.pk 'sessionask' %}" data-confirm="Ask the association for a meet-the-candidates session?">{% csrf_token %}<input type="hidden" name="candidate" value="{{ session_mine.pk }}"><button type="submit" class="secondary" data-testid="session-request">Ask for a meet-the-candidates session</button></form>{% endif %}
+  {% if session_board and session_requests and not session %}<form method="post" action="{% url 'election_action' e.pk 'sessionset' %}" class="form-grid" data-testid="session-schedule">{% csrf_token %}
+    <p><label for="session-at">When<span class="required-mark" aria-hidden="true">*</span></label><input id="session-at" type="datetime-local" name="starts_at" required></p>
+    <p><label for="session-place">Place</label><input id="session-place" name="location" maxlength="200"></p>
+    <p><label for="session-link">Or a link to join online</label><input id="session-link" type="url" name="join_url" maxlength="500" placeholder="https://"></p>
+    <div class="form-actions"><button type="submit">Schedule the session</button></div></form>{% endif %}
+</section>{% endif %}

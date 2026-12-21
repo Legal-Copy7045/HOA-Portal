@@ -1,0 +1,14 @@
+{% load portal %}{# The meeting workspace's steps (decision 3, WD-BOARD-022): what is done and what is next; each step opens its section below. Same look as the stage tracker (partials/stages.html); on phones one line that opens the list. #}
+<section class="card stages meeting-steps board-panel{% if strip_ended %} is-ended{% endif %}" aria-labelledby="ws-steps-title" data-testid="meeting-steps">
+  <h2 id="ws-steps-title" class="ws-steps-title">{% include "partials/board_cue.html" %} Run this meeting</h2>
+  <ol class="stages-strip" data-testid="meeting-steps-strip">
+    {% for s in strip_steps %}{% include "governance/meeting/_strip_item.html" %}{% endfor %}
+  </ol>
+  <details class="stages-compact" data-testid="meeting-steps-compact">
+    <summary>{% if strip_current %}Step {{ strip_current.number }} of {{ strip_steps|length }}: {{ strip_current.label }}{% if strip_current.detail %} ({{ strip_current.detail|lower }}){% endif %}{% elif strip_ended %}Canceled{% else %}All steps done{% endif %}</summary>
+    <ol class="stages-list">
+      {% for s in strip_steps %}{% include "governance/meeting/_strip_item.html" %}{% endfor %}
+    </ol>
+  </details>
+  {% if next_line %}<p class="stages-next small" data-testid="meeting-next"><strong>Next:</strong> {{ next_line }}.</p>{% elif not strip_ended %}<p class="stages-next small" data-testid="meeting-next">{% icon "check" %} Every step is done.</p>{% endif %}
+</section>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Bring forward an item: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}{# D-FORWARD (owner 2026-12-12): the chair brings an existing or suggested item forward to the meeting under way. Each choice is checked again by its service (the chair, agenda.send, own matters, privacy). #}
+  <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}?step=meeting#ws-meeting">{{ m.title }}</a> / <a href="{% url 'meeting_live' m.pk %}#live">Live meeting</a> / Bring forward an item</div>
+  <div class="page-head"><div><h1>Bring forward an item</h1>
+    <p class="muted">Raised from the floor: an item that wasn't scheduled for this meeting is added to its agenda now.</p></div></div>
+  {% if not forward.available %}
+    <section class="card" data-testid="forward-unavailable"><p class="muted">Only the chair brings items forward, while the meeting is under way.</p><p><a class="btn secondary" href="{% url 'meeting_live' m.pk %}#live">Back to the live meeting</a></p></section>
+  {% else %}
+  <section class="card stack" data-testid="forward-card">
+    <p class="alert info small" data-testid="forward-note">{{ note }}</p>
+    {% if forward.items or forward.suggestions %}
+    <form method="post" action="{% url 'meeting_live_action' m.pk 'forward' %}" class="stack">{% csrf_token %}
+      {% if forward.items %}<fieldset class="stack" data-testid="forward-items"><legend class="small"><strong>Items already on the board agenda</strong></legend>
+        <ul class="list check-list">{% for row in forward.items %}<li><label><input type="radio" name="choice" value="item:{{ row.item.pk }}" required> <strong>{{ row.item.title }}</strong> <span class="small muted">{{ row.where }}{% if row.item.private %} · Private: executive session{% endif %}</span></label></li>{% endfor %}</ul>
+      </fieldset>{% endif %}
+      {% if forward.suggestions %}<fieldset class="stack" data-testid="forward-suggestions"><legend class="small"><strong>Suggested items</strong></legend>
+        <ul class="list check-list">{% for s in forward.suggestions %}<li><label><input type="radio" name="choice" value="{{ s.key }}" required> <strong>{{ s.title }}</strong> <span class="small muted">{{ s.group }}: {{ s.why }}{% if s.private %} · Private: executive session{% endif %}</span></label></li>{% endfor %}</ul>
+      </fieldset>{% endif %}
+      <p class="help">An item from a later meeting leaves that meeting's agenda. A private item stays private: owners never see it, and it is taken in the executive session{% if not forward.executive %} (start it from the live page){% endif %}.</p>
+      <div class="form-actions"><button type="submit" data-testid="forward-submit">Bring forward</button> <a class="btn secondary" href="{% url 'meeting_live' m.pk %}#live">Cancel</a></div>
+    </form>
+    {% else %}<p class="muted" data-testid="forward-empty">Nothing is waiting: every open item is on this meeting already, decided, or out for written consent. Use "Add an item from the floor" on the live page for something new.</p>
+    <p><a class="btn secondary" href="{% url 'meeting_live' m.pk %}#live">Back to the live meeting</a></p>{% endif %}
+  </section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+{% load portal %}{# 68 Pa.C.S. § 5306(a)(6)(ii) Bylaws amendment vote (0.95.0, D-STATUTE-0.95; reviewer: owner decision 2026-12-11). #}
+{% if amendment %}<section class="card" id="bylaws-amendment" data-testid="bylaws-amendment"><h2>Bylaws amendment</h2>
+  <p class="small">Taken only at {% if vote.meeting %}<a href="{% url 'meeting_detail' vote.meeting_id %}">{{ vote.meeting.title }}</a>{% else %}a scheduled owners' meeting{% endif %}, after a notice sent at least 14 days ahead. Online ballots are absentee ballots: they go to the independent reviewer and close when the meeting starts ({{ amendment.citation }}).</p>
+  {% if amendment.reviewer %}<p data-testid="reviewer-named">Independent reviewer: <strong>{{ amendment.reviewer.person.display_name }}</strong>.</p>
+  {% elif amendment.choices %}<form method="post" action="{% url 'vote_reviewer' vote.pk %}" class="form-grid" data-testid="reviewer-form" data-confirm="Name this person as the independent reviewer? It can't be changed.">{% csrf_token %}
+    <p><label for="reviewer">Independent reviewer<span class="required-mark" aria-hidden="true">*</span></label><select id="reviewer" name="person" required><option value="">(choose)</option>{% for c in amendment.choices %}<option value="{{ c.pk }}">{{ c.label }}</option>{% endfor %}</select></p>
+    <p class="help">Not a board member or the manager. Name the reviewer before voting opens.</p>
+    <div class="form-actions"><button type="submit">Name the reviewer</button></div></form>
+  {% elif not amendment.reviewer %}<div class="alert warning">{% icon "alert" %}<span>No independent reviewer is named yet: voting can't open until the board names one.</span></div>{% endif %}
+  {% if amendment.certificate %}<p data-testid="absentee-certified">{% icon "check-circle" %} The reviewer certified {{ amendment.certificate.absentee_ballots }} absentee ballot{{ amendment.certificate.absentee_ballots|pluralize }}{% if amendment.certificate.on_paper %} (signed certificate recorded by the board){% endif %} on {{ amendment.certificate.certified_at|date:"F j, Y" }}.</p>
+  {% elif amendment.certify %}<form method="post" action="{% url 'vote_certify' vote.pk %}" class="form-grid" data-testid="certify-form" data-confirm="Certify the absentee count? It can't be changed.">{% csrf_token %}
+    <p><label for="absentee">Absentee ballots received by the start of the meeting<span class="required-mark" aria-hidden="true">*</span></label><input id="absentee" name="absentee_ballots" inputmode="numeric" pattern="[0-9]+" value="{{ amendment.online_ballots|default_if_none:'' }}" required></p>
+    {% if not amendment.is_reviewer %}<input type="hidden" name="on_paper" value="1"><p class="help">You're recording the reviewer's signed certificate. The portal counted {{ amendment.online_ballots }} online ballot{{ amendment.online_ballots|pluralize }}.</p>{% else %}<p class="help">The portal counted {{ amendment.online_ballots }} online ballot{{ amendment.online_ballots|pluralize }}.</p>{% endif %}
+    <div class="form-actions"><button type="submit">Certify the absentee count</button></div></form>{% endif %}
+</section>{% endif %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Action item · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Action item</h1>
+    <div class="meta"><span>From the meeting of {{ a.meeting.starts_at|date:"F j, Y" }}</span><span>Due {{ a.due_on|date:"F j, Y" }}</span></div></div></div>
+  <section class="card stack" data-testid="action-item"><p>{{ a.text }}</p>
+    {% if a.item %}<p class="small muted">Agenda item: {{ a.item.title }}</p>{% endif %}
+    {% if a.done_at %}<p class="alert success">{% icon "check" %} Done {{ a.done_at|date:"M j, Y" }}.</p>
+    {% else %}<form method="post">{% csrf_token %}<button type="submit" data-testid="action-done">Mark it done</button></form>{% endif %}
+    <p class="small"><a href="{% url 'my_items' %}">Back to My items</a></p>
+  </section>
+{% endblock %}
