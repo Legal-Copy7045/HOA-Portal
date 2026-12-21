@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import html
+import http.client
 import io
 import json
 from unittest import mock
@@ -150,8 +151,8 @@ def test_the_worker_reads_one_fixed_address_and_keeps_the_gif():
     with patch:
         assert weather_radar.refresh() is True
     assert asked == ["https://radar.weather.gov/ridge/standard/KPBZ_loop.gif"]
-    kept = weather_radar.current()
-    assert kept["station"] == "KPBZ" and kept["gif"].startswith(b"GIF89a")
+    assert weather_radar.current()["station"] == "KPBZ"
+    assert weather_radar.picture().startswith(b"GIF89a")
 
 
 @pytest.mark.parametrize(
@@ -161,7 +162,9 @@ def test_the_worker_reads_one_fixed_address_and_keeps_the_gif():
         (b"GIF89a" + b"\x00" * 40, "image/gif"),  # a broken GIF
         (None, "text/html"),  # a GIF sent as something else
         (b"\x89PNG\r\n\x1a\n" + b"\x00" * 40, "image/gif"),
+        (_gif()[:-30], "image/gif"),  # cut short: verify() alone passes it (SIR-001)
     ],
+    ids=["html", "broken-gif", "sent-as-html", "png", "cut-short"],
 )
 def test_anything_but_a_good_gif_is_dropped(data, kind):
     _set("weather.location", LOC)
@@ -179,16 +182,28 @@ def test_a_too_large_answer_is_dropped():
         weather_radar._checked(_gif((weather_radar.MAX_SIDE + 1, 10)))
 
 
-def test_a_failed_read_keeps_nothing_new():
+@pytest.mark.parametrize(
+    "error",
+    [OSError("no answer"), http.client.IncompleteRead(b"GIF89a", 300)],
+    ids=["no-answer", "cut-off-download"],
+)
+def test_a_failed_read_keeps_nothing_new(error):
     _set("weather.location", LOC)
 
     class Down:
         def open(self, request, timeout):
-            raise OSError("no answer")
+            raise error
 
     with mock.patch.object(weather_radar, "_opener", return_value=Down()):
         assert weather_radar.refresh() is False
     assert weather_radar.current() is None
+
+
+def test_a_shorter_answer_than_announced_is_dropped():
+    data = _gif()
+    with pytest.raises(weather_radar.RadarError):
+        weather_radar._checked(data, len(data) + 10)
+    assert weather_radar._checked(data, len(data)) == data
 
 
 def test_no_radar_outside_the_us_or_without_a_location():
@@ -206,11 +221,13 @@ def test_no_radar_outside_the_us_or_without_a_location():
 def test_an_old_loop_or_another_site_is_never_shown():
     _read()
     kept = cache.get(weather_radar.CACHE_KEY)
-    old = timezone.now() - _dt.timedelta(minutes=weather_now.stale_minutes() + 1)
+    old = timezone.now() - _dt.timedelta(minutes=weather_radar.STALE_MINUTES + 1)
     cache.set(weather_radar.CACHE_KEY, {**kept, "read_at": old.isoformat()}, 3600)
     assert weather_radar.current() is None
+    assert weather_radar.picture() is None
     cache.set(weather_radar.CACHE_KEY, kept, 3600)
     assert weather_radar.current() is not None
+    assert weather_radar.picture() is not None
     _set("weather.location", "39.95, -75.17")  # the board moved the location
     assert weather_radar.current() is None
 
@@ -219,15 +236,36 @@ def test_the_worker_task_reads_the_radar_only_while_the_page_can_show_it():
     _set("weather.location", LOC)
     with (
         mock.patch.object(weather_now, "wanted", return_value=True),
-        mock.patch.object(weather_now, "due", return_value=True),
-        mock.patch.object(weather_now, "refresh", return_value={"code": 0}),
+        mock.patch.object(weather_now, "due", return_value=False),
+        mock.patch.object(weather_now, "refresh") as read,
         mock.patch.object(weather_radar, "refresh") as radar,
     ):
-        assert tasks.helper_weather(0) is True
-        assert radar.call_count == 1
+        # The radar is read on every tick, even when the weather itself is not due (SIR-503).
+        assert tasks.helper_weather(0) is False
+        assert radar.call_count == 1 and read.call_count == 0
         _set("weather.dashboard", "false")
-        assert tasks.helper_weather(0) is True
+        tasks.helper_weather(0)
         assert radar.call_count == 1
+
+
+def test_the_radar_is_read_again_only_after_its_interval():
+    _read()
+    assert weather_radar.due() is False
+    kept = cache.get(weather_radar.CACHE_KEY)
+    old = timezone.now() - _dt.timedelta(minutes=weather_radar.EVERY_MINUTES)
+    cache.set(weather_radar.CACHE_KEY, {**kept, "read_at": old.isoformat()}, 3600)
+    assert weather_radar.due() is True
+
+
+def test_a_radar_failure_never_fails_the_weather_read():
+    _set("weather.location", LOC)
+    with (
+        mock.patch.object(weather_now, "wanted", return_value=True),
+        mock.patch.object(weather_now, "due", return_value=True),
+        mock.patch.object(weather_now, "refresh", return_value={"code": 0}),
+        mock.patch.object(weather_radar, "refresh", side_effect=RuntimeError("boom")),
+    ):
+        assert tasks.helper_weather(0) is True
 
 
 # --- The radar on the weather page ------------------------------------------------------------
@@ -242,6 +280,7 @@ def test_the_page_shows_the_radar_from_the_portal(client):
     assert "radar.weather.gov/ridge" not in page  # the browser never asks the service
     assert "https://radar.weather.gov/station/kpbz/standard" in page
     assert 'alt="Weather radar loop' in page
+    assert 'data-testid="weather-radar-when"' in page
 
 
 def test_no_radar_section_without_a_loop(client):
@@ -382,6 +421,7 @@ def test_the_page_adds_the_chance_now_and_noticeable_smoke(client):
 @pytest.mark.parametrize(
     ("value", "words"),
     [(None, ""), (-999, ""), (3, ""), (9, ""), (12, "Some"), (40, "Heavy"), (80, "Very heavy")],
+    ids=["none", "missing", "clean", "edge", "some", "heavy", "very-heavy"],
 )
 def test_smoke_words(value, words):
     assert wp.smoke(weather._number(value, 0, 5000)) == words
@@ -397,6 +437,9 @@ def test_the_help_page_credits_the_weather_service_for_radar_and_alerts(client):
     page = _get(client, _owner(), "weather_help")
     assert 'data-testid="weather-help-alerts"' in page
     assert "National Weather Service" in page
+    _set("weather.dashboard", "false")
+    page = _get(client, _owner(), "weather_help")
+    assert 'data-testid="weather-help-alerts"' not in page
 
 
 # --- Storm icons (issue 337, SIR-516) ---------------------------------------------------------

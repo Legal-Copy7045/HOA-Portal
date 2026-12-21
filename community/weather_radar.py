@@ -13,12 +13,14 @@ US shows no radar). The worker reads the loop on the same tick as the weather
 the portal (``weather_radar`` view), so a visitor's browser never contacts the weather service,
 the site's CSP stays ``img-src 'self'`` and nothing waits on the service. One fixed host, no
 redirects, a size cap, and the answer must be a GIF that Pillow opens, within size, or it is
-dropped. A loop older than one and a half weather intervals is never shown.
+dropped. It is read on every 15-minute tick whatever the weather interval, and a loop older
+than 25 minutes is never shown; the page says when it was read.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
+import http.client
 import io
 import math
 import re
@@ -29,9 +31,15 @@ from core.outbound import http_request
 HOST = "radar.weather.gov"
 LOOP_URL = "https://radar.weather.gov/ridge/standard/{station}_loop.gif"
 PAGE_URL = "https://radar.weather.gov/station/{station}/standard"
-CACHE_KEY = "weather_radar"
+CACHE_KEY = "weather_radar"  # the station and read time (small: the page reads it)
+GIF_KEY = "weather_radar_gif"  # the picture itself (only the picture's own address reads it)
 MAX_BYTES = 3 * 1024 * 1024
 MAX_SIDE = 1600
+MAX_FRAMES = 60
+# Read on every worker tick (the radar has no key and no quota), so the loop is never older
+# than this, whatever the board's weather interval (stand-in SIR-503).
+EVERY_MINUTES = 15
+STALE_MINUTES = 25
 MAX_KM = 400
 TIMEOUT = 20
 STATION_RE = re.compile(r"^[A-Z]{4}$")
@@ -245,10 +253,13 @@ def _opener():
     return urllib.request.build_opener(_NoRedirect)
 
 
-def _checked(data: bytes) -> bytes:
-    """``data`` when it is a GIF within the size limits, else RadarError."""
+def _checked(data: bytes, expected: int | None = None) -> bytes:
+    """``data`` when it is a whole GIF within the size limits, else RadarError. Every frame is
+    decoded: ``verify()`` alone passes a GIF cut short (stand-in SIR-001)."""
     if len(data) > MAX_BYTES:
         raise RadarError("The radar picture was too large.")
+    if expected is not None and len(data) != expected:
+        raise RadarError("The radar picture was cut short.")
     if not data.startswith((b"GIF87a", b"GIF89a")):
         raise RadarError("The radar picture was not a GIF.")
     from PIL import Image
@@ -257,10 +268,15 @@ def _checked(data: bytes) -> bytes:
         with Image.open(io.BytesIO(data)) as img:
             if img.format != "GIF" or max(img.size) > MAX_SIDE:
                 raise RadarError("The radar picture could not be used.")
-            img.verify()
+            frames = getattr(img, "n_frames", 1)
+            if frames > MAX_FRAMES:
+                raise RadarError("The radar picture had too many frames.")
+            for frame in range(frames):
+                img.seek(frame)
+                img.load()
     except RadarError:
         raise
-    except Exception:  # Pillow raises many kinds for a broken file
+    except Exception:  # Pillow raises many kinds for a broken or cut-off file
         raise RadarError("The radar picture could not be read.") from None
     return data
 
@@ -273,12 +289,24 @@ def fetch(site: str) -> bytes:
     try:
         with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https host
             kind = response.headers.get("Content-Type", "")
+            length = response.headers.get("Content-Length", "")
             data = response.read(MAX_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
+        # HTTPException: a download cut off part way (IncompleteRead) (stand-in SIR-002).
         raise RadarError("The radar did not answer.") from None
     if not kind.startswith("image/gif"):
         raise RadarError("The radar picture was not a GIF.")
-    return _checked(data)
+    expected = int(length) if str(length).isdigit() else None
+    return _checked(data, expected)
+
+
+def due() -> bool:
+    """The worker's tick: read again once ``EVERY_MINUTES`` has passed (a minute early allowed)."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    when = _read_at(cache.get(CACHE_KEY))
+    return when is None or timezone.now() - when >= _dt.timedelta(minutes=EVERY_MINUTES - 1)
 
 
 def refresh() -> bool:
@@ -287,43 +315,54 @@ def refresh() -> bool:
     from django.core.cache import cache
     from django.utils import timezone
 
-    from community import weather_now
-
     site = station()
     if not site:
-        cache.delete(CACHE_KEY)
+        cache.delete_many([CACHE_KEY, GIF_KEY])
         return False
     try:
         data = fetch(site)
     except RadarError:
         return False
-    cache.set(
-        CACHE_KEY,
-        {"gif": data, "station": site, "read_at": timezone.now().isoformat()},
-        timeout=weather_now.stale_minutes() * 60,
-    )
+    read_at = timezone.now().isoformat()
+    keep = STALE_MINUTES * 60
+    cache.set(GIF_KEY, {"gif": data, "read_at": read_at}, timeout=keep)
+    cache.set(CACHE_KEY, {"station": site, "read_at": read_at}, timeout=keep)
     return True
 
 
-def current() -> dict | None:
-    """The kept loop (``gif``, ``station``, ``read_at``), or None when there's none, it's
-    stale or the community's location now points at another site."""
-    from django.core.cache import cache
-    from django.utils import timezone
-
-    from community import weather_now
-
-    kept = cache.get(CACHE_KEY)
-    if not isinstance(kept, dict) or not isinstance(kept.get("gif"), bytes):
+def _read_at(kept) -> _dt.datetime | None:
+    if not isinstance(kept, dict):
         return None
     try:
         when = _dt.datetime.fromisoformat(kept["read_at"])
     except (KeyError, TypeError, ValueError):
         return None
-    if when.tzinfo is None:
-        return None
-    if timezone.now() - when > _dt.timedelta(minutes=weather_now.stale_minutes()):
+    return when if when.tzinfo is not None else None
+
+
+def current() -> dict | None:
+    """The kept loop's ``station`` and ``read_at`` (a datetime), or None when there's none, it's
+    stale or the community's location now points at another site. Never loads the picture."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    kept = cache.get(CACHE_KEY)
+    when = _read_at(kept)
+    if when is None or timezone.now() - when > _dt.timedelta(minutes=STALE_MINUTES):
         return None
     if kept.get("station") != station():
         return None
-    return kept
+    return {"station": kept["station"], "read_at": when}
+
+
+def picture() -> bytes | None:
+    """The kept loop's GIF, when ``current()`` holds and the picture is from the same read."""
+    from django.core.cache import cache
+
+    meta = current()
+    kept = cache.get(GIF_KEY)
+    if meta is None or not isinstance(kept, dict) or not isinstance(kept.get("gif"), bytes):
+        return None
+    if _read_at(kept) != meta["read_at"]:
+        return None
+    return kept["gif"]

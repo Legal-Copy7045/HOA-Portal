@@ -58,10 +58,10 @@ def weather_radar(request):
 
     if not weather_now.dashboard_on():
         raise Http404
-    kept = radar.current()
-    if kept is None:
+    gif = radar.picture()
+    if gif is None:
         raise Http404
-    response = HttpResponse(kept["gif"], content_type="image/gif")
+    response = HttpResponse(gif, content_type="image/gif")
     response["Cache-Control"] = "private, max-age=300"
     response["X-Content-Type-Options"] = "nosniff"
     return response

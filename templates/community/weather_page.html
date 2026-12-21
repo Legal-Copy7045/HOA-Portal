@@ -36,7 +36,7 @@
 
     {% if radar %}
     <section class="card" data-testid="weather-radar">
-      <div class="card-head"><h2>Radar</h2><span class="small muted">The last hour of rain and snow, from the National Weather Service's {{ radar.station }} radar</span></div>
+      <div class="card-head"><h2>Radar</h2><span class="small muted" data-testid="weather-radar-when">The hour of rain and snow up to {{ radar.read_at }}, from the National Weather Service's {{ radar.station }} radar</span></div>
       <img class="wp-radar" src="{% url 'weather_radar' %}" width="600" height="550" alt="Weather radar loop for the last hour around the community, from the National Weather Service" data-testid="weather-radar-img">
       {% if radar.page %}<p class="small"><a href="{{ radar.page }}" rel="noopener noreferrer" target="_blank">Open the full radar</a></p>{% endif %}
     </section>

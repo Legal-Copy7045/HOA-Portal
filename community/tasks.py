@@ -272,12 +272,20 @@ def helper_weather(timestamp: int) -> bool:
     without the community's location."""
     from community import weather_now
 
-    if not weather_now.wanted() or not weather_now.due():
+    if not weather_now.wanted():
         return False
-    read = weather_now.refresh() is not None
-    if read and weather_now.dashboard_on():
-        # The weather page's radar loop (D-WEATHER-RADAR): only while the page can show it.
+    if weather_now.dashboard_on():
+        # The weather page's radar loop (D-WEATHER-RADAR): only while the page can show it, on
+        # every tick (no key, no quota); a radar failure never fails the weather's read.
         from community import weather_radar
 
-        weather_radar.refresh()
-    return read
+        if weather_radar.due():
+            try:
+                weather_radar.refresh()
+            except Exception:  # logged; the weather below still runs
+                import logging
+
+                logging.getLogger(__name__).warning("weather radar read failed")
+    if not weather_now.due():
+        return False
+    return weather_now.refresh() is not None

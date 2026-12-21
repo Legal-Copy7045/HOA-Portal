@@ -387,7 +387,7 @@ def page(user) -> dict:
         "radar": {
             "page": weather_radar.page_url(radar["station"]),
             "station": radar["station"],
-            "read_at": radar["read_at"],
+            "read_at": clock(radar["read_at"]),
         }
         if radar
         else None,
