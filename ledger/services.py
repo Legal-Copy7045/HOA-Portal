@@ -275,6 +275,14 @@ def upcoming_charges(
         month += 1
     if month > 12:
         year, month = year + 1, 1
+    # Months before the portal's first charge are never posted here (G3,
+    # golive.first_charge_on): not listed, and they use none of the credit
+    # (release stand-in SIR-503).
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (year, month) < (first.year, first.month):
+        year, month = first.year, first.month
     first_year, first_month = year, month
     specials: list[UpcomingCharge] = []
     if installments and lot_id is not None:

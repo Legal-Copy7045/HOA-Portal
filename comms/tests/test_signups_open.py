@@ -20,7 +20,7 @@ from django.urls import reverse
 
 from audit.models import AuditEvent
 from comms import mailhold, signups
-from comms.models import HeldMessage, Mailing, MailHold
+from comms.models import HeldMessage, MailHold, Mailing
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import delayed
@@ -229,9 +229,12 @@ def test_the_service_is_ready_for_home_letters_only_inside_the_send(production, 
 def test_a_home_letter_send_is_checked_by_its_mailing(production, people):
     _open(people)
     other = _mailing("arc_decision")
-    with mailhold.home_letters(), mailhold.paper_context(other.pk):
-        with pytest.raises(mailhold.MailHoldError):
-            mailhold.refuse_paper(live=True, service="postgrid")
+    with (
+        mailhold.home_letters(),
+        mailhold.paper_context(other.pk),
+        pytest.raises(mailhold.MailHoldError),
+    ):
+        mailhold.refuse_paper(live=True, service="postgrid")
     letter = _mailing(mailhold.HOME_LETTER_KIND)
     with mailhold.paper_context(letter.pk):
         mailhold.refuse_paper(live=True, service="postgrid")  # passes
@@ -274,7 +277,9 @@ def test_holding_mail_again_closes_sign_ups(production, people):
     assert not mailhold.signups_open()
 
 
-def test_the_board_is_told_when_sign_ups_open(production, people, django_capture_on_commit_callbacks):
+def test_the_board_is_told_when_sign_ups_open(
+    production, people, django_capture_on_commit_callbacks
+):
     from community import tasks
 
     told = []

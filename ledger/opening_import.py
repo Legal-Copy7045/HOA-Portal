@@ -67,6 +67,7 @@ class Row:
     owed_cents: int = 0
     prepaid_cents: int = 0
     problem: str = ""
+    skipped: str = ""  # already loaded by an earlier import: left out, not a problem
 
 
 @dataclass
@@ -78,7 +79,7 @@ class Check:
 
     @property
     def good(self) -> list[Row]:
-        return [r for r in self.rows if not r.problem]
+        return [r for r in self.rows if not r.problem and not r.skipped]
 
     @property
     def ok(self) -> bool:
@@ -105,7 +106,8 @@ def _lots() -> dict:
     by = {}
     for lot in lots:
         by[str(lot.number)] = lot
-        by[_norm(lot.street_address)] = lot
+        if _norm(lot.street_address):  # never a blank key (release stand-in SIR-504)
+            by[_norm(lot.street_address)] = lot
     return by
 
 
@@ -161,27 +163,39 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
     for number, cells in enumerate(reader, start=1):
         if not any(c.strip() for c in cells):
             continue
-        if number == 1 and cells and not _looks_like_money(cells[1:3]):
-            continue  # the header row
+        if (
+            number == 1
+            and cells
+            and not _looks_like_money(cells[1:3])
+            and not (lots.get(cells[0].strip()) or lots.get(_norm(cells[0])))
+        ):
+            continue  # the header row (a first row naming a home is checked; SIR-003)
         if len(out.rows) >= MAX_ROWS:
             out.problems.append("Too many rows.")
             break
         cells = [*cells, "", "", ""][:3]
         row = Row(line=number, home=cells[0].strip()[:80])
-        lot = lots.get(row.home) or lots.get(_norm(row.home))
+        lot = (lots.get(row.home) or lots.get(_norm(row.home))) if _norm(row.home) else None
         try:
             row.owed_cents = _amount(cells[1])
             row.prepaid_cents = _amount(cells[2])
         except ValueError as exc:
             row.problem = f"Amount: {exc}."
         if lot is None:
-            row.problem = row.problem or "No home with this lot number or street address."
+            row.problem = row.problem or (
+                "No home with this lot number or street address."
+                if _norm(row.home)
+                else "The home is blank: enter its lot number or street address."
+            )
         else:
             row.lot_id, row.label = lot.pk, lot.label
             if lot.pk in seen:
                 row.problem = row.problem or "This home is listed twice."
             elif lot.pk in loaded:
-                row.problem = row.problem or "This home already has a carried-over balance."
+                # Board members' own homes are loaded by others in a second
+                # pass (D65), so the same file can be checked again: a home
+                # already loaded is left out, never posted twice.
+                row.skipped = "Already loaded: left out."
             seen.add(lot.pk)
         if not row.problem and row.owed_cents and row.prepaid_cents:
             out.warnings.append(
@@ -252,6 +266,15 @@ def _clean_lines(lines) -> list[tuple[int, int, int]]:
     return out
 
 
+def own_lot_ids(actor, lot_ids) -> set[int]:
+    """The homes in ``lot_ids`` that are the actor's own (D65): a board member
+    never posts their own home's balance, neither sending nor agreeing."""
+    from core import conflicts
+
+    roles = policy.roles_for(actor)
+    return {lot_id for lot_id in lot_ids if conflicts.party_to_lots(actor, [lot_id], roles=roles)}
+
+
 def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
     """The board member who checked the file sends it; a different board
     member posts it."""
@@ -273,6 +296,12 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         rows = _clean_lines(lines)
         if pending() is not None:
             raise ImportError_("Opening balances are already waiting for a second board member.")
+        mine = own_lot_ids(actor, [r[0] for r in rows])
+        rows = [r for r in rows if r[0] not in mine]
+        if not rows:
+            raise ImportError_(
+                "Every home in the file is your own: a different board member loads it."
+            )
         owed = sum(o for _l, o, _p in rows)
         prepaid = sum(p for _l, _o, p in rows)
         action = approval_rules.propose(
@@ -289,6 +318,12 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
                 f"Post opening balances for {len(rows)} home{'s' if len(rows) != 1 else ''}: "
                 f"{format_cents(owed)} owed, {format_cents(prepaid)} paid ahead, as of "
                 f"{as_of:%B} {as_of.day}, {as_of.year}"
+                + (
+                    f" ({len(mine)} of your own home{'s' if len(mine) != 1 else ''} left out "
+                    "for another board member)"
+                    if mine
+                    else ""
+                )
             ),
             delay_hours=0,
         )
@@ -320,6 +355,16 @@ def _apply(action) -> str:
         lines = [(int(a), int(b), int(c)) for a, b, c in payload["lines"]]
     except (KeyError, TypeError, ValueError):
         return "The proposal's rows could not be read; nothing was posted."
+    # Whoever agreed never posts their own home's balance (D65): it is left
+    # out, for another board member to load.
+    agreed_by = [e.by for e in action.events.all() if e.kind == "approved" and e.by is not None]
+    if agreed_by:
+        mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines])
+        lines = [x for x in lines if x[0] not in mine]
+        if not lines:
+            return (
+                "Every home in it is your own: a different board member agrees; nothing was posted."
+            )
     loaded = loaded_lot_ids()
     clash = [lot_id for lot_id, _o, _p in lines if lot_id in loaded]
     if clash:
@@ -340,7 +385,6 @@ def _apply(action) -> str:
 
     record_event(
         "ledger.opening_import_posted",
-        actor=policy.SYSTEM,
         metadata={
             "delayed_id": action.pk,
             "homes": len(lines),
@@ -413,3 +457,27 @@ def posted(limit: int = 100) -> list:
             .select_related("lot")
             .order_by("-created_at", "-id")[:limit]
         )
+
+
+def waiting_lines(action, viewer) -> list[dict]:
+    """Each home's line in a waiting proposal, for the board member asked to
+    agree (0.15x review SIR-001: they check every line, not only the totals);
+    their own homes are marked and left out when they agree."""
+    from community.models import Lot
+
+    try:
+        lines = [(int(a), int(b), int(c)) for a, b, c in (action.payload or {}).get("lines", [])]
+    except (TypeError, ValueError):
+        return []
+    with system_access("opening balances: waiting"):
+        labels = {lot.pk: lot.label for lot in Lot.objects.filter(pk__in=[x[0] for x in lines])}
+    mine = own_lot_ids(viewer, [x[0] for x in lines])
+    return [
+        {
+            "label": labels.get(lot_id, "A home no longer on record"),
+            "owed_cents": owed,
+            "prepaid_cents": prepaid,
+            "yours": lot_id in mine,
+        }
+        for lot_id, owed, prepaid in lines
+    ]

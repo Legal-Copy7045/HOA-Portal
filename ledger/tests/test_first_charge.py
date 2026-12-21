@@ -82,6 +82,37 @@ def test_no_one_time_payment_or_prepayment_is_taken(w):
         checkout.quote(w["owner"], w["lot"], amount_cents=4000)
 
 
+def test_an_open_charge_is_not_taken_either(w):
+    # Release stand-in SIR-002: nothing at all is paid here before the day.
+    from payments import checkout
+
+    services.post_charge(
+        lot=w["lot"],
+        kind="other_charge",
+        amount_cents=2500,
+        description="A charge (test)",
+        actor=SYSTEM,
+    )
+    with pytest.raises(checkout.PaymentError, match="Nothing is due here yet"):
+        checkout.quote(w["owner"], w["lot"])
+
+
+def test_a_pay_code_asks_for_nothing_before_the_day(w):
+    from payments import pay_codes
+
+    class Row:
+        lot_id = w["lot"].pk
+
+    assert pay_codes.amount_due(Row()) == (0, [])
+
+
+def test_upcoming_charges_start_with_the_first_charge_month(w):
+    rows = services.upcoming_charges(-8000, lot_id=w["lot"].pk, months=3)
+    assert (rows[0].due_on.year, rows[0].due_on.month) == (2027, 4)
+    # The credit is used from April, not by the months before it.
+    assert rows[0].covered_by_credit
+
+
 def test_my_account_says_nothing_is_due_and_drops_the_check_address(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
@@ -112,6 +143,19 @@ def test_the_wizard_paying_step_gives_the_first_payment_day(w):
     from community.owner_setup_views import _first_charge_words
 
     assert "First automatic payment: April 1, 2027" in _first_charge_words()
+
+
+def test_without_automatic_payments_the_wizard_says_nothing_is_due(w):
+    from community.owner_setup_views import _first_charge_words
+
+    words = _first_charge_words(autopay=False)
+    assert "Nothing is due here yet" in words and "automatic" not in words
+
+
+def test_the_dues_posting_card_never_defaults_to_an_earlier_month(client, w):
+    client.force_login(w["board"])
+    response = client.get(reverse("ledger_home"))
+    assert response.context["default_period"] >= "2027-04"
 
 
 def test_on_the_day_everything_is_normal(w):

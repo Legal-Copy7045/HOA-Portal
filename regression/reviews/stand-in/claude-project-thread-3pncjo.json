@@ -1,0 +1,137 @@
+{
+ "branch": "claude/project-thread-3pncjo",
+ "reviewed_commit": "ea8f6ca6f90caa59dbc5c515397517ee31be68ee",
+ "reviewed_at": "2026-12-21 22:35 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Opening balance import lets a board member set their own home's balance; no own-matter check for sender or approver",
+   "file": "ledger/opening_import.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "send and agree leave out the actor's own homes (D65, conflicts.party_to_lots); agree card lists each home's line; two other members load them from the same file"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Before the first portal charge, owners can still pay and prepay online whenever any balance is open",
+   "file": "payments/checkout.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "quote refuses every payment before the first charge; pay codes ask for nothing"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "First CSV data row is silently dropped as a 'header' when its amount is negative or unparseable",
+   "file": "ledger/opening_import.py",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "a first row naming a home is checked, never taken for a header"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Pause/resume all autopay endpoint does not 404 when the autopay feature is off",
+   "file": "payments/views.py",
+   "line": 453,
+   "outcome": "fixed",
+   "note": "pause 404s with autopay off; a waiting resume can still finish"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A home stays 'loaded' after its carried-over charge is reversed if it also had a paid-ahead credit, and the overview counts reversed entries",
+   "file": "ledger/opening_import.py",
+   "line": 117,
+   "outcome": "catch-up",
+   "note": "edge case of reversal",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Before the first portal charge, payments and prepayments are still taken whenever anything is open",
+   "file": "payments/checkout.py",
+   "line": 169,
+   "outcome": "fixed",
+   "note": "same as SIR-002"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A first-charge day more than a week after the due day means the first month is never charged by autopay",
+   "file": "payments/autopay.py",
+   "line": 1762,
+   "outcome": "fixed",
+   "note": "autopay._window_opens: the first charge month's window opens on the first charge day"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Upcoming charges still list monthly dues for months that will never be posted before the first charge",
+   "file": "ledger/services.py",
+   "line": 243,
+   "outcome": "fixed",
+   "note": "upcoming_charges starts at the first charge month"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A CSV row with a blank home cell is matched to a home with no street address",
+   "file": "ledger/opening_import.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "blank home cell refused; no blank address key"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The 'automatic payments are paused' line is shown on every home, including homes with autopay off, and tells them they need do nothing",
+   "file": "ledger/views.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "line only on homes on autopay; wording past the window -> #426"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The monthly posting card still offers and defaults to months the first-charge rule refuses",
+   "file": "ledger/views.py",
+   "line": 662,
+   "outcome": "fixed",
+   "note": "default month never before the first charge month"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Send posts whatever file was checked last in the session, not the one the board member is looking at",
+   "file": "ledger/golive_views.py",
+   "line": 239,
+   "outcome": "catch-up",
+   "note": "two-tab stale session",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The wizard's Paying step promises a first automatic payment even when autopay is off",
+   "file": "community/owner_setup_views.py",
+   "line": 462,
+   "outcome": "fixed",
+   "note": "wizard says nothing is due when autopay isn't offered"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "New catalogue file golive_signup.yaml is not mapped, so the catalogue guard fails",
+   "file": "regression/catalogue/golive_signup.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "mapped to mail.prelaunch_hold in matrix.py"
+  }
+ ]
+}

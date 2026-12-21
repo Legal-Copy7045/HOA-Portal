@@ -101,6 +101,19 @@ def test_a_bad_row_is_named_and_blocks_the_file(w, row, problem):
     assert problem in result.rows[0].problem
 
 
+def test_a_blank_home_never_matches_a_home_without_an_address(w):
+    LotFactory(street_address="")
+    result = opening_import.check(
+        _csv(w, [("Home", "Owed", "Paid"), ("", "5.00", "")]), as_of=AS_OF
+    )
+    assert not result.ok and "blank" in result.rows[0].problem
+
+
+def test_a_first_row_naming_a_home_is_checked_not_taken_for_a_header(w):
+    result = opening_import.check(_csv(w, [("1 Alpha Way", "ten", "")]), as_of=AS_OF)
+    assert not result.ok and result.rows and "Amount" in result.rows[0].problem
+
+
 def test_a_home_listed_twice_is_refused(w):
     rows = [(str(w["alpha"].number), "1.00", ""), ("1 Alpha Way", "2.00", "")]
     result = opening_import.check(_csv(w, rows), as_of=AS_OF)
@@ -158,8 +171,11 @@ def test_a_home_is_never_loaded_twice(w):
     action = _send(w)
     delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
     result = opening_import.check(_csv(w), as_of=AS_OF)
+    # The same file checks again with every loaded home left out (D65's
+    # second pass), so nothing is left to send.
     assert not result.ok
-    assert "already" in result.rows[0].problem
+    assert result.rows[0].skipped and not result.rows[0].problem
+    assert opening_import.lines_of(result) == []
     with pytest.raises(opening_import.ImportError_):
         opening_import.send(
             actor=w["a"],
@@ -194,6 +210,58 @@ def test_lines_are_checked_again_when_sent(w):
 def test_only_a_board_member_sends(w, who):
     with pytest.raises((PermissionDenied, opening_import.ImportError_)):
         _send(w, actor=w[who])
+
+
+# --- Own homes (D65): never posted by their own board member --------------------------------
+
+
+@pytest.fixture
+def owners_on_board(w):
+    since = datetime.date(2024, 1, 1)
+    w["a_home"] = make_member(board=True, lots=[w["alpha"]], since=since)
+    w["b_home"] = make_member(board=True, lots=[w["bravo"]], since=since)
+    return w
+
+
+def test_the_sender_s_own_home_is_left_out(owners_on_board):
+    w = owners_on_board
+    action = _send(w, actor=w["a_home"])
+    assert [line[0] for line in action.payload["lines"]] == [w["bravo"].pk]
+    assert "your own home left out" in action.summary
+
+
+def test_a_file_of_only_one_s_own_home_is_refused(owners_on_board):
+    w = owners_on_board
+    with pytest.raises(opening_import.ImportError_, match="your own"):
+        opening_import.send(
+            actor=w["a_home"],
+            request=fresh(w["a_home"]),
+            lines=[[w["alpha"].pk, 100, 0]],
+            as_of=AS_OF,
+            citation="x",
+        )
+
+
+def test_the_agreeing_member_s_own_home_is_left_out_and_others_load_it_later(owners_on_board):
+    w = owners_on_board
+    action = _send(w, actor=w["a_home"])  # alpha (the sender's) left out
+    delayed.agree(action, actor=w["b_home"], request=fresh(w["b_home"]))
+    # bravo is the agreeing member's own: left out too, so nothing posted
+    assert _entries(w["bravo"]) == [] and _entries(w["alpha"]) == []
+    # Two other board members load both from the same file.
+    action = _send(w, actor=w["a"])
+    delayed.agree(action, actor=w["b"], request=fresh(w["b"]))
+    assert len(_entries(w["alpha"])) == 1 and len(_entries(w["bravo"])) == 1
+
+
+def test_the_agree_card_lists_each_home_and_marks_the_viewer_s_own(client, owners_on_board):
+    w = owners_on_board
+    _send(w, actor=w["a"])
+    _fresh_client(client, w["b_home"])
+    page = client.get(reverse("ledger_opening_import")).content.decode()
+    assert 'data-testid="opening-import-waiting-lines"' in page
+    assert w["alpha"].label in page and w["bravo"].label in page
+    assert "Your home: left out when you agree" in page
 
 
 # --- The page ------------------------------------------------------------------------------

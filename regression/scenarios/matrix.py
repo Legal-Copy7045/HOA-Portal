@@ -631,7 +631,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "mail.prelaunch_hold",
         "Notices",
         "D173: on production while held, only board and sysadmins get mail; held never sent later; only a board member opens it; testers play no part",
-        ("mail_hold_173.yaml", "prelaunch_send.yaml"),
+        ("mail_hold_173.yaml", "prelaunch_send.yaml", "golive_signup.yaml"),
         (
             *_BOARD,
             "sysadmin",

@@ -76,7 +76,7 @@ def _audit(actor, request, *, on: bool, delayed_id=None) -> None:
         metadata["delayed_id"] = delayed_id
     record_event(
         "payments.autopay_pause_changed",
-        actor=actor,
+        actor=None if actor is policy.SYSTEM else actor,
         request=request,
         target=_row(),
         metadata=metadata,

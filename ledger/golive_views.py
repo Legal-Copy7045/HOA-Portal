@@ -202,6 +202,10 @@ def _opening_page(request, *, result=None, error: str = "", status: int = 200):
                 and policy.roles_for(request.user).has(policy.BOARD)
                 and waiting.proposed_by_id != request.user.pk
             ),
+            "waiting_lines": (
+                opening_import.waiting_lines(waiting, request.user) if waiting is not None else []
+            ),
+            "own_left_out": _own_left_out(request.user, checked),
             "posted": opening_import.posted(),
             "books_start": books_start(),
             "today": timezone.localdate(),
@@ -209,6 +213,22 @@ def _opening_page(request, *, result=None, error: str = "", status: int = 200):
         },
         status=status,
     )
+
+
+def _own_left_out(user, checked) -> list[str]:
+    """The checked file's homes that are the board member's own (D65): sent
+    without them, for another board member to load."""
+    from community.models import Lot
+    from core.scoping import system_access
+    from ledger import opening_import
+
+    if not checked:
+        return []
+    ids = opening_import.own_lot_ids(user, [line[0] for line in checked.get("lines", [])])
+    if not ids:
+        return []
+    with system_access("opening balances: own homes"):
+        return sorted(lot.label for lot in Lot.objects.filter(pk__in=ids))
 
 
 @csrf_exempt  # so the size limit is in place before the body is read; checked below

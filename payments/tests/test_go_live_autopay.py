@@ -75,6 +75,18 @@ def test_the_next_automatic_payment_is_on_the_first_charge_day(client, aw):
     assert amount > 0
 
 
+def test_a_first_charge_day_after_the_due_day_still_charges_its_month(client, aw):
+    # Release stand-in SIR-502: the month's window opens on the first charge day.
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    first = aw["due"] + datetime.timedelta(days=10)
+    _first_charge(aw, first)
+    autopay.charge_due(first - datetime.timedelta(days=1))
+    assert _intent_posts(aw["fake"]) == []
+    autopay.charge_due(first)
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
 # --- G6: pause every automatic payment ----------------------------------------------------
 
 
@@ -164,6 +176,27 @@ def test_the_online_payments_page_pauses_and_asks_to_resume(client, aw, second):
     page = client.get(reverse("online_payments")).content.decode()
     assert 'data-testid="autopay-resume-waiting"' in page
     assert 'data-testid="autopay-resume-agree"' not in page
+
+
+def test_homes_without_autopay_see_no_pause_line(client, aw):
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Check amounts")
+    client.force_login(aw["owner"])
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="autopay-paused-line"' not in page
+
+
+def test_pausing_with_automatic_payments_off_is_not_found(client, aw):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.filter(key="autopay").update(enabled=False)
+    client.force_login(aw["board"])
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+    response = client.post(reverse("autopay_pause_all"), {"action": "pause", "reason": "x"})
+    assert response.status_code == 404 and not autopay_pause.paused()
 
 
 def test_an_owner_is_refused_the_pause_page(client, aw):

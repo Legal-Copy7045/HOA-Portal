@@ -453,11 +453,15 @@ def _autopay_pause_card(request) -> dict | None:
 def autopay_pause_all(request):
     """G6 (go-live plan, owner 2026-12-21): one board member pauses every
     automatic payment at once; resuming waits for a second board member."""
-    from core import delayed
+    from core import delayed, features
     from payments import autopay_pause
 
     policy.require(request.user, autopay_pause.PERMISSION)
     action = request.POST.get("action", "")
+    # Nothing to pause with automatic payments off (release stand-in
+    # SIR-004); a resume already asked for can still be finished.
+    if action == "pause" and not features.enabled("autopay", request):
+        raise Http404
     try:
         if action == "pause":
             autopay_pause.pause(

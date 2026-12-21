@@ -200,11 +200,15 @@ def home_words(row: StatementPayCode) -> str:
 def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     """Every open charge of the home's account today, as one payment (no
     typed amount: a pay code can't put credit on the account)."""
-    from ledger import allocation
+    from ledger import allocation, go_live
     from ledger.accounts import CURRENT
     from payments import bank_status
     from payments import checkout as flow
 
+    # Nothing is taken before the portal's first charge (G3; release
+    # stand-in SIR-002).
+    if go_live.before_first_charge():
+        return 0, []
     # Bank payments still processing (one-time and autopay) are on their way:
     # never asked for again (release 0.146 review SIR-502).
     due = flow.payable_cents(row.lot_id) - bank_status.all_processing_cents(row.lot_id)

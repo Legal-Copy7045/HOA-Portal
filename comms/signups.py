@@ -59,7 +59,7 @@ def _audit(actor, request, *, open_: bool, delayed_id=None) -> None:
         metadata["delayed_id"] = delayed_id
     record_event(
         "comms.signups_changed",
-        actor=actor,
+        actor=None if actor is policy.SYSTEM else actor,
         request=request,
         target=mailhold.state(),
         metadata=metadata,

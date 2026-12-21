@@ -1802,11 +1802,12 @@ def charge_due(today: datetime.date | None = None) -> int:
             if st.status != ON or st.method is None:
                 continue
         due_on = datetime.date(today.year, today.month, due_day)
-        if not (due_on <= today <= due_on + window):
+        opens = _window_opens(due_on)
+        if not (due_on <= today <= opens + window):
             continue
         # Set up after this month's due date: it starts next month (the
         # payer pays what is already due themselves).
-        if st.since and timezone.localdate(st.since) > due_on:
+        if st.since and timezone.localdate(st.since) > opens:
             continue
         period = _period(due_on)
         if covered_by_annual(account.pk, period, st):
@@ -2118,10 +2119,11 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
     today = _from_day()
     due_day = _due_day()
     due_on = datetime.date(today.year, today.month, due_day)
+    opens = _window_opens(due_on)
     period = _period(due_on)
     this_month = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (st.since and timezone.localdate(st.since) > due_on)
+        today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+        and not (st.since and timezone.localdate(st.since) > opens)
         and not AutopayAttempt.objects.filter(account=account, period=period).exists()
         and not covered_by_annual(account.pk, period, st)
     )
@@ -2161,6 +2163,19 @@ def _with_installments(account, period: str, unposted_dues: int) -> int:
     targets = views + ([view] if view is not None else [])
     credit = _credit_and_on_the_way(account.lot_id, account.pk, targets)
     return max(dues + sum(v.open_cents for v in views) + ahead - credit, 0)
+
+
+def _window_opens(due_on: datetime.date) -> datetime.date:
+    """When the month's charge window opens: its due day, or the portal's
+    first charge day when that falls later in the same month (G3; release
+    stand-in SIR-502: otherwise the first month's window could close before
+    the portal took any money, and it would never be charged)."""
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (first.year, first.month) == (due_on.year, due_on.month):
+        return max(due_on, first)
+    return due_on
 
 
 def _from_day() -> datetime.date:
