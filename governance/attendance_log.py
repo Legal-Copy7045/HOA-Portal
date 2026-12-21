@@ -135,9 +135,9 @@ def is_in(meeting, person_id) -> bool:
     return last is not None and last.kind == AttendanceKind.JOINED
 
 
-def where_in(meeting, person_id) -> str:
-    """Where someone's open visit is ("online", "room", or "" for another way
-    in), or None when they are not in."""
+def where_in(meeting, person_id) -> str | None:
+    """Where someone's open visit is ("online", "room", "phone", or "" for
+    another way in), or None when they are not in."""
     last = _last(meeting, person_id)
     if last is None or last.kind != AttendanceKind.JOINED:
         return None
@@ -292,6 +292,31 @@ def present_ids(meeting) -> set[int]:
             last[pid].kind == AttendanceKind.LEFT and last[pid].how == AttendanceHow.NOT_PRESENT
         )
     }
+
+
+def first_joins(meeting) -> list[dict]:
+    """Everyone present (``present_ids``), with when and where they first
+    joined, in arrival order: for a committee's minutes (review SIR-518)."""
+    present = present_ids(meeting)
+    first: dict[int, AttendanceEvent] = {}
+    for e in (
+        AttendanceEvent.objects.unscoped("first joins: attendance events")
+        .filter(meeting=meeting, kind=AttendanceKind.JOINED, person_id__in=present)
+        .order_by("at", "pk")
+    ):
+        first.setdefault(e.person_id, e)
+    with system_access("attendance log: names, for the minutes"):
+        names = dict(Person.objects.filter(pk__in=list(first)).values_list("pk", "display_name"))
+    return [
+        {
+            "person_id": pid,
+            "name": names.get(pid, ""),
+            "at": e.at,
+            "how": e.how,
+            "where": e.where,
+        }
+        for pid, e in first.items()
+    ]
 
 
 def own_ids(meeting) -> set[int]:

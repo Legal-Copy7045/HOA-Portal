@@ -440,7 +440,7 @@ def test_every_meeting_form_field_and_refusal_shows_on_the_board_agenda(client, 
 
 
 def test_someone_in_the_room_who_opens_the_link_stays_in_the_room(w):
-    # Review SIR-513 (2026-12-21): the page never says "joining online" for a room check-in.
+    # Review SIR-515 (2026-12-21): the page never says "joining online" for a room check-in.
     m = _started(
         _create(
             w["board"][0],
@@ -462,3 +462,26 @@ def test_someone_in_the_room_who_opens_the_link_stays_in_the_room(w):
     assert "checked in in the room" in html and "counted as joining online" not in html
     (e,) = _events(m, w["owner"].person)
     assert e.where == "room"
+
+
+def test_someone_logged_by_phone_who_opens_the_link_is_told_phone(w):
+    # Review SIR-517 (2026-12-21): a phone attendance is never called joining online.
+    from governance import attendance_log
+    from governance.models_live import AttendanceHow, AttendanceWhere
+
+    m = _started(_create(w["board"][0], attend_mode="online", join_url=LINK))
+    attendance_log.log_join(
+        m,
+        w["owner"].person.pk,
+        AttendanceHow.PHONE,
+        where=AttendanceWhere.PHONE,
+        actor=w["board"][0],
+        own=False,
+    )
+    owner = _client(w["owner"])
+    page = reverse("meeting_join", args=[m.pk])
+    owner.post(page, {"where": "online"})
+    html = owner.get(page).content.decode()
+    assert "attending by phone" in html and "counted as joining online" not in html
+    (e,) = _events(m, w["owner"].person)
+    assert e.where == "phone"

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xzuex0",
- "reviewed_commit": "9f5efa1806dfa64318d26dc0da711966fcc4edec",
- "reviewed_at": "2026-12-21 17:07 UTC",
+ "reviewed_commit": "812b127e603ca2f74aa6da10b4811566b66940f3",
+ "reviewed_at": "2026-12-21 17:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -88,9 +88,12 @@
    "severity": "low",
    "title": "A house number from 1900 to 2099 is kept as a 'year' before the scrub, so the register address rule no longer matches it",
    "file": "governance/motion_words.py",
-   "line": 31,
+   "line": 40,
    "outcome": "fixed",
-   "note": "a 19xx/20xx number before a street word is not kept, so the scrub sees the address"
+   "history": [
+    "fixed: a 19xx/20xx number before a street word is not kept, so the scrub sees the address"
+   ],
+   "note": "year words now only in/fiscal/during/since/until/through/year; 'the' only before a plain word; tests for to/for/of/from addresses"
   },
   {
    "id": "SIR-509",
@@ -151,9 +154,48 @@
    "severity": "low",
    "title": "Someone already checked in the room who clicks Join online is told 'You're counted as joining online' while the log says room",
    "file": "governance/live_views.py",
-   "line": 611,
+   "line": 656,
    "outcome": "fixed",
-   "note": "a room check-in keeps the room; the page says checked in in the room"
+   "history": [
+    "fixed: a room check-in keeps the room; the page says checked in in the room"
+   ],
+   "note": "join page worded by the stored where (online/room/phone/other); phone test added"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The year-word exception keeps a house number as a 'year' after common prepositions (of, to, for, from), so the scrub's address rule no longer sees it",
+   "file": "governance/motion_words.py",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "everyday prepositions no longer make a house number a year; tests added"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Someone logged in by phone (or by the live page) who opens Join online is told 'You're counted as joining online'",
+   "file": "governance/live_views.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "join page and message say phone for a phone attendance; test added"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "A committee meeting's minutes list only QR and walk-in arrivals: everyone who joined by the join link or the live page is left out, and with the check-in code off there is no attendance at all",
+   "file": "governance/live_minutes.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "committee minutes list everyone in the attendance log (first join, where) plus walk-in marker; test joins a member by the link"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "info",
+   "title": "where_in is annotated -> str but returns None, and the room fix is labelled review SIR-513 (the year rule) in the code and test",
+   "file": "governance/attendance_log.py",
+   "line": 138,
+   "outcome": "fixed",
+   "note": "where_in annotated str | None; comments now cite SIR-515"
   }
  ]
 }

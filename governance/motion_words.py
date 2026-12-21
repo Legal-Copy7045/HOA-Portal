@@ -32,15 +32,31 @@ KEEP = re.compile(
     r"|\b(?:19|20)\d{2}\b",
     re.I,
 )
-# A bare year followed by a street ("1984 Hillcrest Road") is a house number: left for the
-# scrub to take out with the address (review SIR-508), unless a word before it says it is a
-# year ("the 2027 Oak Creek Farms budget", "in 2027"; review SIR-511).
+# A bare year followed by a named street ("1984 Hillcrest Road") is a house number: left for
+# the scrub to take out with the address (review SIR-508). It is kept as a year only when a word
+# before it can only mean a year ("in 2027", "fiscal 2027"), or after "the" when a plain word
+# follows the street-like name ("the 2027 Oak Creek Farms budget"). Everyday words such as "to",
+# "for" or "of" come before addresses too, so they never make it a year (review SIR-516).
 BARE_YEAR = re.compile(r"(?:19|20)\d{2}")
-STREET_AFTER = re.compile(rf"\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b", re.I)
+STREET_AFTER = re.compile(rf"\s+(?:[A-Za-z]+\s+){{1,2}}(?:{STREET_WORDS})\b", re.I)
 YEAR_WORDS = re.compile(
-    r"\b(?:the|in|of|for|fiscal|by|until|since|from|to|during|before|after|year|through)\s*$",
+    r"\b(?:in|fiscal|fy|during|since|until|through|year|years)\s*$",
     re.I,
 )
+THE_BEFORE = re.compile(r"\bthe\s*$", re.I)
+PLAIN_WORD_AFTER = re.compile(r"\s+[a-z]")
+
+
+def _house_number(text: str, m: re.Match) -> bool:
+    if not BARE_YEAR.fullmatch(m.group(0)):
+        return False
+    street = STREET_AFTER.match(text, m.end())
+    if not street:
+        return False
+    if YEAR_WORDS.search(text, 0, m.start()):
+        return False
+    year_like = THE_BEFORE.search(text, 0, m.start()) and PLAIN_WORD_AFTER.match(text, street.end())
+    return not year_like
 
 
 class MotionWordsError(ValueError):
@@ -51,11 +67,7 @@ def _protect(text: str) -> tuple[str, dict[str, str]]:
     kept: dict[str, str] = {}
 
     def one(m):
-        if (
-            BARE_YEAR.fullmatch(m.group(0))
-            and STREET_AFTER.match(text, m.end())
-            and not YEAR_WORDS.search(text, 0, m.start())
-        ):
+        if _house_number(text, m):
             return m.group(0)
         key = f"KEPT{len(kept) + 1}"
         kept[key] = m.group(0)

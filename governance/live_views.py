@@ -618,9 +618,14 @@ def meeting_join(request, pk):
                 if fetch:
                     return JsonResponse({"ok": False}, status=409)
                 return redirect("meeting_join", pk=meeting.pk)
-            if state == "room":
-                # Already checked in in the room: the log keeps that (review SIR-513).
-                messages.info(request, "You're checked in in the room. The online link opens too.")
+            if state in ("room", "phone"):
+                # Already in another way: the log keeps that (reviews SIR-515, SIR-517).
+                messages.info(
+                    request,
+                    "You're checked in in the room. The online link opens too."
+                    if state == "room"
+                    else "You're logged as attending by phone. The online link opens too.",
+                )
             if fetch:
                 return JsonResponse({"ok": True, "url": meeting.join_url})
             request.session[_JOINED_KEY.format(meeting.pk)] = True
@@ -646,14 +651,15 @@ def meeting_join(request, pk):
 
 
 def _join_state(meeting, user) -> str:
-    """ "none" (a login with no person: can't be logged), "out", "room" or "in"."""
+    """ "none" (a login with no person: can't be logged), "out", or where the
+    open visit is: "online", "room", "phone", or "in" for another way in."""
     me = checkin._person(user)
     if me is None:
         return "none"
     where = attendance_log.where_in(meeting, me.pk)
     if where is None:
         return "out"
-    return "room" if where == "room" else "in"
+    return where if where in ("online", "room", "phone") else "in"
 
 
 def _me_in(meeting, user) -> bool:

@@ -18,7 +18,7 @@
 - feature: "Join the online meeting: the video link (Teams, Zoom) opens in a new window from the click and the join is logged in the background (no redirect after a form post, which the form-action policy blocked); without JavaScript the join page offers the link once the join is logged"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_join\\.py::test_(joining_|someone_in_the_room)", "^manual:meeting fixes 1220: join a Teams"]
+  match: ["^unit:governance/tests/test_meeting_join\\.py::test_(joining_|someone_in_the_room|someone_logged_by_phone)", "^manual:meeting fixes 1220: join a Teams"]
 - feature: "Bring forward several items at once: the chair checks every item; all in one transaction, one refusal brings none forward; at most 20"
   since: "0.150.0"
   docs: docs/decisions.md

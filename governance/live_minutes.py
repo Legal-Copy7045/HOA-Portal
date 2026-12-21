@@ -219,17 +219,21 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
 
 
 def _attendance_lines(meeting, live_row) -> list[str]:
-    from governance import checkin
+    from governance import attendance_log, checkin
 
     if meeting.kind == MeetingKind.COMMITTEE:
         # A committee meeting: who was there, never the board's quorum (review SIR-502).
-        people = checkin.arrivals(meeting)
+        # Everyone the attendance log has (join link, live page, phone, QR and walk-ins
+        # all log there), not only QR arrivals (review SIR-518).
+        walk_ins = {r["person_id"] for r in checkin.arrivals(meeting) if r["walk_in"]}
+        people = attendance_log.first_joins(meeting)
         if not people:
             return []
         return [
             "Present: "
             + "; ".join(
-                f"{r['name']} ({_time(r['at'])}{', added by the chair' if r['walk_in'] else ''})"
+                f"{r['name']} ({_where_words(r['where'])}{_time(r['at'])}"
+                f"{', added by the chair' if r['person_id'] in walk_ins else ''})"
                 for r in people
             )
             + "."
@@ -287,6 +291,13 @@ _HOW_WORDS = {
     "qr": "QR code",
     "walk_in": "added by the chair",
 }
+
+
+_WHERE_WORDS = {"online": "online, ", "room": "in the room, ", "phone": "by phone, "}
+
+
+def _where_words(where: str) -> str:
+    return _WHERE_WORDS.get(where or "", "")
 
 
 def _previous_minutes_line(meeting) -> str:

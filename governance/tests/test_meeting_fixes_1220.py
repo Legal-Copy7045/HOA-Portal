@@ -419,6 +419,17 @@ def test_a_house_number_before_a_street_is_not_kept_as_a_year():
     for topic in ("Adopt the 2027 Oak Creek Farms budget", "Approve the 2027 road paving"):
         protected, kept = motion_words._protect(topic)
         assert list(kept.values()) == ["2027"] and "2027" not in protected
+    # Everyday words before an address never make its number a year (review SIR-516).
+    for topic in (
+        "Send the violation notice to 1984 Hillcrest Road",
+        "Waive the late fee for 2011 Lakeview Drive",
+        "Fine the owner of 1984 Hillcrest Road",
+        "Letter from 1999 Oak Lane owner",
+    ):
+        protected, kept = motion_words._protect(topic)
+        assert kept == {}, topic
+    protected, kept = motion_words._protect("Raise the dues in 2027")
+    assert list(kept.values()) == ["2027"]
 
 
 def test_the_booklet_keeps_paragraphs_and_wraps_a_long_heading(amend_w):
@@ -476,3 +487,10 @@ def test_a_committee_meetings_minutes_carry_no_board_quorum(live_w):
     open_text, _private = live_minutes.assemble_texts(m)
     assert open_text.splitlines()[0].startswith("Minutes of the committee meeting")
     assert "Quorum" not in open_text and "(board)" not in open_text
+    # Someone who joined by the link is present in the minutes (review SIR-518).
+    from governance import attendance_log
+
+    assert attendance_log.join_by_link(m, where="room", actor=b[1]) is not None
+    open_text, _private = live_minutes.assemble_texts(m)
+    present = next(line for line in open_text.splitlines() if line.startswith("Present: "))
+    assert b[1].person.display_name in present and "in the room, " in present
