@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from accounts import services as accounts
-from accounts.tests.helpers import PASSWORD, totp_code
+from accounts.tests.helpers import totp_code
 from audit.models import AuditEvent
 from community import notices, services
 from community.models import ContactKind, ContactProfile, Person
@@ -54,7 +54,7 @@ def _signed_up_owner(client, lot=None, email="newowner@example.com"):
     accounts.send_invitation_email(invitation.pk)
     token = re.search(r"/invite/([^/\s]+)/", mail.outbox[-1].body).group(1)
     client.get(reverse("invite_landing", args=[token]))
-    response = client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     return person
 
@@ -109,7 +109,7 @@ def test_people_without_an_ownership_go_straight_home_after_setup(client):
     accounts.send_invitation_email(invitation.pk)
     token = re.search(r"/invite/([^/\s]+)/", mail.outbox[-1].body).group(1)
     client.get(reverse("invite_landing", args=[token]))
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     _activate_totp(client)
     assert client.post(reverse("account_setup_done"))["Location"] == reverse("home")
 

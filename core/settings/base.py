@@ -279,6 +279,10 @@ ACCOUNT_LOGIN_METHODS = {"email"}
 # The sign-in page asks for the email once (owner 2026-12-20): the code request
 # reads the password sign-in's field.
 ACCOUNT_FORMS = {"request_login_code": "accounts.forms.SigninCodeForm"}
+# No email to an address with no login (owner 2026-12-20: "The email address can't do
+# anything"): a sign-in code or password reset asked for an unknown address sends
+# nothing, and the page answers the same either way (no account enumeration).
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]  # signup is closed anyway
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
@@ -348,6 +352,8 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "accounts.validators.BreachedPasswordValidator"},
+    # Owner 2026-12-20: a password, when someone chooses to set one, must be complex.
+    {"NAME": "accounts.validators.ComplexPasswordValidator"},
 ]
 # HIBP k-anonymity check (decision D3). Only a 5-character hash prefix leaves.
 PASSWORD_BREACH_CHECK = env.bool("PASSWORD_BREACH_CHECK", default=True)
