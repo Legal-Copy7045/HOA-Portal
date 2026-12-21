@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ni6ni2",
- "reviewed_commit": "b7bdcf4dc1febb98650e876cde3a70abfe205f5a",
- "reviewed_at": "2026-12-21 23:35 UTC",
+ "reviewed_commit": "274680486d530fbd104c096b156eb2afd3eed06e",
+ "reviewed_at": "2026-12-21 23:37 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -219,6 +219,26 @@
    "line": 266,
    "outcome": "fixed",
    "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+  },
+  {
+   "id": "SIR-201",
+   "severity": "low",
+   "title": "STALE_MINUTES 480 may still be below the longest run with many page pictures",
+   "file": "community/scantext.py",
+   "line": 57,
+   "outcome": "catch-up",
+   "note": "low, queued for catch-up",
+   "issue": "#433"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A length refusal still offers Read the scanned pages again",
+   "file": "community/scantext.py",
+   "line": 766,
+   "outcome": "catch-up",
+   "note": "low, queued for catch-up",
+   "issue": "#433"
   }
  ]
 }

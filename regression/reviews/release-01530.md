@@ -16,6 +16,12 @@ The review ran on 2026-12-21. Three independent read-only reviewers (bugs, claim
 - **SIR-507 (low):** a pypdf error while splitting the file for the second reading keeps the first reading (read once).
 - **SIR-509 (low):** the motion prompt names the placeholder actually used.
 
+## Stand-in rounds 2 and 3 (on the fixes)
+
+- **SIR-101 / SIR-601 (high, caught before push):** the first race fix row-locked the scan's append-only `DocumentVersion`, which the runtime role may not lock (D8). Replaced by an advisory lock (`core.locks.lock`), with a test that queues and reads a scan as the runtime role.
+- **SIR-602, SIR-603, SIR-604 (low):** fixed (longer stale limit; a length refusal is not retried by the sweep; no outcome recorded for a reading ended meanwhile).
+- **SIR-201, SIR-701 (low):** to issue #433.
+
 ## Catch-up (pre-production rule: edge cases, not blocking)
 
 - Issue #432 (catch-up, security; cleared before 1.0.0): **EXP-001 (medium)** OCR and Ghostscript run in the worker that holds the key-encryption key (insider-filed file plus an unpatched Ghostscript escape); **EXP-002 (medium, unverified)** OCR scratch space in the worker's in-memory `/tmp` under its 512 MB limit; **EXP-003 (info)** the image ships the OCR packages to web too.
