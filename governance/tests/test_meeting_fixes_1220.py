@@ -7,6 +7,7 @@ motion"."""
 from __future__ import annotations
 
 import datetime
+import re
 from unittest import mock
 
 import pytest
@@ -288,3 +289,120 @@ def test_kept_values_are_put_back_longest_key_first():
     text, kept = motion_words._protect("pay $5 and $6 and $7 and $8 and $9 and $10 " * 2)
     assert len(kept) == 12 and "$" not in text
     assert motion_words._restore(text, kept).count("$10") == 2
+
+
+# --- Moved and reworded: plain on the owners' page, booklet and ballot (owner 2026-12-21) ------
+
+_MOVE = {
+    "kind": "move",
+    "document": "declaration",
+    "section": "6.3",
+    "current_text": "Trash containers shall be kept in the garage at all times.",
+    "moves_to_section": "9.4",
+    "reason": "A day-to-day rule.",
+    "impact": "Containers may stay beside the house.",
+    "special_matter": "no",
+}
+
+
+def _booklet_text(ballot, *, color=True) -> str:
+    from core.tests.pdftext import pdf_text
+    from governance import amendment_booklet
+
+    return " ".join(pdf_text(amendment_booklet.pdf_bytes(ballot, color=color)).split())
+
+
+def test_a_moved_and_reworded_section_says_so_everywhere(amend_w, client):
+    from governance import paper_voting
+
+    reworded = dict(
+        _MOVE,
+        proposed_text="Trash and recycling containers shall be kept out of view from the street.",
+    )
+    ballot = _ballot(amend_w, reworded)
+    a = Amendment.objects.get(ballot=ballot)
+    assert a.reworded and a.kind_title == "Move to the other document and reword"
+    client.force_login(amend_w["board"])
+    page = client.get(reverse("amendment_ballot", args=[ballot.pk])).content.decode()
+    assert 'data-testid="amend-moved-reworded"' in page and 'data-testid="redline"' in page
+    assert "Moved and reworded" in page
+    for color in (True, False):
+        booklet = _booklet_text(ballot, color=color)
+        assert "Moved and reworded" in booklet and "THE CHANGE" in booklet
+        assert "Declaration § 6.3 to Bylaws § 9.4" in booklet
+    assert re.search(r"\[[a-z ]+\]", _booklet_text(ballot, color=False))
+    _, letter = paper_voting.amendment_letter_text(ballot)
+    assert "Declaration § 6.3: Move to the other document and reword" in letter
+
+
+def test_a_move_word_for_word_says_its_wording_does_not_change(amend_w, client):
+    ballot = _ballot(amend_w, dict(_MOVE))
+    a = Amendment.objects.get(ballot=ballot)
+    assert not a.reworded and a.kind_title == "Move to the other document"
+    client.force_login(amend_w["board"])
+    page = client.get(reverse("amendment_ballot", args=[ballot.pk])).content.decode()
+    assert 'data-testid="amend-moved-same"' in page
+    assert 'data-testid="amend-moved-reworded"' not in page
+    booklet = _booklet_text(ballot)
+    assert "Moved word for word" in booklet and "THE CHANGE" not in booklet
+
+
+def test_marked_changes_keep_the_spaces_between_words():
+    from governance import redline
+
+    before, after = "Trash kept in the garage", "Trash and recycling kept out of view"
+    assert (
+        redline.plain(before, after)
+        == "Trash {and recycling} kept [in] {out} [the] {of} [garage] {view}"
+    )
+    assert "Trash <ins" in str(redline.html(before, after))
+
+
+# --- The easier booklet and voting page (owner 2026-12-21) ----------------------------------
+
+
+def test_the_booklet_has_a_cover_one_amendment_per_page_and_the_one_line(amend_w):
+    import io
+
+    from pypdf import PdfReader
+
+    from governance import amendment_booklet
+
+    ballot = _ballot(
+        amend_w,
+        _change(summary="Two more seats on the board."),
+        dict(_MOVE, proposed_text="Trash shall be kept out of view."),
+    )
+    data = amendment_booklet.pdf_bytes(ballot)
+    pages = PdfReader(io.BytesIO(data)).pages
+    assert len(pages) == 3  # the cover, then one page each
+    cover = " ".join(pages[0].extract_text().split())
+    assert "At a glance" in cover and "Two more seats on the board." in cover
+    assert "How to read the changes" in cover and "Red, crossed-out words" in cover
+    assert "Two more seats on the board." in pages[1].extract_text()
+    assert "Moved and reworded" in pages[2].extract_text()
+    # The print edition never relies on color: brackets and a black-only key.
+    text = _booklet_text(ballot, color=False)
+    assert "[Words in square brackets] are taken out" in text and "Red," not in text
+    raw = amendment_booklet.pages(ballot, color=False)
+    assert not any(op.endswith(" rg") and op != "0.000 0.000 0.000 rg" for pg in raw for op in pg)
+
+
+def test_the_booklet_download_is_for_those_who_can_see_the_ballot(amend_w, client):
+    ballot = _ballot(amend_w)
+    url = reverse("amendment_booklet", args=[ballot.pk])
+    client.force_login(amend_w["board"])
+    r = client.get(url)
+    assert r.status_code == 200 and r["Content-Type"] == "application/pdf"
+    assert r["Cache-Control"] == "private, no-store"
+    client.force_login(amend_w["owners"][0])
+    assert client.get(url).status_code == 404  # a draft is the board's
+
+
+def test_the_voting_page_reads_like_the_booklet(amend_w, client):
+    ballot = _ballot(amend_w, _change(summary="Two more seats on the board."))
+    client.force_login(amend_w["board"])
+    page = client.get(reverse("amendment_ballot", args=[ballot.pk])).content.decode()
+    assert 'data-testid="at-a-glance"' in page and "Two more seats on the board." in page
+    assert 'data-testid="booklet-download"' in page
+    assert "What it means for you" in page and 'data-testid="amend-brief"' in page

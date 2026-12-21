@@ -75,7 +75,7 @@
       current.value = text;
       filled.current = text;
     }
-    if (k === "change" && proposed && (!proposed.value.trim() || proposed.value === filled.proposed)) {
+    if ((k === "change" || k === "move") && proposed && (!proposed.value.trim() || proposed.value === filled.proposed)) {
       proposed.value = text;
       filled.proposed = text;
     }

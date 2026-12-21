@@ -64,9 +64,6 @@ from governance.models_amendment_paper import (
     PaperSource,
 )
 from governance.models_amendments import (
-    AmendDocument,
-    AmendKind,
-    Amendment,
     AmendmentBallot,
     AmendmentBallotStatus,
 )
@@ -231,102 +228,6 @@ def receiving(ballot: AmendmentBallot) -> bool:
 # --- The paper: booklet and coded ballot ------------------------------------------------------
 
 
-def _balanced(line: str) -> str:
-    return line + "**" if line.count("**") % 2 else line
-
-
-def _marked(before: str, after: str) -> list[str]:
-    """The changes for paper: removed words in [brackets], added words in
-    bold; one string per paragraph, each with its bold marks closed."""
-    from governance import redline
-
-    out = []
-    for kind, text in redline.pieces(before, after):
-        text = pdf.plain(text)
-        if kind == redline.SAME:
-            out.append(text)
-        elif kind == redline.REMOVED:
-            out.append(f"[{text.strip()}]" + (" " if text != text.rstrip() else ""))
-        else:
-            out.append(f"**{text.strip()}**" + (" " if text != text.rstrip() else ""))
-    lines, carry = [], False
-    for raw in "".join(out).split("\n"):
-        line = ("**" if carry else "") + raw
-        carry = line.count("**") % 2 == 1
-        lines.append(_balanced(line))
-    return [line for line in lines if line.strip("* ")]
-
-
-def _text(paragraphs: list, label: str, text: str) -> None:
-    paragraphs.append(("subject", label))
-    for raw in (text or "").split("\n"):
-        if raw.strip():
-            paragraphs.append(("para", pdf.plain(raw)))
-
-
-LEGEND = (
-    "How to read this booklet: words in [square brackets] are taken out; words in **bold** are "
-    "added. Each amendment also shows today's text and the text as it would read, in full. "
-    "Nothing here relies on color."
-)
-
-
-def booklet_paragraphs(ballot: AmendmentBallot) -> list:
-    """The booklet: every amendment with its document, section, type of
-    change, today's text, as it would read, the marked changes, the reason
-    and the impact (black and white)."""
-    from governance import amendments
-
-    paras: list = [
-        ("title", "Proposed amendments"),
-        ("subject", pdf.plain(ballot.title)),
-        ("box_start", ""),
-        ("note", LEGEND),
-        ("box_end", ""),
-    ]
-    for a in amendments.amendments(ballot):
-        paras += _amendment_paragraphs(a)
-    return paras
-
-
-def _amendment_paragraphs(a: Amendment) -> list:
-    heading = f"Amendment {a.position}: {pdf.plain(a.label)}" + (
-        f", {pdf.plain(a.heading)}" if a.heading else ""
-    )
-    paras: list = [("gap", ""), ("subheading", heading)]
-    kind = f"TYPE OF CHANGE: {a.get_kind_display().upper()}"
-    if a.kind == AmendKind.MOVE and a.moves_to_document:
-        kind += (
-            f" (to the {AmendDocument(a.moves_to_document).label} § "
-            f"{pdf.plain(a.moves_to_section)})"
-        )
-    paras += [("box_start", ""), ("note", f"**{kind}**"), ("box_end", "")]
-    if a.kind == AmendKind.ADD:
-        paras.append(("para", "Today: there is no such section."))
-    else:
-        _text(paras, "Today's text", a.current_text)
-    if a.kind == AmendKind.STRIKE:
-        paras.append(
-            (
-                "para",
-                f'As it would read: {a.label} would be marked "Deleted by amendment" and its '
-                "number kept, never reused.",
-            )
-        )
-        if a.applies_instead:
-            _text(paras, "What applies instead", a.applies_instead)
-    elif a.kind == AmendKind.MOVE:
-        _text(paras, "As it would read, in its new place", a.proposed_text or a.current_text)
-    else:
-        _text(paras, "As it would read", a.proposed_text)
-    if a.kind == AmendKind.CHANGE:
-        paras.append(("subject", "The changes marked"))
-        paras += [("para", line) for line in _marked(a.current_text, a.proposed_text)]
-    _text(paras, "Reason", a.reason)
-    _text(paras, "Impact", a.impact)
-    return paras
-
-
 def _return_address() -> str:
     from comms import papermail
 
@@ -350,7 +251,6 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
         "(voting online needs a sign-in).",
     )
     paras: list = [
-        ("pagebreak", ""),
         ("title", "Official paper ballot"),
         ("subject", pdf.plain(ballot.title)),
         ("qr", pdf.QrBlock(matrix(photo_url(ref)), caption=caption, module_pt=2.0)),
@@ -367,7 +267,7 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
             f", {pdf.plain(a.heading)}" if a.heading else ""
         )
         paras += [
-            ("form", f"**{line}** ({a.get_kind_display()})"),
+            ("form", f"**{line}** ({a.kind_title})"),
             ("mono", "      [   ] FOR            [   ] AGAINST"),
             ("itemgap", ""),
         ]
@@ -414,12 +314,7 @@ def enclosure_part(mailing, letter: dict):
     if ballot is None or ballot.status != AmendmentBallotStatus.OPEN:
         return None
     lot = letter["lot"]
-    ref = reference_for(ballot, lot)
-    return (
-        "flow",
-        booklet_paragraphs(ballot) + ballot_paragraphs(ballot, ref, lot),
-        pdf.HOUSE_MARGIN,
-    )
+    return ("ops", _booklet_and_ballot(ballot, lot, color=False))
 
 
 ENCLOSURE_KIND = "amendment_ballot"
@@ -429,13 +324,25 @@ def enclosure_spec(ballot: AmendmentBallot) -> dict:
     return {"kind": ENCLOSURE_KIND, "ballot": ballot.pk}
 
 
-def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
-    """The booklet and one home's coded ballot as a PDF (attached to the
-    voting notice email of an owner without a login who chose email)."""
+def _booklet_and_ballot(ballot: AmendmentBallot, lot, *, color: bool) -> list:
+    """The booklet (``amendment_booklet``: in color for email, black and
+    white for the print-and-mail service, owner 2026-12-21) then the home's
+    coded ballot, as drawn pages."""
+    from governance import amendment_booklet
+
     ref = reference_for(ballot, lot)
+    return amendment_booklet.pages(ballot, color=color) + pdf.flow_pages(
+        ballot_paragraphs(ballot, ref, lot), margin=pdf.HOUSE_MARGIN
+    )
+
+
+def home_pdf(ballot: AmendmentBallot, lot) -> bytes:
+    """The booklet in color and one home's coded ballot as a PDF (attached
+    to the voting notice email of an owner without a login who chose email)."""
     with pdf.plain_layout():
-        paras = booklet_paragraphs(ballot) + ballot_paragraphs(ballot, ref, lot)
-        return pdf.render(paras, title="Amendment ballot")
+        return pdf.render_pages(
+            _booklet_and_ballot(ballot, lot, color=True), title="Amendment ballot"
+        )
 
 
 # --- Receiving -----------------------------------------------------------------------------

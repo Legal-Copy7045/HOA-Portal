@@ -2134,6 +2134,8 @@ def render_placed(
 
 def _part_blocks(part) -> list:
     kind, payload = part[0], part[1]
+    if kind == "ops":
+        return []
     if kind == "placed":
         return [i.block for page in payload for i in page if isinstance(i, PlacedLetterhead)]
     margin = part[2]
@@ -2142,7 +2144,7 @@ def _part_blocks(part) -> list:
 
 def part_pages(part) -> int:
     """Pages one part of ``render_parts`` takes."""
-    if part[0] == "placed":
+    if part[0] in ("placed", "ops"):
         return len(part[1])
     return page_count(part[1], margin=part[2])
 
@@ -2151,8 +2153,10 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
     """One US Letter PDF made of parts in order (owner 2026-12-02: a mailed
     letter with its enclosure in one envelope): ("placed", pages) as
     ``render_placed`` takes them, ("flow", paragraphs, margin) as ``render``
-    takes them. Each part keeps its own letterhead, footer and page numbers;
-    an empty placed page is a blank page (duplex padding)."""
+    takes them, ("ops", pages) pages already drawn as content-stream
+    operators (``flow_pages``, ``governance.amendment_booklet``). Each part
+    keeps its own letterhead, footer and page numbers; an empty placed page
+    is a blank page (duplex padding)."""
     if not parts:
         raise ValueError("A document needs at least one part.")
     blocks = [b for part in parts for b in _part_blocks(part)]
@@ -2162,6 +2166,9 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
     for part in parts:
         if part[0] == "placed":
             streams += [_placed_ops(items, PAGE_W, PAGE_H, names) for items in part[1]]
+            continue
+        if part[0] == "ops":
+            streams += [list(page) for page in part[1]]
             continue
         if part[0] != "flow":
             raise ValueError("Unknown part.")
@@ -2184,3 +2191,38 @@ def render_positioned(pages: list, *, title: str = "Document") -> bytes:
             raise TypeError("A page holds Placed text and Stroke lines only.")
     streams = [_placed_ops(page, PAGE_W, PAGE_H) for page in pages]
     return _document(streams, PAGE_W, PAGE_H, title)
+
+
+# --- Pages drawn by their caller (the amendment booklet, owner 2026-12-21) -----------------
+
+
+def flow_pages(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> list[list[str]]:
+    """``render``'s pages as content-stream operators, with their footers, to
+    join pages a caller draws itself in one ("ops", pages) part. Letterheads
+    are not allowed here (they need the document's pictures)."""
+    if any(style == "letterhead" for style, _ in paragraphs):
+        raise ValueError("flow_pages takes no letterhead.")
+    pages = _layout(_lines(list(paragraphs), PAGE_W - 2 * margin), margin)
+    out, open_box = [], None
+    for page_lines, footer in zip(pages, _footers(pages), strict=True):
+        ops, open_box = _page_ops(page_lines, margin, open_box, {})
+        out.append(ops + _footer_ops(footer, margin))
+    return out
+
+
+def render_pages(pages: list[list[str]], *, title: str = "Document") -> bytes:
+    """US Letter PDF bytes from pages already drawn as operators (fonts /F1
+    Helvetica, /F2 Helvetica-Bold, /F3 Courier, /F4 Courier-Bold)."""
+    if not pages:
+        raise ValueError("A document needs at least one page.")
+    return _document([list(p) for p in pages], PAGE_W, PAGE_H, title)
+
+
+def escape(text: str) -> str:
+    """``text`` made safe for a PDF string literal (as it will print)."""
+    return _escape(safe_text(text))
+
+
+def qr_ops(block: QrBlock, x: float, top: float) -> list[str]:
+    """A QR code's operators, its quiet zone's top-left at (x, top) from the bottom."""
+    return _qr_symbol_ops(block.modules, block.module_pt, x, top)

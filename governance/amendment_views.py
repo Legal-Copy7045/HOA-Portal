@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from community.models import Person
 from core import policy
 from core.scoping import system_access
+from governance import amendment_booklet as booklet
 from governance import amendments, redline
 from governance.models import Meeting
 from governance.models_amendments import (
@@ -59,6 +60,11 @@ class AmendmentForm(forms.Form):
     kind = forms.ChoiceField(choices=AmendKind.choices, label="Type of change")
     section = forms.CharField(max_length=20, label="Section", help_text="For example 5.1.")
     heading = forms.CharField(max_length=200, required=False, label="Heading (optional)")
+    summary = forms.CharField(
+        max_length=160,
+        required=False,
+        label="In one line, what changes for owners (optional)",
+    )
     current_text = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 6}),
         required=False,
@@ -152,11 +158,15 @@ def _shown(a: Amendment) -> dict:
         "a": a,
         "note": amendments.KIND_NOTES.get(a.kind, ""),
         "redline": redline.html(a.current_text, a.proposed_text)
-        if a.kind == AmendKind.CHANGE
+        if a.kind == AmendKind.CHANGE or a.reworded
         else "",
         "current": redline.paragraphs(a.current_text),
         "proposed": redline.paragraphs(a.proposed_text),
         "moves_to": AmendDocument(a.moves_to_document).label if a.moves_to_document else "",
+        # Easier to read (owner 2026-12-21): the same words as the booklet.
+        "tag": booklet.tag_of(a),
+        "where": booklet.where_of(a),
+        "brief": booklet.in_brief(a),
     }
 
 
@@ -650,6 +660,24 @@ def amendment_copy_file(request, pk, copy_id):
     if found is None:
         raise Http404
     return serve(request, copy, found.pk)
+
+
+@login_required
+def amendment_booklet(request, pk):
+    """The changes booklet in color (owner 2026-12-21: "a color version if
+    everyone can get a color version through email/the portal"): anyone who
+    can see the ballot; a draft only the board (``visible_ballots``)."""
+    from django.http import HttpResponse
+
+    ballot = _ballot(request, pk)
+    if not amendments.amendments(ballot):
+        raise Http404
+    data = booklet.pdf_bytes(ballot, color=True)
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="amendments-{ballot.pk}-booklet.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @login_required

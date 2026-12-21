@@ -373,6 +373,7 @@ FIELDS = (
     "kind",
     "section",
     "heading",
+    "summary",
     "current_text",
     "proposed_text",
     "applies_instead",
@@ -399,6 +400,7 @@ def _validated(data: dict) -> dict:
     for key in ("section", "moves_to_section"):
         d[key] = single_line(d[key] or "").removeprefix("§").strip()[:20]
     d["heading"] = single_line(d["heading"] or "")[:200]
+    d["summary"] = single_line(d["summary"] or "")[:160]
     d["special_matter"] = d["special_matter"] if d["special_matter"] in ("no", "yes") else ""
     if not d["special_matter"]:
         raise AmendmentError(
@@ -584,8 +586,8 @@ def name_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> Amen
 def _vote_text(a: Amendment) -> str:
     from governance import redline
 
-    parts = [f"{a.get_kind_display()}: {a.label}" + (f" ({a.heading})" if a.heading else "")]
-    if a.kind == AmendKind.CHANGE:
+    parts = [f"{a.kind_title}: {a.label}" + (f" ({a.heading})" if a.heading else "")]
+    if a.kind == AmendKind.CHANGE or a.reworded:
         parts.append("Redline: " + redline.plain(a.current_text, a.proposed_text))
     if a.current_text:
         parts.append("Today it reads:\n" + a.current_text)
@@ -735,7 +737,7 @@ def send_links(ballot: AmendmentBallot) -> int:
 
     rows = amendments(ballot)
     first = rows[0].vote
-    listing = "\n".join(f"{a.position}. {a.label}: {a.get_kind_display()}" for a in rows)
+    listing = "\n".join(f"{a.position}. {a.label}: {a.kind_title}" for a in rows)
     sent = 0
     with system_access("amendment ballot links"):
         owners = Ownership.objects.active().select_related("person__user").order_by("person_id")

@@ -140,9 +140,9 @@ Rules from the 2022 amendments to the Planned Community Act:
 
 ## Checking in at a meeting (0.90.0)
 
-While a board meeting is live, **Join live meeting** is at the top of your Dashboard: it opens the meeting's page, where you follow what is being discussed (and **Join the online meeting** when the meeting is online). It disappears when the meeting ends.
+While a meeting is live, **Join live meeting** is at the top of your Dashboard: it opens the meeting's page, where you follow what is being discussed (and **Join the online meeting** when the meeting is online). It disappears when the meeting ends.
 
-To join an online meeting, use the **Join the online meeting** link in the notice or on the meeting's page: sign in, then press the big button. The video meeting opens in a new window and the portal goes on to the meeting's page; you're counted as attending. At a meeting with a place, **I'm in the room** does the same for people there. Having the meeting's page open while it is live also counts you as present.
+To join an online meeting, use the **Join the online meeting** link in the notice or on the meeting's page: sign in, then press the big button. The video meeting opens in a new window and the portal goes on to the meeting's page; you're counted as attending. If the new window didn't open (a pop-up blocker), the join page shows **Open the online meeting** to press. At a meeting with a place, **I'm in the room** does the same for people there. Having the meeting's page open while it is live also counts you as present.
 
 At a board meeting or an owners' meeting, the shared screen shows a **check-in code**. Scan it with your phone's camera and sign in: that checks you in, with nothing more to tap, and the minutes list you as present (at an owners' meeting your home counts toward the quorum). The portal then takes you to the meeting's page. The code changes every minute and stops working when the meeting ends; if the page says the code is out of date, scan the screen again. While the meeting is on, the meeting's page shows that you're there and how many homes are represented; tap **I'm leaving** when you go (**I'm back** if you return). Someone who can't scan can ask the chair to add them by hand. A committee meeting has a code only when its chair turns it on.
 

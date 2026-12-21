@@ -226,6 +226,7 @@ urlpatterns = [
     # Amendment ballots (owner 2026-12-18): one question per proposed amendment.
     path("votes/amendments/new/", amv.amendment_new, name="amendment_new"),
     path("votes/amendments/<int:pk>/", amv.amendment_ballot, name="amendment_ballot"),
+    path("votes/amendments/<int:pk>/booklet/", amv.amendment_booklet, name="amendment_booklet"),
     path(
         "votes/amendments/<int:pk>/edit/", amv.amendment_ballot_edit, name="amendment_ballot_edit"
     ),

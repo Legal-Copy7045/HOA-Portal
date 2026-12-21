@@ -551,9 +551,7 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
     rows = amendments.amendments(ballot)
     meeting = ballot.meeting
     listing = "\n".join(
-        f"{a.position}. {a.label}"
-        + (f" ({a.heading})" if a.heading else "")
-        + f": {a.get_kind_display()}"
+        f"{a.position}. {a.label}" + (f" ({a.heading})" if a.heading else "") + f": {a.kind_title}"
         for a in rows
     )
     lines = [

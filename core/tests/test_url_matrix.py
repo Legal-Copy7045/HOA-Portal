@@ -771,6 +771,8 @@ PROTECTED = {
     # D-FORWARD (owner 2026-12-12): the chair's "Bring forward an item" page.
     "meeting_live_forward": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
+    # Owner 2026-12-20: "Word it as a motion" (the board's; JSON only).
+    "word_motion": ("POST", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
     # (an executive session is 404 to owners); the minutes' review is the
@@ -818,6 +820,7 @@ PROTECTED = {
     # creating one is the board's (403).
     "amendment_new": ("GET", None),
     "amendment_ballot": ("GET", "draft_amendment_ballot"),
+    "amendment_booklet": ("GET", "draft_amendment_ballot"),
     "amendment_ballot_edit": ("POST", "draft_amendment_ballot"),
     "amendment_sections": ("POST", "draft_amendment_ballot"),
     "amendment_add": ("GET", "draft_amendment_ballot"),

@@ -34,6 +34,10 @@
           {% if form.moves_to_section.errors %}<span class="errorlist">{{ form.moves_to_section.errors|join:" " }}</span>{% endif %}</div>
         <div class="field"><label for="id_heading">Heading (optional)</label>
           <input id="id_heading" name="heading" maxlength="200" value="{{ form.heading.value|default_if_none:'' }}"></div>
+        <div class="field" data-testid="amend-summary"><label for="id_summary">In one line, what changes for owners (optional)</label>
+          <input id="id_summary" name="summary" maxlength="160" value="{{ form.summary.value|default_if_none:'' }}" autocomplete="off">
+          <p class="help">Owners see this first, in the booklet's At a glance list and at the top of the amendment's page. For example: The annual meeting moves from November to March.</p>
+          {% if form.summary.errors %}<span class="errorlist">{{ form.summary.errors|join:" " }}</span>{% endif %}</div>
       </div>
     </section>
 
@@ -42,12 +46,13 @@
       <div class="form-grid">
         <div class="field" data-kinds="change rewrite strike move"><label for="id_current_text">What it says today</label>
           <textarea id="id_current_text" name="current_text" rows="6" maxlength="{{ form.current_text.field.max_length }}">{{ form.current_text.value|default_if_none:'' }}</textarea>
-          <span class="small muted" data-kinds="move">It moves word for word. To change the words too, add a second amendment.</span>
+          
           {% if form.current_text.errors %}<span class="errorlist">{{ form.current_text.errors|join:" " }}</span>{% endif %}</div>
-        <div class="field" data-kinds="change rewrite add"><label for="id_proposed_text" data-label-default="Proposed text" data-label-change="The section with your changes" data-label-rewrite="The new text in full" data-label-add="The new section's text">Proposed text</label>
+        <div class="field" data-kinds="change rewrite add move"><label for="id_proposed_text" data-label-default="Proposed text" data-label-change="The section with your changes" data-label-rewrite="The new text in full" data-label-add="The new section's text" data-label-move="How it reads in its new place">Proposed text</label>
           <textarea id="id_proposed_text" name="proposed_text" rows="6" maxlength="{{ form.proposed_text.field.max_length }}">{{ form.proposed_text.value|default_if_none:'' }}</textarea>
           <span class="small muted" data-kinds="change">Today's text is copied in: edit only the words that change. Owners see what was removed and added.</span>
           <span class="small muted" data-kinds="rewrite">Owners see today's text and the new text side by side.</span>
+          <span class="small muted" data-kinds="move">Today's text is copied in. Leave it to move the section word for word, or change it to move and reword it in one amendment: owners see both side by side.</span>
           {% if form.proposed_text.errors %}<span class="errorlist">{{ form.proposed_text.errors|join:" " }}</span>{% endif %}</div>
         <div class="field" data-kinds="strike"><label for="id_applies_instead">Once it's struck, what applies instead?</label>
           <textarea id="id_applies_instead" name="applies_instead" rows="2" maxlength="{{ form.applies_instead.field.max_length }}">{{ form.applies_instead.value|default_if_none:'' }}</textarea>

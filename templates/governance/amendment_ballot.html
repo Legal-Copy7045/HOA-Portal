@@ -5,6 +5,7 @@
   <div class="crumbs"><a href="{% if manage %}{% url 'voting_manage' %}{% else %}{% url 'voting' %}{% endif %}">Votes and surveys</a> / {{ ballot.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ ballot.title }}</h1>
     <div class="meta"><span class="status" data-testid="ballot-state">{{ state_label }}</span><span>Amendment ballot (binding)</span><span>{% icon "calendar" %}<a href="{% url 'meeting_detail' ballot.meeting_id %}">{{ ballot.meeting.title }}</a>, {{ ballot.meeting.starts_at|date:"M j, Y g:i A" }}</span>{% if ballot.closes_at %}<span>{% icon "clock" %}{% if state == "open" %}Vote by{% else %}Closed{% endif %} {{ ballot.closes_at|date:"M j, Y g:i A" }}</span>{% endif %}</div></div>
+    {% if rows %}<div class="page-actions"><a class="btn secondary" href="{% url 'amendment_booklet' ballot.pk %}" data-testid="booklet-download">{% icon "download" %} Download the booklet (PDF)</a></div>{% endif %}
   </div>
 
   {% if copies or copies_missing %}<section class="card" id="copies" data-testid="ballot-copies"><h2>Your signed copies</h2>
@@ -15,8 +16,12 @@
 
   <section class="card" id="purpose"><h2>What the amendments are for</h2><div class="prose" data-testid="ballot-purpose">{{ ballot.purpose|linebreaks }}</div>
     <p class="small muted">Each amendment is its own question: each home votes For or Against each one separately. A Declaration amendment needs the Declaration's majority and a Bylaws amendment the Bylaws' majority, counted of all homes that can vote, so a home that does not vote counts against. Ballots before the meeting are absentee ballots; an independent teller (an owner, not on the board) receives and certifies the count.</p>
-    <p class="small amend-legend" data-testid="legend">How changes are marked: <del class="rl-del">[removed words]</del> are struck through and in brackets; <ins class="rl-ins">added words</ins> are bold and underlined. The boxed label says what type of change it is.</p>
   </section>
+
+  {% if rows %}<section class="card" id="glance" data-testid="at-a-glance"><h2>At a glance</h2>
+    <ol class="amend-glance">{% for row in rows %}<li><a href="#amendment-{{ row.a.position }}"><span class="amend-num" aria-hidden="true">{{ row.a.position }}</span><span class="grow"><span class="amend-glance-brief">{{ row.brief }}</span><span class="small muted">{{ row.where }}</span></span><span class="amend-tag amend-tag-{{ row.a.kind }}">{{ row.tag }}</span>{% if row.mine %}<span class="small" data-testid="glance-voted">{% icon "check-circle" %} You voted</span>{% endif %}</a></li>{% endfor %}</ol>
+    <p class="small amend-legend redline" data-testid="legend">How changes are marked: <del class="rl-del">[removed words]</del> are red, struck through and in brackets; <ins class="rl-ins">added words</ins> are green, bold and underlined. Each amendment says why and what it means for you.</p>
+  </section>{% endif %}
 
   {% if turnout %}<section class="card" data-testid="ballot-turnout"><h2>Turnout</h2><p>{{ turnout.voted }} of {{ turnout.eligible }} homes have voted. How they voted stays sealed until the teller certifies the count.</p></section>{% endif %}
 
@@ -93,10 +98,9 @@
     {% endif %}
     {% for row in rows %}
       <article class="amend-question" id="amendment-{{ row.a.position }}" data-testid="amendment">
-        <h3>Amendment {{ row.a.position }}</h3>
         {% include "governance/_amendment_text.html" %}
         {% if row.mine %}<ul class="list">{% for b in row.mine %}<li class="voted">{% icon "check-circle" %}<span class="grow">{{ b.lot.label }}: you voted {{ b.option.label }} on {{ b.cast_at|date:"M j, Y" }}.</span></li>{% endfor %}</ul>{% endif %}
-        {% if page.can_vote and row.can_vote %}<fieldset class="choices" data-testid="question"><legend>Your vote on amendment {{ row.a.position }}</legend><label class="choice"><input type="radio" name="q{{ row.a.pk }}" value="for"><span>For</span></label><label class="choice"><input type="radio" name="q{{ row.a.pk }}" value="against"><span>Against</span></label></fieldset>{% endif %}
+        {% if page.can_vote and row.can_vote %}<fieldset class="amend-vote" data-testid="question"><legend>Your vote on amendment {{ row.a.position }}</legend><label class="amend-vote-for"><input type="radio" name="q{{ row.a.pk }}" value="for"><span>{% icon "check" %} For</span></label><label class="amend-vote-against"><input type="radio" name="q{{ row.a.pk }}" value="against"><span>Against</span></label></fieldset>{% endif %}
         {% if manage and state == "draft" %}<div class="actions"><a class="btn secondary" href="{% url 'amendment_edit' ballot.pk row.a.pk %}">Edit</a><form method="post" action="{% url 'amendment_remove' ballot.pk row.a.pk %}" data-confirm="Take this amendment off the ballot?">{% csrf_token %}<button type="submit" class="danger">Remove</button></form></div>{% endif %}
       </article>
     {% endfor %}
