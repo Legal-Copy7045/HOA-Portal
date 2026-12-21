@@ -139,7 +139,10 @@ def oauth_authorize(request):
             return render(
                 request,
                 "accounts/connector_authorize.html",
-                {"problem": "Too many tries; wait an hour and connect again."},
+                {
+                    "problem": "Too many tries; wait an hour and connect again.",
+                    "may_open_page": True,
+                },
                 status=429,
             )
         if request.POST.get("decision") != "allow":

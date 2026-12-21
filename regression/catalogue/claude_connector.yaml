@@ -10,8 +10,8 @@
 - feature: "Claude connector tokens: one-time 60-second codes checked with the PKCE verifier; 15-minute access tokens stored as hashes; refresh tokens rotated and reuse ends the connection; 7 days and 24 hours idle; a seat that ends, a new client ID, Disconnect and the revocation endpoint end it; the board is emailed on each connection; never a token in the address"
   since: "0.151"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint)"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint|signing_out_everywhere|no_client_id_or_connection|the_consent_page_refuses|a_code_allowed_before|only_a_question|a_quiet_connection)"]
 - feature: "Claude connector MCP endpoint: 401 with the metadata address, the handshake and the 2026-07-28 revision, a fixed read-only tool allowlist (board_needs, my_items, calendar) each naming its page and permission, unknown methods, tools and arguments refused, Origin checked, no stream, rate limited, results only what the member's own pages show; every call audited by tool name and count only"
   since: "0.151"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(mcp_without|handshake_list|the_2026_revision|unknown_methods|a_browser_from|get_on_mcp|calls_are_rate|tools_show_only|every_tool_names)", "^manual:claude connector answers"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(mcp_without|handshake_list|the_2026_revision|unknown_methods|a_browser_from|get_on_mcp|calls_are_rate|tools_show_only|every_tool_names|a_switched_off_page|my_profile_links)", "^scenarios:scenarios: claude_connector_scenarios::", "^manual:claude connector answers"]

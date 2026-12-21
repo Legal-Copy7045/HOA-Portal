@@ -405,6 +405,7 @@ def test_signing_out_everywhere_ends_the_connection(client, board, on):
     tokens = _tokens(client, board)[1]
     board.session_generation += 1
     board.save(update_fields=["session_generation"])
+    assert connector.connections_of(board) == []  # review SIR-603
     assert _mcp(client, tokens["access_token"], "tools/list").status_code == 401
     assert (
         ConnectorGrant.objects.unscoped("t").get(user=board).ended_reason
@@ -420,6 +421,38 @@ def test_no_client_id_or_connection_during_the_recovery_lock(client, board, on, 
     monkeypatch.setattr(recovery, "locked_until", lambda user: timezone.now() + timedelta(days=1))
     client.post(reverse("connector_page"), {"action": "client"})
     assert not ConnectorClient.objects.unscoped("t").filter(user=board).exists()
+
+
+def test_the_consent_page_refuses_during_the_recovery_lock(client, board, on, monkeypatch):
+    from accounts import recovery
+
+    client_id = _client_id(client, board)
+    monkeypatch.setattr(recovery, "lock_floor", lambda: True)
+    monkeypatch.setattr(recovery, "locked_until", lambda user: timezone.now() + timedelta(days=1))
+    params = _authorize_params(client_id)
+    assert client.get(reverse("oauth_authorize"), params).status_code == 403
+    response = client.post(reverse("oauth_authorize"), {**params, "decision": "allow"})
+    assert response.status_code == 403  # review SIR-101: a refusal, never a server error
+    assert not ConnectorCode.objects.unscoped("t").exists()
+
+
+def test_a_code_allowed_before_signing_out_everywhere_connects_nothing(client, board, on):
+    client_id, code = _code(client, board)
+    client.logout()
+    board.session_generation += 1
+    board.save(update_fields=["session_generation"])
+    response = client.post(
+        reverse("oauth_token"),
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": client_id,
+            "redirect_uri": CALLBACK,
+            "code_verifier": VERIFIER,
+        },
+    )
+    assert response.status_code == 400
+    assert not ConnectorGrant.objects.unscoped("t").exists()
 
 
 def test_only_a_question_keeps_a_connection_from_going_quiet(client, board, on):

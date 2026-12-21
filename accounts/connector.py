@@ -136,6 +136,10 @@ def refusal(user) -> str:
         return "Only members of the board who hold a seat today can connect Claude."
     if not has_second_factor(user):
         return "Set up a passkey or an authenticator app first."
+    try:
+        _refuse_if_locked(user)
+    except OAuthError as exc:
+        return exc.description
     return ""
 
 
@@ -306,6 +310,7 @@ def issue_code(asked: AuthorizeRequest, user, *, request=None) -> str:
         scope=" ".join(asked.scopes),
         resource=asked.resource,
         expires_at=timezone.now() + timedelta(seconds=CODE_SECONDS),
+        session_generation=user.session_generation,
     )
     record_event(
         "connector.approved",
@@ -383,7 +388,7 @@ def exchange_code(params, *, request=None) -> dict:
         row.used_at = timezone.now()
         row.save(update_fields=["used_at"])
         user = row.user
-        if refusal(user):
+        if refusal(user) or row.session_generation != user.session_generation:
             record_event(
                 "connector.refused",
                 request=request,
@@ -404,7 +409,7 @@ def exchange_code(params, *, request=None) -> dict:
             access_hash=token_hash(access),
             access_expires_at=now + timedelta(seconds=ACCESS_SECONDS),
             refresh_hash=token_hash(refresh),
-            session_generation=user.session_generation,
+            session_generation=row.session_generation,
         )
         record_event(
             "connector.connected",
@@ -669,6 +674,7 @@ def connections_of(user) -> list:
             ended_at__isnull=True,
             expires_at__gt=timezone.now(),
             last_used_at__gt=timezone.now() - timedelta(hours=IDLE_HOURS),
+            session_generation=user.session_generation,
         )
         .order_by("-created_at")
     )

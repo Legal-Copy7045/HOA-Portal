@@ -53,6 +53,8 @@ class ConnectorCode(ScopedModel):
     scope = models.CharField(max_length=100)
     resource = models.CharField(max_length=200)
     expires_at = models.DateTimeField()
+    # The login's session generation when the person allowed it (see ConnectorGrant).
+    session_generation = models.PositiveIntegerField(default=0)
     used_at = models.DateTimeField(null=True, blank=True)
 
     objects = ScopedQuerySet.as_manager()

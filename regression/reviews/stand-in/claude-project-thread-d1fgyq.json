@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d1fgyq",
- "reviewed_commit": "478010eb49376247abf57c0229d27a3c3091c8cc",
- "reviewed_at": "2026-12-21 20:17 UTC",
+ "reviewed_commit": "b0a38834c7e3e6c46b99a111634de7cdeb91bfcc",
+ "reviewed_at": "2026-12-21 20:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -139,6 +139,69 @@
    "line": 374,
    "outcome": "fixed",
    "note": "connector.refused recorded for that step too"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "Allow on the consent page during the post-recovery lock ends in a server error instead of a refusal",
+   "file": "accounts/connector_views.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "refusal() includes the recovery lock, so the consent page refuses with 403; test added"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A board member in the post-recovery lock who presses Allow on the consent page gets a 500",
+   "file": "accounts/connector_views.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "same as SIR-101"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A code issued before 'sign out everywhere' still makes a connection that survives it",
+   "file": "accounts/connector.py",
+   "line": 407,
+   "outcome": "fixed",
+   "note": "the code carries the session generation at approval; exchange refuses a mismatch and the lock via refusal(); test added"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Connections ended by 'sign out everywhere' are still listed as Connected and never audited until Claude calls again",
+   "file": "accounts/connector.py",
+   "line": 662,
+   "outcome": "fixed",
+   "note": "connections_of filters on the current session generation; test assertion added"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The 'too many tries' consent page drops the connector-page link for board members",
+   "file": "accounts/connector_views.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "429 page passes may_open_page"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The new connector tests and the persona scenarios are matched by no catalogue feature",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "catalogue matches the new unit tests and the scenarios"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "security.md still says connections end after 24 hours without a call and omits sign-out and the recovery lock",
+   "file": "docs/claude/security.md",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "security.md wording updated"
   }
  ]
 }
