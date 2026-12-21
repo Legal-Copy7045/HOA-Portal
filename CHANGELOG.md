@@ -13,18 +13,33 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.150.0 — 2026-12-21
 
-Helper insights now lead with the questions the helper could not answer, the helper's welcome prompts payment set-up, and every release note follows one formal layout.
+Helper insights now lead with the questions the helper could not answer, the helper's welcome prompts payment set-up, the sign-in pages are shorter, and every release note follows one formal layout.
 
 ### Added
 
 - Helper insights opens with Questions it couldn't answer: how many of the period's questions were not answered and, for a sysadmin who is also on the board, the kept questions grouped by meaning, each with Answer it. A saved answer goes straight into the Community guide's board questions and answers with every wording of the question; a question that reads like a rule gets no answer box. A sysadmin who is not on the board sees counts by topic only.
 - The helper's welcome card offers Set up payments first, and says so, until the getting-started payment step is done or skipped.
+- My profile offers Set a password or Change password under Sign-in and security.
 
 ### Changed
 
 - What people ask on Helper insights lists every question type, the ones it could not answer first, each with an answered and not-answered bar.
 - On the helper's welcome card, Ask me anything sits on the line of suggestions and Hide me sits at the top right beside the heading; the suggestions are shortened (Getting around, Approvals) so they fit one line on a desktop.
+- The sign-in page shows the passkey first and one short line under Email me a sign-in code; the password, Forgot your password? and account recovery fold under Other sign-in options. The invitation entry reads From your board letter.
+- The sign-in code page says a code was emailed if the address has an account, puts the cursor in the code box and lets a phone fill in the code.
+- Owners signing up from an invitation are never asked for a password; board, office and staff invitees may still choose one.
+- The invitation code page and the pay page use fewer words and show the board's email in a highlighted box.
+- My profile shows Appearance and Weather units in one box.
 - Every release note, past and future, follows one layout: a summary, any Action needed lines, then Added, Changed, Removed, Fixed, Security and Maintenance. Older Action needed lines now show highlighted on the update review page.
+
+### Fixed
+
+- The password box's eye no longer keeps a hover background on touch screens.
+
+### Security
+
+- Sign-in codes and password resets are never emailed to an address with no account; the page reads the same either way.
+- A new password needs lower case, upper case, a digit and a symbol, as well as at least 12 characters.
 
 ### Maintenance
 
