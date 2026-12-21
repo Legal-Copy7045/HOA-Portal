@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Review · Setup guide · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Setup guide</a></div>
+  <div class="setup-progress">
+    <p class="small muted" id="setup-progress-label">Last step: review · {{ progress.text }}{% if run %} · setup run {{ run }}{% endif %}</p>
+    <progress max="1" value="1" aria-labelledby="setup-progress-label">Last step</progress>
+  </div>
+  <div class="page-head"><div><h1>{{ title }}</h1><p class="subtitle">{{ intro }}</p></div></div>
+
+  <div class="setup-review-tools no-print"><button type="button" class="secondary" data-print data-testid="review-print">Print or save as PDF</button></div>
+
+  {% if not_done and run and not finished %}<div class="alert info no-print" role="status">{% icon "info" %}<span>Not completed in this run: {% for sec in not_done %}<a href="{{ sec.url }}">{{ sec.title }}</a>{% if sec.state == "skipped" %} (skipped){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+
+  {# Owner 2026-12-02: one short list of what needs attention, each item linking to its step; then every step in order, as one card each. #}
+  {% if needs %}<section class="card setup-review setup-needs" id="review-attention" data-testid="review-attention"><h2>Needs attention ({{ needs|length }})</h2>
+    <ul class="setup-needs-list">{% for n in needs %}<li><a href="{{ n.url }}">{{ n.step }}</a>: {{ n.label }}</li>{% endfor %}</ul></section>{% endif %}
+
+  {% if mail_hold.applies %}<section class="card setup-review" id="review-mail-hold" data-testid="review-mail-hold"><div class="setup-review-head"><h2>Pre-launch message hold</h2>{% if mail_hold.on %}<span class="status tone-warning">On</span>{% else %}<span class="status tone-success">Mail open</span>{% endif %}</div>
+    {% if mail_hold.on %}<p>Only the board and the sysadmins get messages; {{ mail_hold.count }} held so far. When the register's email addresses are checked, a board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch message hold</a>.</p>{% else %}<p>Mail to the community is open: owners get email, texts and paper mail.</p>{% endif %}</section>{% endif %}
+
+  <div class="setup-review-sections">
+  {% for sec in sections %}
+    <section class="card setup-review" id="review-{{ sec.step.key }}" data-testid="review-section">
+      <div class="setup-review-head"><h2>{{ sec.title }}</h2>{% if sec.state == "completed" %}<span class="status tone-success">Done</span>{% elif sec.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% elif sec.step.optional %}<span class="status tone-neutral">Optional</span>{% else %}<span class="status tone-neutral">Not done yet</span>{% endif %}<a class="btn secondary small no-print" href="{{ sec.url }}" aria-label="Change {{ sec.title }}">Change</a></div>
+      {% if sec.lines %}{% include "community/setup/_review_lines.html" with lines=sec.lines key=sec.step.key %}{% else %}<p class="small muted">Status only: see the step.</p>{% endif %}
+    </section>
+  {% endfor %}
+  </div>
+  {% if homes and homes.total and homes.no_owner or homes and homes.total and homes.no_address %}<p class="small muted" data-testid="review-homes-info">{{ homes.no_owner }} home{{ homes.no_owner|pluralize }} without an owner yet · {{ homes.no_address }} without an address yet (normal for unsold homes and lots still being built). <a href="{% url 'lot_list' %}">Homes and owners</a></p>{% endif %}
+  {% if not_in_use %}<section class="card setup-review" id="review-not-in-use" data-testid="review-not-in-use"><h2>Not in use</h2><p>{{ not_in_use|join:", " }}.</p><p class="small muted no-print">Switch a part on on the <a href="{% url 'setup_step' 'features' %}">Features step</a>; its step then comes back as to do.</p></section>{% endif %}
+
+  {% include "community/setup/_law.html" %}
+
+  <section class="card setup-review no-print" id="review-recovery-kit" data-testid="setup-recovery-kit"><div class="setup-review-head"><h2>Save your recovery kit</h2>{% if kit.state == "current" or kit.state == "stale" %}<span class="status tone-success">Saved</span>{% elif kit.state == "deferred" %}<span class="status tone-warning">Later</span>{% endif %}</div>
+    <p class="small">The last step: the keys a new server needs to open the backups if this one is lost, in one file encrypted with a passphrase you choose, for the association's password manager. The server makes it; you download it once.</p>
+    {% if kit.kit %}<p data-testid="kit-saved">Recovery kit saved on {{ kit.kit.downloaded_at|date:"M j, Y" }} by {{ kit.kit.requested_by|person_name }}{% if kit.state == "stale" %} (out of date since: make a new one){% endif %}.</p>
+    {% elif can_make_kit %}<p><a class="btn" href="{% url 'recovery_kit' %}?next=setup">Choose a passphrase and save the kit</a></p>
+    {% else %}<p class="small muted">A sysadmin saves it (System administration, Recovery kit).</p>{% endif %}
+  </section>
+
+  <form method="post" class="setup-form no-print">{% csrf_token %}
+    {% if not finished and not kit.kit %}<label class="checkbox" data-testid="kit-later"><input type="checkbox" name="defer_kit" value="on"> I'll save the recovery kit later (System administration and My items keep reminding until it is saved)</label>{% endif %}
+    <div class="setup-actions">
+      {% if finished %}<a class="btn setup-save" href="{% url 'settings_hub' %}#setup">Done</a>{% else %}<button type="submit" class="setup-save">Finish setup</button>{% endif %}
+      <a class="btn secondary" href="{{ prev_url }}">Back</a>
+    </div>
+  </form>
+  <p class="small muted setup-footer">{{ law.footer }}</p>
+{% endblock %}

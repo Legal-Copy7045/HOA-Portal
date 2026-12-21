@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Register imported · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Register imported</h1>
+    <p class="subtitle">Imported {{ record.imported_at|short_date }} by {{ record.imported_by|person_name }}.</p></div></div>
+  <ol class="steps" aria-label="Importing the register"><li class="done">Upload<span class="sr-only"> (done)</span></li><li class="done">Check<span class="sr-only"> (done)</span></li><li class="done current" aria-current="step">Import</li></ol>
+  <section class="card">
+    <dl class="kv">
+      <dt>New homes</dt><dd>{{ record.counts.lots_created|default:0 }}</dd>
+      <dt>Homes given owners</dt><dd>{{ record.counts.lots_filled|default:0 }}</dd>
+      <dt>Owners recorded</dt><dd>{{ record.counts.owners|default:0 }}</dd>
+      <dt>New people</dt><dd>{{ record.counts.people_created|default:0 }}</dd>
+      <dt>Matched to people already in the portal</dt><dd>{{ record.counts.people_matched|default:0 }}</dd>
+      {% if record.counts.homes_without_owners %}<dt>Homes without owners yet</dt><dd data-testid="homes-without-owners">{{ record.counts.homes_without_owners }}</dd>{% endif %}
+      {% if record.counts.addresses %}<dt>Addresses added</dt><dd>{{ record.counts.addresses }}</dd>{% endif %}
+      {% if record.counts.changed %}<dt>Details changed to the file's</dt><dd data-testid="changed-count">{{ record.counts.changed }}</dd>{% endif %}
+      {% if record.counts.emails %}<dt>Missing emails added</dt><dd data-testid="emails-added">{{ record.counts.emails }}</dd>{% endif %}
+      {% if record.counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ record.counts.emails_left }}</dd>{% endif %}
+      {% if record.counts.emails_household %}<dt>Emails left for another board member (an owner who shares a home with you)</dt><dd data-testid="emails-household">{{ record.counts.emails_household }}</dd>{% endif %}
+      <dt>Homes left alone</dt><dd>{{ record.counts.lots_left_alone|default:0 }}</dd>
+      {% if record.counts.stages %}<dt>Collection stages carried over</dt><dd>{{ record.counts.stages }}</dd>{% endif %}
+      {% if record.counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ record.counts.stages_left }}</dd>{% endif %}
+    </dl>
+    {% if record.counts.conflict_list %}<div class="alert warning" role="status" data-testid="register-conflicts">{% icon "alert" %}<div><strong>{{ record.counts.conflict_list|length }} conflict{{ record.counts.conflict_list|length|pluralize }}:</strong> {{ record.counts.changed|default:0 }} changed to the file's, the rest kept as the portal had them.<ul class="small">{% for c in record.counts.conflict_list %}<li>Lot {{ c.0 }}, {{ c.1|lower }}: {{ c.2 }}. <strong>{% if c.3 == "changed" %}Changed to the file's{% else %}Kept the portal's{% endif %}</strong>.</li>{% endfor %}</ul></div></div>{% endif %}
+    <h2>Next</h2>
+    <ul class="setup-links">
+      <li><a href="{% url 'lot_list' %}">Homes and owners</a></li>
+      <li><a href="{% url 'rollout' %}">Invitations: invite everyone not yet invited</a></li>
+    </ul>
+  </section>
+  {% if record.has_file %}<section class="card"><h2>The uploaded file</h2>
+    <p>It holds owners' names and emails and is no longer needed. It is deleted automatically {{ keep_days }} days after upload.</p>
+    <form method="post" action="{% url 'register_import_remove' record.pk %}" data-confirm="Delete this file? The record of the import is kept.">{% csrf_token %}<button type="submit">Delete the file now</button></form>
+  </section>{% else %}<p class="small muted">The uploaded file has been deleted; this record of the import is kept.</p>{% endif %}
+{% endblock %}

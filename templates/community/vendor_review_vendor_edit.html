@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Edit {{ vendor.name }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Edit {{ vendor.name }}</h1><p class="subtitle">Business details are public business information. Linking to an association vendor only adds “also works for the association” to the page: no payment, W-9 or contract data is ever shown.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_review_vendor' vendor.pk %}">Back</a></div></div>
+  <section class="card">{% include "partials/form_errors.html" %}<form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form></section>
+{% endblock %}

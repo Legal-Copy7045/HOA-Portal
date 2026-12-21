@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}{# D-MERGE (owner 2026-12-02): confirm a merge. #}
+{% block title %}Confirm merge · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'people' %}">People</a> / <a href="{% url 'person_detail' dup.pk %}">{{ dup.display_name }}</a> / Merge</div>
+  <div class="page-head"><div><h1>Merge {{ dup.display_name }} into {{ keeper.display_name }}</h1></div></div>
+  <section class="card">
+    {% if plan.refusal %}<div class="alert warning" role="alert" data-testid="merge-refusal">{% icon "alert" %}<span>{{ plan.refusal }}</span></div>
+    {% elif plan.needs_second %}<div class="alert info" data-testid="merge-needs-second">{% icon "users" %}<span>{% if dup.user_id %}This record has a sign-in{% else %}This record has history{% endif %}, so a second board member must approve the merge. You propose it now; it appears in the other board members' My items.</span></div>
+    {% else %}<div class="alert info" data-testid="merge-at-once">{% icon "check" %}<span>This record has no sign-in and no history, so it merges at once.</span></div>{% endif %}
+    <p class="small muted">You'll confirm with your passkey or authenticator app. A merge can be undone.</p>
+    <p class="small"><a href="{% url 'person_merge_confirm' keeper.pk %}?into={{ dup.pk }}">Keep {{ dup.display_name }} instead</a></p>
+  </section>
+  {% include "community/_merge_plan.html" %}
+  {% if not plan.refusal %}<form method="post" class="form-actions">{% csrf_token %}<input type="hidden" name="into" value="{{ keeper.pk }}">
+    <button type="submit" data-testid="merge-submit">{% if plan.needs_second %}Propose the merge{% else %}Merge now{% endif %}</button>
+    <a class="btn secondary" href="{% url 'person_detail' dup.pk %}">Cancel</a></form>{% endif %}
+{% endblock %}

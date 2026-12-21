@@ -1,0 +1,4 @@
+{# One step on the Setup guide's card (B4, B5). Expects: s (setup_views._step_list item), run, finished. #}<li data-testid="setup-step-item">
+      <div class="grow"><a class="title" href="{{ s.url }}">{{ s.number }}. {{ s.step.title }}</a>{% if s.needed and s.later %} <span class="status tone-info" data-testid="setup-needed-tag">Needed before opening</span>{% endif %}{% if s.settings %}<div class="small muted" data-testid="setup-step-counts">{{ s.settings }} setting{{ s.settings|pluralize }}{% if s.attention %} · <span class="status tone-warning">{{ s.attention }} to check</span>{% endif %}</div>{% endif %}</div>
+      {% if s.state == "completed" %}<span class="status tone-success">Done</span>{% elif s.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% elif run and not finished %}<span class="status tone-neutral">Not yet</span>{% endif %}
+    </li>

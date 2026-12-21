@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Photo · Vendor reviews · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'vendor_reviews' %}">Vendor reviews</a> / <a href="{{ back }}">{{ photo.review.vendor.name }}</a> / Photo</div>
+  <div class="page-head"><div><h1>Photo of the work</h1>{% if photo.caption %}<p class="subtitle">{{ photo.caption }}</p>{% endif %}</div></div>
+  <figure class="card photo-full"><img src="{{ src }}" alt="{{ photo.alt }}" data-testid="photo-full"></figure>
+  <p><a class="btn secondary" href="{{ back }}">Back to the reviews</a></p>
+{% endblock %}

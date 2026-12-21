@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}{# D-MERGE (owner 2026-12-02): a merge or undo waiting for a second board member. #}
+{% block title %}Proposed merge · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'people' %}">People</a> / Proposed merge</div>
+  <div class="page-head"><div><h1>{% if proposal.action == "merge" %}Merge {{ proposal.duplicate.display_name }} into {{ proposal.keeper.display_name }}{% else %}Undo the merge of {{ proposal.duplicate.display_name }} into {{ proposal.keeper.display_name }}{% endif %}</h1>
+    <p class="subtitle">Proposed by {{ proposal.proposed_by.person.display_name|default:"a board member" }} on {{ proposal.proposed_at|date:"M j, Y" }}{% if proposal.outcome %} · {{ proposal.outcome|capfirst }}{% if proposal.decided_by %} by {{ proposal.decided_by.person.display_name|default:"a board member" }}{% endif %}{% endif %}</p></div></div>
+  {% if plan %}{% include "community/_merge_plan.html" %}{% endif %}
+  {% if not proposal.outcome %}<section class="card">
+    {% if refusal %}<div class="alert warning" data-testid="merge-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>
+    {% elif mine %}<p class="small muted" data-testid="merge-own-proposal">A different board member approves your proposal.</p>
+      <form method="post" action="{% url 'person_merge_decide' proposal.pk %}" class="form-actions">{% csrf_token %}<input type="hidden" name="decision" value="withdraw"><button type="submit" class="secondary">Withdraw</button></form>
+    {% else %}<p class="small muted">You'll confirm with your passkey or authenticator app.</p>
+      <div class="form-actions"><form method="post" action="{% url 'person_merge_decide' proposal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit" data-testid="merge-approve">Approve</button></form>
+      <form method="post" action="{% url 'person_merge_decide' proposal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">Decline</button></form></div>{% endif %}
+  </section>{% endif %}
+{% endblock %}

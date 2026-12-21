@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}{{ vendor.name }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>{{ vendor.name }}</h1><p class="subtitle">{{ vendor.trade.name }}{% if vendor.service_area %} · serves {{ vendor.service_area }}{% endif %}</p></div>
+    <div class="actions">
+      <a class="btn secondary" href="{% url 'vendor_reviews' %}">All vendor reviews</a>
+      {% if can_write %}<a class="btn" href="{% url 'vendor_review_write' %}?vendor={{ vendor.pk }}">{% icon "plus" %} Write a review</a>{% endif %}
+      {% if can_manage %}<a class="btn secondary" href="{% url 'vendor_review_vendor_edit' vendor.pk %}">{% icon "pencil" %} Edit details</a>{% endif %}
+    </div></div>
+
+  {% vendor_review_notice %}
+
+  <section class="card">
+    {% if vendor.association_vendor_id %}<p><span class="status tone-info">Also works for the association</span></p>{% endif %}
+    <div class="stat-row"><p><strong>{{ vendor.average_rating|stars }}</strong> average from {{ vendor.review_count }} review{{ vendor.review_count|pluralize }}</p>
+      <p><strong>{{ vendor.hire_again_share|floatformat:0 }}%</strong> would hire again</p></div>
+    {% if vendor.phone or vendor.website %}<p class="small">{% if vendor.phone %}Phone: <a href="tel:{{ vendor.phone }}">{{ vendor.phone|phone }}</a>{% endif %}{% if vendor.phone and vendor.website %} · {% endif %}{% if vendor.website %}<a href="{{ vendor.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ vendor.website }}</a>{% endif %}</p>{% endif %}
+    {% if aliases %}<p class="small muted">Also listed as: {{ aliases|join:", " }}</p>{% endif %}
+  </section>
+
+  {% if waiting %}<section class="card"><h2>Your reviews waiting</h2><ul class="list">{% for r in waiting %}<li><div class="grow"><div class="title">Your review of this business</div></div>{% status r.state %} <a class="btn secondary small" href="{% url 'vendor_review_mine' %}">See it</a></li>{% endfor %}</ul></section>{% endif %}
+
+  <section class="card"><h2>Reviews</h2>
+    {% if rows %}<ul class="list">{% for row in rows %}<li class="review">
+      <div class="grow">
+        <div class="title">{{ row.rev.rating|stars }} · {{ row.rev.work_kind }}</div>
+        <div class="small muted">{{ row.writer }} · work done {{ row.rev.worked_on|date:"F Y" }}{% if row.rev.cost_band %} · cost {{ row.rev.get_cost_band_display }}{% endif %} · {{ row.rev.hire_again|yesno:"would hire again,would not hire again" }}</div>
+        <p class="review-text">{{ row.rev.text|linebreaksbr }}</p>
+        {% if row.photos %}<ul class="review-photos" aria-label="Photos of the work">{% for ph in row.photos %}<li><a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a></li>{% endfor %}</ul>{% endif %}
+        {% if can_report and not row.mine %}<details class="report-box"><summary class="small">Report this review</summary>
+          <form method="post" action="{% url 'vendor_review_report' row.review.pk %}" class="form-grid">{% csrf_token %}
+            <label for="why-{{ row.review.pk }}">What is wrong with it?</label>
+            <textarea name="reason" id="why-{{ row.review.pk }}" rows="2" maxlength="{{ report_max }}" required></textarea>
+            <div class="form-actions"><button type="submit" class="secondary">Send to the board</button></div></form></details>{% endif %}
+        {% if row.mine %}<p class="small"><a href="{% url 'vendor_review_mine' %}">This is your review</a></p>{% endif %}
+      </div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="wrench" title="No reviews shown yet" %}{% endif %}
+  </section>
+
+  {% if merged_entries %}<section class="card"><h2>Entries merged into this one</h2><ul class="list">{% for e in merged_entries %}<li>{{ e.name }}</li>{% endfor %}</ul>
+    {% if can_merge %}<p class="small"><a href="{% url 'vendor_review_merge' %}">Merge vendors</a> (where a merge can be undone)</p>{% endif %}</section>{% endif %}
+{% endblock %}

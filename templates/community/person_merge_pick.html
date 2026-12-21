@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}{# D-MERGE (owner 2026-12-02): pick the record this one duplicates. #}
+{% block title %}Merge with another record · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'people' %}">People</a> / <a href="{% url 'person_detail' person.pk %}">{{ person.display_name }}</a> / Merge</div>
+  <div class="page-head"><div><h1>Merge with another record</h1><p class="subtitle">{{ person.display_name }}{% if person.email %} · {{ person.email }}{% endif %}</p></div></div>
+  <section class="card">
+    <p class="small muted">Use this when one person was recorded twice. Choose the record to keep: this record's homes, roles and contact details move to it, and this record's history stays readable from the kept record. A record with no sign-in and no history merges at once; anything else needs a second board member. You can undo a merge.</p>
+    {% if refusal %}<div class="alert warning" data-testid="merge-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>{% endif %}
+    <h2>Records that may be the same person</h2>
+    {% if similar %}<ul class="list" data-testid="merge-similar">{% for p in similar %}<li><div class="grow"><div class="title">{{ p.display_name }}</div>{% if p.email %}<div class="small muted">{{ p.email }}</div>{% endif %}</div><a class="btn small secondary" href="{% url 'person_merge_confirm' person.pk %}?into={{ p.pk }}">Keep this record</a></li>{% endfor %}</ul>
+    {% else %}<p class="small muted">No other record has the same name or email.</p>{% endif %}
+    <h2>Find another record</h2>
+    <form method="get" class="inline-form"><div class="grow"><label for="merge-q">Name</label><input id="merge-q" type="search" name="q" value="{{ q }}" maxlength="100"></div><button type="submit" class="secondary small">Find</button></form>
+    {% if q %}{% if found %}<ul class="list" data-testid="merge-found">{% for p in found %}<li><div class="grow"><div class="title">{{ p.display_name }}</div>{% if p.email %}<div class="small muted">{{ p.email }}</div>{% endif %}</div><a class="btn small secondary" href="{% url 'person_merge_confirm' person.pk %}?into={{ p.pk }}">Keep this record</a></li>{% endfor %}</ul>{% else %}<p class="small muted">Nobody found by that name.</p>{% endif %}{% endif %}
+    <div class="form-actions"><a class="btn secondary" href="{% url 'person_detail' person.pk %}">Cancel</a></div>
+  </section>
+{% endblock %}
