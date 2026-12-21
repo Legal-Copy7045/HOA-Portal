@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "fcebd00fee90ee316434d77177f84ad9144cff06",
- "reviewed_at": "2026-12-21 18:27 UTC",
+ "reviewed_commit": "4c15d267b7b72a6da811fedb5581c3e7fd78bafa",
+ "reviewed_at": "2026-12-21 21:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -37,9 +37,13 @@
    "severity": "low",
    "title": "The as-of open invoices report shows the current status and leaves out invoices voided or rejected after the date",
    "file": "reports/registry.py",
-   "line": 367,
-   "outcome": "fixed",
-   "note": "Paid-later invoices show Paid after this date; voided-later part queued in #411"
+   "line": 320,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Paid-later invoices show Paid after this date; voided-later part queued in #411"
+   ],
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
   },
   {
    "id": "SIR-501",
@@ -194,6 +198,35 @@
    "line": 64,
    "outcome": "fixed",
    "note": "The note shows when a listed passkey has no Remove (view's locked_passkey)"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "medium",
+   "title": "Budget vs actual by month again merges same-name income and expense lines and leaves out actual activity with no budget line",
+   "file": "reports/registry.py",
+   "line": 174,
+   "outcome": "catch-up",
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "Unit IDs UNIT-35102 to UNIT-35108 are deleted from regression/ids/unit.yaml",
+   "file": "regression/ids/unit.yaml",
+   "line": 20841,
+   "outcome": "fixed",
+   "note": "Part 2 reuses UNIT-35102..35108 (noted in issue #411)"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Budget vs actual by month: the summary sorts lines by name, so an income line and an expense line with the same name are summed under one kind, and activity with no budget line is left out",
+   "file": "reports/registry.py",
+   "line": 174,
+   "outcome": "catch-up",
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
   }
  ]
 }
