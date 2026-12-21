@@ -386,6 +386,29 @@ def test_a_typed_address_never_makes_a_login_with_a_role_or_another_home(couple,
     assert morgan_home is not None and _invs(other) == []
 
 
+def test_a_typed_address_never_makes_a_login_that_is_another_homes_contact(couple, board):
+    """CodeRabbit sweep (signin-security F003): a co-owner who is a view-only contact on
+    another home's account would bring that home's statement with the new login, so the
+    owner's typed address can't make it; the board invites them itself."""
+    from community import services as community
+    from community.models import Account
+    from core.policy import SYSTEM
+
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    elsewhere = LotFactory()
+    _owner("Riley Park (demo)", "", elsewhere)
+    with system_access("t"):
+        account = Account.objects.get(lot=elsewhere, closed_on__isnull=True)
+    community.add_account_contact(account, person=casey, kind="view_only", actor=SYSTEM)
+    with (
+        mock.patch("accounts.tasks.send_invitation.defer") as defer,
+        pytest.raises(home_signup.HomeSignupError, match="board needs to invite"),
+    ):
+        home_signup.invite_co_owner(user, casey.pk, email="typed@example.com")
+    assert defer.call_count == 0 and _invs(casey) == []
+
+
 def test_which_owner_are_you_never_offers_an_owner_with_a_role(client, board, paper_on, couple):
     """Release 0.142 review EXP-001: whoever holds the home's letter can't sign
     up as a co-owner with a seat, office or role."""

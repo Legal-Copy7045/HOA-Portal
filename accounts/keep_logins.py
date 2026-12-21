@@ -130,6 +130,9 @@ def export_data() -> dict:
                     {
                         "role": r.role,
                         "start_date": r.start_date.isoformat(),
+                        # A scheduled end is kept, or the restored role would never
+                        # end (CodeRabbit sweep signin-security F005).
+                        "end_date": r.end_date.isoformat() if r.end_date else None,
                         "citation": r.citation,
                     }
                     for r in active
@@ -197,8 +200,10 @@ def import_data(data: dict) -> tuple[int, int]:
     from audit.models import Channel
     from audit.services import record_event
     from community import services as community
+    from community.models import RoleAssignment
     from core.models import Heartbeat, HostTask
     from core.policy import SYSTEM
+    from core.scoping import system_access
 
     _require_demo_allowed()
     if not isinstance(data, dict) or data.get("format") != FORMAT:
@@ -248,7 +253,7 @@ def import_data(data: dict) -> tuple[int, int]:
                 )
                 community.link_login(person, user, actor=SYSTEM)
                 for r in row.get("roles", []):
-                    community._record_role(
+                    assignment = community._record_role(
                         person=person,
                         role=r["role"],
                         start_date=parse_date(r["start_date"]),
@@ -257,6 +262,11 @@ def import_data(data: dict) -> tuple[int, int]:
                         actor=SYSTEM,
                         request=None,
                     )
+                    if r.get("end_date"):
+                        with system_access("keep_logins: a kept role's end"):
+                            RoleAssignment.objects.filter(pk=assignment.pk).update(
+                                end_date=parse_date(r["end_date"])
+                            )
         kept = set(ids)
         # After every kept login exists, so a suspender who is kept can be
         # named on the carried row (BUG-004).

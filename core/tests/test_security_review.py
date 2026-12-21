@@ -365,6 +365,36 @@ def test_break_glass_enrollment_code_only_when_the_board_cannot_reset(db):
         )
 
 
+def test_break_glass_counts_only_board_members_who_can_sign_in_now(db):
+    """CodeRabbit sweep (signin-security F006): two board members whose passkey or app
+    is still in its 24-hour wait can't run the assisted reset, so break-glass stays open."""
+    import io
+
+    from allauth.mfa.models import Authenticator
+    from django.core.management import call_command
+
+    from accounts import new_methods
+    from community.models import Role
+    from community.tests.factories import make_member
+
+    officer = make_member(board=True, roles=[Role.SYSADMIN], mfa=False)
+    for _ in range(2):
+        waiting = make_member(board=True, mfa=False)
+        method = Authenticator.objects.create(
+            user=waiting, type=Authenticator.Type.TOTP, data={"secret": "x"}
+        )
+        new_methods.hold(waiting, method)
+    out = io.StringIO()
+    call_command(
+        "breakglass_enrollment_code",
+        user=officer.pk,
+        actor=officer.email,
+        reason="the other two are still in their wait",
+        stdout=out,
+    )
+    assert "-" in out.getvalue().splitlines()[-1]
+
+
 def test_re_recorded_ownership_keeps_the_owners_history(db):
     """R3: adding a spouse restarted the ownership and hid the owner's records."""
     from datetime import timedelta
