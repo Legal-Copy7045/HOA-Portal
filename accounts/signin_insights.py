@@ -47,7 +47,7 @@ FAIL_ACTIONS = (
 )
 
 REASONS = {
-    "password": "Wrong password",
+    "password": "Wrong password",  # nosec B105 (a label)
     "unknown": "No account with that email",
     "code": "Wrong or expired emailed code",
     "app": "Wrong authenticator app code",

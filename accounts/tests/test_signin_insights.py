@@ -85,7 +85,7 @@ def test_each_failure_gets_its_reason():
     data = signin_insights.insights(7)
     got = {r["key"]: r["count"] for r in data["reasons"]}
     assert got == {
-        "password": 1,
+        "password": 1,  # nosec B105 (a count)
         "unknown": 2,
         "code": 1,
         "app": 1,

@@ -38,7 +38,7 @@ HOMEOWNER = "A homeowner"
 def with_password():
     """Active logins with a usable password (Django marks an unusable one with "!")."""
     with system_access("password list"):
-        unusable = Q(password__startswith=UNUSABLE_PASSWORD_PREFIX) | Q(password="")
+        unusable = Q(password__startswith=UNUSABLE_PASSWORD_PREFIX) | Q(password="")  # nosec B106 (empty = none)
         return User.objects.filter(is_active=True).exclude(unusable)
 
 
