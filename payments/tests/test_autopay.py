@@ -668,3 +668,28 @@ def test_a_bank_debit_stuck_for_weeks_goes_to_the_board(client, aw):
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """CodeRabbit sweep (payments): an authorized contact starts setting up
+    auto-pay, the board ends their access, then they finish on Stripe's
+    page: the owner's method stays and the new one is detached."""
+    from community.models import AccountContact
+
+    _enrol(client, aw, "card")
+    (owners,) = _events()
+    authorized = _contact(aw["lot"], "authorized")
+    setup = _start(client, aw, "card", user=authorized)
+    with system_access("t"):
+        contact = AccountContact.objects.get(person__user=authorized, end_date__isnull=True)
+    community.end_account_contact(contact, actor=SYSTEM)
+    aw["fake"].complete_setup(setup.session_id)
+    with django_capture_on_commit_callbacks(execute=True):
+        client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
+    assert _setup(setup.pk).state == SetupState.MISMATCH
+    assert [e.pk for e in _events()] == [owners.pk]
+    assert autopay.state(owners.account_id).method.payment_method_id == owners.payment_method_id
+    new_pm = [p for p in aw["fake"].payment_methods if p != owners.payment_method_id]
+    assert new_pm and all(aw["fake"].payment_methods[p]["customer"] is None for p in new_pm)

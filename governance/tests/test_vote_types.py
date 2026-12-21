@@ -402,3 +402,13 @@ def test_the_page_names_the_type_when_another_type_was_chosen(client, w):
     assert response.status_code == 200
     assert "Remove a director" in response.content.decode()
     assert not Vote.objects.exists()
+
+
+def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
+    """CodeRabbit sweep (governance): only an under-the-limit qualifier keeps
+    it general; a later "under section 7" does not."""
+    from governance import vote_types
+
+    title = "Capital improvement over the Declaration's limit under section 7"
+    assert vote_types.named_type(title) == "capital_improvement"
+    assert vote_types.named_type("Capital improvement below the spending limit") is None

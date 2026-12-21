@@ -228,6 +228,10 @@ def reservation_detail(request, pk):
             "rule_lines": reservations.rule_lines(rules),
             "rules": rules,
             "requester": getattr(res.requested_by, "person", None) if staff else None,
+            # The purpose: the board and manager, and the home's own people
+            # (the form promises only they see it; CodeRabbit sweep: an
+            # auditor read every home's).
+            "show_purpose": staff or res.lot_id in policy.roles_for(request.user).account_lot_ids,
         },
     )
 

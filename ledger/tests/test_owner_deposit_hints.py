@@ -221,3 +221,28 @@ def test_a_board_member_on_that_account_cannot_confirm_their_own_payment(w):
             line, lot_id=owner["lot"].pk, account_id=owner["account"].pk, actor=owner["user"]
         )
     assert not active_matches().exists()
+
+
+def test_a_board_member_never_confirms_a_match_on_their_own_account(w):
+    """CodeRabbit sweep (payments): own matters on the existing-deposit
+    branch too, where no payment is recorded."""
+    owner = w["owners"][0]
+    payment = ledger_services.record_payment(
+        lot=owner["lot"],
+        amount_cents=4000,
+        received_on=datetime.date(2026, 10, 4),
+        actor=w["manager"],
+    )
+    acc.create_deposit(
+        entry_ids=[payment.pk], deposited_on=datetime.date(2026, 10, 4), actor=w["board"]
+    )
+    co_owner_on_board = make_member(board=True, lots=[owner["lot"]])
+    s = next(x for x in _owner_suggestions(w) if x["hint"].why == "name")
+    with pytest.raises(BankFeedError):
+        owner_hints.confirm(
+            s["line"],
+            lot_id=owner["lot"].pk,
+            account_id=owner["account"].pk,
+            actor=co_owner_on_board,
+        )
+    assert not AuditEvent.objects.filter(action="bank_feed.owner_match_confirmed").exists()

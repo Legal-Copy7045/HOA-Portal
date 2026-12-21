@@ -95,15 +95,19 @@ def wants_csv(request) -> bool:
 
 def csv_response(request, name: str, header: list[str], rows, *, audit_kind: str):
     """A formula-safe CSV download, recorded as an export in the audit log."""
+    import itertools
+
     from audit.services import record_event
 
-    rows = list(rows)[:EXPORT_MAX_ROWS]
-    record_event(
-        "list.exported",
-        request=request,
-        actor=request.user,
-        metadata={"list": audit_kind, "rows": len(rows)},
-    )
+    # Never more than EXPORT_MAX_ROWS, read lazily; a longer list says so in
+    # its last line instead of silently stopping (CodeRabbit sweep).
+    rows = list(itertools.islice(rows, EXPORT_MAX_ROWS + 1))
+    cut = len(rows) > EXPORT_MAX_ROWS
+    rows = rows[:EXPORT_MAX_ROWS]
+    metadata = {"list": audit_kind, "rows": len(rows)}
+    if cut:
+        metadata["cut"] = True
+    record_event("list.exported", request=request, actor=request.user, metadata=metadata)
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     stamp = timezone.localdate().isoformat()
     response["Content-Disposition"] = f'attachment; filename="{name}-{stamp}.csv"'
@@ -111,4 +115,11 @@ def csv_response(request, name: str, header: list[str], rows, *, audit_kind: str
     writer.writerow([safe_cell(h) for h in header])
     for row in rows:
         writer.writerow([safe_cell(c) for c in row])
+    if cut:
+        writer.writerow(
+            [
+                f"Only the first {EXPORT_MAX_ROWS:,} rows are here: there are more. "
+                "Narrow the dates or filters and download again."
+            ]
+        )
     return response

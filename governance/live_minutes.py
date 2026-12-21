@@ -162,7 +162,7 @@ def _vote_line(decision, result) -> list[str]:
     return lines
 
 
-def _item_block(n, item, work, meeting, live_row) -> list[str]:
+def _item_block(n, item, work, meeting, live_row, *, private_actions: bool = True) -> list[str]:
     from governance import live_chair
 
     lines = [f"{n}. {item.title}" + agenda.added_mark(item)]
@@ -207,7 +207,9 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
     if work is not None and work.notes:
         lines.append(f"Notes: {work.notes}")
     for a in live_chair.meeting_actions(meeting):
-        if a.item_id == item.pk:
+        # An action added in executive session to a public item stays in the
+        # board-only part (CodeRabbit sweep).
+        if a.item_id == item.pk and (private_actions or not a.private):
             from core.people import display_name
 
             lines.append(
@@ -328,7 +330,17 @@ def assemble_texts(meeting) -> tuple[str, str]:
         item = row["item"]
         if row["private"] and not whole_executive:
             continue
-        open_lines += ["", *_item_block(row["n"], item, works.get(item.pk), meeting, live_row)]
+        open_lines += [
+            "",
+            *_item_block(
+                row["n"],
+                item,
+                works.get(item.pk),
+                meeting,
+                live_row,
+                private_actions=whole_executive,
+            ),
+        ]
     if not whole_executive:
         times = live_chair.executive_times(meeting)
         if times:
@@ -352,7 +364,12 @@ def assemble_texts(meeting) -> tuple[str, str]:
         # action items, are the board's only.
         if live_row.private_notes:
             private_lines += ["", f"General (executive session): {live_row.private_notes}"]
-        secret = [a for a in live_chair.meeting_actions(meeting) if a.item_id is None and a.private]
+        public_ids = {r["item"].pk for r in rows if not r["private"]}
+        secret = [
+            a
+            for a in live_chair.meeting_actions(meeting)
+            if a.private and (a.item_id is None or a.item_id in public_ids)
+        ]
         if secret:
             private_lines += ["", "Action items (executive session):"]
             for a in secret:
@@ -865,16 +882,28 @@ def _publish(meeting, *, actor, request=None, at_meeting=None) -> LiveMinutes:
                 minutes_pdf=public_pdf,
                 private_pdf=private_pdf,
                 minutes_text=text,
+                _from_live_minutes=True,
             )
             document = publication.document
         else:
             # An executive session is never published: board-only filing.
+            # Minutes already attached take the approved text as a new
+            # version; no second, unlinked copy is filed (CodeRabbit sweep:
+            # it escaped the executive-session and recusal exclusions).
+            with system_access("live minutes: the meeting's minutes"):
+                from documents.models import Document
+
+                earlier = (
+                    Document.objects.filter(pk=meeting.minutes_document_id).first()
+                    if meeting.minutes_document_id
+                    else None
+                )
             document = agenda._file_pdf(
                 public_pdf,
                 title=title,
                 filename=f"minutes-{when:%Y-%m-%d}.pdf",
                 folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
-                earlier=None,
+                earlier=earlier,
                 actor=actor,
                 request=request,
             )

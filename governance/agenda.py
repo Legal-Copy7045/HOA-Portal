@@ -2472,8 +2472,22 @@ def _vote_rows(decision) -> list[dict]:
     return rows
 
 
-def _decision_summary(item, *, with_names: bool) -> dict | None:
-    decision = latest_decision(item)
+def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
+    """``meeting``: that meeting's own decision on the item, never one made
+    later at another meeting (an item tabled and decided later, CodeRabbit
+    sweep); a decision without a meeting (written consent) still counts."""
+    if meeting is None:
+        decision = latest_decision(item)
+    else:
+        from django.db.models import Q
+
+        decision = (
+            BoardDecision.objects.filter(item=item)
+            .filter(Q(meeting=meeting) | Q(meeting__isnull=True))
+            .select_related("result")
+            .order_by("-pk")
+            .first()
+        )
     if decision is None:
         return None
     try:
@@ -2539,7 +2553,9 @@ def minutes_draft(meeting) -> dict:
     for item in meeting_items(meeting):
         row = {
             "item": item,
-            "decision": _decision_summary(item, with_names=True) if item.needs_decision else None,
+            "decision": _decision_summary(item, with_names=True, meeting=meeting)
+            if item.needs_decision
+            else None,
             "topic": TOPIC_LABELS.get(item.private_topic, ""),
         }
         (private if item.private else public).append(row)
@@ -2579,7 +2595,11 @@ def publication_content(meeting) -> dict:
     rows, resolutions = [], []
     for row in numbered_rows:
         position, item = row["n"], row["item"]
-        decision = _decision_summary(item, with_names=True) if item.needs_decision else None
+        decision = (
+            _decision_summary(item, with_names=True, meeting=meeting)
+            if item.needs_decision
+            else None
+        )
         rows.append(
             {
                 "position": position,
@@ -2801,7 +2821,14 @@ def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
 
 
 def publish(
-    meeting, *, actor, request=None, minutes_pdf=None, private_pdf=None, minutes_text=""
+    meeting,
+    *,
+    actor,
+    request=None,
+    minutes_pdf=None,
+    private_pdf=None,
+    minutes_text="",
+    _from_live_minutes: bool = False,
 ) -> MeetingPublication:
     """Publish a held meeting's agenda and minutes to owners (board, one
     member, audited). Republishing adds a new version.
@@ -2819,6 +2846,17 @@ def publish(
         raise AgendaError("An executive session is board only: nothing is published.")
     if meeting.status != MeetingStatus.HELD:
         raise AgendaError("Publish once the meeting is marked held.")
+    if not _from_live_minutes:
+        # Minutes taken live are published only through their own step: the
+        # board's majority, no open phone-vote dispute, no hold (CodeRabbit
+        # sweep). Once published, a republish here adds a version as before.
+        from governance.models import LiveMinutes
+
+        if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists():
+            raise AgendaError(
+                "These minutes were taken live: publish them from the minutes page once a "
+                "majority of the board approves them."
+            )
     for item in meeting_items(meeting):
         if item.private and item.publish_outcome and not item.public_outcome_text.strip():
             raise AgendaError("A private outcome marked for publishing has no text.")

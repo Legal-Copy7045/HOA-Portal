@@ -88,6 +88,7 @@ class Entry:
     title: str
     detail: str = ""
     who: object = None  # a User, shown through {% actor_label %}
+    who_label: str = ""  # shown as written instead (a thread's byline for this viewer)
     url: str = ""
     amount_cents: int | None = None
     note: str = ""
@@ -174,19 +175,27 @@ def _files(obj, url_name: str = "") -> list[Entry]:
 def _messages(kind: str, obj, user) -> list[Entry]:
     from comms import threads
 
-    return [
-        Entry(
-            m.created_at,
-            "message",
-            "Internal note"
-            if m.internal
-            else ("Message from outside" if m.outside_code_id else "Message"),
-            "",
-            who=m.author,
-            note=m.body,
+    # Each line is labeled as the thread labels it for this viewer
+    # (CodeRabbit sweep): Anonymous mode's "Another Homeowner" stays so on
+    # the timeline, even for a board member reading their own matter.
+    acc = threads.access(kind, obj, user)
+    out = []
+    for m in threads.messages_for(kind, obj, user):
+        label = threads.byline(m, user, acc).get("who") or ""
+        out.append(
+            Entry(
+                m.created_at,
+                "message",
+                "Internal note"
+                if m.internal
+                else ("Message from outside" if m.outside_code_id else "Message"),
+                "",
+                who=None if label else m.author,
+                who_label=label,
+                note=m.body,
+            )
         )
-        for m in threads.messages_for(kind, obj, user)
-    ]
+    return out
 
 
 def _audit(targets: list[tuple[str, str]]) -> list[Entry]:

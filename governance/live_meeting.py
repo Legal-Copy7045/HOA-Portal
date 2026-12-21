@@ -208,7 +208,8 @@ def present_ids(meeting) -> set[int]:
     live = live_of(meeting)
     if live is None:
         return set()
-    return _checkin_ids(meeting) | _arrival_ids(meeting) | attendance_log.present_ids(meeting)
+    combined = _checkin_ids(meeting) | _arrival_ids(meeting) | attendance_log.present_ids(meeting)
+    return combined - attendance_log.not_present_ids(meeting)
 
 
 def _qr_ids(meeting) -> set[int]:

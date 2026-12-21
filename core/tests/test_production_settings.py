@@ -106,6 +106,13 @@ def test_production_defaults_to_a_year_of_hsts(monkeypatch):
     assert module.SECURE_HSTS_SECONDS == 31536000
 
 
+def test_an_empty_hsts_value_from_the_tunnel_overlay_gets_the_year(monkeypatch):
+    """CodeRabbit sweep: the overlay passes SECURE_HSTS_SECONDS empty when
+    .env leaves it out; settings still load, with production's year."""
+    assert _load(monkeypatch, SECURE_HSTS_SECONDS="").SECURE_HSTS_SECONDS == 31536000
+    assert _load(monkeypatch, **POC, SECURE_HSTS_SECONDS="").SECURE_HSTS_SECONDS == 31536000
+
+
 def test_a_missing_stage_gets_the_production_rules(monkeypatch):
     with pytest.raises(ImproperlyConfigured, match="EMAIL_REDIRECT_ALL_TO"):
         _load(monkeypatch, DEPLOYMENT_STAGE=UNSET, EMAIL_REDIRECT_ALL_TO="inbox@example.org")

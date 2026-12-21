@@ -1166,11 +1166,16 @@ def my_items(user) -> list:
                     icon="send",
                 )
             )
+    from core import approval_rules
+
     for letter in letters.values():
         page = reverse("presidents_letter", args=[letter.pk])
         if (
             letter.state == LetterState.BOARD_REVIEW
-            and letter.sent_for_approval_by_id != user.pk
+            and (
+                letter.sent_for_approval_by_id != user.pk
+                or approval_rules.starter_could_finish(APPROVE_RULE, user)
+            )
             and can(user, "letter.approve")
         ):
             out.append(

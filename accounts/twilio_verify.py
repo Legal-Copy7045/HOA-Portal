@@ -334,8 +334,13 @@ def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
         reassigned = data.get("reassigned_number")
         if not _answered(reassigned):
             return LineCheck(False, "checks_missing")
-        if reassigned.get("is_number_reassigned") == "yes":
+        answer = reassigned.get("is_number_reassigned")
+        if answer == "yes":
             return LineCheck(False, "reassigned")
+        if answer != "no":
+            # Only an explicit "no" passes (CodeRabbit sweep): an unknown or
+            # missing answer refuses, like any check that did not answer.
+            return LineCheck(False, "checks_missing")
     return LineCheck(True, "ok", landline=kind == "landline")
 
 

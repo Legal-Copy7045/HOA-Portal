@@ -1216,6 +1216,9 @@ COLLECTORS = {
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _LONG_DIGITS = re.compile(r"\d{7,}")
+# A phone number written with spaces, dots, dashes or brackets ((610) 555-1234,
+# 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep).
+_PHONE = re.compile(r"(?<![\d$])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)")
 
 
 def personal_terms() -> dict[str, set[str]]:
@@ -1264,7 +1267,9 @@ def find_personal(text: str, terms: dict[str, set[str]] | None = None) -> list[s
         found.append("a person's name")
     if any(f" {_words(a).strip()} " in folded for a in terms["addresses"]):
         found.append("a home's address")
-    if _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text):
+    if (
+        _LONG_DIGITS.search(text.replace(",", "").replace(".", " ")) and not _money_only(text)
+    ) or _PHONE.search(text):
         found.append("an account or phone number")
     return found
 

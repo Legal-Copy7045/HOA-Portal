@@ -223,7 +223,26 @@ def messages_for(kind: str, obj, user):
         if not acc.read_internal:
             # Discarded as spam or phishing (0.73.0): the board side only.
             qs = qs.filter(internal=False, discarded__isnull=True)
-        return list(qs)
+        rows = list(qs)
+    if acc.read_internal or kind != "violation":
+        return rows
+    return [m for m in rows if _in_owners_era(obj.lot_id, m.created_at, user)]
+
+
+def _in_owners_era(lot_id, at, user) -> bool:
+    """A buyer reads a notice that carried over from the seller, but not the
+    seller's earlier messages on it (CodeRabbit sweep; security review
+    2026-11 A4): only what came once their ownership began, the sale day
+    split at the moment the transfer was recorded (EXP-002)."""
+    roles = policy.roles_for(user)
+    since = roles.lot_since.get(lot_id)
+    if since is None:
+        return True
+    moment = {(lot, day): when for lot, day, when in roles.era_moments}.get((lot_id, since))
+    day = timezone.localdate(at)
+    if moment is None:
+        return day >= since
+    return day > since or (day == since and at >= moment)
 
 
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):

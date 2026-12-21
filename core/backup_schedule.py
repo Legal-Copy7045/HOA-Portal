@@ -397,8 +397,12 @@ def run_scheduled(now=None) -> str:
         .first()
     )
     if newest is not None:
-        BackupSchedule.objects.filter(pk=1).update(pruned_after_task_id=newest.pk)
-        if _request(HostTask.Kind.PRUNE_BACKUPS):
+        # The marker moves only with a task asked for (CodeRabbit sweep): a
+        # refused request (another task started) is tried again next time.
+        if _request(
+            HostTask.Kind.PRUNE_BACKUPS,
+            then=lambda: BackupSchedule.objects.filter(pk=1).update(pruned_after_task_id=newest.pk),
+        ):
             return "prune"
         return ""
     if s.mode != BackupSchedule.Mode.DAILY or s.last_scheduled_on == local.date():
@@ -408,19 +412,35 @@ def run_scheduled(now=None) -> str:
     )
     if now < due or now >= due + datetime.timedelta(hours=6):
         return ""
-    BackupSchedule.objects.filter(pk=1).update(last_scheduled_on=local.date())
-    done = last_backup_task()
+
+    def mark():
+        BackupSchedule.objects.filter(pk=1).update(last_scheduled_on=local.date())
+
+    # Only a backup that succeeded counts as "one just ran" (CodeRabbit
+    # sweep): a failed or refused one never stands in for today's.
+    done = (
+        HostTask.objects.filter(kind=HostTask.Kind.BACKUP, state=HostTask.State.SUCCEEDED)
+        .exclude(finished_at__isnull=True)
+        .order_by("-finished_at")
+        .first()
+    )
     if done and now - done.finished_at < RECENT:
+        mark()
         return ""  # one just ran (the server's own timer, or by hand)
-    return "backup" if _request(HostTask.Kind.BACKUP) else ""
+    # Today is marked only together with the task asked for, so a refused
+    # request (another task started meanwhile) is tried again in five minutes.
+    return "backup" if _request(HostTask.Kind.BACKUP, then=mark) else ""
 
 
-def _request(kind: str) -> bool:
+def _request(kind: str, then=None) -> bool:
     """A server task asked for by the portal itself (no person): at most one
-    at a time, refused quietly when another is active."""
+    at a time, refused quietly when another is active. ``then`` runs in the
+    same transaction, only when the task was made."""
     try:
         with transaction.atomic():
             HostTask.objects.create(kind=kind)
+            if then is not None:
+                then()
     except Exception:
         return False
     record_event("system.task_requested", actor=None, metadata={"kind": kind})

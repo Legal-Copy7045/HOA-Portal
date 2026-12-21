@@ -278,3 +278,32 @@ def test_saving_the_test_phone_needs_a_fresh_check_and_the_board_is_told(
     assert TestPhone.objects.filter(environment=environment.current()).exists()
     assert told == [{"kind": "test_phone_changed"}]
     assert "0177" not in tasks.NOTICES["test_phone_changed"]
+
+
+def test_a_key_export_refuses_when_saved_keys_cant_be_read(test_box, sysadmin, monkeypatch):
+    """CodeRabbit sweep (core): a failed read, or a key this server can't
+    open, stops the export instead of keeping nothing."""
+    from django.db import DatabaseError
+
+    from core import credentials as creds
+
+    def broken(now=None):
+        raise DatabaseError("connection lost")
+
+    monkeypatch.setattr(creds, "_load", broken)
+    with pytest.raises(transfer.TransferError, match="could not be read"):
+        transfer.export_sealed()
+    monkeypatch.undo()
+
+    real = creds._load
+
+    def one_unreadable(now=None):
+        st = real(now)
+        st.values["GEMINI_API_KEY"] = type(
+            "Cur", (), {"unreadable": True, "change": None, "value": "", "last4": "", "shown": ""}
+        )()
+        return st
+
+    monkeypatch.setattr(creds, "_load", one_unreadable)
+    with pytest.raises(transfer.TransferError, match="can't be opened"):
+        transfer.export_sealed()

@@ -474,6 +474,10 @@ def test_lookup_answers_are_read():
         {**asked, "reassigned_number": {"is_number_reassigned": "no", "error_code": None}},
         reassigned_asked=True,
     )
+    # CodeRabbit sweep: only an explicit "no" passes the reassigned check.
+    for unknown in (None, "", "unknown"):
+        data = {**asked, "reassigned_number": {"is_number_reassigned": unknown, "carrier": "X"}}
+        assert read(data, reassigned_asked=True).code == "checks_missing", unknown
 
 
 def test_the_keys_test_names_each_line_check(monkeypatch, settings):

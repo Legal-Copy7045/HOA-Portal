@@ -183,6 +183,75 @@ def test_executive_session_notes_and_action_items_stay_out_of_the_open_minutes(w
     assert "Call the association's lawyer" in minutes.private
 
 
+def test_an_executive_session_action_on_a_public_item_stays_board_only(w):
+    """CodeRabbit sweep (governance): an action added during the executive
+    session to an open item (a stale form) goes in the board-only part."""
+    from governance import live_chair
+
+    b = w["board"]
+    m, c = _running(w)
+    public = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "phase", executive="1")
+    live_chair.add_action(
+        m,
+        item_id=public.pk,
+        text="Ask the lawyer about the fictional claim",
+        assignee_id=b[1].pk,
+        due_on=timezone.localdate() + datetime.timedelta(days=7),
+        actor=b[0],
+    )
+    _post(c[0], m, "phase", executive="0")
+    _post(c[0], m, "end_review")
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert "Pool signs" in minutes.text
+    assert "Ask the lawyer about the fictional claim" not in minutes.text
+    assert "Ask the lawyer about the fictional claim" in minutes.private
+
+
+def test_live_minutes_cannot_be_published_around_the_boards_approval(w):
+    """CodeRabbit sweep (governance): the agenda's Publish refuses a meeting
+    whose live minutes are not yet approved and published."""
+    b = w["board"]
+    m, c = _running(w)
+    _post(c[0], m, "end_review")
+    assert LiveMinutes.objects.filter(meeting=m, published_at__isnull=True).exists()
+    m.refresh_from_db()
+    assert m.status == "held"
+    with pytest.raises(agenda.AgendaError, match="taken live"):
+        agenda.publish(m, actor=b[0])
+
+
+def test_a_meetings_published_decision_is_its_own_not_a_later_one(w):
+    """CodeRabbit sweep (governance): an item decided later at another
+    meeting never shows that later decision in this meeting's record."""
+    from governance.models import BoardDecision, BoardDecisionResult
+
+    b = w["board"]
+    first = _meeting(b[0], title="First meeting", ago=20)
+    later = _meeting(b[0], title="Later meeting", ago=5)
+    item = _item(first, b[0], title="Tabled fence motion")
+    decision = BoardDecision.objects.create(
+        item=item, path="meeting", text="Moved: fence.", rule="meeting", meeting=later,
+        sent_by=b[0],
+    )  # fmt: skip
+    BoardDecisionResult.objects.create(decision=decision, outcome="adopted", how="meeting")
+    assert agenda._decision_summary(item, with_names=False, meeting=first) is None
+    assert agenda._decision_summary(item, with_names=False, meeting=later)["outcome"]
+
+
+def test_the_chairs_not_present_wins_over_a_device_check_in(w):
+    """CodeRabbit sweep (governance): a member checked in on a device and
+    then marked "Not present" by the chair leaves the quorum count."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, _c = _running(w)
+    member = b[1].person.pk
+    assert member in live_meeting.present_ids(m)
+    attendance_log.mark_not_present(m, member, actor=b[0])
+    assert member not in live_meeting.present_ids(m)
+
+
 # --- B-4, B-6, B-7: the assembled text ------------------------------------------------------------
 
 
@@ -240,6 +309,42 @@ def test_publishing_removes_only_the_titles_draft_mark():
 
 
 # --- B-1: approve, publish, retry -----------------------------------------------------------------
+
+
+def test_an_executive_sessions_approved_minutes_go_into_its_attached_document(w):
+    """CodeRabbit sweep (governance): with minutes already attached, the
+    approved text is their new version; no second, unlinked copy is filed
+    (it would escape the executive-session exclusions)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from documents import services as documents
+    from documents.models import Category
+    from governance.tests.test_live_bring_forward import _now_running
+
+    b = w["board"]
+    m, c = _now_running(w, kind="executive")
+    _post(c[0], m, "end_review")
+    m.refresh_from_db()
+    earlier = documents.create_document(
+        title="Executive minutes (uploaded)",
+        category=Category.MINUTES,
+        visibility="board",
+        file=SimpleUploadedFile("m.pdf", b"%PDF-1.4 fictional", content_type="application/pdf"),
+        actor=b[0],
+    )
+    governance.attach_minutes(m, earlier, actor=b[0])
+    with system_access("t"):
+        before = Document.objects.count()
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "now"})
+    sha = LiveMinutes.objects.get(meeting=m).sha256
+    for client in c[:3]:
+        client.post(review, {"action": "approve", "sha": sha})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert minutes.published_at and minutes.document_id == earlier.pk
+    with system_access("t"):
+        assert Document.objects.count() == before
+        assert Document.objects.get(pk=earlier.pk).versions.count() == 2
 
 
 def test_a_refused_publish_keeps_the_approval_shows_a_message_and_publish_now_retries(w):

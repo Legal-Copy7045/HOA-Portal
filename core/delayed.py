@@ -79,6 +79,10 @@ class Handler:
     # The decision kind on Decisions waiting ("" : delayed_agree(_sensitive),
     # which may be decided in a batch).
     decision_kind: str = ""
+    # The kind's own approval permission, checked by agree() besides
+    # "delayed.cancel", so the generic page enforces what the kind's own
+    # page does (CodeRabbit sweep); "" for none.
+    agree_permission: str = ""
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -384,6 +388,9 @@ def agree(action, *, actor, request=None):
     from core import approval_rules, fresh_mfa, setup_mode
 
     policy.require(actor, "delayed.cancel")
+    own = handler(action.kind).agree_permission
+    if own:
+        policy.require(actor, own)
     st = state(action)
     if st.state != WAITING_AGREEMENT:
         raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")

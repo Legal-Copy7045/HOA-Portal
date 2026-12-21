@@ -494,3 +494,33 @@ def test_which_owner_are_you_never_offers_an_owner_of_another_home_too(
         Invitation.objects.filter(person=morgan).update(revoked_at=timezone_now())
     other = Client()
     assert other.post(reverse("invite_code"), {"code": code}).status_code == 404
+
+
+def test_a_board_email_correction_during_acceptance_refuses_the_co_owner_link(couple, board):
+    """CodeRabbit sweep (signin-security): the address is checked again once
+    the person's row is locked, so a correction committed in between wins."""
+    morgan, casey = couple
+    user = _signed_up(morgan, "morgan@example.com")
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        inv = home_signup.invite_co_owner(user, casey.pk, email="casey@example.com")
+    real = services._matches_record
+    calls = []
+
+    def first_passes_then_board_corrects(invitation):
+        calls.append(invitation.pk)
+        if len(calls) == 1:
+            ok = real(invitation)
+            with system_access("t"):
+                Person.objects.filter(pk=casey.pk).update(email="casey.fixed@example.com")
+            return ok
+        return real(invitation)
+
+    with (
+        mock.patch.object(services, "_matches_record", first_passes_then_board_corrects),
+        pytest.raises(services.InvitationError),
+    ):
+        services.accept_invitation(inv)
+    assert len(calls) == 2
+    with system_access("t"):
+        assert Person.objects.get(pk=casey.pk).email == "casey.fixed@example.com"
+        assert Person.objects.get(pk=casey.pk).user_id is None

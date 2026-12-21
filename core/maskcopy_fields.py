@@ -438,7 +438,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # --- comms ---------------------------------------------------------------------------
     "comms.Announcement": {"title": TEXT, "body": TEXT, "audience": K},
     "comms.Event": {
-        "title": K,
+        # The board writes the title (CodeRabbit sweep): it may name someone.
+        "title": TEXT,
         "location": TEXT,
         "join_url": CLEAR,
         "description": TEXT,
@@ -447,7 +448,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "acorn_look": K,  # a fixed choice of Acorn's look (D-ACORN-LOOKS)
     },
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
-    "comms.FaqEntry": {"question": K, "answer": K, "category": K},
+    # Board-written FAQ text may name an outside contact (CodeRabbit sweep).
+    "comms.FaqEntry": {"question": TEXT, "answer": TEXT, "category": TEXT},
     "comms.DigestItem": {"subject": TEXT, "link": K},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},

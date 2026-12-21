@@ -463,6 +463,11 @@ def accept_invitation(
         ):
             raise InvitationError("This invitation is no longer valid.")
         person = Person.objects.select_for_update().get(pk=invitation.person_id)
+        # Checked again on the locked row (CodeRabbit sweep): a board email
+        # correction committed between the first check and this lock must
+        # still refuse the invitation.
+        if not _matches_record(invitation):
+            raise InvitationError("This invitation is no longer valid.")
         setup_again = person.user_id is not None
         paper = invitation.channel == InvitationChannel.PAPER
         coowner = invitation.channel == InvitationChannel.COOWNER

@@ -511,6 +511,29 @@ def test_external_hyperlinks_are_still_allowed():
     assert check_upload(_docx(rels=rels)).ext == "docx"
 
 
+def test_encoded_or_unreadable_relationships_are_refused_and_long_names_are_quick():
+    """CodeRabbit sweep (uploads): a character reference ("&#x45;xternal")
+    is read as Office reads it, a part the parser can't read is refused, and
+    a very long attribute name no longer takes quadratic time."""
+    import time
+
+    from documents.validation import UploadRejected, check_upload
+
+    encoded = (
+        b'<Relationship Id="r1" Type="http://x/attachedTemplate" '
+        b'Target="https://evil.test/t.dotm" TargetMode="&#x45;xternal"/>'
+    )
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=encoded))
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=b"<Relationship Id='r1' <<<"))
+    long_name = b'<Relationship Id="r1" ' + b"a" * 200_000 + b' Target="x"/>'
+    started = time.monotonic()
+    with pytest.raises(UploadRejected):
+        check_upload(_docx(rels=long_name))
+    assert time.monotonic() - started < 5
+
+
 def test_owners_cannot_pile_up_draft_arc_requests(db):
     """R7: each draft could hold 40 permanent files."""
     from arc import services as arc

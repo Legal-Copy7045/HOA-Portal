@@ -445,3 +445,70 @@ def test_a_paid_claim_shows_its_real_approval_and_names_never_addresses(client, 
     with system_access("t"):
         name = Person.objects.get(user=w["board2"]).display_name
     assert f"by {name}" in page
+
+
+def test_a_board_member_the_vendor_names_never_prints_clears_or_voids_its_checks(w):
+    """CodeRabbit sweep (no-login-pages): the vendor's conflict disclosure
+    covers every check step, not only issuing it (D65)."""
+    from operations import vendor_onboarding as vo
+
+    inv = _approved_invoice(w)
+    with system_access("t"):
+        person = Person.objects.get(user=w["board3"])
+    vo.link_conflict(inv.vendor, person, note="Disclosed", actor=w["manager"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.checks_pdf([inv.pk], on=TODAY, actor=w["board3"])
+    (check,) = vc.issue([inv.pk], first_number="3001", issued_on=TODAY, actor=w["manager"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.void_check(check, reason="Lost in the mail", actor=w["board3"])
+    with pytest.raises(vc.VendorCheckError, match="conflict disclosure"):
+        vc.mark_cleared(check, on=TODAY, actor=w["board3"])
+    assert vc.status(check) == "issued"
+    vc.mark_cleared(check, on=TODAY, actor=w["board2"])
+    assert vc.status(check) == "cleared"
+
+
+def test_an_invoice_approval_needs_the_rules_fresh_check_when_it_is_on(w, monkeypatch):
+    """CodeRabbit sweep (operations): with the fresh check on for invoice
+    approvals, every approver needs a recent second-factor check."""
+    import time
+    from types import SimpleNamespace
+
+    from core import approval_rules, fresh_mfa
+
+    def request(user, age):
+        return SimpleNamespace(
+            user=user,
+            session={
+                fresh_mfa.SESSION_KEY: [
+                    {
+                        "method": "mfa",
+                        "type": "totp",
+                        "at": time.time() - age,
+                        "reauthenticated": True,
+                    }
+                ]
+            },
+            META={},
+            path="/",
+        )
+
+    vendor = Vendor.objects.create(name="Pond Co", address="5 Water Lane\nTown, PA 17000")
+    inv = ops.create_invoice(
+        vendor=vendor,
+        number="INV-77",
+        invoice_date=TODAY - D(days=5),
+        amount_cents=30000,
+        category=w["category"],
+        actor=w["manager"],
+    )
+    attach_sample_invoice(inv, w["manager"])
+    ops.INVOICE.apply(inv, "submit", actor=w["manager"])
+    monkeypatch.setattr(approval_rules, "fresh_on", lambda key: key == ops.INVOICE_RULE)
+    with pytest.raises(ops.OperationsError):
+        ops.approve(inv, actor=w["board2"], request=request(w["board2"], 86_400))
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval"
+    ops.approve(inv, actor=w["board2"], request=request(w["board2"], 0))
+    inv.refresh_from_db()
+    assert inv.state == "approved"

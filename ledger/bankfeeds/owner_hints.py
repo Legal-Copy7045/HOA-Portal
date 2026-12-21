@@ -211,6 +211,15 @@ def confirm(line, *, lot_id: int, account_id: int, actor, request=None):
     )
     if hint is None:
         raise BankFeedError("This bank line does not name that owner's account.")
+    # Own matters (D65, D87) on both branches, also when a deposit is
+    # already there and no payment is recorded (CodeRabbit sweep).
+    with system_access("own matter: owner suggestion"):
+        own_lot = Lot.objects.get(pk=lot_id)
+    try:
+        ledger._refuse_own(actor, own_lot, "record_payment", request)
+        ledger._refuse_own_account(actor, account_id, "record_payment", request)
+    except ledger.LedgerError as exc:
+        raise BankFeedError(str(exc)) from exc
     with transaction.atomic():
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         taken_lines, _taken_items = matching._taken()

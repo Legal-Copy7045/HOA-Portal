@@ -98,7 +98,22 @@ TOKEN_RE = re.compile(
 )
 STATUS_RE = re.compile(r"(?<![0-9.])([245])\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
 SMTP_RE = re.compile(r"(?<![0-9])(55[0-4]|45[0-2])[ -]")
-ADDRESS_RE = re.compile(r"[^\s<>;,\"']+@[^\s<>;,\"']+")
+# Delimiters between candidate addresses: split once (linear), then look for
+# "@" in each piece, instead of an unanchored search that rescans every
+# suffix of a long piece without one (quadratic; CodeRabbit sweep).
+_ADDRESS_SPLIT = re.compile(r"[\s<>;,\"']+")
+_ADDRESS_MAX = 320  # RFC 5321: 64 + 1 + 255
+
+
+def addresses_in(text: str) -> list[str]:
+    """The address-shaped pieces of ``text``, in order, in linear time."""
+    return [
+        piece
+        for piece in _ADDRESS_SPLIT.split(text or "")
+        if 0 < piece.find("@") < len(piece) - 1 and len(piece) <= _ADDRESS_MAX
+    ]
+
+
 FAILURE_SUBJECTS = (
     "undeliver",
     "delivery status notification (failure)",
@@ -313,8 +328,8 @@ def _status_blocks(part) -> list:
 def _address_of(field: str) -> str:
     """'rfc822; someone@example.org' -> the address (lower-case)."""
     value = (field or "").split(";", 1)[-1].strip().strip("<>")
-    m = ADDRESS_RE.search(value)
-    return m.group(0).lower() if m else ""
+    found = addresses_in(value)
+    return found[0].lower() if found else ""
 
 
 def _walk(msg):
@@ -402,7 +417,7 @@ def _parse(raw: bytes, *, now=None) -> list[Parsed]:
         if not code and not any(s in subject for s in FAILURE_SUBJECTS):
             return []  # an auto-reply or ordinary mail, not a bounce
         x_failed = _text(msg.get("X-Failed-Recipients", ""))
-        addresses = [a.lower() for a in ADDRESS_RE.findall(x_failed)][:10]
+        addresses = [a.lower() for a in addresses_in(x_failed)][:10]
         status = code or "4.0.0"  # a failure we cannot classify counts as soft
         failed = [(a, status) for a in addresses] or [("", status)]
 

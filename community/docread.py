@@ -246,6 +246,13 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
     try:
         with transaction.atomic():
             if current is not None:
+                if board_only and current.visibility != Visibility.BOARD:
+                    # A new version keeps the document's visibility: owners
+                    # would see a file chosen as board only (CodeRabbit sweep).
+                    raise DocReadError(
+                        "The listed document is open to owners, so a new version would be "
+                        "too. Upload it without Board only, or remove the listed one first."
+                    )
                 documents.add_version(
                     current,
                     file=file,

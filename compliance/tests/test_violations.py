@@ -119,3 +119,70 @@ def test_a_former_owners_notice_never_names_the_buyers_or_their_address(client, 
     text = pdf_text(b"".join(r.streaming_content) if r.streaming else r.content)
     assert "Quinn Buyer" not in text and "Faraway" not in text
     assert seller.display_name in text and w["lot"].street_address in text
+
+
+def test_a_notice_sent_after_the_sale_is_the_buyers_not_the_sellers(client, w):
+    """CodeRabbit sweep (scoping): a violation reported before a sale and
+    noticed after it belongs to the buyer's era; the seller can't open it
+    (its letter would name the buyer and their mailing address)."""
+    import datetime
+
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    with system_access("test"):
+        Violation.objects.filter(pk=w["v"].pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=10)
+        )
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[buyer_person], transfer_date=days_ago(3), actor=SYSTEM
+    )
+    v = services.VIOLATION.apply(w["v"], "send_notice", actor=w["manager"])
+    services.VIOLATION.apply(v, "dismiss", actor=w["board"], note="Fixed at once")
+    assert not Violation.objects.for_user(w["owner"]).filter(pk=v.pk).exists()
+    assert Violation.objects.for_user(buyer).filter(pk=v.pk).exists()
+    client.force_login(w["owner"])
+    assert client.get(reverse("violation_letter", args=[v.pk])).status_code == 404
+
+
+def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(w):
+    """CodeRabbit sweep (templates-3): an unresolved notice carries over to
+    the buyer, but the seller's messages on it from before the sale stay
+    hidden from them; the board still reads the whole thread."""
+    import datetime
+
+    from comms import threads
+    from comms.models import ThreadMessage
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    v = services.VIOLATION.apply(w["v"], "send_notice", actor=w["manager"])
+    threads.post("violation", v, body="The bins are the tenant's", actor=w["owner"])
+    with system_access("test"):
+        ThreadMessage.objects.filter(subject_kind="violation", subject_id=v.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=10)
+        )
+        Violation.objects.filter(pk=v.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=12),
+            noticed_at=timezone.now() - datetime.timedelta(days=11),
+        )
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[buyer_person], transfer_date=days_ago(3), actor=SYSTEM
+    )
+    seen = Violation.objects.for_user(buyer).get(pk=v.pk)
+    assert threads.messages_for("violation", seen, buyer) == []
+    threads.post("violation", seen, body="Moved them today", actor=buyer)
+    bodies = [m.body for m in threads.messages_for("violation", seen, buyer)]
+    assert bodies == ["Moved them today"]
+    board_bodies = {m.body for m in threads.messages_for("violation", v, w["board"])}
+    assert board_bodies == {"The bins are the tenant's", "Moved them today"}

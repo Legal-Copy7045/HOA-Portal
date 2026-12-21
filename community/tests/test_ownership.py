@@ -154,3 +154,30 @@ def test_on_a_phone_people_shares_the_row_with_the_other_tabs():
         if line.startswith("@media (max-width: 640px)") and ".subnav-row" in line
     ]
     assert phone and ".subnav-row > .subnav { display: contents; }" in phone[0]
+
+
+def test_a_sale_recorded_ahead_keeps_the_homes_contacts_until_its_date(board_user):
+    """CodeRabbit sweep (signin-security): ending the last ownership on a
+    future date closes the account on that date; an authorized contact
+    keeps their role until then."""
+    import datetime
+
+    from community.services import add_account_contact
+    from core import policy
+
+    owner, lot = PersonFactory(), LotFactory()
+    ownership = record_ownership(person=owner, lot=lot, start_date=days_ago(30), actor=board_user)
+    contact = make_member()
+    person = contact.person
+    add_account_contact(
+        ownership.account,
+        person=person,
+        kind="authorized",
+        start_date=days_ago(20),
+        actor=board_user,
+    )
+    later = today() + datetime.timedelta(days=10)
+    end_ownership(ownership, end_date=later, actor=board_user)
+    policy.invalidate_roles(contact)
+    assert lot.pk in policy.roles_for(contact).account_lot_ids
+    assert lot.pk not in policy.roles_for(contact, later).account_lot_ids

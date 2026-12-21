@@ -1108,3 +1108,31 @@ def test_a_recused_member_never_opens_the_packet_through_an_envelope(
     assert client.get(reverse("signature_detail", args=[envelope.pk])).status_code == 404
     assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 404
     assert esign.may_open(signer1, envelope)
+
+
+def test_a_signed_copy_keeps_its_sources_per_member_restrictions(completed, board, library_doc):
+    """CodeRabbit sweep (uploads-pdf): minutes withheld from a recused member
+    stay withheld when they are signed: the signed library copy is hidden
+    from that member too, and the rest of the board still reads both."""
+    import datetime
+
+    from django.utils import timezone
+
+    from documents.models import Document
+    from governance import services as gov
+    from governance.models_live import MinutesWithheld
+
+    recused = make_member(board=True)
+    meeting = gov.create_meeting(
+        title="Board meeting",
+        kind="board",
+        starts_at=timezone.now() + datetime.timedelta(days=3),
+        location="Library room",
+        actor=board,
+    )
+    MinutesWithheld.objects.create(meeting=meeting, document=library_doc, member=recused)
+    signed = SignedDocument.objects.get(envelope=completed).document
+    mine = set(Document.objects.for_user(recused).values_list("pk", flat=True))
+    assert library_doc.pk not in mine and signed.pk not in mine
+    theirs = set(Document.objects.for_user(board).values_list("pk", flat=True))
+    assert {library_doc.pk, signed.pk} <= theirs
