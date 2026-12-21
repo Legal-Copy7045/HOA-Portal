@@ -1,1 +1,3 @@
 timed run exit 1 wall 2446 s
+coverage run exit 0 wall 3244 s
+coverage json exit 1
