@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "dbbf65edd5c71cc37f500481f429cd2f1fb348de",
- "reviewed_at": "2026-12-21 22:43 UTC",
+ "reviewed_commit": "f89dc8fe79e1bf2925c1e6e4f572ca884ededb83",
+ "reviewed_at": "2026-12-21 22:47 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -733,6 +733,46 @@
    "line": 509,
    "outcome": "fixed",
    "note": "done page ticks Paying only when automatic payments are really on"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "The 'End <name>'s board seat' reminder is also hidden while setup mode is reopened on the live portal",
+   "file": "core/my_items.py",
+   "line": 445,
+   "outcome": "catch-up",
+   "note": "hide the seat reminder only at the empty start, not during a reopening",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1251",
+   "severity": "low",
+   "title": "MAN-1372 asks the tester to move the finish time back on the test site, which no page lets a person do",
+   "file": "regression/manual.yaml",
+   "line": 2512,
+   "outcome": "catch-up",
+   "note": "MAN-1372: tell the tester to come back 8 hours later",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1252",
+   "severity": "info",
+   "title": "The comment above HOLD_HOURS still says Finish setting up waits for the next sign-in",
+   "file": "community/checklist.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "stale comment above HOLD_HOURS",
+   "issue": "416"
+  },
+  {
+   "id": "SIR-1253",
+   "severity": "info",
+   "title": "A live-portal setup reopening also hides a real 'End <name>'s board seat' reminder for up to 72 hours",
+   "file": "core/my_items.py",
+   "line": 445,
+   "outcome": "catch-up",
+   "note": "same as SIR-1201",
+   "issue": "416"
   }
  ]
 }
