@@ -578,9 +578,9 @@ def test_handshake_list_and_call(client, board, on):
     assert note.status_code == 202
     listed = _mcp(client, token, "tools/list", HTTP_MCP_PROTOCOL_VERSION="2025-11-25").json()
     names = {t["name"] for t in listed["result"]["tools"]}
-    assert names == {"board_needs", "my_items", "calendar"}
+    assert {"board_needs", "my_items", "calendar"} <= names
     assert all(t["annotations"]["readOnlyHint"] for t in listed["result"]["tools"])
-    for name in sorted(names):
+    for name in sorted({"board_needs", "my_items", "calendar"}):
         called = _mcp(
             client,
             token,
@@ -610,7 +610,7 @@ def test_the_2026_revision_discovers_and_lists_without_a_handshake(client, board
         meta,
         HTTP_MCP_PROTOCOL_VERSION="2026-07-28",
     ).json()["result"]
-    assert listed["resultType"] == "complete" and len(listed["tools"]) == 3
+    assert listed["resultType"] == "complete" and len(listed["tools"]) == len(connector_tools.TOOLS)
 
 
 def test_unknown_methods_tools_and_arguments_are_refused(client, board, on):

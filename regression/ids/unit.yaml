@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-36048
+# highest issued: UNIT-36112
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20786,3 +20786,16 @@ UNIT-36045: "accounts/tests/test_connector.py::test_the_consent_page_refuses_dur
 UNIT-36046: "accounts/tests/test_connector.py::test_a_code_allowed_before_signing_out_everywhere_connects_nothing"
 UNIT-36047: "accounts/tests/test_connector.py::test_a_password_change_ends_the_connection_at_once"
 UNIT-36048: "accounts/tests/test_connector.py::test_signing_out_everywhere_is_recorded_at_once"
+UNIT-36100: "accounts/tests/test_connector_reads.py::test_every_release_b_tool_names_a_real_page_and_a_board_permission"
+UNIT-36101: "accounts/tests/test_connector_reads.py::test_violations_show_open_ones_with_a_link_and_no_contact_details"
+UNIT-36102: "accounts/tests/test_connector_reads.py::test_owner_requests_list_open_ones_soonest_first"
+UNIT-36103: "accounts/tests/test_connector_reads.py::test_meetings_list_coming_ones_and_owners_never_see_executive_sessions"
+UNIT-36104: "accounts/tests/test_connector_reads.py::test_search_leaves_out_people_and_needs_words"
+UNIT-36105: "accounts/tests/test_connector_reads.py::test_arc_request_refuses_what_the_member_may_not_open"
+UNIT-36106: "accounts/tests/test_connector_reads.py::test_money_tools_answer_in_dollars"
+UNIT-36107: "accounts/tests/test_connector_reads.py::test_through_mcp_a_tool_needs_its_page_permission"
+UNIT-36108: "accounts/tests/test_connector_reads.py::test_the_sysadmin_sees_connections_and_ends_one"
+UNIT-36109: "accounts/tests/test_connector_reads.py::test_only_sysadmins_open_the_claude_connections_page"
+UNIT-36110: "accounts/tests/test_connector_reads.py::test_the_claude_connections_page_is_404_while_the_connector_is_off"
+UNIT-36111: "accounts/tests/test_connector_reads.py::test_the_sysadmin_dashboard_has_a_claude_connections_card"
+UNIT-36112: "accounts/tests/test_connector_reads.py::test_fresh_check_is_not_needed_to_end_a_connection"

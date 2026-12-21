@@ -41,7 +41,10 @@ def on():
 def _violation(lot, text="Trash cans left at the curb", state="open"):
     from compliance.models import Violation
 
-    return Violation.objects.create(lot=lot, category="other", description=text, state=state)
+    reporter = make_member(board=True)
+    return Violation.objects.create(
+        lot=lot, category="other", description=text, state=state, reported_by=reporter
+    )
 
 
 def _owner_request(lot, owner, subject="Streetlight out by the entrance"):
@@ -162,12 +165,7 @@ def test_through_mcp_a_tool_needs_its_page_permission(client, board, on, monkeyp
     # A board member whose role loses the page's permission is refused, like the page.
     from core import policy
 
-    real = policy.can
-    monkeypatch.setattr(
-        policy,
-        "can",
-        lambda u, a, *x, **k: False if a == "violation.view_all" else real(u, a, *x, **k),
-    )
+    monkeypatch.setitem(policy.PERMISSIONS, "violation.view_all", frozenset())
     call = _mcp(
         client, tokens["access_token"], "tools/call", {"name": "violations", "arguments": {}}
     )

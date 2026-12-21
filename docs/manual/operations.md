@@ -16,6 +16,10 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Weekly habit:** System administration all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 
+## Claude connections (D-CONNECTOR)
+
+**Where:** System administration → **Claude connections** (sysadmins; shown while the board has the Claude connector on). Which board members have Claude connected, since when, their last question, how many calls and when each connection ends at the latest. **End this connection** stops it at once and emails the board member, who can connect again from their own page. To stop everyone, a board member switches the connector off on Features. The page shows names, dates and counts only, never what was asked.
+
 ## Helper insights
 
 **Where:** System administration → **Helper insights** (sysadmins). How owners and the board use the helper: which helper people use, what they ask about (topics from a fixed word list), how well it answers, when and where they ask, which AI model answered and what it costs, for the last 30 days, 90 days or 12 months. **Worth a look** at the top lists topics the helper often couldn't answer, that got "Not helpful" taps, or that people sent on to the board: add a line to the Help guide or the documents and the answers improve. The page shows totals only, never who asked what; a group of one or two people shows as "fewer than 3". Counts are kept two years; the questions themselves still go after the board's keep period.
