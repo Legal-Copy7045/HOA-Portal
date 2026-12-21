@@ -1,0 +1,551 @@
+"""The owner setup wizard's pages (D-OWNER-SETUP; ``community.owner_setup``).
+
+Full screen (no sidebar), each step skippable, for owners on the deed only.
+Every choice goes through the service that owns it; the wizard records only
+which steps were passed."""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from community import owner_setup as wiz
+from core import policy
+
+PAY_RETURN_KEY = "owner_setup_pay_return"
+PAY_RETURN_SECONDS = 2 * 3600  # a set-up started from the wizard comes back to it
+
+
+def _guard(request) -> None:
+    if _practice(request) is None:
+        policy.require(request.user, "owner_setup.use")
+
+
+# --- Practice runs (owner 2026-12-19) -------------------------------------------------------
+# "Have the try the owner setup feature start fresh, or allow it to define what is being
+# tried (new owner, no contact details, new owner with email address etc)." A practice run
+# shows the steps as a new owner in the chosen situation would see them, for whoever may send
+# invitations; it lives in the session only and saves nothing (no service is called).
+
+PRACTICE_KEY = "owner_setup_practice"
+PRACTICE_HOME = "12 Practice Lane"
+SCENARIOS = {
+    "email": (
+        "A new owner with an email address",
+        "The home's only owner. Nothing chosen yet.",
+    ),
+    "bare": (
+        "A new owner with no other contact details",
+        "Only the email they signed up with: no phone number and no mailing address on record.",
+    ),
+    "coowner": (
+        "Two owners, the other not signed up yet",
+        "The board has the other owner's email, so the invitation goes there.",
+    ),
+    "coowner_noemail": (
+        "Two owners, no email for the other",
+        "The new owner types the other owner's email address.",
+    ),
+    "covered": (
+        "The household already pays automatically",
+        "The other owner set up automatic payments, so the paying step says you're covered.",
+    ),
+}
+
+
+def _practice(request):
+    p = request.session.get(PRACTICE_KEY)
+    if not (isinstance(p, dict) and p.get("s") in SCENARIOS):
+        return None
+    if not policy.can(request.user, "invite.send"):
+        return None
+    return p
+
+
+def _save_practice(request, p) -> None:
+    request.session[PRACTICE_KEY] = p
+    request.session.modified = True
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def owner_setup_try(request):
+    """The board's "Try the owner setup steps": a practice run as a new owner in a chosen
+    situation (nothing saved), or the real steps as yourself from step 1."""
+    policy.require(request.user, "invite.send")
+    if request.method == "POST":
+        choice = request.POST.get("scenario", "")
+        if request.POST.get("action") == "end":
+            request.session.pop(PRACTICE_KEY, None)
+            return redirect("rollout")
+        if choice == "self" and wiz.may_use(request.user):
+            request.session.pop(PRACTICE_KEY, None)
+            return redirect(reverse("owner_setup") + "?restart=1")
+        if choice in SCENARIOS:
+            _save_practice(
+                request, {"s": choice, "done": [], "delivery": "", "helper": "", "invited": False}
+            )
+            return redirect("owner_setup_step", step=wiz.steps(request)[0])
+        messages.error(request, "Pick what to try.")
+    return render(
+        request,
+        "community/owner_setup/try.html",
+        {
+            "scenarios": [{"key": k, "title": t, "what": w} for k, (t, w) in SCENARIOS.items()],
+            "can_self": wiz.may_use(request.user),
+        },
+    )
+
+
+def _practice_tag(request, p) -> dict:
+    """The practice tag beside the card: the situation and a one-time note."""
+    note = p.pop("note", "")
+    if note:
+        _save_practice(request, p)
+    return {"practice": SCENARIOS[p["s"]][0], "practice_note": note}
+
+
+def _practice_context(request, step, p) -> dict:
+    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+
+    kind = p["s"]
+    if step == wiz.HOME:
+        co = []
+        if kind in ("coowner", "coowner_noemail"):
+            co = [
+                {
+                    "name": "Casey",
+                    "person_id": 0,
+                    "has_login": False,
+                    "invited": bool(p.get("invited")),
+                    "email_on_file": kind == "coowner",
+                    "masked": "c\u2022\u2022\u2022@example.com",
+                }
+            ]
+        return {"first_name": "Morgan", "homes": [{"label": PRACTICE_HOME}], "co_owners": co}
+    if step == wiz.REACH:
+        from community import notices
+
+        offered = wiz.texts_offered(request)
+        return {
+            "chosen": p.get("delivery", ""),
+            "notice_kinds": notices.NOTICE_KINDS,
+            "notice_text": notices.CONSENT_TEXT,
+            "texts": offered,
+            "text_number": "",
+            "texts_on": False,
+            "text_pending": None,
+            "address_lines": [] if kind == "bare" else [PRACTICE_HOME],
+        }
+    if step == wiz.PAY:
+        can_autopay = autopay_on(request)
+        covered = {"who": "Casey", "kind": "bank account"} if kind == "covered" else None
+        return {
+            "lot": {"pk": 0, "label": PRACTICE_HOME},
+            "covered": covered,
+            "can_autopay": can_autopay,
+            "cards": wiz.pay_cards(None) if can_autopay and not covered else [],
+            "show_costs": _costs_shown(),
+            "online": online_payments_enabled(request),
+            "checks": checks_accepted(request),
+            "grace": "",
+        }
+    ctx = _helper_context(request)
+    if p.get("helper"):
+        for h in ctx["helpers"]:
+            h["chosen"] = h["key"] == p["helper"]
+        ctx["any_chosen"] = True
+    else:
+        for h in ctx["helpers"]:
+            h["chosen"] = False
+        ctx["any_chosen"] = False
+    return ctx
+
+
+_PRACTICE_SAYS = {
+    "invite": "Practice: in real use, Casey gets an email to set up their own account.",
+    "ask_board": "Practice: in real use, this goes to the board to check the records.",
+    "set_up": "Practice: in real use, this opens the secure payment page for bank or card "
+    "details, then comes back here.",
+    "verify_text": "Practice: in real use, this turns urgent texts on.",
+}
+
+
+def _practice_act(request, step, action, p):
+    if action in _PRACTICE_SAYS:
+        if action == "invite":
+            p["invited"] = True
+        # Said in the practice tag beside the card, never inside it (owner 2026-12-19:
+        # "I want to understand layout as a user would see it").
+        p["note"] = _PRACTICE_SAYS[action]
+        _save_practice(request, p)
+        return redirect("owner_setup_step", step=step)
+    if action not in ("next", "skip"):
+        return redirect("owner_setup_step", step=step)
+    if action == "next" and step == wiz.REACH:
+        if request.POST.get("delivery") in ("email", "post"):
+            p["delivery"] = request.POST["delivery"]
+        if request.POST.get("texts") == "on" and wiz.texts_offered(request):
+            p["note"] = "Practice: in real use, we'd text a code to that number."
+    if action == "next" and step == wiz.HELPER:
+        from community import helpers
+
+        key = request.POST.get("helper", "")
+        p["helper"] = key if key in helpers.HELPERS else ""
+    if step not in p["done"]:
+        p["done"].append(step)
+    _save_practice(request, p)
+    return redirect("owner_setup_step", step=wiz.next_step(step, request))
+
+
+@login_required
+@never_cache
+def owner_setup(request):
+    """Start or pick up where the owner left off. ``?restart=1`` (the board's
+    "Try the owner setup steps yourself", owner 2026-12-19) always starts at
+    step 1; every step shows the answers already saved, and nothing changes
+    until a step is sent."""
+    _guard(request)
+    if request.GET.get("restart") == "1":
+        request.session.pop(PRACTICE_KEY, None)
+        policy.require(request.user, "owner_setup.use")
+        wiz.progress(request.user, create=True)
+        return redirect("owner_setup_step", step=wiz.steps(request)[0])
+    p = _practice(request)
+    if p is not None:
+        return redirect("owner_setup_step", step=wiz.steps(request)[0])
+    row = wiz.progress(request.user, create=True)
+    for step in wiz.steps(request):
+        if getattr(row, wiz.FIELDS[step]) is None:
+            return redirect("owner_setup_step", step=step)
+    return redirect("owner_setup_step", step=wiz.DONE)
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def owner_setup_step(request, step):
+    _guard(request)
+    order = wiz.steps(request)
+    if step != wiz.DONE and step not in order:
+        raise Http404
+    p = _practice(request)
+    if p is not None:
+        if step == wiz.DONE:
+            return _done(request, practice=p)
+        if request.method == "POST":
+            return _practice_act(request, step, request.POST.get("action", ""), p)
+    else:
+        wiz.progress(request.user, create=True)
+    if step == wiz.DONE:
+        return _done(request)
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        response = _act(request, step, action)
+        if response is not None:
+            return response
+        if action in ("next", "skip"):
+            wiz.mark(request.user, step, request=request)
+            return redirect("owner_setup_step", step=wiz.next_step(step, request))
+        return redirect("owner_setup_step", step=step)
+    context = {
+        "step": step,
+        "number": order.index(step) + 1,
+        "count": len(order),
+        "back": wiz.prev_step(step, request),
+        "steps": order,
+    }
+    if p is not None:
+        context.update(_practice_context(request, step, p))
+        context.update(_practice_tag(request, p))
+    else:
+        context.update(_STEP_CONTEXT[step](request))
+    return render(request, f"community/owner_setup/{step}.html", context)
+
+
+# --- Step 1: your home ---------------------------------------------------------------------
+
+
+def _home_context(request) -> dict:
+    from accounts import home_signup
+
+    person = wiz.person_of(request.user)
+    return {
+        "first_name": (person.display_name.split(" ")[0] if person else ""),
+        "homes": wiz.homes(request.user),
+        "co_owners": home_signup.co_owners(request.user),
+    }
+
+
+def _act_home(request, action):
+    from accounts import home_signup
+
+    if action == "invite":
+        try:
+            pid = int(request.POST.get("person", "0"))
+        except ValueError:
+            pid = 0
+        from accounts.services import InvitationError
+
+        try:
+            home_signup.invite_co_owner(
+                request.user, pid, email=request.POST.get("email", ""), request=request
+            )
+        except (home_signup.HomeSignupError, InvitationError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request, "Invitation sent. They'll get an email to set up their account."
+            )
+        return redirect("owner_setup_step", step=wiz.HOME)
+    if action == "ask_board":
+        words = request.POST.get("words", "")
+        if not words.strip():
+            messages.error(request, "Tell the board who is missing.")
+        else:
+            try:
+                home_signup.ask_board_to_add_owner(request.user, words=words, request=request)
+            except home_signup.HomeSignupError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "Thanks. The board will check the records and add them.")
+        return redirect("owner_setup_step", step=wiz.HOME)
+    return None
+
+
+# --- Step 2: how should we reach you? ---------------------------------------------------
+
+
+def _reach_context(request) -> dict:
+    from comms import sms
+    from community.models import ContactProfile
+    from community.services import sms_settings
+
+    person = wiz.person_of(request.user)
+    profile = (
+        ContactProfile.objects.for_user(request.user).filter(person=person).first()
+        if person
+        else None
+    )
+    chosen = ""
+    if profile and profile.consent_changed_at:
+        chosen = "email" if profile.electronic_notice_consent else "post"
+    offered = wiz.texts_offered(request)
+    number, opted_in = sms_settings(request.user)
+    from community import notices
+
+    # D44: the official-notices consent has no preset answer and says what
+    # it covers (owner 2026-12-19 kept the wizard's email-or-mail choice; the
+    # consent rules stay as on the Official notices page).
+    return {
+        "chosen": chosen,
+        "notice_kinds": notices.NOTICE_KINDS,
+        "notice_text": notices.CONSENT_TEXT,
+        "texts": offered,
+        "text_number": wiz.suggested_text_number(request.user) if offered else "",
+        "texts_on": bool(number and opted_in),
+        "text_pending": sms.pending(request.user) if offered and not opted_in else None,
+        "address_lines": _address_lines(person),
+    }
+
+
+def _address_lines(person) -> list[str]:
+    if person is None:
+        return []
+    from community.services import postal_address
+
+    address, _source = postal_address(person)
+    return [x for x in (address or "").splitlines() if x.strip()]
+
+
+def _act_reach(request, action):
+    from comms import sms
+    from community import services
+
+    if action == "next":
+        delivery = request.POST.get("delivery", "")
+        if delivery in ("email", "post"):
+            try:
+                services.record_notice_choice(
+                    user=request.user,
+                    consent=delivery == "email",
+                    via="signup",
+                    request=request,
+                )
+            except services.CommunityError as exc:
+                messages.error(request, str(exc))
+                return redirect("owner_setup_step", step=wiz.REACH)
+        if request.POST.get("texts") == "on" and wiz.texts_offered(request):
+            try:
+                sms.start_verification(
+                    user=request.user, number=request.POST.get("number", ""), request=request
+                )
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+                return redirect("owner_setup_step", step=wiz.REACH)
+            except sms.SmsError as exc:
+                messages.error(request, str(exc))
+                return redirect("owner_setup_step", step=wiz.REACH)
+            messages.info(request, "We texted you a 6-digit code. Type it here to turn texts on.")
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+        return None
+    if action == "verify_text":
+        try:
+            number = sms.confirm(
+                user=request.user, code=request.POST.get("code", ""), request=request
+            )
+        except sms.SmsError as exc:
+            messages.error(request, str(exc))
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+        # Back to the step, not on: the delivery choice on the page is saved
+        # by Continue (the code form carries only the code).
+        messages.success(
+            request,
+            f"Urgent texts will go to your number {sms.masked(number)}. "
+            "Check how we reach you, then press Continue.",
+        )
+        return redirect("owner_setup_step", step=wiz.REACH)
+    return None
+
+
+# --- Step 3: paying ------------------------------------------------------------------------
+
+
+def _pay_context(request) -> dict:
+    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+
+    homes = wiz.homes(request.user)
+    lot = homes[0] if homes else None
+    covered = wiz.household_autopay(request.user, lot) if lot is not None else None
+    can_autopay = bool(lot) and autopay_on(request) and policy.can(request.user, "payments.pay")
+    return {
+        "lot": lot,
+        "covered": covered,
+        "can_autopay": can_autopay,
+        "cards": wiz.pay_cards(lot) if can_autopay and not covered else [],
+        # The board's "show the HOA's costs" setting, as on My account's cards.
+        "show_costs": _costs_shown(),
+        "online": online_payments_enabled(request),
+        "checks": checks_accepted(request),
+        "grace": _grace_words(lot),
+    }
+
+
+def _costs_shown() -> bool:
+    from payments import costs
+
+    try:
+        return costs.shown()
+    except Exception:  # a page that only words the costs never fails on them
+        return False
+
+
+def _grace_words(lot) -> str:
+    """The go-live grace (no late fees while it runs, PR 275), in words, or ""."""
+    if lot is None:
+        return ""
+    from ledger import go_live
+
+    return go_live.owner_line(lot.pk)
+
+
+def _act_pay(request, action):
+    return None
+
+
+# --- Step 4: your helper -------------------------------------------------------------------
+
+
+def _helper_context(request) -> dict:
+    from community import helpers  # only once the helpers are in (wiz.helpers_ready)
+
+    choices = helpers.picker(request.user)
+    return {
+        "helpers": choices,
+        "any_chosen": any(h["chosen"] for h in choices),
+    }
+
+
+def _act_helper(request, action):
+    from community import helpers
+
+    if action == "skip":
+        # The wizard replaces the helper's first-use question: skipping keeps
+        # the community's choice and it isn't asked again.
+        helpers.keep(request.user)
+        return None
+    if action != "next":
+        return None
+
+    key = request.POST.get("helper", "")
+    key = "" if key == "default" else key
+    try:
+        helpers.set_personal(request.user, key)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("owner_setup_step", step=wiz.HELPER)
+    return None
+
+
+# --- All set -------------------------------------------------------------------------------
+
+
+def _done(request, practice=None):
+    if practice is None:
+        wiz.mark(request.user, wiz.DONE, request=request)
+        row = wiz.progress(request.user)
+        reach = _reach_context(request)
+    else:
+        from types import SimpleNamespace
+
+        done = practice["done"]
+        row = SimpleNamespace(
+            home_at=wiz.HOME in done, reach_at=wiz.REACH in done, pay_at=wiz.PAY in done
+        )
+        reach = {"chosen": practice.get("delivery", ""), "texts_on": False}
+    helper = None
+    if wiz.helpers_ready(request):
+        from django.utils.safestring import mark_safe
+
+        from community import helpers
+
+        if practice is None:
+            h = helpers.chosen(request.user)
+        else:
+            h = helpers.HELPERS.get(practice.get("helper", "")) or helpers.community_default()
+        arts = h.dogs or ((h.art,) if h.art else ())
+        helper = {
+            "name": h.name,
+            "drawings": [mark_safe(helpers.drawing(a, "everyday")) for a in arts],  # noqa: S308  # nosec B308 B703
+        }
+    return render(
+        request,
+        "community/owner_setup/done.html",
+        {
+            "row": row,
+            "helper": helper,
+            "reach": reach,
+            "pay_covered": None,
+            **(_practice_tag(request, practice) if practice else {}),
+        },
+    )
+
+
+_STEP_CONTEXT = {
+    wiz.HOME: _home_context,
+    wiz.REACH: _reach_context,
+    wiz.PAY: _pay_context,
+    wiz.HELPER: _helper_context,
+}
+_ACTS = {wiz.HOME: _act_home, wiz.REACH: _act_reach, wiz.PAY: _act_pay, wiz.HELPER: _act_helper}
+
+
+def _act(request, step, action):
+    return _ACTS[step](request, action)
