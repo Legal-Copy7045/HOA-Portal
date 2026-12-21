@@ -245,8 +245,10 @@
       <h2>Sign-in and security</h2>
       <ul class="facts-list">{% for label, on in signin_methods %}<li><span>{{ label }}</span><span class="badge {% if on %}tone-success{% else %}tone-neutral{% endif %}">{% if on %}On{% else %}Off{% endif %}</span></li>{% endfor %}</ul>
       <div class="card-foot">
-        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a></div>
-        <p class="small muted">Passkeys, authenticator apps, recovery codes and your password.</p>
+        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a>
+          {# Owner 2026-12-20: a password is optional and set or changed here, never at sign-up. #}
+          {% if has_password %}<a class="btn secondary" href="{% url 'account_change_password' %}" data-testid="password-link">{% icon "key" %} Change password</a>{% else %}<a class="btn secondary" href="{% url 'account_set_password' %}" data-testid="password-link">{% icon "key" %} Set a password</a>{% endif %}</div>
+        <p class="small muted">Passkeys, authenticator apps and recovery codes. {% if has_password %}Your password{% else %}A password is optional: you don't need one to sign in. If you set one, it{% endif %} needs capital and lower-case letters, a number and a symbol.</p>
       </div>
     </section>
 
@@ -273,23 +275,10 @@
     </form>
   </section>{% endif %}
 
-  {# Units for the weather (D-WEATHER-WIDGET, owner 2026-12-19: "give options in my profile for units of measure", "Make them independent, C shouldn't mean kph") #}
-  {% if units %}<section class="card units-strip" id="units" data-testid="units-card">
-    <div><h2>Units</h2><p class="small muted">How the weather on your dashboard is shown, for you only, on every device.</p></div>
-    <form method="post" action="{% url 'units_save' %}">{% csrf_token %}
-      <fieldset class="segmented"><legend>Temperature</legend>
-        {% for value, words in units.temp_choices %}<label for="temp-unit-{{ value }}"><input id="temp-unit-{{ value }}" type="radio" name="temp_unit" value="{{ value }}"{% if value == units.temp %} checked{% endif %}> {{ words }}</label>{% endfor %}
-      </fieldset>
-      <fieldset class="segmented"><legend>Wind speed</legend>
-        {% for value, words in units.wind_choices %}<label for="wind-unit-{{ value }}"><input id="wind-unit-{{ value }}" type="radio" name="wind_unit" value="{{ value }}"{% if value == units.wind %} checked{% endif %}> {{ words }}</label>{% endfor %}
-      </fieldset>
-      <div class="form-actions"><button type="submit" class="secondary" data-testid="units-save">Save units</button></div>
-    </form>
-  </section>{% endif %}
-
-  {# Appearance (D182), across the page: the mode and the seven schemes #}
+  {# Appearance (D182) and the weather's units (D-WEATHER-WIDGET) in one card across the page #}
+  {# (owner 2026-12-20: "Put Units and Appearance in the same box"); each keeps its own Save. #}
   <section class="card appearance-strip" id="appearance" data-testid="appearance-card">
-    <div><h2>Appearance</h2><p class="small muted">How the portal looks for you only, on every device. This changes colors only, never what you can do.</p></div>
+    <div><h2>Appearance{% if units %} and units{% endif %}</h2><p class="small muted">How the portal looks for you only, on every device. This changes colors only, never what you can do.</p></div>
     <form method="post" action="{% url 'appearance_save' %}" data-appearance-form>{% csrf_token %}
       <fieldset class="segmented"><legend class="sr-only">Mode</legend>
         {% for value, words in appearance_modes %}<label for="theme-mode-{{ value }}"><input id="theme-mode-{{ value }}" type="radio" name="theme_mode" value="{{ value }}" data-preview-mode="{{ value }}"{% if value == appearance_mode %} checked{% endif %}> {{ words }}</label>{% endfor %}
@@ -300,6 +289,18 @@
       <p class="small muted" data-testid="appearance-preview-note">The page changes as you choose; Save keeps it.</p>
       <div class="form-actions"><button type="submit" class="secondary">Save appearance</button></div>
     </form>
+    {% if units %}<div class="appearance-units" id="units" data-testid="units-card">
+      <h3>Weather units</h3>
+      <form method="post" action="{% url 'units_save' %}">{% csrf_token %}
+        <fieldset class="segmented"><legend>Temperature</legend>
+          {% for value, words in units.temp_choices %}<label for="temp-unit-{{ value }}"><input id="temp-unit-{{ value }}" type="radio" name="temp_unit" value="{{ value }}"{% if value == units.temp %} checked{% endif %}> {{ words }}</label>{% endfor %}
+        </fieldset>
+        <fieldset class="segmented"><legend>Wind speed</legend>
+          {% for value, words in units.wind_choices %}<label for="wind-unit-{{ value }}"><input id="wind-unit-{{ value }}" type="radio" name="wind_unit" value="{{ value }}"{% if value == units.wind %} checked{% endif %}> {{ words }}</label>{% endfor %}
+        </fieldset>
+        <div class="form-actions"><button type="submit" class="secondary" data-testid="units-save">Save units</button></div>
+      </form>
+    </div>{% endif %}
   </section>
 {% endblock %}
 {% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/appearance.js' %}"></script>{% endblock %}

@@ -489,6 +489,8 @@ def _context(request, person, profile, forms) -> dict:
         and policy.can(user, "account.request_change"),
         # Sign-in and security (0.88.0): on/off chips; the pages are mfa_index's.
         "has_mfa": has_strong_authenticator(user),
+        # Set a password / Change password (owner 2026-12-20).
+        "has_password": user.has_usable_password(),
         "signin_methods": _signin_methods(user),
         # About me (0.88.0): home, role and the photo (or initials).
         "homes": services.current_homes(person) if person else [],

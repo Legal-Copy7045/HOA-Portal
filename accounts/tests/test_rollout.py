@@ -27,7 +27,7 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct horse battery staple 42"  # nosec B105 - test only
+PASSWORD = "Correct horse battery staple 42!"  # nosec B105 - test only
 
 
 def _owner(name, email, lot=None):

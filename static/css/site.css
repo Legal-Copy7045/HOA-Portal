@@ -537,6 +537,15 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 details.signin-password, details.setup-password { margin: 1rem 0 .5rem; }
 details.signin-password > summary, details.setup-password > summary { cursor: pointer; text-align: center; color: var(--green-700); text-decoration: underline; padding: .3rem 0; }
 details.signin-password[open] > summary, details.setup-password[open] > summary { margin-bottom: .6rem; }
+/* "Other sign-in options" (owner 2026-12-20, his mockup): a quiet fold under a rule, three centred lines. */
+details.signin-password { border-top: 1px solid var(--line); padding-top: 1rem; }
+details.signin-password > summary { display: flex; flex-direction: column; align-items: center; gap: .15rem; list-style: none; color: var(--ink); text-decoration: none; }
+details.signin-password > summary::-webkit-details-marker { display: none; }
+details.signin-password > summary::before { content: none; }
+details.signin-password > summary strong::after { content: " \2304"; }
+details.signin-password[open] > summary strong::after { content: " \2303"; }
+.signin-more { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: var(--surface-2); }
+.signin-more-title { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; margin: 0 0 .25rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
 .auth-card.wizard-card { max-width: 620px; }
 .wizard-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -891,6 +900,18 @@ div.form-section h2 { margin-bottom: .15rem; }
 .season-key .block { width: .95rem; height: .95rem; }
 @media print { .block.done { background: #000; } .block.taken { background: #ccc; } }
 
+/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
+.password-box { position: relative; max-width: 32rem; }
+.auth-card .password-box { max-width: none; }
+.password-box input { padding-right: 3rem; }
+.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
+.password-box button.reveal-password[hidden] { display: none; }
+@media (hover: hover) { .password-box button.reveal-password:hover { color: var(--ink); } }
+.password-box button.reveal-password:focus-visible { color: var(--ink); }
+.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
+.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
+.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
@@ -1122,17 +1143,6 @@ input.narrow { width: 5.5rem; }
 p.center { text-align: center; }
 .or-divider { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: 1.1rem 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-/* The eye at the end of a password field (owner 2026-12-20): a 44 px tap target inside the box. */
-.password-box { position: relative; max-width: 32rem; }
-.auth-card .password-box { max-width: none; }
-.password-box input { padding-right: 3rem; }
-.password-box button.reveal-password { position: absolute; top: 0; right: 0; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
-.password-box button.reveal-password[hidden] { display: none; }
-.password-box button.reveal-password:hover, .password-box button.reveal-password:focus-visible { color: var(--ink); }
-.password-box button.reveal-password .icon { width: 1.25rem; height: 1.25rem; margin: 0; }
-.reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
-.reveal-password[aria-pressed="true"] .when-shown { display: inline; }
-.signin-pay-link { margin-top: 1.25rem; }
 .setup-list { padding-left: 1.2rem; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -1290,6 +1300,8 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .appearance-strip { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-start; }
 .appearance-strip > div { flex: 1 1 16rem; }
 .appearance-strip > form { flex: 2 1 26rem; min-width: 0; }
+/* The weather units share the Appearance card (owner 2026-12-20), on a row of their own. */
+.appearance-strip > .appearance-units { flex: 1 1 100%; border-top: 1px solid var(--line); }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; padding: 0; margin: 0 0 .75rem; }
 .segmented label { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 1rem; cursor: pointer; }
 .segmented label + label { border-left: 1px solid var(--line); }

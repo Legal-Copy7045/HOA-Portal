@@ -59,31 +59,16 @@ def _activate_totp(client):
 # --- Step 1: invitation page --------------------------------------------------------
 
 
-def test_invite_page_states_the_rule_and_helps_under_the_field(client):
+def test_invite_page_asks_for_no_password(client):
+    """Owner 2026-12-20: "as people create accounts, they shouldn't be encouraged to
+    set a password". Step 1 is one Continue button; a password is set on My profile."""
     board = make_member(board=True)
     token = _invite(PersonFactory(email="step1@example.com"), board)
     client.get(reverse("invite_landing", args=[token]))
     page = client.get(reverse("invite_accept")).content.decode()
-    assert "at least 12 characters" in page
-    assert 'id="id_password1_help"' in page and 'aria-describedby="id_password1_help"' in page
-    assert page.index('id="id_password1"') < page.index('id="id_password1_help"')
-    # Owner 2026-12-20: an eye at the end of each password box, not a checkbox.
-    assert 'data-reveal-password="id_password1"' in page
-    assert 'data-reveal-password="id_password2"' in page
-    assert "data-show-password" not in page
-    assert 'aria-current="step"' in page and "Choose a password" in page
-    assert "passphrase" not in page.lower()
-
-
-def test_invite_page_errors_sit_with_the_field(client):
-    board = make_member(board=True)
-    token = _invite(PersonFactory(email="short@example.com"), board)
-    client.get(reverse("invite_landing", args=[token]))
-    page = client.post(
-        reverse("invite_accept"), {"password1": "short", "password2": "short"}
-    ).content.decode()
-    assert 'id="id_password1_errors" role="alert"' in page
-    assert 'aria-invalid="true"' in page
+    assert 'aria-current="step"' in page and "Create your account" in page
+    assert 'name="password1"' not in page and "Choose a password" not in page
+    assert 'data-testid="passwordless-continue"' in page
 
 
 # --- Step 2: add a passkey or app ---------------------------------------------------
@@ -149,9 +134,10 @@ def test_full_setup_ends_with_recovery_codes_and_brings_the_sidebar_back(new_own
     assert enrollment.SESSION_KEY not in new_owner.session
     home = new_owner.get(reverse("home"))
     assert home.status_code == 200 and SIDEBAR in home.content
-    # Afterwards the same page is the ordinary one, with the sidebar.
-    page = new_owner.get(reverse("mfa_view_recovery_codes")).content
-    assert b"I've saved them" not in page and SIDEBAR in page
+    # Afterwards the same page is the ordinary one: a passwordless login (sign-up has
+    # no password since 2026-12-20) re-checks with its new app before showing codes.
+    response = new_owner.get(reverse("mfa_view_recovery_codes"))
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
 
 
 def test_wandering_off_after_step_two_shows_the_sidebar(new_owner):
@@ -230,9 +216,8 @@ def test_login_page_has_labels_and_the_passkey_first(client):
     assert "Sign in with a passkey" in page
     # The button uses the portal's email icon (envelope with @), never a bare @.
     assert 'icons.svg#email"></use></svg> Email me a sign-in code' in page
-    assert "so there's no password to remember" in page
-    assert "Then you confirm it's you with your authenticator app or a text code." in page
-    # D62: one "Can't sign in?" link instead of the two separate ones.
+    assert "We'll email you a sign-in link and code." in page  # one short line
+    # D62: one "Can't sign in?" link, now inside "Other sign-in options".
     assert reverse("signin_help") in page and "Can't sign in?" in page
     assert "placeholder=" not in page
 

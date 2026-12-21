@@ -3,13 +3,11 @@ import hmac
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts import enrollment, services
-from accounts.forms import AcceptInvitationForm
 from accounts.models import Invitation
 from core import policy
 from core.scoping import system_access
@@ -221,53 +219,35 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    # Passwordless by default (D-OWNER-SETUP, owner 2026-12-19): "Continue"
-    # creates the login with no password; a password stays possible for
-    # anyone who asks for one ("Rather use a password?").
-    wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
-    form = AcceptInvitationForm(request.POST if wants_password else None)
-    # The passwordless form is unbound: its refusal is shown on its own.
+    # Passwordless only (D-OWNER-SETUP, owner 2026-12-19; owner 2026-12-20: no
+    # password at sign-up, it is set later on My profile): "Continue" creates the
+    # login with no password.
     error = ""
-    if request.method == "POST" and (not wants_password or form.is_valid()):
+    if request.method == "POST":
         try:
             user = services.accept_invitation(
                 invitation,
-                password=form.cleaned_data["password1"] if wants_password else None,
+                password=None,
                 request=request,
                 email=confirmed_email,
                 token_hash=token_hash,
             )
-        except ValidationError as exc:
-            form.add_error("password1", exc)
         except services.InvitationError as exc:
             error = str(exc)
         else:
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
             request.session.pop(SESSION_PAPER, None)
-            if wants_password:
-                # Tell allauth a password was just used, so MFA enrollment does
-                # not immediately ask for it again ("reauthenticate").
-                from allauth.account.internal.flows.login import record_authentication
-
-                record_authentication(
-                    request, user, method="password", email=user.email, reauthenticated=True
-                )
             login(request, user, backend="allauth.account.auth_backends.AuthenticationBackend")
             enrollment.grant(request, via="invite")
-            if wants_password:
-                messages.success(request, "Your password is saved.")
-            else:
-                enrollment.mark_passwordless(request)
+            enrollment.mark_passwordless(request)
             return redirect("mfa_index")
     return render(
         request,
         "accounts/invite_accept.html",
         {
-            "form": form,
             "error": error,
             "email": confirmed_email or invitation.email,
-            "show_password": wants_password,
             "phone_codes": _phone_codes_offered(),
         },
     )

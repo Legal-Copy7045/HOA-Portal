@@ -126,7 +126,7 @@ class Person {
   async signIn() {
     const page = this.page;
     await page.goto(this.flow.base + '/accounts/login/', { waitUntil: 'load' });
-    // D-OWNER-SETUP: the password is folded under "Use a password instead".
+    // D-OWNER-SETUP: the password is folded under "Other sign-in options".
     await page.evaluate(() => document.querySelectorAll('details.signin-password').forEach((d) => { d.open = true; }));
     await page.fill('input[name=login]', this.creds.email);
     await page.fill('input[name=password]', this.creds.password);

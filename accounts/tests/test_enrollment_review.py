@@ -29,7 +29,7 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
-NEW_PASSWORD = "another long passphrase 77"  # nosec B105 - test-only
+NEW_PASSWORD = "Another long passphrase 77!"  # nosec B105 - test-only
 
 # Reviewed 2026-11-26: the pages a login without a passkey or app may open
 # while its setup window is open. None of them shows portal data: they act
@@ -311,6 +311,9 @@ def test_accepting_cycles_the_session_key(client, board):
 
 
 def test_closing_the_browser_midway_leaves_the_login_stuck(stuck):
+    # Sign-up is passwordless now; a login from before then still has a password.
+    stuck.user.set_password(PASSWORD)
+    stuck.user.save(update_fields=["password"])
     browser = Client()
     browser.post(reverse("account_login"), {"login": stuck.email, "password": PASSWORD})
     response = browser.get(reverse("home"))
@@ -330,14 +333,15 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     browser = Client()
     assert _accept(browser, token, NEW_PASSWORD)["Location"] == reverse("mfa_index")
     user = User.objects.get(pk=stuck.user_id)
-    assert user.check_password(NEW_PASSWORD)
+    # Passwordless only (owner 2026-12-20): a posted password is ignored.
+    assert not user.has_usable_password()
     assert browser.session.get(enrollment.SESSION_KEY)
     accepted = AuditEvent.objects.filter(action="invite.accepted").latest("id")
     assert accepted.metadata == {
         "person_id": stuck.pk,
         "setup_again": True,
         "channel": "email",
-        "password": True,  # nosec B105 - an audit flag, not a password
+        "password": False,  # nosec B105 - an audit flag, not a password
     }
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))

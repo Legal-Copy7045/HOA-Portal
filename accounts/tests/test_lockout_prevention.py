@@ -14,7 +14,7 @@ from core import my_items
 
 pytestmark = pytest.mark.django_db
 
-NEW_PASSWORD = "a brand new long passphrase 77"  # nosec B105 - test-only
+NEW_PASSWORD = "A brand new long passphrase 77!"  # nosec B105 - test-only
 
 
 def _owner(email="reset@example.com", mfa=True):

@@ -5,7 +5,7 @@
   <h1>Set up your account</h1>
   {% if limited %}<div class="alert danger" role="alert">{% icon "alert" %}<span>Too many tries from here. Wait an hour, or ask the board for help.</span></div>
   {% else %}
-  <p>Type the code from your invitation letter. It has 16 letters and numbers in groups of four; dashes and spaces don't matter.</p>
+  <p>Type the code from your invitation letter.</p>
   <form method="post" novalidate>{% csrf_token %}
     <div class="field{% if error %} has-error{% endif %}">
       <label for="id_code">Sign-up code</label>
@@ -14,8 +14,10 @@
     </div>
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  <p class="small muted">One letter per home: the first owner to sign up uses the code, then invites the others. The code works once and only until the date on your letter. It is not a password. Got an email invitation instead? Just press <strong>Create your account</strong> in it.</p>
-  {% signin_contact as contact %}<p class="small" data-testid="no-letter">No letter? {% if contact %}Contact {{ contact }}{% else %}Contact a board member{% endif %} and the board will send you one.</p>
+  {# Owner 2026-12-20: "way too many words ... make the email bit a bit more obvious". #}
+  <p class="small muted">One code per home. The first owner to sign up invites the others.</p>
+  <p class="small">Got an email invitation? Press <strong>Create your account</strong> in it.</p>
+  {% signin_contact as contact %}<div class="alert info" role="note" data-testid="no-letter">{% icon "email" %}<span><strong>No letter?</strong> {% if "@" in contact %}Email <a href="mailto:{{ contact }}">{{ contact }}</a>{% elif contact %}Contact {{ contact }}{% else %}Ask a board member{% endif %} and the board will send you one.</span></div>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
 {% endblock %}

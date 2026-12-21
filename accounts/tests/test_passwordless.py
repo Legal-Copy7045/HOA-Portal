@@ -65,8 +65,20 @@ def test_the_accept_page_asks_for_no_password(client):
     page = client.get(reverse("invite_accept")).content.decode()
     assert "No password to remember" in page
     assert 'name="step" value="passwordless"' in page
-    # A password stays possible, folded away.
-    assert "Rather use a password?" in page and "<details" in page
+    # No password at sign-up at all (owner 2026-12-20): it is set on My profile.
+    assert "Rather use a password?" not in page and 'name="password1"' not in page
+
+
+def test_a_password_posted_to_the_accept_page_is_ignored(client):
+    """Passwordless only: even a hand-made POST with a password makes no password."""
+    _person, token = _invited_owner()
+    client.get(reverse("invite_landing", args=[token]))
+    secret = "Some Password 41!"  # nosec B105 - test-only
+    response = client.post(reverse("invite_accept"), {"password1": secret, "password2": secret})
+    assert response["Location"] == reverse("mfa_index")
+    user = User.objects.get(email="morgan.lee@example.com")
+    assert not user.has_usable_password()
+    assert client.session.get(enrollment.PASSWORDLESS_KEY)
 
 
 def test_continue_makes_a_login_with_no_password_and_opens_setup(client):
@@ -169,10 +181,16 @@ def test_the_setup_page_offers_text_codes_last_and_equally(client, fake, feature
 
 def test_sign_in_page_puts_the_emailed_code_before_the_folded_password(client):
     page = client.get(reverse("account_login")).content.decode()
-    assert page.index('id="passkey_login"') < page.index('data-testid="signin-by-code"')
-    assert page.index('data-testid="signin-by-code"') < page.index('data-testid="signin-password"')
+    assert page.index('id="passkey_login"') < page.index('data-testid="email-code"')
+    assert page.index('data-testid="email-code"') < page.index('data-testid="signin-password"')
     assert "Email me a sign-in code" in page
-    assert "Use a password instead" in page
+    assert "We'll email you a sign-in link and code." in page
+    assert "No password to remember" not in page  # the shorter line (owner 2026-12-20)
+    # Password and recovery are folded under "Other sign-in options".
+    fold = page[page.index('data-testid="signin-password"') :]
+    assert "Other sign-in options" in fold and "Password sign-in and account recovery" in fold
+    assert fold.index('id="password_sign_in"') < fold.index('data-testid="forgot-password"')
+    assert reverse("signin_help") in fold
     # Letters off: no invite-code way in.
     assert 'data-testid="have-invite-code"' not in page
 
@@ -266,6 +284,35 @@ def test_an_unknown_email_gets_the_same_answer_as_a_known_one(client):
     response = client.post(reverse("account_request_login_code"), {"login": "nobody@example.com"})
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("account_confirm_login_code"))
+    # ... and no email goes to an address with no account: it could do nothing with it
+    # (owner 2026-12-20).
+    assert mail.outbox == []
+
+
+def test_a_password_reset_for_an_unknown_email_sends_nothing(client):
+    mail.outbox = []
+    response = client.post(reverse("account_reset_password"), {"email": "nobody@example.com"})
+    assert response.status_code == 302
+    assert mail.outbox == []
+
+
+def test_the_code_page_is_neutral_and_ready_for_the_code(client):
+    """ "If you have an account ...": the page never confirms an account, says it once
+    (no message box repeating it), and the code box is focused and autofillable."""
+    response = client.post(reverse("account_request_login_code"), {"login": "nobody@example.com"})
+    page = client.get(response["Location"]).content.decode()
+    note = re.search(r'data-testid="code-sent-note">(.*?)</p>', page, re.S).group(1)
+    assert re.search(r"If <strong[^>]*>nobody@example.com</strong> has an account", note)
+    assert "sent to" not in page.lower() and 'class="alert' not in page
+    field = re.search(r'<input[^>]*name="code"[^>]*>', page).group(0)
+    assert 'autocomplete="one-time-code"' in field and "autofocus" in field
+    assert 'form="logout-from-stage"' in page  # Cancel
+
+
+def test_the_code_sent_message_is_empty():
+    from django.template.loader import render_to_string
+
+    assert render_to_string("account/messages/login_code_sent.txt", {}).strip() == ""
 
 
 def test_the_setup_window_skips_the_re_check_only_on_sign_in_method_pages(client):

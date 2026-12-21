@@ -176,8 +176,7 @@ def test_accepting_creates_login_and_goes_straight_to_mfa(client, board):
     assert AuditEvent.objects.filter(action="invite.accepted", actor=user).exists()
     # Enrollment pages open straight away, without asking for the password again.
     assert client.get(reverse("mfa_activate_totp")).status_code == 200
-    login_event = AuditEvent.objects.filter(action="auth.login", actor=user).latest("id")
-    assert login_event.metadata == {"method": "password"}
+    assert not user.has_usable_password()  # passwordless sign-up (owner 2026-12-20)
 
 
 def test_link_works_only_once(client, board):
@@ -216,21 +215,6 @@ def test_unknown_token_is_refused(client):
 
 def test_accept_page_without_a_valid_session_is_refused(client):
     assert client.get(reverse("invite_accept")).status_code == 404
-
-
-@pytest.mark.parametrize("password", ["short", "password1234", "different-one-here"])
-def test_weak_or_mismatched_passwords_are_refused(client, board, password):
-    _, token = invite_and_send(PersonFactory(email="weak@example.com"), board)
-    client.get(reverse("invite_landing", args=[token]))
-    response = client.post(
-        reverse("invite_accept"),
-        {
-            "password1": password,
-            "password2": "not the same" if password == "different-one-here" else password,  # nosec B105
-        },
-    )
-    assert response.status_code == 200
-    assert not User.objects.filter(email="weak@example.com").exists()
 
 
 def test_signed_in_user_cannot_use_a_link(client, board):

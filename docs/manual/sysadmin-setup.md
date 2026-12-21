@@ -111,7 +111,7 @@ Copy the secrets from `.env` into the association's password manager only if you
 
 Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
 
-1. **Choose a password**: at least 12 characters. There are no composition rules; common and breached passwords are refused.
+1. **Choose a password**: at least 12 characters, with capital and lower-case letters, a number and a symbol; common and breached passwords are refused.
 2. **Add a second check**:
    - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
    - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.

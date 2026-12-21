@@ -26,7 +26,7 @@ MARKER = "/* ========== Page-specific styles =========="
 # when one-offs are removed; never raise it. 0.114 removed 33 in rules no page used any more and
 # laid its reworked pages out with the shared .actions-row. 0.139 dropped the old Online
 # payments list's receipt spacing.
-FROZEN = 1521
+FROZEN = 1520
 
 LAYOUT = re.compile(
     r"(?<![-\w])(?:margin(?:-[a-z]+)?|padding(?:-[a-z]+)?|gap|row-gap|column-gap|"
