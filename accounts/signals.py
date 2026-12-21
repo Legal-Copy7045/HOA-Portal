@@ -47,6 +47,17 @@ def _logged_in(sender, request, user, **kwargs):
     factor = _factor(request, user)
     if factor:
         metadata["factor"] = factor
+    if request is not None and getattr(request, "_device_trusted", False):
+        metadata["remembered_device"] = True
+    if request is not None:
+        # Owner 2026-12-21: owners stay signed in; a remembered device rolls on.
+        from accounts import owner_session
+
+        owner_session.apply_on_login(request, user)
+        if getattr(request, "_device_trusted", False):
+            request._remember_device_for = user
+        else:
+            owner_session.mark_remember(request, user)
     record_event(
         "auth.login",
         request=request,

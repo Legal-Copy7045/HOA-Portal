@@ -1,6 +1,6 @@
 {# Local override: plain wording, styled buttons (owner feedback). #}
 {% extends "mfa/base_entrance.html" %}
-{% load i18n %}
+{% load signin i18n %}
 {% load allauth %}
 {% load allauth static %}
 {% block head_title %}
@@ -20,6 +20,7 @@
             {% csrf_token %}
             {% element fields form=form %}
             {% endelement %}
+            {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough)</label></p>{% endif %}
         {% endslot %}
         {% slot actions %}
             {% element button type="submit" tags="primary,mfa,login" %}

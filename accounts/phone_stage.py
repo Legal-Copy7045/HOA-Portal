@@ -33,7 +33,9 @@ class AuthenticateStage(AllauthAuthenticateStage):
             return False
         from accounts.auth import has_strong_authenticator
 
-        return has_strong_authenticator(self.login.user)
+        if not has_strong_authenticator(self.login.user):
+            return False
+        return not _remembered(request, self.login.user)
 
 
 class PhoneCodeStage(LoginStage):
@@ -57,6 +59,8 @@ class PhoneCodeStage(LoginStage):
             messages.error(self.request, HELD_WORDS)
             return headed_redirect_response("account_login"), False
         if user is None or has_strong_authenticator(user):
+            return None, True
+        if _remembered(self.request, user):
             return None, True
         with system_access("phone sign-in step"):
             row = phone_signin.method_of(user)
@@ -85,3 +89,15 @@ def stages_with_phone(stages: list[str]) -> list[str]:
     at = out.index(AFTER) + 1 if AFTER in out else len(out)
     out.insert(at, PATH)
     return out
+
+
+def _remembered(request, user) -> bool:
+    """An owner's remembered device skips the second step after an emailed code
+    (owner 2026-12-21, accounts.owner_session); never board or staff, never after a
+    password."""
+    from accounts import owner_session
+
+    if owner_session.trusted(request, user):
+        request._device_trusted = True
+        return True
+    return False

@@ -136,3 +136,11 @@ def is_bare_email(value) -> bool:
     """The help contact is just an address (so a mailto link fits); a contact such
     as "board@example.org or (555) 010-0142" stays plain text (stand-in SIR-510)."""
     return bool(_BARE_EMAIL.fullmatch(str(value or "").strip()))
+
+
+@register.simple_tag(takes_context=True)
+def remember_device_days(context) -> int:
+    """Owner 2026-12-21: days to offer remembering this device (0: no offer)."""
+    from accounts import owner_session
+
+    return owner_session.offer(context.get("request"))

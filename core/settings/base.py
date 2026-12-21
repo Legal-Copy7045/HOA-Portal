@@ -188,6 +188,8 @@ MIDDLEWARE = [
     "core.middleware.FreshResumeMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "accounts.middleware.RequireMFAMiddleware",
+    # Owner 2026-12-21: owners stay signed in and may have a remembered device.
+    "accounts.owner_session.OwnerSessionMiddleware",
     # D164: whether this session used a passkey or app (the elevation guard).
     "core.elevation.ElevationSessionMiddleware",
     # Demo mode (D97, POC only): after the real user's MFA check.
@@ -300,8 +302,10 @@ ACCOUNT_REAUTHENTICATION_REQUIRED = True
 ACCOUNT_REAUTHENTICATION_METHODS = ("password", "mfa")
 # Emailed sign-in code instead of a password (D5): first factor only.
 ACCOUNT_LOGIN_BY_CODE_ENABLED = True
-ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 600
-ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
+# Owner 2026-12-21 ("frictionless ... not a nuclear facility"): 15 minutes and 5 tries
+# (an 8-character random code; still a first factor only).
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 900
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 5
 ACCOUNT_RATE_LIMITS = {
     # D6: per-email ceiling regardless of IP; axes handles email+IP below.
     "login_failed": "10/m/ip,20/h/key",
@@ -332,8 +336,9 @@ MFA_RECOVERY_CODE_COUNT = 10
 
 # django-axes: 5 failures for one email from one IP -> 30-minute lockout (D6).
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"  # no per-attempt DB rows
-AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=5)
-AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=0.5)
+# Owner 2026-12-21: 10 wrong passwords, then 15 minutes (a password never signs in alone).
+AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=10)
+AXES_COOLOFF_TIME = env.float("AXES_COOLOFF_HOURS", default=0.25)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
 AXES_CLIENT_IP_CALLABLE = "core.net.client_ip"
