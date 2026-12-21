@@ -28,3 +28,7 @@
   since: "0.149.0"
   docs: docs/manual/security.md
   match: ["^unit:accounts/tests/test_passwordless\\.py::test_(the_sign_in_page_asks_for_the_email_once|no_explanation_under_the_passkey_button|show_password_is_an_eye|the_shared_field|an_unknown_email_gets_the_same)", "^manual:sign-in page asks for the email once"]
+- feature: "One QR code per statement (owner 2026-12-20): a home with an account scans to sign in and pay; a mailed statement of a home without one scans to the pay page (its own pay code on the final mailed print, else plain /pay; never for a former owner's account; sign in while pay codes are off); the email box adds no second code and is worded for the home (no account: send the board your email address, no sign-in needed; an emailed copy's questions go to the board's contact)"
+  since: "0.150.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:ledger/tests/test_statement_one_qr\\.py"]

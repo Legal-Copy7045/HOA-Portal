@@ -651,4 +651,5 @@ def test_the_wording_never_says_the_code_pays(client, on):
     assert "The code only lets you pay your home" in page
     assert "code pays" not in page
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
-    assert "only lets you pay" in str(paras) and "code pays" not in str(paras)
+    # Owner 2026-12-20: fewer words; the statement only says to keep it private.
+    assert "Keep this code private" in str(paras) and "code pays" not in str(paras)
