@@ -683,7 +683,8 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
    whole welcome shows without scrolling. */
 /* Acorn's welcome card for someone new to the portal (D-ACORN-NEWCOMER). */
 .acorn-hello-card { display: flex; gap: 1rem; align-items: flex-start; background: linear-gradient(135deg, var(--green-50), var(--surface) 70%); border: 1px solid var(--line); border-left: 5px solid var(--green-700, #1f5e45); border-radius: 14px; padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
-.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; }
+.acorn-hello-card .acorn-port-hello { width: 64px; height: 64px; flex: none; align-self: center; }
+.acorn-hello-card > .grow { flex: 1; min-width: 0; }
 .acorn-hello-card h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
 .acorn-hello-card p { margin: 0 0 .6rem; }
 .acorn-hello-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; padding: 0; list-style: none; }

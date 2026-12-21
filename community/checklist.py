@@ -31,6 +31,27 @@ from community.terms import term_text
 from core import policy
 
 ALL = "all"  # the HelpMark key that hides the whole checklist
+# "Not now" on the dashboard's Finish setting up item (owner 2026-12-21, "as frictionless as
+# possible"): a mark keyed by the day hides it for SNOOZE_DAYS, then it comes back.
+SNOOZE = "snooze:"
+SNOOZE_DAYS = 30
+# Owner 2026-12-21 ("delay some of the messages to a later sign-in"): no Finish setting up
+# item in the visit where the owner setup wizard was finished (no sign-in since); it waits
+# for their next sign-in.
+
+
+def first_visit(user) -> bool:
+    from community import owner_setup
+
+    if not getattr(user, "is_authenticated", False):
+        return False
+    finished = owner_setup.finished_at(user)
+    if finished is None:
+        return False
+    last = getattr(user, "last_login", None)
+    return last is None or last <= finished
+
+
 DISMISSIBLE = frozenset({"texts", "autopay"})
 # Pages opened from the checklist that count as the step done.
 OPENABLE = {"board": "board_and_committees"}
@@ -144,15 +165,29 @@ def _signin_step(user) -> Step:
 
     strong = _strong_methods(user)
     skipped = strong == 1 and reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    # Owner 2026-12-21: homeowners are never nagged about sign-in, so for them it is an
+    # optional step here (no to-do of its own); board and staff keep the My items reminder.
+    owner_side = reminders.may_dismiss(user)
+    if strong == 0:
+        title, detail = (
+            "Add a passkey or authenticator app",
+            "Safer and quicker than a code by text: your fingerprint, face or screen lock.",
+        )
+    else:
+        title, detail = (
+            "Add a backup sign-in method",
+            "A second passkey (on another phone or computer) or an authenticator app, so "
+            "losing one device never locks you out.",
+        )
     return Step(
         "signin",
-        "Add a backup sign-in method",
-        "A second passkey (on another phone or computer) or an authenticator app, so "
-        "losing one device never locks you out.",
+        title,
+        detail,
         reverse("mfa_index"),
         strong >= 2 or skipped,
         "Sign-in and security",
-        in_my_items=strong == 1,
+        in_my_items=strong == 1 and not owner_side,
+        optional=owner_side,
         skipped=skipped,
     )
 
@@ -590,16 +625,57 @@ def for_dashboard(user, request=None) -> Checklist | None:
 
 
 def _for_dashboard(user, request=None) -> Checklist | None:
-    if not enabled_for(user, request) or not in_window(user):
+    if not enabled_for(user, request) or not in_window(user) or first_visit(user):
         return None
     from community.models import HelpMark
 
-    if (HelpMark.Kind.DISMISSED, ALL) in _marks(user):
+    if (HelpMark.Kind.DISMISSED, ALL) in _marks(user) or snoozed(user):
         return None
     found = for_user(user, request)
     if found is None or found.complete:
         return None
     return found
+
+
+def snoozed(user, today: datetime.date | None = None) -> bool:
+    """ "Not now" was pressed within the last SNOOZE_DAYS days."""
+    from community.models import HelpMark
+
+    today = today or timezone.localdate()
+    for kind, key in _marks(user):
+        if kind == HelpMark.Kind.DISMISSED and key.startswith(SNOOZE):
+            try:
+                day = datetime.date.fromisoformat(key[len(SNOOZE) :])
+            except ValueError:
+                continue
+            if 0 <= (today - day).days < SNOOZE_DAYS:
+                return True
+    return False
+
+
+SHORT = {  # in the order the summary names them
+    "contact": "your contact details",
+    "notices": "how you get notices",
+    "autopay": "automatic payments",
+    "signin": "a passkey",
+    "home": "your home's details",
+}
+
+
+def summary(found: Checklist) -> tuple[int, str]:
+    """(steps left, a short "contact details, automatic payments and a passkey" line) for
+    the one Finish setting up item: the steps that set something up first, the reading
+    ones after (owner 2026-12-21: one combined, dismissible item)."""
+    left = [s for s in found.waiting if not s.in_my_items]
+    keys = {s.key for s in left}
+    named = [words for key, words in SHORT.items() if key in keys][:3]
+    if not named:
+        named = [s.title[0].lower() + s.title[1:] for s in left[:2]]
+    if len(named) > 1:
+        line = ", ".join(named[:-1]) + " and " + named[-1]
+    else:
+        line = named[0] if named else ""
+    return len(left), (line[0].upper() + line[1:]) if line else ""
 
 
 def my_items(user, request=None) -> list:
@@ -613,11 +689,12 @@ def my_items(user, request=None) -> list:
     left = [s for s in found.waiting if not s.in_my_items and not s.optional]
     if not left:
         return []
+    count, line = summary(found)
     return [
         Item(
             "My home",
-            "Finish getting started",
-            f"{found.done} of {found.total} steps done. Next: {left[0].title.lower()}",
+            f"Finish setting up · {count} left",
+            line,
             reverse("getting_started"),
             "info",
             icon="check-circle",
@@ -654,6 +731,9 @@ def act(user, action: str, request=None) -> str | None:
         mark(user, K.DISMISSED, action[len("dismiss_") :])
     elif action == "hide_all":
         mark(user, K.DISMISSED, ALL)
+        return reverse("home")
+    elif action == "snooze":
+        mark(user, K.DISMISSED, SNOOZE + timezone.localdate().isoformat())
         return reverse("home")
     else:
         raise ValueError("Unknown step.")

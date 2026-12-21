@@ -444,26 +444,26 @@ CHECKLIST_KIND = "checklist"
 
 
 def checklist_step(item, found):
-    """The dashboard's row for the Getting started item: "Next: <step>" with
-    Continue into the step-by-step flow, which opens that same step."""
+    """The dashboard's row for the Getting started item: "Finish setting up · N left"
+    with Open to the list (owner 2026-12-21)."""
     import dataclasses
 
     from community import checklist
 
     if item.url != reverse("getting_started"):
         return item
-    # The first step My items does not already list (as the item's own
-    # detail line does), opened straight in the step-by-step flow.
-    left = [s for s in found.waiting if not s.in_my_items and not s.optional]
-    nxt = left[0] if left else checklist.first_waiting(found)
-    if nxt is None:
+    # Owner 2026-12-21 ("as frictionless as possible"): one item, "Finish setting up ·
+    # N left", naming what is left and opening the short list, with Not now (30 days)
+    # and Don't show again beside it.
+    count, line = checklist.summary(found)
+    if not count:
         return item
     return dataclasses.replace(
         item,
-        title=f"Next: {nxt.title}",
-        detail=f"Setup {found.done} of {found.total}",
-        action_label="Continue",
-        action_url=checklist.step_url(nxt.key),
+        title=f"Finish setting up · {count} left",
+        detail=line,
+        action_label="Open",
+        action_url=reverse("getting_started"),
         kind=CHECKLIST_KIND,
     )
 

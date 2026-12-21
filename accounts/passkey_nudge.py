@@ -58,12 +58,16 @@ def offered(request) -> bool:
 
 
 def needs_backup(user) -> bool:
-    """A board or staff login with fewer than two passkeys or apps."""
+    """A board or staff login (a role held now) with exactly one passkey or app."""
     from allauth.mfa.models import Authenticator
 
-    from accounts.phone_signin import elevated
+    from accounts import reminders
 
-    if user is None or not user.is_authenticated or not elevated(user):
+    if user is None or not user.is_authenticated:
+        return False
+    # Runs on every page: the roles the page already holds answer "board or
+    # staff" without a query (reminders.may_dismiss), so a homeowner pays nothing.
+    if reminders.may_dismiss(user):
         return False
     count = Authenticator.objects.filter(
         user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]

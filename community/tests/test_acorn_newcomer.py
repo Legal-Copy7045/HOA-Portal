@@ -142,23 +142,22 @@ def _card(page: str) -> str:
     return page[start : page.index("</section>", start)]
 
 
-def test_he_asks_them_to_set_up_payments_until_they_have(client, on):
+def test_he_points_to_finish_setting_up_while_it_shows(client, on):
+    """Owner 2026-12-21: one place for what is left; the card no longer asks about
+    payments on its own, and waits like the item for the sign-in after sign-up."""
     me = _owner(2)
     with mock.patch("payments.autopay.autopay_enabled", return_value=True):
         card = _card(_home(client, me))
-        assert 'data-testid="newcomer-pay"' in card and "Set up payments" in card
-        assert "First, set up your payments." in card
-        # The link is the getting-started list's own autopay step, first among the chips.
+        assert 'data-testid="newcomer-finish"' in card and "Finish setting up" in card
+        assert f'href="{reverse("getting_started")}"' in card
+        assert "newcomer-pay" not in card and "set up your payments" not in card
+        assert card.index("newcomer-finish") < card.index("Getting around")
+        # Don't show again on the item: the card stops pointing to it.
         from community import checklist
-        from core import policy
 
-        step = checklist._autopay_step(me, policy.roles_for(me), set(), None)
-        assert step is not None and f'href="{step.url}"' in card
-        assert card.index("newcomer-pay") < card.index("Getting around")
-        # Skipping the step on the getting-started list counts as decided: no more asking.
-        checklist.mark(me, HelpMark.Kind.DISMISSED, "autopay")
+        checklist.mark(me, HelpMark.Kind.DISMISSED, checklist.ALL)
         card = _card(_home(client, me))
-        assert "newcomer-pay" not in card and "First, set up your payments" not in card
+        assert "newcomer-finish" not in card and "Finish setting up below" not in card
 
 
 def test_no_payment_prompt_when_autopay_is_on_or_not_offered(client, on):

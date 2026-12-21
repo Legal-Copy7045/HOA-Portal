@@ -502,6 +502,11 @@ def _done(request, practice=None):
         wiz.mark(request.user, wiz.DONE, request=request)
         row = wiz.progress(request.user)
         reach = _reach_context(request)
+        from community import newcomer
+
+        # Skipping Paying records the step, but only payments that are set up earn the
+        # check mark (owner 2026-12-21: a skipped step showed as done).
+        pay_set = bool(row and row.pay_at) and not newcomer.payment_link(request.user, request)
     else:
         from types import SimpleNamespace
 
@@ -510,6 +515,7 @@ def _done(request, practice=None):
             home_at=wiz.HOME in done, reach_at=wiz.REACH in done, pay_at=wiz.PAY in done
         )
         reach = {"chosen": practice.get("delivery", ""), "texts_on": False}
+        pay_set = row.pay_at
     helper = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
@@ -533,6 +539,7 @@ def _done(request, practice=None):
             "helper": helper,
             "reach": reach,
             "pay_covered": None,
+            "pay_set": pay_set,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

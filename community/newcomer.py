@@ -72,6 +72,19 @@ def places(user) -> list[tuple[str, str]]:
     return out
 
 
+def finish_link(user, request=None) -> str:
+    """The Finish setting up list while the dashboard shows that item, else ""."""
+    from django.urls import reverse
+
+    from community import checklist
+
+    try:
+        found = checklist.for_dashboard(user, request)
+    except Exception:  # the card shows its usual places
+        return ""
+    return reverse("getting_started") if found is not None else ""
+
+
 def payment_link(user, request=None) -> str:
     """The Set up payments link when this person could pay their home automatically and
     hasn't (owner 2026-12-20: "prompt payment setup if the payment setup hasn't been

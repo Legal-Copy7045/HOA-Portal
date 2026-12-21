@@ -7,11 +7,14 @@ only."""
 
 from __future__ import annotations
 
+import datetime
+import html
 from pathlib import Path
 from unittest import mock
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from community import checklist
 from community.models import HelpMark, Role
@@ -55,14 +58,20 @@ def test_resumable_from_help_and_the_dashboard_card(client, w):
     assert f'href="{FLOW}"' in help_page
     home = client.get(reverse("home")).content.decode()
     found = checklist.for_user(w["owner"])
-    # 0.60.0 (approved dashboard): a row of What you need to do, "Setup n of m"
-    # as its tag, Continue opening the next step of the flow.
+    # Owner 2026-12-21: one "Finish setting up · N left" item opening the list, with
+    # Not now (30 days) and Don't show again.
+    count, line = checklist.summary(found)
     assert 'data-testid="checklist-links"' in home
-    assert f"Setup {found.done} of {found.total}</span>" in home
-    assert f'href="{FLOW}' in home
-    # The row's list link is Getting started itself.
+    assert f"Finish setting up · {count} left" in home and html.escape(line) in home
+    assert 'data-testid="checklist-snooze"' in home and "Don't show again" in home
     assert f'href="{reverse("getting_started")}"' in home
-    # Dismissed: off the dashboard; the flow still opens from Help.
+    # Not now: gone for 30 days, back after.
+    client.post(reverse("getting_started"), {"action": "snooze"})
+    assert 'data-testid="checklist-links"' not in client.get(reverse("home")).content.decode()
+    today = timezone.localdate()
+    assert checklist.snoozed(w["owner"], today + datetime.timedelta(days=29))
+    assert not checklist.snoozed(w["owner"], today + datetime.timedelta(days=30))
+    # Don't show again: off the dashboard; the flow still opens from Help.
     client.post(reverse("getting_started"), {"action": "hide_all"})
     assert 'data-testid="checklist-links"' not in client.get(reverse("home")).content.decode()
     assert client.get(FLOW).status_code == 302
@@ -75,7 +84,7 @@ def test_skipped_steps_stay_waiting_on_the_card(client, w):
     client.get(_step_url("contact"))  # skipped signin
     assert not next(s for s in checklist.steps(w["owner"]) if s.key == "signin").done
     home = client.get(reverse("home")).content.decode()
-    assert "Add a backup sign-in method" in home
+    assert "Finish setting up" in home and "a passkey" in home
     # The flow starts again at the first step still waiting.
     assert client.get(FLOW)["Location"] == _step_url("signin")
 

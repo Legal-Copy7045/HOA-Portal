@@ -2203,7 +2203,13 @@ def _signin_items(user) -> list[Item]:
 
     # 0.60.0: a homeowner-side login may turn this reminder off (board and
     # staff keep it; a dismissal is ignored once they hold such a role).
-    if strong == 1 and not reminders.dismissed(user, reminders.BACKUP_SIGNIN):
+    # Owner 2026-12-21: homeowners are never nagged about sign-in; their backup method is
+    # an optional step of Finish setting up (community.checklist) instead of a to-do.
+    if (
+        strong == 1
+        and not reminders.may_dismiss(user)
+        and not reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    ):
         out.append(
             Item(
                 "Sign-in and security",
@@ -2212,7 +2218,6 @@ def _signin_items(user) -> list[Item]:
                 "losing one device never locks you out",
                 reverse("mfa_index"),
                 "info",
-                dismiss_key=reminders.BACKUP_SIGNIN if reminders.may_dismiss(user) else "",
             )
         )
     codes = next((a for a in rows if a.type == Authenticator.Type.RECOVERY_CODES), None)
