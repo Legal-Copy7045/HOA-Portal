@@ -1,6 +1,0 @@
-{# A radio question as a fieldset with compact choices in one row (vendor review form, owner 2026-12-17). #}<fieldset class="review-radios{% if extra_class %} {{ extra_class }}{% endif %}{% if field.errors %} has-error{% endif %}" id="{{ field.auto_id }}"{% if field.help_text %} aria-describedby="{{ field.auto_id }}_helptext"{% endif %}>
-  <legend>{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</legend>
-  <div class="choice-row">{% for radio in field %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
-  {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
-  {{ field.errors }}
-</fieldset>
