@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "d894827e6d03cef85a60902b0b1cc9c4d4c57216",
- "reviewed_at": "2026-12-21 18:00 UTC",
+ "reviewed_commit": "fcebd00fee90ee316434d77177f84ad9144cff06",
+ "reviewed_at": "2026-12-21 18:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -176,6 +176,24 @@
    "line": 193,
    "outcome": "fixed",
    "note": "Test asserts the seller opens the notice"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Passkey list note is hidden when an authenticator app (not a passkey) is in its wait, leaving the only working passkey with no Remove and no explanation",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "The note shows when a listed passkey has no Remove (view's locked_passkey)"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The SIR-512 fix hides the passkey-list note whenever any sign-in method is waiting, so a working passkey with no Remove button gets no explanation",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "The note shows when a listed passkey has no Remove (view's locked_passkey)"
   }
  ]
 }

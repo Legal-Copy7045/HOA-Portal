@@ -40,6 +40,10 @@ class ListPasskeysView(ListWebAuthnView):
         )
         context["can_remove"] = strong > 1
         context["waiting_ids"] = waiting  # a waiting one may always be removed
+        # The note explains a passkey listed without Remove (SIR-515).
+        context["locked_passkey"] = not context["can_remove"] and any(
+            a.pk not in waiting for a in context.get("authenticators") or ()
+        )
         return context
 
 
