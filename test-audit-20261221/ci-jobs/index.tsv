@@ -1,0 +1,12 @@
+job	run	created	branch	conclusion	summary
+157028925068	50874137494	2026-12-21T18:53:17Z	claude/project-thread-xzuex0	failure	==== 7 failed, 24957 passed, 60 skipped, 35 warnings in 2011.39s (0:33:31) =====
+156944966877	50850181703	2026-12-21T16:48:00Z	claude/project-thread-zjuht8	success	========= 25060 passed, 60 skipped, 31 warnings in 2132.21s (0:35:32) ==========
+156920238216	50843066560	2026-12-21T16:12:29Z	claude/project-thread-yu3a0j	failure	==== 10 failed, 29008 passed, 60 skipped, 31 warnings in 2650.82s (0:44:10) ====
+156902738284	50838062346	2026-12-21T15:47:30Z	claude/project-thread-5zksx4	failure	==== 4 failed, 28948 passed, 60 skipped, 31 warnings in 2596.82s (0:43:16) =====
+156896328582	50836228637	2026-12-21T15:38:22Z	claude/project-thread-z2j7b8	failure	==== 5 failed, 28950 passed, 60 skipped, 31 warnings in 2320.55s (0:38:40) =====
+156155328018	50607235934	2026-12-20T09:24:09Z	main	failure	==== 3 failed, 28936 passed, 58 skipped, 31 warnings in 2706.17s (0:45:06) =====
+156044940027	50571688697	2026-12-20T02:41:47Z	claude/project-thread-u1q159	failure	==== 4 failed, 26671 passed, 60 skipped, 32 warnings in 2175.48s (0:36:15) =====
+156027446203	50566127358	2026-12-20T01:40:08Z	claude/project-thread-17ga3r	success	==== 1 failed, 23703 passed, 60 skipped, 31 warnings in 2001.89s (0:33:21) =====
+156011395049	50560954980	2026-12-20T00:44:14Z	claude/project-thread-17ga3r	failure	==== 1 failed, 23704 passed, 60 skipped, 31 warnings in 2010.55s (0:33:30) =====
+155990620956	50554440037	2026-12-19T23:34:44Z	claude/project-thread-pstjig	success	========= 24910 passed, 60 skipped, 30 warnings in 1969.07s (0:32:49) ==========
+155960687809	50544806408	2026-12-19T21:57:28Z	claude/project-thread-qai5x6	failure	==== 1 failed, 24841 passed, 60 skipped, 31 warnings in 2061.40s (0:34:21) =====

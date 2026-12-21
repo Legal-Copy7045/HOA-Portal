@@ -1,0 +1,30 @@
+============================= slowest 25 durations =============================
+309.04s call     core/tests/test_seeded_copy.py::test_a_module_copy_holds_what_its_own_seed_would
+170.52s call     community/tests/test_demo_kept_config.py::test_oak_creek_with_kept_config_does_not_clobber_kept_settings
+163.83s call     operations/tests/test_vendor_onboarding_demo.py::test_oak_creek_seeds_every_onboarding_state_with_fake_w9s
+161.92s setup    core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[president]
+157.71s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[president-board]
+155.27s call     community/tests/test_demo_attach.py::test_requester_becomes_board_member_and_joint_owner_of_a_demo_home[oak_creek]
+154.33s call     core/tests/test_ux_060.py::test_counts_match_rows_for_the_demo_board_member
+140.14s call     ledger/tests/test_allocation.py::test_seeded_community_rebuilds_to_the_same_balances
+132.58s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[president-home]
+128.98s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[vice_president-home]
+109.22s call     regression/scenarios/test_flow_arc_accounts_088.py::test_flow_an_arc_application_from_filing_to_the_applicants_decision[no_manager]
+107.47s call     core/tests/test_empty_database.py::test_a_schema_bigger_than_one_transaction_may_lock_is_emptied
+88.95s call     core/tests/test_board_cues.py::test_board_badge_only_on_work_section_pages_for_every_role
+85.56s call     core/tests/test_ux_nav.py::test_nav_labels_match_page_headings
+84.62s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[treasurer-board]
+82.87s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[director-home]
+77.97s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[vice_president-board]
+74.51s call     payments/tests/test_surcharge_cap.py::test_the_disclosure_stays_true_for_a_sweep_of_amounts
+71.81s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[secretary-home]
+71.62s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[director-board]
+70.50s call     regression/scenarios/test_flow_arc_accounts_088.py::test_flow_an_arc_application_from_filing_to_the_applicants_decision[manager]
+70.29s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[treasurer-home]
+69.89s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[secretary-board]
+55.56s call     regression/scenarios/test_flow_requests_088.py::test_flow_an_owner_question_from_ask_to_reopen[manager]
+52.26s call     regression/scenarios/test_flow_requests_088.py::test_flow_an_owner_question_from_ask_to_reopen[no_manager]
+======================= 4017 passed in 323.73s (0:05:23) =======================
+==== 7 failed, 24957 passed, 60 skipped, 35 warnings in 2011.39s (0:33:31) =====
+============================== 7 failed in 18.91s ==============================
+==== 7 failed, 24957 passed, 60 skipped, 35 warnings in 2011.39s (0:33:31) =====

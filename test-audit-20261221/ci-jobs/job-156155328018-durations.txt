@@ -1,0 +1,30 @@
+============================= slowest 25 durations =============================
+1821.92s call     regression/tests/test_simulation.py::test_a_one_month_smoke_run_keeps_every_invariant
+424.96s setup    regression/scenarios/test_area_governance.py::test_c_nobody_signs_the_treasurers_slot_for_them_the_sender_included[former_owner]
+424.24s setup    regression/scenarios/test_community_089.py::test_the_old_address_forwards_to_our_community_with_its_query[joint_b]
+424.05s setup    regression/scenarios/test_area_bank_payments.py::test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings[payments.accept_checks=auto+online_payments=on]
+421.49s setup    comms/tests/test_inbox_views_090.py::test_owners_reach_no_view
+421.42s setup    ledger/tests/test_bank_connections.py::test_stripe_amounts_must_be_whole_minor_units[None]
+421.06s setup    core/tests/test_setup_mode.py::test_off_without_a_record_so_upgrades_and_tests_keep_two_people
+420.40s setup    core/tests/test_browser_ops.py::test_the_typed_word_is_required
+419.94s setup    core/tests/test_menus_d_menus.py::test_see_all_goes_to_my_items_for_who_may_open_it
+419.20s setup    ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[seller-my_yearly_summary]
+418.38s setup    accounts/tests/test_access_review.py::test_rows_show_access_and_flags
+418.07s setup    core/tests/test_walk_findings_089.py::test_approval_rules_link_follows_the_pages_permission[auditor-False]
+417.96s setup    community/tests/test_clarity.py::test_every_sensitive_address_is_excluded[contact_method_add]
+417.00s setup    community/tests/test_setup_documents.py::test_the_proposal_shows_beside_its_setting
+265.55s call     core/tests/test_seeded_copy.py::test_a_module_copy_holds_what_its_own_seed_would
+264.80s call     community/tests/test_demo_datasets.py::test_naming_oak_creek_gives_the_same_data_as_the_default
+263.37s setup    core/tests/test_seeded_copy.py::test_a_module_copy_holds_what_its_own_seed_would
+157.07s call     regression/tests/test_advsim.py::test_every_fraud_attempt_is_refused_recorded_or_detected
+150.46s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[president-board]
+149.17s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[treasurer-board]
+147.86s call     community/tests/test_demo_kept_config.py::test_oak_creek_with_kept_config_does_not_clobber_kept_settings
+145.37s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[vice_president-board]
+141.69s call     core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[secretary-board]
+141.16s setup    core/tests/test_waiting_strip_sweep.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[president-home]
+133.48s call     operations/tests/test_vendor_onboarding_demo.py::test_oak_creek_seeds_every_onboarding_state_with_fake_w9s
+============================== 1 passed in 4.99s ===============================
+==== 3 failed, 28936 passed, 58 skipped, 31 warnings in 2706.17s (0:45:06) =====
+============================== 3 failed in 7.93s ===============================
+==== 3 failed, 28936 passed, 58 skipped, 31 warnings in 2706.17s (0:45:06) =====
