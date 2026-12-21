@@ -186,6 +186,16 @@ def url(slug: str, anchor: str = "") -> str:
     return base + (f"#{anchor}" if anchor else "")
 
 
+def home_url(user) -> str:
+    """Where "System administration" opens for this person: the dashboard for
+    a sysadmin (health is theirs, D9), Task history for the board, which reads
+    the tasks without the health figures. Links use this rather than the old
+    Server tasks address, which only redirects here (nightly walk 2026-12-20)."""
+    if policy.can(user, "system.view_status"):
+        return reverse("sysadmin_home")
+    return url("history")
+
+
 def visible(user) -> list[Area]:
     """The areas this login may open, in order."""
     return [a for a in AREAS if policy.can(user, a.permission)]

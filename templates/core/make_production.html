@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Make this the production site · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Make this the production site</div>
+  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Make this the production site</div>
   <div class="page-head"><div><h1>Make this the production site</h1>
     <p class="subtitle">This server was installed as the test system, so it says “Development site”. When it is the one the community will use, switch it here once. There is no way back from the portal.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -16,7 +16,7 @@
     <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }} The board is emailed before and after. Afterwards a board member opens mail to the community and decides which held messages to send.</span></div>
     <form method="post" data-testid="production-form">{% csrf_token %}
       <div class="field"><label for="id_confirm">Type {{ word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
-      <div class="inline-form"><button type="submit"{% if problem or agent_warning %} disabled{% endif %}>Make this the production site</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+      <div class="inline-form"><button type="submit"{% if problem or agent_warning %} disabled{% endif %}>Make this the production site</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
     </form>
   </section>
   <section class="card" id="production-history"><h2>Earlier requests</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not asked for yet." %}</section>

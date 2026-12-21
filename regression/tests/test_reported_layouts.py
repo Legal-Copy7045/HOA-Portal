@@ -513,3 +513,38 @@ def test_send_buttons_join_a_decide_row():
     for case in cases:
         assert not found[case["name"]]["ragged"], (case["width"], found[case["name"]])
         assert not found[case["name"]]["apart"], (case["width"], found[case["name"]])
+
+
+def test_headings_nobody_sees_are_never_overdrawn():
+    """A drawing beside a screen-reader-only heading (the stage track's "Progress", Help's
+    "Start here") or beside a heading inside a folded section (the setup law notes, "Remove an
+    owner") covers nothing a reader sees (nightly walk 2026-12-20: 59 false findings). A
+    heading in the folded section's own summary still counts."""
+    art = '<svg width="320" height="80" viewBox="0 0 320 80"><rect width="320" height="80"/></svg>'
+    cases = [
+        {
+            "name": "sr-only",
+            "width": 1280,
+            "body": f'<section><h2 class="sr-only">Progress</h2>{art}<p>Asked</p></section>',
+            "style": "",
+        },
+        {
+            "name": "folded",
+            "width": 390,
+            "body": "<details><summary>Ask to change the owners</summary><h3>Remove an owner</h3>"
+            f"<p>Attach the deed.</p></details>{art}",
+            "style": "",
+        },
+        {
+            "name": "summary-heading",
+            "width": 1280,
+            "body": '<details><summary><h2 style="margin:0">What the law says</h2></summary>'
+            "<p>Notes</p></details>"
+            '<div style="margin-top:-30px">' + art + "</div>",
+            "style": "",
+        },
+    ]
+    found = _run(cases)
+    assert not found["sr-only"]["overdraw"], found["sr-only"]
+    assert not found["folded"]["overdraw"], found["folded"]
+    assert found["summary-heading"]["overdraw"], found["summary-heading"]

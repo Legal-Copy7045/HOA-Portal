@@ -383,9 +383,19 @@ function overdraw(args) {
     }
     return out;
   };
+  // Only headings a reader sees (nightly walk 2026-12-20: 59 false findings): a heading in a
+  // folded <details> (its summary excepted) or a screen-reader-only one (.sr-only, a 1 px
+  // box that clips its text) is drawn nowhere, though its text still reports a box.
+  const shown = (h) => {
+    const fold = h.closest('details:not([open])');
+    if (fold && !h.closest('summary')) return false;
+    if (h.checkVisibility && !h.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) return false;
+    const r = h.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
   const heads = [...main.querySelectorAll('h1, h2, h3, h4')].filter((h) => {
     const cs = getComputedStyle(h);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && h.getBoundingClientRect().width > 0;
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && shown(h);
   });
   if (!heads.length) return found;
   for (const svg of main.querySelectorAll('svg')) {

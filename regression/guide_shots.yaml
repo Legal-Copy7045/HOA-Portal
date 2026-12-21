@@ -121,6 +121,6 @@ pictures:
   - {name: auditor-reports, guide: auditor, role: auditor, path: /reports/}
   # --- The system administrator (community/guide_files/sysadmin.txt) ---
   - {name: sysadmin-dashboard, guide: sysadmin, role: sysadmin, path: /}
-  - {name: sysadmin-status, guide: sysadmin, role: sysadmin, path: /ops/status/}
-  - {name: sysadmin-tasks, guide: sysadmin, role: sysadmin, path: /ops/tasks/}
+  - {name: sysadmin-status, guide: sysadmin, role: sysadmin, path: /ops/}
+  - {name: sysadmin-tasks, guide: sysadmin, role: sysadmin, path: /ops/area/backups/}
   - {name: sysadmin-keys, guide: sysadmin, role: sysadmin, path: /ops/status/keys/}
