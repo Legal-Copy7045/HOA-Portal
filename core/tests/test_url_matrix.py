@@ -49,6 +49,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # Owner 2026-12-21: the break-glass sign-in link printed on the server console
+    # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
+    "console_signin",
     # D-PAY-CODE (owner 2026-12-19): a statement's pay code pays that home's
     # amount due without signing in (feature statement_pay_codes, 404 while
     # off; rate limited; only the street address and the amount are shown;

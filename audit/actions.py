@@ -430,6 +430,14 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    # Owner 2026-12-21: the break-glass one-time sign-in link (accounts.console_link).
+    _spec(
+        "signin.console_link_issued",
+        "One-time sign-in link made on the server",
+        "user_id",
+        "removed",
+    ),
+    _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
