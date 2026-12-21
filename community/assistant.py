@@ -39,6 +39,7 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from django.db import transaction
 from django.db.models import F, Q, Sum
@@ -1396,6 +1397,9 @@ class Answer:
     # D-ACORN-APPROVAL: the helper's own line over an answer that needs someone's approval
     # ("I love purple, but it's not for me to decide!"). Chosen by the portal, never the AI.
     lead: str = ""
+    # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
+    # never quoted; the answer says it comes from the board.
+    guided: bool = False
 
     @property
     def more_label(self) -> str:
@@ -1836,12 +1840,16 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     clean = scrub(raw)
     audience = _audience(actor)
     passages = with_amendments(find(clean, scope=allowed(actor, request)))
+    guidance = _guidance_for(clean)
     answer = Answer(
         "not_found",
-        off_topic=not passages and not assistant_mine.personal(clean) and not on_topic(clean),
+        off_topic=not passages
+        and not guidance
+        and not assistant_mine.personal(clean)
+        and not on_topic(clean),
     )
     cited: list = []
-    if passages or assistant_mine.personal(clean):
+    if passages or guidance or assistant_mine.personal(clean):
         use = _take_one(actor)  # raises AssistantError at the person's limit
         # Labels, titles and settings are scrubbed too (Aikido 2026-12-17, PR
         # 211): a document title or a setting could hold a name or address.
@@ -1854,9 +1862,20 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             }
             for i, p in enumerate(passages)
         ]
+        # The board's guidance for questions like this one (D-ACORN-GUIDANCE): scrubbed like a
+        # passage, sent after the passages and ranked below the rules.
+        notes = [
+            {"id": f"G{i + 1}", "text": scrub_passage(g.note, register)}
+            for i, g in enumerate(guidance)
+        ]
+        extra = {"guidance": notes} if notes else {}
         try:
             result = ai.answer_question(
-                scrub_unknown_names(clean), sent, pages_for(actor, request), thinking=thinking()
+                scrub_unknown_names(clean),
+                sent,
+                pages_for(actor, request),
+                thinking=thinking(),
+                **extra,
             )
         except ai.AIError:
             answer = Answer("failed")
@@ -1870,13 +1889,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 newest = _amendments_of(p, passages)
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
+            # The guidance notes the summary rests on: checked like passages, never quoted.
+            by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
+            note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
+            used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
             # Checked against the passages as written, shown in American spelling (Aikido PR 240).
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
-                and cited
+                and (cited or used)
                 and summary
-                and supported(summary, cited, clean)
+                and supported(summary, [*cited, *used], clean)
             ):
                 summary = without_yes_or_no(summary)
                 answer = Answer(
@@ -1886,6 +1909,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     note=_silent_note(raw, cited),
                     next_step=_next_step(str(result.get("next_step") or ""), actor, request),
                     lead=_not_my_call(raw, summary, request),
+                    guided=bool(used),
                 )
             else:
                 cited = []
@@ -1938,6 +1962,17 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     # the moment it would name who asked a question the board reads without
     # names. The person's count (AssistantUse) holds no text.
     return answer
+
+
+def _guidance_for(question: str) -> list:
+    """The board's guidance for questions like this one (D-ACORN-GUIDANCE), or none."""
+    from community import community_guide
+
+    try:
+        return community_guide.guidance_for(question)
+    except Exception:  # the guide is extra help: a fault there never stops an answer
+        log.warning("assistant guidance lookup failed", exc_info=True)
+        return []
 
 
 def _take_one(actor):

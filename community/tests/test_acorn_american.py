@@ -76,7 +76,7 @@ def test_the_support_check_sees_the_summary_as_written():
     import inspect
 
     source = inspect.getsource(assistant.ask)
-    assert "supported(summary, cited, clean)" in source
+    assert "supported(summary, [*cited, *used], clean)" in source
     assert "summary=american(summary)" in source
     passage = SimpleNamespace(text="The colour of every fence must be approved by the committee.")
     said = "The fence colour must be approved by the committee."

@@ -4039,3 +4039,11 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 **Owner's request** (Steve, 2026-12-19): "put a setting in for the board/committee on whether names are shown or not."
 
 **How**: `VolunteerActivity.show_names` (operations 0030, default on, the D-VOLUNTEER behavior): on, neighbors who accepted the terms see a first name and last initial on the activity, turn and swap pages; off, they see "Taken" and "A neighbor". The people running the activity (its committee and the board, plus the manager and auditor on the board side) always see full names. Set on the activity's form ("Show volunteers' names to neighbors") by whoever runs it; the change is audited like any other activity field. The season strip names nobody either way.
+
+## D-ACORN-GUIDANCE. The board can give Acorn guidance instead of an exact answer (owner, 2026-12-21)
+
+**Owner's request** (Steve, 2026-12-21): "I'd also like the unanswered questions to be able to get guidance to help direct Gemini, rather than absolute answers."
+
+**How**: one box on Helper insights' Answer it with a choice, Exact answer (the default, as before) or Guidance for Acorn. Guidance is a Community guide board entry (`gd-<n>`, the same append-only rows, history and audit), matched to similar questions by its question and wordings, and sent to the AI after the passages under its own heading, ranked below every rule: it never overrides privacy (names, others' records), money (figures come from the portal only) or approvals (never a yes). The answer must still be supported by what it rests on, never quotes the note, and says it comes from the board. Owners never see guidance in the guide or its search.
+
+**Why not reuse answers**: an answer is shown to owners word for word and is a fact; guidance is an instruction ("point them to their hauler"), so it stays out of the owners' guide and Acorn's quotable library. Kept below the rules so a board member can't, by accident or not, make Acorn give figures, approvals or someone's details.

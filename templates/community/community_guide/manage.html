@@ -54,5 +54,11 @@
       {% if answers %}<ul class="list">{% for it in answers %}<li data-testid="guide-answer-{{ it.key }}"><div class="grow"><strong>{{ it.title }}</strong><div class="small muted">{{ it.note|truncatechars:120 }}</div></div><a class="btn secondary small" href="{% url 'community_guide_answer' it.key %}">Edit</a></li>{% endfor %}</ul>
       {% else %}<p class="muted">None yet. Add one from Needs the board when Acorn keeps getting asked something.</p>{% endif %}
     </section>
+    <section class="card" data-testid="guide-guidance">
+      <h2>Guidance for Acorn</h2>
+      <p class="small muted">How you told Acorn to handle questions, in your words. Acorn follows it for similar questions without quoting it, and his rules on privacy, money and approvals always win. Owners never see it.</p>
+      {% if guidance %}<ul class="list">{% for it in guidance %}<li data-testid="guide-guidance-{{ it.key }}"><div class="grow"><strong>{{ it.title }}</strong> <span class="badge tone-info">Guidance</span><div class="small muted">{{ it.note|truncatechars:120 }}</div></div><a class="btn secondary small" href="{% url 'community_guide_answer' it.key %}">Edit</a></li>{% endfor %}</ul>
+      {% else %}<p class="muted">None yet. Choose "Guidance for Acorn" when you answer a question he couldn't.</p>{% endif %}
+    </section>
   {% endif %}
 {% endblock %}

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-35306
+# highest issued: UNIT-35322
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20784,3 +20784,19 @@ UNIT-35303: "community/tests/test_acorn_next_payment.py::test_an_owner_still_get
 UNIT-35304: "community/tests/test_acorn_next_payment.py::test_own_account_questions_never_reach_the_guides_list"
 UNIT-35305: "community/tests/test_acorn_next_payment.py::test_answer_it_reads_close_once_open"
 UNIT-35306: "community/tests/test_acorn_next_payment.py::test_see_more_from_the_documents_never_turns_it_into_a_gap"
+UNIT-35307: "community/tests/test_acorn_guidance.py::test_helper_insights_saves_guidance_from_the_same_box"
+UNIT-35308: "community/tests/test_acorn_guidance.py::test_an_exact_answer_is_still_the_default"
+UNIT-35309: "community/tests/test_acorn_guidance.py::test_owners_never_see_guidance_in_the_guide_search_or_acorns_library"
+UNIT-35310: "community/tests/test_acorn_guidance.py::test_the_board_edits_and_takes_down_guidance_in_the_community_guide"
+UNIT-35311: "community/tests/test_acorn_guidance.py::test_the_guides_own_form_offers_the_choice_for_a_new_one"
+UNIT-35312: "community/tests/test_acorn_guidance.py::test_export_and_import_keep_guidance_apart"
+UNIT-35313: "community/tests/test_acorn_guidance.py::test_guidance_is_matched_to_similar_questions"
+UNIT-35314: "community/tests/test_acorn_guidance.py::test_matching_guidance_goes_to_the_ai_and_shapes_the_answer"
+UNIT-35315: "community/tests/test_acorn_guidance.py::test_a_summary_the_guidance_does_not_support_is_not_shown"
+UNIT-35316: "community/tests/test_acorn_guidance.py::test_an_unknown_guidance_id_counts_for_nothing"
+UNIT-35317: "community/tests/test_acorn_guidance.py::test_no_guidance_sends_nothing_extra"
+UNIT-35318: "community/tests/test_acorn_guidance.py::test_the_answer_says_it_comes_from_the_board"
+UNIT-35319: "community/tests/test_acorn_guidance.py::test_the_prompt_puts_guidance_below_the_rules"
+UNIT-35320: "community/tests/test_acorn_guidance.py::test_only_the_board_saves_guidance"
+UNIT-35321: "community/tests/test_acorn_guidance.py::test_a_neighbors_email_in_guidance_is_refused"
+UNIT-35322: "community/tests/test_acorn_guidance.py::test_another_board_member_on_a_new_lot_sees_the_same_guidance"

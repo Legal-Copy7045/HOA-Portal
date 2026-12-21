@@ -462,7 +462,10 @@ def helper_insights_answer(request):
         "link": "",
         "check_months": "12",
         "count": "",
+        # "Exact answer" or "Guidance for Acorn" (D-ACORN-GUIDANCE, owner 2026-12-21).
+        "kind": "guidance" if request.POST.get("kind") == "guidance" else "answer",
     }
+    guidance = form["kind"] == "guidance"
     try:
         days = int(request.POST.get("days") or 30)
     except ValueError:
@@ -484,6 +487,7 @@ def helper_insights_answer(request):
             actor=request.user,
             request=request,
             refuse_answered=True,
+            guidance=guidance,
         )
     except cg.AlreadyAnswered as exc:
         messages.info(request, str(exc))
@@ -508,6 +512,13 @@ def helper_insights_answer(request):
         )
         patch_cache_control(response, private=True, no_store=True)
         return response
+    if guidance:
+        messages.success(
+            request,
+            "Guidance saved to the Community guide. The helper follows it for questions like "
+            "this from now on.",
+        )
+        return redirect(back + "#unanswered")
     messages.success(request, "Saved to the Community guide. The helper answers it from now on.")
     for w in cg.warnings(form["answer"]):
         messages.warning(request, w)
