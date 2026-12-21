@@ -2,7 +2,8 @@
 computer next time? Add a passkey").
 
 After any sign-in that did not use a passkey (an emailed code with an app or text
-code, a remembered device, a password), the signed-in pages show one line with
+code, a password; never right after a remembered-device sign-in, where a new
+passkey would wait 24 hours), the signed-in pages show one line with
 **Add a passkey** and **Not now**. "Not now" is remembered on this browser for a
 year (a cookie, ``COOKIE``), so it never nags; adding a passkey ends it too.
 

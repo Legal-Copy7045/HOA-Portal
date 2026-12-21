@@ -142,11 +142,13 @@ def phone_session(request, user) -> bool:
     records = session.get(SESSION_KEY) or []
     from accounts.owner_session import TRUSTED_KEY
 
-    # A remembered-device sign-in of a phone-code login skipped the text code; it
-    # counts as a phone-code session (never stronger: e-signing is refused too;
-    # stand-in SIR-841/852).
+    # A remembered-device sign-in of a login whose second step would have been a
+    # text code (no working passkey or app) counts as a phone-code session: never
+    # stronger, so e-signing is refused too (stand-in SIR-841/852). A login with a
+    # passkey or app is never asked for a text code, so it doesn't (SIR-861/871).
     phone_record = any(isinstance(r, dict) and r.get("method") == "phone" for r in records)
-    if not (phone_record or session.get(TRUSTED_KEY)):
+    remembered_phone = bool(session.get(TRUSTED_KEY)) and not has_active(user)
+    if not (phone_record or remembered_phone):
         return False
     blocked = waiting_ids(user)
     return not any(i not in blocked for i in used_ids(session))
@@ -156,7 +158,8 @@ def remembered_session(request, user) -> bool:
     """D-SIGNIN-EASY (stand-in SIR-802, SIR-832, SIR-833): the session signed in on
     an owner's remembered device (the emailed code only) and no active passkey or
     app was used since. A passkey or app added from it waits like one added from a
-    phone-code session. Kept apart from :func:`phone_session`, which e-signing reads."""
+    phone-code session. :func:`phone_session` (which e-signing reads) also counts it
+    when the login has no working passkey or app, its second step being a text code."""
     from accounts.owner_session import TRUSTED_KEY
 
     session = getattr(request, "session", None)
@@ -223,6 +226,9 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
         return
     if request is not None and phone_session(request, user):
         return  # held and told by ``hold`` (its phone notice)
+    if request is not None and remembered_session(request, user):
+        _tell(user, authenticator, "added to", held=True)  # SIR-872: say it waits
+        return
     if len(strong_rows(user)) < 2:
         from core import request_cache
 
@@ -247,7 +253,7 @@ def tell_reset(sender, request, user, **kwargs) -> None:
     _tell(user, None, "made for")
 
 
-def _tell(user, authenticator, words: str) -> None:
+def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from django.conf import settings
     from django.urls import reverse
 
@@ -270,7 +276,13 @@ def _tell(user, authenticator, words: str) -> None:
             f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
             f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
             f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
-            "If this was you, there is nothing to do.\n\n"
+            + (
+                "It was added right after a sign-in with only the emailed code, so it "
+                "starts working in 24 hours. Until then, sign in as before.\n\n"
+                if held
+                else ""
+            )
+            + "If this was you, there is nothing to do.\n\n"
             "If it wasn't you, contact the board right away, then check your sign-in "
             f"methods here:\n{link}\n"
         ),

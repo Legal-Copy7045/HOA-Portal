@@ -452,3 +452,35 @@ def test_no_passkey_question_after_a_remembered_sign_in():
     r.session[owner_session.TRUSTED_KEY] = True
     passkey_nudge.on_login(r, owner)
     assert not r.session.get(passkey_nudge.OFFER_KEY)
+
+
+def test_an_owner_with_an_app_and_phone_codes_can_still_e_sign_when_remembered():
+    """SIR-861/871: their second step is the app, never a text code."""
+    from django.utils import timezone
+
+    from accounts import new_methods
+    from accounts.models import PhoneSignIn
+
+    owner = make_member(lots=[LotFactory()])  # has an authenticator app
+    PhoneSignIn.objects.unscoped("t").create(
+        user=owner, number="+15555550124", usable_from=timezone.now()
+    )
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = True
+    assert not new_methods.phone_session(r, owner)
+    assert new_methods.needs_hold(r, owner)
+
+
+def test_the_held_email_says_it_waits_24_hours(django_capture_on_commit_callbacks):
+    """SIR-872: an app-only owner's held method email names the wait."""
+    from accounts import new_methods
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    r.session[owner_session.TRUSTED_KEY] = True
+    auth = Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        new_methods.tell_added(None, r, owner, auth)
+    body = next(m.body for m in mail.outbox if "sign-in method changed" in m.subject)
+    assert "starts working in 24 hours" in body
