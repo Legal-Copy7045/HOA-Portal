@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "3b6932fbb804c1a45eb88a0811abd9099583ba22",
- "reviewed_at": "2026-12-21 19:01 UTC",
+ "reviewed_commit": "8ec5f5cf10e58923e6376be6ed5045e06d56117f",
+ "reviewed_at": "2026-12-21 19:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -329,6 +329,96 @@
    "line": 107,
    "outcome": "not-real",
    "note": "The session record carries via=console and the step is audited as signin.console_link_used; allauth's method field has no console value."
+  },
+  {
+   "id": "SIR-821",
+   "severity": "low",
+   "title": "A text-code sign-in on any other browser forgets every remembered device of a phone-code owner",
+   "file": "accounts/owner_session.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "Print uses number, previous number and usable_from, not last_verified_at; test_a_text_code_on_one_browser_keeps_the_others_remembered."
+  },
+  {
+   "id": "SIR-822",
+   "severity": "low",
+   "title": "The console link cancels the board's assisted resets with no audit event and no canceller",
+   "file": "accounts/console_link.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "Only approved blocking resets are canceled, one by one, each audited mfa_reset.cancelled (channel cli); a reset still awaiting approval is left alone; test checks the audit."
+  },
+  {
+   "id": "SIR-823",
+   "severity": "info",
+   "title": "Sign-in code email still says a passkey, app or text code always follows",
+   "file": "templates/account/email/login_code_message.txt",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Code email now says you'll usually use your passkey, app or text code next."
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "Every phone-code sign-in on any browser forgets the owner's other remembered browsers: the fingerprint hashes last_verified_at, which each accepted sign-in code rewrites",
+   "file": "accounts/owner_session.py",
+   "line": 115,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-821."
+  },
+  {
+   "id": "SIR-832",
+   "severity": "medium",
+   "title": "An owner on a remembered device cannot e-sign: phone_session is now true for the whole session, and the refusal tells them to sign in again, which the remembered device skips",
+   "file": "accounts/new_methods.py",
+   "line": 144,
+   "outcome": "fixed",
+   "note": "phone_session restored; new new_methods.remembered_session + needs_hold drive the hold and the told email only, so e-signing (which reads phone_session) is unchanged; test asserts phone_session stays false."
+  },
+  {
+   "id": "SIR-833",
+   "severity": "medium",
+   "title": "The remembered-device branch of phone_session counts a passkey still in its 24-hour wait as vouching, so a second passkey skips the wait",
+   "file": "accounts/new_methods.py",
+   "line": 145,
+   "outcome": "fixed",
+   "note": "remembered_session leaves out waiting authenticators exactly like phone_session."
+  },
+  {
+   "id": "SIR-834",
+   "severity": "low",
+   "title": "The console link cancels open assisted resets with a bare update: no cancelled_by, no mfa_reset.cancelled audit record, and resets still awaiting approval are cancelled too",
+   "file": "accounts/console_link.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-822."
+  },
+  {
+   "id": "SIR-835",
+   "severity": "low",
+   "title": "A wrong app or recovery code at a re-check is now recorded nowhere",
+   "file": "accounts/signals.py",
+   "line": 218,
+   "outcome": "not-real",
+   "note": "Re-check failures were never audited before this branch (the receiver is new); Sign-in insights counts sign-ins only. Unchanged behaviour."
+  },
+  {
+   "id": "SIR-836",
+   "severity": "low",
+   "title": "A remembered device still skips the second step for a phone-code owner whose codes cannot be used now (Twilio not connected, no usable number)",
+   "file": "accounts/phone_stage.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "_remembered now requires a strong authenticator or signin_refusal(user) == '' (Twilio connected, usable number, feature on)."
+  },
+  {
+   "id": "SIR-837",
+   "severity": "low",
+   "title": "Docstrings and the manual still describe the old fingerprint and once-a-day roll, and do not mention the 24-hour wait on a remembered device",
+   "file": "accounts/owner_session.py",
+   "line": 184,
+   "outcome": "fixed",
+   "note": "owner_session docstrings, docs/claude/security.md and docs/manual/security.md updated (print contents, 24-hour wait)."
   }
  ]
 }
