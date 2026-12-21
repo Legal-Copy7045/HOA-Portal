@@ -2078,6 +2078,7 @@
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
   "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
   "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}
+  "home_has_login": {uses: 1, reason: "pay code: whether the one home on the statement has a signed-up login (yes or no only, no names)"}
   "issue": {uses: 1, reason: "pay code: a new code for the home a mailed statement is for (statement rendering, no actor)"}
   "own_checkout": {uses: 1, reason: "pay code: a checkout started with this session's own code only"}
   "signup_owners": {uses: 1, reason: "pay code: the owners of the code's one home who have no login yet, for Make my account (names only on the page)"}
