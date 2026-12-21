@@ -3572,7 +3572,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-gap { fill: var(--warning); background: var(--warning); }
 .hi-type-bar { min-width: 6rem; }
 .hi-gaps > li { align-items: flex-start; }
-.hi-answer > summary { list-style: none; cursor: pointer; }
+.hi-answer > summary { list-style: none; cursor: pointer; justify-self: start; }
 .hi-answer > summary::-webkit-details-marker { display: none; }
 .hi-answer form { max-width: 40rem; }
 .hi-answer textarea { width: 100%; max-width: none; }
