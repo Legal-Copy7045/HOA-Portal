@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}What people asked · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>What people asked</h1>
+    <p class="subtitle">Questions put to the help assistant in the last {{ keep_days }} days, without who asked. Use the ones it couldn't answer to improve the guides or answer in a news post.</p></div></div>
+  <section class="card" data-testid="assistant-asked">
+    <div class="subnav-row"><nav class="subnav" aria-label="Show">
+      <a href="{% url 'assistant_asked' %}"{% if not outcome %} aria-current="page"{% endif %}>All</a>
+      {% for value, label in outcomes %}<a href="?outcome={{ value }}"{% if outcome == value %} aria-current="page"{% endif %} data-testid="asked-filter-{{ value }}">{{ label }} ({{ totals|get_item:value|default:0 }})</a>{% endfor %}
+    </nav></div>
+    {% if topic_label %}<p class="small" data-testid="asked-topic">Only questions about {{ topic_label|lower }}. <a href="{% url 'assistant_asked' %}">Show every question</a></p>{% endif %}
+    {% if unhelpful %}<p class="small" data-testid="asked-unhelpful">{{ unhelpful }} answer{{ unhelpful|pluralize }} marked not helpful.</p>{% endif %}
+    {% if rows %}
+    <div class="table-wrap"><table class="stack-sm" data-testid="asked-table">
+      <thead><tr><th>Asked</th><th>By</th><th>Question</th><th>Result</th><th>From</th><th>Helpful</th></tr></thead>
+      <tbody>{% for q in rows %}<tr>
+        <td data-label="Asked">{{ q.asked_at|date:"M j" }}</td>
+        <td data-label="By">{{ q.audience|capfirst }}</td>
+        <td data-label="Question">{{ q.text }}</td>
+        <td data-label="Result">{{ q.get_outcome_display }}</td>
+        <td data-label="From" class="small">{{ q.sources|default:"—" }}</td>
+        <td data-label="Helpful">{% if q.helpful is True %}Yes{% elif q.helpful is False %}No{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted" data-testid="asked-empty">No questions yet.</p>{% endif %}
+  </section>
+  {% if synonyms %}
+  <section class="card" data-testid="assistant-words">
+    <h2>Words it learned</h2>
+    <p class="small muted">Each day the assistant looks at the questions it couldn't answer and learns which words in the documents and guides mean the same thing, so it searches for those too. Stop any that look wrong.</p>
+    <div class="table-wrap"><table class="stack-sm" data-testid="words-table">
+      <thead><tr><th>Asked as</th><th>Also searches for</th><th>Learned</th><th></th></tr></thead>
+      <tbody>{% for w in synonyms %}<tr data-testid="word-{{ w.word }}">
+        <td data-label="Asked as">{{ w.word }}</td>
+        <td data-label="Also searches for">{% if w.stopped %}<span class="muted">Stopped</span>{% else %}{{ w.terms }}{% endif %}</td>
+        <td data-label="Learned">{{ w.learned_on|date:"M j" }}</td>
+        <td><form method="post" action="{% url 'assistant_synonym' w.pk %}">{% csrf_token %}
+          <input type="hidden" name="stopped" value="{% if w.stopped %}0{% else %}1{% endif %}">
+          <button type="submit" class="btn secondary small">{% if w.stopped %}Use again{% else %}Stop{% endif %}</button></form></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% endif %}
+{% endblock %}

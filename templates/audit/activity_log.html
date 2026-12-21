@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Activity log · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "association_hub" %}Activity log</div>
+  <div class="page-head"><div><h1>Activity log</h1><p class="subtitle">Everything the portal did, most recent first: what each person did, what the portal did by itself in the background, and every command run on the server. Each day also lists the background jobs that ran.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'sends' %}">{% icon "send" %} Sends and deliveries</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
+  <details class="list-filter"{% if who or area or action %} open{% endif %}><summary>Filter by person, area, action or dates</summary>
+  <form method="get" class="inline-form filters-form" aria-label="Filter the activity log">
+    <div><label for="al-who">Who</label><select id="al-who" name="who"><option value="">Everyone and the portal</option><option value="{{ system_who }}"{% if who == system_who %} selected{% endif %}>The portal itself (background tasks)</option>{% for pk, name in people %}<option value="{{ pk }}"{% if who == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+    <div><label for="al-area">Area</label><select id="al-area" name="area"><option value="">Every area</option>{% for key, label in areas %}<option value="{{ key }}"{% if key == area %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div><label for="al-action">Action</label><select id="al-action" name="action"><option value="">Every action</option>{% for a in actions %}<option value="{{ a }}"{% if a == action %} selected{% endif %}>{{ a|audit_label }}</option>{% endfor %}</select></div>
+    <div><label for="al-from">From</label><input id="al-from" type="date" name="from" value="{{ start|date:'Y-m-d' }}"></div>
+    <div><label for="al-to">To</label><input id="al-to" type="date" name="to" value="{{ end|date:'Y-m-d' }}"></div>
+    <button type="submit" class="secondary">Show</button>{% if who or area or action %}<a class="small" href="?from={{ start|date:'Y-m-d' }}&amp;to={{ end|date:'Y-m-d' }}">Clear filters</a>{% endif %}
+  </form></details>
+  <p class="small muted" data-testid="activity-window">Showing {{ start|date:"M j, Y" }} to {{ end|date:"M j, Y" }}{% if who or area or action %}, filtered{% endif %}: {{ count }} event{{ count|pluralize }}{% if row_count != count %} in {{ row_count }} row{{ row_count|pluralize }} (repeats of the same action are counted on one row){% endif %}{% if job_count %}, and {{ job_count }} background job{{ job_count|pluralize }}{% endif %}. Older activity is kept and shown with Older.</p>
+  {% for day, d in days.items %}
+    <details class="card activity-day" open>
+      <summary><h2>{{ day|date:"l, F j, Y" }}</h2> <span class="small muted">{{ d.rows|length }} row{{ d.rows|length|pluralize }}{% if d.jobs %} · {{ d.jobs|length }} background job{{ d.jobs|length|pluralize }}{% endif %}</span></summary>
+      {% if d.rows %}<ul class="activity-rows">{% for row in d.rows %}{% with e=row.event %}<li class="activity-row" data-testid="activity-row">
+        <span class="activity-time nowrap muted-sm">{% if row.count > 1 %}{{ row.first.occurred_at|date:"H:i" }}–{% endif %}{{ e.occurred_at|date:"H:i" }}</span>
+        <span class="activity-what">{{ e.action|audit_label }}{% if row.count > 1 %} <span class="badge" data-testid="run-count">×{{ row.count }}</span>{% endif %}{% if e.outcome != "success" %} <span class="status tone-danger">{{ e.get_outcome_display }}</span>{% endif %}</span>
+        <span class="activity-who small muted">{{ row.by }}{% if e.channel != "web" %} <span class="status tone-neutral">{{ e.get_channel_display }}</span>{% endif %}</span>
+        <details class="activity-details"><summary class="small">{% if row.count > 1 %}Show the {{ row.count }} events{% else %}Details{% endif %}</summary><div class="small muted"><code>{{ e.action }}</code>{% if e.target_type %} · {{ e.target_type }} #{{ e.target_id }}{% endif %}
+          {% if row.count > 1 %}<ul class="small">{% for x in row.events %}<li>{{ x.occurred_at|date:"H:i" }} {% for k, v in x.metadata|pairs %}{{ k }}={{ v }} {% endfor %}</li>{% endfor %}</ul>{% if row.hidden %}<p class="small">and {{ row.hidden }} more: every event is in the CSV export.</p>{% endif %}{% else %} {% for k, v in e.metadata|pairs %}{{ k }}={{ v }} {% endfor %}{% endif %}</div></details>
+      </li>{% endwith %}{% endfor %}</ul>{% endif %}
+      {% if d.jobs or d.scheduled %}<details class="activity-jobs" data-testid="activity-jobs"><summary class="small">Background jobs this day{% if d.jobs %}: {{ d.jobs|length }} started by the portal or a page{% endif %}</summary>
+        {% if d.jobs %}<ul class="activity-rows">{% for r in d.jobs %}<li class="activity-row" data-testid="job-row">
+          <span class="activity-time nowrap muted-sm">{{ r.finished_at|date:"H:i" }}</span>
+          <span class="activity-what">{{ r.words }}{% if r.status != "succeeded" %} <span class="status tone-danger">{{ r.status|capfirst }}</span>{% else %} <span class="status tone-success">Done</span>{% endif %}</span>
+          <span class="activity-who small muted">{% if r.attempts > 1 %}{{ r.attempts }} attempts · {% endif %}<code>{{ r.task }}</code></span>
+        </li>{% endfor %}</ul>{% endif %}
+        {% if d.scheduled %}<p class="small muted">Scheduled jobs that ran: {% for s in d.scheduled %}{{ s.words }} ×{{ s.runs }}{% if s.failed %} (<span class="status tone-danger">{{ s.failed }} failed</span>){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+      </details>{% endif %}
+    </details>
+  {% empty %}<section class="card">{% include "partials/empty.html" with icon="activity" title="No activity in these days" %}</section>{% endfor %}
+  {% if pages > 1 %}<nav class="pager" aria-label="Pages of these days">
+    {% if prev_page_url %}<a class="btn secondary" href="{{ prev_page_url }}">Previous page</a>{% endif %}
+    <span class="small muted">Page {{ page }} of {{ pages }}</span>
+    {% if next_page_url %}<a class="btn secondary" href="{{ next_page_url }}">Next page</a>{% endif %}
+  </nav>{% endif %}
+  <nav class="pager" aria-label="More activity">
+    {% if newer_url %}<a class="btn secondary" href="{{ newer_url }}">Newer</a>{% endif %}
+    {% if older_exists %}<a class="btn secondary" href="{{ older_url }}">Older</a>{% endif %}
+  </nav>
+{% endblock %}

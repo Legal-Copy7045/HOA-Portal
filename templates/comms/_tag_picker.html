@@ -1,0 +1,11 @@
+{# Inbox tags picker (0.73.0, comms.inbox_tags). Expects: tag_choices (active tags), chosen (ids), may_create_tag; optional form (form id), step_create (the list form's no-script "Create tag" step), legend. Type-ahead filter and inline "Create tag" by static/js/app.js; without it every tag shows and Create works by posting the form. #}
+<fieldset class="tag-picker" data-tag-picker{% if may_create_tag %} data-create-url="{% url 'inbox_tag_create' %}"{% endif %}{% if form %} data-form="{{ form }}"{% endif %} data-testid="tag-picker"><legend>{{ legend|default:"Tags" }} <span class="muted small">(at least one)</span></legend>
+  <label class="sr-only" for="tag-filter-{{ form|default:'one' }}">Find a tag</label>
+  <input type="search" id="tag-filter-{{ form|default:'one' }}" class="tag-filter" data-tag-filter placeholder="Type to find a tag" maxlength="40" autocomplete="off" hidden>
+  <ul class="tag-choices" data-tag-list>
+    {% for t in tag_choices %}<li><label class="tag-chip"><input type="checkbox" name="tags" value="{{ t.pk }}"{% if t.pk in chosen %} checked{% endif %}{% if form %} form="{{ form }}"{% endif %}> <span>{{ t.name }}</span></label></li>{% endfor %}
+  </ul>
+  {% if may_create_tag %}<div class="tag-new"><label for="tag-new-{{ form|default:'one' }}">New tag</label><input type="text" id="tag-new-{{ form|default:'one' }}" name="new_tag" maxlength="40" autocomplete="off" data-tag-new{% if form %} form="{{ form }}"{% endif %}>
+    {% if step_create %}<button type="submit" name="step" value="create_tag" class="secondary small" formnovalidate data-tag-create{% if form %} form="{{ form }}"{% endif %} data-testid="tag-create">Create tag</button>{% else %}<button type="button" class="secondary small" data-tag-create hidden data-testid="tag-create">Create tag</button>{% endif %}
+    <p class="help small" data-tag-status aria-live="polite">A board member may add a tag here; it is chosen at once.</p></div>{% endif %}
+</fieldset>

@@ -1,0 +1,1 @@
+{% if col.current %}<span class="pm-chosen" data-testid="print-mail-chosen-{{ col.c.key }}">✓ Current choice</span>{% elif can_choose and col.c.selectable %}<button type="submit" class="secondary" name="provider" value="{{ col.c.key }}" data-testid="print-mail-use-{{ col.c.key }}">Use {{ col.c.name }}</button>{% else %}<span class="muted">—</span>{% endif %}

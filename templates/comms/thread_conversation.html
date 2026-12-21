@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>{{ title }}</h1><p class="subtitle">The board added you to this conversation. You see its messages here; the item itself stays with the people it belongs to.</p></div></div>
+  <section class="card" id="thread"><h2>Messages</h2>
+    {% if entries %}
+      <ul class="thread">
+        {% for m, by in entries %}
+          <li class="thread-msg{% if m.author_id == user.pk %} is-mine{% endif %}" id="msg-{{ m.pk }}">
+            <div class="small muted">{{ by.who }} · {{ m.created_at|date:"M j, Y g:i A" }}{% if by.by_email %} · <span class="badge">Sent by email</span>{% endif %}{% if by.outside %} · <span class="badge">From outside</span>{% endif %}</div>
+            <div class="prose">{{ m.body|linebreaks }}</div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted small">No messages yet.</p>{% endif %}
+    {% if added %}<ul class="list small muted" data-testid="added-notes">{% for note in added %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+    {% if outside_count %}<p class="small muted" data-testid="outside-note">Some people in this conversation are not portal members: what you write here is also sent to them by plain email.</p>{% endif %}
+    {% if acc.post %}
+      <form method="post" action="{% url 'thread_conversation' kind obj.pk %}">{% csrf_token %}
+        <label for="conversation-body">Write a message</label>
+        <textarea id="conversation-body" name="body" rows="4" maxlength="5000" required></textarea>
+        <div class="form-actions"><button type="submit">Send</button></div>
+      </form>
+      <p class="small muted">We'll email you a link when there's a reply.</p>
+    {% endif %}
+  </section>
+{% endblock %}

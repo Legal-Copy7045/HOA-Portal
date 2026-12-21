@@ -1,0 +1,5 @@
+{# The items found under the Inbox list's "File the selected…" (0.77.0): rendered in the page for the plain Find items button, and alone by inbox_find_items for the type-ahead. The radios and the button belong to the list's form (form="inbox-bulk"). Expects: find, find_results. #}
+{% if find_results %}{% include "comms/_item_picker.html" with choices=find_results form="inbox-bulk" %}
+  <p class="small muted" data-testid="bulk-not-checked">Emails the mail server could not check are filed as your internal note, never as the sender's own words; to post one as the owner, open it and confirm it there.</p>
+  <div class="form-actions"><button type="submit" name="step" value="file" form="inbox-bulk" data-testid="bulk-file">File the selected under this item</button></div>
+{% elif find %}<p class="small muted" data-testid="bulk-none">No item you can file under matches that.</p>{% endif %}

@@ -1,0 +1,71 @@
+{% load portal %}
+{# The association inbox's settings (0.70.0 part 3): the topic addresses, the block list (unblock), the management company name, keeping originals and the purge. Board edits (inbox.configure); the manager and the auditor read. #}
+<details class="card collapsible" id="sec-inbox" data-rule-other data-testid="inbox-settings"><summary><h2>Association inbox</h2></summary>
+  <h3>Name owners see on board replies</h3>
+  <p class="small">The management company's name when one is set, otherwise "The board". The same name everywhere: on the portal and in email.</p>
+  <h3>Keeping full original emails</h3>
+  <p class="small">The full original of each email is kept, unshown, for this long. What the portal shows (the text, the files and every action) is never removed.</p>
+  {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_settings_save' %}" class="form-grid">{% csrf_token %}
+    <div class="field"><label for="inbox-company">Management company name</label><input id="inbox-company" name="company" value="{{ inbox.company }}" maxlength="120" aria-describedby="inbox-company-help"><p class="help" id="inbox-company-help">Blank: owners see "The board".</p></div>
+    <div class="field"><label for="inbox-keep">Keep full original emails for (months)</label><input type="number" id="inbox-keep" name="keep_months" min="{{ inbox.keep_min }}" max="{{ inbox.keep_max }}" value="{{ inbox.keep_months }}" required></div>
+    <div class="form-actions"><button type="submit">Save</button></div></form>
+  {% else %}<dl class="kv"><dt>Management company name</dt><dd>{{ inbox.company|default:"(none: owners see The board)" }}</dd><dt>Keep full original emails for</dt><dd>{{ inbox.keep_months }} months</dd></dl>{% endif %}
+
+  <h3>Topic addresses</h3>
+  <p class="small">Addresses the association publishes by topic. Mail to one waits in its own Inbox tab, tagged with its type: a tag, never a decision. Owners see the list on the help page, in the welcome letter and in My requests.</p>
+  {% if inbox.topics %}<ul class="list" data-testid="inbox-topics">{% for t in inbox.topics %}<li><div class="grow"><div class="title">{{ t.local_part }}@{{ inbox.domain }}</div><div class="small muted">{{ t.label|default:t.get_kind_display }}{% if t.arc_reviewers_see %} · ARC reviewers see it{% endif %}{% if not t.active %} · off{% endif %}</div></div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_topic_toggle' t.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if t.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small">{% if t.active %}Switch off{% else %}Switch on{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">None yet.</p>{% endif %}
+  {% if inbox.may_configure %}<details class="panel"><summary>Add a topic address</summary><div class="panel-body"><form method="post" action="{% url 'inbox_topic_add' %}" class="form-grid">{% csrf_token %}
+    <div class="field"><label for="topic-local">Address (the part before the @)</label><input id="topic-local" name="local_part" maxlength="64" required placeholder="arc"></div>
+    <div class="field"><label for="topic-kind">Tagged as</label><select id="topic-kind" name="kind">{% for v, label in inbox.topic_kinds %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="topic-label">What owners read (optional)</label><input id="topic-label" name="label" maxlength="80"></div>
+    <div class="form-actions"><button type="submit">Add</button></div></form></div></details>{% endif %}
+
+  <h3>Tags</h3>
+  <p class="small">The categories email is filed under (Maintenance, Snow removal...). Filing asks for at least one. An archived tag is no longer offered but stays on the email filed with it; tags are never deleted.</p>
+  {% if inbox.tags %}<ul class="list" data-testid="inbox-tags">{% for t in inbox.tags %}<li><div class="grow"><div class="title">{{ t.name }}{% if not t.active %} <span class="status tone-neutral">Archived</span>{% endif %}</div>{% if t.description %}<div class="small muted">{{ t.description }}</div>{% endif %}</div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_tag_toggle' t.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if t.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small" data-testid="tag-toggle-{{ t.pk }}">{% if t.active %}Archive{% else %}Unarchive{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_tag_create' %}" class="form-grid" data-testid="inbox-tag-add">{% csrf_token %}
+    <div class="field"><label for="tag-name">New tag</label><input type="text" id="tag-name" name="name" maxlength="40" required></div>
+    <div class="field"><label for="tag-desc">Description <span class="muted">(optional)</span></label><input type="text" id="tag-desc" name="description" maxlength="200"></div>
+    <div class="form-actions"><button type="submit" class="secondary">Add the tag</button></div></form>{% endif %}
+  <h3>Filing rules</h3>
+  <p class="small">Mail from an address or domain, or with words in its subject, has a tag checked in advance (or only suggested) and an item suggested as a one-click button. A rule never files or adds anything by itself: a person still presses the button. Switched off, never deleted.</p>
+  {% if inbox.rules %}<ul class="list" data-testid="inbox-rules-list">{% for r in inbox.rules %}<li><div class="grow"><div class="title">{{ r.name }}{% if not r.active %} <span class="status tone-neutral">Off</span>{% endif %}</div><div class="small muted">{{ r.get_match_display }} “{{ r.value }}”{% if r.tag %} · tag {{ r.tag.name }} ({% if r.precheck %}checked in advance{% else %}suggested{% endif %}){% endif %}{% if r.item_kind %} · suggests {{ r.item_kind }} #{{ r.item_id }}{% endif %}</div></div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_rule_toggle' r.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if r.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small" data-testid="rule-toggle-{{ r.pk }}">{% if r.active %}Switch off{% else %}Switch on{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">No rules yet.</p>{% endif %}
+  {% if inbox.may_configure %}<details class="panel"><summary>Add a filing rule</summary><div class="panel-body"><form method="post" action="{% url 'inbox_rule_create' %}" class="form-grid" data-testid="inbox-rule-add">{% csrf_token %}
+    <div class="field"><label for="rule-name">Name</label><input id="rule-name" name="name" maxlength="80" required placeholder="Pool company invoices"></div>
+    <div class="field"><label for="rule-match">When</label><select id="rule-match" name="match">{% for v, label in inbox.rule_matches %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="rule-value">This</label><input id="rule-value" name="value" maxlength="200" required aria-describedby="rule-value-help"><p class="help" id="rule-value-help">An address (billing@pool.example), a domain (pool.example) or up to 8 words.</p></div>
+    <div class="field"><label for="rule-tag">Tag</label><select id="rule-tag" name="tag"><option value="">(none)</option>{% for t in inbox.active_tags %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="choice"><input type="checkbox" name="precheck" value="1" checked> Check the tag in advance in File it (otherwise it is only suggested)</label></div>
+    <div class="field"><label for="rule-item">Suggest an item <span class="muted">(optional)</span></label><input id="rule-item" name="item" maxlength="40" aria-describedby="rule-item-help"><p class="help" id="rule-item-help">Its type and number, like request:12. Types: {% for k, label in inbox.item_kinds %}{{ k }} ({{ label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p></div>
+    <div class="form-actions"><button type="submit" class="secondary">Add the rule</button></div></form></div></details>{% endif %}
+
+  <h3>Saved replies</h3>
+  <p class="small">Text for common answers. Staff pick one in a request's, ARC request's or notice's message box; {name}, {home} and {board} are filled in for that thread, and the text is edited before anyone presses Send. Nothing is ever sent from a saved reply by itself. Archived, never deleted.</p>
+  {% if inbox.replies %}<ul class="list" data-testid="inbox-replies-list">{% for r in inbox.replies %}<li><div class="grow"><div class="title">{{ r.title }}{% if not r.active %} <span class="status tone-neutral">Archived</span>{% endif %}</div><div class="small muted">{{ r.body|truncatechars:140 }}</div>
+    {% if inbox.may_configure %}<details class="panel"><summary>Change it</summary><div class="panel-body"><form method="post" action="{% url 'inbox_reply_save' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="reply" value="{{ r.pk }}">
+      <div class="field"><label for="reply-title-{{ r.pk }}">Title</label><input id="reply-title-{{ r.pk }}" name="title" maxlength="80" value="{{ r.title }}" required></div>
+      <div class="field"><label for="reply-body-{{ r.pk }}">Text</label><textarea id="reply-body-{{ r.pk }}" name="body" rows="5" maxlength="4000" required>{{ r.body }}</textarea></div>
+      <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form></div></details>{% endif %}</div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_reply_toggle' r.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if r.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small" data-testid="reply-toggle-{{ r.pk }}">{% if r.active %}Archive{% else %}Unarchive{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">No saved replies yet.</p>{% endif %}
+  {% if inbox.may_configure %}<details class="panel"><summary>Add a saved reply</summary><div class="panel-body"><form method="post" action="{% url 'inbox_reply_save' %}" class="form-grid" data-testid="inbox-reply-add">{% csrf_token %}
+    <div class="field"><label for="reply-title">Title</label><input id="reply-title" name="title" maxlength="80" required placeholder="Pool hours"></div>
+    <div class="field"><label for="reply-body">Text</label><textarea id="reply-body" name="body" rows="5" maxlength="4000" required placeholder="Hello {name}, ..."></textarea></div>
+    <div class="form-actions"><button type="submit" class="secondary">Add the saved reply</button></div></form></div></details>{% endif %}
+
+  <h3>Blocked senders</h3>
+  <p class="small">Mail from these is never shown: it stays in the mailbox and is not imported. A known owner, contact or vendor can never be blocked.</p>
+  {% if inbox.blocks %}<ul class="list" data-testid="inbox-blocks">{% for b in inbox.blocks %}<li><div class="grow"><div class="title">{{ b.value }}</div><div class="small muted">{% if b.is_domain %}A whole domain · {% endif %}blocked {{ b.blocked_at|short_date }}</div></div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_unblock' b.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Unblock</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Nobody is blocked.</p>{% endif %}
+
+  <h3>Purge stored originals</h3>
+  <p class="small">Removes the stored full originals older than the age you choose, now. It needs your passkey or app again, and at the High security level a second board member agrees first. The count and the date range are recorded. What the portal shows stays.</p>
+  {% for p in inbox.purge_pending %}<p class="small" data-testid="purge-pending">Waiting: purge originals older than {{ p.months }} months (proposed by {{ p.by }}){% if p.lapses %}; lapses {{ p.lapses|date:"M j, Y" }} unless a second board member agrees{% endif %}.{% if p.may_decide %} <form method="post" action="{% url 'inbox_purge_decide' p.action.pk %}" class="inline" data-confirm="Approve this purge? It cannot be undone; what the portal shows stays.">{% csrf_token %}<button type="submit" class="small">Approve</button></form>{% endif %}</p>{% endfor %}
+  {% if inbox.may_purge %}<form method="post" action="{% url 'inbox_purge' %}" class="form-grid" data-confirm="Purge the stored originals older than this? This cannot be undone; what the portal shows stays.">{% csrf_token %}
+    <div class="field"><label for="purge-months">Purge originals older than (months)</label><input type="number" id="purge-months" name="months" min="{{ inbox.purge_min }}" max="{{ inbox.purge_max }}" required></div>
+    <div class="form-actions"><button type="submit" class="danger">Purge</button></div></form>{% endif %}
+</details>

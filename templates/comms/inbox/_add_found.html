@@ -1,0 +1,5 @@
+{# The items a search found on the email page's "Add to an item" (0.77.0): rendered in the page for the plain Find, and alone by inbox_find_items for the type-ahead. Expects: email, picker, find, people. #}
+{% if picker.found %}<form method="post" action="{% url 'inbox_add' email.pk %}" class="form-grid" data-testid="add-found-form">{% csrf_token %}
+  {% include "comms/_item_picker.html" with choices=picker.found %}
+  {% include "comms/inbox/_add_fields.html" with suffix="-found" %}</form>
+{% elif find %}<p class="small muted" data-testid="item-search-none">No item you can add to matches that.</p>{% endif %}
