@@ -3,7 +3,7 @@
     <section class="card" id="server-updates" data-testid="server-updates"><h2>Server software</h2>
       {% if not server_updates %}<p class="small muted">The server's agent reports its software once it runs this release.</p>
       {% else %}<p class="small muted">Service images come with portal releases; Docker and intrusion monitoring update on Sunday nights and go back by themselves if the portal does not come back healthy; Ubuntu installs its security updates every day.{% if server_updates.run_at %} Last weekly run {{ server_updates.run_at|date:"M j, g:i A" }}: {{ run_words|get_item:server_updates.run|default:"not known" }}.{% endif %}</p>
-      {% if server_updates.weekly_late %}<p class="small"><span class="status tone-danger">Late</span> The weekly update has not run for over two weeks. Restart the portal to set it up again.</p>{% endif %}
+      {% if server_updates.weekly_late %}<p class="small"><span class="status tone-danger">Late</span> The weekly update has not run for over two weeks.</p>{% endif %}
       <div class="table-wrap"><table class="table" data-testid="server-updates-table">
         <thead><tr><th scope="col">Software</th><th scope="col">Version</th><th scope="col">Last change</th><th scope="col">Status</th></tr></thead>
         <tbody>{% for r in server_updates.rows %}<tr data-testid="update-row-{{ r.key }}">

@@ -1196,7 +1196,7 @@ image_holds_apply() {
 }
 
 # guard_value <key> <allowed characters>  (stdin: one of image-guard.sh's
-# report line): that key's value, reduced to the characters given, at most 20.
+# report line): that key's value, reduced to the characters given, at most 40.
 guard_value() {
   local line word words=()
   line="$(head -c 1000 | head -1)" || true
@@ -1204,7 +1204,7 @@ guard_value() {
   for word in "${words[@]}"; do
     if [ "${word%%=*}" = "$1" ]; then
       word="$(printf '%s' "${word#*=}" | tr -cd "$2")"
-      printf '%s' "${word:0:20}"
+      printf '%s' "${word:0:40}"
       return 0
     fi
   done

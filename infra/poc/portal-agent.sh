@@ -154,6 +154,12 @@ done <<<"$GUARD_LINES"
 # The server's own software (D-UPDATES): Docker, Compose, containerd, Buildx,
 # Falco (host-updates.sh, guarded weekly) and Ubuntu's automatic security
 # updates, as hostpkg_<component>. Values reduced to safe characters.
+# The weekly timer puts itself back within a minute if it went missing
+# (start-portal.sh installs it; only where Docker comes from Docker's packages).
+if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
+   && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
+  bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
+fi
 HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/dev/null \
   | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""
 while IFS= read -r line; do
@@ -169,12 +175,15 @@ while IFS= read -r line; do
     -v run_at="$(guard_value run_at '0-9' <<<"$line")" \
     -v pending="$(guard_value pending '0-9' <<<"$line")" \
     -v security="$(guard_value security '0-9' <<<"$line")" \
+    -v attention="$(guard_value attention 'a-z-' <<<"$line")" \
+    -v timer="$(guard_value timer 'a-z-' <<<"$line")" \
     -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET host_security = host_security || jsonb_build_object(
          :'key', jsonb_build_object(
            'version', :'ver', 'result', :'res', 'at', :'at', 'from', :'from', 'to', :'to',
-           'run', :'run', 'run_at', :'run_at', 'pending', :'pending', 'security', :'security'),
+           'run', :'run', 'run_at', :'run_at', 'pending', :'pending', 'security', :'security',
+           'attention', :'attention', 'timer', :'timer'),
          'hostpkg_at', :'now')
  WHERE id = 1;
 SQL

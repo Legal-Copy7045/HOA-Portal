@@ -179,7 +179,7 @@ def _tunnel() -> dict | None:
     info = tunnel_status.summary()
     if info is None:
         return None
-    return {**info, "problem": tunnel_status.problem(info)}
+    return {**info, "problem": tunnel_status.problem(info), "pill": tunnel_status.pill(info)}
 
 
 def _area_history(area: sysadmin.Area, history) -> list:

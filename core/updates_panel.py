@@ -144,9 +144,15 @@ def _host_row(key, name, how, h: dict, now) -> dict:
     run = run if run in RUN_RESULTS else ""
     run_at = _when(h.get("run_at"))
     problem = ""
-    # Only the latest run counts: a later good run clears an old roll-back.
-    if result in ("rolled-back", "failed") and at and run_at and at >= run_at:
+    # Needs a person until a later run really checked the server (updated, or
+    # found everything current): busy or skipped runs never clear it.
+    attention = str(h.get("attention") or "")
+    if attention in ("rolled-back", "failed") and result == attention:
         problem = change
+    elif attention == "failed":
+        problem = "An update failed and could not be undone"
+    elif attention == "rolled-back":
+        problem = "An update did not work and was undone"
     return {
         "key": key,
         "name": name,
@@ -161,6 +167,7 @@ def _host_row(key, name, how, h: dict, now) -> dict:
         "word": "Problem" if problem else "OK",
         "run": run,
         "run_at": run_at,
+        "timer": str(h.get("timer") or ""),
     }
 
 
@@ -187,16 +194,21 @@ def panel(now: datetime.datetime | None = None) -> dict | None:
     ]
     for key, name, software, how in GUARDED:
         g = states.get(f"guard_{key}")
-        if isinstance(g, dict):
+        # No container at all for a watched service (the file store on R2): not here.
+        if isinstance(g, dict) and not (
+            key in ("postgres", "seaweedfs") and g.get("state") == "absent" and not g.get("running")
+        ):
             rows.append(_guard_row(key, name, software, how, g, now))
     run = None
     run_at = None
+    timer = ""
     for key, name, how in HOST:
         h = states.get(f"hostpkg_{key}")
         if isinstance(h, dict):
             row = _host_row(key, name, how, h, now)
             rows.append(row)
             run, run_at = row["run"] or run, row["run_at"] or run_at
+            timer = timer or row["timer"]
     ubuntu = states.get("hostpkg_ubuntu")
     ubuntu_row = None
     if isinstance(ubuntu, dict):
@@ -230,7 +242,11 @@ def panel(now: datetime.datetime | None = None) -> dict | None:
         }
         rows.append(ubuntu_row)
     weekly_late = bool(run_at and now - run_at > datetime.timedelta(days=WEEKLY_LATE_DAYS))
+    # Docker is managed here but the weekly timer is missing (the agent puts it
+    # back within a minute, so this lasting means it cannot).
+    timer_missing = any(r["key"] == "docker" for r in rows) and timer not in ("enabled", "")
     return {
+        "timer_missing": timer_missing,
         "rows": rows,
         "run": run,
         "run_at": run_at,
@@ -274,10 +290,16 @@ def check():
         first = problems[0]
         more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""
         return False, f"{first['name']}: {first['problem']}{more}. See Updates and restarts."
+    if info["timer_missing"]:
+        return False, (
+            "The weekly update of Docker and intrusion monitoring is not set up on the server, "
+            "and the server could not set it up again by itself. Use Repair on System "
+            "administration, or ask whoever manages the server."
+        )
     if info["weekly_late"]:
         return False, (
             "The weekly update of Docker and intrusion monitoring has not run for over two "
-            "weeks. Restart the portal from System administration to set it up again."
+            "weeks. Use Repair on System administration, or ask whoever manages the server."
         )
     if info["run"] in ("failed-download",):
         return False, "The weekly update could not download the package lists. It tries next week."

@@ -396,6 +396,34 @@ def test_a_hold_for_one_service_never_names_another(vm):
     assert "hold.yml" not in out.stdout.splitlines()[-1] and "ignoring" in out.stderr
 
 
+@needs_bash
+def test_a_connector_that_was_never_started_is_not_blamed(vm):
+    """SIR-002: compose created the new cloudflared but web never got healthy."""
+    (vm / "guard" / "cloudflared" / "last-good").write_text(OLD + "\n")
+    _state(vm, status="created", health="none", image=NEW)
+    result = _guard(vm, "verify", IMAGE_GUARD_VERIFY="0", IMAGE_GUARD_POLL="0")
+    assert "going back" not in result.stdout
+    assert not (vm / "guard" / "cloudflared" / "hold.yml").exists()
+    _guard(vm, now=NOW)
+    r = _report(_guard(vm, now=NOW + 200))
+    assert r["held"] == "" and r["event"] == "restarted"
+
+
+@needs_bash
+def test_a_long_outage_keeps_its_start_time_through_restarts(vm):
+    """SIR-003/504: a restart does not make the outage look new."""
+    (vm / "guard" / "cloudflared" / "last-good").write_text(NEW + "\n")
+    _state(vm, health="unhealthy", image=NEW)
+    _guard(vm, now=NOW)
+    _guard(vm, now=NOW + 200)  # restarted
+    _state(vm, health="starting", image=NEW, started="2027-01-15T08:03:20Z")
+    r = _report(_guard(vm, now=NOW + 260))
+    assert r["state"] == "starting" and r["bad_since"] == str(NOW)
+    _state(vm, image=NEW)
+    r = _report(_guard(vm, now=NOW + 320))
+    assert r["state"] == "healthy" and r["bad_since"] == ""
+
+
 # --- verify, right after an update ------------------------------------------------------------
 
 
@@ -617,6 +645,29 @@ def test_nine_months_behind_the_newest_fails(running, latest, ok):
     if not ok:
         assert "Cloudflare stops supporting" in result[1]
         assert "System administration -> Updates and restarts" in result[1]
+
+
+@pytest.mark.django_db
+def test_down_counts_while_starting_after_a_restart():
+    from core import health, tunnel_status
+
+    now = int(timezone.now().timestamp())
+    _report_row(state="starting", bad_since=str(now - 20 * 60))
+    ok, detail = health._tunnel_software()
+    assert not ok and "not been connected for 20 minutes" in detail
+    assert tunnel_status.pill(tunnel_status.summary()) == "Not connected"
+
+
+@pytest.mark.django_db
+def test_the_pill_follows_the_problem_order():
+    """SIR-005/509: the word beside the text never contradicts it."""
+    from core import tunnel_status
+
+    now = int(timezone.now().timestamp())
+    _report_row(held="2026.11.1", held_at=str(now), state="bad", bad_since=str(now - 600))
+    info = tunnel_status.summary()
+    assert tunnel_status.pill(info) == "Not connected"
+    assert "not been connected" in tunnel_status.problem(info)
 
 
 @pytest.mark.django_db

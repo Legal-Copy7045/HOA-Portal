@@ -91,9 +91,13 @@ inspect() {
   echo "$status $health $started_at $ref"
 }
 
-# judge <service> <status> <health> <started>: healthy, starting, unchecked or bad.
+# judge <service> <status> <health> <started>: healthy, starting, unchecked,
+# waiting (created, never started) or bad.
 judge() {
   local svc="$1" status="$2" health="$3" started="$4"
+  # Created but never started (compose waits for what it depends on): the
+  # image is not to blame; recreated if it stays so, never rolled back.
+  if [ "$status" = created ]; then echo waiting; return; fi
   if [ "$status" != running ]; then echo bad; return; fi
   case "$health" in
     healthy) echo healthy ;;
@@ -138,11 +142,12 @@ remember_good() {
 
 # act_on_bad <service> <ref> <pinned>: past the grace time, go back or recreate.
 act_on_bad() {
-  local svc="$1" ref="$2" pinned="$3" good held restarted
+  local svc="$1" ref="$2" pinned="$3" verdict="${4:-bad}" good held restarted
   rolls_back "$svc" || return 0
   good="$(read_file last-good "$REF_CHARS")"
   held="$(guard_hold_ref "$svc" 2>/dev/null || true)"
-  if [ -z "$held" ] && [ "$ref" = "$pinned" ] && guard_ref_ok "$svc" "$good" && [ "$good" != "$pinned" ]; then
+  if [ "$verdict" = bad ] && [ -z "$held" ] && [ "$ref" = "$pinned" ] && guard_ref_ok "$svc" "$good" \
+     && [ "$good" != "$pinned" ]; then
     roll_back "$svc" "$pinned" "$good"
     return 0
   fi
@@ -152,7 +157,6 @@ act_on_bad() {
     echo "cloudflared is not connected; recreating it."
     write_file restarted-at "$(now)"
     event "$svc" restarted "$(ver "$svc" "$ref")"
-    write_file bad-since "$(now)"
     recreate "$svc"
   fi
 }
@@ -216,13 +220,20 @@ check_one() {
   verdict="$(judge "$svc" "$status" "$health" "$started")"
   case "$verdict" in
     healthy) remember_good "$svc" "$ref" ;;
-    starting|unchecked) ;;
-    bad)
-      if [ ! -f "$D/bad-since" ]; then write_file bad-since "$(now)"; fi
-      since="$(epoch_of bad-since)"
-      if [ $(( $(now) - since )) -ge "$(grace_of "$svc")" ]; then act_on_bad "$svc" "$ref" "$pinned" >&2; fi ;;
+    unchecked) ;;
+    starting|waiting|bad)
+      # Not healthy since bad-since; it stays through restarts and "starting"
+      # until the service is healthy again, so a long outage shows as long.
+      if [ "$verdict" != starting ] || [ -f "$D/bad-since" ]; then
+        [ -f "$D/bad-since" ] || write_file bad-since "$(now)"
+        since="$(epoch_of bad-since)"
+        if [ "$verdict" != starting ] && [ $(( $(now) - since )) -ge "$(grace_of "$svc")" ]; then
+          act_on_bad "$svc" "$ref" "$pinned" "$verdict" >&2
+        fi
+      fi ;;
   esac
   [ "$status" != absent ] || verdict=absent
+  [ "$verdict" != waiting ] || verdict=starting
   report "$svc" "$verdict" "$(running_tag "$svc" "$ref")"
 }
 
@@ -265,7 +276,8 @@ verify() {
   done
   good="$(read_file last-good "$REF_CHARS")"
   held="$(guard_hold_ref "$svc" 2>/dev/null || true)"
-  if [ -z "$held" ] && [ "$ref" = "$pinned" ] && guard_ref_ok "$svc" "$good" && [ "$good" != "$pinned" ]; then
+  if [ "$verdict" = bad ] && [ -z "$held" ] && [ "$ref" = "$pinned" ] && guard_ref_ok "$svc" "$good" \
+     && [ "$good" != "$pinned" ]; then
     roll_back "$svc" "$pinned" "$good"
     return 0
   fi

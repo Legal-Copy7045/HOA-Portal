@@ -92,9 +92,11 @@ def summary(now: datetime.datetime | None = None) -> dict | None:
     )
     stale = host_report.stale_minutes(states, "guard_cloudflared", now=now)
     bad_since = _when(g.get("bad_since"))
+    # Not healthy since bad_since: kept through restarts and "starting" until
+    # the tunnel is connected again, so a long outage shows as long.
     down_minutes = (
         int((now - bad_since).total_seconds() // 60)
-        if bad_since and state in ("bad", "absent")
+        if bad_since and state not in ("healthy", "unchecked", "busy")
         else 0
     )
     newest = max((v for v in (latest, pinned, running) if v), key=_key, default="")
@@ -160,6 +162,21 @@ def problem(info: dict) -> str | None:
             "System administration -> Updates and restarts."
         )
     return None
+
+
+def pill(info: dict) -> str:
+    """The card's one word, in the same order as ``problem``."""
+    if info["stale"]:
+        return "Not reported"
+    if info["down_minutes"] >= DOWN_MINUTES:
+        return "Not connected"
+    if info["held"]:
+        return "Held back"
+    if info["behind_months"] >= BEHIND_MONTHS:
+        return "Out of date"
+    if info["state"] == "healthy":
+        return "Connected"
+    return "Starting"
 
 
 def check():

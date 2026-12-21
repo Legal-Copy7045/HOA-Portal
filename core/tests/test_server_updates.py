@@ -347,6 +347,7 @@ def test_a_rolled_back_weekly_update_fails_until_a_later_good_run():
 
     now = int(timezone.now().timestamp())
     rolled = {
+        "attention": "rolled-back",
         "result": "rolled-back",
         "at": str(now - 60),
         "from": "5:29.3.0-1",
@@ -358,7 +359,10 @@ def test_a_rolled_back_weekly_update_fails_until_a_later_good_run():
     ok, detail = health._server_updates()
     assert not ok
     assert "Docker Engine: 5:29.3.0-1 did not work; went back to 5:29.2.0-1" in detail
-    _report(hostpkg_docker={**rolled, "run": "current", "run_at": str(now + 600000)})
+    # A later run that was busy or skipped leaves it (SIR-501); one that checked clears it.
+    _report(hostpkg_docker={**rolled, "run": "skipped-unhealthy", "run_at": str(now)})
+    assert health._server_updates()[0] is False
+    _report(hostpkg_docker={**rolled, "attention": "", "run": "current", "run_at": str(now)})
     assert health._server_updates()[0] is True
 
 
@@ -440,3 +444,56 @@ def test_weekly_and_daily_limits():
 
     assert updates_panel.WEEKLY_LATE_DAYS == 15 and updates_panel.UBUNTU_LATE_DAYS == 3
     assert datetime.timedelta(days=1) == updates_panel.AFTER_UPDATE
+
+
+@needs_bash
+def test_a_rollback_needs_a_person_until_a_run_really_checks_again(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    (host / "unhealthy_after").write_text("")
+    (host / "rollback_heals").write_text("")
+    _run(host)
+    assert _state(host, "attention").startswith("rolled-back ")
+    (host / "unhealthy").write_text("")
+    _run(host, now=NOW + 604800)  # skipped: the portal is unhealthy
+    assert _state(host, "attention").startswith("rolled-back ")
+    line = dict(w.split("=", 1) for w in _run(host, "report").stdout.splitlines()[0].split())
+    assert line["attention"] == "rolled-back" and line["run"] == "skipped-unhealthy"
+    (host / "unhealthy").unlink()
+    (host / "unhealthy_after").unlink()
+    _cands(host, docker_ce="5:29.1.0-1", docker_ce_cli="5:29.1.0-1")
+    _run(host, now=NOW + 2 * 604800)
+    assert _state(host, "attention") == ""
+
+
+@needs_bash
+def test_falco_is_updated_with_the_install_answers(host):
+    script = (POC / "host-updates.sh").read_text()
+    assert (
+        "export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no"
+        in script
+    )
+    assert "TimeoutStartSec=7200" in script
+    agent = (POC / "portal-agent.sh").read_text()
+    assert "! systemctl is-enabled --quiet hoa-host-updates.timer" in agent
+
+
+@pytest.mark.django_db
+def test_a_file_store_on_r2_has_no_row_and_no_problem():
+    from core import health, updates_panel
+
+    _report(guard_seaweedfs={"state": "absent", "running": "", "pinned": "4.57", "bad_since": "1"})
+    keys = [r["key"] for r in updates_panel.panel()["rows"]]
+    assert "seaweedfs" not in keys
+    assert health._server_updates()[0] is True
+
+
+@pytest.mark.django_db
+def test_a_missing_weekly_timer_fails():
+    from core import health
+
+    _report(hostpkg_docker={"timer": "disabled"})
+    ok, detail = health._server_updates()
+    assert not ok and "is not set up on the server" in detail
+    _report(hostpkg_docker={"timer": "enabled"})
+    assert health._server_updates()[0] is True

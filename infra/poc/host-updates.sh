@@ -40,6 +40,8 @@ DIR="${HOST_UPDATES_DIR:-/var/lib/hoa-portal/host-updates}"
 LOCK="${HOST_UPDATES_LOCK:-/run/hoa-portal-agent.lock}"
 WAIT_SECONDS="${HOST_UPDATES_WAIT:-300}"
 export DEBIAN_FRONTEND=noninteractive
+# Falco's package asks how to run; the answers harden-host.sh gave (D-UPDATES review SIR-510).
+export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no
 APT_OPTS=(-y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef)
 # Component name -> its packages (installed ones only are touched).
 COMPONENTS=(docker compose containerd buildx falco)
@@ -61,7 +63,15 @@ candidate_version() { { LC_ALL=C apt-cache policy "$1" 2>/dev/null || true; } \
   | awk '$1 == "Candidate:" {print $2}' | head -1 | tr -cd "()$VERSION_CHARS"; }
 # The component's state file: "result epoch old new".
 record() { printf '%s %s %s %s\n' "$2" "$(now)" "${3:-}" "${4:-}" >"$DIR/$1.tmp" && mv -f "$DIR/$1.tmp" "$DIR/$1"; }
-record_run() { printf '%s %s\n' "$1" "$(now)" >"$DIR/run.tmp" && mv -f "$DIR/run.tmp" "$DIR/run"; }
+record_run() {
+  printf '%s %s\n' "$1" "$(now)" >"$DIR/run.tmp" && mv -f "$DIR/run.tmp" "$DIR/run"
+  # What needs a person stays until a later run really checked the server:
+  # one that updated or found everything current (never busy or skipped).
+  case "$1" in
+    rolled-back|failed) printf '%s %s\n' "$1" "$(now)" >"$DIR/attention" ;;
+    updated|current) rm -f "$DIR/attention" ;;
+  esac
+}
 
 # portal_healthy: web, the worker and Postgres healthy (or running where they
 # have no health check), cloudflared connected. Prints what is not.
@@ -181,18 +191,21 @@ security_counts() {
 
 # report: one line per component for the agent.
 report() {
-  local comp pkg version result at a b run_result run_at log_at pending security
+  local comp pkg version result at a b run_result run_at log_at pending security attention timer
   read -r run_result run_at <<<"$(head -1 "$DIR/run" 2>/dev/null | tr -cd 'a-z0-9 -')" || true
+  attention="$(head -1 "$DIR/attention" 2>/dev/null | awk '{print $1}' | tr -cd 'a-z-')" || true
+  timer="$(systemctl is-enabled hoa-host-updates.timer 2>/dev/null | head -1 | tr -cd 'a-z-')" || true
   for comp in "${COMPONENTS[@]}"; do
     pkg="$(packages_of "$comp" | awk '{print $1}')"
     version="$(installed_version "$pkg" || true)"
     [ -n "$version" ] || continue
     result=""; at=""; a=""; b=""
     read -r result at a b <<<"$(head -1 "$DIR/$comp" 2>/dev/null | tr -cd "a-z0-9 $VERSION_CHARS")" || true
-    printf 'component=%s version=%s result=%s at=%s from=%s to=%s run=%s run_at=%s\n' \
+    printf 'component=%s version=%s result=%s at=%s from=%s to=%s run=%s run_at=%s attention=%s timer=%s\n' \
       "$comp" "$version" "$(tr -cd 'a-z-' <<<"${result:-}")" "$(tr -cd '0-9' <<<"${at:-}")" \
       "$(tr -cd "$VERSION_CHARS" <<<"${a:-}")" "$(tr -cd "$VERSION_CHARS" <<<"${b:-}")" \
-      "$(tr -cd 'a-z-' <<<"${run_result:-}")" "$(tr -cd '0-9' <<<"${run_at:-}")"
+      "$(tr -cd 'a-z-' <<<"${run_result:-}")" "$(tr -cd '0-9' <<<"${run_at:-}")" \
+      "${attention:-}" "${timer:-}"
   done
   # Ubuntu's own automatic security updates: when they last ran, what waits.
   log_at="$(stat -c %Y /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null || true)"
@@ -211,7 +224,8 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/bin/bash $APP_DIR/infra/poc/host-updates.sh run
-TimeoutStartSec=3600
+# The lock wait (30 min), an update, a check and a way back each with their own waits.
+TimeoutStartSec=7200
 UNIT
   cat >/etc/systemd/system/hoa-host-updates.timer <<'UNIT'
 [Unit]
