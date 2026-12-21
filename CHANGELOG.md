@@ -25,6 +25,11 @@ Signers can add a picture of their signature, the board writes, agrees, signs an
 - A signed board letter is mailed First-Class, certified, or certified with return receipt through the mail service, or downloaded to print and marked mailed by hand.
 - A public Verify page checks a signed PDF or the code printed on its certificate page without signing in, and answers only whether it is genuine; for a genuine file it shows the title, the signers' names and offices and the date.
 
+### Changed
+
+- The consent to sign electronically now says the signer types their full name while signed in to their own account, which is what happens; signatures already given keep the wording they agreed to, and the certificate page prints each wording its signers agreed to.
+- Signature pictures are drawn at the size of a pen signature on letters, documents and the certificate page.
+
 ### Security
 
 - The Verify page reads an uploaded file in memory only, checks its size and the visitor's rate before reading it, and shows no personal details beyond the signers' names and offices.

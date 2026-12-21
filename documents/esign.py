@@ -8,10 +8,10 @@ built to take owners and vendors later.
   Warnings (an empty office, a person in two slots, no login) are shown
   before anything is sent; sending anyway needs a tick.
 * Sign (the slot's own login only, ``esign.sign``): the signer opens the exact
-  bytes, ticks the ESIGN / Pennsylvania UETA consent, types their full name and
-  confirms with a fresh passkey or authenticator-app check
-  (``core.fresh_mfa``; never a password alone or an emailed code). Or
-  declines with a reason.
+  bytes, ticks the ESIGN / Pennsylvania UETA consent and types their full name
+  in their own signed-in session; since D168 no fresh check is asked, and a
+  fresh passkey or authenticator check, when there was one, is recorded
+  (``core.fresh_mfa``). Or declines with a reason.
 * Replace a signer, remind, cancel, or send a changed document as a new
   envelope (board). Every change is a new append-only row.
 * Completion: the signed PDF (``documents.esign_pdf``), sealed when a
@@ -67,17 +67,34 @@ from documents.models import (
 
 logger = logging.getLogger(__name__)
 
-CONSENT_VERSION = "2026-11-29"
+# The consent wording, by version (D-CONSENT-WORDING, 2026-12-21). Each signature keeps the
+# version it agreed to (``SignatureEvent.consent_version``) and the certificate prints the
+# wording of every version its signers agreed to, so a change never rewrites a past consent.
+# Since D168 no fresh passkey or authenticator check is asked at signing: 2026-12-21 says so.
+CONSENT_TEXTS = {
+    "2026-11-29": (
+        "By signing electronically I agree that my electronic signature (my full name typed "
+        "below, confirmed with my passkey or authenticator app) is my signature on this document "
+        "and has the same effect as my handwritten signature, under the federal Electronic "
+        "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
+        "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
+        "agree to do this by electronic means. I may instead decline, and I may ask the board "
+        "for a paper copy of this document and of the signed record at no charge."
+    ),
+    "2026-12-21": (
+        "By signing electronically I agree that my electronic signature (my full name typed "
+        "below while signed in to my own portal account, with any signature picture I choose) "
+        "is my signature on this document "
+        "and has the same effect as my handwritten signature, under the federal Electronic "
+        "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
+        "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
+        "agree to do this by electronic means. I may instead decline, and I may ask the board "
+        "for a paper copy of this document and of the signed record at no charge."
+    ),
+}
+CONSENT_VERSION = "2026-12-21"
 CONSENT_LABEL = "I have read this document and agree to sign it electronically."
-CONSENT_TEXT = (
-    "By signing electronically I agree that my electronic signature (my full name typed "
-    "below, confirmed with my passkey or authenticator app) is my signature on this document "
-    "and has the same effect as my handwritten signature, under the federal Electronic "
-    "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
-    "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
-    "agree to do this by electronic means. I may instead decline, and I may ask the board "
-    "for a paper copy of this document and of the signed record at no charge."
-)
+CONSENT_TEXT = CONSENT_TEXTS[CONSENT_VERSION]
 REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 REF_RE = re.compile(r"^S-[0-9A-Z]{10}$")
 MAX_SIGNER_LINES = 10
@@ -109,6 +126,24 @@ METHOD_FOR_FACTOR = {"webauthn": SignMethod.PASSKEY, "totp": SignMethod.AUTHENTI
 
 class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
+
+
+def _consent_lines(st) -> list[tuple[str, str]]:
+    """The consent wording of every version this envelope's signers agreed to,
+    oldest first; the current wording when nobody signed (D-CONSENT-WORDING)."""
+    versions = sorted(
+        {s.signature.consent_version for s in st.slots if getattr(s, "signature", None)}
+        - {""}
+    )
+    if not versions:
+        versions = [CONSENT_VERSION]
+    if len(versions) == 1:
+        text = CONSENT_TEXTS.get(versions[0], CONSENT_TEXT)
+        return [("small", CONSENT_LABEL + " " + text)]
+    return [
+        ("small", f"Wording {v}: " + CONSENT_LABEL + " " + CONSENT_TEXTS.get(v, CONSENT_TEXT))
+        for v in versions
+    ]
 
 
 def signing_method(request) -> str | None:
@@ -1305,7 +1340,7 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
             p.append(("small", f"{_when(e.at)}: {line}"))
     p += [
         ("subheading", "Consent to sign electronically"),
-        ("small", CONSENT_LABEL + " " + CONSENT_TEXT),
+        *_consent_lines(st),
         ("gap", ""),
         (
             "small",

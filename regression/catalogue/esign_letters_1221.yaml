@@ -15,7 +15,7 @@
   since: "0.154"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_board_letters\\.py::test_(a_new_letter_is_a_draft|agreeing_is_bound|a_change_after_agreeing|a_letter_needs|comments_are_kept|preview_is_the_letter)"]
-- feature: "Board letters signing and mailing: the agreed letter signed with pictures on its lines, a decline returns it to draft; mailed through PostGrid (certified, mail hold, test mode mails nothing) or by hand once; only a signed letter is mailed"
+- feature: "Board letters signing and mailing: the agreed letter signed with pictures on its lines, a decline holds it until the signer is replaced or the signing is canceled; mailed through PostGrid (certified, mail hold, test mode mails nothing) or by hand once; only a signed letter is mailed"
   since: "0.154"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_board_letters\\.py::test_(the_agreed_letter_is_signed|a_decline_keeps|a_replacement_signs|a_committee_never|a_letter_signing_never|a_failure_after|mailed_by_hand_once|only_a_signed_letter|postgrid_test_mode|an_unreadable_address|without_the_service|the_whole_flow)", "^manual:board letter agreed signed and mailed"]

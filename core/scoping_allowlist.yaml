@@ -1037,8 +1037,12 @@
   "_board_people": {uses: 1, reason: "esign: board members"}
   "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
   "_resale_check": {uses: 1, reason: "verify: resale certificates"}
+  "adopt": {uses: 1, reason: "the signer's own signature picture, filtered by user_id; adopt is a new row for the actor only"}
+  "adopted_for": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
   "complete": {uses: 1, reason: "esign: file the signed document"}
   "may_open": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
+  "own_adopted": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
+  "remove_adopted": {uses: 1, reason: "removing is a new row for the actor's own signature only (append-only)"}
   "replace_signer": {uses: 2, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot); esign: replacement signer"}
   "resolve": {uses: 1, reason: "esign: resolve signers"}
   "send": {uses: 1, reason: "SEC-002: an envelope's signer slots, read by the e-sign service after the envelope or slot was opened in scope (a signer only their own slot)"}
@@ -1058,6 +1062,8 @@
   "DocumentQuerySet.for_user": {uses: 1, reason: "no access"}
   "_former_document_periods": {uses: 1, reason: "home documents: when the viewer's own former ownership ended (their rows only)"}
   "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
+"documents/public_verify.py":
+  "_answer": {uses: 1, reason: "public Verify: names and offices of a completed signing whose file hash or code matched (D-VERIFY-PUBLIC)"}
 "documents/renewals.py":
   "send_reminders": {uses: 1, reason: "renewal reminders"}
   "tracked": {uses: 1, reason: "renewals: tracked items"}

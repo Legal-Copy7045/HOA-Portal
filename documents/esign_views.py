@@ -1,7 +1,7 @@
 """Electronic signatures pages (D121). Board pages answer 404 to everyone
 else (owners and the manager included); a signing page opens only for the
 login named on that slot; the verification page is for anyone signed in with
-a role. Signing needs a fresh passkey or authenticator check."""
+a role. Signing needs the signer's own signed-in session (D168)."""
 
 from __future__ import annotations
 

@@ -1,0 +1,208 @@
+{
+ "branch": "claude/project-thread-iq7b6n",
+ "reviewed_commit": "232e07e183c65668e6c9d744dbb7b4096c794965",
+ "reviewed_at": "2026-12-21 23:48 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Board letters sent through PostGrid are never recorded as ProviderPiece, so returned mail and certified tracking are never followed",
+   "file": "documents/board_letters.py",
+   "line": 749,
+   "outcome": "catch-up",
+   "note": "functional, not security: PostGrid pieces for board letters not yet tracked; letters mail correctly, only returned-mail and certified tracking are missing",
+   "issue": "#427"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A letter printed 'CERTIFIED AND REGULAR MAIL' can be mailed First-Class only",
+   "file": "documents/board_letters.py",
+   "line": 694,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Signing now runs completion inside the view's transaction, so a slow or killed completion also undoes the signature",
+   "file": "documents/esign_views.py",
+   "line": 329,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Send for signing stores the letter PDF before checks that can still refuse it; a scanner hiccup gives a message that cannot come true",
+   "file": "documents/board_letters.py",
+   "line": 534,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A placement preset refused after an upload leaves a stray library document; retrying files a second copy",
+   "file": "documents/esign.py",
+   "line": 690,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Send a new version' drops the signature placement the board chose",
+   "file": "documents/esign.py",
+   "line": 1218,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "After a canceled signing, unchanged wording can never be sent again",
+   "file": "documents/board_letters.py",
+   "line": 394,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "My items and the letters list slice the newest letters, ended ones included, so older open letters can drop out",
+   "file": "documents/board_letters.py",
+   "line": 845,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A signed or mailed letter's page lists today's office holders, not the people who signed",
+   "file": "documents/board_letter_views.py",
+   "line": 153,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The letter page misstates how the wording was agreed alone and shows raw mail-class codes",
+   "file": "templates/documents/letters/detail.html",
+   "line": 22,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "The catalogue says a decline returns a letter to draft; the code and test keep it signing",
+   "file": "regression/catalogue/esign_letters_1221.yaml",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "catalogue wording corrected in release commit"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A letter whose signing was canceled cannot be sent again with the same wording",
+   "file": "documents/board_letters.py",
+   "line": 336,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Replacing a signer on a board letter mails a letter that prints a person who did not sign",
+   "file": "documents/esign.py",
+   "line": 1049,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The letter page re-resolves signers from today's board after sending",
+   "file": "documents/board_letter_views.py",
+   "line": 152,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "Verify shows the signer's current name, not the name signed under",
+   "file": "documents/public_verify.py",
+   "line": 47,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "My items looks at the newest 100 letters only, finished ones included",
+   "file": "documents/board_letters.py",
+   "line": 838,
+   "outcome": "catch-up",
+   "note": "low edge case, queued for catch-up",
+   "issue": "#436"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "info",
+   "title": "Public Verify stores an audit row for every anonymous check, though the claim says 'nothing stored'",
+   "file": "documents/public_verify.py",
+   "line": 55,
+   "outcome": "catch-up",
+   "note": "low/info edge case (pre-production rule)",
+   "issue": "#437"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Per-address limit on /verify/ can be bypassed with many addresses; each check writes a permanent audit row and buffers up to 25 MB",
+   "file": "documents/public_verify.py",
+   "line": 54,
+   "outcome": "catch-up",
+   "note": "low/info edge case (pre-production rule)",
+   "issue": "#437"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "Neither the CSRF check nor the view's own size limit on /verify/ is covered by a test",
+   "file": "documents/tests/test_public_verify.py",
+   "line": 141,
+   "outcome": "catch-up",
+   "note": "low/info edge case (pre-production rule)",
+   "issue": "#437"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "Anyone with a signing code sees the title and signers of a board-only signing",
+   "file": "documents/esign_views.py",
+   "line": 425,
+   "outcome": "catch-up",
+   "note": "low/info edge case (pre-production rule)",
+   "issue": "#437"
+  }
+ ]
+}

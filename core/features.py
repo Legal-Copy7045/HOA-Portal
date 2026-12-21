@@ -761,7 +761,7 @@ FEATURES: list[Feature] = [
         "esign",
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
-        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
+        "minutes sign-off...); signers type their full name while signed in, and the "
         "signed PDF with its certificate page is filed in the library. Anyone signed in can "
         "check a copy on Verify a signed document, and anyone holding a signed PDF can "
         "check it at /verify/ without signing in. Signers add a signature picture (their name "

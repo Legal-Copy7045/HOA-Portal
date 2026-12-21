@@ -3,10 +3,10 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_esign\\.py::test_(parallel_flow|sequential_order|offices_resolve|all_board_and_committee|uploading_a_pdf|send_form_warns)"]
-- feature: "Signing: only the slot's own login; consent (ESIGN and PA UETA wording, versioned), the full name typed as on file, a fresh passkey or authenticator check (never a password, emailed code or recovery code); the fingerprint shown must match; decline with a reason; nobody signs for someone else, the sender included"
+- feature: "Signing: only the slot's own login; consent (ESIGN and PA UETA wording, versioned), the full name typed as on file, the signed-in session (a fresh passkey or authenticator check recorded when there is one; never a password, emailed code or recovery code); the fingerprint shown must match; decline with a reason; nobody signs for someone else, the sender included"
   since: "0.48"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_esign\\.py::test_(signing_needs_a_fresh|a_passkey_is_recorded|name_consent_and_fingerprint|nobody_signs_for_someone_else|a_committee_member_signs)"]
+  match: ["^unit:documents/tests/test_esign\\.py::test_(signing_needs_a_fresh|the_consent_wording_is_versioned|a_passkey_is_recorded|name_consent_and_fingerprint|nobody_signs_for_someone_else|a_committee_member_signs)"]
 - feature: "Board steps: replace a signer (prior signatures stay; the new office holder), resend (once an hour) and automatic reminders, cancel with a reason, a changed document as a new envelope (everyone signs again); the sender's declined envelopes and each signer's turn on My items"
   since: "0.48"
   docs: docs/decisions.md
