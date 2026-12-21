@@ -43,21 +43,21 @@ def host(tmp_path):
         "dpkg": (
             # dpkg --compare-versions a gt b, numeric dotted compare
             '[ "$1" = --compare-versions ] || exit 0\n'
-            '[ "$(printf "%s\\n%s\\n" "$2" "$4" | sort -V | tail -1)" = "$2" ] && [ "$2" != "$4" ]\n'
+            '[ "$(printf "%s\\n%s\\n" "$2" "$4" | sort -V | tail -1)" = "$2" ] && [ "$2" != "$4" ]\n'  # noqa: E501
         ),
         "apt-cache": (
             f'VM="{vm}"; pkg="${{@: -1}}"\n'
-            'echo "$pkg:"; echo "  Installed: x"; echo "  Candidate: $(cat "$VM/cand/$pkg" 2>/dev/null || echo "(none)")"\n'
+            'echo "$pkg:"; echo "  Installed: x"; echo "  Candidate: $(cat "$VM/cand/$pkg" 2>/dev/null || echo "(none)")"\n'  # noqa: E501
         ),
         "apt-get": (
             f'VM="{vm}"\n'
             'echo "apt-get $*" >> "$VM/apt.log"\n'
             '[ "$1" = update ] && exit 0\n'
             '[ -f "$VM/apt_fails" ] && exit 100\n'
-            'for a in "$@"; do case "$a" in -*|install) ;; *=*) echo "${a#*=}" > "$VM/pkgs/${a%%=*}" ;;\n'
+            'for a in "$@"; do case "$a" in -*|install) ;; *=*) echo "${a#*=}" > "$VM/pkgs/${a%%=*}" ;;\n'  # noqa: E501
             '  *) [ -f "$VM/cand/$a" ] && cp "$VM/cand/$a" "$VM/pkgs/$a" ;; esac; done\n'
             '[ -f "$VM/unhealthy_after" ] && touch "$VM/unhealthy"\n'
-            '[ -f "$VM/rollback_heals" ] && case "$*" in *allow-downgrades*) rm -f "$VM/unhealthy" ;; esac\n'
+            '[ -f "$VM/rollback_heals" ] && case "$*" in *allow-downgrades*) rm -f "$VM/unhealthy" ;; esac\n'  # noqa: E501
             "exit 0\n"
         ),
         "docker": (
@@ -65,7 +65,7 @@ def host(tmp_path):
             'echo "docker $*" >> "$VM/docker.log"\n'
             'case "$*" in\n'
             '  *" ps -q "*) echo abc123 ;;\n'
-            '  *"inspect -f {{.State.Status}}/"*) if [ -f "$VM/unhealthy" ]; then echo running/unhealthy; else echo running/healthy; fi ;;\n'
+            '  *"inspect -f {{.State.Status}}/"*) if [ -f "$VM/unhealthy" ]; then echo running/unhealthy; else echo running/healthy; fi ;;\n'  # noqa: E501
             "  info*) exit 0 ;;\n"
             "esac\n"
             "exit 0\n"
