@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3pncjo",
- "reviewed_commit": "81fccaa139b3c6d57ec35fb02e3c1d36305e4f07",
- "reviewed_at": "2026-12-21 22:40 UTC",
+ "reviewed_commit": "6744eb701182dd3a3b73867b0abab607f7214181",
+ "reviewed_at": "2026-12-21 22:42 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -175,9 +175,11 @@
    "severity": "low",
    "title": "The late bank failure catch-up still measures the first month's window from the due day",
    "file": "payments/autopay.py",
-   "line": 1829,
-   "outcome": "fixed",
-   "note": "late bank failure window from _window_opens"
+   "line": 1857,
+   "outcome": "open",
+   "history": [
+    "fixed: late bank failure window from _window_opens"
+   ]
   },
   {
    "id": "SIR-603",
@@ -244,6 +246,56 @@
    "line": 13,
    "outcome": "fixed",
    "note": "docstring"
+  },
+  {
+   "id": "SIR-202",
+   "severity": "low",
+   "title": "Before the first charge, My account still tells owners to pay online and links to payments that quote refuses",
+   "file": "ledger/views.py",
+   "line": 267,
+   "outcome": "catch-up",
+   "note": "round 3 low",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "Before the first charge, My account still tells owners to pay online and links to payments that quote refuses (SIR-603 fix incomplete)",
+   "file": "ledger/views.py",
+   "line": 422,
+   "outcome": "catch-up",
+   "note": "round 3 low",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Late bank failure catch-up still skips the first month for early sign-ups between the due day and the first charge day (SIR-602 fix incomplete)",
+   "file": "payments/autopay.py",
+   "line": 1858,
+   "outcome": "catch-up",
+   "note": "round 3 low",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A first charge day in the last week of December gives yearly payers a window that runs into January, which the annual branch never checks",
+   "file": "payments/autopay.py",
+   "line": 1772,
+   "outcome": "catch-up",
+   "note": "round 3 low",
+   "issue": "#426"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The SIR-601/603/604 fixes are tested only for next_annual_date and the pay-online line",
+   "file": "payments/tests/test_go_live_autopay.py",
+   "line": 90,
+   "outcome": "catch-up",
+   "note": "round 3 low",
+   "issue": "#426"
   }
  ]
 }
