@@ -3,6 +3,6 @@
   <div class="grow">
     <div class="acorn-hello-head"><h2 id="newcomer-h">Welcome aboard{% if newcomer.name %}, {{ newcomer.name }}{% endif %}!</h2><form method="post" action="{% url 'acorn_welcome_hide' %}" class="inline acorn-hello-hide">{% csrf_token %}<button type="submit" class="secondary small" data-testid="newcomer-hide">Hide me</button></form></div>
     <p>I'm {{ hv.name }}, and I'm here to help. {% if newcomer.pay %}First, set up your payments. {% endif %}Your first few steps are in your to-do list below. Good places to start:</p>
-    <div class="acorn-hello-row"><ul class="acorn-hello-links">{% if newcomer.pay %}<li><a class="acorn-hello-pay" href="{{ newcomer.pay }}" data-testid="newcomer-pay">{% icon "wallet" %} Set up payments</a></li>{% endif %}{% for words, link in newcomer.places %}<li><a href="{{ link }}">{{ words }}</a></li>{% endfor %}</ul><div class="acorn-hello-ask"><button type="button" class="primary" data-acorn-open data-testid="newcomer-ask">Ask me anything</button></div></div>
+    <div class="acorn-hello-row"><ul class="acorn-hello-links">{% if newcomer.pay %}<li><a class="acorn-hello-pay" href="{{ newcomer.pay }}" data-testid="newcomer-pay">Set up payments</a></li>{% endif %}{% for words, link in newcomer.places %}<li><a href="{{ link }}">{{ words }}</a></li>{% endfor %}</ul><div class="acorn-hello-ask"><button type="button" class="primary" data-acorn-open data-testid="newcomer-ask">Ask me anything</button></div></div>
   </div>
 </section>

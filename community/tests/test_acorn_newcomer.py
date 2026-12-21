@@ -66,8 +66,8 @@ def test_someone_new_to_the_portal_gets_his_welcome_card(client, on):
     assert "moving in" not in page.lower()
     assert 'data-acorn-look="welcome"' in page and "WELCOME" in page
     for words in (
-        "Find your way around",
-        "What needs approval",
+        "Getting around",
+        "Approvals",
         "Meet the board",
         "Read the rules",
     ):
@@ -114,7 +114,7 @@ def test_a_tenant_is_not_sent_to_pages_they_cannot_open(on):
         "core.policy.can", side_effect=lambda user, action, *a, **k: action != "arc.submit"
     ):
         words = [w for w, _ in newcomer.places(me)]
-    assert "What needs approval" not in words and "Meet the board" in words
+    assert "Approvals" not in words and "Meet the board" in words
 
 
 def test_he_holds_a_welcome_banner_instead_of_his_book():
@@ -154,7 +154,7 @@ def test_he_asks_them_to_set_up_payments_until_they_have(client, on):
 
         step = checklist._autopay_step(me, policy.roles_for(me), set(), None)
         assert step is not None and f'href="{step.url}"' in card
-        assert card.index("newcomer-pay") < card.index("Find your way around")
+        assert card.index("newcomer-pay") < card.index("Getting around")
         # Skipping the step on the getting-started list counts as decided: no more asking.
         checklist.mark(me, HelpMark.Kind.DISMISSED, "autopay")
         card = _card(_home(client, me))
@@ -196,4 +196,5 @@ def test_ask_me_anything_sits_on_the_chips_line_and_hide_me_top_right():
     assert head.index("newcomer-h") < head.index("Hide me")
     assert "Hide this" not in CARD and "acorn-hello-actions" not in CARD
     css = Path(settings.BASE_DIR, "static/css/site.css").read_text()
-    assert ".acorn-hello-head { display: flex;" in css and "justify-content: space-between" in css
+    assert ".acorn-hello-head { display: flex; align-items: center;" in css
+    assert "justify-content: space-between" in css

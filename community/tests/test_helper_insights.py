@@ -416,9 +416,9 @@ def test_the_board_sees_the_questions_grouped_and_answers_one_in_one_step(client
         },
     )
     assert got.status_code == 302 and got["Location"].endswith("#unanswered")
+    from audit.models import AuditEvent
     from community import community_guide as cg
     from community.models import GuideEntry
-    from audit.models import AuditEvent
 
     entry = GuideEntry.objects.get(question="Is the clubhouse open on Sundays?")
     assert entry.key.startswith(cg.QA_PREFIX) and entry.saved_by_id == both.pk
