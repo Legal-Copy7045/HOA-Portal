@@ -99,9 +99,3 @@
 - feature: "Autopay: a payer who loses access mid-setup does not replace the home's automatic payment (CodeRabbit sweep)"
   since: "0.151"
   match: ["^unit:payments/tests/test_autopay\\.py::(test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay)"]
-- feature: "Budget spread keeps same-name lines apart and lists unbudgeted activity at zero (CodeRabbit sweep)"
-  since: "0.151"
-  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget)"]
-- feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
-  since: "0.151"
-  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then)"]
