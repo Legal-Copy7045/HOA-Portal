@@ -36,6 +36,7 @@ Commands (state lives next to this file unless --state-dir):
   issue AREA FINDING_ID [--security]   file one finding as a catch-up issue (dedupes by marker)
   weekly                  incremental sweep: files changed since the last sweep's snapshot, one catch-up
                           issue per area; then loops like run (Bruce's Sunday-night scheduled task)
+  seed SHA                on a new host: record SHA as the last swept commit (no review)
   cleanup                 close any open sweep PR; prints the branch-delete command for Steve's PC
 Standard library + git + gh only.
 """
@@ -1021,6 +1022,17 @@ def main(argv: list[str] | None = None) -> int:
             store.save(st)
             store.log("-", "sweep started", f"main {snap[:7]}, {len(chunks)} areas")
         a.cmd = "tick"
+    if a.cmd == "seed":  # a new host: record the last swept commit so `weekly` starts from it
+        if store.load():
+            print("state.json already exists; not seeding.")
+            return 1
+        git(repo, "fetch", "-q", "origin", "main")
+        since = git(repo, "rev-parse", a.args[0])
+        store.save({"snapshot": since, "started_at": iso(now()), "finished_at": iso(now()), "chunks": [],
+                    "kind": "seed"})
+        store.log("-", "seeded", f"last swept commit {since[:7]}")
+        print(f"Seeded: next weekly sweep reviews changes since {since[:7]}")
+        return 0
     if a.cmd == "weekly":
         git(repo, "fetch", "-q", "origin", "main")
         rc = weekly(repo, store, a.ref)
