@@ -11,6 +11,25 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.154.0 — 2026-12-21
+
+Signers can add a picture of their signature, the board writes, agrees, signs and mails letters to outside people and companies in the portal, and anyone holding a signed PDF can check it on a Verify page without signing in.
+
+### Added
+
+- My profile has a My signature page where a signer saves a signature picture: their name in one of four handwriting styles, or a signature drawn with a finger or the mouse.
+- The signing page offers the saved signature, a handwriting style, a drawing for this document only, or the typed name only; the picture goes on the certificate page and in the signer's spot on the document.
+- For an uploaded document, the sender chooses whether signatures go on the certificate page only or also at the bottom left or right of the last page.
+- Association, Board letters lets the board write a letter with a recipient, address, subject, body and up to six signers, named by office or by board member.
+- Board members comment on a letter, and another board member agrees the newest version; a change makes a new version that needs agreeing again, and only agreed wording goes for signing.
+- A signed board letter is mailed First-Class, certified, or certified with return receipt through the mail service, or downloaded to print and marked mailed by hand.
+- A public Verify page checks a signed PDF or the code printed on its certificate page without signing in, and answers only whether it is genuine; for a genuine file it shows the title, the signers' names and offices and the date.
+
+### Security
+
+- The Verify page reads an uploaded file in memory only, checks its size and the visitor's rate before reading it, and shows no personal details beyond the signers' names and offices.
+- A drawn signature is sent as numbers only and redrawn by the server, so no image from the browser is opened.
+
 ## 0.151.0 — 2026-12-21
 
 The weather page gains a radar map and the dashboard weather card flags weather alerts, each statement carries one QR code with an email note worded for the home, and the server keeps its tunnel connector and other software up to date with automatic recovery.
