@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-35276
+# highest issued: UNIT-35277
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20855,3 +20855,4 @@ UNIT-35273: "community/tests/test_finish_setting_up.py::test_owners_see_one_item
 UNIT-35274: "community/tests/test_finish_setting_up.py::test_a_snooze_key_from_another_shape_is_ignored"
 UNIT-35275: "community/tests/test_finish_setting_up.py::test_statement_email_names_autopay_only_for_homes_without_it"
 UNIT-35276: "community/tests/test_finish_setting_up.py::test_a_skipped_paying_step_has_no_check_mark"
+UNIT-35277: "accounts/tests/test_signin_easy.py::test_a_blank_start_seats_the_kept_sysadmin_as_a_real_first_board_member"

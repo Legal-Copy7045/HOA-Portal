@@ -543,3 +543,24 @@ def test_the_remembered_step_is_recorded_at_sign_in():
     with m.patch.object(owner_session, "trusted", lambda request, user: True):
         assert phone_stage._remembered(r, owner)
     assert r.session[owner_session.TRUSTED_KEY] == "strong"
+
+
+def test_a_blank_start_seats_the_kept_sysadmin_as_a_real_first_board_member(settings):
+    """Owner 2026-12-21 (opening the live portal to the board from a Blank reset): the
+    kept sysadmin's seat is owner-elected and its citation says nothing about demo data;
+    the other datasets keep the demo seat."""
+    from community.demo.attach import attach_requester
+    from community.models import BoardSeat, SeatType
+    from core.models import HostTask
+    from core.scoping import system_access
+
+    settings.SEED_DEMO_ALLOWED, settings.DEPLOYMENT_STAGE = True, "poc"
+    admin = make_member(roles=[Role.SYSADMIN], email="first.officer@portal-test.invalid")
+    call_command("seed_demo", dataset="blank", stdout=io.StringIO())
+    task = HostTask.objects.create(
+        kind="reseed_demo", dataset="blank", attach_requester=True, requested_by=admin
+    )
+    seat = attach_requester(task.pk)["seat"]
+    assert seat.seat_type == SeatType.OWNER_ELECTED and "Demo" not in seat.citation
+    with system_access("t"):
+        assert BoardSeat.objects.active().filter(person__user=admin).count() == 1

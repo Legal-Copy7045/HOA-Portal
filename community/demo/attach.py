@@ -7,7 +7,8 @@ community services: an active declarant-appointed board seat from today
 (unless they already hold one) and joint ownership of the first demo home
 with a single demo owner (unless they already own a home). In a dataset
 without homes (blank) only the seat: the setup wizard and the register
-import need a board member. Audited
+import need a board member, and the seat is owner-elected with no "Demo" in
+its citation (Blank is how the live portal starts). Audited
 ``system.demo_requester_attached`` with ids only. The command that calls this
 refuses outside DEPLOYMENT_STAGE=poc with SEED_DEMO_ALLOWED.
 """
@@ -24,6 +25,10 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 
 CITATION = "Demo: the reseed requester (D53)"
+# Blank is the real start, not demo data (owner 2026-12-21: open the live portal to the
+# board from a Blank reset): the seat is the community's first real record, so it reads
+# like the server's first-officer start (an owner-elected seat), never "Demo".
+BLANK_CITATION = "First board member, seated at the portal's empty start (D53)"
 
 
 def first_single_owner_demo_lot() -> Lot | None:
@@ -53,16 +58,17 @@ def attach_requester(task_id: int) -> dict:
         if person is None or demo.is_demo_person(person):
             raise demo.DemoError("The requester has no kept (non-demo) person to attach.")
         seat = BoardSeat.objects.active().filter(person=person).first()
+        dataset = demo.BY_NAME.get(task.dataset)
+        real_start = dataset is not None and not dataset.has_homes
         if seat is None:
             seat = services.record_board_seat(
                 person=person,
-                seat_type=SeatType.DECLARANT_APPOINTED,
+                seat_type=SeatType.OWNER_ELECTED if real_start else SeatType.DECLARANT_APPOINTED,
                 term_start=today(),
-                citation=CITATION,
+                citation=BLANK_CITATION if real_start else CITATION,
                 actor=SYSTEM,
             )
         ownership = Ownership.objects.active().filter(person=person).first()
-        dataset = demo.BY_NAME.get(task.dataset)
         if ownership is None and dataset is not None and not dataset.has_homes:
             pass  # blank: a board seat only
         elif ownership is None:
