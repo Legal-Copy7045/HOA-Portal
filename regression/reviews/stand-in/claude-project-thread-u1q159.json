@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "c2c05258e7da066d51d5ebf7d799e2446da59179",
- "reviewed_at": "2026-12-21 15:57 UTC",
+ "reviewed_commit": "f323a7a8632ef413970508859ebc8238f39704e9",
+ "reviewed_at": "2026-12-21 15:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -176,6 +176,15 @@
    "line": 20740,
    "outcome": "not-real",
    "note": "Unreleased branch-only IDs, reissued before any merge"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/services.py",
+   "line": 513,
+   "outcome": "catch-up",
+   "issue": "#381"
   }
  ]
 }
