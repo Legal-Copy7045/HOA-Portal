@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.150.0 — 2026-12-21
+
+Helper insights now lead with the questions the helper could not answer, the helper's welcome prompts payment set-up, and every release note follows one formal layout.
+
+### Added
+
+- Helper insights opens with Questions it couldn't answer: how many of the period's questions were not answered and, for a sysadmin who is also on the board, the kept questions grouped by meaning, each with Answer it. A saved answer goes straight into the Community guide's board questions and answers with every wording of the question; a question that reads like a rule gets no answer box. A sysadmin who is not on the board sees counts by topic only.
+- The helper's welcome card offers Set up payments first, and says so, until the getting-started payment step is done or skipped.
+
+### Changed
+
+- What people ask on Helper insights lists every question type, the ones it could not answer first, each with an answered and not-answered bar.
+- On the helper's welcome card, Ask me anything sits on the line of suggestions and Hide me sits at the top right beside the heading; the suggestions are shortened (Getting around, Approvals) so they fit one line on a desktop.
+- Every release note, past and future, follows one layout: a summary, any Action needed lines, then Added, Changed, Removed, Fixed, Security and Maintenance. Older Action needed lines now show highlighted on the update review page.
+
+### Maintenance
+
+- A recorded reason for the pay-code check of whether a home has a login, and one false positive allowed by commit in the secret scan.
+- A test keeps every new release note in the formal layout.
+
 ## 0.149.0 — 2026-12-20
 
 A tidier sign-in page and pay codes only for homes without a login.
