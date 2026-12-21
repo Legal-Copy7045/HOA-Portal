@@ -188,3 +188,8 @@ def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(
     assert bodies == ["Moved them today"]
     board_bodies = {m.body for m in threads.messages_for("violation", v, w["board"])}
     assert board_bodies == {"The bins are the tenant's", "Moved them today"}
+    # The seller keeps their own message but never reads the buyer's (SIR-001).
+    as_seller = Violation.objects.for_user(w["owner"]).filter(pk=v.pk).first()
+    if as_seller is not None:
+        seller_bodies = [m.body for m in threads.messages_for("violation", as_seller, w["owner"])]
+        assert seller_bodies == ["The bins are the tenant's"]

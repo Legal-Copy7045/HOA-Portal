@@ -2820,6 +2820,14 @@ def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
         raise AgendaError(str(exc)) from exc
 
 
+def live_minutes_waiting(meeting) -> bool:
+    """Minutes taken live and not yet published from their own step: the
+    agenda's Publish to owners waits for them (SIR-505)."""
+    from governance.models import LiveMinutes
+
+    return LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists()
+
+
 def publish(
     meeting,
     *,
@@ -2846,17 +2854,14 @@ def publish(
         raise AgendaError("An executive session is board only: nothing is published.")
     if meeting.status != MeetingStatus.HELD:
         raise AgendaError("Publish once the meeting is marked held.")
-    if not _from_live_minutes:
-        # Minutes taken live are published only through their own step: the
-        # board's majority, no open phone-vote dispute, no hold (CodeRabbit
-        # sweep). Once published, a republish here adds a version as before.
-        from governance.models import LiveMinutes
-
-        if LiveMinutes.objects.filter(meeting=meeting, published_at__isnull=True).exists():
-            raise AgendaError(
-                "These minutes were taken live: publish them from the minutes page once a "
-                "majority of the board approves them."
-            )
+    # Minutes taken live are published only through their own step: the
+    # board's majority, no open phone-vote dispute, no hold (CodeRabbit
+    # sweep). Once published, a republish here adds a version as before.
+    if not _from_live_minutes and live_minutes_waiting(meeting):
+        raise AgendaError(
+            "These minutes were taken live: publish them from the minutes page once a "
+            "majority of the board approves them."
+        )
     for item in meeting_items(meeting):
         if item.private and item.publish_outcome and not item.public_outcome_text.strip():
             raise AgendaError("A private outcome marked for publishing has no text.")

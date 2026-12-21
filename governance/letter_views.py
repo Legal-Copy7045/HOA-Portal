@@ -143,7 +143,9 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         "can_approve": policy.can(request.user, "letter.approve")
         and (
             letter.sent_for_approval_by_id != request.user.pk
-            or approval_rules.starter_could_finish(service.APPROVE_RULE, request.user)
+            or approval_rules.starter_could_finish(
+                service.APPROVE_RULE, request.user, started_at=letter.sent_for_approval_at
+            )
         ),
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),

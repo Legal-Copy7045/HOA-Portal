@@ -290,6 +290,7 @@ def test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then(data)
     _head, rows = report.build(as_of=past)
     (row,) = [r for r in rows if r[1] == "1001"]
     assert row[6] == report_money(0) and row[7] == report_money(30000)
+    assert row[4] == "Paid after this date"
     _head, rows = report.build(as_of=today)
     assert not [r for r in rows if r[1] == "1001"]
 

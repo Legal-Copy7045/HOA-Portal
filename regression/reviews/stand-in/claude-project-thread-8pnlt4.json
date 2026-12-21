@@ -1,0 +1,128 @@
+{
+ "branch": "part1",
+ "reviewed_commit": "427876acb86f2c52ab72d6fef8867ce793f72fd1",
+ "reviewed_at": "2026-12-21 17:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The new era filter on violation threads only protects buyers: a former owner still reads the buyer's later messages",
+   "file": "comms/threads.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "Former owners read only messages from their own ownership period (sale day split at the recorded moment); test extended"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A tenant who made a booking can no longer see the purpose they wrote on it",
+   "file": "community/reservation_views.py",
+   "line": 234,
+   "outcome": "fixed",
+   "note": "The person who made the booking sees its purpose"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A held staff reply from an unconfirmed sender is still linked to the staff member",
+   "file": "comms/inbox_receive.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "Reply-code owner linked only when the email is not held"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The as-of open invoices report shows the current status and leaves out invoices voided or rejected after the date",
+   "file": "reports/registry.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "Paid-later invoices show Paid after this date; voided-later part queued in #411"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Violation thread era filter has no upper bound: a seller still reads the buyer's messages on a carried notice",
+   "file": "comms/threads.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new fresh check on switching the assistant on alone raises FreshCheckNeeded that no caller catches: a 403 page with no prompt",
+   "file": "core/features.py",
+   "line": 1253,
+   "outcome": "fixed",
+   "note": "Setup step asks for the fresh check before saving when a two-person feature is switched on (features.needs_fresh_to_turn_on); config import already requires a fresh check"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The 'link the reply code's owner only when they sent it' fix covers UNKNOWN_SENDER only: CANNOT_POST and STAFF_CONFIRM holds still link a stranger's email to that person",
+   "file": "comms/inbox_receive.py",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The letter page and My items ask starter_could_finish without started_at, so the sender never sees Approve once the rule escalates, though the service would allow it",
+   "file": "governance/letter_views.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Approve-button check passes the sent time so the escalation days count"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'Publish to owners' and its preview still show for a meeting whose live minutes aren't published, and the service now refuses it",
+   "file": "governance/agenda.py",
+   "line": 2849,
+   "outcome": "fixed",
+   "note": "Publish to owners hidden while live minutes wait (agenda.live_minutes_waiting)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The 'as of' open-invoices report leaves out invoices voided after the date and shows today's status for paid ones",
+   "file": "reports/registry.py",
+   "line": 357,
+   "outcome": "catch-up",
+   "note": "Status label fixed; invoices voided after the date need the void date",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The booking form still promises 'only the board and manager see this', but the purpose is now shown to the home's tenants and view-only contacts too",
+   "file": "community/reservation_views.py",
+   "line": 234,
+   "outcome": "fixed",
+   "note": "Form wording: only your home, the board and the manager see this"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The passkey list still offers Remove based on a count that includes methods in their 24-hour wait, and the refusal then says 'your only passkey'",
+   "file": "accounts/mfa_views.py",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "Passkey list counts only working methods; a waiting one keeps Remove; refusal wording explains the wait"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A copy made by a co-owner is now recorded and emailed as theirs, so the owner who voted isn't emailed and loses their own-copy access after a sale",
+   "file": "governance/amendment_copies.py",
+   "line": 280,
+   "outcome": "catch-up",
+   "note": "Who owns a recovered copy is a product choice; queued",
+   "issue": "411"
+  }
+ ]
+}

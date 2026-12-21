@@ -216,14 +216,11 @@ def store(
                 written.append(email.original.name)
                 email.save()
                 people = inbox.people_for_address(parsed.sender_address)
-                # The reply code's owner is linked only when the sender is
-                # them (CodeRabbit sweep): an unknown sender using a
-                # forwarded reply address is never recorded as that owner.
-                if (
-                    match.person is not None
-                    and match.person not in people
-                    and match.hold != InboxHold.UNKNOWN_SENDER
-                ):
+                # The reply code's owner is linked only when the email was
+                # accepted as theirs (CodeRabbit sweep; SIR-003): a held email
+                # (unknown sender, staff to confirm, can't post) sent from
+                # another address is never recorded as that person's.
+                if match.person is not None and match.person not in people and not match.hold:
                     people.insert(0, match.person)
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)

@@ -235,14 +235,28 @@ def _in_owners_era(lot_id, at, user) -> bool:
     2026-11 A4): only what came once their ownership began, the sale day
     split at the moment the transfer was recorded (EXP-002)."""
     roles = policy.roles_for(user)
-    since = roles.lot_since.get(lot_id)
-    if since is None:
-        return True
-    moment = {(lot, day): when for lot, day, when in roles.era_moments}.get((lot_id, since))
+    moments = {(lot, day): when for lot, day, when in roles.era_moments}
     day = timezone.localdate(at)
-    if moment is None:
-        return day >= since
-    return day > since or (day == since and at >= moment)
+    since = roles.lot_since.get(lot_id)
+    if since is not None:
+        moment = moments.get((lot_id, since))
+        if moment is None or day != since:
+            if day >= since:
+                return True
+        elif at >= moment:
+            return True
+    periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
+    if since is None and not periods:
+        return True  # not an owner-side reader of this home (handled by access)
+    # A seller who can still open a carried notice reads only what came in
+    # their own time, never the buyer's messages after the sale (SIR-001).
+    for start, end in periods:
+        if start <= day < end:
+            return True
+        moment = moments.get((lot_id, end))
+        if day == end and moment is not None and at < moment:
+            return True
+    return False
 
 
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):

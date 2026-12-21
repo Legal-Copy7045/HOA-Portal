@@ -372,7 +372,8 @@ def open_invoices(as_of):
                 i.number,
                 i.invoice_date,
                 i.due_date or "",
-                _state(i),
+                # Paid in full only after the date: it was open then (SIR-004).
+                "Paid after this date" if i.state == "paid" else _state(i),
                 money(i.amount_cents),
                 money(paid),
                 money(i.amount_cents - paid),

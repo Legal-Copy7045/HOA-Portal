@@ -222,7 +222,7 @@ def test_board_written_faq_and_event_titles_are_masked(production):
     report = maskcopy.mask("default")
     after = _all_text()
     assert name2 not in after
-    assert "about the lawn" in after  # the rest of the wording stays
+    assert "about the lawn" not in after  # typed text becomes placeholder text
     assert report.residual == []
 
 

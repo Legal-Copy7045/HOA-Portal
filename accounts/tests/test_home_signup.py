@@ -503,6 +503,9 @@ def test_a_board_email_correction_during_acceptance_refuses_the_co_owner_link(co
     user = _signed_up(morgan, "morgan@example.com")
     with mock.patch("accounts.tasks.send_invitation.defer"):
         inv = home_signup.invite_co_owner(user, casey.pk, email="casey@example.com")
+    with system_access("t"):
+        Invitation.objects.filter(pk=inv.pk).update(sent_at=timezone_now())
+        inv.refresh_from_db()
     real = services._matches_record
     calls = []
 

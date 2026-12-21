@@ -1174,7 +1174,9 @@ def my_items(user) -> list:
             letter.state == LetterState.BOARD_REVIEW
             and (
                 letter.sent_for_approval_by_id != user.pk
-                or approval_rules.starter_could_finish(APPROVE_RULE, user)
+                or approval_rules.starter_could_finish(
+                    APPROVE_RULE, user, started_at=letter.sent_for_approval_at
+                )
             )
             and can(user, "letter.approve")
         ):

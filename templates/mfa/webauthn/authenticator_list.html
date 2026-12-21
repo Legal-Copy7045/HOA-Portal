@@ -54,7 +54,7 @@
                         {% comment %}0.119.0 (owner 2026-12-16): Edit and Remove are two buttons set apart, never one underlined run of text.{% endcomment %}
                         <td class="actions" data-testid="passkey-actions">
                             <a class="btn secondary small" href="{% url 'mfa_edit_webauthn' pk=authenticator.pk %}">{% translate "Edit" %}</a>
-                            {% if can_remove %}<a class="btn danger small" href="{% url 'mfa_remove_webauthn' pk=authenticator.pk %}">{% translate "Remove" %}</a>{% endif %}
+                            {% if can_remove or authenticator.pk in waiting_ids %}<a class="btn danger small" href="{% url 'mfa_remove_webauthn' pk=authenticator.pk %}">{% translate "Remove" %}</a>{% endif %}
                         </td>
                     {% endelement %}
                 {% endfor %}

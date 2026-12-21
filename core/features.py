@@ -1063,6 +1063,18 @@ def needs_fresh_for_rule(rule: str, request) -> bool:
     return not fresh_mfa.is_fresh(request, seconds=approval_rules.fresh_seconds(rule, request))
 
 
+def needs_fresh_to_turn_on(key: str, request) -> bool:
+    """Whether switching ``key`` on from this request must first ask for the
+    fresh check its two-person rule asks for (alone or as the proposer;
+    stand-in review SIR-502), so a page can prompt instead of refusing."""
+    if key not in SECOND_PERSON_ON:
+        return False
+    from core import approval_rules
+
+    rule = SECOND_PERSON_ON[key]
+    return approval_rules.fresh_on(rule) and needs_fresh_for_rule(rule, request)
+
+
 def security_switch_count(key: str) -> int:
     """How many people a sign-in feature affects (phone codes: their users)."""
     if key == "phone_signin":

@@ -19,7 +19,8 @@ from django.shortcuts import redirect
 from accounts.mfa_adapter import STRONG
 
 LAST_ONE = (
-    "This is your only passkey or authenticator app, so it cannot be removed. "
+    "This is the only passkey or authenticator app you can sign in with now (a new one "
+    "works once its 24-hour wait is over), so it cannot be removed. "
     "Add a new passkey (or an authenticator app) first, then remove this one."
 )
 
@@ -27,8 +28,18 @@ LAST_ONE = (
 class ListPasskeysView(ListWebAuthnView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        strong = Authenticator.objects.filter(user=self.request.user, type__in=STRONG).count()
+        from accounts.new_methods import waiting_ids
+
+        # Only methods that work now count (SIR-508): one in its 24-hour wait
+        # is not a second way in yet.
+        waiting = waiting_ids(self.request.user)
+        strong = (
+            Authenticator.objects.filter(user=self.request.user, type__in=STRONG)
+            .exclude(pk__in=waiting)
+            .count()
+        )
         context["can_remove"] = strong > 1
+        context["waiting_ids"] = waiting  # a waiting one may always be removed
         return context
 
 

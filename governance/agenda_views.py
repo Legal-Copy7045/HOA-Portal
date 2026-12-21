@@ -802,7 +802,8 @@ def meeting_agenda_context(request, meeting) -> dict:
         "can_prepare": policy.can(user, "agenda.prepare"),
         "can_publish": policy.can(user, "agenda.publish")
         and meeting.status == MeetingStatus.HELD
-        and meeting.kind != MeetingKind.EXECUTIVE,
+        and meeting.kind != MeetingKind.EXECUTIVE
+        and not agenda.live_minutes_waiting(meeting),
         "started": timezone.now() >= meeting.starts_at,
         # An executive session takes private items only: the form starts ticked.
         "form": ItemForm(
