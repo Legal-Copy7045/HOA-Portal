@@ -40,7 +40,7 @@
   since: "0.151.0"
   docs: docs/manual/security.md
   match: ["^unit:accounts/tests/test_signin_insights\\.py", "^unit:core/tests/test_url_matrix\\.py::.*\\[(signin_insights|password_purge|passkey_canceled)\\]", "^manual:sign-in insights and removing passwords"]
-- feature: "Fewer setup nudges (owner 2026-12-21): one Finish setting up · N left item naming what is left, with Not now (30 days) and Don't show again, held back during the visit that finished the owner setup steps; no backup sign-in to-do for owners; Acorn's welcome points to it; statement emails name autopay only for homes without it; a skipped Paying step has no check mark"
+- feature: "Fewer setup nudges (owner 2026-12-21): one Finish setting up · N left item naming what is left, with Not now (30 days) and Don't show again, held back for eight hours after the owner setup steps; no backup sign-in to-do for owners; Acorn's welcome points to it; statement emails name autopay only for homes without it; a skipped Paying step has no check mark"
   since: "0.151.0"
   docs: docs/manual/owners.md
   match: ["^unit:community/tests/test_finish_setting_up\\.py", "^unit:community/tests/test_acorn_newcomer\\.py::test_he_points_to_finish_setting_up", "^unit:accounts/tests/test_backup_reminder\\.py::test_homeowners_get_no_backup_to_do", "^manual:fewer setup nudges"]

@@ -502,11 +502,13 @@ def _done(request, practice=None):
         wiz.mark(request.user, wiz.DONE, request=request)
         row = wiz.progress(request.user)
         reach = _reach_context(request)
-        from community import newcomer
+        from community import checklist
 
         # Skipping Paying records the step, but only payments that are set up earn the
-        # check mark (owner 2026-12-21: a skipped step showed as done).
-        pay_set = bool(row and row.pay_at) and not newcomer.payment_link(request.user, request)
+        # check mark (owner 2026-12-21: a skipped step showed as done; stand-in SIR-1105:
+        # a skipped getting-started step is not automatic payments either).
+        autopay = checklist.autopay_on(request.user, request)
+        pay_set = bool(row and row.pay_at) and autopay is not False
     else:
         from types import SimpleNamespace
 

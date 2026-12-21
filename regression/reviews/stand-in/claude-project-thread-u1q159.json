@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "38d35aabf6e0d931941a401d6733fbea0dd9d789",
- "reviewed_at": "2026-12-21 20:21 UTC",
+ "reviewed_commit": "dbbf65edd5c71cc37f500481f429cd2f1fb348de",
+ "reviewed_at": "2026-12-21 22:43 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -679,6 +679,60 @@
    "outcome": "catch-up",
    "note": "low polish; Steve's rule: UI lows go to catch-up",
    "issue": "416"
+  },
+  {
+   "id": "SIR-1106",
+   "severity": "low",
+   "title": "Finish setting up stays hidden for the whole welcome window for an owner who stays signed in after the wizard",
+   "file": "community/checklist.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "Finish setting up now waits HOLD_HOURS (8) after the owner setup steps, not for a new sign-in"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "medium",
+   "title": "Finish setting up waits for a 'next sign-in' that a 90-day owner session never brings, so most new owners never see the item in the 90-day checklist window",
+   "file": "community/checklist.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "Finish setting up now waits HOLD_HOURS (8) after the owner setup steps, not for a new sign-in"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "medium",
+   "title": "Blank reset's owner-elected seat for a homeless sysadmin raises 'End <name>'s board seat: They no longer own a home here' on the live portal's first day",
+   "file": "community/demo/attach.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "End-their-seat warning waits for setup mode to end"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "When only optional steps are left (now including an owner's passkey step) the old card shows instead of the new item: no Not now, 'Next: ...' and 'N of M', Continue into the flow",
+   "file": "community/checklist.py",
+   "line": 689,
+   "outcome": "fixed",
+   "note": "Finish setting up card has Not now (30 days) and Don't show again"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "low",
+   "title": "The summary line asks an owner who already has a passkey for 'a passkey' when the step is a backup method",
+   "file": "community/checklist.py",
+   "line": 660,
+   "outcome": "fixed",
+   "note": "summary says a backup sign-in when the step is a backup"
+  },
+  {
+   "id": "SIR-1105",
+   "severity": "low",
+   "title": "Done page still ticks Paying for a skipped step when the getting-started autopay step was skipped",
+   "file": "community/owner_setup_views.py",
+   "line": 509,
+   "outcome": "fixed",
+   "note": "done page ticks Paying only when automatic payments are really on"
   }
  ]
 }

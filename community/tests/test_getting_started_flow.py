@@ -84,7 +84,8 @@ def test_skipped_steps_stay_waiting_on_the_card(client, w):
     client.get(_step_url("contact"))  # skipped signin
     assert not next(s for s in checklist.steps(w["owner"]) if s.key == "signin").done
     home = client.get(reverse("home")).content.decode()
-    assert "Finish setting up" in home and "a passkey" in home
+    # Stand-in SIR-1104: this owner already has one method, so the step is a backup.
+    assert "Finish setting up" in home and "a backup sign-in" in home
     # The flow starts again at the first step still waiting.
     assert client.get(FLOW)["Location"] == _step_url("signin")
 

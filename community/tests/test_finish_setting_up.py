@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from community import checklist
 from community.tests.factories import LotFactory, make_member
+from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
@@ -28,17 +29,21 @@ def _owner(minutes_ago: int = 24 * 60):
 
 def test_the_wizard_visit_holds_the_item_back_and_the_next_sign_in_shows_it(client):
     from community import owner_setup as wiz
+    from community.models import OwnerSetupProgress
 
     owner = _owner()
     client.force_login(owner)  # signs in, then finishes the wizard in this visit
     for step in (wiz.HOME, wiz.REACH, wiz.PAY, wiz.HELPER, wiz.DONE):
         wiz.mark(owner, step)
-    owner = get_user_model().objects.get(pk=owner.pk)
     assert checklist.first_visit(owner)
     assert "Finish setting up" not in client.get(reverse("home")).content.decode()
-    client.logout()
-    client.force_login(owner)  # the next sign-in
-    owner = get_user_model().objects.get(pk=owner.pk)
+    # Stand-in SIR-1101: a later visit, still signed in (owners stay signed in 90 days).
+    later = timezone.now() + datetime.timedelta(hours=checklist.HOLD_HOURS, minutes=1)
+    assert not checklist.first_visit(owner, now=later)
+    with system_access("t"):
+        OwnerSetupProgress.objects.filter(person__user=owner).update(
+            finished_at=timezone.now() - datetime.timedelta(hours=checklist.HOLD_HOURS, minutes=1)
+        )
     assert not checklist.first_visit(owner)
     assert "Finish setting up · " in client.get(reverse("home")).content.decode()
 
@@ -88,8 +93,35 @@ def test_a_skipped_paying_step_has_no_check_mark(client):
     for step in (wiz.HOME, wiz.REACH, wiz.PAY):
         wiz.mark(owner, step)
     client.force_login(owner)
-    with mock.patch("community.newcomer.payment_link", return_value="/account/"):
+    # Stand-in SIR-1105: off, even when the getting-started step was skipped.
+    with mock.patch("community.checklist.autopay_on", return_value=False):
         page = client.get(reverse("owner_setup_step", args=[wiz.DONE])).content.decode()
     row = page[page.index('data-testid="wizard-done-pay"') :]
     row = row[: row.index("</li>")]
     assert "set it up any time on My account" in row
+
+
+def test_a_seat_without_a_home_waits_for_the_end_of_setup():
+    """Stand-in SIR-1102: a Blank start seats the first board member before the register
+    import links their home, so "End their seat" waits for setup mode to end."""
+    from core import my_items, setup_mode
+
+    board = make_member(board=True)
+    with mock.patch.object(setup_mode, "on", return_value=True):
+        titles = [i.title for i in my_items.items_for(board)]
+        assert not any(t.startswith("End ") and t.endswith("board seat") for t in titles)
+    with mock.patch.object(setup_mode, "on", return_value=False):
+        titles = [i.title for i in my_items.items_for(board)]
+        assert any(t.startswith("End ") and t.endswith("board seat") for t in titles)
+
+
+def test_the_summary_names_a_backup_when_the_owner_has_a_passkey():
+    """Stand-in SIR-1104."""
+    found = checklist.Checklist(
+        [
+            checklist.Step("signin", "Add a backup sign-in method", "", "/", False, "Set up"),
+            checklist.Step("contact", "Check your contact details", "", "/", False, "Open"),
+        ]
+    )
+    count, line = checklist.summary(found)
+    assert count == 2 and "a backup sign-in" in line and "a passkey" not in line

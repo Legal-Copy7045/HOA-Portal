@@ -438,7 +438,11 @@ def items_for(user) -> list[Item]:
                     nav="approvals",
                 )
             )
-    if can(user, "seat.manage"):
+    from core import setup_mode
+
+    # Stand-in SIR-1102: not while setting up (a Blank start seats the first board
+    # member before the register import has linked anyone's home).
+    if can(user, "seat.manage") and not setup_mode.on():
         # Board members selling their home resign first (D66): an
         # owner-elected seat whose holder no longer owns a home here (every
         # new seat is owner-elected since 0.88.0; seats stored before as

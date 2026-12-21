@@ -40,7 +40,14 @@ SNOOZE_DAYS = 30
 # for their next sign-in.
 
 
-def first_visit(user) -> bool:
+HOLD_HOURS = 8
+
+
+def first_visit(user, now=None) -> bool:
+    """Owner 2026-12-21 ("delay some of the messages to a later sign-in"): Finish setting up
+    waits while the owner setup steps were finished less than HOLD_HOURS ago, so the visit
+    that ran them ends without one more ask. Timed, not by sign-in (stand-in SIR-1101): an
+    owner stays signed in for 90 days, so a later visit rarely starts with a sign-in."""
     from community import owner_setup
 
     if not getattr(user, "is_authenticated", False):
@@ -48,8 +55,8 @@ def first_visit(user) -> bool:
     finished = owner_setup.finished_at(user)
     if finished is None:
         return False
-    last = getattr(user, "last_login", None)
-    return last is None or last <= finished
+    now = now or timezone.now()
+    return now - finished < datetime.timedelta(hours=HOLD_HOURS)
 
 
 DISMISSIBLE = frozenset({"texts", "autopay"})
@@ -531,8 +538,9 @@ def _has_asked(user) -> bool:
     )
 
 
-def _autopay_step(user, roles, marks, request) -> Step | None:
-    from community.models import HelpMark
+def _autopay_offer(user, roles, request) -> tuple[list, bool] | None:
+    """(this owner's payable homes, automatic payments on for one of them), or None where
+    the step is not offered."""
     from payments.autopay import OFF, autopay_enabled, state
     from payments.checkout import payable_lot_ids
 
@@ -546,7 +554,16 @@ def _autopay_step(user, roles, marks, request) -> Step | None:
 
     with system_access("own checklist autopay"):
         accounts = list(Account.objects.filter(lot_id__in=lots, closed_on__isnull=True))
-    on = any(state(a.pk).status != OFF for a in accounts)
+    return lots, any(state(a.pk).status != OFF for a in accounts)
+
+
+def _autopay_step(user, roles, marks, request) -> Step | None:
+    from community.models import HelpMark
+
+    offer = _autopay_offer(user, roles, request)
+    if offer is None:
+        return None
+    lots, on = offer
     return Step(
         "autopay",
         term_text("Pay {terms} automatically"),
@@ -662,13 +679,27 @@ SHORT = {  # in the order the summary names them
 }
 
 
+def autopay_on(user, request) -> bool | None:
+    """Automatic payments on for one of this owner's homes (a skipped step does not count),
+    or None where the step is not offered (stand-in SIR-1105: the wizard's done page)."""
+    from core import policy
+
+    offer = _autopay_offer(user, policy.roles_for(user), request)
+    return None if offer is None else offer[1]
+
+
 def summary(found: Checklist) -> tuple[int, str]:
     """(steps left, a short "contact details, automatic payments and a passkey" line) for
     the one Finish setting up item: the steps that set something up first, the reading
     ones after (owner 2026-12-21: one combined, dismissible item)."""
     left = [s for s in found.waiting if not s.in_my_items]
     keys = {s.key for s in left}
-    named = [words for key, words in SHORT.items() if key in keys][:3]
+    backup = any(s.key == "signin" and s.title.startswith("Add a backup") for s in left)
+    named = [
+        "a backup sign-in" if key == "signin" and backup else words
+        for key, words in SHORT.items()
+        if key in keys
+    ][:3]
     if not named:
         named = [s.title[0].lower() + s.title[1:] for s in left[:2]]
     if len(named) > 1:
