@@ -403,12 +403,14 @@ def test_no_setup_link_where_a_reset_is_needed(stuck, board, why):
 def test_accepting_refuses_if_the_login_enrolled_meanwhile(stuck, board):
     _, token = _invite(stuck, board)
     enroll_totp(stuck.user)
+    before = User.objects.get(pk=stuck.user_id).password
     browser = Client()
     browser.get(reverse("invite_landing", args=[token]))
     response = browser.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response.status_code == 200 and b"no longer valid" in response.content
     assert "_auth_user_id" not in browser.session
-    assert not User.objects.get(pk=stuck.user_id).check_password(NEW_PASSWORD)
+    # Refused before anything changed: the login's password field is as it was.
+    assert User.objects.get(pk=stuck.user_id).password == before
 
 
 def test_only_the_board_sends_a_setup_link(client, stuck):

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "dcbec61743180b2709019cb3fb03ba5e56d55f2e",
- "reviewed_at": "2026-12-21 15:54 UTC",
+ "reviewed_commit": "c2c05258e7da066d51d5ebf7d799e2446da59179",
+ "reviewed_at": "2026-12-21 15:57 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -149,6 +149,33 @@
    "line": 251,
    "outcome": "fixed",
    "note": "Hint states 12 characters; docs say Sign-in and security"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The 'login enrolled meanwhile' test no longer exercises the setup-again password path",
+   "file": "accounts/tests/test_enrollment_review.py",
+   "line": 408,
+   "outcome": "fixed",
+   "note": "Refusal test now checks the password field is unchanged; the elevated password path is tested in community/tests/test_commands.py"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The sysadmin setup manual, the POC README and the demo test guide still say 'choose a password' as the first sign-up step",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "sysadmin-setup, POC README, demo guide point to Rather use a password? / Continue"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "UNIT-34400..34417 were reassigned to different tests, against the file's never-renumber rule",
+   "file": "regression/ids/unit.yaml",
+   "line": 20740,
+   "outcome": "not-real",
+   "note": "Unreleased branch-only IDs, reissued before any merge"
   }
  ]
 }
