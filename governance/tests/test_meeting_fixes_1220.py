@@ -415,6 +415,10 @@ def test_a_house_number_before_a_street_is_not_kept_as_a_year():
     protected, kept = motion_words._protect("repair at 1984 Hillcrest Road for $2,400 in 2027")
     assert "1984 Hillcrest Road" in protected
     assert sorted(kept.values()) == ["$2,400", "2027"]
+    # A year the words around say is a year is kept (review SIR-511).
+    for topic in ("Adopt the 2027 Oak Creek Farms budget", "Approve the 2027 road paving"):
+        protected, kept = motion_words._protect(topic)
+        assert list(kept.values()) == ["2027"] and "2027" not in protected
 
 
 def test_the_booklet_keeps_paragraphs_and_wraps_a_long_heading(amend_w):
@@ -432,6 +436,11 @@ def test_the_booklet_keeps_paragraphs_and_wraps_a_long_heading(amend_w):
     p = amendment_booklet._Pages(True, "t")
     lines = p.wrap(amendment_booklet._plain("(a) One.\n(b) Two."), 10, 300)
     assert [" ".join(s.text for s in line) for line in lines] == ["(a) One.", "(b) Two."]
+    # The print edition keeps a struck clause on its own line (review SIR-505).
+    printed = amendment_booklet._Pages(False, "t")
+    runs = amendment_booklet._redline("(a) One.\n(b) Two.\n(c) Three.", "(a) One.\n(c) Three.")
+    text = [" ".join(s.text for s in line) for line in printed.wrap(runs, 10, 400)]
+    assert "(c) Three." in text and not any("] (c)" in line for line in text)
     long_word = p.wrap([("https://example.org/" + "x" * 200, "n")], 10, 100)
     assert len(long_word) > 1
     for page in amendment_booklet.pages(ballot, color=True):
@@ -456,3 +465,14 @@ def test_an_owners_meeting_tables_nothing_and_its_minutes_name_it(live_w):
     first = open_text.splitlines()[0]
     assert first.startswith(f"Minutes of the {m.get_kind_display().lower()}")
     assert "Owners' quorum:" in open_text and "serving board members present" not in open_text
+
+
+def test_a_committee_meetings_minutes_carry_no_board_quorum(live_w):
+    from governance import live_minutes
+
+    b = live_w["board"]
+    m = _owners_meeting(b[0], kind="committee")
+    _post(_client(b[0]), m, "start")
+    open_text, _private = live_minutes.assemble_texts(m)
+    assert open_text.splitlines()[0].startswith("Minutes of the committee meeting")
+    assert "Quorum" not in open_text and "(board)" not in open_text

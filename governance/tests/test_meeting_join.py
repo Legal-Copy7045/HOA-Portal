@@ -437,3 +437,28 @@ def test_every_meeting_form_field_and_refusal_shows_on_the_board_agenda(client, 
     assert response.status_code == 400
     assert 'data-testid="meeting-form-errors"' in response.content.decode()
     assert "still ahead" in response.content.decode()
+
+
+def test_someone_in_the_room_who_opens_the_link_stays_in_the_room(w):
+    # Review SIR-513 (2026-12-21): the page never says "joining online" for a room check-in.
+    m = _started(
+        _create(
+            w["board"][0],
+            attend_mode="both",
+            join_url=LINK,
+            place="new",
+            street="1 Road",
+            town="Exampletown",
+            zip_code="19000",
+        )
+    )
+    owner = _client(w["owner"])
+    page = reverse("meeting_join", args=[m.pk])
+    owner.post(page, {"where": "room"})
+    r = owner.post(page, {"where": "online"}, HTTP_X_REQUESTED_WITH="fetch")
+    assert r.json() == {"ok": True, "url": LINK}
+    owner.post(page, {"where": "online"})
+    html = owner.get(page).content.decode()
+    assert "checked in in the room" in html and "counted as joining online" not in html
+    (e,) = _events(m, w["owner"].person)
+    assert e.where == "room"

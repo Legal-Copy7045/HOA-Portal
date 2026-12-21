@@ -29,9 +29,16 @@ KEEP = re.compile(
     r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?"
     r"(?:,?\s+\d{4})?"
     r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
-    # A year, but never a house number before a street ("1984 Hillcrest Road"): the scrub
-    # must still see the address (review SIR-508, 2026-12-21).
-    rf"|\b(?:19|20)\d{{2}}\b(?!\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b)",
+    r"|\b(?:19|20)\d{2}\b",
+    re.I,
+)
+# A bare year followed by a street ("1984 Hillcrest Road") is a house number: left for the
+# scrub to take out with the address (review SIR-508), unless a word before it says it is a
+# year ("the 2027 Oak Creek Farms budget", "in 2027"; review SIR-511).
+BARE_YEAR = re.compile(r"(?:19|20)\d{2}")
+STREET_AFTER = re.compile(rf"\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b", re.I)
+YEAR_WORDS = re.compile(
+    r"\b(?:the|in|of|for|fiscal|by|until|since|from|to|during|before|after|year|through)\s*$",
     re.I,
 )
 
@@ -44,6 +51,12 @@ def _protect(text: str) -> tuple[str, dict[str, str]]:
     kept: dict[str, str] = {}
 
     def one(m):
+        if (
+            BARE_YEAR.fullmatch(m.group(0))
+            and STREET_AFTER.match(text, m.end())
+            and not YEAR_WORDS.search(text, 0, m.start())
+        ):
+            return m.group(0)
         key = f"KEPT{len(kept) + 1}"
         kept[key] = m.group(0)
         return key

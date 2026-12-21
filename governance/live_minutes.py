@@ -221,6 +221,19 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
 def _attendance_lines(meeting, live_row) -> list[str]:
     from governance import checkin
 
+    if meeting.kind == MeetingKind.COMMITTEE:
+        # A committee meeting: who was there, never the board's quorum (review SIR-502).
+        people = checkin.arrivals(meeting)
+        if not people:
+            return []
+        return [
+            "Present: "
+            + "; ".join(
+                f"{r['name']} ({_time(r['at'])}{', added by the chair' if r['walk_in'] else ''})"
+                for r in people
+            )
+            + "."
+        ]
     board = live.attendance(meeting)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]

@@ -222,8 +222,9 @@ class _Pages:
         out = []
         for text, kind in runs:
             if kind == DEL and text.strip():
-                lead = " " if text != text.lstrip() else ""
-                trail = " " if text != text.rstrip() else ""
+                # The spaces and line breaks around stay outside the brackets (review SIR-505).
+                lead = text[: len(text) - len(text.lstrip())]
+                trail = text[len(text.rstrip()) :]
                 text = f"{lead}[{text.strip()}]{trail}"
             out.append((text, kind))
         return out

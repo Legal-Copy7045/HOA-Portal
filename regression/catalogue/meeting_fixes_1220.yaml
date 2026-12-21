@@ -18,7 +18,7 @@
 - feature: "Join the online meeting: the video link (Teams, Zoom) opens in a new window from the click and the join is logged in the background (no redirect after a form post, which the form-action policy blocked); without JavaScript the join page offers the link once the join is logged"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_join\\.py::test_joining_", "^manual:meeting fixes 1220: join a Teams"]
+  match: ["^unit:governance/tests/test_meeting_join\\.py::test_(joining_|someone_in_the_room)", "^manual:meeting fixes 1220: join a Teams"]
 - feature: "Bring forward several items at once: the chair checks every item; all in one transaction, one refusal brings none forward; at most 20"
   since: "0.150.0"
   docs: docs/decisions.md
@@ -26,7 +26,7 @@
 - feature: "Any meeting runs live: owners' (annual, special) and committee meetings start on the live page; their typed agenda becomes items; agenda, notes, attendance, owners' quorum of homes and the meeting's votes, elections and amendment ballots; no board motions, owner-vote requests, bring-forward or executive session there"
   since: "0.150.0"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(an_owners_or_committee|an_owners_meeting_tables|the_board_votes_on_no_motion|owners_and_the_manager_still)", "^manual:meeting fixes 1220: run an annual meeting live"]
+  match: ["^unit:governance/tests/test_meeting_fixes_1220\\.py::test_(an_owners_or_committee|an_owners_meeting_tables|a_committee_meetings_minutes|the_board_votes_on_no_motion|owners_and_the_manager_still)", "^manual:meeting fixes 1220: run an annual meeting live"]
 - feature: "Word it as a motion: the AI phrases a typed topic as a formal motion (\"Resolved, that the Board of Directors ...\") in the box for the board to edit; board only (agenda.send), only while the AI can be used; names and addresses out, amounts and dates kept by placeholders; audited by length only"
   since: "0.150.0"
   docs: docs/decisions.md

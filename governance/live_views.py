@@ -601,21 +601,27 @@ def meeting_join(request, pk):
             if request.headers.get("X-Requested-With") == "fetch":
                 return JsonResponse({"ok": False}, status=400)
             return redirect("meeting_join", pk=meeting.pk)
-        if where == "online" and not _me_in(meeting, request.user):
-            # Nothing was logged (before the join window opens): no link yet (review
-            # SIR-504, 2026-12-21).
-            messages.info(request, "The meeting isn't open to join yet. Come back near the start.")
-            if request.headers.get("X-Requested-With") == "fetch":
-                return JsonResponse({"ok": False}, status=409)
-            return redirect("meeting_join", pk=meeting.pk)
         if where == "online":
             # Owner 2026-12-20: a redirect to the video link after a form post is blocked by
             # the site's form-action policy (an untitled blank page). The page's script posts
             # in the background and opens the link this answer gives in the window it opened;
-            # without the script this page comes back offering the link. Either way the link
-            # is given only after the join is logged, and it is the stored one (https, checked
-            # when saved), never one from the request.
-            if request.headers.get("X-Requested-With") == "fetch":
+            # without the script this page comes back offering the link. The link is given
+            # only once the join is logged (review SIR-504), and it is the stored one (https,
+            # checked when saved), never one from the request. A login with no person in the
+            # directory can't be logged and gets the link as before (review SIR-512).
+            fetch = request.headers.get("X-Requested-With") == "fetch"
+            state = _join_state(meeting, request.user)
+            if state == "out":
+                messages.info(
+                    request, "The meeting isn't open to join yet. Come back near the start."
+                )
+                if fetch:
+                    return JsonResponse({"ok": False}, status=409)
+                return redirect("meeting_join", pk=meeting.pk)
+            if state == "room":
+                # Already checked in in the room: the log keeps that (review SIR-513).
+                messages.info(request, "You're checked in in the room. The online link opens too.")
+            if fetch:
                 return JsonResponse({"ok": True, "url": meeting.join_url})
             request.session[_JOINED_KEY.format(meeting.pk)] = True
             return redirect("meeting_join", pk=meeting.pk)
@@ -630,12 +636,24 @@ def meeting_join(request, pk):
             "early": not attendance_log.join_open(meeting) and not checkin.ended(meeting),
             "meeting_url": _after_checkin(request.user, meeting),
             "me_in": _me_in(meeting, request.user),
-            # Only while they are still logged as in (review SIR-504: not after leaving).
+            # Only while they are still in (review SIR-504: not after leaving).
+            "join_state": _join_state(meeting, request.user),
             "joined_online": meeting.is_online
             and bool(request.session.get(_JOINED_KEY.format(meeting.pk)))
-            and _me_in(meeting, request.user),
+            and _join_state(meeting, request.user) != "out",
         },
     )
+
+
+def _join_state(meeting, user) -> str:
+    """ "none" (a login with no person: can't be logged), "out", "room" or "in"."""
+    me = checkin._person(user)
+    if me is None:
+        return "none"
+    where = attendance_log.where_in(meeting, me.pk)
+    if where is None:
+        return "out"
+    return "room" if where == "room" else "in"
 
 
 def _me_in(meeting, user) -> bool:

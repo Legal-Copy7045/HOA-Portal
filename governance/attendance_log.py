@@ -135,6 +135,15 @@ def is_in(meeting, person_id) -> bool:
     return last is not None and last.kind == AttendanceKind.JOINED
 
 
+def where_in(meeting, person_id) -> str:
+    """Where someone's open visit is ("online", "room", or "" for another way
+    in), or None when they are not in."""
+    last = _last(meeting, person_id)
+    if last is None or last.kind != AttendanceKind.JOINED:
+        return None
+    return last.where or ""
+
+
 def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True, at=None):
     """Record that someone joined, unless they are already in. ``own``: the
     person did it on their own device (their device kind is kept); the

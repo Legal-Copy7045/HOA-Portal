@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xzuex0",
- "reviewed_commit": "edf489c348c581917b7f5c559f417fd33446f895",
- "reviewed_at": "2026-12-21 16:41 UTC",
+ "reviewed_commit": "9f5efa1806dfa64318d26dc0da711966fcc4edec",
+ "reviewed_at": "2026-12-21 17:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -28,9 +28,12 @@
    "severity": "medium",
    "title": "Live minutes of an owners' or committee meeting are titled 'board meeting' and carry the board's quorum line",
    "file": "governance/live_minutes.py",
-   "line": 308,
+   "line": 261,
    "outcome": "fixed",
-   "note": "minutes title names the meeting kind; owners' quorum of homes for annual/special"
+   "history": [
+    "fixed: minutes title names the meeting kind; owners' quorum of homes for annual/special"
+   ],
+   "note": "committee minutes list who was there, no board quorum or board lines"
   },
   {
    "id": "SIR-503",
@@ -55,9 +58,12 @@
    "severity": "low",
    "title": "The booklet joins every paragraph of a section into one: (a)/(b) clauses and paragraph changes disappear",
    "file": "governance/amendment_booklet.py",
-   "line": 238,
+   "line": 224,
    "outcome": "fixed",
-   "note": "booklet keeps paragraph and clause breaks"
+   "history": [
+    "fixed: booklet keeps paragraph and clause breaks"
+   ],
+   "note": "print edition keeps spaces and line breaks outside the brackets"
   },
   {
    "id": "SIR-506",
@@ -103,6 +109,51 @@
    "line": 304,
    "outcome": "fixed",
    "note": "docstring says (ops, pages)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The new year rule drops a year (and the words after it) when a street-like word follows within two words, e.g. the community's own name 'Oak Creek Farms'",
+   "file": "governance/motion_words.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "a bare year before a street word is dropped only when no year word precedes it"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A login with no Person record can no longer get the video link and is told the meeting 'isn't open to join yet' while it is in progress",
+   "file": "governance/live_views.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "a login with no person gets the link without a log entry, as before"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A year before an ordinary word that is in the street-word list is no longer kept, so the scrub removes the year and the words after it",
+   "file": "governance/motion_words.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "same as SIR-511"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A login with no directory person is told 'The meeting isn't open to join yet' during the meeting and never gets the video link",
+   "file": "governance/live_views.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "same as SIR-512"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Someone already checked in the room who clicks Join online is told 'You're counted as joining online' while the log says room",
+   "file": "governance/live_views.py",
+   "line": 611,
+   "outcome": "fixed",
+   "note": "a room check-in keeps the room; the page says checked in in the room"
   }
  ]
 }
