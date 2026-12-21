@@ -243,6 +243,27 @@ def _owner_since(user, lot_id: int) -> datetime.date | None:
     return min(starts) if starts else None
 
 
+def _own_accounts(user, lot_id: int) -> set[int]:
+    """The ownership accounts of ``lot_id`` the viewer's own time covers: the one
+    open today while they own the home or are its contact, and their former ones."""
+    from community.models import Account
+    from ledger.accounts import current_account_id
+
+    roles = policy.roles_for(user)
+    own: set[int] = set()
+    if lot_id in roles.account_lot_ids:
+        current = current_account_id(lot_id)
+        if current is not None:
+            own.add(current)
+    if roles.former_account_ids:
+        own |= set(
+            Account.objects.unscoped("own former accounts")
+            .filter(lot_id=lot_id, pk__in=roles.former_account_ids)
+            .values_list("pk", flat=True)
+        )
+    return own
+
+
 # --- Subjects -----------------------------------------------------------------------------
 
 
@@ -278,6 +299,11 @@ def _lot(pk: int, user) -> Timeline:
     else:
         since = _owner_since(user, lot.pk)
         entries = entries.none() if since is None else entries.filter(posted_on__gte=since)
+        # Only the accounts of the viewer's own time (CodeRabbit sweep, ledger-money-2
+        # F013): an entry staff post after a sale to the seller's account, or the buyer's
+        # entries for a seller looking back, carries a date in the other owner's view, so
+        # the date alone never decides.
+        entries = entries.filter(account_id__in=_own_accounts(user, lot.pk))
     out += _ledger(entries.select_related("posted_by"))
     back = reverse("lot_detail", args=[lot.pk]) if staff else reverse("my_lot")
     return Timeline("lot", lot, lot.label, staff, back, out)

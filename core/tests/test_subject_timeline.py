@@ -146,6 +146,40 @@ def test_a_buyer_does_not_see_the_sellers_money(w):
         subject_timeline.for_subject("account", seller_account.pk, buyer)
 
 
+def test_a_late_entry_on_the_sellers_account_stays_off_the_buyers_timeline(w):
+    """CodeRabbit sweep (ledger-money-2 F013): staff record a seller's late payment on
+    the seller's own account after the sale. Its date is in the buyer's time, but it
+    isn't the buyer's account, so the buyer never sees it."""
+    from community import services
+    from community.models import Person
+    from ledger import services as ledger
+
+    seller_account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    buyer = make_member()
+    person = Person.objects.unscoped("t").get(user=buyer)
+    services.transfer_lot(w["lot_a"], new_owners=[person], transfer_date=days_ago(3), actor=SYSTEM)
+    ledger.record_payment(
+        lot=w["lot_a"],
+        amount_cents=4321,
+        received_on=timezone.localdate(),
+        reference="LATE-1",
+        account_id=seller_account.pk,
+        actor=SYSTEM,
+    )
+    ledger.post_charge(
+        lot=w["lot_a"],
+        kind="other_charge",
+        amount_cents=700,
+        description="Buyer era fee",
+        posted_on=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    buyer_view = subject_timeline.for_subject("lot", w["lot_a"].pk, buyer)
+    amounts = {e.amount_cents for e in buyer_view.entries if e.source == "money"}
+    assert -4321 not in amounts and 4321 not in amounts
+    assert "Buyer era fee" in _text(buyer_view)
+
+
 def test_account_timeline_lists_its_money(w):
     account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
     t = subject_timeline.for_subject("account", account.pk, w["owner_a"])
