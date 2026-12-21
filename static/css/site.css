@@ -297,8 +297,11 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 .message.warning, .warning, .alert.warning { border-color: var(--warning-line); background: var(--warning-bg); }
 .alert.info { border-color: var(--info-line); background: var(--info-bg); }
 .alert .icon, .message .icon { margin-top: 2px; }
-.alert.passkey-ask { flex-wrap: wrap; align-items: center; }
-.passkey-ask-actions { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
+.alert.passkey-ask { display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+.alert.passkey-ask[hidden] { display: none; }
+.alert.passkey-ask > .icon { align-self: start; margin-top: 3px; }
+.passkey-ask-actions { display: flex; align-items: center; gap: .75rem; }
+@media (max-width: 560px) { .alert.passkey-ask { grid-template-columns: auto 1fr; } .passkey-ask-actions { grid-column: 2; justify-content: flex-end; } }
 
 /* ---------- Tables ---------- */
 .table-wrap, .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }

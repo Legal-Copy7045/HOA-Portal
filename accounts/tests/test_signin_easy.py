@@ -220,6 +220,21 @@ def test_the_passkey_question_shows_once_and_not_now_is_remembered():
     assert 'data-testid="passkey-ask"' not in c.get(reverse("my_profile")).content.decode()
 
 
+def test_the_passkey_question_waits_for_a_device_that_can_make_a_passkey():
+    """Owner 2026-12-21: hidden until static/js/passkey-ask.js finds a fingerprint, face or
+    screen lock; Not now sits before Add a passkey; the icon has its own column."""
+    owner = make_member(lots=[LotFactory()])
+    page = _signed_in(owner).get(reverse("my_profile")).content.decode()
+    start = page.index('data-testid="passkey-ask"')
+    box = page[page.rindex("<div", 0, start) : page.index("</div>", start)]
+    assert " hidden" in box and "data-passkey-ask" in box
+    assert box.index('data-testid="passkey-ask-later"') < box.index('data-testid="passkey-ask-add"')
+    assert "js/passkey-ask.js" in page
+    script = (settings.BASE_DIR / "static/js/passkey-ask.js").read_text()
+    assert "isUserVerifyingPlatformAuthenticatorAvailable" in script
+    assert "fetch(" not in script and "cookie" not in script.lower()
+
+
 def test_not_now_never_sends_you_off_site():
     owner = make_member(lots=[LotFactory()])
     r = _signed_in(owner).post(reverse("passkey_later"), {"next": "https://evil.example/"})
