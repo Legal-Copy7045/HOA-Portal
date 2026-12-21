@@ -20750,3 +20750,4 @@ UNIT-34809: "ledger/tests/test_statement_one_qr.py::test_with_no_contact_set_the
 UNIT-34810: "ledger/tests/test_statement_one_qr.py::test_an_emailed_statement_to_a_home_without_an_account_names_the_board"
 UNIT-34811: "ledger/tests/test_statement_one_qr.py::test_a_letter_with_no_home_keeps_both_routes_and_its_code"
 UNIT-34812: "ledger/tests/test_statement_one_qr.py::test_an_unknown_audience_is_refused"
+UNIT-34813: "ledger/tests/test_statement_one_qr.py::test_an_emailed_statement_to_a_home_without_an_account_points_to_the_pay_page"

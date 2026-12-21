@@ -260,20 +260,23 @@ def _pay_code_block(lot: Lot, account: int | None = None):
 
 
 def _pay_page_block():
-    """The /pay page's QR code, for a mailed statement of a home without a
-    sign-in that carries no pay code of its own (a preview, or a copy the
-    board prints for the home: codes are only made for the final mailed
-    print, release 0.146 review SIR-001/SIR-505)."""
+    """The /pay page's QR code, for a statement of a home without a sign-in
+    that carries no pay code of its own (an emailed copy, a preview, or a
+    copy the board prints for the home: codes are only made for the final
+    mailed print, release 0.146 review SIR-001/SIR-505). It never promises a
+    code: an owner without one is told whom to ask."""
     from core.qr import matrix
     from payments import pay_codes
     from payments.services import ONLINE_METHODS, fee_summary
 
+    contact = pdf.board_contact()
+    ask = f"No code? Contact {pdf.plain(contact)}." if contact else "No code? Ask the board."
     return pdf.QrBlock(
         matrix(pay_codes.entry_url()),
         caption=(
             "**Pay online: no sign-in needed**",
-            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type the pay "
-            "code from your latest mailed statement.",
+            f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
+            f"the pay code from a mailed statement. {ask}",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
         ),
     )
@@ -285,23 +288,24 @@ def _statement_qr(lot: Lot, account, *, mailed: bool, pay_code: bool):
     them to login to pay (if there's an active account), or to the /pay
     page"), or None when online payments are not usable.
 
-    A mailed statement of a home where no owner has signed up, while pay
-    codes are on, goes to the pay page: with its own new code when it is the
-    final mailed print of the account open today (SIR-501: a former owner's
-    statement must never pay the buyer's account), else the plain /pay page.
-    Every other statement goes to sign in and pay (``_pay_online``); while
-    pay codes are off, /pay does not exist, so that too; and a former
-    owner's statement, as /pay only ever pays the account open today."""
+    A statement of a home where no owner has signed up, while pay codes are
+    on, goes to the pay page (signing in would lead nowhere): with its own
+    new code when it is the final mailed print of the account open today
+    (SIR-501: a former owner's statement must never pay the buyer's
+    account), else the plain /pay page (an emailed copy, a preview, a copy
+    the board prints). Every other statement goes to sign in and pay
+    (``_pay_online``): a home with an account; while pay codes are off, as
+    /pay does not exist then; and a former owner's statement, as /pay only
+    ever pays the account open today."""
     from ledger.accounts import current_account_id
     from payments import pay_codes
 
     if (
-        mailed
-        and account == current_account_id(lot.pk)
+        account == current_account_id(lot.pk)
         and pay_codes.enabled()
         and not pay_codes.home_has_login(lot.pk)
     ):
-        block = _pay_code_block(lot, account) if pay_code else None
+        block = _pay_code_block(lot, account) if mailed and pay_code else None
         return block or _pay_page_block()
     return _pay_online(lot)
 
@@ -679,7 +683,12 @@ def statement_paragraphs(
         # One QR code per statement (owner 2026-12-20): the box has none when
         # the statement carries its Pay online code; worded for this home
         # (no account: ask the board for email, no sign-in needed).
-        paras += pdf.prefer_email_box("statement", paper_fee, lot=lot, qr=qr is None)
+        # A former owner's statement is worded for no single home (the
+        # current owners' sign-ins say nothing about the seller).
+        current = account == current_account_id(lot.pk)
+        paras += pdf.prefer_email_box(
+            "statement", paper_fee, lot=lot if current else None, qr=qr is None
+        )
 
     # 5. Account activity.
     activity = [

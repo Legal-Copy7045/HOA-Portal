@@ -308,7 +308,8 @@ def test_a_mailed_statement_carries_a_new_pay_code_and_the_emailed_one_does_not(
     with system_access("t"):
         assert StatementPayCode.objects.filter(lot=on["lot"]).count() == 1
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=False)
-    assert "no sign-in needed" not in str(paras)
+    # D-ONE-QR: the emailed copy points to the pay page, with no code of its own.
+    assert "and type the pay code from a mailed statement" in str(paras)
     with system_access("t"):
         assert StatementPayCode.objects.count() == 1
 

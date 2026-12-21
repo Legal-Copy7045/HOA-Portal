@@ -1006,9 +1006,10 @@ PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
 PE_TITLE = "Save the association money: get these notices by email"
 PE_FEE_TITLE = "Avoid the fee: get statements by email"  # D-PAPERFEE
-# Who the box speaks to (``PreferEmailBox.audience``).
-PE_ACCOUNT, PE_NO_ACCOUNT = "account", "no_account"
-PE_AUDIENCES = ("", PE_ACCOUNT, PE_NO_ACCOUNT)
+# Who the box speaks to (``PreferEmailBox.audience``): "" anyone (both
+# routes), or a home where nobody has signed up.
+PE_NO_ACCOUNT = "no_account"
+PE_AUDIENCES = ("", PE_NO_ACCOUNT)
 _PE_TITLE_SIZE = 12.5
 
 
@@ -1029,11 +1030,11 @@ class PreferEmailBox:
     only.
 
     ``audience`` fits the box to the home it is mailed to (owner 2026-12-20:
-    a nudge must never lead somewhere that can't help): "account" when an
-    owner of the home has signed up (sign in and choose email), "no_account"
-    when nobody has (no account is needed: send the board your email address,
-    ``contact``; D-NOLOGIN), "" when the letter has no single home (both
-    routes). A "no_account" box has no QR code: the short link only signs in."""
+    a nudge must never lead somewhere that can't help): "no_account" when
+    nobody at the home has signed up (no account is needed: send the board
+    your email address, ``contact``; D-NOLOGIN), else "" (sign in and choose
+    email, or sign up first). A "no_account" box has no QR code: the short
+    link only signs in."""
 
     address: str
     modules: tuple = ()
@@ -1096,8 +1097,6 @@ class PreferEmailBox:
         ]
         if scan:
             out.append(("/F1", _PE_SMALL, scan, 12))
-        if self.audience == PE_ACCOUNT:
-            return tuple(out)
         signup = (
             f"No sign-in yet? Use your invitation letter's code at {self.invite},"
             if self.invite
@@ -1225,16 +1224,17 @@ def invite_address() -> str:
 
 
 def home_audience(lot) -> str:
-    """``PreferEmailBox.audience`` for a letter to one home: "account" when
-    an owner of it has signed up (payments.pay_codes.home_has_login, the
-    same test the statement's pay code uses), else "no_account"; "" when
-    there is no home or the check can't run."""
+    """``PreferEmailBox.audience`` for a letter to one home: "no_account"
+    when no owner of it has signed up (payments.pay_codes.home_has_login, the
+    same test the statement's pay code uses); else "" (both routes: the
+    paper copy may go to a co-owner who has no sign-in, review SIR-502), as
+    when there is no home or the check can't run."""
     if lot is None:
         return ""
     try:
         from payments.pay_codes import home_has_login
 
-        return PE_ACCOUNT if home_has_login(getattr(lot, "pk", lot)) else PE_NO_ACCOUNT
+        return "" if home_has_login(getattr(lot, "pk", lot)) else PE_NO_ACCOUNT
     except Exception:  # never break a letter on the check: both routes
         return ""
 

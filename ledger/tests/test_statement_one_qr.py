@@ -82,7 +82,8 @@ def test_a_home_with_an_account_scans_to_sign_in_and_pay(codes_on):
     assert _codes() == 0
     words = _box_words(_box(paras))
     assert "sign in and choose email notices" in words and "example.org/email" in words
-    assert "No sign-in yet" not in words and "No account needed" not in words
+    # The paper copy may reach a co-owner who has no sign-in (SIR-502).
+    assert "No sign-in yet" in words and "No account needed" not in words
 
 
 def test_a_home_without_an_account_scans_to_the_pay_page_with_its_code(codes_on):
@@ -103,7 +104,20 @@ def test_a_copy_without_a_code_still_points_to_the_pay_page(codes_on):
         paras, _ = letters.statement_paragraphs(codes_on["lot"], mailed=True, pay_code=False)
     qr = _qrs(paras)[0]
     assert qr.modules == matrix(pay_codes.entry_url())
-    assert "latest mailed statement" in " ".join(qr.caption)
+    words = " ".join(qr.caption)
+    # It never promises a code the owner may not have (review SIR-501).
+    assert "from a mailed statement" in words and f"No code? Contact {CONTACT}" in words
+    assert _codes() == 0
+
+
+def test_an_emailed_statement_to_a_home_without_an_account_points_to_the_pay_page(codes_on):
+    """Signing in leads nowhere without an account (review SIR-504); an
+    emailed copy never carries a code of its own."""
+    from core.qr import matrix
+
+    with _login(False):
+        paras, _ = letters.statement_paragraphs(codes_on["lot"], mailed=False)
+    assert [q.modules for q in _qrs(paras)] == [matrix(pay_codes.entry_url())]
     assert _codes() == 0
 
 
@@ -120,6 +134,8 @@ def test_a_former_owners_statement_never_points_to_the_pay_page(codes_on):
         )
     assert all("no sign-in needed" not in q.caption[0] for q in _qrs(paras))
     assert _codes() == 0
+    # The box is not worded from the buyers' sign-ins (review SIR-503).
+    assert _box(paras).audience == ""
 
 
 def test_while_pay_codes_are_off_every_home_scans_to_sign_in(home):
