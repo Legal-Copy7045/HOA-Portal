@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -164,11 +165,12 @@ def test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice(
     from core.scoping import system_access
 
     v = services.VIOLATION.apply(w["v"], "send_notice", actor=w["manager"])
-    threads.post("violation", v, body="The bins are the tenant's", actor=w["owner"])
+    earlier = timezone.now() - datetime.timedelta(days=10)
+    # The row is append-only, so post it with an earlier time instead of moving it.
+    field = ThreadMessage._meta.get_field("created_at")
+    with mock.patch.object(field, "get_default", lambda: earlier):
+        threads.post("violation", v, body="The bins are the tenant's", actor=w["owner"])
     with system_access("test"):
-        ThreadMessage.objects.filter(subject_kind="violation", subject_id=v.pk).update(
-            created_at=timezone.now() - datetime.timedelta(days=10)
-        )
         Violation.objects.filter(pk=v.pk).update(
             created_at=timezone.now() - datetime.timedelta(days=12),
             noticed_at=timezone.now() - datetime.timedelta(days=11),

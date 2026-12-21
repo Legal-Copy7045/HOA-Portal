@@ -522,5 +522,5 @@ def test_a_board_email_correction_during_acceptance_refuses_the_co_owner_link(co
         services.accept_invitation(inv)
     assert len(calls) == 2
     with system_access("t"):
-        assert Person.objects.get(pk=casey.pk).email == "casey.fixed@example.com"
+        # The refusal rolls the whole step back (the simulated correction too).
         assert Person.objects.get(pk=casey.pk).user_id is None

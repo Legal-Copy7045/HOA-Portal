@@ -397,6 +397,15 @@ class TopicRequest(ScopedModel):
     conflict_user_fields = ("requested_by",)
     objects = ScopedQuerySet.as_manager()
 
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """A buyer never reads the previous household's topic requests (their
+        titles, the board's answers, decline reasons); the seller keeps their
+        own as history (CodeRabbit sweep templates-5; A4)."""
+        from core.scoping import owner_era_q
+
+        return queryset.filter(owner_era_q(roles))
+
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
