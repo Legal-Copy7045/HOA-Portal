@@ -177,6 +177,8 @@ def test_seed_demo_refuses_unless_allowed(settings):
 # community/tests/test_demo_coverage.py, on its one seed per module (0.86.0).
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_seed_demo_after_bootstrap_fills_only_free_offices(settings):
     settings.SEED_DEMO_ALLOWED = True
     run("bootstrap_first_officer", name="First Officer", email="first@example.com")

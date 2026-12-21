@@ -160,8 +160,9 @@ def parse_now(value: str):
 
 def pytest_configure(config):
     global _session_clock
-    from core.tests import failfast, passed_once, sequences, shuffle
+    from core.tests import ci_select, failfast, passed_once, sequences, shuffle
 
+    ci_select.configure(config)
     failfast.configure(config)
     passed_once.configure(config)
     shuffle.configure(config)
@@ -223,12 +224,14 @@ def pytest_report_header(config):
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
-    from core.tests import passed_once, shuffle
+    from core.tests import ci_select, passed_once, shuffle
 
     for line in shuffle.header(config):
         terminalreporter.write_line(line)
     if getattr(config, "workerinput", None) is None:
-        for line in passed_once.summary_lines(config, terminalreporter):
+        lines = ci_select.summary_lines(config)
+        lines += passed_once.summary_lines(config, terminalreporter)
+        for line in lines:
             terminalreporter.write_line(line, bold=True)
             summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
             if summary:
@@ -254,7 +257,7 @@ def parse_shard(value: str) -> tuple[int, int] | None:
 
 
 def pytest_collection_modifyitems(config, items):
-    from core.tests import failfast, passed_once, shuffle
+    from core.tests import ci_select, failfast, passed_once, shuffle
 
     shard = parse_shard(config.getoption("--shard"))
     if shard is not None:
@@ -267,6 +270,9 @@ def pytest_collection_modifyitems(config, items):
     # that passed in this job's affected step, on this commit, are deselected
     # (never skipped); HOA_TEST_PASSED_IN, unset locally.
     passed_once.deselect(config, items)
+    # What a pull request leaves for the weekly run (D-CI-HALF, core/tests/ci_select.py):
+    # deselected, never skipped; nothing on the weekly, manual or readiness runs.
+    ci_select.select(config, items)
     # A shuffled order from a printed seed (0.89.0, core/tests/shuffle.py): the
     # shard's tests are picked first in CI's order, then shuffled.
     shuffle.reorder(config, items)

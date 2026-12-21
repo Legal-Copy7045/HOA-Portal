@@ -241,22 +241,8 @@ def _seed(settings, dataset):
     call_command("seed_demo", dataset=dataset, stdout=io.StringIO())
 
 
-def test_counts_match_rows_for_the_demo_board_member(client, settings):
-    from community.models import Ownership, Person
-    from core.scoping import system_access
-
-    _seed(settings, "oak_creek")
-    with system_access("t"):
-        owners = Ownership.objects.active().values("person_id")
-        person = (
-            Person.objects.filter(board_seats__isnull=False, user__isnull=False, pk__in=owners)
-            .select_related("user")
-            .first()
-        )
-    from community.tests.factories import enroll_totp
-
-    enroll_totp(person.user)  # a demo login has no second factor until set up
-    _assert_counts_match(client, person.user)
+# test_counts_match_rows_for_the_demo_board_member: core/tests/test_ux_060_demo.py, on the
+# run's shared demo seed (D-CI-HALF) instead of a seed of its own.
 
 
 def test_counts_match_rows_in_a_fresh_setup_mode_community(client, settings):

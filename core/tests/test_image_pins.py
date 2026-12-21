@@ -342,14 +342,26 @@ def _groups(path: str) -> set[str]:
         ("docs/claude/ledger.md", {"tests"}),  # CLAUDE.md's move check reads it
         ("CLAUDE.md", {"tests"}),
         ("ledger/services.py", {"tests"}),
-        ("templates/base.html", {"tests", "pages", "walk"}),
-        ("core/navigation.py", {"tests", "pages", "walk"}),
+        ("templates/base.html", {"tests", "pages", "walk", "sweeps"}),
+        ("core/navigation.py", {"tests", "pages", "walk", "sweeps"}),
         ("Dockerfile", {"tests", "image", "pins"}),
         ("docker-compose.yml", {"tests", "image"}),
         ("regression/layout_rules.js", {"tests", "walk"}),  # 0.110: the walk gate
-        ("requirements/base.txt", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
-        (".github/workflows/ci.yml", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
-        ("somewhere/new.unknown", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
+        (
+            "requirements/base.txt",
+            {"tests", "image", "pages", "walk", "demo", "sweeps", "lockfiles", "pins"},
+        ),
+        (
+            ".github/workflows/ci.yml",
+            {"tests", "image", "pages", "walk", "demo", "sweeps", "lockfiles", "pins"},
+        ),
+        (
+            "somewhere/new.unknown",
+            {"tests", "image", "pages", "walk", "demo", "sweeps", "lockfiles", "pins"},
+        ),
+        # D-CI-HALF: the demo-seed rebuild tests and the full page sweeps on a pull request
+        ("community/demo/states.py", {"tests", "demo", "sweeps"}),
+        ("finance/views.py", {"tests", "pages", "walk"}),
     ],
 )
 def test_changes_start_the_right_groups(path, groups):

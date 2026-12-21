@@ -14,4 +14,4 @@
 - feature: "Owner dashboard: What you need to do shows at most three rows, overdue first, open votes and surveys as one 'Votes and surveys: N open' row, See all N to My items; the counts still equal what My items lists"
   since: "0.61"
   docs: docs/decisions.md
-  match: ["^unit:core/tests/test_menus_d_menus.py::test_(what_you_need_to_do|no_see_all|one_ballot_keeps|grouped_row_counts)", "^unit:core/tests/test_ux_060.py::test_counts_match_rows"]
+  match: ["^unit:core/tests/test_menus_d_menus.py::test_(what_you_need_to_do|no_see_all|one_ballot_keeps|grouped_row_counts)", "^unit:core/tests/test_ux_060(_demo)?\\.py::test_counts_match_rows"]

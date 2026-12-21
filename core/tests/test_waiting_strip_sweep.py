@@ -68,6 +68,7 @@ SWEEP = [
 ]
 
 
+@pytest.mark.page_sweep  # sampled on a builder's pull request (D-CI-HALF, core/tests/ci_select.py)
 @pytest.mark.parametrize("key, mode", SWEEP)
 def test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number(
     client, seeded, key, mode

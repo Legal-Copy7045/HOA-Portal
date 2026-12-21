@@ -1,0 +1,229 @@
+"""A release pull request's fix push reruns what it needs (D-CI-HALF, owner 2026-12-21;
+regression/tools/release_rerun.py): only after a recorded full run of the same pull
+request, on the same base, for a small push touching no shared test set-up; anything
+else, or any doubt, is the full run."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess  # nosec B404 - git on a throwaway repository
+from pathlib import Path
+
+import pytest
+import yaml
+
+from regression.tools import release_rerun as rr
+
+ROOT = Path(__file__).resolve().parents[2]
+GIT = shutil.which("git")
+
+
+class Repo:
+    """A throwaway repository shaped like CI's checkout: a merge commit of the pull
+    request's head into its base, HEAD^1 the base and HEAD^2 the head."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        path.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.write(
+            {
+                "VERSION": "0.1.0\n",
+                "CHANGELOG.md": "# Changelog\n",
+                "conftest.py": "",
+                "shop/__init__.py": "",
+                "shop/apps.py": "",
+                "shop/views.py": "def page():\n    return 'Welcome to the shop counter'\n",
+                "shop/tests/__init__.py": "",
+                "shop/tests/test_views.py": "from shop import views\n\ndef test_page():\n    pass\n",
+                "shop/tests/test_more.py": "def test_more():\n    pass\n",
+                "core/tests/test_url_matrix.py": "def test_matrix():\n    pass\n",
+                "core/tests/test_changelog_format.py": "# reads CHANGELOG.md\ndef test_f():\n    pass\n",
+                "core/tests/test_privacy_guard.py": "def test_g():\n    pass\n",
+                "docs/notes.txt": "not named by any test\n",
+            }
+        )
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.base = self.rev("HEAD")
+        self.git("checkout", "-q", "-b", "release")
+        self.write({"VERSION": "0.2.0\n", "CHANGELOG.md": "# Changelog\n## 0.2.0\n"})
+        self.commit("release")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(  # nosec B603
+            [GIT, "-C", str(self.path), "-c", "user.name=t", "-c", "user.email=t@example.test",
+             *args],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    def rev(self, ref: str) -> str:
+        return self.git("rev-parse", ref)
+
+    def write(self, files: dict[str, str]) -> None:
+        for rel, text in files.items():
+            path = self.path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+    def commit(self, message: str, files: dict[str, str] | None = None) -> None:
+        self.git("checkout", "-q", "release")
+        if files:
+            self.write(files)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        self.head = self.rev("HEAD")
+        # CI's checkout: the merge of the head into the base.
+        self.git("checkout", "-q", "--detach", self.base)
+        self.git("merge", "-q", "--no-ff", "--no-edit", self.head)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    r = Repo(tmp_path / "r")
+    monkeypatch.setattr(rr, "ROOT", r.path)
+    store = tmp_path / "store" / "pr-7.json"
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(store))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/portal")
+    monkeypatch.setenv("EVENT", "pull_request")
+    monkeypatch.setenv("RELEASE_PR", "true")
+    monkeypatch.setenv("READINESS", "false")
+    monkeypatch.setenv("PR_NUMBER", "7")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.delenv("SHARD", raising=False)
+    return r
+
+
+def _plan(tmp_path):
+    out = tmp_path / "rerun.txt"
+    mode, reason = rr.plan(out)
+    return mode, reason, (out.read_text().split() if out.exists() else [])
+
+
+def test_the_first_run_of_a_release_pull_request_is_full(repo, tmp_path):
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "full" and "first run is full" in reason
+
+
+def test_a_fix_push_after_a_full_run_reruns_the_failures_the_affected_tests_and_guards(
+    repo, tmp_path
+):
+    from core.tests import failfast
+
+    assert "recorded" in rr.record(1)
+    failfast.write(rr.record_path().with_name("pr-7.json"), ["shop/tests/test_more.py::test_more"])
+    repo.commit("fix", {"shop/views.py": "def page():\n    return 'Welcome to the shop door'\n"})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert args[0] == "shop/tests/test_more.py::test_more"  # the last failure first
+    assert "shop/tests/test_views.py" in args  # imports the changed module
+    assert "shop/tests/" in args  # the changed app's own tests
+    assert "core/tests/test_url_matrix.py" in args and "core/tests/test_privacy_guard.py" in args
+    assert "1 files changed since the full run" in reason
+
+
+@pytest.mark.parametrize(
+    ("files", "why"),
+    [
+        ({"conftest.py": "# changed\n"}, "shared test set-up"),
+        ({"shop/migrations/0002_x.py": "x = 1\n"}, "shared test set-up"),
+        ({".github/workflows/ci.yml": "on: push\n"}, "shared test set-up"),
+        ({"docs/notes.txt": "changed, and no test names it\n"}, "no test names docs/notes.txt"),
+        ({f"shop/extra_{i}.py": "" for i in range(rr.MAX_FILES + 1)}, "files changed"),
+    ],
+)
+def test_anything_shared_or_unknown_runs_the_whole_suite(repo, tmp_path, files, why):
+    rr.record(1)
+    repo.commit("fix", files)
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "full" and why in reason and args == []
+
+
+def test_a_file_a_test_names_is_rerun_through_that_test(repo, tmp_path):
+    rr.record(0)
+    repo.commit("notes", {"CHANGELOG.md": "# Changelog\n## 0.2.0\n- fixed\n"})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert "core/tests/test_changelog_format.py" in args
+
+
+def test_main_moving_or_a_force_push_runs_the_whole_suite(repo, tmp_path):
+    rr.record(1)
+    # main moved: the new merge commit has another base.
+    repo.git("checkout", "-q", "main")
+    repo.write({"shop/other.py": ""})
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "main moved")
+    repo.base = repo.rev("main")
+    repo.commit("fix", {"shop/views.py": "x = 2\n"})
+    assert "main moved" in _plan(tmp_path)[1]
+    # A force-push: the recorded head is no ancestor of the new one.
+    rr.record(1)
+    repo.git("checkout", "-q", "release")
+    repo.git("reset", "-q", "--hard", "HEAD~1")
+    repo.commit("rewritten", {"shop/views.py": "x = 3\n"})
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "full" and "not an ancestor" in reason
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "why"),
+    [
+        ("EVENT", "schedule", "not a pull request"),
+        ("RELEASE_PR", "false", "not a release pull request"),
+        ("READINESS", "true", "readiness"),
+        ("PR_NUMBER", "8", "the record is for pull request 7"),
+        ("GITHUB_REPOSITORY", "other/repo", "first run is full"),
+        ("HOA_TEST_FAILFAST_FILE", "", "not the owner's PC"),
+    ],
+)
+def test_other_runs_are_full(repo, tmp_path, monkeypatch, name, value, why):
+    rr.record(1)
+    repo.commit("fix", {"shop/views.py": "x = 4\n"})
+    monkeypatch.setenv(name, value)
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "full" and why in reason
+
+
+def test_an_interrupted_full_run_removes_the_record(repo, tmp_path):
+    rr.record(1)
+    assert rr.record_path().is_file()
+    data = json.loads(rr.record_path().read_text())
+    assert data["base"] == repo.base and data["head"] == repo.head and data["pr"] == "7"
+    assert "record removed" in rr.record(2)
+    assert not rr.record_path().exists()
+    repo.commit("fix", {"shop/views.py": "x = 5\n"})
+    assert _plan(tmp_path)[0] == "full"
+
+
+def test_a_builders_pull_request_never_records(repo, monkeypatch):
+    monkeypatch.setenv("RELEASE_PR", "false")
+    assert "nothing recorded" in rr.record(0)
+    assert not rr.record_path().exists()
+
+
+def test_the_command_writes_the_mode_for_the_workflow(repo, tmp_path, monkeypatch):
+    output = tmp_path / "github_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert rr.main(["plan", "--out", str(tmp_path / "rerun.txt")]) == 0
+    assert output.read_text() == "mode=full\n"
+    assert not (tmp_path / "rerun.txt").exists()
+
+
+def test_ci_plans_before_the_run_and_records_after_a_full_one():
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    steps = ci["jobs"]["test-shard"]["steps"]
+    names = [s.get("name") for s in steps]
+    plan = steps[names.index("Release fix push (rerun plan)")]
+    assert "release_rerun.py plan" in plan["run"]
+    assert plan["env"]["RELEASE_PR"] == "${{ needs.changes.outputs.release_pr }}"
+    pytest_step = steps[names.index("pytest")]
+    assert '[ "$MODE" = rerun ] && what=("@$RUNNER_TEMP/rerun.txt")' in pytest_step["run"]
+    record = steps[names.index("Record the full run (release pull request)")]
+    assert "release_rerun.py record" in record["run"]
+    assert "steps.plan.outputs.mode != 'rerun'" in record["if"]  # a rerun never records
+    assert names.index("Release fix push (rerun plan)") < names.index("pytest")
+    assert names.index("pytest") < names.index("Record the full run (release pull request)")
+    checkout = steps[0]["with"]["fetch-depth"]
+    assert "needs.changes.outputs.release_pr == 'true' && '0' || '2'" in checkout
