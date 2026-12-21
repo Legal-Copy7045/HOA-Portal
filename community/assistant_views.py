@@ -462,6 +462,18 @@ def helper_insights_answer(request):
         "count": "",
     }
     try:
+        days = int(request.POST.get("days") or 30)
+    except ValueError:
+        days = 30
+    back = reverse("helper_insights") + (
+        f"?days={days}" if days in assistant_insights.PERIODS and days != 30 else ""
+    )
+    # Already answered (a second Save, or another board member first): never a second
+    # live answer to one question (stand-in review SIR-003/502).
+    if form["question"].strip() and cg.is_answered(form["question"]):
+        messages.info(request, "That question is already answered in the Community guide.")
+        return redirect(back + "#unanswered")
+    try:
         cg.save_answer(
             None,
             question=form["question"],
@@ -493,4 +505,4 @@ def helper_insights_answer(request):
     messages.success(request, "Saved to the Community guide. The helper answers it from now on.")
     for w in cg.warnings(form["answer"]):
         messages.warning(request, w)
-    return redirect(reverse("helper_insights") + "#unanswered")
+    return redirect(back + "#unanswered")

@@ -20749,3 +20749,5 @@ UNIT-34319: "community/tests/test_acorn_newcomer.py::test_he_asks_them_to_set_up
 UNIT-34320: "community/tests/test_acorn_newcomer.py::test_no_payment_prompt_when_autopay_is_on_or_not_offered"
 UNIT-34321: "community/tests/test_acorn_newcomer.py::test_a_payment_check_that_fails_never_costs_the_card"
 UNIT-34322: "community/tests/test_acorn_newcomer.py::test_ask_me_anything_sits_on_the_chips_line_and_hide_me_top_right"
+UNIT-34323: "community/tests/test_helper_insights.py::test_groups_follow_the_period_and_a_second_save_adds_nothing"
+UNIT-34324: "community/tests/test_helper_insights.py::test_every_wording_saved_is_shown_before_saving"

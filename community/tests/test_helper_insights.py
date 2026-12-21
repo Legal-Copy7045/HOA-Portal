@@ -465,3 +465,46 @@ def test_a_rule_shaped_question_is_left_to_the_documents(client, both):
     client.force_login(both)
     html = client.get(reverse("helper_insights")).content.decode()
     assert 'data-testid="hi-gap-rule"' in html and 'data-testid="hi-gap-answer"' not in html
+
+
+def test_groups_follow_the_period_and_a_second_save_adds_nothing(client, both):
+    """Stand-in review SIR-002/003/504: the groups cover the chosen period, as the count above
+    them; a second Save (or another board member first) never makes a second answer; the page
+    comes back on the period it was on."""
+    _kept("Is the clubhouse open on Sundays?", 2)
+    old = AssistantQuestion.objects.create(
+        asked_at=timezone.now() - datetime.timedelta(days=60),
+        audience="resident",
+        text="Where is the dog park?",
+        outcome="not_found",
+        topic="pets",
+    )
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert "clubhouse open on Sundays" in html and old.text not in html
+    assert old.text in client.get(reverse("helper_insights") + "?days=90").content.decode()
+    from community.models import GuideEntry
+
+    data = {
+        "question": "Is the clubhouse open on Sundays?",
+        "answer": "There is no clubhouse.",
+        "days": "90",
+    }
+    first = client.post(reverse("helper_insights_answer"), data)
+    assert first["Location"].endswith("?days=90#unanswered")
+    second = client.post(reverse("helper_insights_answer"), data)
+    assert second.status_code == 302
+    assert GuideEntry.objects.filter(question="Is the clubhouse open on Sundays?").count() == 1
+
+
+def test_every_wording_saved_is_shown_before_saving(client, both):
+    """Stand-in review SIR-001/501: the wordings that go into the guide are on the form."""
+    _kept("Is the clubhouse open on Sundays?", 3)
+    for i in range(9):
+        _kept(f"clubhouse open on sunday number {i}")
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    shown = html[html.index('data-testid="hi-gap-wordings"') :]
+    shown = shown[: shown.index("</p>")]
+    for i in range(9):
+        assert f"number {i}" in shown

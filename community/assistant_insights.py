@@ -709,7 +709,7 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
         "choices": choices,
         "topics": topics,
         "look": look,
-        "unanswered": _unanswered(user, outcome, gaps, can_review),
+        "unanswered": _unanswered(user, outcome, gaps, can_review, w),
         "can_review": can_review,
         "heat": heat,
         "busiest": _busiest(heat),
@@ -721,7 +721,9 @@ def insights(user, days: int = 30, today: datetime.date | None = None) -> dict:
     }
 
 
-def _unanswered(user, outcome: dict[str, int], gaps: dict[str, int], can_review: bool) -> dict:
+def _unanswered(
+    user, outcome: dict[str, int], gaps: dict[str, int], can_review: bool, w: Window
+) -> dict:
     """The page's first section (owner 2026-12-20): what the helper couldn't answer. For
     who may read the questions (the board), the kept ones grouped by meaning, most asked
     first, each with the one step that teaches the helper (``groups``); for a sysadmin
@@ -734,7 +736,9 @@ def _unanswered(user, outcome: dict[str, int], gaps: dict[str, int], can_review:
     groups = []
     if can_review and guide_on:
         try:
-            groups = cg.gaps(limit=UNANSWERED_SHOWN)
+            # The period chosen, as the count above them (stand-in review SIR-002).
+            since = timezone.make_aware(datetime.datetime.combine(w.first, datetime.time()))
+            groups = cg.gaps(limit=UNANSWERED_SHOWN, since=since)
         except Exception:  # the guide can't be read: the counts still show
             groups = []
     by_topic = [
