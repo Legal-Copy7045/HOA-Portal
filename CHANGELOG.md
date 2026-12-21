@@ -15,8 +15,6 @@ is described in `docs/claude/development.md` (Release notes).
 
 Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
 
-- Action needed: After installing, a sysadmin can open System administration, Sign-in insights, to review who still has a password and remove passwords where another way in remains.
-
 ### Added
 
 - System administration has a Sign-in insights page for sysadmins: failed sign-ins by reason, per day, by network and country, with a verdict of likely friction or likely attack, and counts only for homeowners.
@@ -43,7 +41,7 @@ Signing in takes fewer steps: nobody is asked for a password at sign-up, owners 
 ### Security
 
 - Any change to a login's passkeys, apps, recovery codes, password or phone codes forgets every remembered device, and a passkey or app added from a remembered or phone-code session starts working after 24 hours, with an email.
-- Board members and staff are never remembered on a device and never get the longer owner session; a new board or staff role ends a long session within 15 minutes.
+- Board members and staff are never remembered on a device and never get the longer owner session; a new board or staff role shortens a long session to the usual 12 hours within 15 minutes.
 
 ### Maintenance
 
