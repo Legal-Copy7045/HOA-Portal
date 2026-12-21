@@ -763,7 +763,9 @@ FEATURES: list[Feature] = [
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
         "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
         "signed PDF with its certificate page is filed in the library. Anyone signed in can "
-        "check a copy on Verify a signed document.",
+        "check a copy on Verify a signed document. Signers add a signature picture (their name "
+        "in a handwriting style, or drawn). Board letters to outside people and companies are "
+        "written, agreed, signed and mailed here too.",
         {
             "signatures",
             "signature_new",
@@ -774,6 +776,18 @@ FEATURES: list[Feature] = [
             "signature_action",
             "signature_original",
             "signature_signed",
+            # D-ESIGN-ART: the signer's own signature picture.
+            "my_signature",
+            "signature_style_preview",
+            "signature_picture",
+            # D-LETTERS: board letters, agreed, signed here and mailed.
+            "board_letters",
+            "board_letter_new",
+            "board_letter",
+            "board_letter_edit",
+            "board_letter_action",
+            "board_letter_preview",
+            "board_letter_signed",
         },
     ),
 ]

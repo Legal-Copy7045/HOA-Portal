@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from documents import esign_views, renewal_views, retention_views, views
+from documents import board_letter_views, esign_views, renewal_views, retention_views, views
 
 urlpatterns = [
     path("documents/", views.library, name="documents"),
@@ -84,12 +84,46 @@ urlpatterns = [
     path("signatures/standing/", esign_views.signature_standing, name="signature_standing"),
     path("signatures/verify/", esign_views.signature_verify, name="signature_verify"),
     path("signatures/sign/<int:pk>/", esign_views.signature_sign, name="signature_sign"),
+    # D-ESIGN-ART: the signer's own signature picture (My profile).
+    path("signatures/my-signature/", esign_views.my_signature, name="my_signature"),
+    re_path(
+        r"^signatures/my-signature/style/(?P<style>[a-z]{3,10})\.png$",
+        esign_views.signature_style_preview,
+        name="signature_style_preview",
+    ),
+    path(
+        "signatures/my-signature/<int:pk>.png",
+        esign_views.signature_picture,
+        name="signature_picture",
+    ),
     path("signatures/<int:pk>/", esign_views.signature_detail, name="signature_detail"),
     path("signatures/<int:pk>/action/", esign_views.signature_action, name="signature_action"),
     path(
         "signatures/<int:pk>/document/", esign_views.signature_original, name="signature_original"
     ),
     path("signatures/<int:pk>/signed/", esign_views.signature_signed, name="signature_signed"),
+    # Board letters (D-LETTERS)
+    path("letters/", board_letter_views.board_letters, name="board_letters"),
+    path("letters/new/", board_letter_views.board_letter_new, name="board_letter_new"),
+    path("letters/<int:pk>/", board_letter_views.board_letter, name="board_letter"),
+    path(
+        "letters/<int:pk>/change/", board_letter_views.board_letter_edit, name="board_letter_edit"
+    ),
+    path(
+        "letters/<int:pk>/action/",
+        board_letter_views.board_letter_action,
+        name="board_letter_action",
+    ),
+    path(
+        "letters/<int:pk>/preview/",
+        board_letter_views.board_letter_preview,
+        name="board_letter_preview",
+    ),
+    path(
+        "letters/<int:pk>/signed/",
+        board_letter_views.board_letter_signed,
+        name="board_letter_signed",
+    ),
     re_path(
         r"^documents/(?P<pk>[0-9]+)/(?P<action>archive|restore)/$",
         views.archive,

@@ -132,6 +132,7 @@ AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
     "Annual Board Letter": "presidents_letters",
+    "Board letters": "board_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -1799,6 +1800,11 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
+    # Board letters (D-LETTERS): wording to agree, signed letters to mail.
+    if _feat.enabled("esign") and can(user, "letters.view"):
+        from documents import board_letters
+
+        out.extend(board_letters.my_items(user))
     # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):

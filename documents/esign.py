@@ -47,6 +47,7 @@ from core.locks import lock
 from core.policy import SYSTEM
 from core.scoping import system_access
 from documents.models import (
+    AdoptedSignature,
     Category,
     ChosenAs,
     Document,
@@ -55,6 +56,7 @@ from documents.models import (
     EventKind,
     SignatureEnvelope,
     SignatureEvent,
+    SignatureStyle,
     SignedDocument,
     SignerSlot,
     SigningOrder,
@@ -391,6 +393,203 @@ def _actor_user(actor):
     return None if actor is SYSTEM else actor
 
 
+# --- Signature pictures (D-ESIGN-ART) ------------------------------------------------------
+
+SPOT_W, SPOT_H = 170.0, 46.0  # a stamped signature's box, in points
+SPOT_EDGE, SPOT_FOOT = 54.0, 96.0  # side margin, and the box's foot above the page's edge
+SPOT_PRESETS = (
+    ("", "On the certificate page only"),
+    ("last_left", "On the last page, bottom left (side by side)"),
+    ("last_right", "On the last page, bottom right (side by side)"),
+)
+
+
+def spots_for_preset(data: bytes, preset: str, count: int) -> list:
+    """Boxes on the last page of ``data``, one per signer, side by side from
+    the chosen corner and in rows upward when they do not fit."""
+    if preset not in dict(SPOT_PRESETS) or not preset:
+        return [None] * count
+    from documents import esign_pdf
+
+    pages, width, height = esign_pdf.last_page_size(data)
+    per_row = max(1, int((width - 2 * SPOT_EDGE + 10) // (SPOT_W + 10)))
+    out = []
+    for i in range(count):
+        row, col = divmod(i, per_row)
+        x = SPOT_EDGE + col * (SPOT_W + 10)
+        if preset == "last_right":
+            x = width - SPOT_EDGE - SPOT_W - col * (SPOT_W + 10)
+        y = SPOT_FOOT + row * (SPOT_H + 14)
+        if x < 0 or y + SPOT_H > height:
+            out.append(None)
+            continue
+        out.append((pages, x, y, SPOT_W, SPOT_H))
+    return out
+
+
+def _check_spots(spots, pages: int, count: int) -> list:
+    if spots is None:
+        return [None] * count
+    if len(spots) != count:
+        raise EsignError("Each signer needs one place for their signature (or none).")
+    out = []
+    for spot in spots:
+        if spot is None:
+            out.append(None)
+            continue
+        page, x, y, w, h = spot
+        if type(page) is not int or not 1 <= page <= pages:
+            raise EsignError("A signature place is on a page the document does not have.")
+        nums = [float(v) for v in (x, y, w, h)]
+        if any(v != v or v < 0 or v > 2000 for v in nums) or nums[2] < 20 or nums[3] < 10:
+            raise EsignError("A signature place is outside the page.")
+        out.append((page, *nums))
+    return out
+
+
+def _spot_fields(spot) -> dict:
+    if spot is None:
+        return {}
+    page, x, y, w, h = spot
+    return {"spot_page": page, "spot_x": x, "spot_y": y, "spot_w": w, "spot_h": h}
+
+
+def adopted_for(user) -> AdoptedSignature | None:
+    """The signature ``user`` saved (My profile), or None."""
+    if user is None or not getattr(user, "pk", None):
+        return None
+    latest = (
+        AdoptedSignature.objects.unscoped("own adopted signature")
+        .filter(user_id=user.pk, saved=True)
+        .first()
+    )
+    if latest is None or latest.style == SignatureStyle.REMOVED:
+        return None
+    return latest
+
+
+def own_adopted(user, pk) -> AdoptedSignature | None:
+    """One of ``user``'s own signature pictures by id (a just-once one too)."""
+    try:
+        pk = int(pk)
+    except (TypeError, ValueError):
+        return None
+    return (
+        AdoptedSignature.objects.unscoped("own adopted signature")
+        .filter(user_id=getattr(user, "pk", None), pk=pk)
+        .exclude(style=SignatureStyle.REMOVED)
+        .first()
+    )
+
+
+def _signer_person(actor):
+    person = getattr(actor, "person", None)
+    if person is None:
+        raise EsignError("Your login is not linked to a person in the register.")
+    return person
+
+
+def adopt(*, actor, style: str, strokes: str = "", saved: bool = True, request=None):
+    """Make ``actor``'s signature picture: their name as the portal has it
+    in a handwriting ``style``, or ``drawn`` from the pad's ``strokes``.
+    ``saved``: kept as their signature for next time (My profile);
+    otherwise used for one signature only."""
+    from documents import signature_art
+
+    policy.require(actor, "esign.sign")
+    person = _signer_person(actor)
+    if style not in SignatureStyle.values or style == SignatureStyle.REMOVED:
+        raise EsignError("Choose a signature style or draw your signature.")
+    try:
+        art = signature_art.make(style, name=person.display_name, strokes=strokes)
+    except signature_art.ArtError as exc:
+        raise EsignError(str(exc)) from exc
+    row = AdoptedSignature.objects.unscoped("adopt signature").create(
+        person=person,
+        user=actor,
+        style=style,
+        name_text=""
+        if style == SignatureStyle.DRAWN
+        else signature_art.name_text(person.display_name),
+        png=art.png,
+        width_px=art.width,
+        height_px=art.height,
+        sha256=hashlib.sha256(art.png).hexdigest(),
+        saved=bool(saved),
+    )
+    record_event(
+        "esign.signature_adopted",
+        actor=actor,
+        request=request,
+        target=row,
+        metadata={"adopted_id": row.pk, "style": style, "saved": bool(saved)},
+    )
+    return row
+
+
+def remove_adopted(*, actor, request=None) -> AdoptedSignature | None:
+    """Clear ``actor``'s saved signature (a new "removed" row; the pictures
+    already used stay with their signatures)."""
+    policy.require(actor, "esign.sign")
+    if adopted_for(actor) is None:
+        return None
+    row = AdoptedSignature.objects.unscoped("remove signature").create(
+        person=_signer_person(actor), user=actor, style=SignatureStyle.REMOVED, saved=True
+    )
+    record_event(
+        "esign.signature_adopted",
+        actor=actor,
+        request=request,
+        target=row,
+        metadata={"adopted_id": row.pk, "style": SignatureStyle.REMOVED, "saved": True},
+    )
+    return row
+
+
+def style_preview(actor, style: str) -> bytes:
+    """``actor``'s name in ``style`` as a PNG, for the choice on the page
+    (nothing is stored)."""
+    from documents import signature_art
+
+    if style not in signature_art.STYLES:
+        raise EsignError("Unknown style.")
+    return signature_art.from_style(style, _signer_person(actor).display_name).png
+
+
+def _picture(event, height: float = 40.0):
+    """The signature picture of a signature event as a certificate block."""
+    from core.pdf import SignatureBox
+    from documents import signature_art
+
+    if event.adopted_id is None:
+        return None
+    try:
+        logo = signature_art.logo_block(bytes(event.adopted.png), height_pt=height)
+    except Exception:
+        logger.exception("esign.picture_unreadable", extra={"event_id": event.pk})
+        return None
+    return SignatureBox(logo=logo, width=220, height=height, line=False)
+
+
+def _stamps(st) -> list:
+    """(page, x, y, w, h, picture) for each signature given with a picture
+    whose slot has a place on the original."""
+    from documents import signature_art
+
+    out = []
+    for s in st.slots:
+        e = getattr(s, "signature", None)
+        if s.status != SIGNED or e is None or e.adopted_id is None or s.slot.spot is None:
+            continue
+        try:
+            logo = signature_art.logo_block(bytes(e.adopted.png))
+        except Exception:
+            logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
+            continue
+        out.append((*s.slot.spot, logo))
+    return out
+
+
 def send(
     *,
     actor,
@@ -410,10 +609,16 @@ def send(
     seat=None,
     standing=None,
     supersedes=None,
+    spots: list | None = None,
+    spot_preset: str = "",
     request=None,
 ) -> SignatureEnvelope:
     """Send a document for signature. ``lines`` from the form (or resolved
-    ``signers``); ``document`` from the library or ``file`` to upload."""
+    ``signers``); ``document`` from the library or ``file`` to upload.
+    D-ESIGN-ART: where each signer's signature picture goes on the original,
+    ``spots`` (one ``(page, x, y, w, h)`` or None per signer, in order: a
+    letter made in the portal knows its signature lines) or ``spot_preset``
+    (``spots_for_preset``); neither: on the certificate page only."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -462,6 +667,9 @@ def send(
         raise EsignError("That document has no file yet.")
     _data, pages = _sendable(version)
     title = title or document.title
+    if spots is None and spot_preset:
+        spots = spots_for_preset(_data, spot_preset, len(signers))
+    spots = _check_spots(spots, pages, len(signers))
     with transaction.atomic():
         if supersedes is not None:
             # One newer version per envelope: serialise on the envelope it
@@ -500,6 +708,7 @@ def send(
                 office=s.office,
                 committee=s.committee,
                 created_by=_actor_user(actor),
+                **_spot_fields(spots[position - 1]),
             )
         SignatureEvent.objects.create(
             envelope=envelope, kind=EventKind.SENT, actor=_actor_user(actor)
@@ -516,6 +725,7 @@ def send(
                 "signers": len(signers),
                 "warnings": len(warnings),
                 "standing": bool(standing),
+                "spots": sum(1 for x in spots if x),
             },
         )
         transaction.on_commit(lambda: _ask_ready(envelope, set()))
@@ -640,11 +850,14 @@ def sign(
     consent: bool,
     factor: str | None,
     fingerprint: str,
+    adopted: AdoptedSignature | None = None,
     request=None,
 ) -> SignatureEvent:
-    """Record the signer's own signature. ``factor``: the second factor this
-    session confirmed within the window (``fresh_mfa.fresh_type``), recorded
-    as the method when there is one; otherwise the signed-in session is the
+    """Record the signer's own signature. ``adopted``: the signature picture
+    given with it (D-ESIGN-ART; the signer's own, made by ``adopt``).
+    ``factor``: the second factor this session confirmed within the window
+    (``fresh_mfa.fresh_type``), recorded as the method when there is one;
+    otherwise the signed-in session is the
     method (D168: no fresh check is asked to sign)."""
     _own_slot(slot, actor)
     method = METHOD_FOR_FACTOR.get(factor or "", SignMethod.SESSION)
@@ -660,6 +873,10 @@ def sign(
             )
     if not consent:
         raise EsignError("Check that you have read the document and agree to sign electronically.")
+    if adopted is not None and (
+        adopted.user_id != getattr(actor, "pk", None) or adopted.style == SignatureStyle.REMOVED
+    ):
+        raise EsignError("Choose your own signature.")
     typed = " ".join((typed_name or "").split())[:150]
     if not typed or _norm(typed) != _norm(slot.person.display_name):
         raise EsignError(
@@ -693,6 +910,7 @@ def sign(
                 method=method,
                 office_label=_office_at_signing(slot),
                 original_sha256=envelope.original_sha256,
+                adopted=adopted,
                 **signing_as(slot).fields(),
             )
         except IntegrityError as exc:
@@ -703,7 +921,12 @@ def sign(
             actor=actor,
             target=envelope,
             channel="web",
-            metadata={"envelope_id": envelope.pk, "slot_id": slot.pk, "method": method},
+            metadata={
+                "envelope_id": envelope.pk,
+                "slot_id": slot.pk,
+                "method": method,
+                "picture": adopted.style if adopted is not None else "",
+            },
         )
         transaction.on_commit(lambda: _ask_ready(envelope, before))
     if all_signed(state(envelope)):
@@ -815,6 +1038,7 @@ def replace_signer(
             replaces=slot,
             reason=reason,
             created_by=actor,
+            **_spot_fields(slot.spot),
         )
         SignatureEvent.objects.create(
             envelope=envelope, slot=new, kind=EventKind.REPLACED, actor=actor, reason=reason
@@ -1004,8 +1228,13 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
     ]
     for n, s in enumerate((x for x in st.slots if x.status == SIGNED), start=1):
         e = s.signature
+        p.append(
+            ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}")
+        )
+        picture = _picture(e)
+        if picture is not None:
+            p.append(("signature", picture))
         p += [
-            ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}"),
             ("small", f"Signing as: {plain(e.signing_as_display)}"),
             ("small", f"Signed {_when(e.at)} · typed name: {plain(e.typed_name)}"),
             (
@@ -1084,6 +1313,7 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             ref=envelope.ref,
             fingerprint=envelope.original_sha256,
             title=envelope.title,
+            stamps=_stamps(st),
         )
         pages = esign_pdf.page_count(data)
         sealed = False

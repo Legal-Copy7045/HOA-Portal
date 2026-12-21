@@ -421,6 +421,7 @@ class AttachmentScan(AppendOnlyModel):
 # --- Electronic signatures (D121) -------------------------------------------------------
 # Envelopes, signer slots, signature events and signed documents are
 # append-only; the signed PDF is filed in this library.
+from documents.board_letter_models import *  # noqa: E402, F403
 from documents.esign_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403
 

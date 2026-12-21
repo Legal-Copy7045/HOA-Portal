@@ -75,9 +75,45 @@ def _overlay(text: str, width: float, height: float):
     return _reader(data).pages[0]
 
 
-def build(original: bytes, certificate: list, *, ref: str, fingerprint: str, title: str) -> bytes:
+def last_page_size(data: bytes) -> tuple[int, float, float]:
+    """(pages, width, height) of a PDF's last page, rotation applied, in points."""
+    reader = _reader(data)
+    page = reader.pages[-1]
+    box = page.mediabox
+    width, height = float(box.width), float(box.height)
+    if (page.get("/Rotate") or 0) % 180:
+        width, height = height, width
+    return len(reader.pages), width, height
+
+
+def _stamp_overlay(stamps: list, width: float, height: float):
+    """The signature pictures for one page, as a page to merge on it."""
+    width, height = _clamp(width), _clamp(height)
+    items = []
+    for _page, x, y, w, h, logo in stamps:
+        # A place made on a bigger page is kept inside this one.
+        x = min(max(float(x), 0.0), max(width - float(w), 0.0))
+        y = min(max(float(y), 0.0), max(height - float(h), 0.0))
+        items.append(
+            portal_pdf.PlacedImage(x, y, min(float(w), width), min(float(h), height), logo)
+        )
+    data = portal_pdf.render_placed([items], width=width, height=height, title="Signatures")
+    return _reader(data).pages[0]
+
+
+def build(
+    original: bytes,
+    certificate: list,
+    *,
+    ref: str,
+    fingerprint: str,
+    title: str,
+    stamps: list | None = None,
+) -> bytes:
     """The original's pages, then the certificate pages (``core.pdf.render``
-    paragraphs), each page stamped with its footer."""
+    paragraphs), each page stamped with its footer. ``stamps``: signature
+    pictures ``(page, x, y, w, h, LogoBlock)`` drawn on the original's pages
+    (D-ESIGN-ART), over the page's own content and under the footer."""
     from pypdf import PdfWriter
 
     source = _reader(original)
@@ -88,9 +124,14 @@ def build(original: bytes, certificate: list, *, ref: str, fingerprint: str, tit
     for page in cert.pages:
         writer.add_page(page)
     n = len(writer.pages)
+    originals = len(source.pages)
     for i, page in enumerate(writer.pages):
         page.transfer_rotation_to_content()
         box = page.mediabox
+        mine = [s for s in stamps or () if s[0] == i + 1] if i < originals else []
+        if mine:
+            pictures = _stamp_overlay(mine, box.width, box.height)
+            page.merge_translated_page(pictures, float(box.left), float(box.bottom))
         overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), box.width, box.height)
         page.merge_translated_page(overlay, float(box.left), float(box.bottom))
     writer.add_metadata(

@@ -252,6 +252,16 @@
       </div>
     </section>
 
+    {# D-ESIGN-ART: the signature picture placed on documents signed in the portal #}
+    {% if signature_card %}<section class="card" id="signature" data-testid="signature-card">
+      <h2>My signature</h2>
+      {% if saved_signature %}<img class="signature-saved" src="{% url 'signature_picture' saved_signature.pk %}" alt="Your saved signature">{% else %}<p class="small muted">No saved signature yet: you choose one the first time you sign.</p>{% endif %}
+      <div class="card-foot">
+        <div class="form-actions"><a class="btn secondary" href="{% url 'my_signature' %}" data-testid="signature-link">{% icon "signature" %} {% if saved_signature %}Change my signature{% else %}Choose my signature{% endif %}</a></div>
+        <p class="small muted">Your name in a handwriting style, or drawn with your finger or mouse. It goes on documents you sign for the board.</p>
+      </div>
+    </section>{% endif %}
+
     {# 6. Words and data: the finance words choice (who can open finance pages) and Download my data #}
     <section class="card" id="words" data-testid="words-data">
       <h2>Words and data</h2>

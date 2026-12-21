@@ -1252,6 +1252,20 @@ PROTECTED = {
     "signature_original": ("GET", None),
     "signature_signed": ("GET", None),
     "signature_sign": ("GET", None),
+    # D-ESIGN-ART: one's own signature picture (board and committee members
+    # who sign); everyone else 404 (documents/tests/test_esign_pictures.py).
+    "my_signature": ("GET", None),
+    "signature_style_preview": ("GET", None),
+    "signature_picture": ("GET", None),
+    # D-LETTERS: board letters, board only, 404 before any letter is read
+    # (documents/tests/test_board_letters.py).
+    "board_letters": ("GET", None),
+    "board_letter_new": ("GET", None),
+    "board_letter": ("GET", None),
+    "board_letter_edit": ("GET", None),
+    "board_letter_action": ("POST", None),
+    "board_letter_preview": ("GET", None),
+    "board_letter_signed": ("GET", None),
     # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
     # (D106, board, manager and auditor read; board decides), budgets and the
     # reserve minimum (D115, the manager drafts, the board adopts), expense
@@ -1377,6 +1391,12 @@ PK_ONE = {
     "signature_original",
     "signature_signed",
     "signature_sign",
+    "signature_picture",
+    "board_letter",
+    "board_letter_edit",
+    "board_letter_action",
+    "board_letter_preview",
+    "board_letter_signed",
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",
@@ -2371,6 +2391,8 @@ def _url(name, key, targets):
     elif name == "inspection_finding_action":
         kwargs["finding_id"] = targets["inspection_finding"]
         kwargs["action"] = "close"
+    elif name == "signature_style_preview":
+        kwargs["style"] = "dancing"
     elif name == "task_close":
         kwargs["status"] = "done"
     elif name == "document_version_download":
