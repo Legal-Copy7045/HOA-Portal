@@ -31,6 +31,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
+from core.needs import Need
 from core.policy import can, require
 from core.scoping import system_access
 from core.text import single_line
@@ -199,15 +200,22 @@ def library_status(document: str) -> dict:
     if source is None:
         return out(
             "not_listed",
-            f"The portal doesn't know which document is the {label}. Uploading it to "
-            f"Documents isn't enough: in Community setup, Governing documents, choose it as "
-            f"the {label} (or upload it there).",
+            Need(
+                f"The portal doesn't know which document is the {label}. Uploading it to "
+                f"Documents isn't enough: in Community setup, Governing documents, choose it "
+                f"as the {label} (or upload it there).",
+                "setup_documents",
+            ),
         )
     if source.visibility != Visibility.OWNERS:
         return out(
             "board_only",
-            f"The {label} listed in Governing documents is board-only. The portal reads the "
-            "owners' copy: share it with all owners in Documents.",
+            Need(
+                f"The {label} listed in Governing documents is board-only. The portal reads "
+                "the owners' copy: share it with all owners in Documents.",
+                "document",
+                args=[source.pk],
+            ),
             reverse("document_detail", args=[source.pk]),
         )
     if assistant.DRAFT.search(source.title or ""):
@@ -227,9 +235,12 @@ def library_status(document: str) -> dict:
     if not has_text:
         return out(
             "no_text",
-            f"The {label}'s file has no text the portal can read: it looks like a scan "
-            "(pictures of pages). Upload a copy with text (a PDF saved from Word, or one run "
-            "through text recognition) in Community setup, Governing documents.",
+            Need(
+                f"The {label}'s file has no text the portal can read: it looks like a scan "
+                "(pictures of pages). Upload a copy with text (a PDF saved from Word, or one "
+                "run through text recognition) in Community setup, Governing documents.",
+                "setup_documents",
+            ),
         )
     return out(
         "no_sections",
