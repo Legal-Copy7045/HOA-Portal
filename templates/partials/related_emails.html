@@ -1,0 +1,4 @@
+{# Emails filed under this item from the Inbox (0.73.0). Board side only (comms.inbox_filing.related_emails). #}
+{% if rows %}<section class="card" data-testid="related-emails"><h3>Related emails</h3>
+  <ul class="list">{% for r in rows %}<li><div class="grow"><a href="{% url 'inbox_email' r.email.pk %}">{{ r.email.subject|default:"(no subject)" }}</a><div class="small muted">From {{ r.email.sender_name|default:r.email.sender_address }} · {{ r.email.received_at|date:"M j, Y" }}</div></div></li>{% endfor %}</ul>
+</section>{% endif %}

@@ -1,0 +1,9 @@
+{% load portal %}{% comment %}0.91.0 (D204): "Put on the board agenda" on a record's own page. `put`: governance.record_sources.put_offer.{% endcomment %}
+{% if put %}<section class="card" data-testid="put-on-agenda">
+  {% if put.item %}<p>{% icon "calendar" %} On the board agenda{% if put.item.meeting_id %} for a meeting{% endif %}: <a href="{% url 'agenda_item' put.item.pk %}">{{ put.item.title }}</a></p>
+  {% else %}<form method="post" action="{{ put.url }}" class="wf-action">{% csrf_token %}
+    {% if put.meetings %}<label for="put-meeting">Board meeting to decide it</label><select id="put-meeting" name="meeting"><option value="">The board agenda (choose a meeting later)</option>{% for m in put.meetings %}<option value="{{ m.pk }}">{{ m.title }}, {{ m.starts_at|date:"M j, Y" }}</option>{% endfor %}</select>{% endif %}
+    <button type="submit" class="secondary" data-testid="put-on-agenda-button">Put on the board agenda</button>
+    {% if put.private %}<p class="small">It goes in the executive session: owners never see its details.</p>{% endif %}
+  </form>{% endif %}
+</section>{% endif %}

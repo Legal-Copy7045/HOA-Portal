@@ -1,0 +1,10 @@
+{% load portal %}{# The auditor's start page (owner 2026-12-03, WD-BOARD-015): read-only, the pages an auditor reads (audit export, reports, general ledger; only what their role may already open) and nothing to act on: no board to-dos, no "Waiting on someone else". No new permission; the pages enforce their own. #}
+{% with a=dash.auditor_start %}
+<section class="card hub-card auditor-start" id="auditor-start" aria-labelledby="auditor-start-h" data-testid="auditor-start">
+  <div class="card-head"><h2 id="auditor-start-h">Read-only access</h2><span class="status tone-info" data-testid="auditor-readonly">Read-only</span></div>
+  <p class="muted">You can read the association's books and records. You can't change anything, and nothing here is waiting for you to decide.</p>
+  {% if a.pages %}<ul class="owner-task-grid auditor-links" data-testid="auditor-links">{% for p in a.pages %}<li><a class="owner-task" href="{{ p.url }}" data-testid="auditor-{{ p.key }}"><span class="owner-task-icon">{% icon p.icon %}</span><span class="grow owner-task-text"><strong>{{ p.label }}</strong><span class="sub">{{ p.sub }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="muted" data-testid="auditor-none">No pages are turned on for you yet.</p>{% endif %}
+  {% if a.signin %}<ul class="plain-rows" data-testid="auditor-signin">{% for i in a.signin %}<li><span><strong>Your sign-in</strong> <a href="{{ i.url }}">{{ i.title }}</a></span></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endwith %}

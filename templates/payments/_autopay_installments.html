@@ -1,0 +1,18 @@
+{# Special assessments in the monthly automatic payment (owner 2026-12-10: "include in monthly payment"). info = payments.autopay.for_payer; shown on the auto-pay options while autopay is on. #}
+{% if info.installments %}
+<div class="autopay-installments" data-testid="autopay-installments-on">
+  <p><span class="status tone-success">Special assessments included</span> Each monthly payment also pays the special assessment installments due by the end of that month.</p>
+  <form method="post" action="{% url 'autopay_installments' mp.lot.pk %}" data-confirm="Stop including special assessments? Autopay then pays only the monthly charge, and you pay the installments yourself with Pay now.">{% csrf_token %}<input type="hidden" name="include" value="0"><div class="form-actions"><button type="submit" class="secondary" data-testid="autopay-installments-stop">Stop including special assessments</button></div></form>
+</div>
+{% elif info.installments_owed and info.schedule == "annual" %}
+<p class="small" data-testid="autopay-installments-annual">Yearly automatic payments pay only the monthly charges, not special assessments. Pay the installments with <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Pay now</a>, or switch to monthly auto-pay to include them in each monthly payment.</p>
+{% elif info.installments_owed %}
+<details class="autopay-installments" data-testid="autopay-installments-off"{% if mp.include %} open{% endif %}><summary>Include special assessments in my monthly payment</summary>
+  <form method="post" action="{% url 'autopay_installments' mp.lot.pk %}">{% csrf_token %}
+    <input type="hidden" name="include" value="1">
+    <p class="small">{{ info.installments_authorization }}</p>
+    <label class="checkbox"><input type="checkbox" name="authorize" value="1" required> I authorize my monthly automatic payments to include special assessment installments, as described here.</label>
+    <div class="form-actions"><button type="submit" data-testid="autopay-installments-include">Include special assessments</button></div>
+  </form>
+</details>
+{% endif %}

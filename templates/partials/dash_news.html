@@ -1,0 +1,7 @@
+{% load portal %}{# Latest news on the dashboard (owner, 2026-12-02; approved mockup): the two newest announcements in the reader's audience, urgent first, not expired and not hidden by this login; Hide takes one off this login's dashboard only (it stays on Announcements). Expects: news. #}
+{% if news %}<section class="card hub-card" aria-labelledby="news-h-{{ zone|default:'x' }}" data-testid="dash-news">
+  <div class="card-head"><h2 id="news-h-{{ zone|default:'x' }}">Latest news</h2><a href="{% url 'announcements' %}" class="small">All news</a></div>
+  <ul class="hub-rows">{% for a, read in news %}<li class="news-row{% if a.urgent %} urgent{% endif %}" data-testid="news-row"><div class="grow"><a class="title" href="{% url 'announcement_detail' a.pk %}">{{ a.title }}</a>{% if a.urgent %} <span class="status tone-danger">Urgent</span>{% endif %}{% if not read %} <span class="dot-unread" title="Unread"></span><span class="sr-only">Unread</span>{% endif %}
+    <div class="small muted">{{ a.published_at|short_date }}{% if a.body %} · {{ a.body|truncatechars:110 }}{% endif %}</div></div>
+    <form method="post" action="{% url 'announcement_dashboard' a.pk %}">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="next" value="/"><button type="submit" class="link small" aria-label="Hide from my dashboard: {{ a.title }}" data-testid="news-hide">Hide</button></form></li>{% endfor %}</ul>
+</section>{% endif %}

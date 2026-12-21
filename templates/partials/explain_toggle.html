@@ -1,0 +1,4 @@
+{% if show %}<form method="post" action="{% url 'explain_terms' %}" class="explain-toggle{% if always %} explain-toggle-card{% endif %}" data-testid="explain-toggle">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="on" value="{% if on %}0{% else %}1{% endif %}">
+  <button type="submit" class="explain-switch" role="switch" aria-checked="{% if on %}true{% else %}false{% endif %}" aria-describedby="explain-toggle-note"><span class="explain-switch-track" aria-hidden="true"></span><strong>Explain finance words</strong></button>
+  <span class="explain-toggle-note" id="explain-toggle-note">{% if on %}On: point at or tap a word with a dotted line. Saved for your account.{% else %}Off: finance words show as plain text. Saved for your account, on every device.{% endif %}</span>
+</form>{% endif %}

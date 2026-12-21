@@ -1,0 +1,10 @@
+{% comment %}D203: the bulk action bar for low-risk items (core/bulk.py). Include with
+form= (the form the boxes belong to), group= (their data-select-item name) and
+label= (the button's words). The boxes and "Select all on this page" belong to
+the form; the count updates as boxes are checked (static/js/app.js); the button
+opens the confirm step, which names exactly what will happen.{% endcomment %}
+<div class="bulk-bar" data-testid="bulk-bar-{{ group }}">
+  <label class="bulk-all"><input type="checkbox" name="all_on_page" value="1" form="{{ form }}" data-select-all="{{ group }}" data-testid="bulk-all-{{ group }}"> Select all on this page</label>
+  <span class="small muted" data-select-count="{{ group }}" aria-live="polite" hidden></span>
+  <button type="submit" form="{{ form }}"{% if formaction %} formaction="{{ formaction }}"{% endif %} name="step" value="confirm" class="secondary small" data-testid="bulk-review-{{ group }}">{{ label }}</button>
+</div>

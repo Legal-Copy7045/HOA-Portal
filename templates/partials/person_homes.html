@@ -1,0 +1,2 @@
+{# Homes a person is on now (owned, contact, tenant) and past homes as former owner; labels from community.people_list. #}
+{% if summary.homes %}<ul class="person-homes">{% for h in summary.homes %}<li><a href="{% url 'lot_detail' h.lot.pk %}">{{ h.lot.label }}</a>{% if h.label %} <span class="small muted">{{ h.label }}</span>{% endif %}</li>{% endfor %}</ul>{% else %}<span class="muted small">None</span>{% endif %}

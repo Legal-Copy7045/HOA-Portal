@@ -1,0 +1,2 @@
+{# Role chips: Owner is quiet; board, committee and staff roles in the board purple; contacts, tenants and former owners neutral. #}
+{% if summary.roles %}<span class="role-chips">{% for c in summary.roles %}<span class="badge role-chip role-{{ c.tone }}">{{ c.label }}</span>{% endfor %}</span>{% else %}<span class="muted small">None</span>{% endif %}

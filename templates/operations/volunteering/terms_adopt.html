@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal volunteering_tags %}
+{% block title %}Volunteer terms · Volunteering · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'volunteer_board' %}">Volunteering</a></div>
+  <div class="page-head"><div><h1>Volunteer terms</h1><p class="subtitle">{% if terms %}Version {{ terms.version }} is in force since {{ terms.adopted_at|date:"M j, Y" }}; {{ accepted_count }} {{ accepted_count|pluralize:"person has,people have" }} accepted it.{% else %}No terms yet.{% endif %} A new version is accepted again by everyone before their next sign-up. Turns they hold stay theirs.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'volunteer_terms' %}">Read the terms in force</a></div></div>
+  {% volunteer_notice %}
+  <div class="alert warning" role="note">{% icon "alert" %}<p>Have the association's attorney and insurer review a new version before you adopt it. Each version is kept as adopted.</p></div>
+  <section class="card"><h2>Adopt a new version</h2>
+    <form method="post" class="form-grid">{% csrf_token %}
+      <label for="title">Title</label><input type="text" name="title" id="title" maxlength="200" value="{% firstof post.title terms.title %}" required>
+      <label for="summary">Short summary (shown before signing)</label><textarea name="summary" id="summary" rows="5" maxlength="3000" required>{% firstof post.summary terms.summary %}</textarea>
+      <label for="body">The terms in full</label><textarea name="body" id="body" rows="18" maxlength="30000" required>{% firstof post.body terms.body %}</textarea>
+      <div class="form-actions"><button type="submit">Adopt as version {% if terms %}{{ terms.version|add:1 }}{% else %}1{% endif %}</button></div>
+    </form></section>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% load portal %}{# D133: Since you were last here, under the board hub's More (0.57.0). Not drawn when nothing changed. #}{% if dash.since %}
+<section class="card dash-since" id="since-last-visit" aria-labelledby="since-h" data-testid="since-last-visit">
+  <div class="card-head"><h2 id="since-h">Since you were last here</h2><span class="small muted">{{ dash.since_at|date:"D M j, g:i A" }}</span></div>
+  <ul class="list compact">{% for l in dash.since %}<li><a class="title" href="{{ l.url }}">{{ l.text }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}

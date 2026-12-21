@@ -1,0 +1,2 @@
+{% load portal %}{# Initial setup mode (D112): on every staff page while it is on (core.setup_mode.banner). #}
+<div class="alert warning setup-mode-banner" role="status" data-setup-mode-banner>{% icon "alert" %}<span><strong>{{ setup_mode_banner.text }}.</strong> Live payment keys and live bank connections are refused until then. <a href="{% url 'setup_mode' %}">About setup mode</a></span></div>
