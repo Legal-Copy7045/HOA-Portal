@@ -792,3 +792,16 @@ def test_an_owners_agreement_to_a_plan_keeps_the_home_they_signed_for(client, w)
     assert "1 Alpha Way" not in str(
         AuditEvent.objects.filter(action="payment_plan.acknowledged").latest("id").metadata
     )
+
+
+def test_a_board_member_never_cancels_an_assessment_levied_on_their_own_home(w):
+    """CodeRabbit sweep (ledger-money-2): an assessment on only some homes
+    is those homes' own matter; one on every home is nobody's."""
+    _rule("special_assessment.equal_shares", "false")
+    lots = sa_service.homes()
+    own = next(lot for lot in lots if lot.street_address == "4 Bravo Way")
+    other = next(lot for lot in lots if lot.pk != own.pk)
+    sa = _levy(w, total=1000, custom={own.pk: 700, other.pk: 300})
+    with pytest.raises(sa_service.SpecialAssessmentError, match="your own home"):
+        sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board_owner"])
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board2"])

@@ -583,7 +583,12 @@ def decide_purchase(
     require(actor, "investments.approve")
     alone = ""
     if inv.recorded_by_id == getattr(actor, "pk", None):
-        alone = approve and approval_rules.alone(RULE, actor, request, started_at=inv.recorded_at)
+        # Operating money goes by the setting beside the amount, as
+        # needs_second does; reserve money by "Who approves" (CodeRabbit sweep).
+        amount = None if inv.fund == Fund.RESERVE else inv.principal_cents
+        alone = approve and approval_rules.alone(
+            RULE, actor, request, amount_cents=amount, started_at=inv.recorded_at
+        )
         if not alone:
             raise InvestmentError(
                 approval_rules.refusal(

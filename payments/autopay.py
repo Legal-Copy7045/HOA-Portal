@@ -2031,6 +2031,31 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
             if _bind(checkout, _id_of(pi)):
                 _read_back(attempt)
             return
+    # No payment was made. Sent again only while the same automatic payment
+    # still stands (CodeRabbit sweep): never after the payer turned it off,
+    # changed the method or lost access to the home.
+    st = state(attempt.account_id)
+    enroller = st.method.user if st.method else None
+    if (
+        st.status != ON
+        or st.method.payment_method_id != event.payment_method_id
+        or enroller is None
+        or attempt.lot_id not in flow.payable_lot_ids(enroller)
+    ):
+        with transaction.atomic():
+            locked = PendingCheckout.objects.select_for_update().get(pk=checkout.pk)
+            if locked.state == CheckoutState.OPEN:
+                flow._set_state(locked, CheckoutState.FAILED)
+        flow._alert(
+            AlertKind.MISMATCH,
+            f"unsent-{checkout.pk}",
+            lot_id=checkout.lot_id,
+            amount=checkout.total_cents,
+            detail=f"Automatic payment #{checkout.pk} ({attempt.period}) got no answer from "
+            "Stripe and was not sent again: automatic payments were turned off or changed "
+            "since. Check the Stripe dashboard that nothing was charged.",
+        )
+        return
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)
     _submit(attempt, late=late)
 

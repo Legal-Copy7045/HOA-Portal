@@ -841,3 +841,23 @@ def test_split_claim_parts_are_judged_by_the_approvals_fixed_on_each_claim(w):
         key="reimbursement.second_approval_cents", value="40000", citation="R", actor=SYSTEM
     )
     assert len(_by(anomalies.detect(), "split_claim")) == 1
+
+
+def test_whoever_entered_either_duplicate_never_dismisses_it(w):
+    """CodeRabbit sweep (ledger-money-1): a duplicate pair is about both
+    entrants; the one who entered the earlier invoice is refused too."""
+    first = ops.create_invoice(
+        vendor=w["vendor"],
+        number="INV-7001",
+        invoice_date=TODAY - D(days=5),
+        amount_cents=12345,
+        category=w["cat"],
+        actor=w["board"],
+    )
+    _invoice(w, "INV-7001", 12345, approve=False)
+    anomalies.run()
+    f = AnomalyFinding.objects.unscoped("t").get(rule="duplicate_invoice")
+    assert w["board"].pk in {f.subject_user_id, f.other_user_id}, first.pk
+    with pytest.raises(anomalies.AnomalyError):
+        anomalies.decide(f, outcome="dismissed", reason="mine", actor=w["board"])
+    anomalies.decide(f, outcome="dismissed", reason="Checked with the vendor", actor=w["board2"])

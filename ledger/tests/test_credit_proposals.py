@@ -191,3 +191,20 @@ def test_the_pages_propose_and_approve_and_owners_never_see_a_proposal(client, w
         {"amount_cents": "1.00", "description": "Goodwill"},
     )
     assert len(_credits(w.lot_a)) == 2
+
+
+def test_a_credit_proposed_for_an_empty_home_never_lands_on_a_later_owner(w):
+    """CodeRabbit sweep (ledger-money-1): proposed while nobody owned the
+    home, approved after someone did: refused, not posted to them."""
+    from community import services as community
+    from community.tests.factories import LotFactory, PersonFactory, days_ago
+
+    empty = LotFactory(street_address="9 Empty Way")
+    req = charge_reversals.propose_credit(lot=empty, amount_cents=700, reason=WHY, actor=w.manager)
+    assert req.account_id is None
+    community.record_ownership(
+        person=PersonFactory(), lot=empty, start_date=days_ago(0), actor=SYSTEM
+    )
+    with pytest.raises(ReversalError, match="no owner on record"):
+        charge_reversals.approve(req, actor=w.board2)
+    assert not _credits(empty)

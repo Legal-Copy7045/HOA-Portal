@@ -2244,6 +2244,9 @@ def record_board_meeting_votes(
         raise ArcError("Give the board meeting's minutes or resolution reference.")
     with transaction.atomic():
         locked = ArcRequest.objects.unscoped("arc board meeting").select_for_update().get(pk=req.pk)
+        # D172 at a board meeting too (CodeRabbit sweep): no full approval
+        # while a required township permit is not on file.
+        _require_permit_on_file(locked, outcome, appeal=stage == VoteStage.APPEAL)
         eligible = eligible_ids(locked, stage)
         already = set(
             DecisionVote.objects.filter(

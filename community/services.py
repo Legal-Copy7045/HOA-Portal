@@ -532,12 +532,27 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
+        # The household's contacts and tenants open now: kept when the
+        # household continues (CodeRabbit sweep: ending the last old
+        # ownership closed the account and ended them all).
+        kept_contacts = (
+            list(
+                AccountContact.objects.filter(
+                    account_id=current[0].account_id, end_date__isnull=True
+                ).values_list("pk", flat=True)
+            )
+            if continuing
+            else []
+        )
         for ownership in current:
             end_ownership(ownership, end_date=transfer_date, actor=actor, request=request)
         if continuing:
             # Re-recording the same household (adding a spouse, a trust): the
             # account carries on. A sale gives the buyers a new account.
             _reopen_account(current[0].account_id)
+            if kept_contacts:
+                AccountContact.objects.filter(pk__in=kept_contacts).update(end_date=None)
+                _invalidate_roles()
         created = [
             record_ownership(
                 person=person,

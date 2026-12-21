@@ -543,6 +543,7 @@ def cancel_future(
 ) -> SpecialAssessmentCancel:
     """Stop installments ``from_number`` onwards (none of them posted)."""
     require(actor, "special_assessment.levy")
+    _refuse_own_homes(sa, actor, "cancel_installments", request)
     reason = _clean(reason, 300)
     if not reason:
         raise SpecialAssessmentError("Give the reason for canceling the installments.")
@@ -681,6 +682,30 @@ def _notice_title(comm) -> str:
     with system_access("special assessment notice"):
         sa = SpecialAssessment.objects.get(pk=comm.source_id)
     return f"the special assessment notice for {sa.title}"
+
+
+def _refuse_own_homes(sa: SpecialAssessment, actor, action: str, request=None) -> None:
+    """An assessment levied on only some homes is those homes' own matter
+    (D65; CodeRabbit sweep): a board member on one of them never cancels its
+    installments. One on every home is nobody's own matter."""
+    from community.models import Lot
+    from core import conflicts
+
+    lot_ids = letter_matter_lots(sa)
+    if not lot_ids:
+        return
+    with system_access("special assessment: homes it is levied on"):
+        lots = list(Lot.objects.filter(pk__in=lot_ids))
+    for lot in lots:
+        conflicts.refuse(
+            actor,
+            lot,
+            area="special_assessment",
+            action=action,
+            request=request,
+            error=SpecialAssessmentError,
+            message="This assessment is on your own home: another board member changes it.",
+        )
 
 
 def letter_matter_lots(sa: SpecialAssessment) -> list[int]:

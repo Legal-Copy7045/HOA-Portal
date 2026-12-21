@@ -611,3 +611,24 @@ def test_a_permit_upload_is_audited_with_ids_only(w, kinds):  # ARCP-11
     event = AuditEvent.objects.filter(action="arc.permit_uploaded").get()
     assert event.target_id == str(req.pk)
     assert event.metadata == {"files": 1, "kind_tagged": True}
+
+
+def test_a_board_meeting_full_approval_also_needs_the_permit(w, kinds):
+    """CodeRabbit sweep (uploads-pdf): the motion adopted at a board meeting
+    on a referred request is refused the same way (D172)."""
+    req = _req(w, ["Fence"])
+    stage = services.vote_stage(req)
+    with system_access("test"):
+        ArcRequest.objects.filter(pk=req.pk).update(referred_stage=stage)
+    req.refresh_from_db()
+    with pytest.raises(services.ArcError, match="township permit for Fence"):
+        services.record_board_meeting_votes(
+            req,
+            outcome=ArcState.APPROVED,
+            reasons="Meets the guidelines",
+            at_meeting="Minutes 2026-12 item 4",
+            voter_ids=[],
+            actor=w["reviewer"],
+        )
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW

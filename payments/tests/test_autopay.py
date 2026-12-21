@@ -694,3 +694,22 @@ def test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay(
     assert autopay.state(owners.account_id).method.payment_method_id == owners.payment_method_id
     new_pm = [p for p in aw["fake"].payment_methods if p != owners.payment_method_id]
     assert new_pm and all(aw["fake"].payment_methods[p]["customer"] is None for p in new_pm)
+
+
+def test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels(client, aw):
+    """CodeRabbit sweep (payments): the first request never reached Stripe;
+    the payer then turns automatic payments off. The retry sends nothing and
+    the board is told to check."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].fail_next = (500, {"error": {"type": "api_error"}})
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    assert attempt.checkout.state == CheckoutState.OPEN and not aw["fake"].intents
+    _fresh(client, aw["owner"])
+    assert client.post(reverse("autopay_cancel", args=[aw["lot"].pk])).status_code == 302
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents and not _payments()
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(key=f"unsent-{attempt.checkout_id}").exists()

@@ -262,8 +262,22 @@ def payee_for(account: Account) -> tuple[str, str, str]:
 
 @internal("disbursement recipients")
 def recipient_person_ids(batch: DisbursementBatch) -> set[int]:
-    """Everyone ever on the deed of an account the batch pays."""
-    accounts = DisbursementLine.objects.filter(batch=batch).values_list("account_id", flat=True)
+    """Everyone ever on the deed of an account the batch pays, and, where a
+    credit stays with the home (D67), the owners of the account it would go
+    to today after a sale (CodeRabbit sweep: the buyer is a recipient too)."""
+    lines = list(
+        DisbursementLine.objects.filter(batch=batch).values_list("account_id", "lot_id", "method")
+    )
+    accounts = {account_id for account_id, _lot, _method in lines}
+    if stays_with_home():
+        credit_lots = {lot for _a, lot, method in lines if method == DisbursementMethod.CREDIT}
+        if credit_lots:
+            with system_access("home's open account"):
+                accounts |= set(
+                    Account.objects.active()
+                    .filter(lot_id__in=credit_lots)
+                    .values_list("pk", flat=True)
+                )
     return set(
         Ownership.objects.filter(account_id__in=list(accounts)).values_list("person_id", flat=True)
     )

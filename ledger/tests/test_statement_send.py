@@ -462,3 +462,19 @@ def test_statement_mail_class_on_the_confirm_page(w, client):
     with system_access("t"):
         mailing = Mailing.objects.latest("pk")
     assert papermail.certified(mailing)
+
+
+def test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date(w):
+    """CodeRabbit sweep (ledger-money-2): until a sale recorded ahead takes
+    effect, the statement sent is the sellers' account, not the buyer's."""
+    buyer = PersonFactory(display_name="Fay Future")
+    community.transfer_lot(
+        lot=w["lot"],
+        new_owners=[buyer],
+        transfer_date=TODAY() + datetime.timedelta(days=10),
+        actor=SYSTEM,
+    )
+    assert statement_send.current_account(w["lot"]).pk == w["account"].pk
+    plan = _plan(w, "mail")
+    assert plan.account.pk == w["account"].pk
+    assert "Fay Future" not in _letter_names(plan)

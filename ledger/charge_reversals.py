@@ -297,8 +297,20 @@ def approve(
             approval_rules.record_alone(RULE, actor, request, permission, req, basis=alone)
         try:
             if req.is_credit:
+                from django.utils import timezone
+
+                from ledger import accounts
+
                 with system_access("credit proposal: the home"):
                     lot = req.lot
+                    owner_now = accounts.account_on(lot.pk, timezone.localdate())
+                if req.account_id is None and owner_now is not None:
+                    # Proposed while nobody owned the home (CodeRabbit
+                    # sweep): never posted to whoever owns it now.
+                    raise ReversalError(
+                        "This credit was proposed while the home had no owner on record; "
+                        "it now has one. Decline it and propose it again for their account."
+                    )
                 reversal = ledger_services.post_credit(
                     lot=lot,
                     amount_cents=req.amount_cents,

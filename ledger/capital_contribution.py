@@ -136,7 +136,11 @@ def terms() -> Terms | None:
         amount, basis, citation = fixed, "fixed amount", fixed_cite
     else:
         months, months_cite = rule_with_citation(MONTHS_RULE)
-        dues, _dues_cite = rule_with_citation("dues.monthly_cents")
+        # The amount in effect today, from the adopted schedule (CodeRabbit
+        # sweep: a budget changes the schedule, not the starting rule).
+        from ledger.dues import current_amount
+
+        dues = current_amount()
         if not months or not dues:
             return None
         from community.terms import official_term

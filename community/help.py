@@ -944,8 +944,12 @@ def _safe_href(href: str) -> bool:
     if any(ch.isspace() or unicodedata.category(ch) in ("Cc", "Cf") for ch in href):
         return False
     if href.startswith("https://"):
-        parts = urlsplit(href)
-        return parts.scheme == "https" and bool(parts.hostname)
+        try:
+            parts = urlsplit(href)
+            host = parts.hostname
+        except ValueError:  # e.g. "https://[bad" (CodeRabbit sweep): no link
+            return False
+        return parts.scheme == "https" and bool(host)
     if href.startswith("/") and not href.startswith("//"):
         return url_has_allowed_host_and_scheme(href, allowed_hosts=None)
     return False

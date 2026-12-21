@@ -92,13 +92,13 @@ def _month_end(year: int, month: int) -> datetime.date:
 
 
 def current_account(lot) -> Account | None:
-    """Today's owners' account of the home (never a former owner's)."""
+    """Today's owners' account of the home (never a former owner's, nor a
+    buyer's before a sale recorded ahead takes effect: CodeRabbit sweep)."""
+    from ledger.accounts import current_account_id
+
     with system_access("statement send: current account"):
-        return (
-            Account.objects.filter(lot_id=lot.pk, closed_on__isnull=True)
-            .order_by("-opened_on", "-id")
-            .first()
-        )
+        account_id = current_account_id(lot.pk)
+        return Account.objects.filter(pk=account_id).first() if account_id else None
 
 
 def periods(account: Account, today: datetime.date | None = None) -> list[tuple[str, str]]:
