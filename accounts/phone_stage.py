@@ -97,13 +97,13 @@ def _remembered(request, user) -> bool:
     password."""
     from accounts import owner_session
     from accounts.auth import has_strong_authenticator
-    from accounts.phone_signin import has_phone_factor
+    from accounts.phone_signin import signin_refusal
 
     if not owner_session.trusted(request, user):
         return False
-    # Only while the login still has a second factor it could use now (stand-in
-    # SIR-807): otherwise the phone step's own refusal applies.
-    if not (has_strong_authenticator(user) or has_phone_factor(user)):
+    # Only while the login could still pass its second step now (stand-in SIR-807,
+    # SIR-836): a passkey or app, or phone codes the phone step would accept.
+    if not (has_strong_authenticator(user) or signin_refusal(user) == ""):
         return False
     request._device_trusted = True
     request.session[owner_session.TRUSTED_KEY] = True

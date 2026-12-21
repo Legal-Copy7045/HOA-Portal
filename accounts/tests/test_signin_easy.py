@@ -345,9 +345,11 @@ def test_a_method_added_on_a_remembered_device_waits_like_a_phone_one():
 
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
-    assert not new_methods.phone_session(r, owner)
+    assert not new_methods.needs_hold(r, owner)
     r.session[owner_session.TRUSTED_KEY] = True
-    assert new_methods.phone_session(r, owner)
+    assert new_methods.needs_hold(r, owner)
+    # E-signing reads phone_session only, so a remembered owner can still sign (SIR-832).
+    assert not new_methods.phone_session(r, owner)
 
 
 def test_no_second_factor_left_means_no_skip(monkeypatch):
@@ -382,6 +384,7 @@ def test_the_console_link_cancels_an_open_assisted_reset(monkeypatch):
     assert open_reset_for(admin) is not None
     console_link.issue(admin.email)
     assert open_reset_for(admin) is None
+    assert AuditEvent.objects.filter(action="mfa_reset.cancelled", target_id=str(admin.pk)).exists()
 
 
 def test_the_code_email_says_15_minutes():
@@ -389,3 +392,21 @@ def test_the_code_email_says_15_minutes():
 
     text = render_to_string("account/email/login_code_message.txt", {"code": "ABCD-EFGH"})
     assert "for 15 minutes" in text and "10 minutes" not in text
+
+
+def test_a_text_code_on_one_browser_keeps_the_others_remembered(monkeypatch):
+    """SIR-821/831: the last code's time is not part of the print."""
+    import types
+
+    from accounts import phone_signin
+
+    owner = make_member(lots=[LotFactory()])
+    row = types.SimpleNamespace(
+        number="+15555550100", previous_number="", usable_from="t0", last_verified_at="a"
+    )
+    monkeypatch.setattr(phone_signin, "method_of", lambda user: row)
+    before = owner_session._fingerprint(owner)
+    row.last_verified_at = "b"
+    assert owner_session._fingerprint(owner) == before
+    row.number = "+15555550101"
+    assert owner_session._fingerprint(owner) != before

@@ -14,7 +14,9 @@ in about once a month to pay).
   code is enough. Only after an emailed code: a password never signs anyone in
   alone. The cookie is signed and holds a fingerprint of the login's sign-in
   setup (allauth's ``create_config_fingerprint``: the password hash and every
-  passkey, app and recovery code), so any change to them forgets every device.
+  passkey, app and recovery code; plus the login's ``session_generation`` and its
+  phone number), so any change to them forgets every device. A passkey or app
+  added from a remembered-device sign-in waits 24 hours (``new_methods``).
   Board and staff are always asked. ``MFA_TRUST_ENABLED`` stays off: this is the
   only remembered-device path.
 """
@@ -102,7 +104,9 @@ def touch(request) -> None:
 def _fingerprint(user) -> str:
     """allauth's fingerprint (password hash, passkeys, apps, recovery codes) plus
     the login's ``session_generation`` (bumped by a reset, recovery, suspension or
-    the console link) and its phone codes (number and when last confirmed), so any
+    the console link) and its phone codes (number, previous number and when the
+    number became usable; never the last code's time, so one browser's text code
+    does not forget the others), so any
     change to how the login signs in forgets every remembered device."""
     import hashlib
 
@@ -112,9 +116,7 @@ def _fingerprint(user) -> str:
 
     phone = method_of(user)
     extra = (
-        f"{phone.number}:{phone.previous_number}:{phone.last_verified_at}"
-        if phone is not None
-        else "-"
+        f"{phone.number}:{phone.previous_number}:{phone.usable_from}" if phone is not None else "-"
     )
     raw = f"{create_config_fingerprint(user)}|{user.session_generation}|{extra}"
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -181,7 +183,7 @@ def remember(request, response) -> None:
 
 
 class OwnerSessionMiddleware:
-    """Rolls an owner's session once a day and sets the remembered-device cookie."""
+    """Rolls an owner's session (every 15 minutes at most) and sets the remembered-device cookie."""
 
     def __init__(self, get_response):
         self.get_response = get_response

@@ -136,13 +136,6 @@ def phone_session(request, user) -> bool:
     session = getattr(request, "session", None)
     if session is None:
         return False
-    # D-SIGNIN-EASY (stand-in SIR-802): a sign-in on a remembered device used the
-    # emailed code only, so a passkey or app added from it waits like one added
-    # from a phone-code session.
-    from accounts.owner_session import TRUSTED_KEY
-
-    if session.get(TRUSTED_KEY):
-        return not used_ids(session)
     with system_access("new sign-in method check"):
         if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
             return False
@@ -151,6 +144,24 @@ def phone_session(request, user) -> bool:
         return False
     blocked = waiting_ids(user)
     return not any(i not in blocked for i in used_ids(session))
+
+
+def remembered_session(request, user) -> bool:
+    """D-SIGNIN-EASY (stand-in SIR-802, SIR-832, SIR-833): the session signed in on
+    an owner's remembered device (the emailed code only) and no active passkey or
+    app was used since. A passkey or app added from it waits like one added from a
+    phone-code session. Kept apart from :func:`phone_session`, which e-signing reads."""
+    from accounts.owner_session import TRUSTED_KEY
+
+    session = getattr(request, "session", None)
+    if session is None or not session.get(TRUSTED_KEY):
+        return False
+    blocked = waiting_ids(user)
+    return not any(i not in blocked for i in used_ids(session))
+
+
+def needs_hold(request, user) -> bool:
+    return phone_session(request, user) or remembered_session(request, user)
 
 
 def vouched_by_unconfirmed(request, user, authenticator=None) -> bool:
@@ -185,7 +196,7 @@ def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> No
     if authenticator.type not in STRONG_TYPES or request is None or user is None:
         return
     try:
-        if phone_session(request, user):
+        if needs_hold(request, user):
             hold(user, authenticator, request=request)
         elif vouched_by_unconfirmed(request, user, authenticator):
             inherit(user, authenticator, request=request)
@@ -204,7 +215,7 @@ def tell_added(sender, request, user, authenticator, **kwargs) -> None:
     :func:`notify`). The first one, set up when the login is made, is not."""
     if authenticator.type not in STRONG_TYPES or user is None or not getattr(user, "pk", None):
         return
-    if request is not None and phone_session(request, user):
+    if request is not None and needs_hold(request, user):
         return  # held and told by ``hold``
     if len(strong_rows(user)) < 2:
         from core import request_cache

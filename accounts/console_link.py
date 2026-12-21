@@ -70,14 +70,28 @@ def issue(email: str) -> str:
 
 def _cancel_open_resets(user) -> None:
     """An approved, unused assisted reset would send every page to its code
-    (RequireMFAMiddleware); the console link replaces it (stand-in SIR-803)."""
+    (RequireMFAMiddleware); the console link replaces it (stand-in SIR-813). A reset
+    still waiting for its second board member is left alone; each one canceled is
+    audited (SIR-822/834)."""
     from django.utils import timezone
 
     from accounts.models import MfaReset
 
-    MfaReset.objects.unscoped("console sign-in link: open resets").filter(
-        subject=user, code_used_at__isnull=True, cancelled_at__isnull=True
-    ).update(cancelled_at=timezone.now())
+    blocking = MfaReset.objects.unscoped("console sign-in link: open resets").filter(
+        subject=user,
+        approved_at__isnull=False,
+        code_used_at__isnull=True,
+        cancelled_at__isnull=True,
+    )
+    for reset in blocking.select_for_update():
+        reset.cancelled_at = timezone.now()
+        reset.save(update_fields=["cancelled_at"])
+        record_event(
+            "mfa_reset.cancelled",
+            channel=Channel.CLI,
+            target=user,
+            metadata={"user_id": user.pk},
+        )
 
 
 def check(token: str) -> User:
