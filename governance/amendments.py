@@ -205,6 +205,7 @@ def library_status(document: str) -> dict:
                 f"Documents isn't enough: in Community setup, Governing documents, choose it "
                 f"as the {label} (or upload it there).",
                 "setup_documents",
+                action="Choose it",
             ),
         )
     if source.visibility != Visibility.OWNERS:
@@ -215,6 +216,7 @@ def library_status(document: str) -> dict:
                 "the owners' copy: share it with all owners in Documents.",
                 "document",
                 args=[source.pk],
+                action="Share it",
             ),
             reverse("document_detail", args=[source.pk]),
         )
@@ -240,6 +242,7 @@ def library_status(document: str) -> dict:
                 "(pictures of pages). Upload a copy with text (a PDF saved from Word, or one "
                 "run through text recognition) in Community setup, Governing documents.",
                 "setup_documents",
+                action="Upload it",
             ),
         )
     return out(

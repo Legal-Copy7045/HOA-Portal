@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xzuex0",
- "reviewed_commit": "d1f53c28d1a8c663d7f7420580f969436b1ef589",
- "reviewed_at": "2026-12-21 19:38 UTC",
+ "reviewed_commit": "eaf69cbc8c3d70708949e86a1b2c3e3523b46c5c",
+ "reviewed_at": "2026-12-21 19:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -245,6 +245,15 @@
    "line": 203,
    "outcome": "fixed",
    "note": "alert renders the Need with {% need %}; the hand-written Fix it link stays only for non-Need reasons; test checks one link"
+  },
+  {
+   "id": "SIR-660",
+   "severity": "info",
+   "title": "The no-sections Needs now link with the default words 'Set it' where the sentence asks to share or upload a file",
+   "file": "governance/amendments.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "Choose it / Share it / Upload it actions"
   }
  ]
 }
