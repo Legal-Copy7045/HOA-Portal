@@ -31,6 +31,7 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 KEYS=(EMAIL_PROVIDER SES_REGION SES_ACCESS_KEY_ID SES_SECRET_ACCESS_KEY SES_CONFIGURATION_SET SES_QUEUE_URL DEFAULT_FROM_EMAIL)
 
 restart() {

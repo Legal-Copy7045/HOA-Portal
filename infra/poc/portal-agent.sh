@@ -26,9 +26,17 @@ source "$APP_DIR/infra/poc/host-tasks.sh"
 cd "$APP_DIR"
 LOG=/var/log/hoa-portal-update.log
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 
 exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
+
+# D-TUNNEL-GUARD: watch the tunnel connector before anything that needs the
+# database, so a stuck or failed cloudflared is restarted (or put back to the
+# last version that connected) even while the portal itself is down. One line
+# of key=value words, stored below once the database answers.
+TUNNEL_GUARD_LINE="$(timeout 600 bash "$APP_DIR/infra/poc/tunnel-guard.sh" check 2>>"$LOG" \
+  | grep -E '^state=' | tail -1)" || TUNNEL_GUARD_LINE=""
 
 env_value() { grep -E "^$1=" "$APP_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -111,6 +119,35 @@ UPDATE core_updatestatus
        || jsonb_build_object('tunnel_orphans', :'orphans', 'orphans_at', :'now')
  WHERE id = 1;
 SQL
+# The tunnel connector (D-TUNNEL-GUARD): its health, the version running, the
+# one this release pins, a held-back version, what the guard last did and
+# cloudflared's newest release. Each value reduced to safe characters
+# (tunnel_guard_value), through psql variables.
+if [ -n "$TUNNEL_GUARD_LINE" ]; then
+  psql_run -v st="$(tunnel_guard_value state 'a-z' <<<"$TUNNEL_GUARD_LINE")" \
+    -v run="$(tunnel_guard_value running '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v pin="$(tunnel_guard_value pinned '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v held="$(tunnel_guard_value held '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v held_at="$(tunnel_guard_value held_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
+    -v bad="$(tunnel_guard_value bad_since '0-9' <<<"$TUNNEL_GUARD_LINE")" \
+    -v ev="$(tunnel_guard_value event 'a-z-' <<<"$TUNNEL_GUARD_LINE")" \
+    -v ev_at="$(tunnel_guard_value event_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
+    -v ev_a="$(tunnel_guard_value event_a '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v ev_b="$(tunnel_guard_value event_b '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v lat="$(tunnel_guard_value latest '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
+    -v lat_at="$(tunnel_guard_value latest_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
+    -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object(
+         'tunnel_sw', :'st', 'tunnel_running', :'run', 'tunnel_pinned', :'pin',
+         'tunnel_held', :'held', 'tunnel_held_at', :'held_at', 'tunnel_bad_since', :'bad',
+         'tunnel_event', :'ev', 'tunnel_event_at', :'ev_at',
+         'tunnel_event_a', :'ev_a', 'tunnel_event_b', :'ev_b',
+         'tunnel_latest', :'lat', 'tunnel_latest_at', :'lat_at',
+         'tunnel_sw_at', :'now')
+ WHERE id = 1;
+SQL
+fi
 # The agent's public key for secrets typed in the browser (D136).
 publish_agent_key
 

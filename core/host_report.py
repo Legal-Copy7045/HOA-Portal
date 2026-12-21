@@ -24,6 +24,7 @@ SECTION_OF = {
     "tunnel": "tunnel_at",
     "tunnel_extra": "tunnel_at",
     "tunnel_orphans": "orphans_at",
+    "tunnel_sw": "tunnel_sw_at",
     "reboot": "patching_at",
     "reboot_since": "patching_at",
     "reboot_pkgs": "patching_at",

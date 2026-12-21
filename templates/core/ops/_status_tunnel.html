@@ -1,0 +1,14 @@
+{% load portal %}
+    {# D-TUNNEL-GUARD: the tunnel connector's software (core/tunnel_status.py). #}
+    <section class="card" id="tunnel-connector" data-testid="tunnel-connector"><h2>Tunnel connector</h2>
+      {% if not tunnel %}<p class="small muted">The server's agent reports the tunnel connector once it runs this release.</p>
+      {% else %}<p class="small">{% if tunnel.problem %}<span class="status tone-{% if tunnel.held %}warning{% else %}danger{% endif %}" data-testid="tunnel-pill">{% if tunnel.held %}Held back{% elif tunnel.behind_months >= 9 %}Out of date{% elif tunnel.stale %}Not reported{% else %}Not connected{% endif %}</span> {{ tunnel.problem }}{% elif tunnel.state == "healthy" %}<span class="status tone-success" data-testid="tunnel-pill">Connected</span> The server checks the connection every minute, restarts a stuck connector and goes back to the last version that worked if an update fails.{% else %}<span class="status tone-info" data-testid="tunnel-pill">Starting</span> The connector is starting or reconnecting.{% endif %}</p>
+      <ul class="stat-list">
+        <li data-testid="tunnel-running"><span>Running</span><span>{% if tunnel.running %}cloudflared {{ tunnel.running }}{% else %}Not known{% endif %}</span></li>
+        <li data-testid="tunnel-pinned"><span>In this release</span><span>{{ tunnel.pinned|default:"Not known" }}</span></li>
+        <li data-testid="tunnel-latest"><span>Newest from Cloudflare</span><span>{% if tunnel.latest %}{{ tunnel.latest }}{% if tunnel.latest_at %} <span class="small muted">(checked {{ tunnel.latest_at|timesince }} ago)</span>{% endif %}{% else %}Not checked yet{% endif %}</span></li>
+        {% if tunnel.event_words %}<li data-testid="tunnel-event"><span>Last change</span><span>{{ tunnel.event_words }}{% if tunnel.event_at %} <span class="small muted">({{ tunnel.event_at|date:"M j, g:i A" }})</span>{% endif %}</span></li>{% endif %}
+      </ul>
+      <p class="small muted">New versions arrive with portal releases, usually within two weeks of Cloudflare publishing them. Cloudflare supports a version for a year.</p>
+      {% endif %}
+    </section>

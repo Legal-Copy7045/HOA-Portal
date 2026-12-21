@@ -1,0 +1,18 @@
+# The tunnel connector guard (D-TUNNEL-GUARD, owner 2026-12-20): cloudflared
+# kept up to date and recovering by itself from an update that fails.
+- feature: "cloudflared's health check asks cloudflared whether the tunnel is connected (readiness page on the container's loopback only); the image stays pinned literally for Dependabot"
+  since: "0.150"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_tunnel_guard\\.py::test_cloudflared_has_a_health_check"]
+- feature: "Tunnel guard: the last version that connected is remembered; a new version that does not connect is held back and the last good one put back (right after an update, or after three minutes); a stuck connector is recreated at most every ten minutes; a missing one is started; nothing while an update runs; the hold stays through every portal script, is lifted by a newer pin or after seven days, and a hold file of any other shape is ignored"
+  since: "0.150"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_tunnel_guard\\.py::test_(a_healthy|an_update_that|a_new_version|every_portal_script|a_newer_pinned|a_hold_file|the_held_version|a_stuck|a_missing|starting_is|nothing_is_touched|a_container_without|verify_|every_script_that|start_portal_checks|free_disk_keeps|the_agent_runs|report_values)"]
+- feature: "cloudflared's newest release is looked up once a day (hourly after a failure) from its public GitHub tags; GitHub unreachable leaves the report working"
+  since: "0.150"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_tunnel_guard\\.py::test_(the_newest_release|github_unreachable)"]
+- feature: "Tunnel software health check and the Tunnel connector card on Updates and restarts (sysadmins only): fails while a version is held back (with the retry date), down five minutes, nine months behind the newest, or not reported; strange values never reach the page; the failing check opens the card; no page names a script"
+  since: "0.150"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_tunnel_guard\\.py::test_(the_check_is|no_report|a_held_back|down_for|nine_months|a_stale|strange_values|a_failing_check|the_updates_page|the_board_does_not|no_page_names)"]

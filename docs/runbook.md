@@ -395,6 +395,23 @@ cloudflared used to follow `latest` with a daily pull on the VM
 merging the cloudflared pull requests: Cloudflare stops supporting releases
 older than about a year.
 
+The tunnel guard (D-TUNNEL-GUARD) watches cloudflared after every update and
+every minute after that. cloudflared's health check asks cloudflared itself
+whether the tunnel is connected. A new version that does not connect within
+about three minutes is held back: the server puts back the last version that
+did connect, and tries the new one again in 7 days or when a newer one
+arrives with an update. A connector that is stuck on a version that worked
+before is recreated, at most once every 10 minutes. System administration →
+Updates and restarts → Tunnel connector shows the version running, the one in
+this release, the newest from Cloudflare and the last change; the "Tunnel
+software" health check fails while it is held back, down for 5 minutes, or 9
+months behind the newest. On the server the state is in
+`/var/lib/hoa-portal/tunnel/` (`last-good`, `hold.yml`, `failed`, `event`);
+`sudo bash infra/poc/tunnel-guard.sh check` prints what the agent sees. To
+undo a hold by hand: `sudo rm /var/lib/hoa-portal/tunnel/hold.yml` and
+`sudo bash infra/poc/restart-portal.sh` (the guard holds it back again if it
+still does not connect).
+
 The portal image's base (`python:3.13-slim-bookworm` in the `Dockerfile`)
 stays on its tag: `start-portal.sh` refreshes it weekly for security fixes,
 and Dependabot's `docker` entry proposes new tags. The Postgres image of the

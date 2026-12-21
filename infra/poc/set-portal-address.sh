@@ -29,6 +29,7 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 [ -f .env ] || { echo "No .env in $APP_DIR: install the portal first. Nothing was changed." >&2; exit 1; }
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 
 OLD_HOSTS="$(env_get .env DJANGO_ALLOWED_HOSTS || true)"
 OLD_HOSTS="${OLD_HOSTS//[\"\' ]/}"

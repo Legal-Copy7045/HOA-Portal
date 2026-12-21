@@ -4039,3 +4039,15 @@ The owner chose (on the owner setup prototype, 2026-12-19): paper statements car
 **Owner's request** (Steve, 2026-12-19): "put a setting in for the board/committee on whether names are shown or not."
 
 **How**: `VolunteerActivity.show_names` (operations 0030, default on, the D-VOLUNTEER behavior): on, neighbors who accepted the terms see a first name and last initial on the activity, turn and swap pages; off, they see "Taken" and "A neighbor". The people running the activity (its committee and the board, plus the manager and auditor on the board side) always see full names. Set on the activity's form ("Show volunteers' names to neighbors") by whoever runs it; the change is audited like any other activity field. The season strip names nobody either way.
+
+## D-TUNNEL-GUARD. The tunnel connector keeps itself current and recovers from a bad update (owner, 2026-12-20)
+
+**Owner's request** (Steve, 2026-12-20): "There needs to be a way to keep the Cloudflare tunnel up to date, and auto recover if it fails to update."
+
+**Kept up to date** as before (D57): the compose file pins cloudflared by release and digest, Dependabot proposes each new release weekly, CI tests it, and the merged pin reaches the server with a portal release. Not a daily pull of `latest`: what runs is still what CI tested.
+
+**Recovery.** cloudflared now has a health check that asks cloudflared itself whether the tunnel is connected (`cloudflared tunnel ready`; the readiness page listens on the container's loopback only). The server remembers the last version that connected. A pinned version that does not connect for three minutes is held back and the last good one is put back (a small compose override every portal script adds, so no restart brings the failing one back); it is tried again when a newer version arrives or after seven days, in case the failure was an outage. A stuck connector on a version that worked is recreated, at most once every ten minutes. The check runs from the agent before anything that needs the database, so it works while the portal itself is down.
+
+**Visible** on System administration → Updates and restarts (Tunnel connector: running, in this release, newest from Cloudflare, last change) and as the "Tunnel software" health check, which fails while a version is held back, the tunnel has been down five minutes, or the running version is nine months behind the newest (Cloudflare supports a release for a year after a newer one).
+
+**Trade-offs.** A rollback after an outage that happened to coincide with an update keeps the older version up to seven days (still supported). The newest-release lookup reads cloudflared's public GitHub tags once a day from the host (no token, no personal data).

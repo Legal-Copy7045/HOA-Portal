@@ -21,6 +21,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 if [ -f .env ]; then ensure_compose_file .env; fi
 
 web_id() { "${COMPOSE[@]}" ps -q web 2>/dev/null | head -1 | tr -cd '0-9a-f'; }

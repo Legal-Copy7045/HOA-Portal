@@ -26,6 +26,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 ENV_FILE="$APP_DIR/.env"
 STATE_DIR="${HOA_STATE_DIR:-/var/lib/hoa-portal}"
 HISTORY="$STATE_DIR/secret-key-history"

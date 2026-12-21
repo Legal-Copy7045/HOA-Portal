@@ -125,6 +125,14 @@ done
 COMPOSE_DIR="${FREE_DISK_COMPOSE_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 mapfile -t PINS < <(cat "$COMPOSE_DIR"/docker-compose*.yml 2>/dev/null \
   | sed -nE 's/^[[:space:]]*image:[[:space:]]*([^[:space:]#]+).*/\1/p' | sort -u)
+# D-TUNNEL-GUARD: the last cloudflared that connected (and one held back to)
+# stays, so going back to it never needs a download. Pinned references only.
+GUARD_DIR="${TUNNEL_GUARD_DIR:-/var/lib/hoa-portal/tunnel}"
+for f in "$GUARD_DIR/last-good" "$GUARD_DIR/hold.yml"; do
+  ref="$(sed -nE 's/^([[:space:]]+image:[[:space:]]*)?(cloudflare\/cloudflared:[0-9.]+@sha256:[0-9a-f]{64})$/\2/p' \
+    "$f" 2>/dev/null | head -1)" || true
+  [ -z "$ref" ] || PINS+=("$ref")
+done
 base_removed=0
 declare -A BASE_REPOS=() PIN_MISSING=()
 for ref in "${PINS[@]}"; do

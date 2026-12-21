@@ -1086,3 +1086,106 @@ keep_previous_image() {
   docker image rm "$PORTAL_IMAGE_REPO:building-from" >/dev/null 2>&1 || true
   return 0
 }
+
+# --- The tunnel connector guard (D-TUNNEL-GUARD) -----------------------------
+# infra/poc/tunnel-guard.sh keeps its state here: the last cloudflared that
+# connected (last-good), and, after a new one failed to connect, hold.yml: a
+# compose file that puts last-good back. Every portal script adds hold.yml to
+# its compose command (tunnel_hold_apply), so no restart or update brings the
+# failing version back by accident.
+TUNNEL_GUARD_DIR="${TUNNEL_GUARD_DIR:-/var/lib/hoa-portal/tunnel}"
+# A pinned cloudflared image: the release (CalVer) and its digest, nothing else.
+CLOUDFLARED_REF_RE='^cloudflare/cloudflared:[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,3}@sha256:[0-9a-f]{64}$'
+
+# cloudflared_ref_ok <ref>: true for a pinned cloudflared reference only.
+cloudflared_ref_ok() {
+  [[ "${1:-}" =~ $CLOUDFLARED_REF_RE ]]
+}
+
+# cloudflared_version <ref>: the release number in a pinned reference.
+cloudflared_version() {
+  local ref="${1:-}"
+  cloudflared_ref_ok "$ref" || return 1
+  ref="${ref%%@*}"
+  printf '%s\n' "${ref##*:}"
+}
+
+# pinned_cloudflared_ref [tunnel compose file]: the cloudflared image the
+# checkout pins (docker-compose.tunnel.yml). Nothing when it is not one.
+pinned_cloudflared_ref() {
+  local file="${1:-${APP_DIR:-.}/docker-compose.tunnel.yml}" ref
+  ref="$(sed -nE 's/^[[:space:]]+image:[[:space:]]*(cloudflare\/cloudflared:[^[:space:]#]+).*/\1/p' \
+    "$file" 2>/dev/null | head -1)" || true
+  cloudflared_ref_ok "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# tunnel_hold_ref [hold file]: the image a hold file puts back, only when the
+# file is exactly what tunnel-guard.sh writes (comments, then three lines).
+tunnel_hold_ref() {
+  local file="${1:-$TUNNEL_GUARD_DIR/hold.yml}" body ref
+  [ -f "$file" ] || return 1
+  body="$(grep -v -e '^#' -e '^[[:space:]]*$' "$file" 2>/dev/null | head -4)" || return 1
+  ref="$(sed -n '3s/^    image: //p' <<<"$body")"
+  [ "$(sed -n 1p <<<"$body")" = "services:" ] || return 1
+  [ "$(sed -n 2p <<<"$body")" = "  cloudflared:" ] || return 1
+  [ -z "$(sed -n 4p <<<"$body")" ] || return 1
+  cloudflared_ref_ok "$ref" || return 1
+  printf '%s\n' "$ref"
+}
+
+# tunnel_hold_write <ref>: write hold.yml for <ref> (atomic rename).
+tunnel_hold_write() {
+  local ref="$1" tmp
+  cloudflared_ref_ok "$ref" || return 1
+  install -d -m 755 "$TUNNEL_GUARD_DIR"
+  tmp="$(mktemp "$TUNNEL_GUARD_DIR/.hold.XXXXXX")"
+  printf '%s\n' \
+    "# Written by infra/poc/tunnel-guard.sh: the newer cloudflared did not connect," \
+    "# so the last version that did is put back. Removed by itself when a newer" \
+    "# cloudflared arrives with an update, or after 7 days to try again." \
+    "services:" "  cloudflared:" "    image: $ref" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$TUNNEL_GUARD_DIR/hold.yml"
+}
+
+# tunnel_hold_clear: forget the hold (and what failed).
+tunnel_hold_clear() {
+  rm -f "$TUNNEL_GUARD_DIR/hold.yml" "$TUNNEL_GUARD_DIR/failed" "$TUNNEL_GUARD_DIR/held-at"
+}
+
+# tunnel_hold_apply: add hold.yml to COMPOSE when it holds cloudflared back.
+# A hold for a version the checkout no longer pins (a newer cloudflared came
+# with an update) is dropped instead, so the new one is tried. Needs COMPOSE.
+tunnel_hold_apply() {
+  local hold="$TUNNEL_GUARD_DIR/hold.yml" failed pinned
+  [ -e "$hold" ] || return 0
+  if ! tunnel_hold_ref "$hold" >/dev/null; then
+    echo "WARNING: ignoring $hold: it is not a cloudflared hold written by tunnel-guard.sh." >&2
+    return 0
+  fi
+  failed="$(head -c 200 "$TUNNEL_GUARD_DIR/failed" 2>/dev/null | head -1)" || true
+  pinned="$(pinned_cloudflared_ref)" || pinned=""
+  if [ -n "$pinned" ] && [ "$failed" != "$pinned" ]; then
+    echo "A newer cloudflared ($(cloudflared_version "$pinned")) came with this update: trying it (the hold on the one that failed is lifted)."
+    tunnel_hold_clear
+    return 0
+  fi
+  COMPOSE+=(-f "$hold")
+}
+
+# tunnel_guard_value <key> <allowed characters>  (stdin: tunnel-guard.sh's
+# report line): that key's value, reduced to the characters given, at most 20.
+tunnel_guard_value() {
+  local line word words=()
+  line="$(head -c 1000 | head -1)" || true
+  read -ra words <<<"$line" || true
+  for word in "${words[@]}"; do
+    if [ "${word%%=*}" = "$1" ]; then
+      word="$(printf '%s' "${word#*=}" | tr -cd "$2")"
+      printf '%s' "${word:0:20}"
+      return 0
+    fi
+  done
+  return 0
+}

@@ -36,6 +36,7 @@ if [ "$(stat -c %a .env)" != "600" ]; then
 fi
 
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 
 # Settings added since this .env was made (decision D21). Only missing keys
 # are added; anything already set is left as it is. Through env_add_missing
@@ -147,6 +148,12 @@ cloudflared_edge_only
 # The outbound firewall (D101) follows the networks compose just made; only
 # where harden-host.sh installed it.
 egress_firewall_refresh
+# D-TUNNEL-GUARD: the tunnel must connect. A new cloudflared that does not is
+# held back at once and the last version that connected is put back; the
+# agent keeps watching every minute after this.
+echo "==> Checking the tunnel connects"
+bash "$APP_DIR/infra/poc/tunnel-guard.sh" verify \
+  || echo "WARNING: the tunnel check did not finish; the server agent checks it again within a minute." >&2
 
 # cloudflared is pinned in docker-compose.tunnel.yml and updated by a
 # Dependabot pull request plus the normal portal update (D57). Remove the old

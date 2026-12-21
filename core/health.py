@@ -425,6 +425,15 @@ EGRESS_PROBLEMS = {
 }
 
 
+def _tunnel_software():
+    """The tunnel connector's version and health (D-TUNNEL-GUARD): connected,
+    not held back from a new version, and not near the end of Cloudflare's
+    one-year support (core/tunnel_status.py)."""
+    from core import tunnel_status
+
+    return tunnel_status.check()
+
+
 def _egress_firewall():
     """The outbound firewall for the containers (D101): the VM agent reports
     hoa-egress-firewall's state each minute (like the tunnel network, D91).
@@ -533,6 +542,7 @@ CHECKS = [
     ("record_chain", "Records integrity", _record_chain),
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
+    ("tunnel_software", "Tunnel software", _tunnel_software),
     ("egress_firewall", "Outbound firewall", _egress_firewall),
     ("reboot_required", "Server restart", _reboot_required),
     ("connections", "Database connections", _connections),

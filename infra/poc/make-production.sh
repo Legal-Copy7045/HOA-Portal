@@ -35,6 +35,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 ENV_FILE="$APP_DIR/.env"
 HSTS_YEAR=31536000
 KEYS=(DEPLOYMENT_STAGE SEED_DEMO_ALLOWED EMAIL_REDIRECT_ALL_TO BOARD_SEAT_SECOND_APPROVAL

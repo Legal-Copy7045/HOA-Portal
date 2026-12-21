@@ -91,13 +91,28 @@ services:
     # (docker-compose, weekly) proposes each new release as a pull request;
     # CI validates the compose files and scans the images, and the merged
     # update reaches the VM through the portal's normal update (System
-    # status -> Install). No daily pull of "latest" any more.
+    # administration -> Updates). No daily pull of "latest" any more.
+    # D-TUNNEL-GUARD: infra/poc/tunnel-guard.sh watches the health check below
+    # and goes back to the last version that connected if a new one does not
+    # (its hold.yml overrides only this image line).
     image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     restart: unless-stopped
     logging: {driver: local, options: {max-size: "10m", max-file: "3"}}
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (from the Cloudflare dashboard)}
+      # The readiness page, on the container's own loopback only (nothing else
+      # reaches it): the health check asks it whether the tunnel is connected.
+      TUNNEL_METRICS: 127.0.0.1:20241
+    # D-TUNNEL-GUARD: healthy only while cloudflared has a live connection to
+    # Cloudflare (`cloudflared tunnel ready` reads /ready on TUNNEL_METRICS).
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]

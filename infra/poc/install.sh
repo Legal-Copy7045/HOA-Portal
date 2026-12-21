@@ -699,6 +699,7 @@ main() {
   # shellcheck source=infra/poc/lib.sh
   source "$POC/lib.sh"
   COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+  tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
 

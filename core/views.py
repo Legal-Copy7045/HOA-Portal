@@ -856,6 +856,8 @@ _CHECK_SECTION = {
     "scan_queue": "scan-queue",
     "signatures": "scan-queue",
     "reboot_required": "health",
+    # D-TUNNEL-GUARD: the Tunnel connector card on Updates and restarts.
+    "tunnel_software": "tunnel-connector",
 }
 
 # Checks whose fix is on another page (owner 2026-12-04): the item opens that

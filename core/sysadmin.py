@@ -170,6 +170,7 @@ SECTION_AREA = {
     "scan-queue": "files",
     "security": "access",
     "environment": "testing",
+    "tunnel-connector": "updates",
 }
 
 

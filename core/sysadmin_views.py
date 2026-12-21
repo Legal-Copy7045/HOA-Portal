@@ -159,11 +159,23 @@ def sysadmin_area(request, slug: str):
     )
     if slug == "history":
         ctx.update(_history_page(request))
+    if slug == "updates" and can_status:
+        ctx["tunnel"] = _tunnel()
     if slug == "files" and can_status:
         ctx["charts"] = [c for c in ops_trends.charts() if c["area"] == "files"]
     elif slug in ("usage", "errors", "backups") and can_status:
         ctx["charts"] = [c for c in ops_trends.charts() if c["area"] == slug]
     return render(request, "core/ops/area.html", ctx)
+
+
+def _tunnel() -> dict | None:
+    """The Tunnel connector card (D-TUNNEL-GUARD)."""
+    from core import tunnel_status
+
+    info = tunnel_status.summary()
+    if info is None:
+        return None
+    return {**info, "problem": tunnel_status.problem(info)}
 
 
 def _area_history(area: sysadmin.Area, history) -> list:

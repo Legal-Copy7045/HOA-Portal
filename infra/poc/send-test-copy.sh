@@ -35,6 +35,7 @@ command -v python3 >/dev/null || { echo "python3 is needed (apt-get install pyth
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 ENVIRONMENT_NAME="$(env_value ENVIRONMENT)"
 [ "${ENVIRONMENT_NAME:-production}" = production ] \
