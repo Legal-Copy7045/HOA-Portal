@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Invoices · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="page-head">
+    <div><h1>Invoices</h1><p class="subtitle">Under the threshold one board member who didn't enter the invoice approves; at or above it, two different board members.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'payables_aging' %}" data-testid="to-payables">{% icon "receipt" %} What the association owes</a><a class="btn secondary" href="{% url 'treasurer_register' %}" data-testid="to-register">{% icon "file" %} Disbursement register</a></div>
+  </div>
+  <div data-swap-region id="results" class="swap-anchor">
+  <nav class="filters" aria-label="Invoice status" data-swap>
+    <a href="?#results"{% if not state %} aria-current="true"{% endif %}>All</a>
+    {% for s in states %}<a href="?state={{ s }}#results"{% if state == s %} aria-current="true"{% endif %}>{{ s|state_label }}</a>{% endfor %}
+  </nav>
+  {% include "partials/list_tools.html" %}
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th>Vendor</th><th>Invoice</th><th>Date</th><th>Category</th><th class="num">Amount</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for i in rows %}<tr class="row-link"><td class="cell-title">{{ i.vendor }}</td><td data-label="Invoice"><a class="row-main" href="{% url 'invoice_detail' i.pk %}">{{ i.number }}</a></td><td class="nowrap muted-sm">{{ i.invoice_date|date:"M j, Y" }}</td><td class="muted-sm">{{ i.category.name }}</td><td class="num">{{ i.amount_cents|cents }}</td><td>{% status i.state i.get_state_display %}</td></tr>
+    {% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="receipt" title="No invoices here" %}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+  {% include "partials/pager.html" %}
+  </div>
+  {% if can_enter %}
+    {% if has_categories %}
+      <details class="panel"{% if not rows or form.errors %} open{% endif %}><summary>Enter an invoice</summary><div class="panel-body">
+        <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}{% if reserve_categories %}<p class="small" data-testid="fund-hint-categories">{% icon "info" %} Reserve spending ({{ reserve_categories|join:", " }}): choose {% explain "reserve_fund" "Reserve fund" %}; the {% explain "fund" "fund" %} is never changed for you.</p>{% endif %}<div class="form-actions"><button type="submit">Save as draft</button></div></form>
+      </div></details>
+    {% else %}<div class="alert warning">{% icon "alert" %}<span>Add expense categories first, on the <a href="{% url 'budgets' %}">Budgets</a> page.</span></div>{% endif %}
+  {% endif %}
+{% endblock %}

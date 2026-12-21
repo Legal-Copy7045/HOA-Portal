@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+{# Vendor onboarding (D79): the public form's own page shell. No portal menu, links, scripts or manifest. D116 (item 5): it wears the sign-in page's branding (the Branding background picture, shown the way base.html shows it) and the association's name; both are the same public, personal-data-free pictures the sign-in page serves, allowed by the page's img-src 'self'. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="{{ request.vendor_referrer_policy|default:'no-referrer' }}">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Vendor information form{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+  <main id="main" class="auth vendor-form{% if login_background_url %} has-bg{% endif %}">
+    {% if login_background_url %}{% include "partials/login_background.html" %}{% endif %}
+    <div class="auth-card">
+      <p class="auth-brand"><span>{% if association %}{{ association }}{% else %}{{ SITE_NAME }}{% endif %}</span></p>
+      <p class="muted small">Vendor information form</p>
+      {% include "partials/messages.html" %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</body>
+</html>

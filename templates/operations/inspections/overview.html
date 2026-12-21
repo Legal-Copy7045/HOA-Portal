@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Inspections & upkeep · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-INSPECT (owner 2026-12-18): inspection and upkeep plans, each round's record with photos, findings sent on as work orders, and the township's records. #}
+  <div class="page-head"><div><h1>Inspections & upkeep</h1><p class="subtitle">Plans for what the association must look after, each inspection's record with photos, and the fixes that follow.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'inspection_records' %}" data-testid="records-link">{% icon "file" %} Records for the township</a>{% if can_manage %}<a class="btn" href="{% url 'inspection_plan_new' %}" data-testid="new-plan">{% icon "plus" %} New plan</a>{% endif %}</div></div>
+
+  <div class="grid grid-4" data-testid="inspection-stats">
+    <div class="stat{% if next_due and next_due.overdue %} tone-danger{% endif %}"><div class="label">Next due</div><div class="value">{% if next_due %}{{ next_due.when|date:"M j" }}{% else %}None{% endif %}</div>{% if next_due %}<div class="hint">{% if next_due.reason == "storm" %}After-storm: {% endif %}{{ next_due.plan.title }}</div>{% endif %}</div>
+    <div class="stat"><div class="label">Rounds done in {{ year }}</div><div class="value">{{ rounds_done }} of {{ rounds_total }}</div><div class="hint">Scheduled dates so far this year</div></div>
+    <div class="stat{% if open_count %} tone-warning{% endif %}"><div class="label">Open findings</div><div class="value">{{ open_count }}</div><div class="hint">Problems not fixed yet</div></div>
+    {% if spent %}<div class="stat"><div class="label">Spent in {{ year }}</div><div class="value">{{ spent.total|cents }}</div><div class="hint">Operating {{ spent.operating|cents }} · reserve {{ spent.reserve|cents }}</div></div>{% endif %}
+  </div>
+
+  {% if due %}<section class="card" data-testid="due-list"><h2>Due now and next</h2>
+    <ul class="list">{% for d in due %}<li>
+      <span class="grow"><strong>{% if d.reason == "storm" %}After-storm inspection · {% endif %}{{ d.plan.title }}</strong><br><span class="small muted">{% if d.overdue %}Overdue since{% else %}Due{% endif %} {{ d.when|date:"M j, Y" }}{% if d.inspection %} · started{% endif %}</span></span>
+      {% if d.overdue %}<span class="status tone-danger">Overdue</span>{% endif %}
+      {% if d.inspection %}<a class="btn small" href="{% url 'inspection_detail' d.inspection.pk %}">Continue</a>{% else %}<a class="btn secondary small" href="{% url 'inspection_plan' d.plan.pk %}">Open</a>{% endif %}
+    </li>{% endfor %}</ul></section>{% endif %}
+
+  <section class="card" data-testid="plan-list"><h2>Plans</h2>
+    {% if rows %}<div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Plan</th><th>When</th><th>Last inspected</th><th>Next</th><th>Status</th></tr></thead>
+      <tbody>{% for r in rows %}<tr>
+        <td class="cell-title"><a href="{% url 'inspection_plan' r.plan.pk %}">{{ r.plan.title }}</a>{% if r.plan.citation %}<div class="small muted">{{ r.plan.citation }}</div>{% endif %}</td>
+        <td data-label="When">{{ r.schedule }}{% if r.rain %}<div class="small muted">{{ r.rain }}</div>{% endif %}</td>
+        <td data-label="Last inspected">{% if r.last %}<a href="{% url 'inspection_detail' r.last.pk %}">{{ r.last.filed_at|date:"M j, Y" }}</a>{% if r.last.rating %} · {{ r.last.get_rating_display }}{% endif %}{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+        <td data-label="Next">{% if not r.plan.active %}<span class="muted">Retired</span>{% elif r.next %}{{ r.next|date:"M j, Y" }}{% if r.overdue %} <span class="status tone-danger">Overdue</span>{% endif %}{% else %}<span class="muted">When needed</span>{% endif %}</td>
+        <td data-label="Status">{% if r.plan.active %}<span class="status tone-success">In use</span>{% else %}<span class="status tone-neutral">Retired</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% else %}{% include "partials/empty.html" with icon="clipboard" title="No plans yet" text="A plan says what to inspect or look after, when, and what to check each time." %}{% endif %}
+    {% if can_manage %}<details class="panel"><summary>Start from a ready-made plan</summary><div class="panel-body"><ul class="list">{% for key, t in templates.items %}<li><span class="grow"><strong>{{ t.title }}</strong>{% if t.citation %}<br><span class="small muted">{{ t.citation }}</span>{% endif %}</span><a class="btn secondary small" href="{% url 'inspection_plan_new' %}?template={{ key }}">Use</a></li>{% endfor %}</ul><p class="small muted">You can change anything before you save it.</p></div></details>{% endif %}
+  </section>
+
+  {% if findings %}<section class="card" data-testid="open-findings"><h2>Open findings</h2>
+    <ul class="list">{% for f in findings %}<li>
+      <span class="grow"><a href="{% url 'inspection_detail' f.inspection_id %}#finding-{{ f.pk }}">{{ f.item_text }}</a>{% if f.urgent %} <span class="status tone-danger">Urgent</span>{% endif %}<br><span class="small muted">{{ f.inspection.plan.title }} · found {{ f.created_at|date:"M j, Y" }}{% if f.follow_up_on %} · follow up {{ f.follow_up_on|date:"M j" }}{% endif %}</span></span>
+      {% if f.work_order %}<a class="small" href="{% url 'work_order_detail' f.work_order_id %}">WO-{{ f.work_order_id }}</a>{% endif %}{% status f.state f.get_state_display %}
+    </li>{% endfor %}</ul>{% if open_count > findings|length %}<p class="small muted">Showing {{ findings|length }} of {{ open_count }}.</p>{% endif %}</section>{% endif %}
+
+  <div class="grid grid-2">
+  <section class="card" data-testid="rain-watch"><h2>Rain watch</h2>
+    {% if rain.place %}<p class="small">At {{ rain.place }}{% if rain.read_at %}, read {{ rain.read_at|date:"M j g:i A" }}{% endif %}. A day over a plan's amount opens an after-storm inspection and tells the board.</p>
+      {% if rain.readings %}<ul class="list small">{% for day, amount in rain.readings %}<li><span class="grow">{{ day|date:"D M j" }}</span><span class="num">{{ amount }}</span></li>{% endfor %}</ul>{% else %}<p class="small muted">No readings yet.</p>{% endif %}
+      {% if not rain.keyed %}<p class="small muted">Waiting for the weather key: a sysadmin enters it in Keys and connections (Weather).</p>{% endif %}
+    {% else %}<p class="small muted">Off. Enter the community's location in Settings, Community setup, Common areas, and storms open their inspections by themselves. Until then, log a storm from the plan.</p>{% endif %}
+  </section>
+  {% if by_place %}<section class="card" data-testid="costs-by-place"><h2>Spent by place in {{ year }}</h2>
+    <ul class="list">{% for row in by_place %}<li><span class="grow">{{ row.place.name }}<br><span class="small muted">Operating {{ row.operating|cents }} · reserve {{ row.reserve|cents }}</span></span><span class="num">{{ row.total|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
+  </div>
+
+  {% if recent %}<section class="card" data-testid="recent"><h2>Recently filed</h2>
+    <ul class="list">{% for i in recent %}<li><a class="grow" href="{% url 'inspection_detail' i.pk %}">{{ i.plan.title }}</a><span class="small muted">{{ i.get_reason_display }} · {{ i.filed_at|date:"M j, Y" }}{% if i.rating %} · {{ i.get_rating_display }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}
