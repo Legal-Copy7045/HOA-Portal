@@ -72,6 +72,8 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 System administration → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
 
+**The server's own software** (D-UPDATES): System administration → **Updates and restarts** → **Server software** lists each piece (the portal, the tunnel connector, the malware scanner, the database, the file store, Docker, intrusion monitoring and Ubuntu's security updates) with its version and its last change. Nothing to do by hand: Ubuntu installs security updates every day; Docker and intrusion monitoring update on Sunday nights (about a minute without the site) and go back to the earlier version by themselves if the portal does not come back healthy; the tunnel connector and the malware scanner arrive with releases and go back by themselves if a new version does not work. **Tunnel connector** shows the version running, the one in this release and Cloudflare's newest. The **Server updates** and **Tunnel software** health checks tell you when something had to go back, stopped updating, or (the tunnel) is getting close to the end of Cloudflare's one-year support.
+
 ## Demo mode and demo data (test portals only)
 
 Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAGE=poc`); elsewhere these pages answer "not found" and the portal refuses to start if the gate is open in production.

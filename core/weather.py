@@ -198,6 +198,9 @@ def _details(raw: dict) -> dict:
         "storm_mi": _number(raw.get("nearestStormDistance"), 0, 10000),
         "snow_today_in": _number(raw.get("currentDaySnow"), 0, 200),
         "precip_kind": _kind(raw.get("precipType")),
+        "chance": _number(raw.get("precipProbability"), 0, 1.01),
+        # Near-surface smoke in µg/m³ (version 2; -999 when the model has none: dropped).
+        "smoke": _number(raw.get("smoke"), 0, 5000),
     }
 
 

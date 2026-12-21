@@ -36,6 +36,7 @@ if [ "$(stat -c %a .env)" != "600" ]; then
 fi
 
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 # Settings added since this .env was made (decision D21). Only missing keys
 # are added; anything already set is left as it is. Through env_add_missing
@@ -147,6 +148,12 @@ cloudflared_edge_only
 # The outbound firewall (D101) follows the networks compose just made; only
 # where harden-host.sh installed it.
 egress_firewall_refresh
+# D-TUNNEL-GUARD: the tunnel must connect. A new cloudflared that does not is
+# held back at once and the last version that connected is put back; the
+# agent keeps watching every minute after this.
+echo "==> Checking the tunnel connects"
+bash "$APP_DIR/infra/poc/image-guard.sh" verify \
+  || echo "WARNING: the tunnel check did not finish; the server agent checks it again within a minute." >&2
 
 # cloudflared is pinned in docker-compose.tunnel.yml and updated by a
 # Dependabot pull request plus the normal portal update (D57). Remove the old
@@ -160,6 +167,9 @@ fi
 
 echo "==> Installing the update agent (System status: update available / install)"
 install_agent_units "$APP_DIR"
+# D-UPDATES: the weekly guarded update of Docker and Falco (host-updates.sh).
+bash "$APP_DIR/infra/poc/host-updates.sh" install-timer \
+  || echo "WARNING: the weekly Docker and Falco update timer was not installed; the next start tries again." >&2
 # The health check timer also watches the agent (D136, agent-watchdog.sh):
 # installed or refreshed on every start, so an update brings it.
 bash "$APP_DIR/infra/poc/health-timer.sh" >/dev/null

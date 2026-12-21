@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.151.0 — 2026-12-21
+
+The weather page gains a radar map and the dashboard weather card flags weather alerts, each statement carries one QR code with an email note worded for the home, and the server keeps its tunnel connector and other software up to date with automatic recovery.
+
+### Added
+
+- The weather page shows a radar loop of the last hour, drawn by the portal over a plain map of county lines, main roads and towns with the community marked, in the page's light or dark look; the browser loads it only from the portal.
+- An active National Weather Service alert turns the dashboard weather card amber with a small warning sign that opens the alert on the weather page.
+- The weather page adds the chance of rain or snow now and wildfire smoke once it is noticeable.
+- System administration, Updates and restarts, shows a Tunnel connector card and a Server software panel with each component's version, last change and status, and two health checks, Tunnel software and Server updates, for sysadmins.
+- A weekly guarded update of Docker Engine, Compose, containerd, Buildx and Falco runs on Sunday night and goes back to the previous versions if the portal does not come back healthy.
+
+### Changed
+
+- The tunnel connector has a health check; a new version that does not connect is held back and the last working version is put back, and the malware scanner is handled the same way.
+- Each statement carries one QR code: a home where an owner has signed up scans to sign in and pay; a home where nobody has scans to the pay page, with the home's pay code on the final mailed print.
+- The email box on a statement adds no second QR code; for a home with no account it asks the owner to send an email address to the board, and other homes see both ways to switch to email. It names the board, not the management office.
+- An emailed statement to a home with no account sends questions to the board's contact.
+- The dashboard weather card keeps its usual size and lines; an arrow shows it opens the forecast and radar, and the help link sits beside the weather page's title.
+
+### Fixed
+
+- After midnight the weather page no longer shows yesterday's forecast row as today's.
+
+### Maintenance
+
+- Each continuous integration test run starts its database on a free port, so two test runners can share one machine, with an optional shared folder for the kept test database template.
+- Tests for the radar, alerts, statement QR codes, tunnel guard and server updates, and person-only checks for each.
+
 ## 0.150.0 — 2026-12-21
 
 Helper insights now lead with the questions the helper could not answer, the helper's welcome prompts payment set-up, the sign-in pages are shorter, and every release note follows one formal layout.

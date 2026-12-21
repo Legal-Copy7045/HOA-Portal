@@ -200,9 +200,9 @@ BUDGETS = {
     # D-AI-USAGE +2: the month's AI use and its limit (System status health check).
     # D-AI-RETRY +1: the last failed AI call and why (System status, once).
     # D-WEATHER-WIDGET +1: the weather card (one cache read).
-    ("sysadmin", "home"): 68,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
-    ("sysadmin", "my_items"): 35,  # 0.55.0: 30, 0.56.0: 30
-    ("sysadmin", "people"): 35,  # 0.55.0: 30, 0.56.0: 30
+    ("sysadmin", "home"): 70,  # 0.55.0: 55; 0.67.0 +1 (agent check); +2 D-UPDATES checks; PR 417 +2
+    ("sysadmin", "my_items"): 35,  # 0.55.0: 30, 0.56.0: 30; PR 417 +1
+    ("sysadmin", "people"): 35,  # 0.55.0: 30, 0.56.0: 30; PR 417 +1
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
     (

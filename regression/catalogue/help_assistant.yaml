@@ -140,7 +140,7 @@
   since: "0.147.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_weather\\.py::"]
-- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, storms and very strong wind highlighted (snow looks like any card), no credit on the card, clicking it opens the weather page (Pirate Weather's credit is on About the weather) and a ? to About the weather; hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
+- feature: "The weather on the dashboard (D-WEATHER-WIDGET, owner 2026-12-19): a card at the top right on a computer (hidden on phones) with the temperature, sky and wind from the cached reading, storms and very strong wind highlighted (snow looks like any card), no credit on the card, clicking it opens the weather page (Pirate Weather's credit is on About the weather; the card says Forecast and radar, and the ? to About the weather is on the weather page since D-WEATHER-RADAR); hidden without a recent reading or when weather.dashboard is off; each login picks temperature and wind units separately on My profile (US by default); weather.read_minutes sets how often it is read"
   since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_card\\.py::"]
@@ -148,6 +148,10 @@
   since: "0.147.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_weather_page\\.py::"]
+- feature: "Weather radar, alerts on the card and more details (D-WEATHER-RADAR, owner 2026-12-20/21): the weather page shows the portal's own radar loop (Census base map, NOAA radar frames for the last hour, light and dark), drawn by the worker every 15 minutes and served from the portal (signed in; none outside the lower 48, when stale, or with weather.dashboard off; only checked answers from the two hosts; a missing newest frame drops the draw; a radar failure never fails the weather read); an active NWS alert turns the dashboard card amber with a small warning sign that opens the alert on the weather page, the card otherwise unchanged; the page adds the chance now and wildfire smoke; after midnight yesterday's row is never today's; thunderstorm comes in Pirate Weather's default icons"
+  since: "0.151.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_weather_radar\\.py::"]
 - feature: "Approval answers never say yes (D-ACORN-APPROVAL, owner 2026-12-19): an answer that needs approval says what approval and from whom, never yes or no; the helper's own 'not my call' line over it ('I love purple, but it's not for me to decide!'), plain on quiet days; buttons 'Start an ARC' (new-request form) and 'Your open ARCs' (own open requests only); PART and CHAPTER headings end the passage before them"
   since: "0.146.0"
   docs: docs/claude/assistant.md
