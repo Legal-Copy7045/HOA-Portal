@@ -624,6 +624,59 @@ def disconnect(grant_id: int, *, actor, request=None) -> None:
         _end(grant, ConnectorGrant.Ended.REVOKED, actor=actor, request=request)
 
 
+def end_by_sysadmin(grant_id: int, *, actor, request=None) -> None:
+    """A sysadmin ends someone's connection (System administration, Claude
+    connections); the member is emailed."""
+    from accounts.models import ConnectorGrant
+    from core import policy
+
+    policy.require(actor, "system.connector_review")
+    with transaction.atomic():
+        grant = (
+            ConnectorGrant.objects.unscoped("Claude connector: a sysadmin ends one connection")
+            .select_for_update()
+            .select_related("user")
+            .filter(pk=grant_id, ended_at__isnull=True)
+            .first()
+        )
+        if grant is None:
+            from django.http import Http404
+
+            raise Http404
+        _end(grant, ConnectorGrant.Ended.REVOKED_BY_OTHER, actor=actor, request=request)
+        member = grant.user
+
+        def tell():
+            from django.core.mail import send_mail
+
+            if member.email:
+                send_mail(
+                    "Your Claude connection to the portal was ended",
+                    "A system administrator ended your Claude connection to the portal. "
+                    "Nothing else changed. You can connect again from your Claude connector "
+                    f"page: {base_url()}/account/claude/",
+                    None,
+                    [member.email],
+                    fail_silently=True,
+                )
+
+        transaction.on_commit(tell)
+
+
+def all_connections() -> list:
+    """Every open connection, for the sysadmin's page (names, dates and counts
+    only)."""
+    from accounts.models import ConnectorGrant
+
+    now = timezone.now()
+    return list(
+        ConnectorGrant.objects.unscoped("Claude connector: the sysadmin's list of connections")
+        .select_related("user")
+        .filter(ended_at__isnull=True, expires_at__gt=now)
+        .order_by("-last_used_at")
+    )
+
+
 def end_all(reason: str, *, actor=None, request=None) -> int:
     """Every open connection ends (the board switched the connector off)."""
     from accounts.models import ConnectorGrant

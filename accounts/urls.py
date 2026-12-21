@@ -157,6 +157,7 @@ urlpatterns = [
     # consent page need a signed-in board member; the token, revoke and MCP endpoints and the
     # two metadata documents are called by Claude's servers (the token is the credential).
     path("account/claude/", connector_views.connector_page, name="connector_page"),
+    path("ops/claude/", connector_views.connector_admin, name="connector_admin"),
     path("oauth/authorize", connector_views.oauth_authorize, name="oauth_authorize"),
     path("oauth/token", connector_views.oauth_token, name="oauth_token"),
     path("oauth/revoke", connector_views.oauth_revoke, name="oauth_revoke"),

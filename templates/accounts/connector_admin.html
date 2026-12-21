@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Claude connections · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-CONNECTOR: System administration, Claude connections (sysadmins). Names, dates and counts only. #}
+  <div class="page-head"><h1>Claude connections</h1></div>
+  <section class="card" aria-labelledby="open-h">
+    <h2 id="open-h">Connected now</h2>
+    {% if rows %}
+    <ul class="plain-list" data-testid="connector-connections">
+      {% for r in rows %}
+      <li>
+        <span><strong>{{ r.who }}</strong> · connected {{ r.since|date:"M j, g:i A" }} · last question {{ r.last_used|date:"M j, g:i A" }}{% if r.quiet %} (quiet, ends at the next call){% endif %} · {{ r.calls }} call{{ r.calls|pluralize }} · ends {{ r.ends|date:"M j, g:i A" }} at the latest</span>
+        <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="grant" value="{{ r.pk }}"><button type="submit" class="secondary">End this connection</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {% include "partials/empty.html" with icon="check" title="Nobody is connected" text="No board member has Claude connected right now." %}
+    {% endif %}
+  </section>
+  <section class="card" aria-labelledby="about-h">
+    <h2 id="about-h">About</h2>
+    <p class="small muted">Board members connect Claude from their own Claude connector page; it reads only what their own pages show and can't change anything. Ending a connection emails the board member; they can connect again. Switching the connector off on Features ends every connection at once. Every question is in the activity log by tool name only.</p>
+  </section>
+{% endblock %}

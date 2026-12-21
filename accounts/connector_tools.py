@@ -260,6 +260,170 @@ TOOLS: tuple[Tool, ...] = (
         },
     ),
 )
+
+
+def _reads():
+    from accounts import connector_reads
+
+    return connector_reads
+
+
+def _run(name: str) -> Callable:
+    """A release B read, looked up when called (connector_reads imports this module)."""
+
+    def run(user, arguments):
+        return getattr(_reads(), name)(user, arguments)
+
+    run.__name__ = name
+    return run
+
+
+# Release B (D-CONNECTOR): the board's queues and the portal's search.
+TOOLS += (
+    Tool(
+        name="search",
+        title="Search the portal",
+        description=(
+            "Search the portal as its Search page does (documents, rules, homes, meetings, "
+            "resolutions, ARC, violations, requests, vendors, invoices, announcements, help), "
+            "showing only what this board member may open. People and the neighbor directory "
+            "are left out. Read only."
+        ),
+        page="search",
+        permission="connector.use",
+        run=_run("search"),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "maxLength": 100, "description": "Words to look for."}
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    ),
+    Tool(
+        name="arc_queue",
+        title="Architectural review queue",
+        description=(
+            "Architectural review requests that need action, soonest decision first, as the "
+            "review queue shows them, with whether you are recused. Read only."
+        ),
+        page="arc_list",
+        permission="arc.view_all",
+        run=_run("arc_queue"),
+    ),
+    Tool(
+        name="arc_request",
+        title="One architectural review request",
+        description=(
+            "One request's summary (project, where, description, materials, dates, status) as "
+            "its page shows it. Recused reviewers get the number and status only. Read only."
+        ),
+        page="arc_list",
+        permission="arc.view_all",
+        run=_run("arc_request"),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "number": {
+                    "type": ["integer", "string"],
+                    "description": "The request's number, such as 12 or ARC-12.",
+                }
+            },
+            "required": ["number"],
+            "additionalProperties": False,
+        },
+    ),
+    Tool(
+        name="violations",
+        title="Violations",
+        description=(
+            "Violations, open ones by default, with their status, cure and follow-up dates, as "
+            "the Violations page lists them. Read only."
+        ),
+        page="violations",
+        permission="violation.view_all",
+        run=_run("violations"),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "open_only": {"type": "boolean", "description": "Only open ones (default true)."}
+            },
+            "additionalProperties": False,
+        },
+    ),
+    Tool(
+        name="owner_requests",
+        title="Owner requests",
+        description=(
+            "Owners' open maintenance and other requests, soonest answer due first, as the "
+            "Requests page lists them. Read only."
+        ),
+        page="requests",
+        permission="request.manage",
+        run=_run("owner_requests"),
+    ),
+    Tool(
+        name="inspections",
+        title="Inspections and upkeep",
+        description=(
+            "Active inspection plans with their schedule, next due date and last filed round, as "
+            "Inspections & upkeep shows them. Read only."
+        ),
+        page="inspections",
+        permission="inspection.view",
+        run=_run("inspections"),
+    ),
+    Tool(
+        name="meetings",
+        title="Meetings",
+        description=(
+            "Meetings in the last 30 days and the next 90 (or the days given), with notice and "
+            "minutes status. Read only."
+        ),
+        page="meetings",
+        permission="meeting.view",
+        run=_run("meetings"),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "past_days": {"type": "integer", "minimum": 0, "maximum": 366},
+                "days": {"type": "integer", "minimum": 1, "maximum": 366},
+            },
+            "additionalProperties": False,
+        },
+    ),
+    Tool(
+        name="elections",
+        title="Elections",
+        description="Board elections, open ones first, with their dates and status. Read only.",
+        page="elections",
+        permission="vote.view",
+        run=_run("elections"),
+    ),
+    Tool(
+        name="delinquency",
+        title="Homes past due",
+        description=(
+            "Homes with charges past due and what is open by age, as Collections lists them, "
+            "with the totals. Read only."
+        ),
+        page="collections",
+        permission="finance.view",
+        run=_run("delinquency"),
+    ),
+    Tool(
+        name="payables",
+        title="Unpaid vendor bills",
+        description=(
+            "Unpaid vendor bills by age and by vendor, approved and waiting for approval, as "
+            "Payables aging shows them today. Read only."
+        ),
+        page="payables_aging",
+        permission="finance.view",
+        run=_run("payables"),
+    ),
+)
 BY_NAME = {t.name: t for t in TOOLS}
 
 
@@ -288,6 +452,8 @@ def call(grant, name: str, arguments) -> dict:
     allowed = set(tool.input_schema.get("properties", {}))
     if set(arguments) - allowed:
         raise ToolError("Unknown argument.")
+    if set(tool.input_schema.get("required", ())) - set(arguments):
+        raise ToolError("A required argument is missing.")
     user = grant.user
     try:
         policy.require(user, "connector.use")

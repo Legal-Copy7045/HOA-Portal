@@ -146,6 +146,13 @@ AREAS: tuple[Area, ...] = (
         url_name="helper_insights",
     ),
     Area(
+        "connector",
+        "Claude connections",
+        "system.connector_review",
+        "Who has Claude connected, how much it is used, and ending a connection.",
+        url_name="connector_admin",
+    ),
+    Area(
         "history",
         "Task history",
         "system.view_tasks",

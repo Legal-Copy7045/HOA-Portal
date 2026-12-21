@@ -432,6 +432,8 @@ MEMBER_READS = {
                 "community_guide.view",
                 # Helper insights (D-HELPER-INSIGHTS): counts only, sysadmins only.
                 "system.helper_insights",
+                # Claude connections (D-CONNECTOR): who is connected, ending one.
+                "system.connector_review",
                 # Bank connections and their keys (D148), on Keys and connections.
                 "bank_feed.manage_connections",
                 "invite.resend",

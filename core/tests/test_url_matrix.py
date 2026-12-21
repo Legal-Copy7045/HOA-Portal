@@ -597,6 +597,8 @@ PROTECTED = {
     "sysadmin_area": ("GET", None),
     # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, sysadmins only.
     "helper_insights": ("GET", None),
+    # D-CONNECTOR: Claude connections, sysadmins only.
+    "connector_admin": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2730,6 +2732,7 @@ def test_owner_sees_own_lot_detail(client, world):
             [
                 "sysadmin_home",
                 "helper_insights",
+                "connector_admin",
                 "system_update_review",
                 "invitations",
                 "keys_connections",

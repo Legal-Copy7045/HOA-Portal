@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from csp.decorators import csp_update
@@ -22,6 +23,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
@@ -38,6 +40,42 @@ def _json(data, status: int = 200, headers: dict | None = None) -> JsonResponse:
 
 
 # --- The person's own page ----------------------------------------------------------------
+
+
+@login_required
+@never_cache
+def connector_admin(request):
+    """System administration, Claude connections (D-CONNECTOR): who has
+    Claude connected and how much it is used; a sysadmin may end one."""
+    from core import policy
+    from core.people import display_name
+
+    policy.require(request.user, "system.connector_review")
+    if request.method == "POST":
+        try:
+            grant_id = int(request.POST.get("grant", ""))
+        except ValueError:
+            grant_id = 0
+        connector.end_by_sysadmin(grant_id, actor=request.user, request=request)
+        messages.success(request, "Connection ended. The board member was emailed.")
+        return redirect("connector_admin")
+    rows = [
+        {
+            "pk": g.pk,
+            "who": display_name(g.user),
+            "since": g.created_at,
+            "last_used": g.last_used_at,
+            "calls": g.calls,
+            "ends": g.expires_at,
+            "quiet": g.last_used_at <= timezone.now() - timedelta(hours=connector.IDLE_HOURS),
+        }
+        for g in connector.all_connections()
+    ]
+    return render(
+        request,
+        "accounts/connector_admin.html",
+        {"rows": rows, "enabled": connector.enabled(request)},
+    )
 
 
 @login_required

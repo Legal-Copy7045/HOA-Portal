@@ -75,6 +75,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Helper insights (D-HELPER-INSIGHTS, owner 2026-12-18): inside System administration.
     "system.helper_insights": frozenset({SYSADMIN}),
+    # Claude connections (D-CONNECTOR): who has Claude connected, and ending one.
+    "system.connector_review": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.
     "email.usage_limits": frozenset({BOARD, SYSADMIN}),

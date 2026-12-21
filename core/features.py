@@ -888,6 +888,7 @@ FEATURES.append(
         "Turning it on needs a second board member; switching it off ends every connection.",
         {
             "connector_page",
+            "connector_admin",
             "oauth_authorize",
             "oauth_token",
             "oauth_revoke",
