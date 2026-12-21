@@ -81,7 +81,7 @@
           {% if found %}<form method="post" action="{% url 'amendment_sections' ballot.pk %}">{% csrf_token %}<input type="hidden" name="document" value="{{ doc }}">
             <fieldset class="choices">{% for s in found %}<label class="choice"><input type="checkbox" name="sections" value="{{ s.section }}"><span>§ {{ s.section }} <span class="small muted">{{ s.text|truncatechars:90 }}</span></span></label>{% endfor %}</fieldset>
             <div class="form-actions"><button type="submit" class="secondary">Add the chosen sections</button></div></form>
-          {% else %}{% with st=section_status|get_item:doc %}<div class="alert info small" data-testid="no-sections-{{ doc }}">{% icon "info" %}<span>{{ st.text }}{% if st.fix_url %} <a href="{{ st.fix_url }}">Fix it</a>.{% endif %} You can still add an amendment and type today's text.</span></div>{% endwith %}{% endif %}
+          {% else %}{% with st=section_status|get_item:doc %}<div class="alert info small" data-testid="no-sections-{{ doc }}">{% icon "info" %}<span>{% need st.text %}{% if st.fix_url and not st.text.place %} <a href="{{ st.fix_url }}">Fix it</a>.{% endif %} You can still add an amendment and type today's text.</span></div>{% endwith %}{% endif %}
         </details>
       {% endwith %}{% endfor %}
     </section>

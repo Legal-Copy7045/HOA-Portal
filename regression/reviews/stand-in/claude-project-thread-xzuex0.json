@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-xzuex0",
- "reviewed_commit": "b71c80789d9a26d05290aecfe467894b396cb7c4",
- "reviewed_at": "2026-12-21 18:53 UTC",
+ "reviewed_commit": "d1f53c28d1a8c663d7f7420580f969436b1ef589",
+ "reviewed_at": "2026-12-21 19:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -236,6 +236,15 @@
    "line": 13,
    "outcome": "fixed",
    "note": "same fix as SIR-521"
+  },
+  {
+   "id": "SIR-620",
+   "severity": "info",
+   "title": "library_status's new Need sentences are never rendered as Needs: the ballot page still prints the plain text and its own 'Fix it' link",
+   "file": "governance/amendments.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "alert renders the Need with {% need %}; the hand-written Fix it link stays only for non-Need reasons; test checks one link"
   }
  ]
 }

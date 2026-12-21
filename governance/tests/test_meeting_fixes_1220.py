@@ -118,6 +118,9 @@ def test_the_page_says_the_document_is_not_listed_in_governing_documents(amend_w
     html = client.get(reverse("amendment_ballot", args=[ballot.pk])).content.decode()
     assert 'data-testid="no-sections-declaration"' in html
     assert "add it to Documents as the owners' copy" not in html
+    # The reason is a Need: its own link to where it is set, and no second link (SIR-620).
+    alert = html.split('data-testid="no-sections-declaration"', 1)[1].split("</div>", 1)[0]
+    assert alert.count(reverse("setup_step", args=["documents"])) == 1 and "Fix it" not in alert
 
 
 def test_the_page_builds_the_library_itself(amend_w):
