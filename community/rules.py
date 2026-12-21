@@ -2290,6 +2290,23 @@ REGISTRY.update(
                     "Hold only balances owed before the first day",
                 ),
             ),
+            # G3 (go-live plan, owner 2026-12-21): owners sign up early and
+            # nothing is charged until the first portal charge (ledger/go_live.py).
+            RuleSpec(
+                "golive.first_charge_on",
+                "Go-live: first portal charge (nothing is due through the portal before it)",
+                DATE,
+                None,
+                GO_LIVE_GROUP,
+                "The day the portal starts taking payments, usually the first {term} it posts "
+                "(e.g. April 1). Before it: no {term} for an earlier month is posted, automatic "
+                "payments charge nothing, no one-time payment is taken, and owners read that "
+                "nothing is due yet and to keep paying the way they do today. Owners can still "
+                "make their accounts and save a payment method or set up automatic payments. "
+                "Blank: the portal takes payments as soon as a charge is posted.",
+                citation_required=True,
+                optional=True,
+            ),
         ]
     }
 )

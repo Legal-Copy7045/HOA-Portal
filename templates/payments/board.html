@@ -11,6 +11,18 @@
       {% if can_manage %}<form method="post" action="{% url 'payment_alert_resolve' a.pk %}" class="inline-form" data-confirm="Mark this as done? It leaves the board's list; the record stays.">{% csrf_token %}<label class="sr-only" for="note-{{ a.pk }}">What was done</label><input id="note-{{ a.pk }}" name="note" required placeholder="What was done"><button type="submit" class="small">Mark done</button></form>{% endif %}</div>
     {% empty %}<p class="small muted">Nothing waiting.</p>{% endfor %}
   </section>
+  {% if autopay_pause %}<section class="card" id="autopay-pause" data-testid="autopay-pause">
+    <h2>{% icon "clock" %} Pause every automatic payment</h2>
+    {% if autopay_pause.row.paused %}
+      <p data-testid="autopay-paused"><strong>Every automatic payment is paused</strong>{% if autopay_pause.row.changed_at %} since {{ autopay_pause.row.changed_at|date:"M j, Y g:i A" }}{% endif %}{% if autopay_pause.row.reason %}: {{ autopay_pause.row.reason }}{% endif %}. Nothing new is charged automatically; payments already sent are still followed. Owners keep their own settings.</p>
+      {% if autopay_pause.waiting %}<p data-testid="autopay-resume-waiting">Resuming is waiting for a second board member (asked {{ autopay_pause.waiting.action.proposed_at|date:"M j, g:i A" }}).</p>
+        <div class="form-actions">{% if autopay_pause.can_agree %}<form method="post" action="{% url 'delayed_action' autopay_pause.waiting.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" data-testid="autopay-resume-agree">Agree and resume</button></form>{% endif %}<form method="post" action="{% url 'delayed_action' autopay_pause.waiting.action.pk 'cancel' %}" class="inline" data-confirm="Cancel resuming? Automatic payments stay paused.">{% csrf_token %}<button type="submit" class="secondary">Cancel it</button></form></div>
+      {% elif autopay_pause.can_act %}<form method="post" action="{% url 'autopay_pause_all' %}" data-confirm="Ask to resume every automatic payment? A different board member agrees first.">{% csrf_token %}<input type="hidden" name="action" value="resume"><div class="form-actions"><button type="submit" data-testid="autopay-resume">Resume automatic payments</button></div></form>{% endif %}
+    {% else %}
+      <p>One stop button for every home's automatic payments, for when something is wrong (a wrong amount or balance). Nothing new is charged until a board member asks to resume and a different board member agrees. Owners keep their own settings and don't need to do anything.</p>
+      {% if autopay_pause.can_act %}<form method="post" action="{% url 'autopay_pause_all' %}" data-confirm="Pause every automatic payment now?">{% csrf_token %}<input type="hidden" name="action" value="pause"><label>Why (the board sees it) <input type="text" name="reason" maxlength="200" required data-testid="autopay-pause-reason"></label><div class="form-actions"><button type="submit" class="danger" data-testid="autopay-pause-all">Pause all automatic payments</button></div></form>{% endif %}
+    {% endif %}
+  </section>{% endif %}
   {% if autopay %}<section class="card" id="autopay-reviews" data-testid="autopay-reviews-board"><h2>Automatic payments waiting for review</h2>
     <p class="small muted">Automatic payments above {{ autopay.review_cents|cents }} (surcharge included) are charged only once a board member approves them; not decided within 14 days, nothing is charged. You cannot decide a payment for a home you pay for.</p>
     <div data-testid="autopay-reviews">{% for r in autopay.reviews.waiting %}<div class="card-row">

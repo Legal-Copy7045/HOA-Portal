@@ -2463,6 +2463,16 @@ class MailHold(models.Model):
     changed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    # G1/G2 (go-live plan, owner 2026-12-21): sign-ups open while the hold is
+    # on. Account mail (sign-in codes, invitations, "your account was set
+    # up", "this wasn't me") and the home sign-up letters pass the hold;
+    # everything else stays held. Opened by a board member with a second
+    # board member's agreement (approval rule ``mail_hold.signups_open``).
+    signups_open = models.BooleanField(default=False)
+    signups_changed_at = models.DateTimeField(null=True, blank=True)
+    signups_changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     def __str__(self) -> str:
         return "Pre-launch message hold"

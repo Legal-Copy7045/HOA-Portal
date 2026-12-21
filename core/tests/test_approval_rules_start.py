@@ -149,6 +149,9 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "community.delivery_request",  # D-NOLOGIN, owner 2026-12-17
         "payments.refund_request",  # D-REFUND-REQUEST, owner 2026-12-17
         "owner_comms.prelaunch",  # D-PRELAUNCH, owner 2026-12-18
+        "mail_hold.signups_open",  # G1, go-live plan, owner 2026-12-21
+        "ledger.opening_import",  # G4, go-live plan, owner 2026-12-21
+        "payments.autopay_resume",  # G6, go-live plan, owner 2026-12-21
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 
