@@ -76,6 +76,6 @@
   {{ block.super }}
   {% if PASSKEY_LOGIN_ENABLED %}
     {% include "mfa/webauthn/snippets/login_script.html" with button_id="passkey_login" %}
-    <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_cancelled' %}"></script>
+    <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_canceled' %}"></script>
   {% endif %}
 {% endblock %}

@@ -32,3 +32,11 @@
   since: "0.150.0"
   docs: docs/manual/security.md
   match: ["^unit:accounts/tests/test_passwords\\.py::test_(a_new_password_must_be_complex|a_complex_password_passes|the_complexity_rule)", "^unit:accounts/tests/test_passwordless\\.py::test_(an_owner_cannot_post_a_password|a_password_reset_for_an_unknown_email|the_code_page_is_neutral|the_code_sent_message)", "^unit:accounts/tests/test_signin_setup\\.py::test_invite_page_asks_for_no_password", "^unit:accounts/tests/test_signin_tidy_followup\\.py", "^manual:sign-in other options, neutral code page"]
+- feature: "Easier sign-in (D-SIGNIN-EASY, owner 2026-12-21): no password at any sign-up (first sysadmin too) and a server-console one-time sign-in link; owners signed in 90 days from last use and a remembered device for 90 days after the emailed code (board-tunable, owners only); emailed code 15 min / 5 tries, lockout 10 / 15 min; Add a passkey on this device asked once, backup prompt for board and staff, Add a passkey on My profile"
+  since: "0.151.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_signin_easy\\.py", "^manual:passkey on this device, remembered device and staying signed in"]
+- feature: "Sign-in insights (D-SIGNIN-EASY): failed sign-ins by reason, per day, networks and countries, likely friction or likely attack (counts only, sysadmins); who has a password and removing passwords only where another way in remains (fresh check, audited, emailed)"
+  since: "0.151.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_signin_insights\\.py", "^unit:core/tests/test_url_matrix\\.py::.*\\[(signin_insights|password_purge|passkey_canceled)\\]", "^manual:sign-in insights and removing passwords"]

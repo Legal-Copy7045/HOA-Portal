@@ -1,6 +1,6 @@
 """Sign-in insights and removing passwords on System administration
 (D-SIGNIN-EASY, owner 2026-12-21), and the sign-in page's "passkey
-cancelled" count."""
+canceled" count."""
 
 from __future__ import annotations
 
@@ -78,18 +78,18 @@ def password_remove(request):
 
 
 @require_POST
-def passkey_cancelled(request):
-    """The sign-in page's script reports a passkey prompt that was cancelled
+def passkey_canceled(request):
+    """The sign-in page's script reports a passkey prompt that was canceled
     or timed out on the device (the server never sees it otherwise). Counted
     with the country only; a few an hour per client."""
     from allauth.core import ratelimit
 
     from accounts.signals import country
 
-    if not ratelimit.consume(request, action="passkey_cancelled"):
+    if not ratelimit.consume(request, action="passkey_canceled"):
         return HttpResponse(status=429)
     record_event(
-        "auth.passkey_cancelled",
+        "auth.passkey_canceled",
         request=request,
         outcome=Outcome.FAILURE,
         metadata=country(request),

@@ -1,4 +1,4 @@
-// D-SIGNIN-EASY (owner 2026-12-21): count a passkey prompt that was cancelled
+// D-SIGNIN-EASY (owner 2026-12-21): count a passkey prompt that was canceled
 // or timed out on the device for Sign-in insights. The server never sees it
 // otherwise. Sends nothing but the fact (the server adds the country).
 (function () {

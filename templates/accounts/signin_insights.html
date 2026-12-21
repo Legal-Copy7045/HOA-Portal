@@ -17,7 +17,7 @@
   <div class="grid grid-2">
     <section class="card" data-testid="si-reasons"><h2>Why sign-ins failed</h2>
       {% if reasons %}<ul class="list">{% for r in reasons %}<li data-testid="si-reason-{{ r.key }}"><span class="grow">{{ r.label }}</span><strong>{{ r.count }}</strong></li>{% endfor %}</ul>
-      <p class="small muted">{{ unknown_addresses }} different address{{ unknown_addresses|pluralize:"es" }} with no account. A passkey prompt closed on the device counts as cancelled.</p>
+      <p class="small muted">{{ unknown_addresses }} different address{{ unknown_addresses|pluralize:"es" }} with no account. A passkey prompt closed on the device counts as canceled.</p>
       {% else %}{% include "partials/empty.html" with icon="check" title="No failed sign-ins" %}{% endif %}</section>
     <section class="card" data-testid="si-trend"><h2>Per {% if hourly %}hour{% else %}day{% endif %}</h2>
       {{ chart }}

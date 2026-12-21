@@ -80,7 +80,7 @@ def test_each_failure_gets_its_reason():
     _fail("auth.mfa_failed", user=owner, metadata={"type": "totp"})
     _fail("auth.mfa_failed", user=owner, metadata={"type": "webauthn"})
     _fail("auth.mfa_failed", user=owner, metadata={"type": "recovery_codes"})
-    _fail("auth.passkey_cancelled")
+    _fail("auth.passkey_canceled")
     _fail("auth.lockout", subject=hash_identifier("y@example.com"))
     data = signin_insights.insights(7)
     got = {r["key"]: r["count"] for r in data["reasons"]}
@@ -91,7 +91,7 @@ def test_each_failure_gets_its_reason():
         "app": 1,
         "recovery": 1,
         "passkey": 1,
-        "cancelled": 1,
+        "canceled": 1,
         "lockout": 1,
     }
     assert data["unknown_addresses"] == 2
@@ -190,34 +190,34 @@ def test_system_administration_has_the_card(admin):
     assert "Sign-in insights" in html and "No failed sign-ins" in html
 
 
-# --- passkey cancelled ----------------------------------------------------------------------
+# --- passkey canceled ----------------------------------------------------------------------
 
 
-def test_a_cancelled_passkey_is_counted_with_the_country_only():
+def test_a_canceled_passkey_is_counted_with_the_country_only():
     c = Client(enforce_csrf_checks=False)
-    r = c.post(reverse("passkey_cancelled"), HTTP_CF_IPCOUNTRY="GB")
+    r = c.post(reverse("passkey_canceled"), HTTP_CF_IPCOUNTRY="GB")
     assert r.status_code == 204
-    e = AuditEvent.objects.get(action="auth.passkey_cancelled")
+    e = AuditEvent.objects.get(action="auth.passkey_canceled")
     assert e.metadata == {"country": "GB"} and e.actor_id is None and not e.target_id
-    assert Client().get(reverse("passkey_cancelled")).status_code == 405
+    assert Client().get(reverse("passkey_canceled")).status_code == 405
 
 
-def test_passkey_cancelled_needs_the_csrf_token():
+def test_passkey_canceled_needs_the_csrf_token():
     c = Client(enforce_csrf_checks=True)
-    assert c.post(reverse("passkey_cancelled")).status_code == 403
+    assert c.post(reverse("passkey_canceled")).status_code == 403
 
 
-def test_passkey_cancelled_is_rate_limited():
+def test_passkey_canceled_is_rate_limited():
     c = Client()
-    codes = [c.post(reverse("passkey_cancelled")).status_code for _ in range(21)]
+    codes = [c.post(reverse("passkey_canceled")).status_code for _ in range(21)]
     assert codes[-1] == 429
-    assert AuditEvent.objects.filter(action="auth.passkey_cancelled").count() == 20
+    assert AuditEvent.objects.filter(action="auth.passkey_canceled").count() == 20
 
 
 def test_the_sign_in_page_loads_the_cancel_counter():
     html = Client().get(reverse("account_login")).content.decode()
     if "passkey_login" in html:
-        assert "passkey-cancel.js" in html and reverse("passkey_cancelled") in html
+        assert "passkey-cancel.js" in html and reverse("passkey_canceled") in html
 
 
 # --- who has a password and removing them ---------------------------------------------------

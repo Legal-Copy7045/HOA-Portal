@@ -48,7 +48,7 @@
             {% endelement %}
             {{ js_data|json_script:"js_data" }}
             {% include "mfa/webauthn/snippets/scripts.html" %}
-            <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_cancelled' %}"></script>
+            <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_canceled' %}"></script>
             <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">{
     "ids": {
         "authenticate": "mfa_webauthn_authenticate",

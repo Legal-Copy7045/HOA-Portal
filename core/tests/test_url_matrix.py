@@ -38,9 +38,9 @@ pytestmark = pytest.mark.django_db
 
 PUBLIC = {
     "home",
-    # D-SIGNIN-EASY: the sign-in page reports a cancelled passkey prompt (POST,
+    # D-SIGNIN-EASY: the sign-in page reports a canceled passkey prompt (POST,
     # rate limited, a count with the country only).
-    "passkey_cancelled",
+    "passkey_canceled",
     "healthz",
     "invite_landing",
     "invite_accept",
@@ -114,6 +114,8 @@ OLD_EMAIL_LINKS = {"signoff_link", "signoff_link_file", "ballot_link"}
 OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
+    # D-SIGNIN-EASY: "Not now" on "Add a passkey on this device?" (a cookie, POST).
+    "passkey_later",
     "my_profile",
     # 0.88.0: Change my name and the profile photo, the signed-in person's own
     # (no id).

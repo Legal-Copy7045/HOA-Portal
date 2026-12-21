@@ -137,7 +137,7 @@ def trusted(request, user) -> bool:
 
 
 def mark_remember(request, user) -> None:
-    """Called at sign-in: the response remembers this browser (``DeviceMiddleware``)."""
+    """Called at sign-in: the response remembers this browser (``OwnerSessionMiddleware``)."""
     if not device_days() or not is_owner_login(user):
         return
     if request.method == "POST" and request.POST.get(REMEMBER_FIELD) == "on":

@@ -46,21 +46,18 @@ def test_bootstrap_creates_officer_sysadmin_and_a_working_link(client):
         assert RoleAssignment.objects.get(person=person).role == Role.SYSADMIN
     path = link.split("localhost:8000", 1)[1]
     client.get(path)
-    # The first officer signs up before email works, so may still choose a password
-    # (stand-in SIR-506); it must be complex.
+    # Passwordless for everyone, the first sysadmin too (owner 2026-12-21,
+    # D-SIGNIN-EASY): no password box, and a posted password creates nothing.
     page = client.get(reverse("invite_accept")).content.decode()
-    assert 'data-testid="board-password"' in page
-    weak = "a long fresh passphrase"  # nosec B105 - test-only
-    client.post(
-        reverse("invite_accept"), {"step": "password", "password1": weak, "password2": weak}
-    )
-    assert not User.objects.filter(email="first@example.com").exists()
+    assert 'data-testid="board-password"' not in page and 'name="password1"' not in page
     secret = "A long fresh passphrase 7!"  # nosec B105 - test-only
     client.post(
         reverse("invite_accept"), {"step": "password", "password1": secret, "password2": secret}
     )
+    assert not User.objects.filter(email="first@example.com").exists()
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     user = User.objects.get(email="first@example.com")
-    assert user.check_password(secret)
+    assert not user.has_usable_password()
     assert policy.can(user, "seat.manage") and policy.is_sysadmin(user)
     assert AuditEvent.objects.filter(action="system.bootstrap").exists()
 

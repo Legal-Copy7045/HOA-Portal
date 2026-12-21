@@ -21,13 +21,17 @@ COOKIE = "hoa_passkey_later"
 YEAR = 365 * 24 * 60 * 60
 
 
-def _used_passkey(request, user) -> bool:
+def _records(request, user) -> list:
     try:
         from allauth.account.internal.flows.login import get_authentication_records
 
-        records = get_authentication_records(request, user)
+        return get_authentication_records(request, user) or []
     except Exception:
-        return False
+        return []
+
+
+def _used_passkey(request, user) -> bool:
+    records = _records(request, user)
     return any(r.get("method") == "mfa" and r.get("type") == "webauthn" for r in records)
 
 
@@ -35,6 +39,8 @@ def on_login(request, user) -> None:
     session = getattr(request, "session", None)
     if session is None or request.COOKIES.get(COOKIE):
         return
+    if not _records(request, user):
+        return  # not a sign-in by a person (a test's force_login, a script)
     if _used_passkey(request, user):
         session.pop(OFFER_KEY, None)
         return

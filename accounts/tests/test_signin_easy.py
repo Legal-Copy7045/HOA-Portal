@@ -1,0 +1,318 @@
+"""Easier sign-in (D-SIGNIN-EASY, owner 2026-12-21: "as frictionless as
+possible, balanced with security ... it's a HOA portal, not a nuclear
+facility"): no password at any sign-up (the first sysadmin too) and a
+server-console link when every method is lost; owners stay signed in 90 days
+and may have a device remembered for 90 days (board-tunable), board and staff
+unchanged; the emailed code lasts 15 minutes and 5 tries; "Add a passkey on
+this device?" asked once; a backup prompt for board and staff only."""
+
+from __future__ import annotations
+
+import io
+import time
+
+import pytest
+from allauth.mfa.models import Authenticator
+from django.conf import settings
+from django.core import mail, signing
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import Client, RequestFactory
+from django.urls import reverse
+
+from accounts import console_link, owner_session, passkey_nudge
+from accounts.models import User
+from audit.models import AuditEvent
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+
+pytestmark = pytest.mark.django_db
+
+
+# --- Settings --------------------------------------------------------------------------------
+
+
+def test_the_loosened_limits_owner_approved():
+    assert settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT == 15 * 60
+    assert settings.ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS == 5
+    assert settings.AXES_FAILURE_LIMIT == 10
+    assert settings.AXES_COOLOFF_TIME == 0.25
+    assert settings.MFA_TRUST_ENABLED is False  # our own owners-only remembered device
+
+
+def test_owner_days_are_governing_rules_with_defaults_of_90():
+    from community.rules import rule
+
+    assert int(rule("security.owner_session_days")) == 90
+    assert int(rule("security.owner_device_days")) == 90
+    assert owner_session.session_days() == 90 and owner_session.device_days() == 90
+
+
+def test_longer_owner_days_count_as_loosening():
+    from core import rule_guard
+
+    assert "security.owner_session_days" in rule_guard.GUARDED
+    assert "security.owner_device_days" in rule_guard.GUARDED
+
+
+# --- Staying signed in -----------------------------------------------------------------------
+
+
+def _req(user, session=None):
+    from django.contrib.sessions.backends.db import SessionStore
+
+    r = RequestFactory().get("/")
+    r.user = user
+    r.session = session or SessionStore()
+    r.COOKIES = {}
+    return r
+
+
+def test_an_owner_stays_signed_in_90_days():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    owner_session.apply_on_login(r, owner)
+    assert r.session.get_expiry_age() == 90 * owner_session.DAY
+    assert r.session[owner_session.OWNER_KEY]
+
+
+def test_board_and_staff_keep_the_short_session():
+    board = make_member(board=True, lots=[LotFactory()])
+    admin = make_member(roles=[Role.SYSADMIN])
+    for user in (board, admin):
+        r = _req(user)
+        owner_session.apply_on_login(r, user)
+        assert r.session.get_expiry_age() == settings.SESSION_COOKIE_AGE
+        assert owner_session.OWNER_KEY not in r.session
+
+
+def test_the_session_rolls_once_a_day_and_ends_if_they_join_the_board():
+    from community import services
+    from community.models import Person, SeatType
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    owner_session.apply_on_login(r, owner)
+    r.session[owner_session.TOUCH_KEY] = "2000-01-01"
+    owner_session.touch(r)
+    assert r.session.get_expiry_age() == 90 * owner_session.DAY
+    with system_access("t"):
+        person = Person.objects.get(user=owner)
+    services.record_board_seat(
+        person=person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(1), actor=SYSTEM
+    )
+    r.session[owner_session.TOUCH_KEY] = "2000-01-01"
+    owner_session.touch(r)
+    assert r.session.get_expiry_age() == settings.SESSION_COOKIE_AGE
+    assert owner_session.OWNER_KEY not in r.session
+
+
+# --- Remembering a device --------------------------------------------------------------------
+
+
+def _with_code_record(r, user, method="code"):
+    from allauth.account.internal.flows.login import record_authentication
+
+    record_authentication(r, user, method=method, email=user.email)
+
+
+def _cookie_for(user, at=None):
+    return signing.Signer(salt=owner_session.SALT).sign_object(
+        [[owner_session._fingerprint(user), int(at or time.time())]]
+    )
+
+
+def test_a_remembered_device_skips_the_second_step_after_an_emailed_code():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    _with_code_record(r, owner)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner)
+    assert owner_session.trusted(r, owner)
+
+
+def test_never_after_a_password():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    _with_code_record(r, owner, method="password")
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner)
+    assert not owner_session.trusted(r, owner)
+
+
+def test_never_for_board_or_staff():
+    board = make_member(board=True, lots=[LotFactory()])
+    r = _req(board)
+    _with_code_record(r, board)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(board)
+    assert not owner_session.trusted(r, board)
+
+
+def test_a_changed_sign_in_setup_forgets_the_device():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    _with_code_record(r, owner)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner)
+    Authenticator.objects.create(user=owner, type=Authenticator.Type.WEBAUTHN, data={})
+    assert not owner_session.trusted(r, owner)
+
+
+def test_an_old_or_forged_cookie_is_ignored():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    _with_code_record(r, owner)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner, at=time.time() - 91 * 86400)
+    assert not owner_session.trusted(r, owner)
+    r.COOKIES[owner_session.COOKIE] = signing.Signer(salt="other").sign_object(
+        [[owner_session._fingerprint(owner), int(time.time())]]
+    )
+    assert not owner_session.trusted(r, owner)
+
+
+def test_zero_days_switches_remembering_off(monkeypatch):
+    owner = make_member(lots=[LotFactory()])
+    monkeypatch.setattr(owner_session, "device_days", lambda: 0)
+    r = _req(owner)
+    _with_code_record(r, owner)
+    r.COOKIES[owner_session.COOKIE] = _cookie_for(owner)
+    assert not owner_session.trusted(r, owner)
+
+
+def test_the_cookie_is_set_only_when_ticked():
+    from django.http import HttpResponse
+
+    owner = make_member(lots=[LotFactory()])
+    r = RequestFactory().post("/", {"remember_device": "on"})
+    r.COOKIES = {}
+    owner_session.mark_remember(r, owner)
+    response = HttpResponse()
+    owner_session.remember(r, response)
+    cookie = response.cookies[owner_session.COOKIE]
+    assert cookie["httponly"] and cookie["max-age"] == 90 * owner_session.DAY
+    r2 = RequestFactory().post("/", {})
+    owner_session.mark_remember(r2, owner)
+    assert not hasattr(r2, "_remember_device_for")
+
+
+# --- Asking once for a passkey ----------------------------------------------------------------
+
+
+def _signed_in(user, offer=True):
+    c = Client()
+    c.force_login(user)
+    if offer:
+        s = c.session
+        s[passkey_nudge.OFFER_KEY] = True
+        s.save()
+    return c
+
+
+def test_the_passkey_question_shows_once_and_not_now_is_remembered():
+    owner = make_member(lots=[LotFactory()])
+    c = _signed_in(owner)
+    page = c.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="passkey-ask"' in page
+    r = c.post(reverse("passkey_later"), {"next": reverse("my_profile")})
+    assert r.status_code == 302 and r["Location"] == reverse("my_profile")
+    assert c.cookies[passkey_nudge.COOKIE].value == "1"
+    assert 'data-testid="passkey-ask"' not in c.get(reverse("my_profile")).content.decode()
+
+
+def test_not_now_never_sends_you_off_site():
+    owner = make_member(lots=[LotFactory()])
+    r = _signed_in(owner).post(reverse("passkey_later"), {"next": "https://evil.example/"})
+    assert r["Location"] == "/"
+
+
+def test_a_passkey_sign_in_is_never_asked():
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    from allauth.account.internal.flows.login import record_authentication
+
+    record_authentication(r, owner, method="mfa", type="webauthn")
+    passkey_nudge.on_login(r, owner)
+    assert not r.session.get(passkey_nudge.OFFER_KEY)
+
+
+def test_board_and_staff_with_one_method_are_asked_for_a_backup():
+    board = make_member(board=True, lots=[LotFactory()])
+    owner = make_member(lots=[LotFactory()])
+    assert passkey_nudge.needs_backup(board)
+    assert not passkey_nudge.needs_backup(owner)  # owners are never nagged
+    page = _signed_in(board, offer=False).get(reverse("my_profile")).content.decode()
+    assert 'data-testid="backup-ask"' in page
+    Authenticator.objects.create(user=board, type=Authenticator.Type.WEBAUTHN, data={})
+    assert not passkey_nudge.needs_backup(board)
+
+
+def test_my_profile_has_add_a_passkey():
+    owner = make_member(lots=[LotFactory()])
+    page = _signed_in(owner, offer=False).get(reverse("my_profile")).content.decode()
+    assert f'href="{reverse("mfa_add_webauthn")}" data-testid="add-passkey"' in page
+
+
+# --- The server-console link -----------------------------------------------------------------
+
+
+def test_the_console_link_signs_in_once_and_wipes_old_methods(django_capture_on_commit_callbacks):
+    admin = make_member(roles=[Role.SYSADMIN])
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        path = console_link.issue(admin.email)
+    assert not Authenticator.objects.filter(user=admin).exists()
+    assert any("reset from the server" in m.subject for m in mail.outbox)
+    c = Client()
+    page = c.get(path)
+    assert page.status_code == 200 and b"console-signin" in page.content
+    r = c.post(path)
+    assert r.status_code == 302 and r["Location"] == reverse("mfa_index")
+    assert AuditEvent.objects.filter(action="signin.console_link_used").count() == 1
+    assert Client().post(path).status_code == 404  # used
+
+
+def test_a_bad_or_expired_console_link_is_refused(monkeypatch):
+    admin = make_member(roles=[Role.SYSADMIN])
+    path = console_link.issue(admin.email)
+    token = path.rstrip("/").rsplit("/", 1)[-1]
+    assert Client().get(path[:-3] + "xx/").status_code == 404
+    monkeypatch.setattr(console_link, "MAX_AGE", -1)
+    with pytest.raises(console_link.ConsoleLinkError, match="expired"):
+        console_link.check(token)
+
+
+def test_a_later_sign_in_change_kills_the_link():
+    admin = make_member(roles=[Role.SYSADMIN])
+    path = console_link.issue(admin.email)
+    User.objects.filter(pk=admin.pk).update(session_generation=admin.session_generation + 5)
+    assert Client().get(path).status_code == 404
+
+
+def test_the_command_only_while_the_board_cannot_reset():
+    admin = make_member(board=True, roles=[Role.SYSADMIN], mfa=False)
+    out = io.StringIO()
+    call_command(
+        "breakglass_signin_link",
+        email=admin.email,
+        actor=admin.email,
+        reason="lost my only passkey after install",
+        stdout=out,
+    )
+    assert "/signin/console/" in out.getvalue()
+    make_member(board=True)
+    make_member(board=True)
+    with pytest.raises(CommandError, match="assisted reset"):
+        call_command(
+            "breakglass_signin_link",
+            email=admin.email,
+            actor=admin.email,
+            reason="should use the assisted reset now",
+        )
+
+
+def test_a_signed_in_browser_cannot_use_a_console_link():
+    admin = make_member(roles=[Role.SYSADMIN])
+    path = console_link.issue(admin.email)
+    c = Client()
+    c.force_login(make_member(lots=[LotFactory()]))
+    assert c.post(path).status_code == 400

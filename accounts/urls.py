@@ -18,7 +18,7 @@ urlpatterns = [
     # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and passwords (System administration).
     path("ops/signins/", insights_views.signin_insights_page, name="signin_insights"),
     path("ops/signins/passwords/", insights_views.password_remove, name="password_purge"),
-    path("signin/passkey-cancelled/", insights_views.passkey_cancelled, name="passkey_cancelled"),
+    path("signin/passkey-canceled/", insights_views.passkey_canceled, name="passkey_canceled"),
     # Suspend and remove a login (D-SUSPEND): the list, and the steps (POST only).
     path("board/logins/suspended/", suspension_views.suspended_logins, name="suspended_logins"),
     path("board/logins/<int:pk>/suspend/", suspension_views.login_suspend, name="login_suspend"),

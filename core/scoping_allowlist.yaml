@@ -8,6 +8,11 @@
   "rows": {uses: 2, reason: "access review"}
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
+"accounts/console_link.py":
+  "_tell": {uses: 1, reason: "console sign-in link: the login's own contacts and its name for the board notice"}
+  "check": {uses: 1, reason: "console sign-in link: the login a signed, unexpired token names (no signed-in actor yet)"}
+  "issue": {uses: 1, reason: "console sign-in link: the server console (no portal actor) wipes the named login's methods"}
+  "use": {uses: 1, reason: "console sign-in link: lock the token's login to use the link once"}
 "accounts/home_signup.py":
   "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
   "_create_coowner_invitation": {uses: 1, reason: "co-owner invitation: the invitee checked to be an owner of record of the sender's own home first"}
@@ -32,6 +37,9 @@
   "kept_users": {uses: 1, reason: "keep_logins: find demo people"}
 "accounts/management/commands/breakglass_enrollment_code.py":
   "Command.handle": {uses: 2, reason: "break-glass enrollment code"}
+"accounts/management/commands/breakglass_signin_link.py":
+  "Command.handle": {uses: 1, reason: "break-glass sign-in link: the login named on the server console"}
+  "board_can_reset": {uses: 1, reason: "break-glass sign-in link: whether two other board members have a passkey or app (D5 gate)"}
 "accounts/management/commands/print_invitation_link.py":
   "Command.handle": {uses: 1, reason: "print_invitation_link"}
 "accounts/mfa_reset.py":
@@ -50,6 +58,13 @@
   "hold": {uses: 2, reason: "new sign-in method; new method"}
   "inherit": {uses: 2, reason: "SEC-002 option A: records the inherited 'not confirmed' mark on the person's own new passkey or app"}
   "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
+"accounts/owner_session.py":
+  "offer": {uses: 1, reason: "remember-device offer: the login part-way through its own sign-in (not signed in yet)"}
+"accounts/password_purge.py":
+  "_tell": {uses: 1, reason: "password removed: the login's own email, to tell them"}
+  "other_way_in": {uses: 1, reason: "password removal: whether each login still has a passkey, app or email (no owner data shown)"}
+  "remove": {uses: 1, reason: "password removal by a sysadmin (system.password_purge, fresh check): the login row only"}
+  "with_password": {uses: 1, reason: "who has a password: logins only (homeowners shown to the sysadmin as a count)"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
   "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
@@ -152,7 +167,7 @@
   "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
-  "invite_accept": {uses: 2, reason: "invitation sign-up: the pending invitation this session holds, and whether its own person has a board seat, office or elevated role (offers the optional password)"}
+  "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}

@@ -3,7 +3,7 @@ some insights into failed logins to see if it's friction or attacks."
 
 Read from the audit log only: every failed sign-in step is already an audit
 row (wrong password, no account with that address, wrong or expired emailed
-code, wrong app, recovery or text code, a passkey refused or cancelled on the
+code, wrong app, recovery or text code, a passkey refused or canceled on the
 device, a lockout). Shown on System administration to sysadmins, as counts:
 never a name, an email address or a whole IP address. The networks are cut to
 the first three parts of an IPv4 address (/24) or four groups of an IPv6
@@ -13,7 +13,7 @@ removed after the retention period, ``audit.ip_purged``).
 Plain classification:
 
 - **Likely friction**: the same account fails and then signs in within an
-  hour (a mistyped code, a passkey cancelled, an old password).
+  hour (a mistyped code, a passkey canceled, an old password).
 - **Likely attack**: one network failing on three or more accounts, many
   addresses with no account, or an account that is locked out and never gets
   in.
@@ -42,7 +42,7 @@ FAIL_ACTIONS = (
     "auth.code_rejected",
     "auth.code_unknown_email",
     "auth.mfa_failed",
-    "auth.passkey_cancelled",
+    "auth.passkey_canceled",
     "phone_signin.code_failed",
 )
 
@@ -53,7 +53,7 @@ REASONS = {
     "app": "Wrong authenticator app code",
     "recovery": "Wrong recovery code",
     "passkey": "Passkey refused",
-    "cancelled": "Passkey cancelled or timed out on the device",
+    "canceled": "Passkey canceled or timed out on the device",
     "text": "Wrong text-message code",
     "lockout": "Locked out (too many tries)",
 }
@@ -68,8 +68,8 @@ def reason_of(action: str, target_id: str, metadata: dict) -> str:
         return "code"
     if action == "auth.lockout":
         return "lockout"
-    if action == "auth.passkey_cancelled":
-        return "cancelled"
+    if action == "auth.passkey_canceled":
+        return "canceled"
     if action == "phone_signin.code_failed":
         return "text"
     kind = (metadata or {}).get("type", "")

@@ -312,6 +312,7 @@ def test_lockout_wait_comes_from_the_setting(client, settings):
     assert duration_words(datetime.timedelta(hours=2)) == "2 hours"
     assert duration_words(datetime.timedelta(minutes=90)) == "1 hour 30 minutes"
     settings.AXES_COOLOFF_TIME = 2.0
+    settings.AXES_FAILURE_LIMIT = 5
     assert lockout_wait() == "2 hours"
     owner = make_member(lots=[LotFactory()], email="locked@example.com")
     for _ in range(5):
