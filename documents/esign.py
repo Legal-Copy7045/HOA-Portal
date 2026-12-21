@@ -132,8 +132,7 @@ def _consent_lines(st) -> list[tuple[str, str]]:
     """The consent wording of every version this envelope's signers agreed to,
     oldest first; the current wording when nobody signed (D-CONSENT-WORDING)."""
     versions = sorted(
-        {s.signature.consent_version for s in st.slots if getattr(s, "signature", None)}
-        - {""}
+        {s.signature.consent_version for s in st.slots if getattr(s, "signature", None)} - {""}
     )
     if not versions:
         versions = [CONSENT_VERSION]

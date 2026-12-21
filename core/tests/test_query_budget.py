@@ -205,7 +205,7 @@ BUDGETS = {
     (
         "board",
         "lot_list",
-    ): 200,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1; D-LETTERS +1
+    ): 200,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     (
         "board",
         "paper_mail",
@@ -222,7 +222,7 @@ BUDGETS = {
     (
         "board",
         "board_agenda",
-    ): 233,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2; D-LETTERS +1
+    ): 233,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
     # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.
@@ -251,11 +251,11 @@ BUDGETS = {
     (
         "board",
         "opening_statements",
-    ): 208,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1; D-LETTERS +1
+    ): 208,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
     (
         "board",
         "double_payments",
-    ): 196,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1; D-LETTERS +1
+    ): 196,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
     ("manager", "opening_statements"): 78,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
     ("owner", "our_community"): 65,  # 0.81.0 review: hidden announcements, bookable homes

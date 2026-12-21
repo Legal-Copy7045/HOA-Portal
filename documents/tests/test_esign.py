@@ -232,7 +232,7 @@ def test_the_consent_wording_is_versioned_and_never_rewrites_a_past_consent(
     the wording of every version its signers agreed to."""
     assert "passkey" not in esign.CONSENT_TEXT
     assert "authenticator" not in esign.CONSENT_TEXT
-    assert esign.CONSENT_TEXT == esign.CONSENT_TEXTS[esign.CONSENT_VERSION]
+    assert esign.CONSENT_TEXTS[esign.CONSENT_VERSION] == esign.CONSENT_TEXT
     assert "confirmed with my passkey" in esign.CONSENT_TEXTS["2026-11-29"]
     envelope = send(board, library_doc, [signer1, signer2])
     monkeypatch.setattr(esign, "CONSENT_VERSION", "2026-11-29")
