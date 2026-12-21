@@ -1167,9 +1167,32 @@ guard_hold_write() {
   mv -f "$tmp" "$dir/hold.yml"
 }
 
-# guard_hold_clear <service>: forget its hold (and what failed).
+# The body of a lifted hold: a compose file that changes nothing. A lifted
+# hold.yml is rewritten to this, never deleted, because a script that started
+# while it held (update-portal.sh, portal-agent.sh) still names the file in its
+# compose command, and compose refuses a missing file.
+GUARD_HOLD_LIFTED="services: {}"
+
+# guard_hold_lifted <service>: true when its hold.yml is a lifted (empty) one.
+guard_hold_lifted() {
+  local body
+  body="$(grep -v -e '^#' -e '^[[:space:]]*$' "$IMAGE_GUARD_DIR/$1/hold.yml" 2>/dev/null | head -2)" || return 1
+  [ "$body" = "$GUARD_HOLD_LIFTED" ]
+}
+
+# guard_hold_clear <service>: forget its hold (and what failed). An existing
+# hold.yml becomes an empty compose file (atomic rename), so a running
+# script's compose command that names it keeps working.
 guard_hold_clear() {
-  rm -f "$IMAGE_GUARD_DIR/$1/hold.yml" "$IMAGE_GUARD_DIR/$1/failed" "$IMAGE_GUARD_DIR/$1/held-at"
+  local dir="$IMAGE_GUARD_DIR/$1" tmp
+  rm -f "$dir/failed" "$dir/held-at"
+  [ -e "$dir/hold.yml" ] || return 0
+  guard_hold_lifted "$1" && return 0
+  tmp="$(mktemp "$dir/.hold.XXXXXX")" || { rm -f "$dir/hold.yml"; return 0; }
+  printf '%s\n' "# Written by infra/poc/image-guard.sh: the hold was lifted; this file changes nothing." \
+    "$GUARD_HOLD_LIFTED" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dir/hold.yml"
 }
 
 # image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
@@ -1180,6 +1203,7 @@ image_holds_apply() {
   for svc in "${GUARD_ROLLBACK_SERVICES[@]}"; do
     hold="$IMAGE_GUARD_DIR/$svc/hold.yml"
     [ -e "$hold" ] || continue
+    guard_hold_lifted "$svc" && continue
     if ! guard_hold_ref "$svc" >/dev/null; then
       echo "WARNING: ignoring $hold: it is not a hold written by image-guard.sh." >&2
       continue

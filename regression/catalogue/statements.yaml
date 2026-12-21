@@ -7,3 +7,7 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:ledger/tests/test_statement_email\\.py::test_", "^manual:monthly statement email"]
+- feature: "One QR code per statement (owner 2026-12-20): a home with an account scans to sign in and pay; any statement of a home without one scans to the pay page (its own pay code on the final mailed print, else plain /pay with whom to ask for a code; never for a former owner's account; sign in while pay codes are off); the email box adds no second code and is worded for the home (no account: send the board your email address, no sign-in needed; an emailed copy's questions go to the board's contact)"
+  since: "0.151.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:ledger/tests/test_statement_one_qr\\.py"]

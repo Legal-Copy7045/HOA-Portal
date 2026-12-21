@@ -128,6 +128,15 @@ def _report(result, service="cloudflared") -> dict:
     return dict(w.split("=", 1) for w in line.split())
 
 
+def _not_held(hold: Path) -> bool:
+    """No hold: no file, or a lifted one (an empty compose file kept so a
+    running script's compose command that names it still works)."""
+    if not hold.exists():
+        return True
+    body = [ln for ln in hold.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
+    return body == ["services: {}"]
+
+
 def _log(vm: Path) -> str:
     log = vm / "docker.log"
     text = log.read_text() if log.exists() else ""
@@ -208,7 +217,25 @@ def test_a_newer_pinned_version_lifts_the_hold(vm):
     out = _lib_apply(vm)
     assert "hold.yml" not in out.stdout.splitlines()[-1]
     assert "trying it" in out.stdout
-    assert not (guard / "hold.yml").exists() and not (guard / "failed").exists()
+    assert _not_held(guard / "hold.yml") and not (guard / "failed").exists()
+
+
+@needs_bash
+def test_a_lifted_hold_stays_as_an_empty_compose_file_for_running_scripts(vm):
+    """SIR-501 (0.151.0 review): a script that started while the hold was on
+    keeps -f hold.yml in its compose command; lifting must not delete it."""
+    guard = vm / "guard" / "cloudflared"
+    (guard / "failed").write_text(NEW + "\n")
+    _guard_hold(vm, OLD)
+    assert _lib_apply(vm).stdout.strip().endswith(f"-f {guard}/hold.yml")
+    (vm / "app" / "docker-compose.tunnel.yml").write_text(
+        f"services:\n  cloudflared:\n    image: {NEWER}\n"
+    )
+    _lib_apply(vm)
+    assert (guard / "hold.yml").exists() and _not_held(guard / "hold.yml")
+    again = _lib_apply(vm)
+    assert again.returncode == 0 and "hold.yml" not in again.stdout.splitlines()[-1]
+    assert "ignoring" not in again.stderr
 
 
 @needs_bash
@@ -369,7 +396,7 @@ def test_a_postgres_update_is_noted_and_never_rolled_back(vm):
     r = _report(_guard(vm, now=NOW + 86400), "postgres")
     assert r["state"] == "bad" and r["held"] == ""
     assert "force-recreate postgres" not in _log(vm)
-    assert not (guard / "hold.yml").exists()
+    assert _not_held(guard / "hold.yml")
 
 
 @needs_bash
@@ -404,7 +431,7 @@ def test_a_connector_that_was_never_started_is_not_blamed(vm):
     _state(vm, status="created", health="none", image=NEW)
     result = _guard(vm, "verify", IMAGE_GUARD_VERIFY="0", IMAGE_GUARD_POLL="0")
     assert "going back" not in result.stdout
-    assert not (vm / "guard" / "cloudflared" / "hold.yml").exists()
+    assert _not_held(vm / "guard" / "cloudflared" / "hold.yml")
     _guard(vm, now=NOW)
     r = _report(_guard(vm, now=NOW + 200))
     assert r["held"] == "" and r["event"] == "restarted"
@@ -454,7 +481,7 @@ def test_verify_without_anything_older_only_warns(vm):
     _state(vm, health="unhealthy")
     result = _guard(vm, "verify", IMAGE_GUARD_VERIFY="0", IMAGE_GUARD_POLL="0")
     assert result.returncode == 0 and "not connected yet" in result.stderr
-    assert not (vm / "guard" / "cloudflared" / "hold.yml").exists()
+    assert _not_held(vm / "guard" / "cloudflared" / "hold.yml")
 
 
 # --- The newest release from GitHub -------------------------------------------------------------
