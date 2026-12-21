@@ -54,7 +54,8 @@ MAX_PAGES = 300
 OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
 IMAGE_TIMEOUT = 60
 IMAGE_DPI = 110
-STALE_MINUTES = 90  # a queued or running reading older than this no longer blocks
+STALE_MINUTES = 240  # a queued or running reading older than this no longer blocks: above
+# the longest run (OCR_TIMEOUT, then MAX_PAGES / CHUNK_PAGES Gemini requests; review SIR-502)
 RETRY_FAILED_HOURS = 1
 RETRY_ONE_READER_HOURS = 6
 MAX_ATTEMPTS = 4  # readings of one scan the sweep starts by itself
@@ -170,11 +171,14 @@ def queue(document, *, actor=None, request=None, again: bool = False):
     source = source_version(version)
     if not downloadable(source):
         return None
-    _end_stale(source)
-    if _busy(source) or not (again or _due(source)):
-        return None
     m = _models()
     with transaction.atomic():
+        # One active reading per scan: a sweep and a board press wait here for each other
+        # (release review SIR-502).
+        type(source).objects.select_for_update().filter(pk=source.pk).first()
+        _end_stale(source)
+        if _busy(source) or not (again or _due(source)):
+            return None
         reading = m.ScanReading.objects.create(
             document=document, version=source, requested_by=actor
         )
@@ -252,9 +256,11 @@ def run(reading_id: int, *, ocr=None, reader=None, image=None) -> int:
 
 def _fail(reading, message: str) -> None:
     m = _models()
-    m.ScanReading.objects.filter(pk=reading.pk).update(
+    # Only a reading still running: a finished one is never turned into a failure (SIR-501).
+    if not m.ScanReading.objects.filter(pk=reading.pk, state=m.ScanReading.State.RUNNING).update(
         state=m.ScanReading.State.FAILED, error=message[:200], finished_at=timezone.now()
-    )
+    ):
+        return
     record_event(
         "setup.scan_text_done",
         target=reading.document,
@@ -264,7 +270,7 @@ def _fail(reading, message: str) -> None:
 
 def _finish_no_scan(reading) -> int:
     m = _models()
-    m.ScanReading.objects.filter(pk=reading.pk).update(
+    m.ScanReading.objects.filter(pk=reading.pk, state=m.ScanReading.State.RUNNING).update(
         state=m.ScanReading.State.DONE,
         error="The file has text already: nothing to read.",
         finished_at=timezone.now(),
@@ -304,6 +310,13 @@ def _read(reading, ocr, reader, image) -> int:
         raise ScanTextError("Too large to read.")
     if has_text(docread.extract_pages(data, version.content_type)):
         return _finish_no_scan(reading)
+    count = _page_count(data)
+    if count is not None and count > MAX_PAGES:
+        # Refused before OCR, so a long file never holds the worker (release review SIR-003).
+        raise ScanTextError(
+            f"The file has {count} pages; the portal reads at most {MAX_PAGES}. "
+            "Split it and list the governing document part."
+        )
     earlier = _earlier(reading)
     searchable = None
     if earlier is not None:
@@ -332,6 +345,16 @@ def _read(reading, ocr, reader, image) -> int:
     return _store(reading, first, second, readers, note, data, searchable, output, image)
 
 
+def _page_count(data: bytes) -> int | None:
+    """The PDF's number of pages, or None when pypdf can't tell (OCRmyPDF then decides)."""
+    import pypdf
+
+    try:
+        return len(pypdf.PdfReader(io.BytesIO(data)).pages)
+    except Exception:  # a damaged file: no count, never a crash
+        return None
+
+
 def _second_reading(data: bytes, pages: int, reader) -> tuple[list[str | None], str]:
     """(Gemini's reading, why it stopped early or ""), CHUNK_PAGES pages per
     request (the file split with pypdf). A page missing from an answer, or
@@ -341,17 +364,24 @@ def _second_reading(data: bytes, pages: int, reader) -> tuple[list[str | None], 
 
     from core import ai
 
-    source = pypdf.PdfReader(io.BytesIO(data))
     out: list[str | None] = [None] * pages
+    try:
+        source = pypdf.PdfReader(io.BytesIO(data))
+        total = len(source.pages)
+    except Exception:  # the first reading is kept as read once (release review SIR-507)
+        return out, "the file couldn't be split into pages for it."
     for start in range(0, pages, CHUNK_PAGES):
-        stop = min(start + CHUNK_PAGES, pages, len(source.pages))
+        stop = min(start + CHUNK_PAGES, pages, total)
         if stop <= start:
             break
-        writer = pypdf.PdfWriter()
-        for i in range(start, stop):
-            writer.add_page(source.pages[i])
-        buf = io.BytesIO()
-        writer.write(buf)
+        try:
+            writer = pypdf.PdfWriter()
+            for i in range(start, stop):
+                writer.add_page(source.pages[i])
+            buf = io.BytesIO()
+            writer.write(buf)
+        except Exception:  # SIR-507: keep what was read
+            return out, "the file couldn't be split into pages for it."
         try:
             found = reader(buf.getvalue(), stop - start)
         except ai.AIError as exc:
@@ -376,6 +406,14 @@ def _store(reading, first, second, readers, note, data, searchable, output, imag
         picture = image(data, number) if runs else None
         plans.append((number, text, other, runs, picture))
     with transaction.atomic():
+        # A reading ended meanwhile (marked stale, or another finished) stores nothing
+        # (release review SIR-502).
+        if not (
+            m.ScanReading.objects.select_for_update()
+            .filter(pk=reading.pk, state=m.ScanReading.State.RUNNING)
+            .exists()
+        ):
+            raise ScanTextError("This reading was ended before it finished.")
         for number, text, other, runs, picture in plans:
             page = m.ScanPage(reading=reading, number=number, tesseract=text, gemini=other or "")
             if picture:
@@ -422,7 +460,20 @@ def _refresh_library() -> None:
     tools read too) once the change is saved, in the worker (SIR-509)."""
     from community.tasks import refresh_assistant_library
 
-    transaction.on_commit(lambda: refresh_assistant_library.defer())
+    def defer() -> None:
+        from procrastinate import exceptions as procrastinate_exceptions
+
+        try:
+            with transaction.atomic():  # a refused duplicate never aborts the caller
+                refresh_assistant_library.defer()
+        except procrastinate_exceptions.AlreadyEnqueued:
+            pass  # a refresh is already waiting: it reads this change too (SIR-501)
+        except Exception as exc:  # the next ensure_library call catches up
+            log.warning(
+                "scan text: library refresh not queued", extra={"exc_type": type(exc).__name__}
+            )
+
+    transaction.on_commit(defer)
 
 
 def _earlier_checks(reading) -> dict:

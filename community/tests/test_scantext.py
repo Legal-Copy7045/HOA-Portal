@@ -567,7 +567,7 @@ def test_a_reading_stopped_midway_is_ended_and_read_again(board, ai_key):
     document = _upload(board)
     stuck = ScanReading.objects.get(document=document)
     ScanReading.objects.filter(pk=stuck.pk).update(
-        state=ScanReading.State.RUNNING, created_at=timezone.now() - datetime.timedelta(hours=3)
+        state=ScanReading.State.RUNNING, created_at=timezone.now() - datetime.timedelta(hours=5)
     )
     status = scantext.status(document)
     assert status["can_again"] and "stopped" in status["text"]
@@ -613,3 +613,64 @@ def test_a_file_with_text_records_its_outcome(board, ai_key):
     _run(document)
     done = AuditEvent.objects.get(action="setup.scan_text_done")
     assert done.metadata["outcome"] == "has_text"
+
+
+# --- Release review fixes (0.153.0) -----------------------------------------------------------
+
+
+def test_a_reading_ended_meanwhile_stores_nothing_and_stays_failed(board, ai_key):
+    document = _upload(board)
+    reading = ScanReading.objects.get(document=document)
+
+    def ocr_then_ended(data):
+        ScanReading.objects.filter(pk=reading.pk).update(state=ScanReading.State.FAILED)
+        return [PAGE_1, PAGE_2], _searchable()
+
+    scantext.run(reading.pk, ocr=ocr_then_ended, reader=_reader(), image=lambda d, n: b"png")
+    reading.refresh_from_db()
+    assert reading.state == ScanReading.State.FAILED  # SIR-502: never turned back into done
+    assert not ScanPage.objects.filter(reading=reading).exists()
+    document.refresh_from_db()
+    assert document.current_version.number == 1  # no searchable copy filed
+
+
+def test_a_finished_reading_is_never_turned_into_a_failure(board, ai_key):
+    document = _upload(board)
+    reading = _run(document, reader=_reader())
+    assert reading.state == ScanReading.State.DONE
+    scantext._fail(reading, "late failure")
+    reading.refresh_from_db()
+    assert reading.state == ScanReading.State.DONE  # SIR-501
+
+
+def test_a_refresh_already_waiting_never_fails_the_reading_or_the_check(board, ai_key):
+    from procrastinate import exceptions as procrastinate_exceptions
+
+    document = _upload(board)
+    with mock.patch(
+        "community.tasks.refresh_assistant_library.defer",
+        side_effect=procrastinate_exceptions.AlreadyEnqueued("waiting"),
+    ):
+        reading = _run(document, reader=_reader())
+        assert reading.state == ScanReading.State.DONE  # SIR-501
+        line = ScanLine.objects.get(page__reading=reading)
+        scantext.check_line(line, choice="tesseract", actor=board)
+    assert ScanLineCheck.objects.filter(line=line).exists()
+
+
+def test_a_file_over_the_page_limit_is_refused_before_ocr(board, ai_key):
+    document = _upload(board)
+    ocr = _ocr()
+    with mock.patch.object(scantext, "MAX_PAGES", 1):
+        reading = _run(document, ocr=ocr, reader=_reader())
+    assert reading.state == ScanReading.State.FAILED and "at most 1" in reading.error
+    ocr.assert_not_called()  # SIR-003
+
+
+def test_a_file_that_cannot_be_split_keeps_the_first_reading(board, ai_key):
+    document = _upload(board)
+    with mock.patch("pypdf.PdfReader", side_effect=ValueError("broken xref")):
+        reading = _run(document, reader=_reader())
+    assert reading.state == ScanReading.State.DONE  # SIR-507
+    assert reading.readers == ScanReading.Readers.TESSERACT
+    assert "couldn't be split" in reading.second_note

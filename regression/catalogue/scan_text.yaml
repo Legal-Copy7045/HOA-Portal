@@ -3,7 +3,7 @@
 - feature: "A listed governing document that is a scan is read in the background worker twice (Tesseract through OCRmyPDF, then Gemini eight pages a request); a file with its own text is left as it is; a file still waiting for its malware scan is read by the sweep once it passes; a failed reading is retried after an hour, at most four readings by itself; a second run of the same job does nothing"
   since: "0.153.0"
   docs: docs/decisions.md
-  match: ["^unit:community/tests/test_scantext\\.py::test_(listing_a_scan_queues|a_scan_is_read_twice|long_scans_go_to_gemini|a_file_with_text_is_not_read|files_waiting_for_their_malware_scan|a_failed_reading_is_recorded|a_second_run_of_the_same_job)"]
+  match: ["^unit:community/tests/test_scantext\\.py::test_(a_reading_ended_meanwhile|a_finished_reading_is_never|a_refresh_already_waiting|a_file_over_the_page_limit|a_file_that_cannot_be_split|listing_a_scan_queues|a_scan_is_read_twice|long_scans_go_to_gemini|a_file_with_text_is_not_read|files_waiting_for_their_malware_scan|a_failed_reading_is_recorded|a_second_run_of_the_same_job)"]
 - feature: "The two readings are compared word by word (quotes, dashes, line-end hyphens made alike; numbers, section signs, capitals and missing words count); disagreeing lines are listed with both readings and the differing words marked"
   since: "0.153.0"
   docs: docs/decisions.md

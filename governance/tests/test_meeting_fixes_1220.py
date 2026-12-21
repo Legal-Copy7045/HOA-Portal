@@ -135,7 +135,9 @@ def _scan_status(scan):
         mock.patch("community.docread.sources") as sources,
         mock.patch("community.docread.readable", return_value=(True, "")),
         mock.patch("community.scantext.status", return_value=scan),
+        mock.patch("community.models_assistant.AssistantPassage.objects") as passages,
     ):
+        passages.filter.return_value.exists.return_value = False
         sources.return_value.single.get.return_value = source
         return amendments.library_status("declaration")
 
@@ -445,6 +447,21 @@ def test_the_voting_page_reads_like_the_booklet(amend_w, client):
 # --- Review fixes (stand-in review, 2026-12-21) ------------------------------------------------
 
 
+def test_a_phone_number_ending_like_a_year_never_reaches_the_ai(live_w):
+    b = live_w["board"]
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.word_motion", side_effect=lambda t: f"Resolved, {t}.") as ai,
+    ):
+        motion = motion_words.word(
+            "reimburse the fence, call 610-555-2019 or (484) 555-1987 by March 2027",
+            actor=b[0],
+        )
+    sent = ai.call_args.args[0]
+    assert "2019" not in sent and "1987" not in sent and "555" not in sent
+    assert "2019" not in motion and "March 2027" in motion  # release review BUG-001
+
+
 def test_a_house_number_before_a_street_is_not_kept_as_a_year():
     protected, kept = motion_words._protect("repair at 1984 Hillcrest Road for $2,400 in 2027")
     assert "1984 Hillcrest Road" in protected
@@ -539,3 +556,16 @@ def test_a_committee_meetings_minutes_carry_no_board_quorum(live_w):
     open_text, _private = live_minutes.assemble_texts(m)
     present = next(line for line in open_text.splitlines() if line.startswith("Present: "))
     assert b[1].person.display_name in present and "in the room, " in present
+
+
+def test_an_owners_meetings_minutes_list_owners_who_joined_by_the_link(live_w):
+    from governance import attendance_log, live_minutes
+
+    b = live_w["board"]
+    m = _owners_meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    owner = live_w["owner"]
+    assert attendance_log.join_by_link(m, where="room", actor=owner) is not None
+    open_text, _private = live_minutes.assemble_texts(m)
+    also = next(line for line in open_text.splitlines() if line.startswith("Also present: "))
+    assert owner.person.display_name in also  # release review SIR-503

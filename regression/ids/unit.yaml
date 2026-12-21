@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-35532
+# highest issued: UNIT-35539
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21004,3 +21004,10 @@ UNIT-34645: "community/tests/test_scantext.py::test_pages_gemini_read_before_it_
 UNIT-34646: "community/tests/test_scantext.py::test_a_file_with_text_records_its_outcome"
 UNIT-35531: "governance/tests/test_meeting_fixes_1220.py::test_a_scan_says_where_the_portals_own_reading_stands"
 UNIT-35532: "governance/tests/test_meeting_fixes_1220.py::test_a_scan_not_read_yet_says_the_portal_reads_it"
+UNIT-35533: "community/tests/test_scantext.py::test_a_reading_ended_meanwhile_stores_nothing_and_stays_failed"
+UNIT-35534: "community/tests/test_scantext.py::test_a_finished_reading_is_never_turned_into_a_failure"
+UNIT-35535: "community/tests/test_scantext.py::test_a_refresh_already_waiting_never_fails_the_reading_or_the_check"
+UNIT-35536: "community/tests/test_scantext.py::test_a_file_over_the_page_limit_is_refused_before_ocr"
+UNIT-35537: "community/tests/test_scantext.py::test_a_file_that_cannot_be_split_keeps_the_first_reading"
+UNIT-35538: "governance/tests/test_meeting_fixes_1220.py::test_a_phone_number_ending_like_a_year_never_reaches_the_ai"
+UNIT-35539: "governance/tests/test_meeting_fixes_1220.py::test_an_owners_meetings_minutes_list_owners_who_joined_by_the_link"

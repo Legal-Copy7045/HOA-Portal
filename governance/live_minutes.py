@@ -255,7 +255,16 @@ def _attendance_lines(meeting, live_row) -> list[str]:
     if absent:
         lines.append("Absent (board): " + ", ".join(a["name"] for a in absent) + ".")
     board_ids = {a["person_id"] for a in board}
-    others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # Owners join by the join link and the live page too, not only by QR: list everyone
+        # the attendance log has, as the quorum line below counts them (release review SIR-503).
+        others = [
+            {"name": r["name"], "at": r["at"], "walk_in": r["how"] == AttendanceHow.WALK_IN}
+            for r in attendance_log.first_joins(meeting)
+            if r["person_id"] not in board_ids
+        ]
+    else:
+        others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
     if others:
         lines.append(
             "Also present: "
