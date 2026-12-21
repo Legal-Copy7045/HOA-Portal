@@ -5,8 +5,11 @@
 # start because a restart would empty it. No durability; the server logs FATAL
 # and worse only (0.54.0: the suite's expected refusals would bury pytest's
 # summary); room for every worker's locks and connections (0.57.0: 14 workers
-# gave "out of shared memory"). Loopback only, on the workflow's own port (not
-# 5432), so a Postgres of your own on the PC is left alone. The name carries
+# gave "out of shared memory"). Loopback only, never 5432, so a Postgres of
+# your own on the PC is left alone. In a workflow run (GITHUB_ENV set) Docker
+# picks a free loopback port and the script hands it, with DATABASE_URL, to the
+# later steps (two hoa-local runners on the PC, owner 2026-12-21: two runs at
+# once never meet on one port); run by hand it uses PGPORT as given. The name carries
 # the run's id (0.85.0 review), so another runner's job is never removed; a
 # container of the same name is removed first; the workflow removes it at the
 # end (also when the run is canceled). Then the two roles. Needs PG_IMAGE (the docker-compose.yml pin),
@@ -25,8 +28,15 @@ set -euo pipefail
 docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
 # Through Google's Docker Hub mirror first, Docker Hub when it has no copy (same digest).
 run_image="$(bash "$(dirname "$0")/pull_image.sh" "$PG_IMAGE")"
+# A workflow run: Docker picks the free port itself (no race between two
+# runners choosing one); by hand: the PGPORT given.
+if [ -n "${GITHUB_ENV:-}" ]; then
+  publish="127.0.0.1::5432"
+else
+  publish="127.0.0.1:${PGPORT}:5432"
+fi
 docker run -d --name "$PG_NAME" \
-  -p "127.0.0.1:${PGPORT}:5432" \
+  -p "$publish" \
   -e POSTGRES_PASSWORD="$PGPASSWORD" \
   --tmpfs /var/lib/postgresql/data:rw,size=16g \
   --shm-size=2g \
@@ -35,6 +45,17 @@ docker run -d --name "$PG_NAME" \
   -c log_min_messages=fatal -c log_min_error_statement=fatal \
   -c max_locks_per_transaction=512 -c max_connections=300 \
   -c shared_buffers=1GB >/dev/null
+if [ -n "${GITHUB_ENV:-}" ]; then
+  PGPORT="$(docker port "$PG_NAME" 5432/tcp | sed -n 's/^127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' | head -n 1)"
+  [ -n "$PGPORT" ] || { echo "No loopback port for $PG_NAME" >&2; exit 1; }
+  export PGPORT
+  : "${HOA_OWNER_DB_USER:?}" "${HOA_OWNER_DB_PASSWORD:?}" "${HOA_DB_NAME:?}"
+  {
+    echo "PGPORT=$PGPORT"
+    echo "DATABASE_URL=postgres://${HOA_OWNER_DB_USER}:${HOA_OWNER_DB_PASSWORD}@${PGHOST}:${PGPORT}/${HOA_DB_NAME}"
+  } >>"$GITHUB_ENV"
+  echo "Test database on 127.0.0.1:$PGPORT"
+fi
 for _ in $(seq 1 60); do
   pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres && break
   sleep 2
@@ -46,7 +67,11 @@ fsync="$(psql -U postgres -tAc "SHOW fsync")"
 grep -qx off <<<"$fsync"
 bash docker/postgres/init-roles.sh
 if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
-  store="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_template"
+  # HOA_CI_STATE_DIR (optional, set in each runner's .env on the PC): one folder
+  # the PC's hoa-local runners share for the kept template and the last
+  # failures; otherwise beside this runner's checkouts.
+  state="${HOA_CI_STATE_DIR:-$(dirname "$RUNNER_WORKSPACE")}"
+  store="$state/_hoa_test_template"
   mkdir -p "$store" && chmod 700 "$store"
   # Only runs on main started by the schedule, by hand or by a push write the
   # store (0.86.0 review, E1); a pull request's run may read a dump but never
@@ -79,7 +104,7 @@ if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] \
   esac
   key="$(printf '%s' "$key" | tr -c 'A-Za-z0-9._-' '_')"
   repo="$(printf '%s' "${GITHUB_REPOSITORY:-unknown}" | tr -c 'A-Za-z0-9._-' '_')"
-  failfast="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_failfast/$repo"
+  failfast="${HOA_CI_STATE_DIR:-$(dirname "$RUNNER_WORKSPACE")}/_hoa_test_failfast/$repo"
   mkdir -p "$failfast" && chmod 700 "$failfast"
   echo "HOA_TEST_FAILFAST_FILE=$failfast/$key.json" >>"$GITHUB_ENV"
   echo "Last run's failures: $failfast/$key.json ($( [ -f "$failfast/$key.json" ] && echo kept || echo none yet))"
