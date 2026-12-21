@@ -400,7 +400,7 @@ def test_a_board_seat_that_ends_stops_the_next_call(client, board, on):
 
 
 def test_signing_out_everywhere_ends_the_connection(client, board, on):
-    # A password change, an account recovery or an MFA reset bumps the login's
+    # An account recovery, an MFA reset or a suspension bumps the login's
     # session generation (review SIR-001).
     tokens = _tokens(client, board)[1]
     board.session_generation += 1
@@ -411,6 +411,36 @@ def test_signing_out_everywhere_ends_the_connection(client, board, on):
         ConnectorGrant.objects.unscoped("t").get(user=board).ended_reason
         == ConnectorGrant.Ended.SIGNED_OUT
     )
+
+
+def test_a_password_change_ends_the_connection_at_once(client, board, on):
+    # Through the real Change password page (review SIR-201 / SIR-701).
+    board.set_password("Old-pass-for-tests-1!")
+    board.save()
+    tokens = _tokens(client, board)[1]
+    _fresh(client, board)
+    response = client.post(
+        reverse("account_change_password"),
+        {
+            "oldpassword": "Old-pass-for-tests-1!",
+            "password1": "New-pass-for-tests-2?xyz",
+            "password2": "New-pass-for-tests-2?xyz",
+        },
+    )
+    assert response.status_code in (200, 302)
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    assert grant.ended_reason == ConnectorGrant.Ended.SIGNED_OUT
+    assert AuditEvent.objects.filter(action="connector.disconnected").exists()
+    assert _mcp(client, tokens["access_token"], "tools/list").status_code == 401
+
+
+def test_signing_out_everywhere_is_recorded_at_once(client, board, on):
+    # Review SIR-202: no wait for Claude's next call.
+    _tokens(client, board)
+    board.session_generation += 1
+    board.save(update_fields=["session_generation"])
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    assert grant.ended_reason == ConnectorGrant.Ended.SIGNED_OUT
 
 
 def test_no_client_id_or_connection_during_the_recovery_lock(client, board, on, monkeypatch):

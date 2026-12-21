@@ -10,7 +10,7 @@
 - feature: "Claude connector tokens: one-time 60-second codes checked with the PKCE verifier; 15-minute access tokens stored as hashes; refresh tokens rotated and reuse ends the connection; 7 days and 24 hours idle; a seat that ends, a new client ID, Disconnect and the revocation endpoint end it; the board is emailed on each connection; never a token in the address"
   since: "0.151"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint|signing_out_everywhere|no_client_id_or_connection|the_consent_page_refuses|a_code_allowed_before|only_a_question|a_quiet_connection)"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(the_whole_flow|a_code_works|an_expired|refresh_rotates|a_connection_ends|a_token_in_the|a_board_seat|a_new_client|disconnect_reaches|revocation_endpoint|signing_out_everywhere|no_client_id_or_connection|the_consent_page_refuses|a_code_allowed_before|a_password_change_ends|signing_out_everywhere_is_recorded|only_a_question|a_quiet_connection)"]
 - feature: "Claude connector MCP endpoint: 401 with the metadata address, the handshake and the 2026-07-28 revision, a fixed read-only tool allowlist (board_needs, my_items, calendar) each naming its page and permission, unknown methods, tools and arguments refused, Origin checked, no stream, rate limited, results only what the member's own pages show; every call audited by tool name and count only"
   since: "0.151"
   docs: docs/claude/security.md

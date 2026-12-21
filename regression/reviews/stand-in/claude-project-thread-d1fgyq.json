@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-d1fgyq",
- "reviewed_commit": "b0a38834c7e3e6c46b99a111634de7cdeb91bfcc",
- "reviewed_at": "2026-12-21 20:33 UTC",
+ "reviewed_commit": "83fc299c1ee5460d2753f4c613218b158d5f67e5",
+ "reviewed_at": "2026-12-21 20:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -10,9 +10,12 @@
    "severity": "medium",
    "title": "Claude connections survive 'sign out everywhere' (password change, account recovery, assisted MFA reset)",
    "file": "accounts/connector.py",
-   "line": 470,
+   "line": 520,
    "outcome": "fixed",
-   "note": "grant stores session_generation; a bump ends it (signed_out); test added"
+   "history": [
+    "fixed: grant stores session_generation; a bump ends it (signed_out); test added"
+   ],
+   "note": "grants and codes carry session_generation; allauth password signals and a post_save on session_generation end connections at once (rounds 1-3); tests through the real password page"
   },
   {
    "id": "SIR-002",
@@ -172,9 +175,12 @@
    "severity": "low",
    "title": "Connections ended by 'sign out everywhere' are still listed as Connected and never audited until Claude calls again",
    "file": "accounts/connector.py",
-   "line": 662,
+   "line": 677,
    "outcome": "fixed",
-   "note": "connections_of filters on the current session generation; test assertion added"
+   "history": [
+    "fixed: connections_of filters on the current session generation; test assertion added"
+   ],
+   "note": "connections_of filters on the generation, and a post_save on User ends them with audit rows at once (round 3 SIR-202); tests added"
   },
   {
    "id": "SIR-604",
@@ -202,6 +208,15 @@
    "line": 57,
    "outcome": "fixed",
    "note": "security.md wording updated"
+  },
+  {
+   "id": "SIR-201",
+   "severity": "medium",
+   "title": "Claude connections survive 'sign out everywhere' (password change, account recovery, assisted MFA reset)",
+   "file": "accounts/signals.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "allauth password_changed/set/reset end the login's connections and spend unused codes; a post_save on session_generation ends them at once; test through the real Change password page"
   }
  ]
 }

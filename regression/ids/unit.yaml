@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-36046
+# highest issued: UNIT-36048
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20784,3 +20784,5 @@ UNIT-36043: "accounts/tests/test_connector.py::test_a_switched_off_page_has_no_t
 UNIT-36044: "accounts/tests/test_connector.py::test_my_profile_links_the_page_only_for_board_members_while_on"
 UNIT-36045: "accounts/tests/test_connector.py::test_the_consent_page_refuses_during_the_recovery_lock"
 UNIT-36046: "accounts/tests/test_connector.py::test_a_code_allowed_before_signing_out_everywhere_connects_nothing"
+UNIT-36047: "accounts/tests/test_connector.py::test_a_password_change_ends_the_connection_at_once"
+UNIT-36048: "accounts/tests/test_connector.py::test_signing_out_everywhere_is_recorded_at_once"

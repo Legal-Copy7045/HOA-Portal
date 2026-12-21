@@ -13,6 +13,7 @@
   "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}
   "client_for_authorize": {uses: 1, reason: "Claude connector: the client named in the request; the page then refuses it unless it is the signed-in member's own"}
   "end_all": {uses: 1, reason: "Claude connector: the board switched it off, so every open connection ends"}
+  "end_for_user": {uses: 2, reason: "Claude connector: the one login that changed its password or signed out everywhere: its open connections end and its unused codes are spent"}
   "exchange_code.locked": {uses: 1, reason: "Claude connector: the one-time code matching the presented code's hash, checked with its PKCE verifier (the code is the credential)"}
   "note_call": {uses: 1, reason: "Claude connector: counting a call on the connection that was just authenticated"}
   "refresh_tokens.locked": {uses: 3, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}

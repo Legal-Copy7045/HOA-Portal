@@ -664,6 +664,32 @@ def revoke_token(params, *, request=None) -> None:
             _end(grant, ConnectorGrant.Ended.REVOKED, request=request)
 
 
+def end_for_user(user, reason: str, *, stale_only: bool = False, request=None) -> int:
+    """End ``user``'s open connections (a password change, or, with
+    ``stale_only``, those from before the login's session generation moved)."""
+    from accounts.models import ConnectorGrant
+
+    if user is None or not getattr(user, "pk", None):
+        return 0
+    with transaction.atomic():
+        grants = ConnectorGrant.objects.unscoped(
+            "Claude connector: the login signed out everywhere"
+        ).filter(user_id=user.pk, ended_at__isnull=True)
+        if stale_only:
+            grants = grants.exclude(session_generation=user.session_generation)
+        else:
+            from accounts.models import ConnectorCode
+
+            ConnectorCode.objects.unscoped("Claude connector: the login's own unused codes").filter(
+                user_id=user.pk, used_at__isnull=True
+            ).update(used_at=timezone.now())
+        ended = 0
+        for grant in grants:
+            _end(grant, reason, request=request)
+            ended += 1
+    return ended
+
+
 def connections_of(user) -> list:
     from accounts.models import ConnectorGrant
 
