@@ -1,0 +1,81 @@
+{
+ "branch": "claude/project-thread-z2j7b8",
+ "reviewed_commit": "e61373725123118e53d9625eff5164872361b28b",
+ "reviewed_at": "2026-12-21 15:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "One-step answer saves resident-typed wordings the board never saw into the helper's trusted passages",
+   "file": "templates/community/assistant/insights.html",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "Every wording that is saved (up to the guide's 12) is listed under Also saved as on the form before saving; question texts are already stored without personal details."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Unanswered groups ignore the chosen period, while the count above them is for that period",
+   "file": "community/assistant_insights.py",
+   "line": 737,
+   "outcome": "fixed",
+   "note": "gaps(since=) follows the chosen period."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Double submit of Answer it creates duplicate board Q&As",
+   "file": "community/assistant_views.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "is_answered() check before save: a second Save adds nothing."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A group with more than 8 wordings, or a wording over 200 characters, never leaves the unanswered list after it is answered",
+   "file": "templates/community/assistant/insights.html",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Up to 12 wordings sent (the guide's limit) and gaps() matches the saved 200-character cut."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Answer it does not re-check that the question is still unanswered: a stale page or a double submit adds a duplicate board answer",
+   "file": "community/assistant_views.py",
+   "line": 466,
+   "outcome": "fixed",
+   "note": "Same is_answered() check as SIR-003."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The unanswered count is for the chosen period but the grouped questions and 'asked N times' cover the whole keep period",
+   "file": "community/assistant_insights.py",
+   "line": 737,
+   "outcome": "fixed",
+   "note": "Same as SIR-002."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "After saving an answer the page returns to the 30-day view, dropping the period the board was looking at",
+   "file": "community/assistant_views.py",
+   "line": 496,
+   "outcome": "fixed",
+   "note": "The form posts days; the redirect keeps ?days=."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The existing 'helper insights' manual check still says Worth a look comes first with gaps; this branch moved gaps out of Worth a look",
+   "file": "regression/manual.yaml",
+   "line": 2474,
+   "outcome": "fixed",
+   "note": "Manual check rewritten for the new order."
+  }
+ ]
+}

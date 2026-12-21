@@ -5,7 +5,7 @@
   <div class="page-head"><div><p class="small muted"><a href="{% url 'community_guide_manage' %}">Community guide</a></p><h1>{% if item %}Edit a question and answer{% else %}Add a question and answer{% endif %}</h1>
     <p class="subtitle">{% if form.count %}Acorn was asked this {{ form.count }} time{{ form.count|pluralize }} and couldn't answer. {% endif %}Acorn answers it from the moment you save.</p></div></div>
   {% if match %}<div class="alert info" data-testid="guide-answer-match">{% icon "info" %}<span>This matches a ready-made topic: <strong>{{ match.title }}</strong>. Filling it in puts the answer where owners look for it. <a href="{% url 'community_guide_edit' match.key %}">Fill in {{ match.title }}</a>, or write a separate answer below.</span></div>{% endif %}
-  <form method="post" class="card" data-testid="guide-answer-form">{% csrf_token %}
+  <form method="post"{% if form_action %} action="{{ form_action }}"{% endif %} class="card" data-testid="guide-answer-form">{% csrf_token %}
     {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <input type="hidden" name="count" value="{{ form.count }}">
     <div class="field"><label for="a-q">Question</label><input id="a-q" name="question" value="{{ form.question }}" maxlength="200" required></div>

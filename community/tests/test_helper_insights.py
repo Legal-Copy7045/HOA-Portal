@@ -234,7 +234,11 @@ def test_the_page_shows_topics_helpers_and_what_is_worth_a_look(client, admin):
     assert page.status_code == 200
     assert page["Cache-Control"].count("no-store")
     assert 'data-testid="hi-topic-arc"' in html and 'data-testid="hi-topic-money"' in html
-    assert "4 questions about fences, sheds and arc requests couldn't be answered" in html
+    # Owner 2026-12-20: what it couldn't answer comes first, with its own section.
+    assert 'data-testid="hi-unanswered"' in html
+    assert "<strong>4 of 12</strong> in the last 30 days" in html
+    assert html.index('data-testid="hi-unanswered"') < html.index('data-testid="hi-topics"')
+    assert html.index('data-testid="hi-topics"') < html.index('data-testid="hi-tiles"')
     assert '3 "Not helpful" taps on dues and payments' in html
     assert 'data-testid="hi-helper-acorn"' in html
     assert "gemini-flash-latest" in html and "$1.25" in html
@@ -352,3 +356,155 @@ def test_a_board_member_without_the_sysadmin_role_is_refused():
     from core import policy
 
     assert not policy.can(other, insights.PERMISSION)
+
+
+# --- Owner 2026-12-20: "It's more important I know what questions didn't get an answer than
+# those that did", "help easily tune the AI with topics that get asked. It has to be easy". ------
+
+
+def _kept(text: str, n: int = 1, outcome: str = "not_found", topic: str = "other"):
+    day = timezone.now()
+    for _ in range(n):
+        AssistantQuestion.objects.create(
+            asked_at=day, audience="resident", text=text, outcome=outcome, topic=topic
+        )
+
+
+@pytest.fixture
+def both():
+    """A sysadmin who is also on the board: reads the questions and edits the guide."""
+    return make_member(roles=[Role.SYSADMIN], board=True)
+
+
+def test_question_types_list_the_unanswered_first(client, admin):
+    _seed(topic__money=9, topic__arc=5, topic__pets=3, topic_gap__arc=2, topic__other=4)
+    client.force_login(admin)
+    html = client.get(reverse("helper_insights")).content.decode()
+    rows = [html.index(f'data-testid="hi-topic-{k}"') for k in ("arc", "money", "other", "pets")]
+    assert rows == sorted(rows)  # arc (2 unanswered) before money (9 asked, all answered)
+    assert "Didn&#x27;t fit a topic" in html  # its own row now, not a footnote
+    assert 'aria-label="5 questions, 2 not answered"' in html
+
+
+def test_a_sysadmin_off_the_board_sees_unanswered_counts_by_topic_only(client, admin):
+    _seed(outcome__not_found=3, outcome__answered=1, topic_gap__pets=3, topic__pets=4)
+    _kept("Is the clubhouse open on Sundays?", 3)
+    client.force_login(admin)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert 'data-testid="hi-unanswered-topics"' in html and "Pets" in html
+    assert "clubhouse" not in html and 'data-testid="hi-gap"' not in html
+    assert reverse("helper_insights_answer") not in html
+
+
+def test_the_board_sees_the_questions_grouped_and_answers_one_in_one_step(client, both):
+    _seed(outcome__not_found=3, outcome__answered=2)
+    _kept("Is the clubhouse open on Sundays?", 2)
+    _kept("is the clubhouse open sundays")
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert 'data-testid="hi-gap"' in html and "Is the clubhouse open on Sundays?" in html
+    assert "asked 3 times" in html and 'data-testid="hi-gap-answer"' in html
+    assert f'action="{reverse("helper_insights_answer")}"' in html
+    assert reverse("assistant_asked") + "?outcome=not_found" in html
+
+    got = client.post(
+        reverse("helper_insights_answer"),
+        {
+            "question": "Is the clubhouse open on Sundays?",
+            "wordings": "is the clubhouse open sundays",
+            "answer": "There is no clubhouse: the common land is the stormwater basin.",
+        },
+    )
+    assert got.status_code == 302 and got["Location"].endswith("#unanswered")
+    from audit.models import AuditEvent
+    from community import community_guide as cg
+    from community.models import GuideEntry
+
+    entry = GuideEntry.objects.get(question="Is the clubhouse open on Sundays?")
+    assert entry.key.startswith(cg.QA_PREFIX) and entry.saved_by_id == both.pk
+    assert "is the clubhouse open sundays" in entry.wordings
+    assert AuditEvent.objects.filter(action="community_guide.saved").exists()
+    # Answered now: the group leaves the list.
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert "Is the clubhouse open on Sundays?" not in html
+
+
+def test_answering_takes_both_roles_a_post_and_the_guide_switched_on(client, admin, board, both):
+    url = reverse("helper_insights_answer")
+    data = {"question": "Is the clubhouse open?", "answer": "There is no clubhouse."}
+    assert Client().post(url, data).status_code == 302  # signed out: to sign in
+    for who in (admin, board):  # sysadmin alone, board alone
+        client.force_login(who)
+        assert client.post(url, data).status_code == 403
+    client.force_login(both)
+    assert client.get(url).status_code == 405
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.update_or_create(key="community_guide", defaults={"enabled": False})
+    assert client.post(url, data).status_code == 404
+    from community.models import GuideEntry
+
+    assert not GuideEntry.objects.exists()
+
+
+def test_a_blank_answer_opens_the_guides_form_with_what_was_typed(client, both):
+    client.force_login(both)
+    got = client.post(
+        reverse("helper_insights_answer"),
+        {"question": "Is the clubhouse open?", "wordings": "clubhouse hours", "answer": " "},
+    )
+    html = got.content.decode()
+    assert got.status_code == 400 and "Write the answer." in html
+    assert "Is the clubhouse open?" in html and "clubhouse hours" in html
+    assert f'action="{reverse("community_guide_answer")}"' in html
+
+
+def test_a_rule_shaped_question_is_left_to_the_documents(client, both):
+    _seed(outcome__not_found=2)
+    _kept("Can I park my boat in the driveway?", 2)
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert 'data-testid="hi-gap-rule"' in html and 'data-testid="hi-gap-answer"' not in html
+
+
+def test_groups_follow_the_period_and_a_second_save_adds_nothing(client, both):
+    """Stand-in review SIR-002/003/504: the groups cover the chosen period, as the count above
+    them; a second Save (or another board member first) never makes a second answer; the page
+    comes back on the period it was on."""
+    _kept("Is the clubhouse open on Sundays?", 2)
+    old = AssistantQuestion.objects.create(
+        asked_at=timezone.now() - datetime.timedelta(days=60),
+        audience="resident",
+        text="Where is the dog park?",
+        outcome="not_found",
+        topic="pets",
+    )
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert "clubhouse open on Sundays" in html and old.text not in html
+    assert old.text in client.get(reverse("helper_insights") + "?days=90").content.decode()
+    from community.models import GuideEntry
+
+    data = {
+        "question": "Is the clubhouse open on Sundays?",
+        "answer": "There is no clubhouse.",
+        "days": "90",
+    }
+    first = client.post(reverse("helper_insights_answer"), data)
+    assert first["Location"].endswith("?days=90#unanswered")
+    second = client.post(reverse("helper_insights_answer"), data)
+    assert second.status_code == 302
+    assert GuideEntry.objects.filter(question="Is the clubhouse open on Sundays?").count() == 1
+
+
+def test_every_wording_saved_is_shown_before_saving(client, both):
+    """Stand-in review SIR-001/501: the wordings that go into the guide are on the form."""
+    _kept("Is the clubhouse open on Sundays?", 3)
+    for i in range(9):
+        _kept(f"clubhouse open on sunday number {i}")
+    client.force_login(both)
+    html = client.get(reverse("helper_insights")).content.decode()
+    shown = html[html.index('data-testid="hi-gap-wordings"') :]
+    shown = shown[: shown.index("</p>")]
+    for i in range(9):
+        assert f"number {i}" in shown

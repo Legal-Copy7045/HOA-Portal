@@ -4,7 +4,11 @@
   since: "0.148"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_helper_insights\\.py::test_(a_question_is_counted|the_same_question_twice|counts_are_kept|a_helpful_tap|sending_to_the_board|topics_come_from|the_page_asked_from|counts_older_than|a_count_that_fails|a_bad_referrer)"]
-- feature: "Helper insights page: sysadmins only (board and owners refused), Worth a look, figures, topics, helpers, hours, devices, pages, models and monthly cost for 30 days, 90 days or 12 months; groups under 3 people never shown exactly; never names who asked; a System administration card; the board's What people asked filters by topic"
+- feature: "Helper insights page: sysadmins only (board and owners refused), Worth a look (Not helpful taps and sends to the board), figures, topics, helpers, hours, devices, pages, models and monthly cost for 30 days, 90 days or 12 months; groups under 3 people never shown exactly; never names who asked; a System administration card; the board's What people asked filters by topic"
   since: "0.148"
   docs: docs/manual/operations.md
   match: ["^unit:community/tests/test_helper_insights\\.py::test_(only_a_sysadmin|the_page_shows|the_board_link|periods_and|fewer_than_three|people_per_helper|the_page_never_names|system_administration_has|a_board_member_without|example_questions_are_shown)", "^unit:core/tests/test_url_matrix\\.py::.*\\[helper_insights\\]"]
+- feature: "Questions it couldn't answer come first on Helper insights (owner 2026-12-20): how many of the period's questions weren't answered; for a sysadmin on the board the kept questions grouped by meaning, most asked first, each answered in one step into the Community guide's board questions and answers with its wordings (sysadmin and guide editor only, a POST, 404 while the guide is off; a blank answer opens the guide's form with what was typed); a rule-shaped question left to the documents; a sysadmin off the board sees counts by topic only; question types listed with the unanswered first"
+  since: "0.150"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_helper_insights\\.py::test_(question_types_list|a_sysadmin_off_the_board|the_board_sees_the_questions|answering_takes_both|a_blank_answer|a_rule_shaped|groups_follow_the_period|every_wording_saved)", "^unit:core/tests/test_url_matrix\\.py::.*\\[helper_insights_answer\\]", "^manual:helper insights answer an unanswered question"]

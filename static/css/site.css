@@ -670,9 +670,21 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
 .acorn-hello-card h2 { margin: 0 0 .3rem; font-size: 1.3rem; }
 .acorn-hello-card p { margin: 0 0 .6rem; }
 .acorn-hello-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .8rem; padding: 0; list-style: none; }
-.acorn-hello-links a { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
-.acorn-hello-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-.acorn-hello-actions button { width: auto; }
+.acorn-hello-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; font-weight: 600; text-decoration: none; font-size: .95rem; }
+/* Hide me in the top-right corner; Ask me anything on the chips' line; Set up payments leads (owner 2026-12-20). */
+.acorn-hello-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .3rem; }
+.acorn-hello-card .acorn-hello-head h2 { margin: 0; }
+.acorn-hello-hide { flex: none; margin: 0; }
+.acorn-hello-hide button, .acorn-hello-ask button { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+.acorn-hello-hide button { width: auto; min-height: 34px; padding: 0 .75rem; font-size: .88rem; }
+.acorn-hello-row { display: flex; gap: .6rem; align-items: center; }
+.acorn-hello-row .acorn-hello-links { flex: 1; min-width: 0; align-items: center; margin: 0; }
+.acorn-hello-ask { flex: none; }
+@media (max-width: 760px) { .acorn-hello-row { flex-direction: column; align-items: flex-start; gap: .4rem; } }
+.acorn-hello-ask button { width: auto; min-height: 40px; border-radius: 999px; padding: 0 1rem; font-size: .9rem; white-space: nowrap; }
+/* One line on a desktop, the payment chip included: tighter chips that never break inside. */
+@media (min-width: 761px) { .acorn-hello-links a { padding: 0 .6rem; font-size: .88rem; white-space: nowrap; } .acorn-hello-links { gap: .3rem; } .acorn-hello-row { gap: .4rem; } }
+.acorn-hello-links a.acorn-hello-pay { gap: .35rem; background: var(--green-50); border-color: var(--green-700, #1f5e45); }
 @media (max-width: 760px) { .acorn-hello-card { flex-direction: column; gap: .5rem; } .acorn-hello-card .acorn-port-hello { width: 52px; height: 52px; } }
 .assistant-panel.has-tips { height: min(calc(100vh - 48px), 780px); }
 .acorn-tips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
@@ -3556,6 +3568,17 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-spark polyline { fill: none; stroke: var(--info); stroke-width: 1.6; }
 .hi-low { color: var(--warning-text, var(--warning)); font-weight: 600; }
 .hi-example { font-style: italic; }
+/* Questions it couldn't answer, first, each answered in one step (owner 2026-12-20). */
+.hi-gap { fill: var(--warning); background: var(--warning); }
+.hi-type-bar { min-width: 6rem; }
+.hi-gaps > li { align-items: flex-start; }
+.hi-answer { margin-top: .45rem; }
+.hi-answer > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.hi-answer > summary::-webkit-details-marker { display: none; }
+.hi-answer[open] > summary { margin-bottom: .5rem; }
+.hi-answer form { display: grid; gap: .4rem; max-width: 40rem; }
+.hi-answer textarea { width: 100%; max-width: none; }
+.hi-answer button { width: auto; justify-self: start; }
 .hi-heat { display: block; width: 100%; max-width: 40rem; height: auto; }
 .hi-heat rect { fill: var(--info); }
 .hi-heat .hi-l0 { fill: var(--line-2); }

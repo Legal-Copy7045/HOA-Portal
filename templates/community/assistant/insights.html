@@ -7,12 +7,41 @@
   <div class="page-head"><div><h1>Helper insights</h1><p class="subtitle">How owners and the board use the helper. Totals only: it never shows who asked what.</p></div>
     <div class="actions"><nav class="subnav" aria-label="Period" data-testid="hi-periods">{% for d in periods %}<a href="?days={{ d }}"{% if d == window.days %} aria-current="page"{% endif %}>{% if d == 365 %}12 months{% else %}{{ d }} days{% endif %}</a>{% endfor %}</nav></div></div>
 
-  {% if look %}<section class="card do-first tone-warning" id="worth-a-look" data-testid="hi-look"><h2>Worth a look</h2>
-    <p class="small muted">Places where the helper couldn't answer well. Adding it to the Help guide or the documents fixes the answers.</p>
-    <ul class="list health-list">{% for l in look %}<li><div class="todo-icon tone-{% if l.kind == 'unhelpful' %}danger{% elif l.kind == 'gap' %}warning{% else %}info{% endif %}">{% if l.kind == "sent" %}{% icon "send" %}{% else %}{% icon "alert" %}{% endif %}</div>
-      <div class="grow"><div class="title">{% if l.kind == "gap" %}{{ l.count }} questions about {{ l.topic|lower }} couldn't be answered{% elif l.kind == "unhelpful" %}{{ l.count }} "Not helpful" taps on {{ l.topic|lower }}{% else %}{{ l.count }} questions about {{ l.topic|lower }} were sent on to the board{% endif %}</div>
-        <div class="small muted">{% if l.kind == "gap" %}The guides and documents don't cover it, or the service was busy.{% elif l.kind == "unhelpful" %}People didn't find the answers useful: check what the guide says.{% else %}People ask often enough that a short Help page could answer it.{% endif %}</div></div>
-      {% if can_review %}<a class="btn secondary small" href="{% url 'assistant_asked' %}?topic={{ l.key }}{% if l.kind == 'gap' %}&amp;outcome=not_found{% elif l.kind == 'unhelpful' %}&amp;rated=unhelpful{% endif %}">See the questions</a>{% endif %}</li>{% endfor %}</ul>
+  {# Owner 2026-12-20: "It's more important I know what questions didn't get an answer than those that did", and tuning "has to be easy": first on the page, each group answered in one step. #}
+  {% with u=unanswered %}<section class="card do-first tone-warning" id="unanswered" aria-labelledby="unanswered-h" data-testid="hi-unanswered">
+    <h2 id="unanswered-h">Questions it couldn't answer</h2>
+    <p class="small muted" data-testid="hi-unanswered-count">{% if u.total %}<strong>{{ u.total }} of {{ questions }}</strong> in the last {{ window.days }} days: {{ u.not_found }} not in the documents or guides{% if u.failed %}, {{ u.failed }} while the AI service was busy or failed{% endif %}.{% else %}Every question in the last {{ window.days }} days found an answer{% if not questions %}, or nobody has asked yet{% endif %}.{% endif %}{% if u.groups and u.can_answer %} Answer one here and the helper uses your answer from then on.{% endif %}</p>
+    {% if u.groups %}<ul class="list hi-gaps" data-testid="hi-gaps">{% for g in u.groups %}<li data-testid="hi-gap">
+      <div class="grow"><strong>“{{ g.question }}”</strong> <span class="badge tone-warning">asked {{ g.count }} time{{ g.count|pluralize }}</span>
+        {% if g.wordings|length > 1 %}<div class="small muted">Also asked as: {% for w in g.wordings|slice:"1:4" %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        {% if g.rule_like %}<div class="small muted" data-testid="hi-gap-rule">This sounds like a rule: the governing documents (or the next Rules draft) should answer it, not the guide.</div>
+        {% elif u.can_answer %}{% if g.topic %}<div class="small muted">The Community guide's ready-made topic “{{ g.topic.title }}” may cover it: <a href="{% url 'community_guide_edit' g.topic.key %}" data-testid="hi-gap-fill">fill that in</a>, or answer it here.</div>{% endif %}
+          <details class="hi-answer" data-testid="hi-gap-answer"><summary class="btn small">Answer it</summary>
+          <form method="post" action="{% url 'helper_insights_answer' %}">{% csrf_token %}
+            <input type="hidden" name="question" value="{{ g.question }}"><input type="hidden" name="days" value="{{ window.days }}">{% with kept=g.wordings|slice:"1:13" %}<input type="hidden" name="wordings" value="{% for w in kept %}{{ w }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}">
+            {% if kept %}<p class="small muted" data-testid="hi-gap-wordings">Also saved as: {% for w in kept %}“{{ w }}”{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}{% endwith %}
+            <label for="hi-answer-{{ forloop.counter }}">Your answer</label>
+            <textarea id="hi-answer-{{ forloop.counter }}" name="answer" rows="3" maxlength="2000" required></textarea>
+            <p class="small muted">Saved to the Community guide's board questions and answers, with each way it was asked. Change or take it down there at any time.</p>
+            <button type="submit" class="primary small" data-testid="hi-gap-save">Save answer</button>
+          </form></details>{% endif %}</div>
+    </li>{% endfor %}</ul>
+    {% elif u.by_topic %}<ul class="list hi-legend" data-testid="hi-unanswered-topics">{% for t in u.by_topic %}<li><span class="grow">{{ t.label }}</span><strong>{{ t.count }}</strong></li>{% endfor %}</ul>{% endif %}
+    {% if can_review and u.total %}<p class="small"><a href="{% url 'assistant_asked' %}?outcome=not_found" data-testid="hi-unanswered-all">See every question it couldn't answer</a>{% if not u.guide_on %} · Turn on the Community guide (Features) to answer them here.{% endif %}</p>{% elif not can_review and u.total %}<p class="small muted">The board reads the questions themselves on What people asked.</p>{% endif %}
+  </section>{% endwith %}
+
+  <h2 id="topics">What people ask</h2>
+  <section class="card" data-testid="hi-topics"><p class="small muted">Each type of question, the ones it couldn't answer first. Topics come from a fixed word list (no AI). {% if can_review %}Example questions have names, addresses and amounts removed, and go when the board's keep period ends.{% else %}The board reads the questions themselves on What people asked.{% endif %}</p>
+    {% if topics %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>{% if can_review %}Type and an example{% else %}Type{% endif %}</th><th class="num">Questions</th><th class="num">Not answered</th><th><span class="hi-key hi-c1"></span> Answered · <span class="hi-key hi-gap"></span> Not</th><th class="num">Change</th><th>8 weeks</th><th class="num">Not helpful</th></tr></thead>
+      <tbody>{% for t in topics %}<tr data-testid="hi-topic-{{ t.key }}"><td class="cell-title">{{ t.label }}{% if t.example %}<div class="small muted hi-example">"{{ t.example }}"</div>{% endif %}</td><td class="num" data-label="Questions">{{ t.count }}</td><td class="num" data-label="Not answered">{% if t.not_answered %}<strong class="hi-low">{{ t.not_answered }}</strong>{% else %}0{% endif %}</td><td data-label="Answered"><svg class="hi-bar hi-type-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{ t.count }} questions, {{ t.not_answered }} not answered"><rect class="hi-track" width="100" height="8" rx="3"/><rect class="hi-c1" width="{{ t.answered_width }}" height="8"/><rect class="hi-gap" x="{{ t.answered_width }}" width="{{ t.gap_width }}" height="8"/></svg></td><td class="num" data-label="Change">{% if t.change > 0 %}+{% endif %}{{ t.change }}</td><td data-label="8 weeks"><svg class="hi-spark" viewBox="0 0 70 22" aria-hidden="true"><polyline points="{{ t.spark }}"/></svg></td><td class="num" data-label="Not helpful">{{ t.unhelpful }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{% include "partials/empty.html" with icon="message" title="No questions in this period" %}{% endif %}</section>
+
+  {% if look %}<section class="card tone-warning" id="worth-a-look" data-testid="hi-look"><h2>Worth a look</h2>
+    <p class="small muted">Answers people didn't find useful, and topics they keep sending on to the board.</p>
+    <ul class="list health-list">{% for l in look %}<li><div class="todo-icon tone-{% if l.kind == 'unhelpful' %}danger{% else %}info{% endif %}">{% if l.kind == "sent" %}{% icon "send" %}{% else %}{% icon "alert" %}{% endif %}</div>
+      <div class="grow"><div class="title">{% if l.kind == "unhelpful" %}{{ l.count }} "Not helpful" taps on {{ l.topic|lower }}{% else %}{{ l.count }} questions about {{ l.topic|lower }} were sent on to the board{% endif %}</div>
+        <div class="small muted">{% if l.kind == "unhelpful" %}People didn't find the answers useful: check what the guide says.{% else %}People ask often enough that a short Help page could answer it.{% endif %}</div></div>
+      {% if can_review %}<a class="btn secondary small" href="{% url 'assistant_asked' %}?topic={{ l.key }}{% if l.kind == 'unhelpful' %}&amp;rated=unhelpful{% endif %}">See the questions</a>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
 
   <div class="grid grid-3" data-testid="hi-tiles">
@@ -43,13 +72,6 @@
         <div class="grid grid-2 hi-funnel"><div class="stat"><div class="label">Were asked</div><div class="value">{{ choices.funnel.asked }}</div></div><div class="stat"><div class="label">Picked another</div><div class="value">{{ choices.funnel.picked }}</div></div><div class="stat"><div class="label">Kept the default</div><div class="value">{{ choices.funnel.kept }}</div></div><div class="stat"><div class="label">Not asked yet</div><div class="value">{{ choices.funnel.not_yet }}</div></div></div>
       {% else %}<p class="small muted">Shows here once people can choose their own helper: how many were asked, picked another or kept the community's.</p>{% endif %}</section>
   </div>
-
-  <h2 id="topics">What people ask</h2>
-  <section class="card" data-testid="hi-topics"><p class="small muted">The top topics, from a fixed word list (no AI). {% if can_review %}Example questions have names, addresses and amounts removed, and go when the board's keep period ends.{% else %}The board reads the questions themselves on What people asked.{% endif %}</p>
-    {% if topics %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>{% if can_review %}Topic and an example{% else %}Topic{% endif %}</th><th class="num">Questions</th><th class="num">Change</th><th>8 weeks</th><th class="num">Answered</th><th class="num">Not helpful</th></tr></thead>
-      <tbody>{% for t in topics %}<tr data-testid="hi-topic-{{ t.key }}"><td class="cell-title">{{ t.label }}{% if t.example %}<div class="small muted hi-example">"{{ t.example }}"</div>{% endif %}</td><td class="num" data-label="Questions">{{ t.count }}</td><td class="num" data-label="Change">{% if t.change > 0 %}+{% endif %}{{ t.change }}</td><td data-label="8 weeks"><svg class="hi-spark" viewBox="0 0 70 22" aria-hidden="true"><polyline points="{{ t.spark }}"/></svg></td><td class="num" data-label="Answered">{% if t.answered is not None %}<span class="{% if t.answered < 85 %}hi-low{% endif %}">{{ t.answered }}%</span>{% endif %}</td><td class="num" data-label="Not helpful">{{ t.unhelpful }}</td></tr>{% endfor %}</tbody></table></div>
-      {% if other_topic %}<p class="small muted">{{ other_topic }} more question{{ other_topic|pluralize }} didn't fit a topic.</p>{% endif %}
-    {% else %}{% include "partials/empty.html" with icon="message" title="No questions in this period" %}{% endif %}</section>
 
   <h2 id="when">When and where</h2>
   <div class="grid grid-3">

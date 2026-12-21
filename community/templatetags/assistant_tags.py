@@ -149,8 +149,9 @@ def acorn_thinking_lines():
 @register.simple_tag(takes_context=True)
 def acorn_newcomer(context):
     """{% acorn_newcomer as n %}: Acorn's welcome card for someone new to the portal
-    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template) and
-    ``n.places`` (words, link) they may open."""
+    (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template),
+    ``n.places`` (words, link) they may open and ``n.pay``, the Set up payments link while
+    their payments aren't set up."""
     from community import newcomer
     from core.people import NO_NAME, display_name
     from core.templatetags.portal import first_name
@@ -163,7 +164,11 @@ def acorn_newcomer(context):
     if not places:  # nothing of the community's they can open (a sysadmin with no home)
         return None
     full = display_name(user)
-    return {"name": "" if full == NO_NAME else first_name(full), "places": places}
+    return {
+        "name": "" if full == NO_NAME else first_name(full),
+        "places": places,
+        "pay": newcomer.payment_link(user, request),
+    }
 
 
 @register.simple_tag(takes_context=True)
