@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zjuht8",
- "reviewed_commit": "0e1bd2d84c1e0f722991b6b46a91cd0a9e074ffb",
- "reviewed_at": "2026-12-21 16:22 UTC",
+ "reviewed_commit": "3cf6ff4701ede6f3e565004d380ff43a5f12db73",
+ "reviewed_at": "2026-12-21 16:39 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -120,6 +120,14 @@
    "outcome": "catch-up",
    "note": "low",
    "issue": "#383"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "invite_accept's new reason leaves out the 30-day lookback that the elevated check also counts",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 155,
+   "outcome": "open"
   }
  ]
 }
