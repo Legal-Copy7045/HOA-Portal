@@ -28,7 +28,7 @@ SECTION_OF = {
     "guard_clamav": "guard_at",
     "guard_postgres": "guard_at",
     "guard_seaweedfs": "guard_at",
-    "hostpkg_docker": "hostpkg_at",
+    "hostpkg_engine": "hostpkg_at",
     "hostpkg_compose": "hostpkg_at",
     "hostpkg_containerd": "hostpkg_at",
     "hostpkg_buildx": "hostpkg_at",

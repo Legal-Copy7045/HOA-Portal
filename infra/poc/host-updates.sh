@@ -44,10 +44,10 @@ export DEBIAN_FRONTEND=noninteractive
 export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf FALCOCTL_ENABLED=no
 APT_OPTS=(-y -q -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef)
 # Component name -> its packages (installed ones only are touched).
-COMPONENTS=(docker compose containerd buildx falco)
+COMPONENTS=(engine compose containerd buildx falco)
 packages_of() {
   case "$1" in
-    docker) echo "docker-ce docker-ce-cli" ;;
+    engine) echo "docker-ce docker-ce-cli" ;;
     compose) echo "docker-compose-plugin" ;;
     containerd) echo "containerd.io" ;;
     buildx) echo "docker-buildx-plugin" ;;

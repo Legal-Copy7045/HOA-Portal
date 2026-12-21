@@ -164,7 +164,7 @@ HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/
   | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""
 while IFS= read -r line; do
   comp="$(guard_value component 'a-z' <<<"$line")"
-  case "$comp" in docker|compose|containerd|buildx|falco|ubuntu) ;; *) continue ;; esac
+  case "$comp" in engine|compose|containerd|buildx|falco|ubuntu) ;; *) continue ;; esac
   psql_run -v key="hostpkg_$comp" \
     -v ver="$(guard_value version 'A-Za-z0-9.:~+-' <<<"$line")" \
     -v res="$(guard_value result 'a-z-' <<<"$line")" \

@@ -130,8 +130,8 @@ def test_newer_docker_is_installed_checked_and_recorded(host):
     assert result.returncode == 0, result.stderr
     assert "Updated and checked: docker-ce docker-ce-cli" in result.stdout
     assert (host / "pkgs" / "docker-ce").read_text().strip() == "5:29.2.0-1"
-    assert _state(host, "docker").split()[0::2] == ["updated", "5:29.1.0-1"]
-    assert _state(host, "docker").split()[-1] == "5:29.2.0-1"
+    assert _state(host, "engine").split()[0::2] == ["updated", "5:29.1.0-1"]
+    assert _state(host, "engine").split()[-1] == "5:29.2.0-1"
     assert _state(host, "run").startswith("updated ")
     apt = (host / "apt.log").read_text()
     assert "--only-upgrade docker-ce docker-ce-cli" in apt
@@ -150,7 +150,7 @@ def test_an_update_that_leaves_the_portal_unhealthy_is_put_back(host):
     assert result.returncode == 0
     assert "putting back docker-ce=5:29.1.0-1 docker-ce-cli=5:29.1.0-1" in result.stderr
     assert (host / "pkgs" / "docker-ce").read_text().strip() == "5:29.1.0-1"
-    assert _state(host, "docker").startswith("rolled-back ")
+    assert _state(host, "engine").startswith("rolled-back ")
     assert _state(host, "run").startswith("rolled-back ")
     assert "systemctl restart docker" in (host / "systemctl.log").read_text()
 
@@ -220,7 +220,7 @@ def test_the_report_is_one_safe_line_per_component(host):
     lines = _run(host, "report").stdout.splitlines()
     comps = [ln.split()[0] for ln in lines]
     assert comps == [
-        "component=docker",
+        "component=engine",
         "component=containerd",
         "component=falco",
         "component=ubuntu",
@@ -248,7 +248,7 @@ def test_the_timer_and_the_agent_report_are_wired():
     assert "flock -w 1800 8" in script
     agent = (POC / "portal-agent.sh").read_text()
     assert 'host-updates.sh" report' in agent
-    assert 'case "$comp" in docker|compose|containerd|buildx|falco|ubuntu) ;;' in agent
+    assert 'case "$comp" in engine|compose|containerd|buildx|falco|ubuntu) ;;' in agent
     assert "'hostpkg_at', :'now'" in agent
 
 
@@ -274,7 +274,7 @@ def _report(**extra):
             "event_b": "16.16-alpine",
             "event_at": str(now - 3600),
         },
-        "hostpkg_docker": {
+        "hostpkg_engine": {
             "version": "5:29.2.0-1",
             "result": "updated",
             "at": str(now - 86400),
@@ -313,12 +313,12 @@ def test_the_panel_lists_each_component_with_its_last_change():
         "Tunnel connector",
         "Malware scanner",
         "Database",
-        "Docker Engine",
+        "Container engine",
         "Ubuntu security updates",
     ]
     rows = {r["key"]: r for r in info["rows"]}
     assert rows["postgres"]["change"] == "Updated from 16.15-alpine to 16.16-alpine"
-    assert rows["docker"]["change"] == "Updated from 5:29.1.0-1 to 5:29.2.0-1"
+    assert rows["engine"]["change"] == "Updated from 5:29.1.0-1 to 5:29.2.0-1"
     assert rows["ubuntu"]["change"] == "Nothing waiting (3 other updates not installed)"
     assert not info["problems"]
 
@@ -355,14 +355,14 @@ def test_a_rolled_back_weekly_update_fails_until_a_later_good_run():
         "run": "rolled-back",
         "run_at": str(now - 60),
     }
-    _report(hostpkg_docker=rolled)
+    _report(hostpkg_engine=rolled)
     ok, detail = health._server_updates()
     assert not ok
-    assert "Docker Engine: 5:29.3.0-1 did not work; went back to 5:29.2.0-1" in detail
+    assert "Container engine: 5:29.3.0-1 did not work; went back to 5:29.2.0-1" in detail
     # A later run that was busy or skipped leaves it (SIR-501); one that checked clears it.
-    _report(hostpkg_docker={**rolled, "run": "skipped-unhealthy", "run_at": str(now)})
+    _report(hostpkg_engine={**rolled, "run": "skipped-unhealthy", "run_at": str(now)})
     assert health._server_updates()[0] is False
-    _report(hostpkg_docker={**rolled, "attention": "", "run": "current", "run_at": str(now)})
+    _report(hostpkg_engine={**rolled, "attention": "", "run": "current", "run_at": str(now)})
     assert health._server_updates()[0] is True
 
 
@@ -384,7 +384,7 @@ def test_a_stopped_weekly_run_and_stopped_ubuntu_updates_fail():
     from core import health
 
     now = int(timezone.now().timestamp())
-    _report(hostpkg_docker={"run": "current", "run_at": str(now - 16 * 86400)})
+    _report(hostpkg_engine={"run": "current", "run_at": str(now - 16 * 86400)})
     ok, detail = health._server_updates()
     assert not ok and "has not run for over two weeks" in detail
     _report(hostpkg_ubuntu={"at": str(now - 4 * 86400)})
@@ -405,11 +405,11 @@ def test_strange_values_never_reach_the_panel():
     from core import updates_panel
 
     _report(
-        hostpkg_docker={"version": "<b>x</b>", "result": "<script>", "run": "evil"},
+        hostpkg_engine={"version": "<b>x</b>", "result": "<script>", "run": "evil"},
         guard_clamav={"running": "1.5.5'; drop", "state": "evil"},
     )
     rows = {r["key"]: r for r in updates_panel.panel()["rows"]}
-    assert rows["docker"]["version"] == "" and rows["docker"]["change"] == ""
+    assert rows["engine"]["version"] == "" and rows["engine"]["change"] == ""
     assert rows["clamav"]["version"] == "1.5.5"  # the pinned one; the running value is refused
 
 
@@ -423,7 +423,7 @@ def test_the_updates_page_shows_the_panel_to_sysadmins_only(client):
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     page = client.get(sysadmin.url("updates")).content.decode()
     panel = page.split('id="server-updates"', 1)[1].split("</section>", 1)[0]
-    assert "Docker Engine" in panel and "Updated from 5:29.1.0-1 to 5:29.2.0-1" in panel
+    assert "Container engine" in panel and "Updated from 5:29.1.0-1 to 5:29.2.0-1" in panel
     assert "Last weekly run" in panel and ".sh" not in panel and "sudo" not in panel
     client.force_login(make_member(board=True, lots=[LotFactory()]))
     assert 'id="server-updates"' not in client.get(sysadmin.url("updates")).content.decode()
@@ -492,8 +492,8 @@ def test_a_file_store_on_r2_has_no_row_and_no_problem():
 def test_a_missing_weekly_timer_fails():
     from core import health
 
-    _report(hostpkg_docker={"timer": "disabled"})
+    _report(hostpkg_engine={"timer": "disabled"})
     ok, detail = health._server_updates()
     assert not ok and "is not set up on the server" in detail
-    _report(hostpkg_docker={"timer": "enabled"})
+    _report(hostpkg_engine={"timer": "enabled"})
     assert health._server_updates()[0] is True

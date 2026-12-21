@@ -1097,6 +1097,7 @@ IMAGE_GUARD_DIR="${IMAGE_GUARD_DIR:-/var/lib/hoa-portal/image-guard}"
 # The services whose image goes back by itself (stateless), and each one's
 # image repository. Postgres and the file store hold data: watched only.
 GUARD_ROLLBACK_SERVICES=(cloudflared clamav)
+# shellcheck disable=SC2034  # read by image-guard.sh
 GUARD_WATCH_SERVICES=(postgres seaweedfs)
 
 # guard_repo <service>: the image repository the compose files pin for it.

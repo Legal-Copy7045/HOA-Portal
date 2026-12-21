@@ -37,10 +37,10 @@ GUARDED = (
     ("seaweedfs", "File store", "SeaweedFS", "release"),
 )
 HOST = (
-    ("docker", "Docker Engine", "weekly"),
-    ("compose", "Docker Compose", "weekly"),
+    ("engine", "Container engine", "weekly"),
+    ("compose", "Compose", "weekly"),
     ("containerd", "containerd", "weekly"),
-    ("buildx", "Docker Buildx", "weekly"),
+    ("buildx", "Buildx", "weekly"),
     ("falco", "Intrusion monitoring (Falco)", "weekly"),
 )
 GUARD_STATES = {"healthy", "starting", "unchecked", "bad", "absent", "busy", "retrying", "unknown"}
@@ -171,10 +171,12 @@ def _host_row(key, name, how, h: dict, now) -> dict:
     }
 
 
-def panel(now: datetime.datetime | None = None) -> dict | None:
-    """The panel's rows and the weekly run, or None before any report."""
+def panel(now: datetime.datetime | None = None, states: dict | None = None) -> dict | None:
+    """The panel's rows and the weekly run, or None before any report. ``states``:
+    the agent's report when the caller already read it (one query fewer)."""
     now = now or timezone.now()
-    _status, states = _states()
+    if states is None:
+        _status, states = _states()
     if not any(str(k).startswith(("guard_", "hostpkg_")) for k in states):
         return None
     rows = [
@@ -244,7 +246,7 @@ def panel(now: datetime.datetime | None = None) -> dict | None:
     weekly_late = bool(run_at and now - run_at > datetime.timedelta(days=WEEKLY_LATE_DAYS))
     # Docker is managed here but the weekly timer is missing (the agent puts it
     # back within a minute, so this lasting means it cannot).
-    timer_missing = any(r["key"] == "docker" for r in rows) and timer not in ("enabled", "")
+    timer_missing = any(r["key"] == "engine" for r in rows) and timer not in ("enabled", "")
     return {
         "timer_missing": timer_missing,
         "rows": rows,
@@ -263,7 +265,7 @@ RUN_WORDS = {
     "busy": "the server was busy; trying next week",
     "skipped-unhealthy": "skipped: the portal was not healthy",
     "failed-download": "the package lists could not be downloaded",
-    "not-managed": "Docker is not installed from Docker's packages here",
+    "not-managed": "the container engine here is not installed from its maker's packages",
 }
 
 
@@ -272,12 +274,12 @@ def check():
     from core import host_report
 
     status, states = _states()
-    info = panel()
+    info = panel(states=states)
     if info is None or not status or not status.agent_seen_at:
         return None
     if status.agent_seen_at < timezone.now() - datetime.timedelta(minutes=5):
         return None
-    for key in ("guard_cloudflared", "hostpkg_docker"):
+    for key in ("guard_cloudflared", "hostpkg_engine"):
         stale = host_report.stale_minutes(states, key)
         if stale:
             return False, (
@@ -292,14 +294,15 @@ def check():
         return False, f"{first['name']}: {first['problem']}{more}. See Updates and restarts."
     if info["timer_missing"]:
         return False, (
-            "The weekly update of Docker and intrusion monitoring is not set up on the server, "
-            "and the server could not set it up again by itself. Use Repair on System "
-            "administration, or ask whoever manages the server."
+            "The weekly update of the container engine and intrusion monitoring is not set up on "
+            "the server, and the server could not set it up again by itself. Use Repair "
+            "(System administration), or ask whoever manages the server."
         )
     if info["weekly_late"]:
         return False, (
-            "The weekly update of Docker and intrusion monitoring has not run for over two "
-            "weeks. Use Repair on System administration, or ask whoever manages the server."
+            "The weekly update of the container engine and intrusion monitoring has not run for "
+            "over two weeks. Use Repair (System administration), or ask whoever manages the "
+            "server."
         )
     if info["run"] in ("failed-download",):
         return False, "The weekly update could not download the package lists. It tries next week."
