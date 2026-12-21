@@ -665,17 +665,6 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
-        if spots is None and spot_preset:
-            # Refuse a page too large for the signature places before the
-            # upload is filed in the library (a refusal keeps no copy).
-            try:
-                head = file.read()
-                file.seek(0)
-                spots_for_preset(head, spot_preset, len(signers))
-            except EsignError:
-                raise
-            except Exception:  # unreadable here: the library's checks answer below
-                file.seek(0)
         try:
             document = services.create_document(
                 title=title or file.name,

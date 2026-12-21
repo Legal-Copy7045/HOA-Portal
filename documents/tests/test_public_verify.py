@@ -139,17 +139,15 @@ def test_the_switch_hides_it(client):
 
 
 def test_an_oversized_upload_is_refused_before_it_is_read(client):
-    from django.test import Client
-
-    big = Client(enforce_csrf_checks=False)
-    page = big.post(
+    # The declared size alone is refused (the site's size limit answers
+    # first), so no body is read or stored.
+    page = client.post(
         reverse("public_verify"),
         data=b"x",
         content_type="multipart/form-data; boundary=zz",
         CONTENT_LENGTH=str(200 * 1024 * 1024),
     )
-    assert page.status_code == 200
-    assert b"too large" in page.content
+    assert page.status_code == 413
 
 
 def test_the_audit_keeps_no_address(client, completed):

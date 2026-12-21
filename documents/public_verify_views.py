@@ -35,8 +35,10 @@ def public_verify(request):
 
         if _limited(request):
             return render(request, PAGE, {"limited": True}, status=429)
-        ok = limit_uploads(request, esign.VERIFY_MAX_BYTES)
-        return _post(request, ok)
+        if not limit_uploads(request, esign.VERIFY_MAX_BYTES):
+            # Answered before anything reads the body (no CSRF read, no file).
+            return _page(request, error="That file is too large to be a signed document from here.")
+        return _post(request, True)
     return _page(request)
 
 

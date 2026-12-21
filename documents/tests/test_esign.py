@@ -640,10 +640,11 @@ def test_verification_genuine_original_and_unknown(client, completed, no_network
     assert 'data-testid="verify-unreadable"' in page
     assert Document.objects.unscoped("t").count() == documents_before  # nothing stored
     assert AuditEvent.objects.filter(action="esign.verified", metadata__outcome="genuine").exists()
-    # A board-only document's title is not shown to an owner for a copy they do not hold.
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): the code of a completed signing
+    # names its title to whoever holds it, as the public Verify page does.
     client.force_login(owner)
     page = client.get(reverse("signature_verify"), {"ref": completed.ref}).content.decode()
-    assert 'data-testid="verify-by-id"' in page and completed.title not in page
+    assert 'data-testid="verify-by-id"' in page and completed.title in page
     page = client.get(reverse("signature_verify"), {"ref": "S-2222222222"}).content.decode()
     assert 'data-testid="verify-no-id"' in page
 
@@ -1016,11 +1017,12 @@ def test_the_signing_as_line_is_shown_recorded_and_on_the_certificate(
     client.force_login(board)
     page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
     assert 'data-testid="verify-signers"' in page and f"Director, {assoc}" in page
-    # An owner looking the ID up sees no signers.
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): anyone holding a completed
+    # signing's code sees its signers, as on the public Verify page.
     owner = make_member(lots=[LotFactory(street_address="6 Lookup Lane")])
     client.force_login(owner)
     page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
-    assert "verify-signers" not in page and "Signing as" not in page
+    assert 'data-testid="verify-signers"' in page
 
 
 def test_a_committee_slot_signs_as_a_member_of_the_committee(client, board, library_doc):

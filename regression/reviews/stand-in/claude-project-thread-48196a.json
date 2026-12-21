@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-48196a",
- "reviewed_commit": "4c2ebc06546d17bcde92f841b163b512b690315b",
- "reviewed_at": "2026-12-21 23:28 UTC",
+ "reviewed_commit": "74ac91d33e2db22181f47cd4015c15ced9c45058",
+ "reviewed_at": "2026-12-21 23:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -232,7 +232,9 @@
    "title": "The new 'last page larger than 11 x 17' refusal comes after the uploaded PDF is already filed in the library, so every retry leaves another orphan document",
    "file": "documents/esign.py",
    "line": 417,
-   "outcome": "fixed"
+   "outcome": "catch-up",
+   "note": "pre-check reverted (SIR-530: parsing before the scan); the filed copy on refusal joins the blob cleanup",
+   "issue": "#428"
   },
   {
    "id": "SIR-526",
@@ -264,6 +266,47 @@
    "title": "MAN-1443 says signers find the letter in My items 'under Board letters' signing', but signing items are listed under Signatures",
    "file": "regression/manual.yaml",
    "line": 2513,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "esign.send parses an uploaded PDF with pypdf before the library's content checks and malware scan",
+   "file": "documents/esign.py",
+   "line": 668,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "The new oversized-upload test can never pass: the site-wide size middleware answers 413 before the Verify view runs",
+   "file": "documents/tests/test_public_verify.py",
+   "line": 141,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "medium",
+   "title": "The SIR-526 change breaks the existing test that an owner looking up a signing ID sees no signers",
+   "file": "documents/esign_views.py",
+   "line": 425,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "Most oversized Verify uploads get the site's 'add the photos in smaller groups' page, and the view's own too-large branch is dead at the default settings",
+   "file": "documents/public_verify_views.py",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "over-limit answered before the body is read; the site-wide 413 page wording is shared"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "The new board-letter test is claimed by no catalogue feature",
+   "file": "regression/catalogue/esign_letters_1221.yaml",
+   "line": 21,
    "outcome": "fixed"
   }
  ]
