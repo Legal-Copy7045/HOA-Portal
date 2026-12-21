@@ -1,7 +1,7 @@
 {
  "branch": "connector-b",
- "reviewed_commit": "bb389b3077a93631093b67dde8432646e58158e4",
- "reviewed_at": "2026-12-21 22:53 UTC",
+ "reviewed_commit": "7d471089b5721a9c138524469247d7410253e2db",
+ "reviewed_at": "2026-12-21 22:54 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -129,7 +129,7 @@
    "file": "accounts/connector.py",
    "line": 646,
    "outcome": "fixed",
-   "note": "the sysadmin list ends stopped connections for their own reason, as their next call would"
+   "note": "end_by_sysadmin re-checks the connection after locking it: a stopped one ends for its own reason, nobody emailed"
   },
   {
    "id": "SIR-964",
@@ -138,7 +138,7 @@
    "file": "accounts/connector.py",
    "line": 679,
    "outcome": "fixed",
-   "note": "arc_request takes ASCII digits only, at most 9 (re.fullmatch)"
+   "note": "all_connections ends a stopped connection for its own reason instead of only hiding it"
   },
   {
    "id": "SIR-965",
@@ -202,6 +202,25 @@
    "line": 141,
    "outcome": "fixed",
    "note": "notes for SIR-963/964/965 corrected"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "low",
+   "title": "Review record gives SIR-964 the ARC-number fix note and SIR-965 'same as SIR-964', so neither outcome describes its own fix (fix incomplete: SIR-964 still carries the arc_request note)",
+   "file": "regression/reviews/stand-in/connector-b.json",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "notes for SIR-963 and SIR-964 rewritten"
+  },
+  {
+   "id": "SIR-982",
+   "severity": "low",
+   "title": "Ending a connection that was ended meanwhile gives the sysadmin a 404 page instead of the new 'had already stopped; nobody was emailed' message",
+   "file": "accounts/connector.py",
+   "line": 640,
+   "outcome": "catch-up",
+   "note": "low: a 404 instead of a message in a race",
+   "issue": "#422"
   }
  ]
 }
