@@ -1,0 +1,107 @@
+# CodeRabbit whole-repo sweep fixes, part 1 (security), catch-up batch 2 (2026-12-21). Each fix is
+# tested in its own area; deferred findings are catch-up issues #386-#406 and #409.
+- feature: "Home sign-up never makes a login with a role or another home's contact from a typed address, never offers an owner holding a role, and checks a co-owner link again when accepted (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_home_signup\\.py::(test_a_typed_address_never_makes_a_login_with_a_role_or_another_home|test_a_typed_address_never_makes_a_login_that_is_another_homes_contact|test_which_owner_are_you_never_offers_an_owner_with_a_role|test_a_letter_down_to_one_owner_with_a_role_is_refused|test_a_co_owner_link_is_checked_again_when_accepted|test_a_board_email_correction_during_acceptance_refuses_the_co_owner_link)"]
+- feature: "Keep-logins export carries scheduled role ends and holds only the owners' file (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_keep_logins\\.py::(test_a_scheduled_role_end_is_carried|test_the_export_file_is_the_owners_only)"]
+- feature: "MFA resets: only board members take part, and a used replacement never brings back an older locked code (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_mfa_reset\\.py::(test_only_board_members_take_part|test_a_used_replacement_never_brings_back_an_older_locked_code)"]
+- feature: "Phone sign-in: board and staff can never enrol, the line check refuses before any code, every privileged role is held back, a removed passkey no longer lifts the guard (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_phone_signin\\.py::(test_board_and_staff_can_never_enrol|test_the_line_check_refuses_before_any_code|test_every_privileged_role_is_held_back|test_a_removed_passkey_no_longer_lifts_the_guard)"]
+- feature: "Shortened account recovery: only board members propose or approve, never in their own household, check and reason required, the notice names who must agree, a one-person rule lets the proposer approve (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_recovery_shorten\\.py::(test_only_board_members_propose_or_approve|test_nobody_acts_on_a_recovery_in_their_own_household|test_the_check_and_reason_are_required_and_carry_no_numbers|test_pages_refuse_non_board|test_the_notice_says_who_must_agree_as_the_rules_stand|test_the_proposer_can_approve_when_the_rule_allows_one_person)"]
+- feature: "Suspensions: only the board and the sysadmin suspend, only the board confirms, lifts and removes, the pages refuse everyone else, a board member whose only method is still waiting does not count (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:accounts/tests/test_suspension\\.py::(test_nobody_but_the_board_and_the_sysadmin_suspends|test_only_the_board_confirms_lifts_and_removes|test_at_medium_and_low_the_suspender_may_lift|test_the_pages_refuse_everyone_else|test_a_board_member_whose_only_method_is_still_waiting_does_not_count)"]
+- feature: "Activity logs withhold private items (sysadmin log and the auditor), a topic request follows its agenda item, a capped CSV says rows are missing (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:audit/tests/test_activity_log\\.py::(test_a_topic_request_follows_its_agenda_item|test_live_events_of_a_private_item_on_an_open_meeting_are_withheld|test_a_csv_export_past_the_limit_says_rows_are_missing|test_the_sysadmin_log_withholds_a_private_item_from_the_auditor)"]
+- feature: "Bounce polling records failures and fails the check once stale; addresses parsed in linear time on hostile headers (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:comms/tests/test_bounces\\.py::(test_poll_failures_are_recorded_and_the_check_fails_once_stale|test_addresses_are_found_in_linear_time_on_hostile_headers)"]
+- feature: "Inbox: another owner's code links only the real sender, auto-replies filed without a thread message, quotes and signatures trimmed (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:comms/tests/test_inbox_receiving\\.py::(test_another_owners_code_links_only_the_real_sender|test_auto_replies_are_filed_without_a_thread_message|test_quotes_and_signatures_are_trimmed)"]
+- feature: "Inbox page says why an email was not checked; the generic agree checks the address approval permission (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::(test_the_email_page_says_why_it_was_not_checked|test_the_generic_agree_checks_the_address_approval_permission)"]
+- feature: "Test phone number: only a sysadmin sets it, bad numbers refused, a key export refuses when saved keys can't be read (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:comms/tests/test_testphone\\.py::(test_system|test_box|test_a_bad_number_is_refused|test_only_a_sysadmin_may_set_it|test_a_key_export_refuses_when_saved_keys_cant_be_read)"]
+- feature: "A board member reading their own matter on the timeline sees another homeowner's message as the board does not (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:comms/tests/test_thread_people\\.py::(test_a_board_member_reading_their_own_matter_on_the_timeline_sees_another_homeowner)"]
+- feature: "Acorn keeps no unknown name for the board and never puts board-only text into an owner-visible listed document (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:community/tests/test_assistant\\.py::(test_a_quick_question_keeps_no_unknown_name_for_the_board|test_board_only_never_goes_into_an_owner_visible_listed_document)"]
+- feature: "Community records are never deleted; a sale recorded ahead keeps the home's contacts until its date (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:community/tests/test_ownership\\.py::(test_community_records_are_never_deleted|test_a_sale_recorded_ahead_keeps_the_homes_contacts_until_its_date)"]
+- feature: "A removed co-owner keeps their end date after the others sell (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:community/tests/test_removed_co_owner_history\\.py::(test_a_removed_co_owner_keeps_their_end_date_after_the_others_sell)"]
+- feature: "A booking's purpose shows only to the board, the manager and its home (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:community/tests/test_reservations\\.py::(test_a_bookings_purpose_shows_only_to_the_board_manager_and_its_home)"]
+- feature: "Violation notices: a notice sent after the sale is the buyer's, and a buyer never reads the seller's earlier messages on a carried notice (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:compliance/tests/test_violations\\.py::(test_a_notice_sent_after_the_sale_is_the_buyers_not_the_sellers|test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice)"]
+- feature: "Approval rules: defaults and thresholds as before, others never change a rule, a sysadmin's amount change applies, switching the assistant on still asks for the rules' fresh check (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_approval_rules\\.py::(test_defaults_equal_the_old_behaviour|test_thresholds_are_the_governing_rules_as_before|test_the_old_level_helpers_give_the_same_answers|test_others_never_change_a_rule|test_a_sysadmins_amount_change_applies_without_a_rules_permission|test_the_pages|test_switching_the_assistant_on_alone_still_asks_for_the_rules_fresh_check)"]
+- feature: "A saved worker-only secret is never sent to a new host (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_keys_split\\.py::(test_a_saved_worker_only_secret_is_never_sent_to_a_new_host)"]
+- feature: "Masked copies mask board-written FAQ answers and event titles (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_maskcopy\\.py::(test_board_written_faq_and_event_titles_are_masked)"]
+- feature: "The scoping list spots a reason that only repeats the code's label (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_scoping_inventory\\.py::(test_label_only_spots_a_reason_that_repeats_the_label)"]
+- feature: "Uploads refuse office files that run or fetch code and encoded relationships, stored names end in the checked extension, CSV cells never start a formula, break glass counts only board members who can sign in now (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_security_review\\.py::(test_office_files_that_can_run_or_fetch_code_are_refused|test_stored_names_always_end_in_the_validated_extension|test_csv_cells_cannot_start_a_formula|test_a_method_still_waiting_is_not_the_one_left|test_break_glass_counts_only_board_members_who_can_sign_in_now|test_office_bypasses_found_on_re_audit_are_refused|test_encoded_or_unreadable_relationships_are_refused_and_long_names_are_quick)"]
+- feature: "A late entry on the seller's account stays off the buyer's home timeline (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:core/tests/test_subject_timeline\\.py::(test_a_late_entry_on_the_sellers_account_stays_off_the_buyers_timeline)"]
+- feature: "A signed copy keeps its source document's per-member restrictions (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:documents/tests/test_esign\\.py::(test_a_signed_copy_keeps_its_sources_per_member_restrictions)"]
+- feature: "Amendment ballot copies: a co-owner who joins later never sees how the home voted, a recovered copy belongs to the owner who made it (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:governance/tests/test_amendment_copies\\.py::(test_a_co_owner_who_joins_later_never_sees_how_the_home_voted_before|test_a_recovered_copy_belongs_to_the_owner_who_made_it)"]
+- feature: "Board agenda rules and topic requests: a buyer does not see the seller's topic requests (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:governance/tests/test_board_agenda\\.py::(test_the_rules_are_on_the_board_decisions_and_calendar_steps|test_a_buyer_does_not_see_the_sellers_topic_requests)"]
+- feature: "Live meetings: executive-session actions stay board only, live minutes can't be published around the board's approval, the chair's not-present wins, a malformed I'm here code is a bad request (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:governance/tests/test_live_review_fixes_090\\.py::(test_an_executive_session_action_on_a_public_item_stays_board_only|test_live_minutes_cannot_be_published_around_the_boards_approval|test_a_meetings_published_decision_is_its_own_not_a_later_one|test_the_chairs_not_present_wins_over_a_device_check_in|test_an_executive_sessions_approved_minutes_go_into_its_attached_document|test_im_here_with_a_malformed_code_is_a_bad_request)"]
+- feature: "President's letter: owners and the manager never open its pages, spaced phone numbers caught, approve shown when the sender may finish alone (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:governance/tests/test_presidents_letter\\.py::(test_owners_and_the_manager_never_open_the_letter_pages|test_a_phone_number_written_with_spaces_or_brackets_is_caught|test_the_sender_sees_approve_when_the_rule_lets_them_finish_alone)"]
+- feature: "Board vote types: a typed matter can't be filed as general or under another type, wording in the description counts, the form requires a type and says which one the wording needs (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:governance/tests/test_vote_types\\.py::(test_a_typed_matter_cannot_be_filed_as_general|test_the_wording_in_the_description_counts_too|test_ordinary_wording_stays_general|test_the_right_type_is_accepted_for_the_same_wording|test_the_form_preselects_no_type_and_requires_one|test_the_page_says_which_type_the_wording_needs|test_a_typed_matter_cannot_be_filed_under_another_type|test_a_typed_matter_in_the_description_under_another_type_is_refused|test_wording_naming_two_typed_matters_is_refused_under_every_type|test_a_phrase_in_the_description_never_unlocks_a_weaker_type|test_a_specific_type_with_ordinary_wording_is_kept|test_the_page_names_the_type_when_another_type_was_chosen|test_a_capital_improvement_over_the_limit_is_named_whatever_follows)"]
+- feature: "Chargebacks: a second board member approves at every level, with the rules' fresh check when on (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:ledger/tests/test_chargebacks\\.py::(test_a_second_board_member_approves_at_every_level|test_the_second_approver_needs_the_rules_fresh_check_when_it_is_on)"]
+- feature: "A board member never confirms a deposit match on their own account (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:ledger/tests/test_owner_deposit_hints\\.py::(test_a_board_member_never_confirms_a_match_on_their_own_account)"]
+- feature: "Payouts: claim receipts audited, a board member the vendor names never prints, clears or voids its checks, invoice approval needs the fresh check when on (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:operations/tests/test_payouts\\.py::(test_staff_open_a_claims_receipt_and_the_download_is_audited|test_a_board_member_the_vendor_names_never_prints_clears_or_voids_its_checks|test_an_invoice_approval_needs_the_rules_fresh_check_when_it_is_on)"]
+- feature: "Autopay: a payer who loses access mid-setup does not replace the home's automatic payment (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:payments/tests/test_autopay\\.py::(test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay)"]
+- feature: "Budget spread keeps same-name lines apart and lists unbudgeted activity at zero (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget)"]
+- feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
+  since: "0.151"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then)"]
