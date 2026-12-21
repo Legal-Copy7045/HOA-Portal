@@ -35,8 +35,9 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
   task list, every ``*guard*`` test, the release notes, versions, IDs and
   CLAUDE.md checks). Written to the ``--out`` file, one pytest argument a line.
 
-The full run on the release pull request, the weekly Sunday run and the next
-release's full run still run every test. Elsewhere (GitHub's runners, a builder's
+The weekly Sunday run still runs every test, and the full run on the release pull
+request and the next release's full run run every test but the demo-seed rebuild
+tests when the pull request touches no demo code (core/tests/ci_select.py). Elsewhere (GitHub's runners, a builder's
 pull request, a manual run) there is no record: ``mode=full``.
 
     python3 regression/tools/release_rerun.py plan --out rerun.txt
@@ -91,7 +92,8 @@ FULL = [
         r"(^|/)seed[^/]*\.py$",
         r"^templates/[^/]+$",
         r"(^|/)templates/includes/",
-        r"^core/(middleware|policy|scoping|navigation|context_processors|urls|conflicts|approval_rules)\.py$",
+        r"^core/[^/]+\.py$",  # core's modules are used by every app (review SIR-002)
+        r"/templatetags/",  # filters every template loads (money, permissions)
         r"^[^/]+/apps\.py$",
     )
 ]
@@ -169,6 +171,29 @@ def _guards() -> list[str]:
     return found
 
 
+def _template_app(rel: str) -> str | None:
+    """``templates/finance/x.html`` and ``finance/templates/finance/x.html`` -> finance."""
+    parts = rel.split("/")
+    if parts[0] == "templates" and len(parts) > 2:
+        return parts[1]
+    if len(parts) > 2 and parts[1] == "templates":
+        return parts[0]
+    return None
+
+
+def _cases_per_file() -> dict[str, int]:
+    """Test cases per file from the stable IDs (regression/ids/unit.yaml): a parametrized
+    test counts each case (review SIR-504)."""
+    out: dict[str, int] = {}
+    try:
+        text = (ROOT / "regression/ids/unit.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for match in re.finditer(r'^UNIT-\d+: "([^":]+)::', text, re.M):
+        out[match.group(1)] = out.get(match.group(1), 0) + 1
+    return out
+
+
 def _naming(rel: str, test_files: list[str]) -> list[str]:
     """Test files naming a changed file: its name, or its folder's path."""
     path = Path(rel)
@@ -215,6 +240,11 @@ def plan(out: Path) -> tuple[str, str]:
     from core.tests import failfast
 
     failed = failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
+    if len(failed) >= failfast.LIMIT:
+        return "full", f"{len(failed)} failures or more: the list may be cut short"
+    gone = [n for n in failed if not (ROOT / n.partition("::")[0]).is_file()]
+    if gone:
+        return "full", f"a test that failed last time is gone or moved: {gone[0]}"
     chosen, whole = at.selection(ROOT, rec["head"], at.DEFAULT_CAP, failed, head=head)
     if not whole:
         return "full", "the affected-test selection was cut short by its cap"
@@ -223,7 +253,12 @@ def plan(out: Path) -> tuple[str, str]:
     for rel in changed:
         top = rel.split("/", 1)[0]
         is_template = "/templates/" in f"/{rel}" and rel.endswith((".html", ".txt", ".xml", ".md"))
-        if rel.endswith(".py") and not _is_test_file(rel) and "/" in rel:
+        if is_template:
+            app = _template_app(rel)
+            whole_app = app and app not in NOT_WHOLE_APPS and (ROOT / app / "tests").is_dir()
+            if whole_app and _count(_tests_in(f"{app}/tests")) <= APP_DIR_MAX:
+                extra.append(f"{app}/tests/")
+        elif rel.endswith(".py") and not _is_test_file(rel) and "/" in rel:
             whole_app = top not in NOT_WHOLE_APPS and (ROOT / top / "tests").is_dir()
             if whole_app and _count(_tests_in(f"{top}/tests")) <= APP_DIR_MAX:
                 extra.append(f"{top}/tests/")
@@ -243,7 +278,9 @@ def plan(out: Path) -> tuple[str, str]:
         if "::" in arg:
             continue
         files.update(_tests_in(arg) if arg.endswith("/") else [arg])
-    total = _count(files) + sum(1 for a in args if "::" in a)
+    cases = _cases_per_file()
+    total = sum(max(at.tests_per_file(ROOT, f), cases.get(f, 0)) for f in files)
+    total += sum(1 for a in args if "::" in a)
     if total > MAX_TESTS:
         return "full", f"the rerun would be about {total} tests (more than {MAX_TESTS})"
     out.write_text("".join(f"{a}\n" for a in args), encoding="utf-8")

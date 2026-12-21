@@ -16,8 +16,10 @@ test (the owner's standing rule).
   ``sweeps``) runs about a quarter of the cases of each test marked ``page_sweep``
   (how pages read and count: the mode switch, lot-number wording, the waiting
   strip), picked by a hash of the salt and the test id, so each push samples
-  other pages, plus every case whose page belongs to an app the change touches
-  (``HOA_TEST_SAMPLE_APPS``, comma-separated app folders). A sweep's own guard
+  other pages, plus, for a sweep whose cases are pages (``page_sweep(by_page=True)``:
+  the mode switch and lot-number wording), every case whose page's view belongs to
+  an app the change touches (``HOA_TEST_SAMPLE_APPS``, comma-separated app folders);
+  the waiting strip's cases are personas, sampled by the hash alone. A sweep's own guard
   (an unparametrized test, e.g. ``test_the_sweep_has_its_pages``) always runs.
 
 Access, money, append-only and audit tests are never marked: they always run.
@@ -118,6 +120,13 @@ def _case(item) -> str:
     return getattr(callspec, "id", "") if callspec is not None else ""
 
 
+def _by_page(item) -> bool:
+    """A sweep whose case ids are URL names (``page_sweep(by_page=True)``); the
+    waiting strip's are persona-mode ids and are sampled by the hash alone."""
+    marker = item.get_closest_marker("page_sweep")
+    return bool(marker is not None and getattr(marker, "kwargs", {}).get("by_page"))
+
+
 def _touches(case: str, apps: set[str]) -> bool:
     if not apps or not case:
         return False
@@ -152,7 +161,8 @@ def select(config, items: list) -> list[str]:
         sampled = [
             item
             for item in cases
-            if not keep_sample(item.nodeid, salt) and not _touches(_case(item), apps)
+            if not keep_sample(item.nodeid, salt)
+            and not (_by_page(item) and _touches(_case(item), apps))
         ]
         if sampled:
             drop += sampled

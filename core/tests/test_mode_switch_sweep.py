@@ -180,7 +180,7 @@ def test_the_sweep_has_its_pages(world):
     assert len(_details(pages)) > 20, f"only {len(_details(pages))} detail pages"
 
 
-@pytest.mark.page_sweep  # sampled on a builder's pull request (D-CI-HALF, core/tests/ci_select.py)
+@pytest.mark.page_sweep(by_page=True)  # sampled on a builder's PR (D-CI-HALF, ci_select.py)
 @pytest.mark.parametrize("name", PAGE_NAMES)
 def test_the_switch_lands_in_the_requested_mode_on_every_page(client, world, name):
     """Owner B: board, treasurer, ARC reviewer, owns lot B; most targets are
@@ -190,7 +190,7 @@ def test_the_switch_lands_in_the_requested_mode_on_every_page(client, world, nam
     assert not failures, _report(failures)
 
 
-@pytest.mark.page_sweep  # sampled on a builder's pull request (D-CI-HALF, core/tests/ci_select.py)
+@pytest.mark.page_sweep(by_page=True)  # sampled on a builder's PR (D-CI-HALF, ci_select.py)
 @pytest.mark.parametrize("name", PAGE_NAMES)
 def test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters(client, world, name):
     """A board member who owns lot A opens lot B's matters (someone else's:

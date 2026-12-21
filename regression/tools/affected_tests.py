@@ -260,8 +260,8 @@ def selection(
     modules = {
         module_name(rel)
         for rel in changed
-        if rel.endswith(".py") and not is_test_file(rel) and not rel.startswith("regression/tools/")
-    }
+        if rel.endswith(".py") and not rel.startswith("regression/tools/")
+    }  # changed test modules too: other tests import their helpers (D-CI-HALF review SIR-502)
     kinds.append(sorted(importers(imap, modules)))
     lines = diff_lines(root, base, head)
     named = mentions(root, tests, template_names(changed) | url_names(lines))

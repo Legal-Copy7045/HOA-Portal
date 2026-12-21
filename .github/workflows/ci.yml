@@ -304,11 +304,20 @@ jobs:
           [ "$MODE" = rerun ] && what=("@$RUNNER_TEMP/rerun.txt")
           pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal "${what[@]}" 2>&1 | tee pytest-output.txt
           code=$?
+          if [ "$MODE" = rerun ] && { [ "$code" = 4 ] || [ "$code" = 5 ]; }; then
+            # A rerun that names a test no longer there (exit 4) or finds none (exit 5):
+            # the whole suite instead, never a red result (review SIR-001/501).
+            echo "The rerun could not run (exit $code): running the whole suite."
+            pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+            code=$?
+          fi
           [ "$code" = 1 ] && { python regression/flaky.py retry-tests pytest-output.txt; code=$?; }
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
       # After a full run of a release pull request on the owner's PC: what was tested
-      # in full, for the next push's rerun plan (an interrupted run removes it).
+      # in full, for the next push's rerun plan. A run ending with any pytest exit but 0
+      # or 1 removes it; a cancelled job leaves the earlier record, which stays valid
+      # (the next plan compares with that recorded head).
       - name: Record the full run (release pull request)
         if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && steps.plan.outputs.mode != 'rerun' }}
         shell: bash

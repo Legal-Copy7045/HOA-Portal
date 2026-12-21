@@ -42,6 +42,14 @@ class Repo:
                 "core/tests/test_changelog_format.py": "# reads CHANGELOG.md\ndef test_f():\n    pass\n",
                 "core/tests/test_privacy_guard.py": "def test_g():\n    pass\n",
                 "docs/notes.txt": "not named by any test\n",
+                "templates/shop/page.html": "<p>Shop</p>\n",
+                "core/money.py": "def cents(n):\n    return n\n",
+                "shop/templatetags/__init__.py": "",
+                "shop/templatetags/shop_tags.py": "x = 1\n",
+                "other/__init__.py": "",
+                "other/apps.py": "",
+                "other/tests/__init__.py": "",
+                "other/tests/test_uses_helper.py": "from shop.tests.test_views import test_page\n",
             }
         )
         self.git("add", "-A")
@@ -129,6 +137,8 @@ def test_a_fix_push_after_a_full_run_reruns_the_failures_the_affected_tests_and_
         ({"conftest.py": "# changed\n"}, "shared test set-up"),
         ({"shop/migrations/0002_x.py": "x = 1\n"}, "shared test set-up"),
         ({".github/workflows/ci.yml": "on: push\n"}, "shared test set-up"),
+        ({"core/money.py": "def cents(n):\n    return n + 0\n"}, "shared test set-up"),
+        ({"shop/templatetags/shop_tags.py": "x = 2\n"}, "shared test set-up"),
         ({"docs/notes.txt": "changed, and no test names it\n"}, "no test names docs/notes.txt"),
         ({f"shop/extra_{i}.py": "" for i in range(rr.MAX_FILES + 1)}, "files changed"),
     ],
@@ -227,3 +237,51 @@ def test_ci_plans_before_the_run_and_records_after_a_full_one():
     assert names.index("pytest") < names.index("Record the full run (release pull request)")
     checkout = steps[0]["with"]["fetch-depth"]
     assert "needs.changes.outputs.release_pr == 'true' && '0' || '2'" in checkout
+
+
+def test_a_vanished_failing_test_or_a_long_failure_list_runs_the_whole_suite(repo, tmp_path):
+    """Review SIR-001/501/003: a rerun never names a test that is gone, nor trusts a
+    failure list cut at its limit."""
+    from core.tests import failfast
+
+    rr.record(1)
+    store = rr.record_path().with_name("pr-7.json")
+    failfast.write(store, ["shop/tests/test_gone.py::test_old"])
+    repo.commit("fix", {"shop/views.py": "x = 6\n"})
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "full" and "gone or moved" in reason
+    failfast.write(store, [f"shop/tests/test_more.py::test_{i}" for i in range(failfast.LIMIT)])
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "full" and "may be cut short" in reason
+
+
+def test_a_template_change_reruns_its_apps_tests(repo, tmp_path):
+    """Review SIR-503."""
+    rr.record(0)
+    repo.commit("wording", {"templates/shop/page.html": "<p>Our shop</p>\n"})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert "shop/tests/" in args
+
+
+def test_a_changed_test_module_reruns_the_tests_that_import_it(repo, tmp_path):
+    """Review SIR-502: shared helpers live in test modules too."""
+    rr.record(0)
+    content = "from shop import views\n\ndef test_page():\n    assert True\n"
+    repo.commit("helper", {"shop/tests/test_views.py": content})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert "other/tests/test_uses_helper.py" in args
+
+
+def test_the_size_counts_every_parametrized_case(monkeypatch):
+    """Review SIR-504: the stable IDs count each case of a parametrized test."""
+    cases = rr._cases_per_file()
+    assert cases["core/tests/test_url_matrix.py"] > 1000
+
+
+def test_a_rerun_that_cannot_run_falls_back_to_the_whole_suite():
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    run = next(s for s in ci["jobs"]["test-shard"]["steps"] if s.get("name") == "pytest")["run"]
+    assert '[ "$MODE" = rerun ] && { [ "$code" = 4 ] || [ "$code" = 5 ]; }' in run
+    assert run.count("pytest -p no:cacheprovider") == 2

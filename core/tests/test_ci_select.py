@@ -17,13 +17,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class _Item:
-    def __init__(self, nodeid, marker=None, case=""):
+    def __init__(self, nodeid, marker=None, case="", **kwargs):
         self.nodeid = nodeid
         self._marker = marker
+        self._kwargs = kwargs
         self.callspec = SimpleNamespace(id=case) if case else None
 
     def get_closest_marker(self, name):
-        return object() if name == self._marker else None
+        return SimpleNamespace(kwargs=self._kwargs) if name == self._marker else None
 
 
 def _config():
@@ -38,8 +39,12 @@ def _items():
     items += [_Item("community/tests/test_demo_datasets.py::test_seed", "demo_rebuild")]
     items += [_Item("core/tests/test_x_sweep.py::test_the_sweep_has_its_pages", "page_sweep")]
     items += [
-        _Item(f"core/tests/test_x_sweep.py::test_page[p{i}]", "page_sweep", f"p{i}")
+        _Item(f"core/tests/test_x_sweep.py::test_page[p{i}]", "page_sweep", f"p{i}", by_page=True)
         for i in range(400)
+    ]
+    items += [
+        _Item(f"core/tests/test_w_sweep.py::test_persona[p{i}-home]", "page_sweep", f"p{i}-home")
+        for i in range(40)
     ]
     return items
 
@@ -77,12 +82,12 @@ def test_a_sample_keeps_a_quarter_of_the_cases_and_every_guard(no_env, monkeypat
     items = _items()
     ci_select.select(config, items)
     kept = [i for i in items if i.callspec is not None]
-    assert 60 < len(kept) < 140  # about a quarter of 400
+    assert 70 < len(kept) < 150  # about a quarter of 440
     ids = {i.nodeid for i in items}
     assert "core/tests/test_x_sweep.py::test_the_sweep_has_its_pages" in ids  # its guard
     assert all(f"a/tests/test_a.py::test_{i}" in ids for i in range(20))  # unmarked: all
     assert "community/tests/test_demo_datasets.py::test_seed" in ids  # only DEMO_ENV drops it
-    assert len(seen) + len(kept) == 400
+    assert len(seen) + len(kept) == 440
     # The same salt picks the same cases; another salt picks others.
     again = _items()
     ci_select.select(_config()[0], again)
@@ -103,6 +108,9 @@ def test_the_pages_of_a_changed_app_are_always_kept(no_env, monkeypatch):
     ids = {i.nodeid for i in items}
     assert all(f"core/tests/test_x_sweep.py::test_page[p{i}]" in ids for i in range(0, 400, 2))
     assert any(f"core/tests/test_x_sweep.py::test_page[p{i}]" not in ids for i in range(1, 400, 2))
+    # Persona cases are sampled by the hash alone, whatever their ids look like (SIR-506).
+    personas = [i for i in items if "test_w_sweep" in i.nodeid]
+    assert len(personas) < 30
 
 
 def test_the_page_apps_map_names_their_view_app(db):
@@ -162,6 +170,8 @@ def test_only_the_presentation_sweeps_are_marked_page_sweep():
             len(re.findall(r"@pytest\.mark\.page_sweep.*\n@pytest\.mark\.parametrize", text)) >= 1
         )
         assert text.count("@pytest.mark.page_sweep") == text.count("@pytest.mark.parametrize")
+        by_page = "page_sweep(by_page=True)" in text
+        assert by_page == (rel != "core/tests/test_waiting_strip_sweep.py"), rel
 
 
 def test_ci_samples_only_a_builders_pull_request_and_never_the_weekly_run():

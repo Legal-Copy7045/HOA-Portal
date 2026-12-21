@@ -513,7 +513,8 @@ def test_the_affected_tests_run_first_inside_the_one_full_run():
         "${{ steps.plan.outputs.mode != 'rerun' && format('{0}/affected.txt', runner.temp) || '' }}"
     )
     assert "HOA_TEST_PASSED_IN" not in env  # nothing ran before: nothing to leave out
-    assert steps["pytest"]["run"].count("pytest -p no:cacheprovider") == 1
+    # One run; a second only when a release rerun could not run (exit 4 or 5).
+    assert steps["pytest"]["run"].count("pytest -p no:cacheprovider") == 2
 
 
 def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
