@@ -47,7 +47,7 @@ echo "==> Restarting the portal"
 bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null
 echo "==> Checking the key with Stripe (read-only)"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 if ! "${COMPOSE[@]}" exec -T web python manage.py check_stripe --server; then
   env_restore_keys .env "$BACKUP" "${KEYS[@]}"
   env_discard_backup "$BACKUP"

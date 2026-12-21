@@ -22,7 +22,7 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 ACTION="${1:-}"; TASK="${2:-}"
 [[ "$TASK" =~ ^[0-9]{1,18}$ ]] || { echo "Refusing: the task id is a number." >&2; exit 2; }

@@ -68,7 +68,7 @@ AREAS: tuple[Area, ...] = (
         "updates",
         "Updates and restarts",
         "system.view_tasks",
-        "Install a release, try a preview, restart and repair.",
+        "Install a release, try a preview, restart and repair; the server's software.",
         kinds=(
             "install_preview",
             "update_log",
@@ -171,6 +171,7 @@ SECTION_AREA = {
     "security": "access",
     "environment": "testing",
     "tunnel-connector": "updates",
+    "server-updates": "updates",
 }
 
 

@@ -434,6 +434,15 @@ def _tunnel_software():
     return tunnel_status.check()
 
 
+def _server_updates():
+    """The server's own software (D-UPDATES): the guarded weekly update of
+    Docker and Falco, Ubuntu's automatic security updates and the service
+    images (core/updates_panel.py)."""
+    from core import updates_panel
+
+    return updates_panel.check()
+
+
 def _egress_firewall():
     """The outbound firewall for the containers (D101): the VM agent reports
     hoa-egress-firewall's state each minute (like the tunnel network, D91).
@@ -543,6 +552,7 @@ CHECKS = [
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
     ("tunnel_software", "Tunnel software", _tunnel_software),
+    ("server_updates", "Server updates", _server_updates),
     ("egress_firewall", "Outbound firewall", _egress_firewall),
     ("reboot_required", "Server restart", _reboot_required),
     ("connections", "Database connections", _connections),

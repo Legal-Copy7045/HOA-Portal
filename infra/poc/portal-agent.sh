@@ -26,17 +26,18 @@ source "$APP_DIR/infra/poc/host-tasks.sh"
 cd "$APP_DIR"
 LOG=/var/log/hoa-portal-update.log
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 
 exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
 
-# D-TUNNEL-GUARD: watch the tunnel connector before anything that needs the
-# database, so a stuck or failed cloudflared is restarted (or put back to the
-# last version that connected) even while the portal itself is down. One line
-# of key=value words, stored below once the database answers.
-TUNNEL_GUARD_LINE="$(timeout 600 bash "$APP_DIR/infra/poc/tunnel-guard.sh" check 2>>"$LOG" \
-  | grep -E '^state=' | tail -1)" || TUNNEL_GUARD_LINE=""
+# D-TUNNEL-GUARD, D-UPDATES: watch the pinned service images (the tunnel
+# connector first) before anything that needs the database, so a stuck or
+# failed cloudflared is restarted or put back to the last image that worked
+# even while the portal itself is down. One line of key=value words per
+# service, stored below once the database answers.
+GUARD_LINES="$(timeout 600 bash "$APP_DIR/infra/poc/image-guard.sh" check 2>>"$LOG" \
+  | grep -E '^service=[a-z]+ ' | head -10)" || GUARD_LINES=""
 
 env_value() { grep -E "^$1=" "$APP_DIR/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -119,35 +120,65 @@ UPDATE core_updatestatus
        || jsonb_build_object('tunnel_orphans', :'orphans', 'orphans_at', :'now')
  WHERE id = 1;
 SQL
-# The tunnel connector (D-TUNNEL-GUARD): its health, the version running, the
-# one this release pins, a held-back version, what the guard last did and
-# cloudflared's newest release. Each value reduced to safe characters
-# (tunnel_guard_value), through psql variables.
-if [ -n "$TUNNEL_GUARD_LINE" ]; then
-  psql_run -v st="$(tunnel_guard_value state 'a-z' <<<"$TUNNEL_GUARD_LINE")" \
-    -v run="$(tunnel_guard_value running '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v pin="$(tunnel_guard_value pinned '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v held="$(tunnel_guard_value held '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v held_at="$(tunnel_guard_value held_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
-    -v bad="$(tunnel_guard_value bad_since '0-9' <<<"$TUNNEL_GUARD_LINE")" \
-    -v ev="$(tunnel_guard_value event 'a-z-' <<<"$TUNNEL_GUARD_LINE")" \
-    -v ev_at="$(tunnel_guard_value event_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
-    -v ev_a="$(tunnel_guard_value event_a '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v ev_b="$(tunnel_guard_value event_b '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v lat="$(tunnel_guard_value latest '0-9.' <<<"$TUNNEL_GUARD_LINE")" \
-    -v lat_at="$(tunnel_guard_value latest_at '0-9' <<<"$TUNNEL_GUARD_LINE")" \
+# The service images (D-TUNNEL-GUARD, D-UPDATES): each one's health, the tag
+# running, the one this release pins, a held-back tag, what the guard last
+# did and (cloudflared) the newest release, as guard_<service>. Each value
+# reduced to safe characters (lib.sh guard_value), through psql variables.
+while IFS= read -r line; do
+  svc="$(guard_value service 'a-z' <<<"$line")"
+  guard_repo "$svc" >/dev/null 2>&1 || continue
+  psql_run -v key="guard_$svc" -v st="$(guard_value state 'a-z' <<<"$line")" \
+    -v run="$(guard_value running 'A-Za-z0-9.-' <<<"$line")" \
+    -v pin="$(guard_value pinned 'A-Za-z0-9.-' <<<"$line")" \
+    -v held="$(guard_value held 'A-Za-z0-9.-' <<<"$line")" \
+    -v held_at="$(guard_value held_at '0-9' <<<"$line")" \
+    -v bad="$(guard_value bad_since '0-9' <<<"$line")" \
+    -v ev="$(guard_value event 'a-z-' <<<"$line")" \
+    -v ev_at="$(guard_value event_at '0-9' <<<"$line")" \
+    -v ev_a="$(guard_value event_a 'A-Za-z0-9.-' <<<"$line")" \
+    -v ev_b="$(guard_value event_b 'A-Za-z0-9.-' <<<"$line")" \
+    -v lat="$(guard_value latest '0-9.' <<<"$line")" \
+    -v lat_at="$(guard_value latest_at '0-9' <<<"$line")" \
     -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET host_security = host_security || jsonb_build_object(
-         'tunnel_sw', :'st', 'tunnel_running', :'run', 'tunnel_pinned', :'pin',
-         'tunnel_held', :'held', 'tunnel_held_at', :'held_at', 'tunnel_bad_since', :'bad',
-         'tunnel_event', :'ev', 'tunnel_event_at', :'ev_at',
-         'tunnel_event_a', :'ev_a', 'tunnel_event_b', :'ev_b',
-         'tunnel_latest', :'lat', 'tunnel_latest_at', :'lat_at',
-         'tunnel_sw_at', :'now')
+         :'key', jsonb_build_object(
+           'state', :'st', 'running', :'run', 'pinned', :'pin',
+           'held', :'held', 'held_at', :'held_at', 'bad_since', :'bad',
+           'event', :'ev', 'event_at', :'ev_at', 'event_a', :'ev_a', 'event_b', :'ev_b',
+           'latest', :'lat', 'latest_at', :'lat_at'),
+         'guard_at', :'now')
  WHERE id = 1;
 SQL
-fi
+done <<<"$GUARD_LINES"
+# The server's own software (D-UPDATES): Docker, Compose, containerd, Buildx,
+# Falco (host-updates.sh, guarded weekly) and Ubuntu's automatic security
+# updates, as hostpkg_<component>. Values reduced to safe characters.
+HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/dev/null \
+  | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""
+while IFS= read -r line; do
+  comp="$(guard_value component 'a-z' <<<"$line")"
+  case "$comp" in docker|compose|containerd|buildx|falco|ubuntu) ;; *) continue ;; esac
+  psql_run -v key="hostpkg_$comp" \
+    -v ver="$(guard_value version 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v res="$(guard_value result 'a-z-' <<<"$line")" \
+    -v at="$(guard_value at '0-9' <<<"$line")" \
+    -v from="$(guard_value from 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v to="$(guard_value to 'A-Za-z0-9.:~+-' <<<"$line")" \
+    -v run="$(guard_value run 'a-z-' <<<"$line")" \
+    -v run_at="$(guard_value run_at '0-9' <<<"$line")" \
+    -v pending="$(guard_value pending '0-9' <<<"$line")" \
+    -v security="$(guard_value security '0-9' <<<"$line")" \
+    -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object(
+         :'key', jsonb_build_object(
+           'version', :'ver', 'result', :'res', 'at', :'at', 'from', :'from', 'to', :'to',
+           'run', :'run', 'run_at', :'run_at', 'pending', :'pending', 'security', :'security'),
+         'hostpkg_at', :'now')
+ WHERE id = 1;
+SQL
+done <<<"$HOSTPKG_LINES"
 # The agent's public key for secrets typed in the browser (D136).
 publish_agent_key
 

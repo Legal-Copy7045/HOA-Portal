@@ -1,0 +1,442 @@
+"""The server's own software (D-UPDATES, owner 2026-12-21: "is there anything
+else we should be checking for to keep updated?").
+
+infra/poc/host-updates.sh runs here against fakes: dpkg-query, apt-cache and
+apt-get read and write a small package table, docker answers from files, and
+the agent's lock is a file in the test's folder. The panel and the "Server
+updates" health check read a stored agent report."""
+
+from __future__ import annotations
+
+import datetime
+import shutil
+import subprocess  # nosec B404 - runs the repository's own scripts
+from pathlib import Path
+
+import pytest
+from django.utils import timezone
+
+POC = Path("infra/poc")
+BASH = shutil.which("bash")
+needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
+NOW = 1_800_000_000
+
+
+@pytest.fixture
+def host(tmp_path):
+    """A server: installed versions in pkgs/<name>, candidates in cand/<name>;
+    apt-get install moves installed to what it is asked for (or fails when
+    $VM/apt_fails exists); docker says every container is healthy unless
+    $VM/unhealthy exists (or, after an install, $VM/unhealthy_after)."""
+    (tmp_path / "pkgs").mkdir()
+    (tmp_path / "cand").mkdir()
+    (tmp_path / "app").mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    vm = str(tmp_path)
+    scripts = {
+        "dpkg-query": (
+            f'VM="{vm}"; pkg="${{@: -1}}"\n'
+            '[ -f "$VM/pkgs/$pkg" ] || exit 1\n'
+            'echo "install ok installed $(cat "$VM/pkgs/$pkg")"\n'
+        ),
+        "dpkg": (
+            # dpkg --compare-versions a gt b, numeric dotted compare
+            '[ "$1" = --compare-versions ] || exit 0\n'
+            '[ "$(printf "%s\\n%s\\n" "$2" "$4" | sort -V | tail -1)" = "$2" ] && [ "$2" != "$4" ]\n'
+        ),
+        "apt-cache": (
+            f'VM="{vm}"; pkg="${{@: -1}}"\n'
+            'echo "$pkg:"; echo "  Installed: x"; echo "  Candidate: $(cat "$VM/cand/$pkg" 2>/dev/null || echo "(none)")"\n'
+        ),
+        "apt-get": (
+            f'VM="{vm}"\n'
+            'echo "apt-get $*" >> "$VM/apt.log"\n'
+            '[ "$1" = update ] && exit 0\n'
+            '[ -f "$VM/apt_fails" ] && exit 100\n'
+            'for a in "$@"; do case "$a" in -*|install) ;; *=*) echo "${a#*=}" > "$VM/pkgs/${a%%=*}" ;;\n'
+            '  *) [ -f "$VM/cand/$a" ] && cp "$VM/cand/$a" "$VM/pkgs/$a" ;; esac; done\n'
+            '[ -f "$VM/unhealthy_after" ] && touch "$VM/unhealthy"\n'
+            '[ -f "$VM/rollback_heals" ] && case "$*" in *allow-downgrades*) rm -f "$VM/unhealthy" ;; esac\n'
+            "exit 0\n"
+        ),
+        "docker": (
+            f'VM="{vm}"\n'
+            'echo "docker $*" >> "$VM/docker.log"\n'
+            'case "$*" in\n'
+            '  *" ps -q "*) echo abc123 ;;\n'
+            '  *"inspect -f {{.State.Status}}/"*) if [ -f "$VM/unhealthy" ]; then echo running/unhealthy; else echo running/healthy; fi ;;\n'
+            "  info*) exit 0 ;;\n"
+            "esac\n"
+            "exit 0\n"
+        ),
+        "systemctl": f'echo "systemctl $*" >> "{vm}/systemctl.log"\nexit 0\n',
+        "flock": "exit 0\n",
+    }
+    for name, body in scripts.items():
+        p = bin_dir / name
+        p.write_text("#!/usr/bin/env bash\n" + body)
+        p.chmod(0o755)
+    return tmp_path
+
+
+def _pkgs(host: Path, **versions):
+    for name, v in versions.items():
+        (host / "pkgs" / name.replace("_", "-")).write_text(v + "\n")
+
+
+def _cands(host: Path, **versions):
+    for name, v in versions.items():
+        (host / "cand" / name.replace("_", "-")).write_text(v + "\n")
+
+
+def _run(host: Path, cmd="run", now=NOW) -> subprocess.CompletedProcess:
+    env = {
+        "PATH": f"{host}/bin:/usr/bin:/bin",
+        "HOST_UPDATES_TEST": "1",
+        "HOST_UPDATES_APP_DIR": str(host / "app"),
+        "HOST_UPDATES_DIR": str(host / "state"),
+        "HOST_UPDATES_LOCK": str(host / "lock"),
+        "HOST_UPDATES_NOW": str(now),
+        "HOST_UPDATES_WAIT": "0",
+        "HOST_UPDATES_POLL": "0",
+        "IMAGE_GUARD_DIR": str(host / "guard"),
+        "HOA_EGRESS_BIN": str(host / "none"),
+    }
+    return subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, str(POC / "host-updates.sh"), cmd],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=600,
+    )
+
+
+def _state(host: Path, name: str) -> str:
+    p = host / "state" / name
+    return p.read_text().strip() if p.exists() else ""
+
+
+DOCKER = {"docker_ce": "5:29.1.0-1", "docker_ce_cli": "5:29.1.0-1", "containerd.io": "1.7.30-1"}
+
+
+@needs_bash
+def test_newer_docker_is_installed_checked_and_recorded(host):
+    _pkgs(host, **DOCKER, docker_compose_plugin="2.40.0-1")
+    _cands(
+        host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1", docker_compose_plugin="2.40.0-1"
+    )
+    result = _run(host)
+    assert result.returncode == 0, result.stderr
+    assert "Updated and checked: docker-ce docker-ce-cli" in result.stdout
+    assert (host / "pkgs" / "docker-ce").read_text().strip() == "5:29.2.0-1"
+    assert _state(host, "docker").split()[0::2] == ["updated", "5:29.1.0-1"]
+    assert _state(host, "docker").split()[-1] == "5:29.2.0-1"
+    assert _state(host, "run").startswith("updated ")
+    apt = (host / "apt.log").read_text()
+    assert "--only-upgrade docker-ce docker-ce-cli" in apt
+    assert "docker-compose-plugin" not in apt.split("update", 1)[-1]  # already current
+    # The portal was brought back and checked, tunnel included.
+    assert "up -d --wait" in (host / "docker.log").read_text()
+
+
+@needs_bash
+def test_an_update_that_leaves_the_portal_unhealthy_is_put_back(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1", docker_ce_cli="5:29.2.0-1")
+    (host / "unhealthy_after").write_text("")
+    (host / "rollback_heals").write_text("")
+    result = _run(host)
+    assert result.returncode == 0
+    assert "putting back docker-ce=5:29.1.0-1 docker-ce-cli=5:29.1.0-1" in result.stderr
+    assert (host / "pkgs" / "docker-ce").read_text().strip() == "5:29.1.0-1"
+    assert _state(host, "docker").startswith("rolled-back ")
+    assert _state(host, "run").startswith("rolled-back ")
+    assert "systemctl restart docker" in (host / "systemctl.log").read_text()
+
+
+@needs_bash
+def test_a_rollback_that_does_not_heal_is_reported_as_failed(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1")
+    (host / "unhealthy_after").write_text("")
+    result = _run(host)
+    assert "needs a person" in result.stderr
+    assert _state(host, "run").startswith("failed ")
+
+
+@needs_bash
+def test_nothing_is_touched_while_the_portal_is_unhealthy(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:29.2.0-1")
+    (host / "unhealthy").write_text("")
+    result = _run(host)
+    assert "not healthy now; not updating" in result.stderr
+    assert not (host / "apt.log").exists()
+    assert _state(host, "run").startswith("skipped-unhealthy ")
+
+
+@needs_bash
+def test_everything_current_changes_nothing(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, **{k.replace("_", "-"): v for k, v in DOCKER.items()})
+    result = _run(host)
+    assert "Everything is current." in result.stdout
+    assert "install" not in (host / "apt.log").read_text()
+    assert _state(host, "run").startswith("current ")
+
+
+@needs_bash
+def test_an_older_candidate_is_never_a_downgrade(host):
+    _pkgs(host, **DOCKER)
+    _cands(host, docker_ce="5:28.0.0-1")
+    _run(host)
+    assert _state(host, "run").startswith("current ")
+
+
+@needs_bash
+def test_falco_is_restarted_and_checked(host):
+    _pkgs(host, **DOCKER, falco="0.42.0")
+    _cands(host, falco="0.42.1")
+    result = _run(host)
+    assert "Updated and checked: falco" in result.stdout
+    assert "is-active --quiet falco-modern-bpf.service" in (host / "systemctl.log").read_text()
+    # Docker was not touched, so the portal was not restarted.
+    assert "up -d" not in (host / "docker.log").read_text()
+
+
+@needs_bash
+def test_without_dockers_packages_nothing_is_managed(host):
+    result = _run(host)
+    assert "nothing to update" in result.stdout
+    assert _state(host, "run").startswith("not-managed ")
+
+
+@needs_bash
+def test_the_report_is_one_safe_line_per_component(host):
+    _pkgs(host, **DOCKER, falco="0.42.0")
+    _cands(host, docker_ce="5:29.2.0-1")
+    _run(host)
+    lines = _run(host, "report").stdout.splitlines()
+    comps = [ln.split()[0] for ln in lines]
+    assert comps == [
+        "component=docker",
+        "component=containerd",
+        "component=falco",
+        "component=ubuntu",
+    ]
+    docker = dict(w.split("=", 1) for w in lines[0].split())
+    assert docker["version"] == "5:29.2.0-1" and docker["result"] == "updated"
+    assert docker["from"] == "5:29.1.0-1" and docker["run"] == "updated"
+
+
+@needs_bash
+def test_a_strange_version_never_reaches_the_report(host):
+    _pkgs(host, docker_ce="5:29.1.0-1$(touch pwned);x", docker_ce_cli="1")
+    line = _run(host, "report").stdout.splitlines()[0]
+    assert "$(" not in line and ";" not in line
+    assert not Path("pwned").exists()
+
+
+def test_the_timer_and_the_agent_report_are_wired():
+    start = (POC / "start-portal.sh").read_text()
+    assert 'host-updates.sh" install-timer' in start
+    script = (POC / "host-updates.sh").read_text()
+    assert "OnCalendar=Sun *-*-* 04:30:00" in script and "Persistent=true" in script
+    # Never at the same time as an update or a server task: the agent's lock.
+    assert 'LOCK="${HOST_UPDATES_LOCK:-/run/hoa-portal-agent.lock}"' in script
+    assert "flock -w 1800 8" in script
+    agent = (POC / "portal-agent.sh").read_text()
+    assert 'host-updates.sh" report' in agent
+    assert 'case "$comp" in docker|compose|containerd|buildx|falco|ubuntu) ;;' in agent
+    assert "'hostpkg_at', :'now'" in agent
+
+
+# --- The panel and the health check ------------------------------------------------------------
+
+
+def _report(**extra):
+    from core.models import UpdateStatus
+
+    now = int(timezone.now().timestamp())
+    states = {
+        "run_at": str(now),
+        "guard_at": str(now),
+        "hostpkg_at": str(now),
+        "guard_cloudflared": {"state": "healthy", "running": "2026.12.0", "pinned": "2026.12.0"},
+        "guard_clamav": {"state": "healthy", "running": "1.5.5", "pinned": "1.5.5"},
+        "guard_postgres": {
+            "state": "healthy",
+            "running": "16.16-alpine",
+            "pinned": "16.16-alpine",
+            "event": "updated",
+            "event_a": "16.15-alpine",
+            "event_b": "16.16-alpine",
+            "event_at": str(now - 3600),
+        },
+        "hostpkg_docker": {
+            "version": "5:29.2.0-1",
+            "result": "updated",
+            "at": str(now - 86400),
+            "from": "5:29.1.0-1",
+            "to": "5:29.2.0-1",
+            "run": "updated",
+            "run_at": str(now - 86400),
+        },
+        "hostpkg_ubuntu": {
+            "version": "24.04",
+            "at": str(now - 3600),
+            "pending": "3",
+            "security": "0",
+        },
+    }
+    for key, value in extra.items():
+        if isinstance(value, dict) and isinstance(states.get(key), dict):
+            states[key] = {**states[key], **value}
+        else:
+            states[key] = value
+    UpdateStatus.objects.update_or_create(
+        pk=1, defaults={"host_security": states, "agent_seen_at": timezone.now()}
+    )
+    return now
+
+
+@pytest.mark.django_db
+def test_the_panel_lists_each_component_with_its_last_change():
+    from core import updates_panel
+
+    _report()
+    info = updates_panel.panel()
+    names = [r["name"] for r in info["rows"]]
+    assert names == [
+        "Portal",
+        "Tunnel connector",
+        "Malware scanner",
+        "Database",
+        "Docker Engine",
+        "Ubuntu security updates",
+    ]
+    rows = {r["key"]: r for r in info["rows"]}
+    assert rows["postgres"]["change"] == "Updated from 16.15-alpine to 16.16-alpine"
+    assert rows["docker"]["change"] == "Updated from 5:29.1.0-1 to 5:29.2.0-1"
+    assert rows["ubuntu"]["change"] == "Nothing waiting (3 other updates not installed)"
+    assert not info["problems"]
+
+
+@pytest.mark.django_db
+def test_no_report_means_no_panel_and_no_check():
+    from core import health, updates_panel
+
+    assert updates_panel.panel() is None
+    assert health._server_updates() is None
+
+
+@pytest.mark.django_db
+def test_the_check_passes_when_all_is_well():
+    from core import health
+
+    assert "server_updates" in [k for k, _l, _f in health.CHECKS]
+    _report()
+    ok, detail = health._server_updates()
+    assert ok and "last weekly run: updated and checked" in detail
+
+
+@pytest.mark.django_db
+def test_a_rolled_back_weekly_update_fails_until_a_later_good_run():
+    from core import health
+
+    now = int(timezone.now().timestamp())
+    rolled = {
+        "result": "rolled-back",
+        "at": str(now - 60),
+        "from": "5:29.3.0-1",
+        "to": "5:29.2.0-1",
+        "run": "rolled-back",
+        "run_at": str(now - 60),
+    }
+    _report(hostpkg_docker=rolled)
+    ok, detail = health._server_updates()
+    assert not ok
+    assert "Docker Engine: 5:29.3.0-1 did not work; went back to 5:29.2.0-1" in detail
+    _report(hostpkg_docker={**rolled, "run": "current", "run_at": str(now + 600000)})
+    assert health._server_updates()[0] is True
+
+
+@pytest.mark.django_db
+def test_a_held_back_clamav_and_an_unhealthy_database_after_an_update_fail():
+    from core import health
+
+    now = int(timezone.now().timestamp())
+    _report(guard_clamav={"held": "1.5.4", "pinned": "1.5.5", "running": "1.5.4"})
+    ok, detail = health._server_updates()
+    assert not ok and "Malware scanner: Held back: 1.5.5 was not healthy, so 1.5.4 runs" in detail
+    _report(guard_postgres={"state": "bad", "bad_since": str(now - 600)})
+    ok, detail = health._server_updates()
+    assert not ok and "Database: Not healthy since the update to 16.16-alpine" in detail
+
+
+@pytest.mark.django_db
+def test_a_stopped_weekly_run_and_stopped_ubuntu_updates_fail():
+    from core import health
+
+    now = int(timezone.now().timestamp())
+    _report(hostpkg_docker={"run": "current", "run_at": str(now - 16 * 86400)})
+    ok, detail = health._server_updates()
+    assert not ok and "has not run for over two weeks" in detail
+    _report(hostpkg_ubuntu={"at": str(now - 4 * 86400)})
+    ok, detail = health._server_updates()
+    assert not ok and "Automatic security updates have not run for 4 days" in detail
+
+
+@pytest.mark.django_db
+def test_the_tunnel_is_left_to_its_own_check():
+    from core import health
+
+    _report(guard_cloudflared={"held": "2026.11.1"})
+    assert health._server_updates()[0] is True
+
+
+@pytest.mark.django_db
+def test_strange_values_never_reach_the_panel():
+    from core import updates_panel
+
+    _report(
+        hostpkg_docker={"version": "<b>x</b>", "result": "<script>", "run": "evil"},
+        guard_clamav={"running": "1.5.5'; drop", "state": "evil"},
+    )
+    rows = {r["key"]: r for r in updates_panel.panel()["rows"]}
+    assert rows["docker"]["version"] == "" and rows["docker"]["change"] == ""
+    assert rows["clamav"]["version"] == "1.5.5"  # the pinned one; the running value is refused
+
+
+@pytest.mark.django_db
+def test_the_updates_page_shows_the_panel_to_sysadmins_only(client):
+    from community.models import Role
+    from community.tests.factories import LotFactory, make_member
+    from core import sysadmin
+
+    _report()
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(sysadmin.url("updates")).content.decode()
+    panel = page.split('id="server-updates"', 1)[1].split("</section>", 1)[0]
+    assert "Docker Engine" in panel and "Updated from 5:29.1.0-1 to 5:29.2.0-1" in panel
+    assert "Last weekly run" in panel and ".sh" not in panel and "sudo" not in panel
+    client.force_login(make_member(board=True, lots=[LotFactory()]))
+    assert 'id="server-updates"' not in client.get(sysadmin.url("updates")).content.decode()
+
+
+@pytest.mark.django_db
+def test_a_failing_check_opens_the_panel_and_marks_the_area():
+    from core import sysadmin
+    from core.dashboard import CHECK_ACTIONS, CHECK_IMPACT
+
+    assert CHECK_ACTIONS["server_updates"][1:] == ("area:updates", "#server-updates")
+    assert CHECK_IMPACT["server_updates"]
+    assert sysadmin.check_href({"anchor": "server-updates"}).endswith("#server-updates")
+
+
+def test_weekly_and_daily_limits():
+    from core import updates_panel
+
+    assert updates_panel.WEEKLY_LATE_DAYS == 15 and updates_panel.UBUNTU_LATE_DAYS == 3
+    assert datetime.timedelta(days=1) == updates_panel.AFTER_UPDATE

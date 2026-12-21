@@ -2,7 +2,7 @@
 to be a way to keep the Cloudflare tunnel up to date, and auto recover if it
 fails to update").
 
-The VM is out of reach: infra/poc/tunnel-guard.sh runs here against a fake
+The VM is out of reach: infra/poc/image-guard.sh runs here against a fake
 docker (its container state comes from files the test writes) and a fake git
 (cloudflared's release tags); the compose file, the agent and the scripts are
 read; the health check and the Updates card read a stored agent report."""
@@ -24,6 +24,10 @@ needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
 OLD = "cloudflare/cloudflared:2026.11.1@sha256:" + "a" * 64
 NEW = "cloudflare/cloudflared:2026.12.0@sha256:" + "b" * 64
 NEWER = "cloudflare/cloudflared:2027.1.0@sha256:" + "c" * 64
+CLAM_OLD = "clamav/clamav:1.5.4@sha256:" + "d" * 64
+CLAM_NEW = "clamav/clamav:1.5.5@sha256:" + "e" * 64
+PG_OLD = "postgres:16.15-alpine@sha256:" + "1" * 64
+PG_NEW = "postgres:16.16-alpine@sha256:" + "2" * 64
 NOW = 1_800_000_000
 
 
@@ -52,20 +56,22 @@ def vm(tmp_path):
     app.mkdir()
     (app / "docker-compose.tunnel.yml").write_text(
         f"services:\n  cloudflared:\n    image: {NEW}\n    restart: unless-stopped\n"
+        f"  clamav:\n    image: {CLAM_NEW}\n"
     )
-    (tmp_path / "guard").mkdir()
+    (app / "docker-compose.yml").write_text(f"services:\n  postgres:\n    image: {PG_NEW}\n")
+    (tmp_path / "guard" / "cloudflared").mkdir(parents=True)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    # docker: `ps -aq cloudflared` prints $VM/cf_id; inspect prints $VM/cf_state
-    # ("<status> <health> <started> <image>"); every call is logged.
+    # docker: `ps -aq <service>` prints $VM/id_<service>; inspect <id> prints
+    # $VM/state_<id> ("<status> <health> <started> <image>"); every call is logged.
     (bin_dir / "docker").write_text(
         "#!/usr/bin/env bash\n"
         f'VM="{tmp_path}"\n'
         'echo "docker $*" >> "$VM/docker.log"\n'
+        'last="${@: -1}"\n'
         'case "$*" in\n'
-        '  *"ps -aq cloudflared"*) cat "$VM/cf_id" 2>/dev/null ;;\n'
-        '  *"ps -q cloudflared"*) cat "$VM/cf_id" 2>/dev/null ;;\n'
-        '  *"inspect -f {{.State.Status}}"*) cat "$VM/cf_state" ;;\n'
+        '  *" ps -aq "*|*" ps -q "*) cat "$VM/id_$last" 2>/dev/null ;;\n'
+        '  *"inspect -f {{.State.Status}}"*) cat "$VM/state_$last" ;;\n'
         '  *"com.docker.compose.project"*) echo oak-creek-portal ;;\n'
         '  *"inspect -f {{range"*) echo oak-creek-portal_edge ;;\n'
         "esac\n"
@@ -80,27 +86,36 @@ def vm(tmp_path):
     (bin_dir / "pgrep").write_text(f'#!/usr/bin/env bash\n[ -f "{tmp_path}/busy" ]\n')
     for f in bin_dir.iterdir():
         f.chmod(0o755)
-    (tmp_path / "cf_id").write_text("abc123\n")
+    (tmp_path / "id_cloudflared").write_text("abc123\n")
     return tmp_path
 
 
-def _state(vm: Path, status="running", health="healthy", image=NEW, started="2026-12-21T10:00:00Z"):
-    (vm / "cf_state").write_text(f"{status} {health} {started} {image}\n")
+def _state(
+    vm: Path,
+    status="running",
+    health="healthy",
+    image=NEW,
+    started="2026-12-21T10:00:00Z",
+    service="cloudflared",
+    cid="abc123",
+):
+    (vm / f"id_{service}").write_text(f"{cid}\n")
+    (vm / f"state_{cid}").write_text(f"{status} {health} {started} {image}\n")
 
 
 def _guard(vm: Path, cmd="check", now=NOW, **env) -> subprocess.CompletedProcess:
     full = {
         "PATH": f"{vm}/bin:/usr/bin:/bin",
-        "TUNNEL_GUARD_TEST": "1",
-        "TUNNEL_GUARD_APP_DIR": str(vm / "app"),
-        "TUNNEL_GUARD_DIR": str(vm / "guard"),
-        "TUNNEL_GUARD_NOW": str(now),
-        "TUNNEL_GUARD_NO_LATEST": "1",
+        "IMAGE_GUARD_TEST": "1",
+        "IMAGE_GUARD_APP_DIR": str(vm / "app"),
+        "IMAGE_GUARD_DIR": str(vm / "guard"),
+        "IMAGE_GUARD_NOW": str(now),
+        "IMAGE_GUARD_NO_LATEST": "1",
         "HOA_EGRESS_BIN": str(vm / "none"),
         **env,
     }
     return subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, str(POC / "tunnel-guard.sh"), cmd],
+        [BASH, str(POC / "image-guard.sh"), cmd],
         capture_output=True,
         text=True,
         env=full,
@@ -108,8 +123,8 @@ def _guard(vm: Path, cmd="check", now=NOW, **env) -> subprocess.CompletedProcess
     )
 
 
-def _report(result) -> dict:
-    line = [x for x in result.stdout.splitlines() if x.startswith("state=")][-1]
+def _report(result, service="cloudflared") -> dict:
+    line = [x for x in result.stdout.splitlines() if x.startswith(f"service={service} ")][-1]
     return dict(w.split("=", 1) for w in line.split())
 
 
@@ -120,8 +135,8 @@ def _log(vm: Path) -> str:
     return text
 
 
-def _file(vm: Path, name: str) -> str:
-    p = vm / "guard" / name
+def _file(vm: Path, name: str, service="cloudflared") -> str:
+    p = vm / "guard" / service / name
     return p.read_text().strip() if p.exists() else ""
 
 
@@ -141,7 +156,7 @@ def test_a_healthy_connector_is_remembered_as_the_last_good_version(vm):
 
 @needs_bash
 def test_an_update_that_connects_is_noted(vm):
-    (vm / "guard" / "last-good").write_text(OLD + "\n")
+    (vm / "guard" / "cloudflared" / "last-good").write_text(OLD + "\n")
     _state(vm, image=NEW)
     r = _report(_guard(vm))
     assert (r["event"], r["event_a"], r["event_b"]) == ("updated", "2026.11.1", "2026.12.0")
@@ -153,28 +168,28 @@ def test_an_update_that_connects_is_noted(vm):
 
 @needs_bash
 def test_a_new_version_that_never_connects_is_held_back_after_the_grace_time(vm):
-    (vm / "guard" / "last-good").write_text(OLD + "\n")
+    (vm / "guard" / "cloudflared" / "last-good").write_text(OLD + "\n")
     _state(vm, health="unhealthy", image=NEW)
     # First minute: noted, nothing done yet.
     r = _report(_guard(vm, now=NOW))
     assert r["state"] == "bad" and r["bad_since"] == str(NOW)
     assert "up -d" not in _log(vm)
-    assert not (vm / "guard" / "hold.yml").exists()
+    assert not (vm / "guard" / "cloudflared" / "hold.yml").exists()
     # Three minutes on: back to the last version that connected.
     result = _guard(vm, now=NOW + 180)
     r = _report(result)
     assert r["held"] == "2026.11.1" and r["event"] == "rolled-back"
     assert (r["event_a"], r["event_b"]) == ("2026.12.0", "2026.11.1")
-    hold = (vm / "guard" / "hold.yml").read_text()
+    hold = (vm / "guard" / "cloudflared" / "hold.yml").read_text()
     assert f"services:\n  cloudflared:\n    image: {OLD}\n" in hold
     assert _file(vm, "failed") == NEW
     log = _log(vm)
-    assert f"-f {vm}/guard/hold.yml up -d --no-deps --force-recreate cloudflared" in log
+    assert f"-f {vm}/guard/cloudflared/hold.yml up -d --no-deps --force-recreate cloudflared" in log
 
 
 @needs_bash
 def test_every_portal_script_keeps_the_hold_while_the_same_version_is_pinned(vm):
-    guard = vm / "guard"
+    guard = vm / "guard" / "cloudflared"
     (guard / "failed").write_text(NEW + "\n")
     _guard_hold(vm, OLD)
     out = _lib_apply(vm)
@@ -184,7 +199,7 @@ def test_every_portal_script_keeps_the_hold_while_the_same_version_is_pinned(vm)
 
 @needs_bash
 def test_a_newer_pinned_version_lifts_the_hold(vm):
-    guard = vm / "guard"
+    guard = vm / "guard" / "cloudflared"
     (guard / "failed").write_text(NEW + "\n")
     _guard_hold(vm, OLD)
     (vm / "app" / "docker-compose.tunnel.yml").write_text(
@@ -207,8 +222,8 @@ def test_a_newer_pinned_version_lifts_the_hold(vm):
     ],
 )
 def test_a_hold_file_of_any_other_shape_is_ignored(vm, body):
-    (vm / "guard" / "failed").write_text(NEW + "\n")
-    (vm / "guard" / "hold.yml").write_text(body)
+    (vm / "guard" / "cloudflared" / "failed").write_text(NEW + "\n")
+    (vm / "guard" / "cloudflared" / "hold.yml").write_text(body)
     out = _lib_apply(vm)
     assert "hold.yml" not in out.stdout.splitlines()[-1]
     assert "ignoring" in out.stderr
@@ -216,10 +231,16 @@ def test_a_hold_file_of_any_other_shape_is_ignored(vm, body):
 
 def _guard_hold(vm: Path, ref: str):
     r = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", 'set -euo pipefail; source infra/poc/lib.sh; tunnel_hold_write "$1"', "x", ref],
+        [
+            BASH,
+            "-c",
+            'set -euo pipefail; source infra/poc/lib.sh; guard_hold_write cloudflared "$1"',
+            "x",
+            ref,
+        ],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "TUNNEL_GUARD_DIR": str(vm / "guard")},
+        env={"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")},
         timeout=60,
     )
     assert r.returncode == 0, r.stderr
@@ -231,20 +252,20 @@ def _lib_apply(vm: Path) -> subprocess.CompletedProcess:
             BASH,
             "-c",
             'set -euo pipefail; source infra/poc/lib.sh; APP_DIR="$1"; COMPOSE=(docker compose); '
-            'tunnel_hold_apply; echo "${COMPOSE[*]}"',
+            'image_holds_apply; echo "${COMPOSE[*]}"',
             "x",
             str(vm / "app"),
         ],
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "TUNNEL_GUARD_DIR": str(vm / "guard")},
+        env={"PATH": "/usr/bin:/bin", "IMAGE_GUARD_DIR": str(vm / "guard")},
         timeout=60,
     )
 
 
 @needs_bash
 def test_the_held_version_is_tried_again_after_seven_days(vm):
-    guard = vm / "guard"
+    guard = vm / "guard" / "cloudflared"
     (guard / "failed").write_text(NEW + "\n")
     (guard / "held-at").write_text(f"{NOW}\n")
     _guard_hold(vm, OLD)
@@ -263,7 +284,7 @@ def test_the_held_version_is_tried_again_after_seven_days(vm):
 
 @needs_bash
 def test_a_stuck_connector_on_the_last_good_version_is_recreated_not_rolled_back(vm):
-    (vm / "guard" / "last-good").write_text(NEW + "\n")
+    (vm / "guard" / "cloudflared" / "last-good").write_text(NEW + "\n")
     _state(vm, health="unhealthy", image=NEW)
     _guard(vm, now=NOW)
     r = _report(_guard(vm, now=NOW + 200))
@@ -278,7 +299,7 @@ def test_a_stuck_connector_on_the_last_good_version_is_recreated_not_rolled_back
 
 @needs_bash
 def test_a_missing_connector_is_started(vm):
-    (vm / "cf_id").write_text("")
+    (vm / "id_cloudflared").write_text("")
     _guard(vm, now=NOW)
     r = _report(_guard(vm, now=NOW + 180))
     assert r["state"] == "absent"
@@ -309,22 +330,90 @@ def test_a_container_without_a_health_check_is_left_alone(vm):
     assert r["state"] == "unchecked" and _file(vm, "last-good") == ""
 
 
+# --- ClamAV goes back too; Postgres and the file store are only watched -----------------------
+
+
+@needs_bash
+def test_clamav_that_never_gets_healthy_goes_back_after_thirty_minutes(vm):
+    guard = vm / "guard" / "clamav"
+    guard.mkdir()
+    (guard / "last-good").write_text(CLAM_OLD + "\n")
+    _state(vm, health="unhealthy", image=CLAM_NEW, service="clamav", cid="c1a3a0")
+    _guard(vm, now=NOW)
+    r = _report(_guard(vm, now=NOW + 1700), "clamav")
+    assert r["held"] == "" and "force-recreate clamav" not in _log(vm)
+    r = _report(_guard(vm, now=NOW + 1800), "clamav")
+    assert (r["event"], r["event_a"], r["event_b"], r["held"]) == (
+        "rolled-back",
+        "1.5.5",
+        "1.5.4",
+        "1.5.4",
+    )
+    assert f"-f {vm}/guard/clamav/hold.yml up -d --no-deps --force-recreate clamav" in _log(vm)
+    # Both holds go on every compose command, each in its own file.
+    assert "services:\n  clamav:\n    image: " + CLAM_OLD in (guard / "hold.yml").read_text()
+
+
+@needs_bash
+def test_a_postgres_update_is_noted_and_never_rolled_back(vm):
+    guard = vm / "guard" / "postgres"
+    guard.mkdir()
+    (guard / "last-good").write_text(PG_OLD + "\n")
+    _state(vm, image=PG_NEW, service="postgres", cid="0a0a01")
+    r = _report(_guard(vm), "postgres")
+    assert (r["event"], r["event_a"], r["event_b"]) == ("updated", "16.15-alpine", "16.16-alpine")
+    (guard / "last-good").write_text(PG_OLD + "\n")
+    _state(vm, health="unhealthy", image=PG_NEW, service="postgres", cid="0a0a01")
+    _guard(vm, now=NOW)
+    r = _report(_guard(vm, now=NOW + 86400), "postgres")
+    assert r["state"] == "bad" and r["held"] == ""
+    assert "force-recreate postgres" not in _log(vm)
+    assert not (guard / "hold.yml").exists()
+
+
+@needs_bash
+def test_the_file_store_without_a_health_check_counts_as_working_while_it_runs(vm):
+    (vm / "app" / "docker-compose.yml").write_text(
+        "services:\n  seaweedfs:\n    image: chrislusf/seaweedfs:4.57@sha256:" + "3" * 64 + "\n"
+    )
+    _state(
+        vm,
+        health="none",
+        image="chrislusf/seaweedfs:4.57@sha256:" + "3" * 64,
+        service="seaweedfs",
+        cid="5ea0ee",
+    )
+    assert _report(_guard(vm), "seaweedfs")["state"] == "healthy"
+
+
+@needs_bash
+def test_a_hold_for_one_service_never_names_another(vm):
+    guard = vm / "guard" / "clamav"
+    guard.mkdir()
+    (guard / "failed").write_text(CLAM_NEW + "\n")
+    (guard / "hold.yml").write_text(f"services:\n  cloudflared:\n    image: {OLD}\n")
+    out = _lib_apply(vm)
+    assert "hold.yml" not in out.stdout.splitlines()[-1] and "ignoring" in out.stderr
+
+
 # --- verify, right after an update ------------------------------------------------------------
 
 
 @needs_bash
 def test_verify_holds_a_failing_new_version_back_at_once(vm):
-    (vm / "guard" / "last-good").write_text(OLD + "\n")
+    (vm / "guard" / "cloudflared" / "last-good").write_text(OLD + "\n")
     _state(vm, health="unhealthy", image=NEW)
-    result = _guard(vm, "verify", TUNNEL_GUARD_VERIFY="0", TUNNEL_GUARD_POLL="0")
+    result = _guard(vm, "verify", IMAGE_GUARD_VERIFY="0", IMAGE_GUARD_POLL="0")
     assert result.returncode == 0, result.stderr
     assert "going back to 2026.11.1" in result.stdout
-    assert tuple((vm / "guard" / "hold.yml").read_text().splitlines()[-1:]) == (f"    image: {OLD}",)
+    assert tuple((vm / "guard" / "cloudflared" / "hold.yml").read_text().splitlines()[-1:]) == (
+        f"    image: {OLD}",
+    )
 
 
 @needs_bash
 def test_verify_records_a_connected_update(vm):
-    (vm / "guard" / "last-good").write_text(OLD + "\n")
+    (vm / "guard" / "cloudflared" / "last-good").write_text(OLD + "\n")
     _state(vm)
     result = _guard(vm, "verify")
     assert "The tunnel is connected (cloudflared 2026.12.0)" in result.stdout
@@ -334,9 +423,9 @@ def test_verify_records_a_connected_update(vm):
 @needs_bash
 def test_verify_without_anything_older_only_warns(vm):
     _state(vm, health="unhealthy")
-    result = _guard(vm, "verify", TUNNEL_GUARD_VERIFY="0", TUNNEL_GUARD_POLL="0")
+    result = _guard(vm, "verify", IMAGE_GUARD_VERIFY="0", IMAGE_GUARD_POLL="0")
     assert result.returncode == 0 and "not connected yet" in result.stderr
-    assert not (vm / "guard" / "hold.yml").exists()
+    assert not (vm / "guard" / "cloudflared" / "hold.yml").exists()
 
 
 # --- The newest release from GitHub -------------------------------------------------------------
@@ -349,21 +438,22 @@ def test_the_newest_release_is_looked_up_once_a_day(vm):
         "1111\trefs/tags/2026.9.1\n2222\trefs/tags/2026.12.0\n3333\trefs/tags/2026.10.2\n"
         "4444\trefs/tags/v-not-a-release\n5555\trefs/tags/2027.1.0;rm\n"
     )
-    r = _report(_guard(vm, TUNNEL_GUARD_NO_LATEST=""))
+    r = _report(_guard(vm, IMAGE_GUARD_NO_LATEST=""))
     assert r["latest"] == "2026.12.0" and r["latest_at"] == str(NOW)
     (vm / "git.log").unlink()
-    _guard(vm, now=NOW + 3600, TUNNEL_GUARD_NO_LATEST="")
+    _guard(vm, now=NOW + 3600, IMAGE_GUARD_NO_LATEST="")
     assert not (vm / "git.log").exists()
-    _guard(vm, now=NOW + 86400, TUNNEL_GUARD_NO_LATEST="")
-    assert "ls-remote --tags --refs https://github.com/cloudflare/cloudflared.git" in (
-        vm / "git.log"
-    ).read_text()
+    _guard(vm, now=NOW + 86400, IMAGE_GUARD_NO_LATEST="")
+    assert (
+        "ls-remote --tags --refs https://github.com/cloudflare/cloudflared.git"
+        in (vm / "git.log").read_text()
+    )
 
 
 @needs_bash
 def test_github_unreachable_leaves_the_report_working(vm):
     _state(vm)
-    result = _guard(vm, TUNNEL_GUARD_NO_LATEST="")
+    result = _guard(vm, IMAGE_GUARD_NO_LATEST="")
     assert result.returncode == 0 and _report(result)["latest"] == ""
 
 
@@ -376,34 +466,35 @@ def test_every_script_that_runs_compose_keeps_the_hold():
         text = script.read_text()
         # harden-host.sh's COMPOSE lines are in the scripts it writes (host
         # alerts), which only run `exec web` and have no lib.sh.
-        if "lib.sh" not in text or script.name in ("tunnel-guard.sh", "harden-host.sh"):
+        if "lib.sh" not in text or script.name in ("image-guard.sh", "harden-host.sh"):
             continue
         lines = text.splitlines()
         for i, line in enumerate(lines):
             if line.strip().startswith("COMPOSE=(docker compose --project-directory"):
-                assert lines[i + 1].strip().startswith("tunnel_hold_apply"), (script.name, i)
+                assert lines[i + 1].strip().startswith("image_holds_apply"), (script.name, i)
 
 
 def test_start_portal_checks_the_tunnel_before_cleaning_up_images():
     start = (POC / "start-portal.sh").read_text()
-    assert 'tunnel-guard.sh" verify' in start
-    assert start.index('tunnel-guard.sh" verify') < start.index("free-disk.sh")
-    assert start.index("--wait --wait-timeout 300") < start.index('tunnel-guard.sh" verify')
+    assert 'image-guard.sh" verify' in start
+    assert start.index('image-guard.sh" verify') < start.index("free-disk.sh")
+    assert start.index("--wait --wait-timeout 300") < start.index('image-guard.sh" verify')
 
 
 def test_free_disk_keeps_the_version_to_go_back_to():
     text = (POC / "free-disk.sh").read_text()
-    assert '"$GUARD_DIR/last-good" "$GUARD_DIR/hold.yml"' in text
+    assert '"$GUARD_DIR"/*/last-good "$GUARD_DIR"/*/hold.yml' in text
     assert "PINS+=(" in text
 
 
 def test_the_agent_runs_the_guard_before_it_needs_the_database():
     agent = (POC / "portal-agent.sh").read_text()
-    guard = agent.index('tunnel-guard.sh" check')
+    guard = agent.index('image-guard.sh" check')
     assert agent.index("flock -n 9") < guard < agent.index("pg_isready")
     # Stored through psql variables, each value reduced to safe characters.
-    assert "tunnel_guard_value state 'a-z'" in agent
-    assert "'tunnel_sw_at', :'now'" in agent
+    assert "guard_value state 'a-z'" in agent
+    assert "'guard_at', :'now'" in agent
+    assert 'guard_repo "$svc" >/dev/null 2>&1 || continue' in agent
 
 
 @needs_bash
@@ -424,7 +515,7 @@ def test_report_values_reach_sql_reduced_to_safe_characters(key, chars, expected
         "latest=2027.1.0$(touch\u00a0pwned) *"
     )
     result = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", 'source infra/poc/lib.sh; tunnel_guard_value "$1" "$2"', "x", key, chars],
+        [BASH, "-c", 'source infra/poc/lib.sh; guard_value "$1" "$2"', "x", key, chars],
         input=line,
         capture_output=True,
         text=True,
@@ -448,21 +539,16 @@ def test_no_page_names_the_script():
 # --- The health check and the card --------------------------------------------------------------
 
 
-def _report_row(**states):
+def _report_row(**guard):
     from core.models import UpdateStatus
 
     now = int(timezone.now().timestamp())
-    base = {
-        "run_at": str(now),
-        "tunnel_sw_at": str(now),
-        "tunnel_sw": "healthy",
-        "tunnel_running": "2026.12.0",
-        "tunnel_pinned": "2026.12.0",
-        "tunnel_latest": "2026.12.0",
-    }
-    base.update(states)
+    at = guard.pop("guard_at", str(now))
+    g = {"state": "healthy", "running": "2026.12.0", "pinned": "2026.12.0", "latest": "2026.12.0"}
+    g.update(guard)
+    states = {"run_at": str(now), "guard_at": at, "guard_cloudflared": g}
     UpdateStatus.objects.update_or_create(
-        pk=1, defaults={"host_security": base, "agent_seen_at": timezone.now()}
+        pk=1, defaults={"host_security": states, "agent_seen_at": timezone.now()}
     )
 
 
@@ -482,7 +568,9 @@ def test_no_report_means_not_applicable():
     from core.models import UpdateStatus
 
     assert health._tunnel_software() is None
-    UpdateStatus.objects.create(pk=1, host_security={"falco": "active"}, agent_seen_at=timezone.now())
+    UpdateStatus.objects.create(
+        pk=1, host_security={"falco": "active"}, agent_seen_at=timezone.now()
+    )
     assert health._tunnel_software() is None
 
 
@@ -491,7 +579,7 @@ def test_a_held_back_version_fails_and_says_when_it_is_tried_again():
     from core import health
 
     held_at = int(timezone.now().timestamp())
-    _report_row(tunnel_running="2026.11.1", tunnel_held="2026.11.1", tunnel_held_at=str(held_at))
+    _report_row(running="2026.11.1", held="2026.11.1", held_at=str(held_at))
     ok, detail = health._tunnel_software()
     assert not ok
     assert "2026.12.0 did not connect" in detail and "went back to 2026.11.1" in detail
@@ -504,9 +592,9 @@ def test_down_for_five_minutes_fails_and_a_short_blip_does_not():
     from core import health
 
     now = int(timezone.now().timestamp())
-    _report_row(tunnel_sw="bad", tunnel_bad_since=str(now - 120))
+    _report_row(state="bad", bad_since=str(now - 120))
     assert health._tunnel_software() == (True, "The tunnel connector is reconnecting")
-    _report_row(tunnel_sw="bad", tunnel_bad_since=str(now - 360))
+    _report_row(state="bad", bad_since=str(now - 360))
     ok, detail = health._tunnel_software()
     assert not ok and "not been connected for 6 minutes" in detail
 
@@ -514,12 +602,16 @@ def test_down_for_five_minutes_fails_and_a_short_blip_does_not():
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("running", "latest", "ok"),
-    [("2026.4.0", "2026.12.0", True), ("2026.3.0", "2026.12.0", False), ("2025.12.1", "2027.1.0", False)],
+    [
+        ("2026.4.0", "2026.12.0", True),
+        ("2026.3.0", "2026.12.0", False),
+        ("2025.12.1", "2027.1.0", False),
+    ],
 )
 def test_nine_months_behind_the_newest_fails(running, latest, ok):
     from core import health
 
-    _report_row(tunnel_running=running, tunnel_pinned=running, tunnel_latest=latest)
+    _report_row(running=running, pinned=running, latest=latest)
     result = health._tunnel_software()
     assert result[0] is ok
     if not ok:
@@ -532,7 +624,7 @@ def test_a_stale_report_fails():
     from core import health
 
     old = int(timezone.now().timestamp()) - 30 * 60
-    _report_row(tunnel_sw_at=str(old))
+    _report_row(guard_at=str(old))
     ok, detail = health._tunnel_software()
     assert not ok and "has not reported the tunnel connector" in detail
 
@@ -541,9 +633,7 @@ def test_a_stale_report_fails():
 def test_strange_values_never_reach_the_page():
     from core import tunnel_status
 
-    _report_row(
-        tunnel_running="<b>1</b>", tunnel_event="<script>", tunnel_event_a="x", tunnel_sw="evil"
-    )
+    _report_row(running="<b>1</b>", event="<script>", event_a="x", state="evil")
     info = tunnel_status.summary()
     assert info["running"] == "" and info["event"] == "" and info["state"] == "unknown"
 
@@ -565,19 +655,22 @@ def test_the_updates_page_shows_the_tunnel_card(client):
     from community.tests.factories import make_member
 
     _report_row(
-        tunnel_event="rolled-back",
-        tunnel_event_a="2026.12.0",
-        tunnel_event_b="2026.11.1",
-        tunnel_event_at=str(int(timezone.now().timestamp())),
-        tunnel_held="2026.11.1",
-        tunnel_held_at=str(int(timezone.now().timestamp())),
-        tunnel_running="2026.11.1",
+        event="rolled-back",
+        event_a="2026.12.0",
+        event_b="2026.11.1",
+        event_at=str(int(timezone.now().timestamp())),
+        held="2026.11.1",
+        held_at=str(int(timezone.now().timestamp())),
+        running="2026.11.1",
     )
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     page = client.get("/ops/area/updates/").content.decode()
     card = page.split('id="tunnel-connector"', 1)[1].split("</section>", 1)[0]
     assert "Held back" in card
-    assert "cloudflared 2026.11.1" in card and "2026.12.0 did not connect; went back to 2026.11.1" in card
+    assert (
+        "cloudflared 2026.11.1" in card
+        and "2026.12.0 did not connect; went back to 2026.11.1" in card
+    )
     assert "Newest from Cloudflare" in card
 
 

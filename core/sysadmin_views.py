@@ -160,7 +160,11 @@ def sysadmin_area(request, slug: str):
     if slug == "history":
         ctx.update(_history_page(request))
     if slug == "updates" and can_status:
+        from core import updates_panel
+
         ctx["tunnel"] = _tunnel()
+        ctx["server_updates"] = updates_panel.panel()
+        ctx["run_words"] = updates_panel.RUN_WORDS
     if slug == "files" and can_status:
         ctx["charts"] = [c for c in ops_trends.charts() if c["area"] == "files"]
     elif slug in ("usage", "errors", "backups") and can_status:
@@ -325,8 +329,12 @@ def _area_cards(user, status: dict, tasks: dict) -> list[dict]:
             "success" if backups.get("ok") and not tasks["do_first"] else "warning",
         ),
         "updates": (
-            "Update available" if update.get("behind") else "Up to date",
-            "warning" if update.get("behind") else "success",
+            "Needs attention"
+            if by_area.get("updates")
+            else ("Update available" if update.get("behind") else "Up to date"),
+            "danger"
+            if by_area.get("updates")
+            else ("warning" if update.get("behind") else "success"),
         ),
         "host": (
             "Needs attention" if host.get("host_problem") else "All on",

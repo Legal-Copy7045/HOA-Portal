@@ -858,6 +858,7 @@ _CHECK_SECTION = {
     "reboot_required": "health",
     # D-TUNNEL-GUARD: the Tunnel connector card on Updates and restarts.
     "tunnel_software": "tunnel-connector",
+    "server_updates": "server-updates",
 }
 
 # Checks whose fix is on another page (owner 2026-12-04): the item opens that

@@ -91,7 +91,7 @@ fi
 # here uses both compose files, and cloudflared is on the edge network only
 # (security review E3/E9).
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 if [ -f .env ]; then ensure_compose_file .env; fi
 cloudflared_edge_only
 

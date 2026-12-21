@@ -62,7 +62,7 @@ env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
 reseed_allowed "$(env_value DEPLOYMENT_STAGE)" "$(env_value SEED_DEMO_ALLOWED)" || exit 1
 
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
-tunnel_hold_apply  # D-TUNNEL-GUARD: a held-back cloudflared stays held back
+image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
 OWNER_USER="$(env_value HOA_OWNER_DB_USER)"
 OWNER_PW="$(env_value HOA_OWNER_DB_PASSWORD)"

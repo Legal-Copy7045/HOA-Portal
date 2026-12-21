@@ -92,7 +92,7 @@ services:
     # CI validates the compose files and scans the images, and the merged
     # update reaches the VM through the portal's normal update (System
     # administration -> Updates). No daily pull of "latest" any more.
-    # D-TUNNEL-GUARD: infra/poc/tunnel-guard.sh watches the health check below
+    # D-TUNNEL-GUARD: infra/poc/image-guard.sh watches the health check below
     # and goes back to the last version that connected if a new one does not
     # (its hold.yml overrides only this image line).
     image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254

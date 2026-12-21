@@ -2,11 +2,11 @@
 needs to be a way to keep the Cloudflare tunnel up to date, and auto recover
 if it fails to update").
 
-infra/poc/tunnel-guard.sh runs inside the server agent every minute. It
+infra/poc/image-guard.sh runs inside the server agent every minute. It
 watches cloudflared's health check, puts back the last version that connected
 when a new one does not (a "hold"), recreates a stuck connector, and once a
 day looks up cloudflared's newest release. The agent merges its report into
-``UpdateStatus.host_security`` (``tunnel_*`` keys, stamped ``tunnel_sw_at``).
+``UpdateStatus.host_security`` (``guard_cloudflared``, stamped ``guard_at``).
 This module turns that report into the "Tunnel software" health check and the
 Tunnel connector card on System administration -> Updates and restarts.
 
@@ -58,14 +58,14 @@ def _when(value) -> datetime.datetime | None:
     return datetime.datetime.fromtimestamp(int(raw), tz=datetime.UTC)
 
 
-def _report():
+def _report(service: str = "cloudflared"):
     from core.models import UpdateStatus
 
     status = UpdateStatus.objects.filter(pk=1).first()
     states = (status.host_security if status else None) or {}
-    if not isinstance(states, dict) or "tunnel_sw" not in states:
-        return None, None
-    return status, states
+    if not isinstance(states, dict) or not isinstance(states.get(f"guard_{service}"), dict):
+        return None, None, None
+    return status, states, states[f"guard_{service}"]
 
 
 def summary(now: datetime.datetime | None = None) -> dict | None:
@@ -73,25 +73,25 @@ def summary(now: datetime.datetime | None = None) -> dict | None:
     no agent has reported it (local development, or an older agent)."""
     from core import host_report
 
-    status, states = _report()
-    if states is None:
+    status, states, g = _report()
+    if g is None:
         return None
     now = now or timezone.now()
-    state = str(states.get("tunnel_sw") or "")
+    state = str(g.get("state") or "")
     state = state if state in STATES else "unknown"
-    running = _version(states.get("tunnel_running"))
-    pinned = _version(states.get("tunnel_pinned"))
-    held = _version(states.get("tunnel_held"))
-    latest = _version(states.get("tunnel_latest"))
-    event = str(states.get("tunnel_event") or "")
+    running = _version(g.get("running"))
+    pinned = _version(g.get("pinned"))
+    held = _version(g.get("held"))
+    latest = _version(g.get("latest"))
+    event = str(g.get("event") or "")
     event = event if event in EVENTS else ""
-    event_a = _version(states.get("tunnel_event_a"))
-    event_b = _version(states.get("tunnel_event_b"))
+    event_a = _version(g.get("event_a"))
+    event_b = _version(g.get("event_b"))
     agent_recent = bool(
         status.agent_seen_at and status.agent_seen_at >= now - datetime.timedelta(minutes=5)
     )
-    stale = host_report.stale_minutes(states, "tunnel_sw", now=now)
-    bad_since = _when(states.get("tunnel_bad_since"))
+    stale = host_report.stale_minutes(states, "guard_cloudflared", now=now)
+    bad_since = _when(g.get("bad_since"))
     down_minutes = (
         int((now - bad_since).total_seconds() // 60)
         if bad_since and state in ("bad", "absent")
@@ -99,7 +99,7 @@ def summary(now: datetime.datetime | None = None) -> dict | None:
     )
     newest = max((v for v in (latest, pinned, running) if v), key=_key, default="")
     behind = months_between(running, newest) if running and newest else 0
-    held_at = _when(states.get("tunnel_held_at"))
+    held_at = _when(g.get("held_at"))
     retry_on = held_at + datetime.timedelta(days=7) if held and held_at else None
     if event == "updated":
         event_words = f"Updated from {event_a} to {event_b}"
@@ -122,8 +122,8 @@ def summary(now: datetime.datetime | None = None) -> dict | None:
         "retry_on": retry_on,
         "event": event,
         "event_words": event_words,
-        "event_at": _when(states.get("tunnel_event_at")),
-        "latest_at": _when(states.get("tunnel_latest_at")),
+        "event_at": _when(g.get("event_at")),
+        "latest_at": _when(g.get("latest_at")),
         "stale": stale,
         "agent_recent": agent_recent,
     }

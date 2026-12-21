@@ -74,6 +74,7 @@ CHECK_ACTIONS = {
     "dr_test": ("Open Disaster recovery test", "dr_test", ""),
     "reboot_required": ("Restart the server", "server_reboot", ""),
     "tunnel_software": ("Open Updates and restarts", "area:updates", "#tunnel-connector"),
+    "server_updates": ("Open Updates and restarts", "area:updates", "#server-updates"),
 }
 
 # The fixes the server's agent carries out: while it does not answer, none of
@@ -101,6 +102,7 @@ CHECK_IMPACT = {
     "memory": "The portal may slow down or stop.",
     "tunnel_network": "Part of the server's network protection is not in place.",
     "tunnel_software": "Nobody can reach the portal while the tunnel is not connected.",
+    "server_updates": "The server's own software may miss security fixes or run a failed version.",
     "egress_firewall": "Part of the server's network protection is not in place.",
     "reboot_required": "Installed security updates wait for a restart to take effect.",
     "connections": "The portal may stop answering when the database is full of connections.",

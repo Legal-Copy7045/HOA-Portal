@@ -26,6 +26,7 @@
   {% elif area.slug == "updates" %}
     {% include "core/ops/_tasks_update.html" with update=task_update %}
     {% if can_status %}<div class="grid grid-3">{% include "core/ops/_status_tile_version.html" %}{% include "core/ops/_status_tile_restart.html" %}{% include "core/ops/_status_tile_migrations.html" %}</div>
+    {% include "core/ops/_status_server_updates.html" %}
     {% include "core/ops/_status_tunnel.html" %}{% endif %}
   {% elif area.slug == "host" and can_status %}
     <div class="grid grid-2">{% include "core/ops/_status_tile_host.html" %}</div>
