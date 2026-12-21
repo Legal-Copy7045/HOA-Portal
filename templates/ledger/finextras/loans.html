@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Loans between funds · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / Loans between funds</nav>
+  <div class="page-head"><div><h1>Loans between funds</h1>
+    <p class="subtitle">When the operating fund runs short, the board may lend it money from the reserve under a resolution, with a repayment schedule. A second board member approves each loan. The transfers between the bank accounts are recorded on the loan, so the reserve shows what it is owed and the operating fund what it owes, and the financial statements say so.</p></div></div>
+  <section class="card"><h2>Loans</h2>
+    {% if rows %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Loan</th><th>From → to</th><th class="num">Amount</th><th class="num">Owed now</th><th>Next repayment</th><th>Status</th></tr></thead><tbody>
+      {% for loan, st, b, nd in rows %}<tr><td class="cell-title"><a href="{% url 'interfund_loan' loan.pk %}">{{ loan.number }}</a> · {{ loan.purpose|truncatechars:60 }}</td><td data-label="From → to">{{ loan.get_lender_fund_display }} → {{ loan.get_borrower_fund_display }}</td><td class="num" data-label="Amount">{{ loan.principal_cents|cents }}</td><td class="num" data-label="Owed now">{{ b.outstanding|cents }}</td><td data-label="Next repayment">{% if nd and st == "approved" %}{{ nd.0|date:"M j, Y" }} · {{ nd.1|cents }}{% else %}-{% endif %}</td><td data-label="Status"><span class="status{% if st == 'waiting' %} tone-warning{% elif st == 'approved' %} tone-info{% elif st == 'repaid' %} tone-success{% else %} tone-neutral{% endif %}">{% if st == "waiting" %}Waiting for a second board member{% else %}{{ st|capfirst }}{% endif %}</span></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted">No loan between funds.</p>{% endif %}</section>
+  {% if can_propose %}<section class="card" data-testid="loan-new"><h2>Propose a loan</h2>
+    <form method="post" class="form-grid">{% csrf_token %}
+      <div class="field"><label for="ln-from">Lent by</label><select id="ln-from" name="lender_fund">{% for k, l in funds %}<option value="{{ k }}"{% if k == "reserve" %} selected{% endif %}>{{ l }} fund</option>{% endfor %}</select></div>
+      <div class="field"><label for="ln-to">Lent to</label><select id="ln-to" name="borrower_fund">{% for k, l in funds %}<option value="{{ k }}"{% if k == "operating" %} selected{% endif %}>{{ l }} fund</option>{% endfor %}</select></div>
+      <div class="field"><label for="ln-amount">Amount ($)</label><input id="ln-amount" name="principal" inputmode="decimal" required></div>
+      <div class="field full"><label for="ln-purpose">What it is for</label><input id="ln-purpose" name="purpose" maxlength="300" required></div>
+      <div class="field full"><label for="ln-res">Board resolution</label><input id="ln-res" name="resolution" maxlength="200" required placeholder="e.g. Resolution 2026-07, adopted Nov 12, 2026"></div>
+      <div class="field"><label for="ln-first">First repayment</label><input id="ln-first" type="date" name="first_due" min="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field"><label for="ln-count">Monthly repayments</label><input id="ln-count" name="count" type="number" min="1" max="120" value="12" required></div>
+      <div class="form-actions"><button type="submit">Propose the loan</button></div></form>
+    <p class="small muted">Equal monthly repayments from the first date. A board member other than you approves the loan before any money moves under it.</p></section>{% endif %}
+{% endblock %}

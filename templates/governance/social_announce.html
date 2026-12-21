@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Announce {{ event.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / <a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a> / Announce</div>
+  <div class="page-head"><div><h1>Announce the event</h1>
+    <p class="subtitle">Published at once on Announcements and emailed to everyone, from the {{ committee.name }} committee. No board sign-off is needed.</p></div></div>
+  <section class="card social-form">
+    <p class="small" data-testid="announce-sender">Emails show as from: <strong>{% if sender %}{{ sender }}{% else %}the association's own sender{% endif %}</strong>. Replies go to the committee's inbox, not the board's.</p>
+    <form method="post" class="form-grid">{% csrf_token %}
+      {% include "partials/form_errors.html" with form=form %}
+      {% if form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+      {{ form }}
+      <div class="form-actions field wide"><button type="submit">{% icon "send" %} Publish and email</button> <a class="btn secondary" href="{% url 'event_detail' event.pk %}">Back</a></div>
+    </form>
+    <p class="small muted">Published announcements are never edited; to correct one, publish another.</p>
+  </section>
+{% endblock %}

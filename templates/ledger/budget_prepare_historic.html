@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Prepare a budget from history · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'budgets' %}">Budgets</a> / Prepare a budget from history</nav>
+  <div class="page-head"><div><h1>Prepare a budget from history</h1><p class="subtitle">A draft FY{{ next_year }} budget from the historic FY{{ fiscal_year }} budget (imported, unaudited): each row goes to the expense line of its account in the <a href="{% url 'chart_of_accounts' %}">chart of accounts</a>, and the monthly {% term "term" %} per home is worked out as for any prepared budget.</p></div></div>
+  {% if exists %}<div class="alert warning">{% icon "alert" %}<span>FY{{ next_year }} already has a budget: <a href="{% url 'budget_detail' exists.pk %}">open it</a>.</span></div>{% endif %}
+  <form method="post" class="form-grid">{% csrf_token %}
+  {% if plan.needs %}<section class="card" data-testid="historic-needs"><h2>Choose an expense line ({{ plan.needs|length }})</h2>
+    <p class="small">These accounts have no expense line for invoices and budget lines yet. Choose the line each one goes to{% if can_manage %}, or make the account itself an expense line{% endif %}.</p>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Historic account</th><th class="num">FY{{ fiscal_year }}</th><th>Expense line</th></tr></thead><tbody>
+    {% for r in plan.needs %}<tr><td class="cell-title">{{ r.account }}</td><td class="num" data-label="FY{{ fiscal_year }}">{{ r.annual_cents|cents }}</td><td data-label="Expense line"><label class="sr-only" for="l{{ forloop.counter }}">Expense line for {{ r.account }}</label><select id="l{{ forloop.counter }}" name="line:{{ r.account }}"{% if not can_manage %} disabled{% endif %}><option value="">Choose…</option>{% if r.can_make %}<option value="{{ new_line }}">Make {{ r.chart.label }} an expense line</option>{% endif %}{% for c in categories %}<option value="{{ c.pk }}">{{ c.code }} {{ c.name }}</option>{% endfor %}</select></td></tr>{% endfor %}
+    </tbody></table></div></section>{% endif %}
+  <section class="card"><h2>What the draft takes</h2>
+    <div class="table-wrap"><table class="stack-sm" data-testid="historic-plan"><thead><tr><th>Historic account</th><th>Goes to</th><th class="num">FY{{ fiscal_year }}</th></tr></thead><tbody>
+    {% for r in plan.expense %}<tr><td class="cell-title">{{ r.account }}</td><td data-label="Goes to">{% if r.category %}{{ r.category.code }} {{ r.category.name }}{% else %}<span class="status tone-warning">Choose above</span>{% endif %}</td><td class="num" data-label="FY{{ fiscal_year }}">{{ r.annual_cents|cents }}</td></tr>{% endfor %}
+    {% for r in plan.income %}<tr><td class="cell-title">{{ r.account }}</td><td data-label="Goes to">{% if r.income_source == "assessments" %}Worked out from the expenses{% else %}{% for k, v in income_labels.items %}{% if k == r.income_source %}{{ v }}{% endif %}{% endfor %}{% endif %}</td><td class="num" data-label="FY{{ fiscal_year }}">{{ r.annual_cents|cents }}</td></tr>{% endfor %}
+    {% if plan.reserve_cents %}<tr><td class="cell-title">Transfer to the reserve fund</td><td data-label="Goes to">Reserve contribution (unless the adopted reserve plan's is used)</td><td class="num" data-label="FY{{ fiscal_year }}">{{ plan.reserve_cents|cents }}</td></tr>{% endif %}
+    </tbody></table></div>
+    {% if plan.reserve_fund_rows %}<p class="small muted">The reserve fund's own income and spending ({{ plan.reserve_fund_rows|cents }}) stay out of the operating budget.</p>{% endif %}</section>
+  {% if can_manage and not exists %}<section class="card"><h2>Prepare</h2>
+    <div class="field"><label for="hinc">Increase on expenses (%)</label><input id="hinc" name="increase" value="0" inputmode="decimal" size="5"></div>
+    <div class="field"><label><input type="checkbox" name="reserve" value="1" checked> Reserve contribution from the adopted reserve plan (when there is one)</label></div>
+    <button type="submit" data-testid="prepare-historic">{% for_board "Prepare the draft budget" %}</button></section>{% endif %}
+  </form>
+{% endblock %}

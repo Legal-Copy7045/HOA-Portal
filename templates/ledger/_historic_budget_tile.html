@@ -1,0 +1,13 @@
+{% load portal %}<section class="card budget-tile" data-testid="historic-budget-tile">
+  <div class="bt-title"><h2>{{ t.label }}</h2><span class="status tone-warning">From imported history, unaudited</span></div>
+  {% with s=t.s %}<div class="bt-body">
+    <dl class="bt-figures">
+      <div><dt>Income</dt><dd>{{ s.income_total|cents }}</dd></div>
+      <div><dt>Operating expenses</dt><dd>{{ s.expense_total|cents }}</dd></div>
+      <div><dt>Transfer to the reserve</dt><dd>{{ s.reserve_total|cents }}</dd></div>
+      <div class="bt-total{% if s.net_total < 0 %} bt-negative{% endif %}"><dt>Left over</dt><dd>{{ s.net_total|cents }}</dd></div>
+    </dl>
+    <p class="bt-hint small muted">Read-only: from the imported budget rows and lines.</p>
+  </div>{% endwith %}
+  <div class="bt-actions actions-row" data-testid="budget-actions"><a class="btn" href="{% url 'historic_budget' t.year %}">Open</a></div>
+</section>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Petty cash · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / Petty cash</nav>
+  <div class="page-head"><div><h1>Petty cash</h1>
+    <p class="subtitle">A small cash box with a custodian and a fixed float. Each receipt is charged to an expense account; a replenishment check brings the box back to its float; each month someone other than the custodian counts it. Nothing here is edited or deleted: a wrong receipt is reversed.</p></div></div>
+  {% if setup %}<div class="stats"><div class="stat"><div class="label">Float</div><div class="value">{{ setup.float_cents|cents }}</div></div><div class="stat"><div class="label">Receipts to replenish</div><div class="value">{{ outstanding|cents }}</div></div><div class="stat"><div class="label">The box should hold</div><div class="value" data-testid="petty-expected">{{ expected|cents }}</div></div></div>
+    <p class="small">Custodian: <strong>{{ setup.custodian }}</strong> since {{ setup.from_on|date:"M j, Y" }}.{% if counted %} Counted {{ counted.counted_on|date:"M j" }}{% if counted.difference_cents %}: {{ counted.difference_cents|cents }} difference{% else %}: it agreed{% endif %}.{% else %} <span class="status tone-warning">Not counted this month</span>{% endif %}</p>
+  {% else %}<div class="alert warning">{% icon "alert" %}<span>No petty cash fund yet.{% if can_manage %} Set it up below.{% endif %}</span></div>{% endif %}
+  <div class="split"><div>
+    <section class="card"><h2>Receipts since the last replenishment</h2>
+      {% if receipts %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Paid to · for</th><th>Account</th><th class="num">Amount</th></tr></thead><tbody>{% for r in receipts %}<tr><td class="cell-title">{{ r.spent_on|date:"M j, Y" }}</td><td data-label="Paid to">{{ r.paid_to }} · {{ r.description }}{% if r.reverses_id %} <span class="status tone-neutral">Reversal</span>{% elif r.pk in reversed_ids %} <span class="status tone-neutral">Reversed</span>{% endif %}</td><td data-label="Account">{{ r.account }}</td><td class="num" data-label="Amount">{{ r.amount_cents|cents }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">None.</p>{% endif %}</section>
+    {% if can_record %}<section class="card" id="receipt"><h2>Record a receipt</h2><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="receipt">
+      <div class="field"><label for="pc-date">Date</label><input id="pc-date" type="date" name="spent_on" max="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field"><label for="pc-amount">Amount ($)</label><input id="pc-amount" name="amount" inputmode="decimal" required></div>
+      <div class="field"><label for="pc-to">Paid to</label><input id="pc-to" name="paid_to" maxlength="120" required></div>
+      <div class="field full"><label for="pc-what">What for</label><input id="pc-what" name="description" maxlength="300" required></div>
+      <div class="field full"><label for="pc-acct">Expense account</label><select id="pc-acct" name="account" required><option value="">Choose…</option>{% for a in accounts %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select></div>
+      <div class="form-actions"><button type="submit">Record the receipt</button></div></form>
+      {% if receipts %}<details class="panel"><summary>Reverse a wrong receipt</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="reverse"><div class="field full"><label for="pc-rev">Receipt</label><select id="pc-rev" name="receipt">{% for r in receipts %}{% if not r.reverses_id and r.pk not in reversed_ids %}<option value="{{ r.pk }}">{{ r.spent_on|date:"M j" }} · {{ r.paid_to }} · {{ r.amount_cents|cents }}</option>{% endif %}{% endfor %}</select></div><div class="field full"><label for="pc-why">Why</label><input id="pc-why" name="reason" maxlength="200" required></div><div class="form-actions"><button type="submit" class="secondary">Reverse it</button></div></form></div></details>{% endif %}</section>{% endif %}
+  </div><aside>
+    {% if can_count %}<section class="card" id="count"><h2>Count the box</h2><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="count">
+      <div class="field"><label for="ct-date">Counted on</label><input id="ct-date" type="date" name="counted_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field"><label for="ct-cash">Cash in the box ($)</label><input id="ct-cash" name="cash" inputmode="decimal" required></div>
+      <div class="field full"><label for="ct-note">Note (required when it does not agree)</label><input id="ct-note" name="note" maxlength="300"></div>
+      <div class="form-actions"><button type="submit">Record the count</button></div></form><p class="small muted">Someone other than the custodian counts. It should hold {{ expected|cents }}.</p></section>{% endif %}
+    {% if can_manage and setup %}<section class="card" id="replenish"><h2>Replenish</h2>{% if outstanding > 0 %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="replenish">
+      <div class="field"><label for="rp-date">Check date</label><input id="rp-date" type="date" name="on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field"><label for="rp-no">Check number</label><input id="rp-no" name="check_number" maxlength="20" required></div>
+      <div class="form-actions"><button type="submit">Record a check for {{ outstanding|cents }}</button></div></form>
+      <p class="small muted">Write the check to the custodian. When it clears, code its bank line to "Petty cash".</p>{% else %}<p class="muted small">No receipts to replenish.</p>{% endif %}</section>{% endif %}
+    {% if can_manage %}<section class="card"><details{% if not setup %} open{% endif %}><summary>{% if setup %}Change the custodian or float{% else %}Set up petty cash{% endif %}</summary><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="setup">
+      <div class="field full"><label for="su-who">Custodian</label><select id="su-who" name="custodian">{% for p in custodians %}<option value="{{ p.user_id }}"{% if setup and setup.custodian_id == p.user_id %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="su-float">Float ($)</label><input id="su-float" name="float" inputmode="decimal" value="{% if setup %}{{ setup.float_cents|cents_plain }}{% endif %}" required></div>
+      <div class="field"><label for="su-from">From</label><input id="su-from" type="date" name="from_on" value="{{ today|date:'Y-m-d' }}" required></div>
+      <div class="field full"><label for="su-note">Note</label><input id="su-note" name="note" maxlength="300"></div>
+      <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
+      <p class="small muted">Cash the float by a check from the operating account and code its bank line to "Petty cash".</p></details></section>{% endif %}
+    {% if replenishments %}<section class="card"><h3>Replenishments</h3><ul class="list small">{% for r in replenishments %}<li><span class="grow">{{ r.on|date:"M j, Y" }} · check {{ r.check_number }} · {{ r.receipt_count }} receipt{{ r.receipt_count|pluralize }}</span><span class="num">{{ r.amount_cents|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
+    {% if counts %}<section class="card"><h3>Counts</h3><ul class="list small">{% for c in counts %}<li><span class="grow">{{ c.counted_on|date:"M j, Y" }} · {{ c.counted_by }}{% if c.note %} · {{ c.note }}{% endif %}</span><span class="num">{{ c.cash_cents|cents }}{% if c.difference_cents %} ({{ c.difference_cents|cents }}){% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+  </aside></div>
+{% endblock %}

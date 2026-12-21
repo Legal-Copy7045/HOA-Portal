@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Journal entry {{ entry.number }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{{ list_url }}">Journal entries</a> / {{ entry.number }}</div>
+  <div class="page-head"><div><h1>Journal entry {{ entry.number }}</h1>
+    <p class="subtitle">{{ entry.entry_on|date:"F j, Y" }} · {{ entry.get_basis_display }} · {{ entry.total_cents|cents }}{% if entry.reverses_id %} · reverses <a href="{% url 'journal_entry' entry.reverses_id %}">{{ entry.reverses.number }}</a>{% endif %}</p></div>
+    <div>{% with e=entry %}{% include "ledger/books/_journal_status.html" %}{% endwith %}</div></div>
+  <section class="card" data-testid="journal-lines"><h2>Lines</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th>Fund</th><th class="num">Debit</th><th class="num">Credit</th><th>Memo</th></tr></thead><tbody>
+      {% for ln in lines %}<tr><td class="cell-title">{{ ln.account }}</td><td data-label="Fund">{{ ln.get_fund_display }}</td><td class="num" data-label="Debit">{% if ln.debit_cents %}{{ ln.debit_cents|cents }}{% endif %}</td><td class="num" data-label="Credit">{% if ln.credit_cents %}{{ ln.credit_cents|cents }}{% endif %}</td><td data-label="Memo">{{ ln.memo }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p><strong>Reason:</strong> {{ entry.reason|linebreaksbr }}</p>
+    <p class="small muted">Entered by {{ entry.entered_by.person.display_name|default:"staff" }} on {{ entry.entered_at|date:"M j, Y" }}.{% if decision %} {{ decision.get_outcome_display }}{% if decision.alone %} alone in setup mode{% endif %} by {{ decision.decided_by.person.display_name|default:"a board member" }} on {{ decision.decided_at|date:"M j, Y" }}{% if decision.note %}: “{{ decision.note }}”{% endif %}.{% endif %}</p>
+    {% if files %}<ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'journal_entry_file' entry.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></li>{% endfor %}</ul>{% endif %}
+  </section>
+  {% if can_approve or can_refuse or can_withdraw %}<section class="card" data-testid="journal-decide"><h2>Decide</h2>
+    <form method="post" class="inline-form">{% csrf_token %}<div><label for="jn">Note{% if can_refuse %} (the reason, to refuse){% endif %}</label><input id="jn" name="note" maxlength="500"></div>
+      {% if can_approve %}<button type="submit" name="action" value="approve">Approve</button>{% endif %}
+      {% if can_refuse %}<button type="submit" name="action" value="refuse" class="danger">Refuse</button>{% elif can_withdraw %}<button type="submit" name="action" value="refuse" class="secondary">Withdraw</button>{% endif %}</form>
+    {% if not can_approve %}<p class="small muted">A board member other than the one who entered it approves it.</p>{% endif %}
+  </section>{% endif %}
+  {% if can_reverse %}<section class="card" data-testid="journal-reverse"><h2>Reverse</h2>
+    <form method="post" class="inline-form" data-confirm="Enter a reversing entry? It swaps every line and needs a second board member's approval.">{% csrf_token %}<input type="hidden" name="action" value="reverse">
+      <div><label for="rd">Date</label><input id="rd" type="date" name="entry_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="rr">Reason <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="rr" name="reason" maxlength="500" required></div>
+      <button type="submit" class="secondary">Reverse</button></form></section>{% endif %}
+  {% if reversals %}<section class="card"><h2>Reversals</h2><ul class="list small">{% for r in reversals %}<li><a class="grow" href="{% url 'journal_entry' r.pk %}">{{ r.number }} · {{ r.entry_on|date:"M j, Y" }}</a>{% with e=r %}{% include "ledger/books/_journal_status.html" %}{% endwith %}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

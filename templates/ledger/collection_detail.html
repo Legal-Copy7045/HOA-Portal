@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load portal finance_options send_document %}
+{% block title %}Collection case #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'collections' %}">Collections</a> / Case #{{ obj.pk }}</div>
+  <div class="page-head">
+    <div><h1>Collection case #{{ obj.pk }}</h1><div class="meta">{% status obj.state obj.get_state_display %}<a href="{% url 'lot_ledger' obj.lot_id %}">{{ obj.lot.label }}</a><span class="lot-ref">{{ obj.lot.lot_ref }}</span></div></div>
+    <div class="actions"><div class="amount-big">{{ balance|cents }}</div></div>
+  </div>
+  {% workflow_stages obj %}
+  <div class="split">
+    <div>
+      {% if actions %}<section class="card" aria-labelledby="steps-h">
+        <h2 id="steps-h">Next steps</h2>
+        <form method="post" class="collection-steps" data-shared-note>{% csrf_token %}
+          <div class="field"><label for="case-note">Note for this step{% if note_required_for %} <span class="small muted">(required for {{ note_required_for|join:", " }})</span>{% endif %}</label>
+            <textarea id="case-note" name="note" rows="3"></textarea></div>
+          <div class="wf-actions">
+            {% for t in actions %}<button type="submit" formaction="{% url action_url_name obj.pk t.action %}" class="{% if t.action|is_danger %}danger{% elif not forloop.first %}secondary{% endif %}"{% if t.action|is_danger %} data-confirm="{{ t.label }}: are you sure?"{% endif %}>{{ t.label }}</button>{% endfor %}
+          </div>
+        </form>
+      </section>{% endif %}
+      {% if plan %}<section class="card" data-testid="case-plan"><h2>Payment plan</h2><p class="small">{{ plan.plan.total_cents|cents }} · paid {{ plan.paid_cents|cents }} · {{ plan.status_label }}{% if plan.missed %} · {{ plan.missed|length }} installment{{ plan.missed|length|pluralize }} missed{% endif %}</p><a class="btn secondary" href="{% url 'payment_plan_detail' plan.plan.pk %}">Open the payment plan</a></section>
+      {% elif can_plan %}<section class="card"><h2>Payment plan</h2><p class="small">Agree installments for what is open on the account; another board member approves the plan, and its approval moves this case.</p><a class="btn" href="{% url 'payment_plan_new' obj.pk %}">{% icon "plus" %} Set up payment plan</a></section>{% endif %}
+      <div class="case-history" data-testid="case-history">{% include "partials/workflow.html" with obj=obj actions=None %}</div>
+      {% legal_panel obj %}{# D82: board only, with the feature on #}
+    </div>
+    <aside>{% follow_up_form "collection" obj %}<section class="card"><h3>Letters</h3>
+      {% if next_letter and can_collect %}<form method="post" action="{% url 'collection_letter' obj.pk %}" data-download>{% csrf_token %}<p class="small">Next: <strong>{{ next_letter.label }}</strong>{% if next_letter.due_on %}, due {{ next_letter.due_on|date:"M j, Y" }}{% endif %}.</p><button type="submit">{% icon "download" %} Generate {{ next_letter.label|lower }}</button></form><p class="small muted">Downloads the letter with the statement to print and mail, logs it, and moves the case on.</p>{% endif %}
+      {% if letters %}<ul class="list case-letters" data-testid="case-letters">{% for l in letters %}<li><span class="grow case-letter-text"><span class="case-letter-title">{{ l.get_kind_display }}</span><br><span class="small muted case-letter-meta">{{ l.generated_on|date:"M j, Y" }} · {{ l.amount_cents|cents }} · {% if l.emailed_to %}emailed to {{ l.emailed_to }} address{{ l.emailed_to|pluralize:"es" }}{% else %}paper only{% endif %}</span></span>{% if can_paper_copy %}<form method="post" action="{% url 'collection_paper_copy' obj.pk %}" class="inline" data-confirm="Prepare a paper copy of the {{ l.get_kind_display|lower }} for {{ obj.lot.label }}? It goes to every owner on the deed of this home only, through Paper mail, where you print it and mark it mailed.">{% csrf_token %}<input type="hidden" name="letter" value="{{ l.pk }}"><button type="submit" class="secondary small">{% icon "paper-mail" %} Also prepare a paper copy</button></form>{% endif %}
+        {% with cost=mailing_costs|get_item:l.pk %}{% if cost %}<span class="small muted" data-testid="mailing-cost-{{ l.pk }}">Mailing cost {{ cost.amount_cents|cents }} on the account</span>{% elif can_charge_postage %}<form method="post" action="{% url 'collection_mailing_cost' obj.pk %}" class="inline" data-confirm="Charge this postage to the owner's account, citing the collection policy? It is recorded permanently; a correction is a reversal.">{% csrf_token %}<input type="hidden" name="letter" value="{{ l.pk }}"><label class="sr-only" for="postage-{{ l.pk }}">Postage paid</label><input id="postage-{{ l.pk }}" name="amount" inputmode="decimal" size="6" placeholder="0.00" required><button type="submit" class="secondary small">Charge postage paid</button></form>{% endif %}{% endwith %}</li>{% endfor %}</ul>{% endif %}
+      {% if own_matter %}<p class="board-note small">{{ own_note }}</p>{% endif %}
+      {% if can_collect %}<h3>Reprint</h3><ul class="list">
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'statement' %}">{% icon "download" %} Statement of account</a>{% send_document "collection_notice" obj.pk "statement" compact=False %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'first' %}">{% icon "download" %} First notice + statement</a>{% send_document "collection_notice" obj.pk "first" compact=True %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'second' %}">{% icon "download" %} Second notice + statement (certified)</a>{% send_document "collection_notice" obj.pk "second" compact=True %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'final' %}">{% icon "download" %} Final notice + statement (certified)</a>{% send_document "collection_notice" obj.pk "final" compact=True %}</li></ul>{% endif %}
+      {% if can_packet %}<h3>For counsel</h3><ul class="list"><li><a class="grow" href="{% url 'collection_referral_packet' obj.pk %}" data-testid="referral-packet">{% icon "download" %} Referral packet (statement, notices sent, ledger)</a></li></ul>{% endif %}
+      <p class="small muted">Printed and mailed by the board. Wording: Finance, Letters.</p></section>
+      {% if policy_step %}<section class="card" data-testid="policy-step"><h3>Collection policy</h3><p class="small">{{ policy_step.status }}{% if policy_step.next_key %}<br>Next: <strong>{{ policy_step.next_label }}</strong>, {% if policy_step.due %}due {% else %}on {% endif %}{{ policy_step.due_on|short_date }}{% endif %}</p></section>{% endif %}</aside>
+  </div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Charge-back · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / <a href="{% url 'lot_ledger' cb.lot_id %}">{{ cb.lot.label }}</a> / <a href="{% url 'lot_chargeback' cb.lot_id %}">Charge back a cost</a> / Charge-back</div>
+  <div class="page-head"><div><h1>Charge-back</h1>
+    <p class="subtitle">{{ cb.lot.label }} · {{ cb.amount_cents|cents }} · {{ cb.charge_on|date:"M j, Y" }}</p></div>
+    <div>{% with c=cb %}{% include "ledger/_chargeback_status.html" %}{% endwith %}</div></div>
+  {% if own_matter %}<p class="board-note" data-testid="own-matter">{{ own_note }}</p>{% endif %}
+  <section class="card" data-testid="chargeback-facts"><h2>The charge</h2>
+    <dl class="kv"><dt>Description</dt><dd>{{ cb.description }}</dd><dt>Under</dt><dd>{{ cb.citation_text }}</dd>
+      {% if cb.invoice %}<dt>Recovers</dt><dd><a href="{% url 'invoice_detail' cb.invoice_id %}">{{ cb.invoice.vendor.name }} invoice {{ cb.invoice.number }}</a></dd>{% endif %}
+      <dt>Proposed</dt><dd>{{ cb.proposed_by.person.display_name|default:"a board member" }}, {{ cb.proposed_at|date:"M j, Y" }}</dd>
+      {% if decision %}<dt>{{ decision.get_outcome_display }}</dt><dd>{{ decision.decided_by.person.display_name|default:"a board member" }}, {{ decision.decided_at|date:"M j, Y" }}{% if decision.alone %} (alone in setup mode){% endif %}{% if decision.note %}: “{{ decision.note }}”{% endif %}</dd>{% endif %}
+      {% if entry %}<dt>On the account</dt><dd>{{ entry.posted_on|date:"M j, Y" }} · {{ entry.description }}{% if reversed %} · <strong>reversed</strong>{% endif %}</dd>{% endif %}</dl>
+    {% if files %}<ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'chargeback_file' cb.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></li>{% endfor %}</ul>{% endif %}
+  </section>
+  {% if can_approve or can_refuse or can_withdraw %}<section class="card" data-testid="chargeback-decide"><h2>Decide</h2>
+    <form method="post" class="inline-form">{% csrf_token %}<div><label for="cn">Note{% if can_refuse %} (the reason, to refuse){% endif %}</label><input id="cn" name="note" maxlength="500"></div>
+      {% if can_approve %}<button type="submit" name="action" value="approve" data-confirm="Charge {{ cb.amount_cents|cents }} to this home's account and email the owners? You're acting for the association.">Approve</button>{% endif %}
+      {% if can_refuse %}<button type="submit" name="action" value="refuse" class="danger">Refuse</button>{% elif can_withdraw %}<button type="submit" name="action" value="refuse" class="secondary">Withdraw</button>{% endif %}</form>
+    {% if can_withdraw %}<p class="small muted">A second board member approves or refuses it.</p>{% endif %}
+  </section>{% endif %}
+  {% if can_reverse %}<section class="card" data-testid="chargeback-reverse"><h2>Reverse</h2>
+    <form method="post" class="inline-form" data-confirm="Take this charge off the account? A reversing entry is posted today.">{% csrf_token %}<input type="hidden" name="action" value="reverse">
+      <div><label for="cr">Reason <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cr" name="reason" maxlength="150" required></div>
+      <button type="submit" class="secondary">Reverse</button></form></section>{% endif %}
+{% endblock %}

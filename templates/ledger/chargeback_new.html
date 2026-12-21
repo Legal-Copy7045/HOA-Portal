@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Charge back a cost · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / <a href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a> / Charge back a cost</div>
+  <div class="page-head"><div><h1>Charge back a cost</h1>
+    <p class="subtitle">Charge an association cost to this home's account (a damage repair, a returned-check fee, a legal cost) under the governing rule that allows it. A second board member decides; once approved it is an other charge on the account, the owners are emailed with the rule and how to dispute it, and it shows on the statement.</p></div></div>
+  {% if own_matter %}<p class="board-note" data-testid="own-matter">{{ own_note }}</p>{% endif %}
+  {% if can_propose %}<section class="card" data-testid="chargeback-new"><h2>Propose a charge-back</h2>
+    <form method="post" enctype="multipart/form-data" class="form-grid" novalidate>{% csrf_token %}
+      <div><label for="cb-amount">Amount ($) <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cb-amount" name="amount" inputmode="decimal" placeholder="125.00" value="{{ typed.amount|default:'' }}" required></div>
+      <div><label for="cb-date">Charge date</label><input id="cb-date" type="date" name="charge_on" max="{{ today|date:'Y-m-d' }}" value="{{ typed.charge_on|default:today|date:'Y-m-d' }}"></div>
+      <div class="full"><label for="cb-desc">Description <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cb-desc" name="description" maxlength="160" value="{{ typed.description|default:'' }}" required><p class="help">What the cost is, as the owner will read it on the statement.</p></div>
+      <div><label for="cb-kind">Rule from <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><select id="cb-kind" name="citation_kind">{% for value, label in kinds %}<option value="{{ value }}"{% if typed.citation_kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="cb-cite">Citation <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="cb-cite" name="citation" maxlength="160" placeholder="§7.3 (owner's damage to common elements)" value="{{ typed.citation|default:'' }}" required></div>
+      <div class="full"><label for="cb-inv">Invoice it recovers</label><select id="cb-inv" name="invoice"><option value="">None</option>{% for i in invoices %}<option value="{{ i.pk }}"{% if typed.invoice == i.pk|stringformat:"s" %} selected{% endif %}>{{ i.vendor.name }} · {{ i.number }} · {{ i.invoice_date|date:"M j, Y" }} · {{ i.amount_cents|cents }}</option>{% endfor %}</select></div>
+      <div class="full"><label for="cb-doc">Supporting document (PDF or picture)</label><input id="cb-doc" type="file" name="document" accept=".pdf,.png,.jpg,.jpeg"><p class="help">Board only: the owner sees the charge and the rule, not the document.</p></div>
+      <div class="form-actions"><button type="submit">Propose</button></div>
+    </form></section>{% endif %}
+  <section class="card" data-testid="chargeback-list"><h2>This home's charge-backs</h2>
+    {% if chargebacks %}<ul class="list">{% for c in chargebacks %}<li><a class="grow" href="{% url 'chargeback_detail' c.pk %}">{{ c.description }} · {{ c.citation_text }}</a><span>{{ c.amount_cents|cents }}</span>{% include "ledger/_chargeback_status.html" %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted small">None yet.</p>{% endif %}</section>
+{% endblock %}

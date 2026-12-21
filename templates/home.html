@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% load portal assistant_tags %}
+{% block title %}Dashboard · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+{% if not user.is_authenticated %}
+  <h1>Welcome</h1>
+  <p class="muted">This portal is for owners and board members of {{ SITE_NAME }}. Accounts are by invitation from the board.</p>
+  <p><a class="btn" href="{% url 'account_login' %}">Sign in</a></p>
+{% else %}
+  {% include "partials/dash_live_meeting.html" %}
+  {% with v=dash.variant hd=dash.head name=nav.display_name|cut:" (demo)" fname=nav.display_name|first_name %}
+  {# Plain-language dashboards (owner, 2026-12-02): Board Mode welcomes back by first name and says when the person last signed in (the previous sign-in from the audit log; a shorter line when it was today); Homeowner Mode says hello with the home. The counts are My items' own (side_stats), on the tiles below. #}
+  <div class="page-head hub-head" data-testid="hub-head" data-variant="{{ v|default:'other' }}">
+    <div>
+      {% if v == "home" %}
+        <h1>Hello{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{% if dash.home.address %}Your home: {{ dash.home.address }}{% elif dash.home.tenant_at %}{{ dash.home.tenant_at }}{% else %}{% now "l, F j" %}{% endif %}</p>
+      {% elif v == "auditor" %}
+        <h1>Welcome{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">Read-only access to the books and records</p>
+      {% elif v %}
+        <h1>{% if dash.signin.previous %}Welcome back{% else %}Welcome{% endif %}{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{{ dash.signin.line }}</p>
+      {% else %}
+        <h1>{{ greeting }}, {{ name }}</h1>
+        <p class="subtitle">{% now "l, F j" %}</p>
+      {% endif %}
+    </div>
+    {% if weather_card %}{% include "partials/weather_card.html" with wx=weather_card %}{% endif %}
+  </div>
+  {% endwith %}
+  {% acorn_newcomer as newcomer %}{% if newcomer %}{% include "community/assistant/newcomer.html" %}{% endif %}
+
+  {% if stronger %}<section class="card tone-info" id="stronger-signin" role="status" data-testid="stronger-signin">
+    <div class="card-head"><h2>{% icon "shield" %} Make your sign-in safer</h2></div>
+    <p>You sign in with a code sent to your phone. {{ stronger.why }}</p>
+    <div class="inline-form">
+      <a class="btn" href="{% url 'mfa_index' %}#add-method">Add a passkey or authenticator app</a>
+      <form method="post" action="{% url 'mfa_reminder_dismiss' stronger.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Not now (hide for 30 days)</button></form>
+    </div>
+  </section>{% endif %}
+  {% if paper_fee_notice %}<section class="card tone-warning" id="paper-fee-notice" role="status" data-testid="paper-fee-notice">
+    <div class="card-head"><h2>{% icon "alert" %} From {{ paper_fee_notice.starts }}, paper statements cost {{ paper_fee_notice.amount }}</h2></div>
+    <p><strong>You asked for a paper statement every month. From {{ paper_fee_notice.starts }}, each one adds a {{ paper_fee_notice.amount }} paper statement fee to your account.</strong> Choose email, or turn off monthly paper statements, and there is no fee. Official notices and letters are always free.</p>
+    <div class="inline-form">
+      <a class="btn" href="{% url 'my_profile' %}#notices">Change my choice</a>
+      {% if paper_fee_notice.can_dismiss %}<form method="post" action="{% url 'mfa_reminder_dismiss' paper_fee_notice.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Dismiss</button></form>{% endif %}
+    </div>
+  </section>{% endif %}
+  {% if dash.welcome %}<section class="card welcome">{% icon "home" %}<div class="prose">{{ dash.welcome|linebreaks }}</div></section>{% endif %}
+  {% with o=dash.owner s=dash.staff %}
+  {% if user|can:"history.view_own" and not o and not s %}
+    <section class="card"><h2>Your records</h2>
+      <p class="muted">You no longer own a home here, so your login is read-only. You can still see your own account statements and requests from your time as an owner.</p>
+      <a class="btn" href="{% url 'my_history' %}">{% icon "clock" %} View my history</a>
+      <p class="small" data-testid="former-owner-contact">Questions about your time as an owner? <a href="{% url 'ask_board' %}">Ask the board</a>.</p></section>
+  {% endif %}
+
+  {% if dash.system %}{% with sys=dash.system %}
+    <section class="card" id="system-summary">
+      <div class="card-head"><h2>{% icon "activity" %} System administration</h2><a class="small" href="{% url 'sysadmin_home' %}">Open System administration</a></div>
+      {% if sys.failing %}
+        <div class="alert warning">{% icon "alert" %}<span>{{ sys.failing|length }} of {{ sys.checks }} health check{{ sys.checks|pluralize }} failing.</span></div>
+        {# WT-010: each failing check with the button that fixes it. #}
+        <ul class="list" data-testid="failing-checks">{% for r, fix in sys.failing %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ r.label }}</div><div class="small muted">{{ r.detail }}</div>{% if fix.impact %}<div class="small" data-testid="check-impact">{{ fix.impact }}</div>{% endif %}</div><a class="btn small secondary todo-action" href="{{ fix.url }}">{{ fix.label }}</a></li>{% endfor %}</ul>
+      {% else %}
+        <p><span class="status tone-success">All {{ sys.checks }} health checks pass</span></p>
+      {% endif %}
+      {% with u=sys.update %}{% if u %}<p class="small muted">{% if u.s.state == "failed" %}The last update failed.{% elif u.s.behind %}An update is available ({{ u.s.behind }} change{{ u.s.behind|pluralize }}).{% else %}The portal is up to date.{% endif %}{% if not u.agent_ok %} The update agent on the VM is not running.{% endif %}{% if u.host_problem %} Host security needs attention.{% endif %}</p>{% endif %}{% endwith %}
+    </section>
+  {% endwith %}{% endif %}
+
+  {% if dash.parts %}
+    {% include "partials/dash_parts.html" %}
+    {% if dash.checklist and dash.variant == "home" and not dash.checklist_in_home %}{% include "partials/dash_checklist.html" %}{% endif %}
+  {% elif dash.variant == "auditor" %}
+    {# The auditor's read-only start (0.69.0): no to-dos, no More. #}
+    {% include "partials/dash_hub_auditor.html" %}
+  {% elif dash.variant == "board" %}
+    {# Staff with no home: always Board (or Staff) Mode (WP-008). #}
+    {% include "partials/dash_hub_board.html" %}
+    {% if dash.checklist and not dash.checklist_listed %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>{% endif %}
+    <details class="dash-more" id="more-all" data-testid="more-board"><summary>More: everything waiting, finance at a glance</summary>
+      {% if not dash.shortcuts %}{% include "partials/dash_todos.html" %}{% endif %}
+      {% include "partials/dash_quick.html" %}
+      {% include "partials/dash_finance.html" %}
+      {% include "partials/dash_community.html" with no_news=True %}
+    </details>
+  {% elif dash.variant == "home" %}
+    {% include "partials/dash_hub_home.html" %}
+    {% if dash.checklist and not dash.checklist_listed %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.going %}<details class="dash-more" id="more-home" data-testid="more-home"><summary>More: events you're going to</summary>{% include "partials/dash_community.html" with no_coming=True no_news=True %}</details>{% endif %}
+  {% else %}
+    {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>
+    {% else %}{% include "partials/dash_todos.html" %}{% endif %}
+    {% include "partials/dash_quick.html" %}
+    {% if dash.checklist and not dash.checklist_in_todos %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% include "partials/dash_finance.html" %}
+    {% include "partials/dash_community.html" %}
+  {% endif %}
+
+  {% for m in o.proxy_meetings %}
+    <div class="alert info">{% icon "vote" %}<span><strong>{{ m.title }}</strong>, {{ m.starts_at|date:"l, F j, Y" }}: owners vote at this meeting. Can't attend? <a href="{% url 'meeting_detail' m.pk %}#proxy">Name a proxy to vote for your home</a></span></div>
+  {% endfor %}
+
+
+  {% endwith %}
+{% endif %}
+{% endblock %}

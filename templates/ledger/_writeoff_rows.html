@@ -1,0 +1,9 @@
+{% load portal %}<div class="table-card"><div class="table-wrap"><table class="stack-sm">
+  <thead><tr><th scope="col">Home</th><th scope="col">Reason</th><th scope="col" class="num">Amount</th><th scope="col">Proposed</th><th scope="col">Status</th></tr></thead>
+  <tbody>{% for r in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'writeoff_detail' r.write_off.pk %}">{{ r.write_off.lot.label }}</a></td>
+    <td data-label="Reason">{{ r.write_off.get_reason_display }}</td>
+    <td class="num" data-label="Amount">{{ r.write_off.total_cents|cents }}{% if r.unrecovered_cents and r.unrecovered_cents != r.write_off.total_cents %}<div class="small muted">{{ r.unrecovered_cents|cents }} still written off</div>{% endif %}</td>
+    <td data-label="Proposed">{{ r.write_off.created_at|short_date }}</td>
+    <td data-label="Status"><span class="status {% if r.status == 'approved' %}tone-info{% elif r.status == 'proposed' %}tone-warning{% else %}tone-neutral{% endif %}">{{ r.status_label }}</span></td></tr>
+  {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="dollar" title=empty_title %}</td></tr>{% endfor %}</tbody>
+</table></div></div>
