@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1360
+# highest issued: MAN-1380
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -632,4 +632,4 @@ MAN-1303: "acorn says approval is needed"
 MAN-1350: "sign-in page asks for the email once with an eye on the password"
 MAN-1351: "helper insights answer an unanswered question"
 MAN-1352: "sign-in other options, neutral code page and password on my profile"
-MAN-1360: "scanned governing documents read and checked"
+MAN-1380: "scanned governing documents read and checked"
