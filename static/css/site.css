@@ -3584,13 +3584,11 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .hi-gap { fill: var(--warning); background: var(--warning); }
 .hi-type-bar { min-width: 6rem; }
 .hi-gaps > li { align-items: flex-start; }
-.hi-answer { margin-top: .45rem; }
-.hi-answer > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.hi-answer > summary { list-style: none; cursor: pointer; justify-self: start; }
 .hi-answer > summary::-webkit-details-marker { display: none; }
-.hi-answer[open] > summary { margin-bottom: .5rem; }
-.hi-answer form { display: grid; gap: .4rem; max-width: 40rem; }
+.hi-answer form { max-width: 40rem; }
 .hi-answer textarea { width: 100%; max-width: none; }
-.hi-answer button { width: auto; justify-self: start; }
+.hi-answer form button { width: auto; justify-self: start; }
 .hi-heat { display: block; width: 100%; max-width: 40rem; height: auto; }
 .hi-heat rect { fill: var(--info); }
 .hi-heat .hi-l0 { fill: var(--line-2); }
