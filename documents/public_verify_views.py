@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_http_methods
 
 from documents import esign
@@ -22,26 +23,43 @@ def _limited(request) -> bool:
 
 
 @never_cache
+@csrf_exempt  # checked inside, once the upload limits are set (core.uploads.limit_uploads)
 @require_http_methods(["GET", "POST"])
 def public_verify(request):
     """Upload a signed PDF or type the code from its certificate page."""
+    if request.method == "POST":
+        # The per-client limit and the size limit come before the body is
+        # read: a client over either never has a file received, and a file
+        # that is read stays in memory (never a temporary file on disk).
+        from core.uploads import limit_uploads
+
+        if _limited(request):
+            return render(request, PAGE, {"limited": True}, status=429)
+        ok = limit_uploads(request, esign.VERIFY_MAX_BYTES)
+        return _post(request, ok)
+    return _page(request)
+
+
+@csrf_protect
+def _post(request, ok: bool):
     answer = None
     error = ""
     code = ""
-    if request.method == "POST":
-        if _limited(request):
-            return render(request, PAGE, {"limited": True}, status=429)
+    if not ok or getattr(request, "upload_too_large", False):
+        error = "That file is too large to be a signed document from here."
+    else:
         upload = request.FILES.get("copy")
         code = pv.normalize(request.POST.get("code", ""))[:20]
         if upload is not None:
-            if upload.size > esign.VERIFY_MAX_BYTES:
-                error = "That file is too large to be a signed document from here."
-            else:
-                answer = pv.check_file(upload.read(esign.VERIFY_MAX_BYTES + 1), request=request)
+            answer = pv.check_file(upload.read(esign.VERIFY_MAX_BYTES + 1), request=request)
         elif code:
             answer = pv.check_code(code, request=request)
         else:
             error = "Choose the PDF, or type the code from its certificate page."
+    return _page(request, answer=answer, error=error, code=code)
+
+
+def _page(request, *, answer=None, error="", code=""):
     return render(
         request,
         PAGE,

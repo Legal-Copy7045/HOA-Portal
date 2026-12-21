@@ -52,10 +52,12 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
 
 
 def _record(outcome: str, envelope, request) -> None:
+    # No request: the audit keeps no address and no signed-in name for an
+    # anonymous page's check (only the outcome and the signing's id).
     record_event(
         "esign.verified",
         actor=None,
-        request=request,
+        request=None,
         target=envelope,
         metadata={"outcome": outcome, "envelope_id": envelope.pk if envelope else None},
     )
@@ -70,8 +72,21 @@ def check_file(data: bytes, *, request=None) -> Answer:
         .select_related("envelope", "envelope__version")
         .first()
     )
-    _record("public_genuine" if signed else "public_no_match", signed and signed.envelope, request)
-    return _answer(signed, "file") if signed is not None else Answer(False, "file")
+    if signed is not None:
+        _record("public_genuine", signed.envelope, request)
+        return _answer(signed, "file")
+    # A resale certificate issued here (D192) tells buyers to check it on
+    # Verify: genuine only for the exact issued file; its date, nothing else.
+    resale = esign._resale_check(data, digest, by_title=False)
+    if resale is not None and resale.outcome == "resale_genuine":
+        _record("public_resale_genuine", None, request)
+        issued = (resale.resale_revision or resale.resale).issued_at
+        title = "Resale certificate issued by the association"
+        if resale.superseded_by is not None:
+            title += " (later replaced by a corrected certificate)"
+        return Answer(True, "file", title=title, completed_on=issued)
+    _record("public_no_match", None, request)
+    return Answer(False, "file")
 
 
 def normalize(code: str) -> str:

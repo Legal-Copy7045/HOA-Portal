@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-48196a",
- "reviewed_commit": "5eec73c289e991d34feb5433e893dfcfdd41dc0e",
- "reviewed_at": "2026-12-21 22:40 UTC",
+ "reviewed_commit": "4c2ebc06546d17bcde92f841b163b512b690315b",
+ "reviewed_at": "2026-12-21 23:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -175,6 +175,95 @@
    "title": "'Board letters' is not in my_items.AREAS, AREA_ICONS or item_guide",
    "file": "core/my_items.py",
    "line": 216,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A signing code alone shows the title and signers to anyone, which the signed-in Verify page deliberately hides",
+   "file": "documents/public_verify.py",
+   "line": 84,
+   "outcome": "not-real",
+   "note": "Owner's choice on the decision card 2026-12-21: anyone with the PDF or the code on its certificate page sees the title, signer names, offices and date; the signed-in Verify now matches (SIR-526)"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The anonymous upload is buffered to disk before the rate limit and size check, despite the 'memory only' design",
+   "file": "documents/public_verify_views.py",
+   "line": 32,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "CLM-001 still says there is no other anonymous page, though /verify/ is now public",
+   "file": "regression/claims.yaml",
+   "line": 5,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "medium",
+   "title": "Public Verify does not keep the upload in memory: files over 2.5 MB are spooled to a temp file on disk, and the whole body is taken before the rate limit is checked",
+   "file": "documents/public_verify_views.py",
+   "line": 34,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "A genuine resale certificate checked on the public Verify page gets 'No match ... it may have been changed'",
+   "file": "documents/public_verify.py",
+   "line": 64,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "medium",
+   "title": "After a decline, the board is sent to the signing's page, where 'send a new version' re-sends an arbitrary PDF outside the letter's agreement and detaches the letter",
+   "file": "documents/esign.py",
+   "line": 1174,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The new 'last page larger than 11 x 17' refusal comes after the uploaded PDF is already filed in the library, so every retry leaves another orphan document",
+   "file": "documents/esign.py",
+   "line": 417,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "Public Verify gives a signed-in member the title and signers that the signed-in Verify page withholds from them",
+   "file": "documents/esign_views.py",
+   "line": 414,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "The public check's audit keeps the client IP and, for a signed-in visitor, the actor, although the docs say 'without the address' and 'with no actor'",
+   "file": "documents/public_verify.py",
+   "line": 54,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "docs/manual/board.md does not mention the public Verify page and still says Verify is for 'anyone signed in'",
+   "file": "docs/manual/board.md",
+   "line": 228,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "MAN-1443 says signers find the letter in My items 'under Board letters' signing', but signing items are listed under Signatures",
+   "file": "regression/manual.yaml",
+   "line": 2513,
    "outcome": "fixed"
   }
  ]

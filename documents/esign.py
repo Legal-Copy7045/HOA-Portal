@@ -665,6 +665,17 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
+        if spots is None and spot_preset:
+            # Refuse a page too large for the signature places before the
+            # upload is filed in the library (a refusal keeps no copy).
+            try:
+                head = file.read()
+                file.seek(0)
+                spots_for_preset(head, spot_preset, len(signers))
+            except EsignError:
+                raise
+            except Exception:  # unreadable here: the library's checks answer below
+                file.seek(0)
         try:
             document = services.create_document(
                 title=title or file.name,
@@ -1177,6 +1188,15 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     from documents import services
 
     policy.require(actor, "esign.send")
+    from documents.models import BoardLetterEvent
+
+    if BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists():
+        # A board letter changes only on its own page, where the board agrees
+        # the new wording before it is signed (D-LETTERS).
+        raise EsignError(
+            "This is a board letter: cancel this signing, then change the wording on the "
+            "letter's page, where the board agrees it again."
+        )
     st = state(envelope)
     if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
         raise EsignError("A newer version was already sent.")

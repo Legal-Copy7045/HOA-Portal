@@ -136,3 +136,25 @@ def test_the_certificate_page_prints_the_address_and_code(completed, settings):
 def test_the_switch_hides_it(client):
     features.set_feature("esign", False, actor=SYSTEM)
     assert client.get(reverse("public_verify")).status_code == 404
+
+
+def test_an_oversized_upload_is_refused_before_it_is_read(client):
+    from django.test import Client
+
+    big = Client(enforce_csrf_checks=False)
+    page = big.post(
+        reverse("public_verify"),
+        data=b"x",
+        content_type="multipart/form-data; boundary=zz",
+        CONTENT_LENGTH=str(200 * 1024 * 1024),
+    )
+    assert page.status_code == 200
+    assert b"too large" in page.content
+
+
+def test_the_audit_keeps_no_address(client, completed):
+    from audit.models import AuditEventNetwork
+
+    _upload(client, signed_bytes(completed))
+    event = AuditEvent.objects.filter(action="esign.verified").last()
+    assert not AuditEventNetwork.objects.filter(event=event).exists()

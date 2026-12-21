@@ -19,6 +19,7 @@ from audit.services import record_event
 from core import fresh_mfa, policy
 from documents import esign, esign_seal, services, signature_art
 from documents.models import (
+    BoardLetterEvent,
     Category,
     Document,
     EnvelopeKind,
@@ -155,6 +156,10 @@ def signature_detail(request, pk):
         {
             "envelope": envelope,
             "st": st,
+            # D-LETTERS: a board letter changes on its own page, never here.
+            "letter": BoardLetterEvent.objects.filter(kind="sent", envelope=envelope)
+            .select_related("letter")
+            .first(),
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
             "can_send": policy.can(request.user, "esign.send"),
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
@@ -415,6 +420,9 @@ def signature_verify(request):
             and (
                 (result is not None and result.outcome == "genuine")
                 or esign.show_details(request.user, envelope)
+                # D-VERIFY-PUBLIC: a completed signing's title and signers are
+                # shown to anyone holding its code (as on the public page).
+                or (by_ref is not None and SignedDocument.objects.filter(envelope=by_ref).exists())
             ),
             "by_ref_state": esign.state(by_ref) if by_ref else None,
             "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()

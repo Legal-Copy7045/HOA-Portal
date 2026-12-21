@@ -220,6 +220,17 @@ def test_a_replacement_signs_a_letter_on_the_certificate_only(client, board, boa
     assert images_on(signed_bytes(envelope), 0) == 0
 
 
+def test_a_letter_signing_never_takes_an_uploaded_new_version(board, board2):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    letter = agreed_letter(board, board2, signers=[board2])
+    envelope = bl.send_for_signing(letter, actor=board)
+    changed = SimpleUploadedFile("other.pdf", b"%PDF-1.4 other", content_type="application/pdf")
+    with pytest.raises(esign.EsignError, match="board letter"):
+        esign.new_version(envelope, actor=board, file=changed, reason="Other words")
+    assert bl.state(letter).status == bl.SIGNING
+
+
 def test_a_committee_never_signs_a_board_letter(board):
     from governance.models import Committee
 
