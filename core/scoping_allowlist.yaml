@@ -9,6 +9,7 @@
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
 "accounts/console_link.py":
+  "_cancel_open_resets": {uses: 1, reason: "console sign-in link: cancel the login's open assisted resets (the link replaces them)"}
   "_tell": {uses: 1, reason: "console sign-in link: the login's own contacts and its name for the board notice"}
   "check": {uses: 1, reason: "console sign-in link: the login a signed, unexpired token names (no signed-in actor yet)"}
   "issue": {uses: 1, reason: "console sign-in link: the server console (no portal actor) wipes the named login's methods"}
@@ -148,6 +149,8 @@
   "_open_since": {uses: 1, reason: "setup link requests"}
   "open_requests": {uses: 1, reason: "setup link requests"}
   "record_request": {uses: 1, reason: "setup link request"}
+"accounts/signals.py":
+  "connect_optional_signals._locked": {uses: 1, reason: "lockout record: the account the locked-out email names (its id only, for Sign-in insights)"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34551
+# highest issued: UNIT-34560
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20783,7 +20783,7 @@ UNIT-34501: "accounts/tests/test_signin_easy.py::test_owner_days_are_governing_r
 UNIT-34502: "accounts/tests/test_signin_easy.py::test_longer_owner_days_count_as_loosening"
 UNIT-34503: "accounts/tests/test_signin_easy.py::test_an_owner_stays_signed_in_90_days"
 UNIT-34504: "accounts/tests/test_signin_easy.py::test_board_and_staff_keep_the_short_session"
-UNIT-34505: "accounts/tests/test_signin_easy.py::test_the_session_rolls_once_a_day_and_ends_if_they_join_the_board"
+UNIT-34505: "accounts/tests/test_signin_easy.py::test_the_session_rolls_and_ends_soon_after_they_join_the_board"
 UNIT-34506: "accounts/tests/test_signin_easy.py::test_a_remembered_device_skips_the_second_step_after_an_emailed_code"
 UNIT-34507: "accounts/tests/test_signin_easy.py::test_never_after_a_password"
 UNIT-34508: "accounts/tests/test_signin_easy.py::test_never_for_board_or_staff"
@@ -20830,3 +20830,12 @@ UNIT-34548: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_da
 UNIT-34549: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[signin_insights]"
 UNIT-34550: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[password_purge]"
 UNIT-34551: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[signin_insights]"
+UNIT-34552: "accounts/tests/test_signin_easy.py::test_a_remembered_sign_in_is_audited_without_error"
+UNIT-34553: "accounts/tests/test_signin_easy.py::test_a_reset_or_phone_change_forgets_the_device"
+UNIT-34554: "accounts/tests/test_signin_easy.py::test_a_method_added_on_a_remembered_device_waits_like_a_phone_one"
+UNIT-34555: "accounts/tests/test_signin_easy.py::test_no_second_factor_left_means_no_skip"
+UNIT-34556: "accounts/tests/test_signin_easy.py::test_the_console_link_cancels_an_open_assisted_reset"
+UNIT-34557: "accounts/tests/test_signin_easy.py::test_the_code_email_says_15_minutes"
+UNIT-34558: "accounts/tests/test_signin_insights.py::test_a_failed_re_check_is_not_a_failed_sign_in"
+UNIT-34559: "accounts/tests/test_signin_insights.py::test_the_first_bar_holds_only_its_own_time"
+UNIT-34560: "accounts/tests/test_signin_insights.py::test_a_method_still_waiting_is_not_another_way_in"
