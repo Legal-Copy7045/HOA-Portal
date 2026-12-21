@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Reset code · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'decisions' %}?kind=second">Decisions waiting for you</a> / Reset approved</div>
+  <div class="page-head"><div><h1>Reset approved</h1><p class="subtitle">The account's authenticators were removed and it was signed out everywhere.</p></div></div>
+  {% workflow_stages reset %}
+  <section class="card code-card">
+    <p>Give this code to the person <strong>directly</strong>: in person or by phone to the number on file. Never by email or text.</p>
+    <p class="secret">{{ code }}</p>
+    <p class="muted small">It works once, within 24 hours. This is the only time it is shown; it is not stored.</p>
+  </section>
+{% endblock %}

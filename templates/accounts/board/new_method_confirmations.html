@@ -1,0 +1,20 @@
+{# BUG-001 (owner 2026-12-01): a second board member confirms a passkey or app added from a phone-code session by someone with a role, before it lifts the elevation guard. #}
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}New sign-in methods to confirm · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>New sign-in methods to confirm</h1><p class="subtitle">Someone with a board or staff role added a passkey or authenticator app after signing in with a code by phone. Their role stays switched off until a second board member confirms it really was them.</p></div></div>
+  <p>Before you confirm, check with the person directly, in person or by phone to the number on file, never by email or text. You will be asked for your own passkey or app.</p>
+  {% if rows %}
+  <ul class="plain">
+  {% for row in rows %}
+    <li>
+      <strong>{{ row.name }}</strong>: {% if row.hold.kind == "totp" %}authenticator app{% else %}passkey{% endif %} added {{ row.hold.created_at|date:"N j, P" }}{% if row.hold.active_from > now %}, works from {{ row.hold.active_from|date:"N j, P" }}{% endif %}.
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="hold" value="{{ row.hold.pk }}"><button type="submit">Confirm it was them</button></form>
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Nothing to confirm.</p>
+  {% endif %}
+{% endblock content %}

@@ -1,0 +1,68 @@
+{# Local override of allauth's login page (UX review #3): no sign-up wording (accounts are #}
+{# by invitation), the passkey first, visible labels, and a way to get help. #}
+{% extends "account/base_entrance.html" %}
+{% load portal signin %}
+{% block head_title %}Sign in{% endblock head_title %}
+{% block content %}
+  {% signup_links as SIGNUP_LINKS %}{% if SIGNUP_LINKS.invite_code %}
+    {# D-OWNER-SETUP: a permanent way in for an owner holding a letter (one code per home). #}
+    <a class="signin-entry" href="{% url 'invite_code' %}" data-testid="have-invite-code">{% icon "email" %}<span><strong>Have an invite code?</strong><br><span class="small muted">From the letter the board mailed you</span></span></a>
+  {% endif %}{% if SIGNUP_LINKS.pay_code %}
+    {# D-PAY-CODE: pay a home's amount due with the code on its paper statement. #}
+    <a class="signin-entry" href="{% url 'pay_code' %}" data-testid="just-want-to-pay">{% icon "wallet" %}<span><strong>Just want to pay?</strong><br><span class="small muted">Use the pay code on your paper statement</span></span></a>
+  {% endif %}
+  <h1>Sign in</h1>
+  {% url 'prefer_email' as prefer_email_url %}
+  {% if prefer_email_url and request.GET.next == prefer_email_url %}
+    {# Arrived by the short link on a mailed letter (owner 2026-12-02). #}
+    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "info" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> The invitation letter we mailed you has a personal sign-up code: <a href="{% url 'invite_code' %}">sign up with your code</a>, then choose email. No code? Ask the board for an invitation.</span></div>
+  {% endif %}
+  {% if PASSKEY_LOGIN_ENABLED %}
+    <button type="submit" form="mfa_login" id="passkey_login" class="block">{% icon "key" %} Sign in with a passkey</button>
+    <p class="small muted center">Uses your phone's or computer's fingerprint, face or screen lock.</p>
+    <p class="or-divider"><span>or use your email</span></p>
+  {% endif %}
+  {# Passwordless sign-in (D-OWNER-SETUP, owner 2026-12-19): an emailed link and code first, #}
+  {# then the passkey, app or text code; a password stays one tap away. #}
+  {% if LOGIN_BY_CODE_ENABLED %}
+    <form method="post" action="{{ request_login_code_url }}" novalidate data-testid="signin-by-code">{% csrf_token %}
+      <div class="field"><label for="id_code_email">Email</label>
+        <input type="email" name="email" id="id_code_email" autocomplete="email" maxlength="320" required></div>
+      {{ redirect_field }}
+      <div class="form-actions"><button type="submit" class="secondary block" aria-describedby="login-code-hint">{% icon "email" %} Email me a sign-in code</button></div>
+      <p class="small muted" id="login-code-hint">We'll email you a link and a code to sign in, so there's no password to remember. Then you confirm it's you with your authenticator app or a text code.</p>
+    </form>
+  {% endif %}
+  {% if not SOCIALACCOUNT_ONLY %}
+    <details class="signin-password"{% if form.errors or not LOGIN_BY_CODE_ENABLED %} open{% endif %} data-testid="signin-password">
+      <summary>Use a password instead <span class="muted small">(if you set one)</span></summary>
+    <form method="post" action="{% url 'account_login' %}" novalidate>{% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}
+      <div class="field{% if form.login.errors %} has-error{% endif %}">
+        <label for="id_login">Email</label>
+        <input type="email" name="login" id="id_login" value="{{ form.login.value|default:'' }}" autocomplete="email" maxlength="320" required{% if form.login.errors %} aria-invalid="true" aria-describedby="id_login_errors"{% endif %}>
+        {% if form.login.errors %}<ul class="errorlist" id="id_login_errors" role="alert">{% for e in form.login.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      <div class="field{% if form.password.errors %} has-error{% endif %}">
+        <label for="id_password">Password</label>
+        <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if form.password.errors %} aria-invalid="true" aria-describedby="id_password_errors"{% endif %}>
+        {% if form.password.errors %}<ul class="errorlist" id="id_password_errors" role="alert">{% for e in form.password.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      <label class="choice show-password"><input type="checkbox" data-show-password="id_password"> Show password</label>
+      {{ redirect_field }}
+      <div class="form-actions"><button type="submit" class="secondary block">Sign in</button></div>
+    </form>
+    </details>
+  {% endif %}
+  {# D62: one way in to every kind of sign-in help. #}
+  <p class="center"><a href="{% url 'signin_help' %}">Can't sign in?</a></p>
+  {% if SOCIALACCOUNT_ENABLED %}
+    {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
+  {% endif %}
+{% endblock content %}
+{% block extra_body %}
+  {{ block.super }}
+  {% if PASSKEY_LOGIN_ENABLED %}
+    {% include "mfa/webauthn/snippets/login_script.html" with button_id="passkey_login" %}
+  {% endif %}
+{% endblock %}

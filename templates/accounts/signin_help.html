@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{# Can't sign in? (D62): one question, then the page for that problem. A sign-in step: nothing here is about any account. #}
+{% block title %}Can't sign in? · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Can't sign in?</h1>
+  <p>Tell us what's wrong and we'll show you what to do.</p>
+  <form method="get" action="{% url 'signin_help' %}" novalidate>
+    {% if error %}<div class="alert danger" role="alert" id="problem_error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <fieldset class="choices"{% if error %} aria-describedby="problem_error"{% endif %}>
+      <legend>What's wrong?</legend>
+      {% for value, label in problems %}
+        <label class="choice" for="problem_{{ value }}"><input type="radio" name="problem" value="{{ value }}" id="problem_{{ value }}" required> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <div class="form-actions"><button type="submit" class="block">Continue</button></div>
+  </form>
+  <p class="small muted">Have a passkey? You don't need your password at all: use "Sign in with a passkey".</p>
+  <div class="form-actions">{% if user.is_authenticated %}<a class="btn secondary" href="{% url 'home' %}">Back to the portal</a>{% else %}<a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a>{% endif %}</div>
+{% endblock %}

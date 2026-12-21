@@ -1,0 +1,28 @@
+{# D164: the sign-in step for owners who use codes by phone. No number, no account details. #}
+{% extends "allauth/layouts/base.html" %}
+{% load portal %}
+{% block head_title %}One more step{% endblock head_title %}
+{% block content %}
+  <h1>One more step</h1>
+  <p>We'll send a one-time code to the phone number you set up for signing in.</p>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" novalidate>{% csrf_token %}
+    <input type="hidden" name="action" value="send">
+    <div class="stack-actions">
+      <button type="submit" name="channel" value="sms"{% if sent %} class="secondary"{% endif %}>{% if sent %}Text me a new code{% else %}Text me a code{% endif %}</button>
+      <button type="submit" name="channel" value="call" class="secondary">{% if sent %}Call me again{% else %}Call me with a code{% endif %}</button>
+    </div>
+  </form>
+  {% if sent %}
+  <form method="post" novalidate>{% csrf_token %}
+    <input type="hidden" name="action" value="verify">
+    <div class="field">
+      <label for="id_code">Type the code{% if channel == "call" %} you heard{% else %} from the text{% endif %}<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    </div>
+    <div class="form-actions"><button type="submit" class="block">Sign in</button></div>
+  </form>
+  {% endif %}
+  <p class="small muted">The code works for 10 minutes. Nobody from the association will ever ask you for it. <a href="{% url 'signin_help' %}">Can't sign in?</a></p>
+  <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'account_login' %}"><button type="submit" class="link">Cancel</button></form>
+{% endblock content %}
