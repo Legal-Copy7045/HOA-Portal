@@ -458,7 +458,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
     if signers:
         for n, s in enumerate(signers, start=1):
             p += [
-                ("signature", pdf.SignatureBox(key=n, width=200, height=44)),
+                ("signature", pdf.SignatureBox(key=n, width=170, height=30)),
                 ("normal", f"**{pdf.plain(s.person.display_name)}**"),
                 ("small", pdf.plain(_signer_line(s))),
                 ("gap", ""),
