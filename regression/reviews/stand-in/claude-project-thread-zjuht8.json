@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zjuht8",
- "reviewed_commit": "79d519abbe04fccb14f25d3afe995325399a53e6",
- "reviewed_at": "2026-12-21 15:53 UTC",
+ "reviewed_commit": "063b53c1e304aff8d373e12e1724b1c9e67c2874",
+ "reviewed_at": "2026-12-21 16:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -28,9 +28,12 @@
    "severity": "low",
    "title": "The 'already answered' guard runs before the lock and isn't repeated inside it, and the 400 fallback form has no guard",
    "file": "community/assistant_views.py",
-   "line": 473,
+   "line": 505,
    "outcome": "fixed",
-   "note": "same as SIR-001"
+   "history": [
+    "fixed: same as SIR-001"
+   ],
+   "note": "re-check under the lock; the guide's own form refuses a new duplicate (refuse_answered when adding)"
   },
   {
    "id": "SIR-503",
@@ -70,6 +73,33 @@
    "line": 21,
    "outcome": "fixed",
    "note": "manual says the guide must be on"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "Answer it always fails for an unanswered question longer than 200 characters, and the group never leaves the list",
+   "file": "community/community_guide.py",
+   "line": 955,
+   "outcome": "fixed",
+   "note": "one _as_saved form (trim, cut, trim, lower) for saving and comparing; view trims after the cut; test whose cut ends on a space"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A long question whose 200th character is a space never matches its saved answer, so the group stays listed and a second Answer it makes a second live answer",
+   "file": "community/community_guide.py",
+   "line": 935,
+   "outcome": "fixed",
+   "note": "one _as_saved form (trim, cut, trim, lower) for saving and comparing; view trims after the cut; test whose cut ends on a space"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The 'already answered' guard runs before the lock and isn't repeated inside it, and the 400 fallback form has no guard",
+   "file": "community/guide_views.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "re-check under the lock; the guide's own form refuses a new duplicate (refuse_answered when adding)"
   }
  ]
 }
