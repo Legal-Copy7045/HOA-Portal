@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-34310
+# highest issued: UNIT-34315
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20737,3 +20737,8 @@ UNIT-34307: "payments/tests/test_pay_codes.py::test_an_inactive_login_counts_as_
 UNIT-34308: "payments/tests/test_pay_codes.py::test_a_former_owners_login_does_not_count"
 UNIT-34309: "payments/tests/test_pay_codes.py::test_the_wording_never_says_the_code_pays"
 UNIT-34310: "payments/tests/test_pay_codes.py::test_a_login_with_no_way_in_yet_counts_as_no_login"
+UNIT-34311: "core/tests/test_changelog_format.py::test_the_preamble_names_the_groups_in_order"
+UNIT-34312: "core/tests/test_changelog_format.py::test_each_release_heading_summary_and_groups_follow_the_layout"
+UNIT-34313: "core/tests/test_changelog_format.py::test_release_notes_carry_no_internal_working_notes"
+UNIT-34314: "core/tests/test_changelog_format.py::test_a_section_out_of_layout_is_caught"
+UNIT-34315: "core/tests/test_changelog_format.py::test_the_checks_catch_what_they_are_for"
