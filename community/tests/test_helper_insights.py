@@ -517,6 +517,7 @@ def test_a_long_kept_question_is_cut_to_the_guides_length_and_answered(client, b
     from community import community_guide as cg
     from community.models import GuideEntry
 
+    # The 200-character cut ends on a space ("... and on "): saved trimmed, compared trimmed.
     long = "Is the clubhouse open on Sundays " + "and on holidays " * 16
     assert cg.MAX_QUESTION < len(long.strip()) <= 300
     _kept(long.strip(), 2)
@@ -527,8 +528,11 @@ def test_a_long_kept_question_is_cut_to_the_guides_length_and_answered(client, b
     )
     assert got.status_code == 302
     saved = GuideEntry.objects.get(key__startswith=cg.QA_PREFIX)
-    assert saved.question == long.strip()[: cg.MAX_QUESTION]
+    assert long.strip()[: cg.MAX_QUESTION].endswith(" ")
+    assert saved.question == long.strip()[: cg.MAX_QUESTION].strip()
     assert cg.is_answered(long)
+    html = client.get(reverse("helper_insights")).content.decode()
+    assert "and on holidays and on holidays" not in html
 
 
 def test_the_already_answered_check_is_repeated_under_the_lock(both):
@@ -546,5 +550,12 @@ def test_the_already_answered_check_is_repeated_under_the_lock(both):
             actor=both,
             refuse_answered=True,
         )
-    # The guide's own form keeps its behaviour (no refusal asked for).
+    # The guide's own form refuses a new one too, on the form, keeping what was typed.
+    client = Client()
+    client.force_login(both)
+    got = client.post(
+        reverse("community_guide_answer"),
+        {"question": "Where is the dog park?", "answer": "Elsewhere.", "section": "qa"},
+    )
+    assert got.status_code == 400 and "already answered" in got.content.decode()
     assert GuideEntry.objects.filter(question__iexact="where is the dog park?").count() == 1

@@ -454,7 +454,7 @@ def helper_insights_answer(request):
     form = {
         # Acorn keeps questions up to 300 characters; the guide's question is shorter, and
         # is_answered compares the same cut, so the group leaves the list once answered.
-        "question": request.POST.get("question", "").strip()[: cg.MAX_QUESTION],
+        "question": request.POST.get("question", "").strip()[: cg.MAX_QUESTION].strip(),
         "answer": request.POST.get("answer", ""),
         "wordings": request.POST.get("wordings", ""),
         "section": "qa",

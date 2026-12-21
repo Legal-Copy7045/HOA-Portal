@@ -183,6 +183,9 @@ def community_guide_answer(request, key=None):
                 check_months=form["check_months"],
                 actor=request.user,
                 request=request,
+                # A new question a live board answer already has is refused (two board
+                # members answering one Helper insights question at once).
+                refuse_answered=key is None,
             )
         except cg.GuideError as exc:
             error = str(exc)

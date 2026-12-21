@@ -508,7 +508,7 @@ def switch(key: str, *, off: bool, actor, request=None):
 def _wordings(text) -> str:
     seen, out = set(), []
     for line in (text or "").replace("\r\n", "\n").split("\n"):
-        line = line.strip()[:MAX_QUESTION]
+        line = line.strip()[:MAX_QUESTION].strip()
         if line and line.lower() not in seen:
             seen.add(line.lower())
             out.append(line)
@@ -930,9 +930,15 @@ def _answered_questions(now: dict) -> set[str]:
     }
 
 
+def _as_saved(text) -> str:
+    """A question or wording as it is saved and compared: trimmed, cut to ``MAX_QUESTION``,
+    trimmed again (a cut can end on a space), lower case."""
+    return (text or "").strip()[:MAX_QUESTION].strip().lower()
+
+
 def is_answered(text: str) -> bool:
     """A board question and answer already has this question or wording."""
-    return (text or "").strip()[:MAX_QUESTION].lower() in _answered_questions(current())
+    return _as_saved(text) in _answered_questions(current())
 
 
 def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
@@ -952,7 +958,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
     for text in rows:
         text = (text or "").strip()
         # As saved: a question or wording is kept cut to MAX_QUESTION characters.
-        if not text or text[:MAX_QUESTION].lower() in answered_qs:
+        if not text or _as_saved(text) in answered_qs:
             continue
         words = set(words_of(text))
         if not words:
