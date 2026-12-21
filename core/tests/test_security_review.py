@@ -332,6 +332,23 @@ def test_the_only_authenticator_app_shows_no_turn_off(client, db):
     assert turn_off in client.get(reverse("mfa_index")).content.decode()
 
 
+def test_a_method_still_waiting_is_not_the_one_left(db):
+    """CodeRabbit sweep (signin-security F009): with the other method still in its
+    24-hour wait, the working one can't be removed; the waiting one always can."""
+    from allauth.mfa.adapter import get_adapter
+    from allauth.mfa.models import Authenticator
+
+    from accounts import new_methods
+    from community.tests.factories import LotFactory, make_member
+
+    user = make_member(lots=[LotFactory()])
+    working = Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
+    waiting = Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={})
+    new_methods.hold(user, waiting)
+    assert get_adapter().can_delete_authenticator(working) is False
+    assert get_adapter().can_delete_authenticator(waiting) is True
+
+
 def test_break_glass_enrollment_code_only_when_the_board_cannot_reset(db):
     """R2: the first officer who missed the setup window had no way back."""
     import io

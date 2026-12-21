@@ -145,6 +145,19 @@ def test_expired_code_cannot_be_used(client, owner, board_a, board_b):
     assert b"no longer be used" in client.get(reverse("enroll_with_code")).content
 
 
+def test_a_used_replacement_never_brings_back_an_older_locked_code(client, owner, board_a, board_b):
+    """CodeRabbit sweep (signin-security F010): after a locked code, the board approves a
+    new reset; once its code is used the older one never blocks the account again."""
+    old, _old_code = approved_reset(owner, board_a, board_b)
+    MfaReset.objects.unscoped("test").filter(pk=old.pk).update(
+        code_expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    new, code = approved_reset(owner, board_a, board_b)
+    assert mfa_reset.open_reset_for(owner).pk == new.pk
+    assert mfa_reset.redeem_code(user=owner, code=code)
+    assert mfa_reset.open_reset_for(owner) is None
+
+
 def test_pending_reset_can_be_cancelled_and_changes_nothing(owner, board_a, board_b):
     reset = mfa_reset.start_reset(subject=owner, verification_method=PHONE, actor=board_a)
     mfa_reset.cancel_reset(reset, actor=board_b)

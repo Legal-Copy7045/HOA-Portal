@@ -43,7 +43,16 @@ class RemovePasskeyView(RemoveWebAuthnView):
         return self._refuse_last() or super().get(request, *args, **kwargs)
 
     def form_valid(self, form):
-        return self._refuse_last() or super().form_valid(form)
+        # The check and the removal under one lock on the login (CodeRabbit sweep
+        # signin-security F008): two removals at once can't each see the other's
+        # passkey and leave none.
+        from django.db import transaction
+
+        from accounts.models import User
+
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=self.request.user.pk).first()
+            return self._refuse_last() or super().form_valid(form)
 
 
 UNCONFIRMED_ONLY = (
