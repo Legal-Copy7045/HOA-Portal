@@ -51,3 +51,8 @@ regexes = [
   # generic-api-key (owner 2026-12-11: mark as safe). An exact value, never a pattern.
   '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
 ]
+# One unmerged branch commit, 5fa0b8b8 (2026-12-18 catch-up, branch claude/project-thread-fe106i, never on
+# main): core/settings/production.py held the SHA-256 hashes of the PUBLIC .env.example values, which the
+# full-history scan reads as a generic-api-key (Sunday CI 2026-12-20). Main reads the example file instead
+# (0.138.0), so no hash is copied here; the allowance names that one commit, never a pattern.
+commits = ["5fa0b8b817628cc6dd20f16d0a751c22f17fe56c"]
