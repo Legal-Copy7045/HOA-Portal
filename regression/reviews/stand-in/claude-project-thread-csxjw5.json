@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-csxjw5",
- "reviewed_commit": "4139825ffa82014bb86bcedce0bb60de15f805ef",
- "reviewed_at": "2026-12-21 23:00 UTC",
+ "reviewed_commit": "d6234687f42d61342224999b67669f2882b12c5e",
+ "reviewed_at": "2026-12-21 23:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -851,6 +851,80 @@
    "line": 31,
    "outcome": "fixed",
    "note": "CHANGELOG wording"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "low",
+   "title": "Runbook and POC README again tell the first sysadmin to 'choose a password under Rather use a password?', an option that no longer exists",
+   "file": "docs/runbook.md",
+   "line": 74,
+   "outcome": "catch-up",
+   "note": "doc held back for file count; patch in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "Finish setting up's count leaves out automatic payments, but the Getting started page it opens still lists and lets the owner skip 'Pay automatically'",
+   "file": "community/checklist.py",
+   "line": 728,
+   "outcome": "catch-up",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1403",
+   "severity": "low",
+   "title": "Set up payments stays as a warning to-do while a bank account is waiting for verification, inviting a second set-up",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "same as SIR-1405"
+  },
+  {
+   "id": "SIR-1404",
+   "severity": "info",
+   "title": "Owners who choose to pay by check carry a permanent, undismissable warning to-do",
+   "file": "community/checklist.py",
+   "line": 720,
+   "outcome": "not-real",
+   "note": "Steve 12-21: payment setup never suppressed (his ask)"
+  },
+  {
+   "id": "SIR-1405",
+   "severity": "medium",
+   "title": "Set up payments is offered again while a bank account set-up is waiting for verification, and nothing stops a second set-up",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "AutopaySetup WAITING counts as set up in checklist._autopay_offer; test UNIT-35284"
+  },
+  {
+   "id": "SIR-1406",
+   "severity": "low",
+   "title": "Runbook and POC README put back 'choose a password under Rather use a password?', an option sign-up no longer has",
+   "file": "docs/runbook.md",
+   "line": 74,
+   "outcome": "catch-up",
+   "note": "doc held back for file count; patch in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1407",
+   "severity": "low",
+   "title": "Set up payments links the first payable home even when that home has no open account, so the to-do opens a 404",
+   "file": "community/checklist.py",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "links a home with an open account"
+  },
+  {
+   "id": "SIR-1408",
+   "severity": "low",
+   "title": "The Finish setting up card still counts and can lead with the payments step that the item and summary now leave out",
+   "file": "templates/partials/dash_checklist.html",
+   "line": 4,
+   "outcome": "catch-up",
+   "issue": "#431"
   }
  ]
 }
