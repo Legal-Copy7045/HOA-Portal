@@ -96,8 +96,15 @@ def _remembered(request, user) -> bool:
     (owner 2026-12-21, accounts.owner_session); never board or staff, never after a
     password."""
     from accounts import owner_session
+    from accounts.auth import has_strong_authenticator
+    from accounts.phone_signin import has_phone_factor
 
-    if owner_session.trusted(request, user):
-        request._device_trusted = True
-        return True
-    return False
+    if not owner_session.trusted(request, user):
+        return False
+    # Only while the login still has a second factor it could use now (stand-in
+    # SIR-807): otherwise the phone step's own refusal applies.
+    if not (has_strong_authenticator(user) or has_phone_factor(user)):
+        return False
+    request._device_trusted = True
+    request.session[owner_session.TRUSTED_KEY] = True
+    return True

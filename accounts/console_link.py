@@ -48,6 +48,7 @@ def issue(email: str) -> str:
         if not user.is_active:
             raise ConsoleLinkError("That login is switched off: lift that first.")
         removed, _ = Authenticator.objects.filter(user=user).delete()
+        _cancel_open_resets(user)
         remove_for_reset(user, reason="console_link")
         user.session_generation += 1
         user.save(update_fields=["session_generation"])
@@ -65,6 +66,18 @@ def issue(email: str) -> str:
     from django.urls import reverse
 
     return reverse("console_signin", args=[token])
+
+
+def _cancel_open_resets(user) -> None:
+    """An approved, unused assisted reset would send every page to its code
+    (RequireMFAMiddleware); the console link replaces it (stand-in SIR-803)."""
+    from django.utils import timezone
+
+    from accounts.models import MfaReset
+
+    MfaReset.objects.unscoped("console sign-in link: open resets").filter(
+        subject=user, code_used_at__isnull=True, cancelled_at__isnull=True
+    ).update(cancelled_at=timezone.now())
 
 
 def check(token: str) -> User:

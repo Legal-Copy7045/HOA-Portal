@@ -182,9 +182,15 @@ def connect_optional_signals() -> None:
     password_reset.connect(_password("password.reset"), weak=False, dispatch_uid="audit_pw_reset")
 
     def _locked(sender, request, username, ip_address, **kwargs):
+        from accounts.models import User
+        from core.scoping import system_access
+
+        with system_access("lockout: the account"):
+            account = User.objects.filter(email__iexact=username).first() if username else None
         record_event(
             "auth.lockout",
             request=request,
+            target=account,
             outcome=Outcome.DENIED,
             subject_hash=hash_identifier(username) if username else "",
             metadata=country(request),
@@ -208,7 +214,9 @@ def connect_optional_signals() -> None:
             metadata={**country(request), "last_attempt": bool(last_attempt)},
         )
 
-    def _mfa_failed(sender, request, user, authenticator=None, **kwargs):
+    def _mfa_failed(sender, request, user, authenticator=None, reauthentication=False, **kwargs):
+        if reauthentication:
+            return  # a signed-in person's re-check, not a failed sign-in
         kind = str(getattr(authenticator, "type", "") or "")[:20]
         record_event(
             "auth.mfa_failed",

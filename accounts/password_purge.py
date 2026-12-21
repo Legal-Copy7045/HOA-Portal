@@ -62,7 +62,7 @@ def other_way_in(user_ids) -> set[int]:
     passkey, or an app or working text codes after the emailed code."""
     from allauth.mfa.models import Authenticator
 
-    from accounts import phone_signin
+    from accounts import new_methods, phone_signin
 
     ids = set(user_ids)
     with system_access("password removal: other ways in"):
@@ -70,10 +70,18 @@ def other_way_in(user_ids) -> set[int]:
             User.objects.filter(pk__in=ids).exclude(email="").values_list("pk", flat=True)
         )
         kinds: dict[int, set[str]] = {}
-        for uid, kind in Authenticator.objects.filter(
+        rows = Authenticator.objects.filter(
             user_id__in=ids, type__in=[Authenticator.Type.WEBAUTHN, Authenticator.Type.TOTP]
-        ).values_list("user_id", "type"):
-            kinds.setdefault(uid, set()).add(kind)
+        ).values_list("pk", "user_id", "type")
+        users = {u.pk: u for u in User.objects.filter(pk__in={r[1] for r in rows})}
+        waiting: dict[int, frozenset] = {}
+        for pk, uid, kind in rows:
+            # One added from a phone-code or remembered-device session counts only
+            # after its 24-hour wait (stand-in SIR-804).
+            if uid not in waiting:
+                waiting[uid] = new_methods.waiting_ids(users[uid])
+            if pk not in waiting[uid]:
+                kinds.setdefault(uid, set()).add(kind)
     phones = phone_signin.working_user_ids(ids)
     out = set()
     for uid in ids:

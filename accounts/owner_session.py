@@ -4,7 +4,8 @@ in about once a month to pay).
 
 * **Staying signed in**: an owner's session lasts ``security.owner_session_days``
   (default 90) from the last time they used the portal; it rolls forward at most
-  once a day (``touch``). Board, office and staff logins (``phone_signin.elevated``:
+  every 15 minutes of use (``touch``), when a new role is noticed too. Board,
+  office and staff logins (``phone_signin.elevated``:
   now or in the last 30 days, or a staff flag) keep the server's
   ``SESSION_COOKIE_AGE`` (12 hours).
 * **Remembering a device**: after an owner signs in with the emailed code *and*
@@ -24,11 +25,12 @@ import time
 
 from django.conf import settings
 from django.core import signing
-from django.utils import timezone
 
 DAY = 24 * 60 * 60
 OWNER_KEY = "owner_session"
-TOUCH_KEY = "owner_session_day"
+TOUCH_KEY = "owner_session_checked"
+RECHECK_SECONDS = 15 * 60  # a new board or staff role ends the long session this soon
+TRUSTED_KEY = "device_trusted_signin"
 COOKIE = "hoa_device"
 SALT = "accounts.owner_session.device"
 REMEMBER_FIELD = "remember_device"
@@ -70,37 +72,52 @@ def apply_on_login(request, user) -> None:
     if is_owner_login(user):
         session.set_expiry(session_days() * DAY)
         session[OWNER_KEY] = True
-        session[TOUCH_KEY] = timezone.localdate().isoformat()
+        session[TOUCH_KEY] = int(time.time())
     else:
         session.pop(OWNER_KEY, None)
         session.set_expiry(settings.SESSION_COOKIE_AGE)
 
 
 def touch(request) -> None:
-    """Once a day: roll an owner's session forward, or end the long session of a
-    login that has since become board or staff."""
+    """Every few minutes: roll an owner's session forward, or end the long session
+    of a login that has since become board or staff."""
     session = getattr(request, "session", None)
     user = getattr(request, "user", None)
     if session is None or not session.get(OWNER_KEY) or not getattr(user, "is_authenticated", 0):
         return
-    today = timezone.localdate().isoformat()
-    if session.get(TOUCH_KEY) == today:
+    now = int(time.time())
+    if now - int(session.get(TOUCH_KEY) or 0) < RECHECK_SECONDS:
         return
     if is_owner_login(user):
         session.set_expiry(session_days() * DAY)
     else:
         session.pop(OWNER_KEY, None)
         session.set_expiry(settings.SESSION_COOKIE_AGE)
-    session[TOUCH_KEY] = today
+    session[TOUCH_KEY] = now
 
 
 # --- Remembering a device ------------------------------------------------------------
 
 
 def _fingerprint(user) -> str:
+    """allauth's fingerprint (password hash, passkeys, apps, recovery codes) plus
+    the login's ``session_generation`` (bumped by a reset, recovery, suspension or
+    the console link) and its phone codes (number and when last confirmed), so any
+    change to how the login signs in forgets every remembered device."""
+    import hashlib
+
     from allauth.mfa.internal.flows.trust import create_config_fingerprint
 
-    return create_config_fingerprint(user)
+    from accounts.phone_signin import method_of
+
+    phone = method_of(user)
+    extra = (
+        f"{phone.number}:{phone.previous_number}:{phone.last_verified_at}"
+        if phone is not None
+        else "-"
+    )
+    raw = f"{create_config_fingerprint(user)}|{user.session_generation}|{extra}"
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _entries(request) -> list[list]:

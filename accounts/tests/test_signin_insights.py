@@ -88,8 +88,7 @@ def test_each_failure_gets_its_reason():
         "password": 1,  # nosec B105 (a count)
         "unknown": 2,
         "code": 1,
-        "app": 1,
-        "recovery": 1,
+        "app": 2,  # an app code and a recovery code share one box
         "passkey": 1,
         "canceled": 1,
         "lockout": 1,
@@ -123,10 +122,48 @@ def test_many_unknown_addresses_is_an_attack():
 
 
 def test_a_lockout_that_never_gets_in_is_an_attack():
+    from django.test import RequestFactory
+
+    from accounts.signals import connect_optional_signals  # noqa: F401  (connected at start)
+
     owner = make_member(lots=[LotFactory()])
-    _fail("auth.lockout", user=owner)
+    from axes.signals import user_locked_out
+
+    user_locked_out.send(
+        sender="axes", request=RequestFactory().post("/"), username=owner.email, ip_address=""
+    )
+    e = AuditEvent.objects.get(action="auth.lockout")
+    assert e.target_id == str(owner.pk)  # SIR-803 (design): the real record names the account
     data = signin_insights.insights(7)
     assert data["verdict"] == "Likely attack"
+
+
+def test_a_failed_re_check_is_not_a_failed_sign_in():
+    """SIR-805 (logic): allauth's reauthentication failures are left out."""
+    from allauth.mfa.models import Authenticator as A
+    from allauth.mfa.signals import authentication_failed
+    from django.test import RequestFactory
+
+    owner = make_member(lots=[LotFactory()])
+    auth = A.objects.filter(user=owner).first()
+    authentication_failed.send(
+        sender=A,
+        request=RequestFactory().post("/"),
+        user=owner,
+        authenticator=auth,
+        reauthentication=True,
+    )
+    assert not AuditEvent.objects.filter(action="auth.mfa_failed").exists()
+
+
+def test_the_first_bar_holds_only_its_own_time():
+    """SIR-805 (design): a failure just before the chart starts is not drawn."""
+    now = timezone.now()
+    rows = [
+        signin_insights._Row(now - datetime.timedelta(hours=24, minutes=30), "code", "", "", "")
+    ]
+    trend = signin_insights._trend(rows, {}, now, 1)
+    assert sum(t["failed"] for t in trend) == 0
 
 
 def test_older_failures_fall_outside_the_period():
@@ -300,6 +337,20 @@ def test_my_last_way_in_is_never_removed(django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         _client(me).post(reverse("password_purge"), {"who": me.pk})
     assert User.objects.get(pk=me.pk).has_usable_password()
+
+
+def test_a_method_still_waiting_is_not_another_way_in():
+    """SIR-804 (design): a passkey in its 24-hour wait doesn't count."""
+    from accounts import new_methods
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    _passkey(owner)
+    assert owner.pk in password_purge.other_way_in([owner.pk])
+    pk = Authenticator.objects.get(user=owner).pk
+    import unittest.mock as m
+
+    with m.patch.object(new_methods, "waiting_ids", lambda user, now=None: frozenset({pk})):
+        assert owner.pk not in password_purge.other_way_in([owner.pk])
 
 
 def test_an_app_alone_counts_after_the_emailed_code():

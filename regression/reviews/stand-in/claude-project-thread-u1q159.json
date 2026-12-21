@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "f323a7a8632ef413970508859ebc8238f39704e9",
- "reviewed_at": "2026-12-21 15:59 UTC",
+ "reviewed_commit": "3b6932fbb804c1a45eb88a0811abd9099583ba22",
+ "reviewed_at": "2026-12-21 19:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -185,6 +185,150 @@
    "line": 513,
    "outcome": "catch-up",
    "issue": "#381"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A remembered device can never be forgotten for a phone-code owner: the fingerprint ignores phone codes, resets and sign-out-everywhere",
+   "file": "accounts/owner_session.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Fingerprint now hashes allauth's print with session_generation and the phone method (number, previous, last verified); test_a_reset_or_phone_change_forgets_the_device."
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "A passkey or app added from a remembered-device session (emailed code only) gets no 24-hour wait",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "A remembered-device sign-in marks the session (owner_session.TRUSTED_KEY); new_methods.phone_session treats it like a phone-code session, so a new passkey or app waits 24 h and is told; test added."
+  },
+  {
+   "id": "SIR-803",
+   "severity": "medium",
+   "title": "'Locked out and never got in' never fires: lockout events carry no account",
+   "file": "accounts/signin_insights.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "auth.lockout now names the account (target looked up from the axes username); test drives the real axes signal."
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Password removal counts a passkey or app still in its 24-hour wait as 'another way in'",
+   "file": "accounts/password_purge.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "password_purge.other_way_in leaves out methods still in their 24-hour wait (new_methods.waiting_ids); the break-glass gate keeps breakglass_enrollment_code's existing count (stricter only refuses the link)."
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "The trend chart's first bar also counts the part of the period before it starts",
+   "file": "accounts/signin_insights.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Trend buckets use floor division; test_the_first_bar_holds_only_its_own_time."
+  },
+  {
+   "id": "SIR-806",
+   "severity": "low",
+   "title": "Claims not updated for the remembered device and the two new anonymous endpoints",
+   "file": "regression/claims.yaml",
+   "line": null,
+   "outcome": "fixed",
+   "note": "regression/claims.yaml CLM-001 lists console_signin and passkey_canceled; CLM-004 describes the owners-only remembered device."
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "A login made board or staff keeps its 90-day owner session for the rest of the day",
+   "file": "accounts/owner_session.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "touch re-checks every 15 minutes (RECHECK_SECONDS), not once a day."
+  },
+  {
+   "id": "SIR-811",
+   "severity": "high",
+   "title": "Every remembered-device sign-in raises AuditError (auth.login does not allow 'remembered_device'), so the owner gets a 500 and is never signed in on that browser",
+   "file": "accounts/signals.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "auth.login spec takes remembered_device; test validates the metadata."
+  },
+  {
+   "id": "SIR-812",
+   "severity": "medium",
+   "title": "A passkey added from a remembered-device session of a phone-code owner gets no 24-hour hold, no notice and no 'not confirmed' mark",
+   "file": "accounts/new_methods.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-802 (TRUSTED_KEY makes phone_session true)."
+  },
+  {
+   "id": "SIR-813",
+   "severity": "medium",
+   "title": "The console sign-in link is unusable while the login has an approved, unused assisted reset: every page redirects to enroll_with_code",
+   "file": "accounts/console_link.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "console_link.issue cancels open assisted resets; test_the_console_link_cancels_an_open_assisted_reset."
+  },
+  {
+   "id": "SIR-814",
+   "severity": "low",
+   "title": "'An account that is locked out and never gets in' can never be flagged: auth.lockout rows carry no target",
+   "file": "accounts/signin_insights.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-803."
+  },
+  {
+   "id": "SIR-815",
+   "severity": "low",
+   "title": "Failure reasons are misattributed: 'Passkey refused' never recorded, wrong recovery codes shown as app codes, and re-check failures of signed-in people counted as failed sign-ins",
+   "file": "accounts/signals.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Re-check failures (reauthentication=True) are not recorded; app and recovery codes are one reason (one box); passkey kept only for webauthn type."
+  },
+  {
+   "id": "SIR-816",
+   "severity": "low",
+   "title": "The sign-in code email still says the code works for 10 minutes; it now lasts 15",
+   "file": "templates/account/email/login_code_message.txt",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Email says 15 minutes; test added."
+  },
+  {
+   "id": "SIR-817",
+   "severity": "low",
+   "title": "A remembered device skips the phone step's refusal checks: with codes switched off the owner is signed in and immediately thrown out as 'setup expired'",
+   "file": "accounts/phone_stage.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "_remembered requires a strong authenticator or a working phone factor; test added."
+  },
+  {
+   "id": "SIR-818",
+   "severity": "low",
+   "title": "Changing or removing the sign-in phone does not forget remembered devices, although the decision says any change to sign-in methods does",
+   "file": "accounts/owner_session.py",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-801."
+  },
+  {
+   "id": "SIR-819",
+   "severity": "info",
+   "title": "A console-link sign-in is recorded as a password sign-in",
+   "file": "accounts/console_link.py",
+   "line": 107,
+   "outcome": "not-real",
+   "note": "The session record carries via=console and the step is audited as signin.console_link_used; allauth's method field has no console value."
   }
  ]
 }

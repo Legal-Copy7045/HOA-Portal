@@ -136,6 +136,13 @@ def phone_session(request, user) -> bool:
     session = getattr(request, "session", None)
     if session is None:
         return False
+    # D-SIGNIN-EASY (stand-in SIR-802): a sign-in on a remembered device used the
+    # emailed code only, so a passkey or app added from it waits like one added
+    # from a phone-code session.
+    from accounts.owner_session import TRUSTED_KEY
+
+    if session.get(TRUSTED_KEY):
+        return not used_ids(session)
     with system_access("new sign-in method check"):
         if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
             return False

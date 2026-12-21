@@ -50,8 +50,7 @@ REASONS = {
     "password": "Wrong password",  # nosec B105 (a label)
     "unknown": "No account with that email",
     "code": "Wrong or expired emailed code",
-    "app": "Wrong authenticator app code",
-    "recovery": "Wrong recovery code",
+    "app": "Wrong authenticator app or recovery code",
     "passkey": "Passkey refused",
     "canceled": "Passkey canceled or timed out on the device",
     "text": "Wrong text-message code",
@@ -73,7 +72,8 @@ def reason_of(action: str, target_id: str, metadata: dict) -> str:
     if action == "phone_signin.code_failed":
         return "text"
     kind = (metadata or {}).get("type", "")
-    return {"totp": "app", "recovery_codes": "recovery", "webauthn": "passkey"}.get(kind, "app")
+    # allauth can't tell an app code from a recovery code typed in the same box.
+    return "passkey" if kind == "webauthn" else "app"
 
 
 def network_of(ip: str) -> str:
@@ -245,12 +245,12 @@ def _trend(rows, logins, now, days) -> list[dict]:
     fails = [0] * count
     oks = [0] * count
     for r in rows:
-        i = int((r.at - start) / step)
+        i = (r.at - start) // step
         if 0 <= i < count:
             fails[i] += 1
     for times in logins.values():
         for t in times:
-            i = int((t - start) / step)
+            i = (t - start) // step
             if 0 <= i < count:
                 oks[i] += 1
     labels = [

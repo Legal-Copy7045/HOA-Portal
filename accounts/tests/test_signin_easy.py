@@ -8,6 +8,7 @@ this device?" asked once; a backup prompt for board and staff only."""
 
 from __future__ import annotations
 
+import datetime
 import io
 import time
 
@@ -86,7 +87,7 @@ def test_board_and_staff_keep_the_short_session():
         assert owner_session.OWNER_KEY not in r.session
 
 
-def test_the_session_rolls_once_a_day_and_ends_if_they_join_the_board():
+def test_the_session_rolls_and_ends_soon_after_they_join_the_board():
     from community import services
     from community.models import Person, SeatType
     from community.tests.factories import days_ago
@@ -96,7 +97,7 @@ def test_the_session_rolls_once_a_day_and_ends_if_they_join_the_board():
     owner = make_member(lots=[LotFactory()])
     r = _req(owner)
     owner_session.apply_on_login(r, owner)
-    r.session[owner_session.TOUCH_KEY] = "2000-01-01"
+    r.session[owner_session.TOUCH_KEY] = 0
     owner_session.touch(r)
     assert r.session.get_expiry_age() == 90 * owner_session.DAY
     with system_access("t"):
@@ -104,7 +105,7 @@ def test_the_session_rolls_once_a_day_and_ends_if_they_join_the_board():
     services.record_board_seat(
         person=person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(1), actor=SYSTEM
     )
-    r.session[owner_session.TOUCH_KEY] = "2000-01-01"
+    r.session[owner_session.TOUCH_KEY] = 0
     owner_session.touch(r)
     assert r.session.get_expiry_age() == settings.SESSION_COOKIE_AGE
     assert owner_session.OWNER_KEY not in r.session
@@ -316,3 +317,75 @@ def test_a_signed_in_browser_cannot_use_a_console_link():
     c = Client()
     c.force_login(make_member(lots=[LotFactory()]))
     assert c.post(path).status_code == 400
+
+
+# --- Stand-in round 1 (D-SIGNIN-EASY) ---------------------------------------------------------
+
+
+def test_a_remembered_sign_in_is_audited_without_error():
+    """SIR-801 (logic): the auth.login record takes remembered_device."""
+    from audit.services import _validate_metadata
+
+    meta = {"method": "code", "factor": "", "remembered_device": True}
+    assert _validate_metadata("auth.login", meta) == meta
+
+
+def test_a_reset_or_phone_change_forgets_the_device():
+    """SIR-801 (design) / SIR-808: phone codes and session_generation are in the print."""
+    owner = make_member(lots=[LotFactory()])
+    before = owner_session._fingerprint(owner)
+    User.objects.filter(pk=owner.pk).update(session_generation=owner.session_generation + 1)
+    owner.refresh_from_db()
+    assert owner_session._fingerprint(owner) != before
+
+
+def test_a_method_added_on_a_remembered_device_waits_like_a_phone_one():
+    """SIR-802: the emailed code alone never vouches for a new passkey at once."""
+    from accounts import new_methods
+
+    owner = make_member(lots=[LotFactory()])
+    r = _req(owner)
+    assert not new_methods.phone_session(r, owner)
+    r.session[owner_session.TRUSTED_KEY] = True
+    assert new_methods.phone_session(r, owner)
+
+
+def test_no_second_factor_left_means_no_skip(monkeypatch):
+    """SIR-807 (logic): the phone step's own refusal applies."""
+    from accounts import phone_stage
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    r = _req(owner)
+    monkeypatch.setattr(owner_session, "trusted", lambda request, user: True)
+    assert not phone_stage._remembered(r, owner)
+    other = make_member(lots=[LotFactory()])
+    assert phone_stage._remembered(_req(other), other)
+
+
+def test_the_console_link_cancels_an_open_assisted_reset(monkeypatch):
+    """SIR-803 (logic): an approved, unused reset would trap the link's sign-in."""
+    from django.utils import timezone
+
+    from accounts.mfa_reset import open_reset_for
+    from accounts.models import MfaReset
+
+    admin = make_member(roles=[Role.SYSADMIN])
+    starter, approver = make_member(board=True), make_member(board=True)
+    MfaReset.objects.unscoped("t").create(
+        subject=admin,
+        started_by=starter,
+        approved_by=approver,
+        approved_at=timezone.now(),
+        request_expires_at=timezone.now() + datetime.timedelta(days=1),
+        verification_method="in_person",
+    )
+    assert open_reset_for(admin) is not None
+    console_link.issue(admin.email)
+    assert open_reset_for(admin) is None
+
+
+def test_the_code_email_says_15_minutes():
+    from django.template.loader import render_to_string
+
+    text = render_to_string("account/email/login_code_message.txt", {"code": "ABCD-EFGH"})
+    assert "for 15 minutes" in text and "10 minutes" not in text

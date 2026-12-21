@@ -68,7 +68,7 @@ _SPECS = [
     # sign-in (step 5)
     # D164: which second factor too (totp, webauthn, recovery_codes,
     # phone_sms, phone_call), never a number.
-    _spec("auth.login", "Signed in", "method", "factor"),
+    _spec("auth.login", "Signed in", "method", "factor", "remembered_device"),
     _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
