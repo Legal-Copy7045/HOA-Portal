@@ -75,8 +75,13 @@ def test_sign_in_page_has_exactly_one_help_link(client):
     page = client.get(reverse("account_login")).content.decode()
     assert page.count(f'href="{reverse("signin_help")}"') == 1
     assert "Can't sign in?" in page
-    assert "Forgot your password?" not in page and "Lost your phone?" not in page
-    assert f'href="{reverse("account_reset_password")}"' not in page
+    assert "Lost your phone?" not in page
+    # Password reset sits with the password, folded under "Other sign-in options"
+    # (owner 2026-12-20 mockup), next to the one account-recovery link.
+    fold = page[page.index('data-testid="signin-password"') :]
+    assert page.count(f'href="{reverse("account_reset_password")}"') == 1
+    assert f'href="{reverse("account_reset_password")}"' in fold
+    assert f'href="{reverse("signin_help")}"' in fold
 
 
 def test_lockout_page_links_to_cant_sign_in(client, settings):

@@ -77,7 +77,7 @@ def test_the_owner_gets_the_welcome_letter_with_name_home_dues_and_one_link(boar
     assert "a monthly assessment of $40.00, due on day 1 of each month" in text
     assert "You can now set up your Homeowner Account on our portal:" in text
     assert "This link works once and expires on " in text
-    assert "a second way to prove it's you" in text
+    assert "Next you choose how you sign in; no password needed." in text
     assert text.rstrip().endswith("Oak Creek Farms HOA")
     assert "We look forward to meeting you. Welcome to the neighborhood!" in text
     # The sign-up part sits before the closing paragraph.

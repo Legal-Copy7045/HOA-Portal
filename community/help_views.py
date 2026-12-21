@@ -140,7 +140,7 @@ def help_text_save(request, slug):
 @login_required
 @require_POST
 def acorn_welcome_hide(request):
-    """Hide this on Acorn's welcome card (D-ACORN-NEWCOMER): this login's own mark only."""
+    """Hide me on Acorn's welcome card (D-ACORN-NEWCOMER): this login's own mark only."""
     from community import newcomer
 
     newcomer.hide(request.user)

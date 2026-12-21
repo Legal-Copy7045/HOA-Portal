@@ -81,7 +81,7 @@ def note(expires_at, *, new_link: bool = False) -> str:
         if new_link
         else f"This link works once and expires on {day}."
     )
-    return f"{first} You'll choose a password, then a second way to prove it's you."
+    return f"{first} Next you choose how you sign in; no password needed."
 
 
 def _details() -> dict:

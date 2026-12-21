@@ -1,26 +1,26 @@
 # Scanned governing documents read twice and checked by the board (D-SCAN-TEXT, owner 2026-12-21).
 # `since` is the next release; the release thread renames it to the real version. `match` runs over "<stage>:<check>".
 - feature: "A listed governing document that is a scan is read in the background worker twice (Tesseract through OCRmyPDF, then Gemini eight pages a request); a file with its own text is left as it is; a file still waiting for its malware scan is read by the sweep once it passes; a failed reading is retried after an hour, at most four readings by itself; a second run of the same job does nothing"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(listing_a_scan_queues|a_scan_is_read_twice|long_scans_go_to_gemini|a_file_with_text_is_not_read|files_waiting_for_their_malware_scan|a_failed_reading_is_recorded|a_second_run_of_the_same_job)"]
 - feature: "The two readings are compared word by word (quotes, dashes, line-end hyphens made alike; numbers, section signs, capitals and missing words count); disagreeing lines are listed with both readings and the differing words marked"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(two_readings_that_agree|one_differing_word|numbers_section_signs|neighbouring_differences|an_empty_first_reading|the_differing_words_are_marked)"]
 - feature: "Only agreed or board-checked text is used by the help assistant, search and the amendment tools ('[line not checked yet]' until checked; the newest check wins); the library is rebuilt after a check"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(only_agreed_or_checked_text|the_help_assistant_and_amendment_library|checking_needs_a_choice|an_older_reading_can_no_longer)"]
 - feature: "Gemini off, busy or missing a page: Tesseract's text is used, marked read once, not compared; Read the scanned pages again reuses the first reading and the searchable copy; Gemini's answer is checked before use and its cost counted as Scanned governing documents"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(without_gemini|a_busy_gemini|a_page_missing_from_gemini|reading_again_reuses|gemini_answers_are_checked|the_usage_page_names)"]
 - feature: "The searchable copy is filed by the system as the next version only while the scan is still current; real Tesseract reads a fictional scan and its copy carries the text layer; page pictures are drawn by Ghostscript"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(a_newer_upload_is_never_replaced|tesseract_reads_a_scan|a_page_picture_is_drawn)", "^manual:scanned governing documents read and checked"]
 - feature: "Only the board sees and checks the lines (manager, owner, sysadmin, auditor and ARC reviewer refused; signed out sent to sign in; a document taken off the list is not found); page pictures stream private and sandboxed; reads, pages, lines and checks are append-only; audit carries ids and counts, never text"
-  since: "0.150.0"
+  since: "0.151.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_scantext\\.py::test_(only_the_board_sees|anonymous_visitors|the_board_checks_a_line|the_documents_step_shows_the_scan|a_document_taken_off_the_list|audit_carries_counts|what_was_read_and_checked)", "^unit:core/tests/test_url_matrix\\.py::"]

@@ -583,6 +583,9 @@ PROTECTED = {
     "sysadmin_area": ("GET", None),
     # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, sysadmins only.
     "helper_insights": ("GET", None),
+    # Owner 2026-12-20: answer a group of unanswered questions there, into the
+    # Community guide (sysadmin and community_guide.edit; 404 while the guide is off).
+    "helper_insights_answer": ("POST", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).

@@ -11,13 +11,16 @@
   <form method="post" data-testid="passwordless-continue">{% csrf_token %}<input type="hidden" name="step" value="passwordless">
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  <details class="setup-password"{% if show_password %} open{% endif %}>
+  {# Owners: passwordless only (owner 2026-12-20: "as people create accounts, they #}
+  {# shouldn't be encouraged to set a password"); a password can be set on My profile. #}
+  {# Board, office and staff logins may still choose one (stand-in SIR-506). #}
+  {% if form %}<details class="setup-password"{% if show_password %} open{% endif %} data-testid="board-password">
     <summary>Rather use a password?</summary>
-    <p class="muted small">Optional. Your password needs at least {{ form.min_length }} characters. That's the only rule: no symbols or numbers needed. You'll still choose a passkey, app or text code next.</p>
+    <p class="muted small">For board and staff logins, in case email isn't working. You'll still choose a passkey or app next.</p>
     <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="password">
       {% include "accounts/_password_field.html" with field=form.password1 minlength=form.min_length %}
       {% include "accounts/_password_field.html" with field=form.password2 %}
       <div class="form-actions"><button type="submit" class="secondary block">Save password and continue</button></div>
     </form>
-  </details>
+  </details>{% endif %}
 {% endblock %}

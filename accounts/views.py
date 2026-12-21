@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounts import enrollment, services
+from accounts import enrollment, phone_signin, services
 from accounts.forms import AcceptInvitationForm
 from accounts.models import Invitation
 from core import policy
@@ -221,14 +221,22 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    # Passwordless by default (D-OWNER-SETUP, owner 2026-12-19): "Continue"
-    # creates the login with no password; a password stays possible for
-    # anyone who asks for one ("Rather use a password?").
-    wants_password = request.method == "POST" and request.POST.get("step") != "passwordless"
-    form = AcceptInvitationForm(request.POST if wants_password else None)
-    # The passwordless form is unbound: its refusal is shown on its own.
+    # Passwordless (D-OWNER-SETUP, owner 2026-12-19; owner 2026-12-20: owners are
+    # never asked for a password at sign-up, it is set later on My profile). A
+    # board, office or staff login may still choose one here (stand-in SIR-506:
+    # the first officer signs up before email works, and an app-only login with
+    # no password needs email to get back in).
+    with system_access("invite_accept elevated"):
+        offer_password = phone_signin._elevated_person(invitation.person)
+    step = request.POST.get("step") if request.method == "POST" else None
+    wants_password = offer_password and step == "password"
+    form = None
+    if offer_password:
+        form = AcceptInvitationForm(request.POST if wants_password else None)
     error = ""
-    if request.method == "POST" and (not wants_password or form.is_valid()):
+    # Only the two Continue buttons create the login; any other POST (an older
+    # tab's "use a different address", a double tap) shows the page again.
+    if step == "passwordless" or (wants_password and form.is_valid()):
         try:
             user = services.accept_invitation(
                 invitation,

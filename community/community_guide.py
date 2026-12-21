@@ -60,6 +60,11 @@ class GuideError(Exception):
     """A save the board needs to fix (shown on the form)."""
 
 
+class AlreadyAnswered(GuideError):
+    """A new board question that a live board answer already has (Helper insights' Answer
+    it, checked under the numbering lock so two quick saves never make two answers)."""
+
+
 # --- Reading ----------------------------------------------------------------------------------
 
 
@@ -503,7 +508,7 @@ def switch(key: str, *, off: bool, actor, request=None):
 def _wordings(text) -> str:
     seen, out = set(), []
     for line in (text or "").replace("\r\n", "\n").split("\n"):
-        line = line.strip()[:MAX_QUESTION]
+        line = line.strip()[:MAX_QUESTION].strip()
         if line and line.lower() not in seen:
             seen.add(line.lower())
             out.append(line)
@@ -537,8 +542,11 @@ def save_answer(
     check_months=12,
     actor,
     request=None,
+    refuse_answered: bool = False,
 ):
-    """Add a board question and answer (``key`` None) or save a new version of one."""
+    """Add a board question and answer (``key`` None) or save a new version of one.
+    ``refuse_answered``: a new one whose question is already a live board question or
+    wording raises ``AlreadyAnswered`` (checked again under the lock)."""
     from community.models import GuideEntry
 
     policy.require(actor, EDIT)
@@ -561,6 +569,8 @@ def save_answer(
             from core.locks import lock
 
             lock(GuideEntry, QA_PREFIX)
+            if refuse_answered and is_answered(question):
+                raise AlreadyAnswered("That question is already answered in the Community guide.")
             key = _next_qa_key()
             added = True
         else:
@@ -909,25 +919,46 @@ RULE_TOPICS = re.compile(
 )
 
 
-def gaps(today=None, limit: int = 20) -> list[Gap]:
-    """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
-    grouped by meaning: by the blank ready-made topic that would answer them, else by their
-    words. Groups whose topic is answered now are left out; most asked first."""
-    from community.models import AssistantQuestion
-
-    rows = AssistantQuestion.objects.filter(outcome="not_found").values_list("text", flat=True)
-    now = current()
-    answered_qs = {
+def _answered_questions(now: dict) -> set[str]:
+    """Every live board question and wording, lower case, as saved (cut to ``MAX_QUESTION``)."""
+    return {
         w.strip().lower()
         for e in now.values()
         if e.key.startswith(QA_PREFIX) and not e.removed
         for w in [e.question, *(e.wordings or "").splitlines()]
         if w.strip()
     }
+
+
+def _as_saved(text) -> str:
+    """A question or wording as it is saved and compared: trimmed, cut to ``MAX_QUESTION``,
+    trimmed again (a cut can end on a space), lower case."""
+    return (text or "").strip()[:MAX_QUESTION].strip().lower()
+
+
+def is_answered(text: str) -> bool:
+    """A board question and answer already has this question or wording."""
+    return _as_saved(text) in _answered_questions(current())
+
+
+def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
+    """Questions Acorn found nothing for in the kept questions (``assistant.keep_days``),
+    grouped by meaning: by the blank ready-made topic that would answer them, else by their
+    words. Groups whose topic is answered now are left out; most asked first. ``since``
+    (a datetime) keeps only questions asked from then (Helper insights' period)."""
+    from community.models import AssistantQuestion
+
+    asked = AssistantQuestion.objects.filter(outcome="not_found")
+    if since is not None:
+        asked = asked.filter(asked_at__gte=since)
+    rows = asked.values_list("text", flat=True)
+    now = current()
+    answered_qs = _answered_questions(now)
     groups: dict[str, dict] = {}
     for text in rows:
         text = (text or "").strip()
-        if not text or text.lower() in answered_qs:
+        # As saved: a question or wording is kept cut to MAX_QUESTION characters.
+        if not text or _as_saved(text) in answered_qs:
             continue
         words = set(words_of(text))
         if not words:

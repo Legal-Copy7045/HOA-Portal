@@ -127,6 +127,7 @@ def test_one_differing_word_flags_its_line_with_both_readings():
         ("shall", "shall not"),
         ("The Owner shall pay.", "The owner shall pay."),  # capitals count
     ],
+    ids=["number", "section-sign", "missing-word", "extra-word", "capitals"],
 )
 def test_numbers_section_signs_capitals_and_missing_words_are_differences(first, second):
     assert len(scancompare.compare(first, second)) == 1

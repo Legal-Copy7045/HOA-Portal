@@ -27,7 +27,7 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct horse battery staple 42"  # nosec B105 - test only
+PASSWORD = "Correct horse battery staple 42!"  # nosec B105 - test only
 
 
 def _owner(name, email, lot=None):
@@ -310,11 +310,11 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     number = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
     assert "not a password" in mail.outbox[-1].body
     # A password before the email is confirmed does nothing.
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert not User.objects.filter(email="new.owner@example.com").exists()
     response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
     assert response["Location"] == reverse("invite_accept")
-    response = client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="new.owner@example.com")
     with system_access("t"):

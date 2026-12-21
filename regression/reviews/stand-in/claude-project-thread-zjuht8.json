@@ -1,0 +1,133 @@
+{
+ "branch": "claude/project-thread-zjuht8",
+ "reviewed_commit": "3cf6ff4701ede6f3e565004d380ff43a5f12db73",
+ "reviewed_at": "2026-12-21 16:39 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The already-answered check runs outside the lock, so a double-click on Save answer can still make two live answers",
+   "file": "community/assistant_views.py",
+   "line": 475,
+   "outcome": "fixed",
+   "note": "is_answered repeated under the numbering lock (refuse_answered)"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Answer it always fails for an unanswered question longer than 200 characters, and the group never leaves the list",
+   "file": "community/assistant_views.py",
+   "line": 455,
+   "outcome": "fixed",
+   "note": "question cut to MAX_QUESTION as the guide form does; test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The 'already answered' guard runs before the lock and isn't repeated inside it, and the 400 fallback form has no guard",
+   "file": "community/assistant_views.py",
+   "line": 505,
+   "outcome": "fixed",
+   "history": [
+    "fixed: same as SIR-001"
+   ],
+   "note": "re-check under the lock; the guide's own form refuses a new duplicate (refuse_answered when adding)"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "An answer typed when someone else answered first is thrown away",
+   "file": "community/assistant_views.py",
+   "line": 473,
+   "outcome": "catch-up",
+   "note": "low; typed answer dropped when answered first",
+   "issue": "#378"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Only the first 12 other wordings are saved, so a large group stays listed and invites a second answer",
+   "file": "templates/community/assistant/insights.html",
+   "line": 21,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#378"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'See every question it couldn't answer' leaves out the failed questions the count above it includes",
+   "file": "templates/community/assistant/insights.html",
+   "line": 30,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#378"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Operations manual promises the grouped questions to every board sysadmin, but they need the Community guide switched on",
+   "file": "docs/manual/operations.md",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "manual says the guide must be on"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "Answer it always fails for an unanswered question longer than 200 characters, and the group never leaves the list",
+   "file": "community/community_guide.py",
+   "line": 955,
+   "outcome": "fixed",
+   "note": "one _as_saved form (trim, cut, trim, lower) for saving and comparing; view trims after the cut; test whose cut ends on a space"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A long question whose 200th character is a space never matches its saved answer, so the group stays listed and a second Answer it makes a second live answer",
+   "file": "community/community_guide.py",
+   "line": 935,
+   "outcome": "fixed",
+   "note": "one _as_saved form (trim, cut, trim, lower) for saving and comparing; view trims after the cut; test whose cut ends on a space"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The 'already answered' guard runs before the lock and isn't repeated inside it, and the 400 fallback form has no guard",
+   "file": "community/guide_views.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "re-check under the lock; the guide's own form refuses a new duplicate (refuse_answered when adding)"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Owner help still says to choose Can't sign in? on the sign-in page, but it is now hidden inside the closed Other sign-in options fold",
+   "file": "community/guide_files/owners.txt",
+   "line": 149,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#383"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Send a new code gives no sign that a new code was sent: the empty login_code_sent message also silences the resend",
+   "file": "templates/account/messages/login_code_sent.txt",
+   "line": 1,
+   "outcome": "catch-up",
+   "note": "low",
+   "issue": "#383"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "invite_accept's new reason leaves out the 30-day lookback that the elevated check also counts",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 155,
+   "outcome": "open"
+  }
+ ]
+}

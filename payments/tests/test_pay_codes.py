@@ -648,7 +648,7 @@ def test_the_wording_never_says_the_code_pays(client, on):
 
     _no_login(on)
     page = client.get(reverse("pay_code")).content.decode()
-    assert "The code only lets you pay your home" in page
-    assert "code pays" not in page
+    assert "Type the pay code from your latest paper statement." in page
+    assert "code pays" not in page and "only lets you pay" not in page  # shorter (2026-12-20)
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
     assert "only lets you pay" in str(paras) and "code pays" not in str(paras)
