@@ -125,3 +125,80 @@ def test_the_summary_names_a_backup_when_the_owner_has_a_passkey():
     )
     count, line = checklist.summary(found)
     assert count == 2 and "a backup sign-in" in line and "a passkey" not in line
+
+
+# --- Owner 2026-12-21: "There needs to be an ability to pay, that's the most important
+# piece" / "setup payment and not surpress it to future activities". ---------------------------
+
+
+@pytest.fixture
+def payable():
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("autopay", True, actor=SYSTEM)  # the page's own feature gate
+    with mock.patch("payments.services.online_payments_enabled", return_value=True):
+        yield
+
+
+def _titles(owner):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(owner)]
+
+
+def test_set_up_payments_shows_at_once_and_is_never_held_or_hidden(client, payable):
+    from community import owner_setup as wiz
+    from community.models import HelpMark
+
+    owner = _owner()
+    for step in (wiz.HOME, wiz.REACH, wiz.PAY, wiz.HELPER, wiz.DONE):
+        wiz.mark(owner, step)  # Paying skipped in the wizard
+    assert checklist.first_visit(owner)
+    url = checklist.payment_url(owner)
+    assert url.startswith("/") and "Set up payments" in _titles(owner)
+    assert not any(t.startswith("Finish setting up") for t in _titles(owner))  # held back
+    client.force_login(owner)
+    page = client.get(reverse("home")).content.decode()
+    assert "Set up payments" in page and f'href="{url}"' in page
+    # Not now, Don't show again and a skipped getting-started step leave it in place.
+    checklist.mark(
+        owner, HelpMark.Kind.DISMISSED, checklist.SNOOZE + timezone.localdate().isoformat()
+    )
+    checklist.mark(owner, HelpMark.Kind.DISMISSED, checklist.ALL)
+    checklist.mark(owner, HelpMark.Kind.DISMISSED, "autopay")
+    assert "Set up payments" in _titles(owner)
+
+
+def test_set_up_payments_goes_once_automatic_payments_are_on(payable):
+    owner = _owner()
+    with mock.patch("community.checklist._autopay_offer", return_value=([1], True)):
+        assert checklist.payment_url(owner) == ""
+        assert "Set up payments" not in _titles(owner)
+    with mock.patch("community.checklist._autopay_offer", return_value=None):
+        assert checklist.payment_url(owner) == ""
+
+
+def test_finish_setting_up_leaves_payments_to_their_own_item():
+    found = checklist.Checklist(
+        [
+            checklist.Step("autopay", "Pay automatically", "", "/", False, "Set up", optional=True),
+            checklist.Step("contact", "Check your contact details", "", "/", False, "Open"),
+        ]
+    )
+    count, line = checklist.summary(found)
+    assert count == 1 and "automatic payments" not in line
+    only_pay = checklist.Checklist([found.steps[0]])
+    assert not checklist.finish_shows(only_pay)
+
+
+def test_the_done_page_offers_set_up_payments_when_paying_was_skipped(client, payable):
+    from community import owner_setup as wiz
+
+    owner = _owner()
+    for step in (wiz.HOME, wiz.REACH, wiz.PAY):
+        wiz.mark(owner, step)
+    client.force_login(owner)
+    page = client.get(reverse("owner_setup_step", args=[wiz.DONE])).content.decode()
+    assert 'data-testid="wizard-done-setup-pay"' in page
+    assert f'href="{checklist.payment_url(owner)}"' in page

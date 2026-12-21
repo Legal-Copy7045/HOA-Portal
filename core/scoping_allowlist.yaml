@@ -672,7 +672,7 @@
 "community/batch_vendor_reviews.py":
   "_review": {uses: 1, reason: "batch decision: vendor review"}
 "community/checklist.py":
-  "_autopay_step": {uses: 1, reason: "own checklist autopay"}
+  "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
   "_profile": {uses: 1, reason: "own checklist profile"}
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
@@ -765,6 +765,7 @@
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
+  "finished_at": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
   "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
   "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
   "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}

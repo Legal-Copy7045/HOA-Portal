@@ -143,21 +143,24 @@ def _card(page: str) -> str:
 
 
 def test_he_points_to_finish_setting_up_while_it_shows(client, on):
-    """Owner 2026-12-21: one place for what is left; the card no longer asks about
-    payments on its own, and waits like the item for the sign-in after sign-up."""
+    """Owner 2026-12-21: one place for what is left, and Set up payments first while
+    payments aren't set up ("There needs to be an ability to pay"), never hidden with the
+    Finish setting up item."""
     me = _owner(2)
     with mock.patch("payments.autopay.autopay_enabled", return_value=True):
         card = _card(_home(client, me))
         assert 'data-testid="newcomer-finish"' in card and "Finish setting up" in card
         assert f'href="{reverse("getting_started")}"' in card
-        assert "newcomer-pay" not in card and "set up your payments" not in card
+        assert 'data-testid="newcomer-pay"' in card and "First, set up your payments." in card
+        assert card.index("newcomer-pay") < card.index("newcomer-finish")
         assert card.index("newcomer-finish") < card.index("Getting around")
-        # Don't show again on the item: the card stops pointing to it.
+        # Don't show again on the item: the card stops pointing to it, not to payments.
         from community import checklist
 
         checklist.mark(me, HelpMark.Kind.DISMISSED, checklist.ALL)
         card = _card(_home(client, me))
         assert "newcomer-finish" not in card and "Finish setting up below" not in card
+        assert 'data-testid="newcomer-pay"' in card
 
 
 def test_no_payment_prompt_when_autopay_is_on_or_not_offered(client, on):
@@ -180,7 +183,7 @@ def test_no_payment_prompt_when_autopay_is_on_or_not_offered(client, on):
 
 def test_a_payment_check_that_fails_never_costs_the_card(client, on):
     me = _owner(2)
-    with mock.patch("community.checklist._autopay_step", side_effect=RuntimeError):
+    with mock.patch("community.checklist.payment_url", side_effect=RuntimeError):
         assert newcomer.payment_link(me) == ""
 
 

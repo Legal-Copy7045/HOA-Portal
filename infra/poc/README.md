@@ -67,7 +67,7 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
      (and, if you gave the address, that it answers from outside);
    - prints a one-time sign-in link for you on the screen (never in the log).
 
-   Open the link, press Continue (no password), add a passkey or an authenticator app
+   Open the link, choose a password under "Rather use a password?", add a passkey or an authenticator app
    and save the recovery codes. Everything else (email, payments, rules) is
    set up in the browser: Settings -> Setup guide, with every third-party
    key on Keys and connections. The wizard ends with "Save

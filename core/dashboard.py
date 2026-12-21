@@ -359,7 +359,10 @@ def build(user, request=None) -> dict:
     # Getting started (D73): the card replaces its own My items entry here.
     from community import checklist
 
-    data["checklist"] = checklist.for_dashboard(user, request)
+    found = checklist.for_dashboard(user, request)
+    # Owner 2026-12-21: Set up payments is a to-do of its own; the card shows only while the
+    # Finish setting up item would (a step other than payments that is not optional).
+    data["checklist"] = found if checklist.finish_shows(found) else None
     data["checklist_mostly"] = bool(
         data["checklist"] and data["checklist"].done * 2 >= data["checklist"].total
     )

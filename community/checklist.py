@@ -688,11 +688,59 @@ def autopay_on(user, request) -> bool | None:
     return None if offer is None else offer[1]
 
 
+PAY_KEY = "autopay"
+
+
+def payment_url(user, request=None) -> str:
+    """Owner 2026-12-21 ("There needs to be an ability to pay, that's the most important
+    piece"; "setup payment and not surpress it to future activities"): the Set up payments
+    link while automatic payments can be set up for one of this owner's homes and are on for
+    none, else "". Never held back: not by the Finish setting up wait (HOLD_HOURS), Not now,
+    Don't show again, or a skipped Paying step or getting-started step."""
+    offer = _autopay_offer(user, policy.roles_for(user), request)
+    if offer is None:
+        return ""
+    lots, on = offer
+    return "" if on else reverse("autopay", args=[lots[0]])
+
+
+def payment_item(user, request=None):
+    """My items' Set up payments entry (a dashboard to-do on every visit, no Not now or
+    Don't show again), or None."""
+    from core.my_items import HOME, Item
+
+    url = payment_url(user, request)
+    if not url:
+        return None
+    return Item(
+        "My home",
+        "Set up payments",
+        term_text("Each month's {term} paid automatically from a saved bank account or card."),
+        url,
+        "warning",
+        nav="",
+        side=HOME,
+        action_label="Set up",
+        action_url=url,
+    )
+
+
+def _finish_left(found: Checklist) -> list[Step]:
+    """The steps the Finish setting up item counts: payments have an item of their own."""
+    return [s for s in found.waiting if not s.in_my_items and s.key != PAY_KEY]
+
+
+def finish_shows(found: Checklist | None) -> bool:
+    """The Finish setting up item shows: a step that is not optional waits (payments
+    aside)."""
+    return found is not None and any(not s.optional for s in _finish_left(found))
+
+
 def summary(found: Checklist) -> tuple[int, str]:
     """(steps left, a short "contact details, automatic payments and a passkey" line) for
     the one Finish setting up item: the steps that set something up first, the reading
     ones after (owner 2026-12-21: one combined, dismissible item)."""
-    left = [s for s in found.waiting if not s.in_my_items]
+    left = _finish_left(found)
     keys = {s.key for s in left}
     backup = any(s.key == "signin" and s.title.startswith("Add a backup") for s in left)
     named = [
@@ -710,18 +758,24 @@ def summary(found: Checklist) -> tuple[int, str]:
 
 
 def my_items(user, request=None) -> list:
-    """One My items entry while the dashboard card shows, counting only the
-    steps My items does not already ask for."""
+    """Set up payments while automatic payments can be set up and aren't (never held back
+    or hidden, owner 2026-12-21), then one Finish setting up entry while the dashboard card
+    shows, counting only the steps My items does not already ask for, payments aside."""
     from core.my_items import HOME, Item
 
+    out = []
+    try:
+        pay = payment_item(user, request)
+    except Exception:  # payments unavailable: the rest of the list still shows
+        pay = None
+    if pay is not None:
+        out.append(pay)
     found = for_dashboard(user, request)
-    if found is None:
-        return []
-    left = [s for s in found.waiting if not s.in_my_items and not s.optional]
-    if not left:
-        return []
+    if not finish_shows(found):
+        return out
     count, line = summary(found)
     return [
+        *out,
         Item(
             "My home",
             f"Finish setting up · {count} left",
@@ -731,7 +785,7 @@ def my_items(user, request=None) -> list:
             icon="check-circle",
             nav="",
             side=HOME,
-        )
+        ),
     ]
 
 

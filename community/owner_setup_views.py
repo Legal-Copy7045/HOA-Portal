@@ -509,6 +509,9 @@ def _done(request, practice=None):
         # a skipped getting-started step is not automatic payments either).
         autopay = checklist.autopay_on(request.user, request)
         pay_set = bool(row and row.pay_at) and autopay is not False
+        # Owner 2026-12-21 ("There needs to be an ability to pay"): Set up payments right here
+        # while automatic payments can be set up and aren't, whatever the Paying step said.
+        pay_url = "" if pay_set else checklist.payment_url(request.user, request)
     else:
         from types import SimpleNamespace
 
@@ -518,6 +521,7 @@ def _done(request, practice=None):
         )
         reach = {"chosen": practice.get("delivery", ""), "texts_on": False}
         pay_set = row.pay_at
+        pay_url = ""
     helper = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
@@ -542,6 +546,7 @@ def _done(request, practice=None):
             "reach": reach,
             "pay_covered": None,
             "pay_set": pay_set,
+            "pay_url": pay_url,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

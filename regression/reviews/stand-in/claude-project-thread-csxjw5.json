@@ -1,7 +1,7 @@
 {
- "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "f89dc8fe79e1bf2925c1e6e4f572ca884ededb83",
- "reviewed_at": "2026-12-21 22:47 UTC",
+ "branch": "claude/project-thread-csxjw5",
+ "reviewed_commit": "4139825ffa82014bb86bcedce0bb60de15f805ef",
+ "reviewed_at": "2026-12-21 23:00 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -773,6 +773,84 @@
    "outcome": "catch-up",
    "note": "same as SIR-1201",
    "issue": "416"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "low",
+   "title": "assistant.md was put back to the old 'Set up payments' welcome chip, which the code no longer has",
+   "file": "docs/claude/assistant.md",
+   "line": 378,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "low",
+   "title": "ui-navigation.md was put back to the old Finish setting up card and row, dropping the 8-hour hold and Not now",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1303",
+   "severity": "low",
+   "title": "Demo test guide now says board personas may choose a password under 'Rather use a password?', an option that no longer exists",
+   "file": "docs/demo-test-guide.md",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1304",
+   "severity": "low",
+   "title": "ui-navigation.md reverted to the old Finish setting up card and row, contrary to the code this release ships",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1305",
+   "severity": "low",
+   "title": "assistant.md again says Acorn's welcome adds 'First, set up your payments.' and a Set up payments chip; the code points to Finish setting up",
+   "file": "docs/claude/assistant.md",
+   "line": 378,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1306",
+   "severity": "low",
+   "title": "Demo test guide tells testers board personas may choose a password under 'Rather use a password?', which no longer exists",
+   "file": "docs/demo-test-guide.md",
+   "line": 29,
+   "outcome": "catch-up",
+   "note": "doc held back from 0.152 for the 100-file limit; patch goes in the next release",
+   "issue": "#431"
+  },
+  {
+   "id": "SIR-1307",
+   "severity": "info",
+   "title": "Release note says repeated failures 'lock the login'; the lockout is per email from one connection and counts password failures",
+   "file": "CHANGELOG.md",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "CHANGELOG wording"
+  },
+  {
+   "id": "SIR-1308",
+   "severity": "info",
+   "title": "Release note says sign-up is a passkey or app and always asks for a backup; owners may sign up with text codes and are not asked",
+   "file": "CHANGELOG.md",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "CHANGELOG wording"
   }
  ]
 }

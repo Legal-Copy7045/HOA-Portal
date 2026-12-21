@@ -28,12 +28,13 @@ Signing in takes fewer steps: nobody is asked for a password at sign-up, owners 
 
 ### Changed
 
-- Nobody is offered a password at sign-up, the first sysadmin included; sign-up is a passkey or an authenticator app with recovery codes, and the setup asks for a second method as a backup. Passwords set earlier keep working.
+- Nobody is offered a password at sign-up, the first sysadmin included; sign-up adds a passkey, an authenticator app or, for owners where the board allows it, text codes, and the first sysadmin's setup asks for a second method as a backup. Passwords set earlier keep working.
 - Owners stay signed in for 90 days from their last visit; board members and staff are unchanged.
-- An emailed sign-in code lasts 15 minutes and allows 5 tries; repeated failures lock the login for 15 minutes after 10 attempts.
-- New owners see no setup reminder right after the owner setup steps; from a visit about eight hours later the dashboard shows one item, Finish setting up with the number of steps left, naming up to three of them, with Not now (30 days) and Don't show again.
+- An emailed sign-in code lasts 15 minutes and allows 5 tries; 10 wrong passwords for one email from one connection lock it out for 15 minutes.
+- Set up payments is a dashboard to-do from the start and on every visit while automatic payments can be set up for an owner's home and are not on; it cannot be snoozed or hidden, it leads the helper's welcome, and the last owner setup screen has a Set up payments button when the step was skipped.
+- New owners see no other setup reminder right after the owner setup steps; from a visit about eight hours later the dashboard shows one item, Finish setting up with the number of steps left, naming up to three of them, with Not now (30 days) and Don't show again.
 - Owners get no separate to-do about a backup sign-in; a passkey or authenticator app stays an optional setup step.
-- The helper's welcome points to Finish setting up instead of its own payment set-up prompt.
+- The helper's welcome points to Finish setting up after Set up payments.
 - The statement email's automatic payment line goes only to homes without automatic payments.
 - A skipped payment step shows no check mark on the owner setup done page.
 - The helper's welcome card is full width, and Other sign-in options on the sign-in page is lighter, with the site's chevron.

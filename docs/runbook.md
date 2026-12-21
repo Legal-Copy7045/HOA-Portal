@@ -71,7 +71,7 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
    dc exec web python manage.py bootstrap_first_officer --name "Your Name" --email you@example.org --also-sysadmin
    ```
 
-   Open the printed link, press Continue (no password), then enroll a passkey or an
+   Open the printed link, choose a password under "Rather use a password?" (email may not work yet), then enroll a passkey or an
    authenticator app. Save the recovery codes it shows.
 3. Load the lot and owner register (real deployments). Every board member,
    you included, is in it as a homeowner; the board seat is added on top.
