@@ -9,6 +9,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -317,17 +318,21 @@ def signature_sign(request, pk):
         action = request.POST.get("action", "")
         try:
             if action == "sign":
-                adopted = _picture_for_signing(request)
-                esign.sign(
-                    slot,
-                    actor=request.user,
-                    typed_name=request.POST.get("typed_name", ""),
-                    consent=request.POST.get("consent") == "on",
-                    factor=fresh_mfa.fresh_type(request),
-                    fingerprint=request.POST.get("fingerprint", ""),
-                    adopted=adopted,
-                    request=request,
-                )
+                # One transaction: a refused signature (a mistyped name, no
+                # consent, not their turn) also undoes the picture it made,
+                # so a saved signature only changes when the person signs.
+                with transaction.atomic():
+                    adopted = _picture_for_signing(request)
+                    esign.sign(
+                        slot,
+                        actor=request.user,
+                        typed_name=request.POST.get("typed_name", ""),
+                        consent=request.POST.get("consent") == "on",
+                        factor=fresh_mfa.fresh_type(request),
+                        fingerprint=request.POST.get("fingerprint", ""),
+                        adopted=adopted,
+                        request=request,
+                    )
                 messages.success(request, "Signed. Thank you.")
             elif action == "decline":
                 esign.decline(

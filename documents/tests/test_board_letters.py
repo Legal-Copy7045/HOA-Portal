@@ -185,15 +185,48 @@ def test_the_agreed_letter_is_signed_with_pictures_on_its_lines(client, board, b
     assert all(e.adopted is not None for e in events)
 
 
-def test_a_declined_signing_returns_the_letter_to_draft(client, board, board2):
+def test_a_decline_keeps_it_signing_until_the_signing_is_canceled(client, board, board2):
     letter = agreed_letter(board, board2, signers=[board2])
     envelope = bl.send_for_signing(letter, actor=board)
     slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
     esign.decline(slot, actor=board2, reason="Wrong date")
     st = bl.state(letter)
+    assert st.status == bl.SIGNING and st.envelope_status == esign.DECLINED
+    with pytest.raises(bl.LetterError):  # the open signing could still complete
+        bl.revise(letter, actor=board, **{**WORDING, "body": "Fixed."}, signers=["board"])
+    with pytest.raises(bl.LetterError):
+        bl.set_aside(letter, actor=board, reason="Not now")
+    client.force_login(board)
+    page = client.get(reverse("board_letter", args=[letter.pk]))
+    assert b'data-testid="letter-declined"' in page.content
+    esign.cancel(envelope, actor=board, reason="Wording changes")
+    st = bl.state(letter)
     assert st.status == bl.DRAFT and st.sent is not None
+    with pytest.raises(bl.LetterError, match="new version"):  # the canceled version stays canceled
+        bl.agree(letter, actor=board2, version_number=1)
     bl.revise(letter, actor=board, **{**WORDING, "body": "Fixed."}, signers=["board"])
     assert bl.state(letter).status == bl.DRAFT
+
+
+def test_a_replacement_signs_a_letter_on_the_certificate_only(client, board, board2):
+    other = make_member(board=True)
+    letter = agreed_letter(board, board2, signers=[board2])
+    envelope = bl.send_for_signing(letter, actor=board)
+    slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
+    assert slot.spot is not None
+    new = esign.replace_signer(slot, actor=board, person=person_of(other), reason="Away")
+    assert new.spot is None  # the letter prints the first signer's name under that line
+    sign_all(client, envelope, [other])
+    assert images_on(signed_bytes(envelope), 0) == 0
+
+
+def test_a_committee_never_signs_a_board_letter(board):
+    from governance.models import Committee
+
+    committee = Committee.objects.create(name="Landscaping", created_by=board)
+    assert all(not v.startswith("committee:") for v, _ in bl.signer_choices())
+    with pytest.raises(bl.LetterError, match="board members or officers"):
+        bl.create(actor=board, **WORDING, signers=[f"committee:{committee.pk}"])
 
 
 def test_preview_is_the_letter_as_printed(client, board, board2):
@@ -255,10 +288,28 @@ def test_postgrid_test_mode_takes_a_certified_letter_and_mails_nothing(
     assert len(fake_postgrid.letters()) == 2  # certified and a First-Class copy
     assert event.live is False and event.invoice is None and event.mailed_on is None
     assert len(event.provider_orders.split()) == 2
+    # Test mode mails nothing, so the letter is still ready to mail.
     st = bl.state(signed)
-    assert st.status == bl.MAILED
+    assert st.status == bl.SIGNED and st.end is None
     audit = AuditEvent.objects.get(action="board_letter.closed")
     assert audit.metadata["how"] == "mailed_service" and audit.metadata["live"] is False
+    bl.mailed_by_hand(signed, actor=board, mailed_on=None, mail_class=bl.CERTIFIED)
+    assert bl.state(signed).status == bl.MAILED
+
+
+def test_a_failure_after_postgrid_accepts_cancels_the_pieces(
+    board, signed, fake_postgrid, monkeypatch
+):
+    def broken(*args, **kwargs):
+        raise RuntimeError("books refused")
+
+    monkeypatch.setattr(bl, "_close", broken)
+    with pytest.raises(bl.LetterError, match="2 of 2 piece"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED)
+    deletes = [c for c in fake_postgrid.calls if c["method"] == "DELETE"]
+    assert len(deletes) == 2
+    assert bl.state(signed).status == bl.SIGNED
+    assert not BoardLetterEvent.objects.filter(letter=signed, kind="mailed_service").exists()
 
 
 def test_an_unreadable_address_is_refused_before_anything_is_sent(
@@ -280,6 +331,8 @@ def test_without_the_service_the_page_says_so_and_offers_printing(client, board,
     assert b'data-testid="mailed-hand"' in page.content
     download = client.get(reverse("board_letter_signed", args=[signed.pk]))
     assert download.status_code == 200 and download["Content-Disposition"].startswith("attachment")
+    opened = AuditEvent.objects.filter(action="esign.document_opened").last()
+    assert opened is not None and opened.metadata["which"] == "signed"
 
 
 # --- Pages, people, records ---------------------------------------------------------------

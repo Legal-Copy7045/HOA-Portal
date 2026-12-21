@@ -10,6 +10,7 @@
   "use strict";
 
   var MAX_POINTS = 3500;
+  var MAX_STROKES = 60; // the server's limit (documents/signature_art.py)
 
   function setup(pick) {
     var drawOption = pick.querySelector("[data-signature-draw-option]");
@@ -54,7 +55,7 @@
     }
 
     canvas.addEventListener("pointerdown", function (event) {
-      if (points >= MAX_POINTS) return;
+      if (points >= MAX_POINTS || strokes.length >= MAX_STROKES) return;
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       var p = at(event);

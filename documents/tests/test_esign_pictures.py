@@ -316,7 +316,7 @@ def test_nobody_signs_with_someone_elses_picture(board, signer1, library_doc):
     assert not SignatureEvent.objects.filter(envelope=envelope, kind="signed").exists()
 
 
-def test_a_replacement_signer_keeps_the_place(board, signer1, library_doc):
+def test_a_replacement_signer_keeps_a_preset_place(board, signer1, library_doc):
     other = make_member(board=True)
     envelope = send(board, library_doc, [signer1], spot_preset="last_right")
     slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
@@ -333,3 +333,53 @@ def test_spots_are_checked_against_the_document(board, signer1, library_doc):
         send(board, library_doc, [signer1], spots=[None, None])
     with pytest.raises(esign.EsignError):
         send(board, library_doc, [signer1], spots=[(1, -5.0, 10.0, 100.0, 40.0)])
+
+
+def test_a_refused_signature_leaves_the_saved_picture_alone(client, board, signer1, library_doc):
+    envelope = send(board, library_doc, [signer1])
+    slot = SignerSlot.objects.unscoped("test").get(envelope=envelope)
+    fresh(client, signer1)
+    client.post(
+        reverse("signature_sign", args=[slot.pk]),
+        {
+            "action": "sign",
+            "consent": "on",
+            "typed_name": "Not My Name",
+            "fingerprint": envelope.original_sha256,
+            "picture": "vibes",
+            "save_picture": "on",
+        },
+    )
+    assert not SignatureEvent.objects.filter(envelope=envelope, kind="signed").exists()
+    assert esign.adopted_for(signer1) is None
+    assert not AuditEvent.objects.filter(action="esign.signature_adopted").exists()
+
+
+def test_a_styled_picture_with_an_old_name_is_not_offered(signer1):
+    esign.adopt(actor=signer1, style="dancing")
+    assert esign.adopted_for(signer1) is not None
+    person = person_of(signer1)
+    type(person).objects.unscoped("test").filter(pk=person.pk).update(
+        display_name="Renamed Example"
+    )
+    signer1.refresh_from_db()
+    assert esign.adopted_for(signer1) is None
+
+
+def test_too_many_strokes_says_so():
+    many = json.dumps({"w": 600, "h": 200, "strokes": [[10, 10, 20, 20]] * 61})
+    with pytest.raises(signature_art.ArtError, match="too many strokes"):
+        signature_art.parse_strokes(many)
+
+
+def test_a_page_too_large_to_stamp_is_refused_for_a_place(board, signer1, library_doc):
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=1728, height=2592)  # a 24 x 36 inch plan
+    big = io.BytesIO()
+    writer.write(big)
+    with pytest.raises(esign.EsignError, match="11 x 17"):
+        esign.spots_for_preset(big.getvalue(), "last_right", 1)
+    with pytest.raises(esign.EsignError):
+        send(board, library_doc, [signer1], spots=[(1, 1500.0, 10.0, 100.0, 40.0)])

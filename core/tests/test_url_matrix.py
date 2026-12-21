@@ -58,6 +58,10 @@ PUBLIC = {
     "pay_guest",
     "pay_guest_return",
     "pay_guest_account",
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): check a signed PDF or its
+    # certificate code without signing in; genuine or no match, title, signers'
+    # names and offices, date; rate limited; documents/tests/test_public_verify.py.
+    "public_verify",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",

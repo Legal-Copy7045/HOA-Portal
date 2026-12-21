@@ -1,0 +1,181 @@
+{
+ "branch": "claude/project-thread-48196a",
+ "reviewed_commit": "5eec73c289e991d34feb5433e893dfcfdd41dc0e",
+ "reviewed_at": "2026-12-21 22:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Downloading a board letter's signed copy is not audited",
+   "file": "documents/board_letter_views.py",
+   "line": 301,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An error after PostGrid accepts the letter leaves live pieces uncanceled and unrecorded, so a retry mails the letter again",
+   "file": "documents/board_letters.py",
+   "line": 752,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The signing form replaces the signer's saved signature even when the signature is refused",
+   "file": "documents/esign_views.py",
+   "line": 320,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "PostGrid test mode closes the letter as Mailed for good, then tells the board to mail it live or by hand, which the code refuses",
+   "file": "documents/board_letter_views.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A replacement signer's picture is stamped on a board letter above the original signer's printed name and office",
+   "file": "documents/esign.py",
+   "line": 1041,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A declined signing is treated as ended although the envelope stays open: the letter can be revised, re-sent or put aside while the old envelope can still complete",
+   "file": "documents/board_letters.py",
+   "line": 192,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "New models AdoptedSignature, BoardLetter, BoardLetterVersion and BoardLetterEvent are classified neither for the masker nor for keep_config",
+   "file": "core/maskcopy_fields.py",
+   "line": 1443,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The board letter form offers committee lines; non-board committee members sign a board letter printed as 'Board of Directors'",
+   "file": "documents/board_letter_views.py",
+   "line": 54,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Only PostGridError is handled after live pieces are accepted; any later error rolls back the record without canceling the letters",
+   "file": "documents/board_letters.py",
+   "line": 740,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Certified board letters keep only the order ids: no ProviderPiece rows, so no tracking number, delivery or return status is ever recorded",
+   "file": "documents/board_letters.py",
+   "line": 774,
+   "outcome": "catch-up",
+   "note": "tracking for board-letter pieces: a follow-up",
+   "issue": "#427"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The signature picture is made and saved (replacing the saved signature) before the signature is validated",
+   "file": "documents/esign_views.py",
+   "line": 440,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A failed send for signing leaves the letter PDF in the file store, and the scan-error message points to a library document that was rolled back",
+   "file": "documents/board_letters.py",
+   "line": 506,
+   "outcome": "catch-up",
+   "note": "due date now checked first; blob cleanup on other refusals is a follow-up",
+   "issue": "#428"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "agree() accepts the version whose signing was declined or canceled, records an agreement and says it can be sent, but sending refuses",
+   "file": "documents/board_letters.py",
+   "line": 370,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "'Agree it myself' is always offered to the writer although the approval rule usually refuses it",
+   "file": "templates/documents/letters/detail.html",
+   "line": 15,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The mail hold is counted before the letter's state and address are checked",
+   "file": "documents/board_letters.py",
+   "line": 677,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The pad allows any number of strokes but the server refuses more than 60 with 'Draw your signature in the box first'",
+   "file": "documents/signature_art.py",
+   "line": 144,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A saved styled signature keeps the old name after a name change and stays the default choice",
+   "file": "documents/esign.py",
+   "line": 457,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Preset spots on large-format pages are refused or land mid-page",
+   "file": "documents/esign.py",
+   "line": 444,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "regression/catalogue/esign_letters_1221.yaml is not mapped to a persona function or listed in catalogue_map.yaml",
+   "file": "regression/catalogue/esign_letters_1221.yaml",
+   "line": 1,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "docs/manual/board.md and MAN-1443 name buttons and behavior the pages do not have",
+   "file": "regression/manual.yaml",
+   "line": 2512,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "'Board letters' is not in my_items.AREAS, AREA_ICONS or item_guide",
+   "file": "core/my_items.py",
+   "line": 216,
+   "outcome": "fixed"
+  }
+ ]
+}

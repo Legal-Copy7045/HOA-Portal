@@ -412,6 +412,11 @@ def spots_for_preset(data: bytes, preset: str, count: int) -> list:
     from documents import esign_pdf
 
     pages, width, height = esign_pdf.last_page_size(data)
+    if width > esign_pdf.MAX_SIDE or height > esign_pdf.MAX_SIDE:
+        raise EsignError(
+            "The last page is larger than 11 x 17 inches: put the signatures on the "
+            "certificate page only."
+        )
     per_row = max(1, int((width - 2 * SPOT_EDGE + 10) // (SPOT_W + 10)))
     out = []
     for i in range(count):
@@ -428,6 +433,8 @@ def spots_for_preset(data: bytes, preset: str, count: int) -> list:
 
 
 def _check_spots(spots, pages: int, count: int) -> list:
+    from documents import esign_pdf
+
     if spots is None:
         return [None] * count
     if len(spots) != count:
@@ -441,7 +448,11 @@ def _check_spots(spots, pages: int, count: int) -> list:
         if type(page) is not int or not 1 <= page <= pages:
             raise EsignError("A signature place is on a page the document does not have.")
         nums = [float(v) for v in (x, y, w, h)]
-        if any(v != v or v < 0 or v > 2000 for v in nums) or nums[2] < 20 or nums[3] < 10:
+        if (
+            any(v != v or v < 0 or v > esign_pdf.MAX_SIDE for v in nums)
+            or nums[2] < 20
+            or nums[3] < 10
+        ):
             raise EsignError("A signature place is outside the page.")
         out.append((page, *nums))
     return out
@@ -463,8 +474,16 @@ def adopted_for(user) -> AdoptedSignature | None:
         .filter(user_id=user.pk, saved=True)
         .first()
     )
-    if latest is None or latest.style == SignatureStyle.REMOVED:
-        return None
+    if latest is None or latest.style == SignatureStyle.REMOVED or not latest.png:
+        return None  # removed, or a masked copy's cleared picture
+    if latest.style != SignatureStyle.DRAWN:
+        from documents import signature_art
+
+        # A styled picture writes the name on file: after a name change it no
+        # longer matches the typed name, so it is not offered (adopt it again).
+        person = getattr(user, "person", None)
+        if person is None or latest.name_text != signature_art.name_text(person.display_name):
+            return None
     return latest
 
 
@@ -1027,6 +1046,12 @@ def replace_signer(
         if person.pk in {s.slot.person_id for s in st.slots}:
             raise EsignError(f"{person.display_name} already signs this envelope.")
         before = _ready_ids(envelope)
+        # A board letter prints each signer's name and office under their
+        # line, so a replacement's picture would sit above someone else's
+        # name: it goes on the certificate only (a preset spot carries over).
+        from documents.models import BoardLetterEvent
+
+        keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
             envelope=envelope,
             position=slot.position,
@@ -1038,7 +1063,7 @@ def replace_signer(
             replaces=slot,
             reason=reason,
             created_by=actor,
-            **_spot_fields(slot.spot),
+            **_spot_fields(slot.spot if keep_spot else None),
         )
         SignatureEvent.objects.create(
             envelope=envelope, slot=new, kind=EventKind.REPLACED, actor=actor, reason=reason
@@ -1210,6 +1235,12 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
         *letterhead(footer=False),
         ("title", "Certificate of completion"),
         ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
+        # D-VERIFY-PUBLIC: anyone holding the file checks it without signing in.
+        (
+            "small",
+            f"Check this document at {settings.PORTAL_BASE_URL}/verify/ with the code "
+            f"{envelope.ref}, or by uploading this file.",
+        ),
         ("gap", ""),
         ("normal", "Document: " + plain(envelope.title)),
         ("normal", f"Library version: {v.number} ({plain(v.original_filename)})"),

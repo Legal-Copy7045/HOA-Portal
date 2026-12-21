@@ -141,8 +141,10 @@ def parse_strokes(raw: str) -> tuple[float, float, list[list[tuple[float, float]
     w, h = number(w), number(h)
     if not (20 <= w <= PAD_MAX_SIDE and 20 <= h <= PAD_MAX_SIDE):
         raise ArtError("The drawing could not be read: draw it again.")
-    if not isinstance(strokes, list) or not strokes or len(strokes) > MAX_STROKES:
+    if not isinstance(strokes, list) or not strokes:
         raise ArtError("Draw your signature in the box first.")
+    if len(strokes) > MAX_STROKES:
+        raise ArtError("The drawing has too many strokes: clear it and draw it again.")
     out: list[list[tuple[float, float]]] = []
     total = 0
     for stroke in strokes:

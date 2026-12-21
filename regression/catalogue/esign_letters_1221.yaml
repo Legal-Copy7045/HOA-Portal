@@ -23,3 +23,7 @@
   since: "0.152"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_board_letters\\.py::test_(owners_the_manager|records_are_append_only|the_audit_never|the_feature_switch)"]
+- feature: "Public Verify (D-VERIFY-PUBLIC): no sign-in; a signed PDF hashed in memory or the code on its certificate page; only genuine or no match with title, signers and date for a completed signing; nothing stored; rate limited per client; behind the Electronic signatures switch"
+  since: "0.152"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_public_verify\\.py::", "^manual:public verify page from outside the portal"]

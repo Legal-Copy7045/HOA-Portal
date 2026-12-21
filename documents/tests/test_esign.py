@@ -935,7 +935,7 @@ def test_audit_carries_ids_only_and_no_ip_for_signatures(client, board, signer1,
             client.get(reverse("signature_original", args=[envelope.pk]))
         assert AuditEvent.objects.filter(action=action).exists(), action
     signed_event = AuditEvent.objects.get(action="esign.signed")
-    assert set(signed_event.metadata) <= {"envelope_id", "slot_id", "method"}
+    assert set(signed_event.metadata) <= {"envelope_id", "slot_id", "method", "picture"}
     assert not AuditEventNetwork.objects.filter(event=signed_event).exists()
     for event in AuditEvent.objects.filter(action__startswith="esign."):
         text = str(event.metadata)

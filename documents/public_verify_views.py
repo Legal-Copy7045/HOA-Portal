@@ -1,0 +1,54 @@
+"""The public Verify page (D-VERIFY-PUBLIC): no sign-in, built as tightly as
+the pay-code pages: the Electronic signatures switch (404 while off), a
+per-client limit on every check, a file read into memory only, neutral
+answers, no portal navigation."""
+
+from __future__ import annotations
+
+from django.shortcuts import render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from documents import esign
+from documents import public_verify as pv
+
+PAGE = "documents/esign/public_verify.html"
+
+
+def _limited(request) -> bool:
+    from accounts.views import _limited as limited
+
+    return limited("verify_ip", request)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def public_verify(request):
+    """Upload a signed PDF or type the code from its certificate page."""
+    answer = None
+    error = ""
+    code = ""
+    if request.method == "POST":
+        if _limited(request):
+            return render(request, PAGE, {"limited": True}, status=429)
+        upload = request.FILES.get("copy")
+        code = pv.normalize(request.POST.get("code", ""))[:20]
+        if upload is not None:
+            if upload.size > esign.VERIFY_MAX_BYTES:
+                error = "That file is too large to be a signed document from here."
+            else:
+                answer = pv.check_file(upload.read(esign.VERIFY_MAX_BYTES + 1), request=request)
+        elif code:
+            answer = pv.check_code(code, request=request)
+        else:
+            error = "Choose the PDF, or type the code from its certificate page."
+    return render(
+        request,
+        PAGE,
+        {
+            "answer": answer,
+            "error": error,
+            "code": code,
+            "max_mb": esign.VERIFY_MAX_BYTES // (1024 * 1024),
+        },
+    )

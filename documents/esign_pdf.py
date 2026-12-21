@@ -60,8 +60,11 @@ def footer_text(ref: str, page: int, pages: int, fingerprint: str) -> str:
     return f"Signing {ref} · page {page} of {pages} · fingerprint {fingerprint[:12]}"
 
 
+MAX_SIDE = 1224.0  # the largest page side drawn on (11 x 17 inches, Tabloid)
+
+
 def _clamp(v: float) -> float:
-    return float(min(max(v, 72.0), 1224.0))
+    return float(min(max(v, 72.0), MAX_SIDE))
 
 
 def _overlay(text: str, width: float, height: float):

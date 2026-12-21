@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import logging
 import uuid
 from dataclasses import dataclass, field
 
@@ -46,6 +47,7 @@ from django.utils import timezone
 from audit.services import record_event
 from core import approval_rules, pdf, policy
 from core.locks import lock
+from documents.board_letter_models import BOARD_LETTER_END
 from documents.models import (
     BoardLetter,
     BoardLetterEvent,
@@ -54,6 +56,8 @@ from documents.models import (
     SignatureEnvelope,
     SignedDocument,
 )
+
+logger = logging.getLogger(__name__)
 
 AREA = "Board letters"  # My items' area
 AGREE_RULE = "board_letters.agree"  # its approval rule (D181, core.approval_rules)
@@ -65,6 +69,9 @@ MAIL_CLASSES = (
     (CERTIFIED_RECEIPT, "Certified with return receipt + First-Class"),
 )
 CERTIFIED_LINE = "CERTIFIED AND REGULAR MAIL"
+# The events that end a letter (a PostGrid test-mode send mails nothing, so
+# it is not one); the model's one-end constraint has the same condition.
+END_Q = BOARD_LETTER_END
 
 # States, read from the events.
 DRAFT, AGREED, SIGNING, SIGNED, MAILED, SET_ASIDE = (
@@ -154,12 +161,8 @@ def state(letter: BoardLetter) -> LetterState:
         (
             e
             for e in events
-            if e.kind
-            in (
-                BoardLetterEventKind.MAILED_SERVICE,
-                BoardLetterEventKind.MAILED_HAND,
-                BoardLetterEventKind.SET_ASIDE,
-            )
+            if e.kind in (BoardLetterEventKind.MAILED_HAND, BoardLetterEventKind.SET_ASIDE)
+            or (e.kind == BoardLetterEventKind.MAILED_SERVICE and e.live)
         ),
         None,
     )
@@ -189,13 +192,15 @@ def state(letter: BoardLetter) -> LetterState:
         out.status = SET_ASIDE if end.kind == BoardLetterEventKind.SET_ASIDE else MAILED
     elif out.signed is not None:
         out.status = SIGNED
-    elif sent is not None and out.envelope_status == esign.OPEN:
+    elif sent is not None and out.envelope_status in (esign.OPEN, esign.DECLINED):
+        # A decline leaves the signing open: the board replaces the signer or
+        # cancels it on the signing's page; only then may the wording change.
         out.status = SIGNING
     elif agreed is not None and sent is None:
         out.status = AGREED
     else:
-        # Never agreed, or its signing was declined or canceled: the wording
-        # is changed (a new version) and agreed again.
+        # Never agreed, or its signing was canceled: the wording is changed
+        # (a new version) and agreed again.
         out.status = DRAFT
     return out
 
@@ -229,6 +234,19 @@ def _new_ref() -> str:
     return f"{prefix}{count + 1:03d}"
 
 
+def letter_signer_line(value: str) -> bool:
+    """A board letter is signed in the board's name: all board members, an
+    office or a board member by name (never a committee's members)."""
+    value = (value or "").strip()
+    return value == "board" or value.startswith(("office:", "person:"))
+
+
+def signer_choices() -> list[tuple[str, str]]:
+    from documents import esign
+
+    return [(v, label) for v, label in esign.signer_choices() if not v or letter_signer_line(v)]
+
+
 def _version_fields(
     *,
     recipient_name: str,
@@ -257,6 +275,8 @@ def _version_fields(
     if not body:
         raise LetterError("Write the letter.")
     lines_in = [x for x in (signers or []) if (x or "").strip()][:MAX_SIGNER_LINES]
+    if any(not letter_signer_line(x) for x in lines_in):
+        raise LetterError("A board letter is signed by board members or officers only.")
     try:
         parsed = esign.parse_lines(lines_in)
     except esign.EsignError as exc:
@@ -371,6 +391,11 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
             raise LetterError(
                 "This wording is already agreed." if st.agreed else "This letter can't change now."
             )
+        if st.sent is not None:
+            raise LetterError(
+                "This version's signing was canceled: change the wording to make a new "
+                "version first."
+            )
         alone = ""
         if version.created_by_id == actor.pk:
             alone = approval_rules.alone(AGREE_RULE, actor, request, started_at=version.created_at)
@@ -477,6 +502,9 @@ def send_for_signing(
 
     policy.require(actor, "letters.write")
     policy.require(actor, "esign.send")
+    if due_on is not None and due_on < timezone.localdate():
+        # Checked before the letter's PDF is stored (esign.send checks it too).
+        raise LetterError("The due date is in the past.")
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
@@ -561,14 +589,9 @@ def signed_bytes(st: LetterState) -> bytes:
 
 
 def _close(letter, *, actor, kind, request, metadata: dict, **fields) -> BoardLetterEvent:
-    if BoardLetterEvent.objects.filter(
-        letter=letter,
-        kind__in=[
-            BoardLetterEventKind.MAILED_SERVICE,
-            BoardLetterEventKind.MAILED_HAND,
-            BoardLetterEventKind.SET_ASIDE,
-        ],
-    ).exists():
+    """Record how the letter ended (or, for a PostGrid test-mode send, the
+    try, which is not an end: test mode mails nothing)."""
+    if BoardLetterEvent.objects.filter(END_Q, letter=letter).exists():
         raise LetterError("This letter is already marked as mailed or put aside.")
     event = BoardLetterEvent.objects.create(letter=letter, kind=kind, actor=actor, **fields)
     record_event(
@@ -674,9 +697,6 @@ def mail_by_service(
     if not ready:
         raise LetterError(f"The print-and-mail service can't take it now: {why}.")
     cfg = postgrid.config()
-    mailhold.refuse_paper(  # D173: the pre-launch message hold
-        live=cfg.live, service="postgrid", error=lambda: LetterError(mailhold.PAPER_REFUSED)
-    )
     live = cfg.live
     if live and category is None:
         raise LetterError("Choose the expense line for the service's invoice.")
@@ -697,6 +717,9 @@ def mail_by_service(
             "The recipient's address does not read as a US address (street, then \"City, ST "
             '12345"): change the letter (a new version) or print it and mail it by hand.'
         )
+    mailhold.refuse_paper(  # D173: the pre-launch message hold, once the letter can go
+        live=live, service="postgrid", error=lambda: LetterError(mailhold.PAPER_REFUSED)
+    )
     data = signed_bytes(st)
     from documents import esign_pdf
 
@@ -745,6 +768,36 @@ def mail_by_service(
                 else ""
             )
             raise LetterError(f"PostGrid: {exc.words}.{note} Nothing was recorded.") from exc
+        try:
+            return _record_service_send(
+                letter,
+                st,
+                orders,
+                actor=actor,
+                live=live,
+                mail_class=mail_class,
+                estimated=estimated,
+                category=category,
+                request=request,
+            )
+        except Exception as exc:
+            # Anything failing after PostGrid accepted the pieces rolls the
+            # record back, so the accepted pieces are canceled too: a second
+            # press must never mail the letter twice.
+            cancelled = print_mail._cancel_all(orders)
+            logger.warning("board letter %s: recording the send failed", letter.pk, exc_info=True)
+            raise LetterError(
+                f"The letter could not be recorded; {cancelled} of {len(orders)} piece(s) "
+                "accepted by PostGrid were canceled. Nothing was recorded: try again."
+            ) from exc
+
+
+def _record_service_send(
+    letter, st, orders, *, actor, live, mail_class, estimated, category, request
+) -> BoardLetterEvent:
+    from comms import print_mail
+
+    with transaction.atomic():  # a savepoint: a failure here leaves nothing behind
         invoice = None
         if live and estimated > 0:
             from operations import services as ops

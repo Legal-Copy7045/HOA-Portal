@@ -13,9 +13,9 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core import policy
+from audit.services import record_event
+from core import approval_rules, policy
 from documents import board_letters as bl
-from documents import esign
 from documents.models import SigningOrder
 
 
@@ -51,7 +51,7 @@ class LetterForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        choices = esign.signer_choices()
+        choices = bl.signer_choices()
         for i in range(1, bl.MAX_SIGNER_LINES + 1):
             self.fields[f"signer_{i}"] = forms.ChoiceField(
                 choices=choices, required=False, label=f"Signer {i}"
@@ -165,6 +165,7 @@ def board_letter(request, pk):
             "st": st,
             "versions": list(letter.versions.order_by("-number")),
             "comments": [e for e in st.events if e.kind == "comment"],
+            "test_sends": [e for e in st.events if e.kind == "mailed_service" and not e.live],
             "signers": signers,
             "warnings": warnings,
             "can_write": policy.can(request.user, "letters.write"),
@@ -172,6 +173,12 @@ def board_letter(request, pk):
             "can_send": policy.can(request.user, "esign.send"),
             "can_mail": policy.can(request.user, "mail.print"),
             "wrote_it": st.version.created_by_id == request.user.pk,
+            # The writer gets the button only when the rule lets them agree
+            # alone now (setup mode, the sole board member, the row's value).
+            "agree_alone": st.version.created_by_id == request.user.pk
+            and approval_rules.starter_could_finish(
+                bl.AGREE_RULE, request.user, started_at=st.version.created_at
+            ),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,
             "service_ready": ready,
@@ -240,8 +247,9 @@ def board_letter_action(request, pk):
                 request,
                 "Sent to PostGrid: it prints and mails it."
                 if event.live
-                else "PostGrid's test mode accepted it: nothing was mailed. Switch PostGrid "
-                "to live to mail it, or print it and mail it by hand.",
+                else "PostGrid's test mode accepted it: nothing was mailed, and the letter is "
+                "still ready to mail. Switch PostGrid to live to mail it, or print it and mail "
+                "it by hand.",
             )
         elif action == "mailed_hand":
             bl.mailed_by_hand(
@@ -298,4 +306,12 @@ def board_letter_signed(request, pk):
     st = bl.state(letter)
     if st.signed is None:
         raise Http404
-    return _pdf(bl.signed_bytes(st), f"letter-{letter.ref}-signed.pdf", inline=False)
+    data = bl.signed_bytes(st)
+    record_event(  # every download of a document is audited (as on the signing's page)
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=st.envelope,
+        metadata={"envelope_id": st.envelope.pk, "which": "signed"},
+    )
+    return _pdf(data, f"letter-{letter.ref}-signed.pdf", inline=False)

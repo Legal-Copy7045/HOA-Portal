@@ -763,7 +763,8 @@ FEATURES: list[Feature] = [
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
         "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
         "signed PDF with its certificate page is filed in the library. Anyone signed in can "
-        "check a copy on Verify a signed document. Signers add a signature picture (their name "
+        "check a copy on Verify a signed document, and anyone holding a signed PDF can "
+        "check it at /verify/ without signing in. Signers add a signature picture (their name "
         "in a handwriting style, or drawn). Board letters to outside people and companies are "
         "written, agreed, signed and mailed here too.",
         {
@@ -771,6 +772,8 @@ FEATURES: list[Feature] = [
             "signature_new",
             "signature_standing",
             "signature_verify",
+            # D-VERIFY-PUBLIC: the no-sign-in Verify page.
+            "public_verify",
             "signature_sign",
             "signature_detail",
             "signature_action",

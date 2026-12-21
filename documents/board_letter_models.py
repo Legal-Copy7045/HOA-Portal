@@ -80,6 +80,13 @@ class BoardLetterEventKind(models.TextChoices):
     SET_ASIDE = "set_aside", "Put aside (not sent)"
 
 
+# The events that end a letter. A PostGrid send in test mode mails nothing,
+# so it is not one (the letter can still be mailed live or by hand).
+BOARD_LETTER_END = models.Q(kind__in=["mailed_hand", "set_aside"]) | models.Q(
+    kind="mailed_service", live=True
+)
+
+
 class BoardLetterEvent(AppendOnlyModel):
     letter = models.ForeignKey(BoardLetter, on_delete=models.PROTECT, related_name="events")
     version = models.ForeignKey(
@@ -118,7 +125,7 @@ class BoardLetterEvent(AppendOnlyModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["letter"],
-                condition=models.Q(kind__in=["mailed_service", "mailed_hand", "set_aside"]),
+                condition=BOARD_LETTER_END,
                 name="board_letter_one_end",
             ),
             models.CheckConstraint(

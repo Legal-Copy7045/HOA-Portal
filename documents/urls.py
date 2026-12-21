@@ -1,6 +1,13 @@
 from django.urls import path, re_path
 
-from documents import board_letter_views, esign_views, renewal_views, retention_views, views
+from documents import (
+    board_letter_views,
+    esign_views,
+    public_verify_views,
+    renewal_views,
+    retention_views,
+    views,
+)
 
 urlpatterns = [
     path("documents/", views.library, name="documents"),
@@ -83,6 +90,8 @@ urlpatterns = [
     path("signatures/new/", esign_views.signature_new, name="signature_new"),
     path("signatures/standing/", esign_views.signature_standing, name="signature_standing"),
     path("signatures/verify/", esign_views.signature_verify, name="signature_verify"),
+    # D-VERIFY-PUBLIC: no sign-in (printed on every certificate page).
+    path("verify/", public_verify_views.public_verify, name="public_verify"),
     path("signatures/sign/<int:pk>/", esign_views.signature_sign, name="signature_sign"),
     # D-ESIGN-ART: the signer's own signature picture (My profile).
     path("signatures/my-signature/", esign_views.my_signature, name="my_signature"),

@@ -1460,6 +1460,28 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "documents.SignedDocument": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignerSlot": {"chosen_as": K, "office": K, "reason": TEXT},
+    # D-ESIGN-ART: a signature picture is personal data: the picture is
+    # cleared in the copy (the signing page then offers the styles again).
+    "documents.AdoptedSignature": {"style": K, "name_text": NAME, "png": CLEAR, "sha256": HASH},
+    # D-LETTERS: letters to people outside the owner list.
+    "documents.BoardLetter": {"ref": K},
+    "documents.BoardLetterVersion": {
+        "recipient_name": ORG,
+        "recipient_address": ADDRESS,
+        "subject": TEXT,
+        "salutation": TEXT,
+        "body": TEXT,
+        "closing": K,
+        "signers": K,
+        "sha256": K,
+    },
+    "documents.BoardLetterEvent": {
+        "kind": K,
+        "text": TEXT,
+        "alone": K,
+        "mail_class": K,
+        "provider_orders": REF,
+    },
     "documents.StandingAcknowledgement": {"kind": K},
     "governance.AgendaComment": {"body": TEXT},
     "governance.AgendaItem": {

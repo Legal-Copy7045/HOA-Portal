@@ -181,7 +181,8 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="boardletterevent",
             constraint=models.UniqueConstraint(
-                condition=models.Q(("kind__in", ["mailed_service", "mailed_hand", "set_aside"])),
+                condition=models.Q(("kind__in", ["mailed_hand", "set_aside"]))
+                | models.Q(("kind", "mailed_service"), ("live", True)),
                 fields=("letter",),
                 name="board_letter_one_end",
             ),
