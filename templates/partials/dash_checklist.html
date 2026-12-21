@@ -1,6 +1,0 @@
-{% load portal %}{# Finish setting up (owner, 2026-11-30; the guided hub 2026-12-01): the getting-started checklist (community/checklist.py) as one line, "Next: <step>" and Continue, how many are done, See all steps and Dismiss; gone when done or dismissed. #}
-{% with checklist=dash.checklist %}<section class="card hub-card checklist-line" id="getting-started" aria-labelledby="getting-started-h">
-  <div class="card-head"><h2 id="getting-started-h">Finish setting up</h2><span class="muted" data-testid="checklist-progress">{{ checklist.done }} of {{ checklist.total }}</span></div>
-  {% with nxt=checklist.waiting.0 %}<div class="hub-row"><span class="grow">Next: {{ nxt.title }}</span><a class="btn secondary small" href="{% url 'getting_started_flow' %}" data-testid="dash-flow">Continue</a></div>{% endwith %}
-  <div class="small hub-foot"><a href="{% url 'getting_started' %}">See all steps</a><form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Dismiss</button></form></div>
-</section>{% endwith %}
