@@ -287,6 +287,7 @@ urlpatterns = [
     ),
     # D-WEATHER-WIDGET: before help/<slug>/.
     path("weather/", weather_views.weather_page, name="weather_page"),
+    path("weather/radar.webp", weather_views.weather_radar, name="weather_radar"),
     path("help/weather/", weather_views.weather_help, name="weather_help"),
     path(
         "help/community/manage/export/",

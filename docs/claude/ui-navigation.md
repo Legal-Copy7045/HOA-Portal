@@ -118,3 +118,13 @@ credit). Clicking the card opens the weather page (D-WEATHER-PAGE, `weather_page
 moon, the board's rain watch (inspection.view), a "Change units" link; from the same single read
 (`weather_now.PAGE_KEY`, cache only); charts in svg (the CSP refuses inline styles); lengths
 follow the wind unit.
+Radar, alerts and more details (D-WEATHER-RADAR, owner 2026-12-20/21): the weather page shows the
+portal's own radar loop, the page's full width (`community/weather_radar.py`: Census TIGERweb base
+map drawn once per place and kept 30 days, NOAA `conus_bref_qcd` frames every 10 minutes for an
+hour, light and dark animated WebP, drawn by the worker on every 15-minute tick while
+`weather.dashboard` is on, served from `weather_radar` /weather/radar.webp (`?dark=1`), so the
+browser never contacts either service; two fixed hosts, no redirects, answers checked; lower 48
+only); an active NWS alert turns the card amber with a small warning sign linking to
+`/weather/#weather-alerts` (the card keeps its original look, owner 2026-12-21; its "?" moved to
+the weather page's title and an arrow at its top right shows it opens); the page adds
+the chance now and wildfire smoke; today's daily row is found by date (`today_row`).

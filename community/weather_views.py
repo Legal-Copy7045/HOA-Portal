@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET
 @login_required
 @require_GET
 def weather_help(request):
-    from community import acorn_weather, weather_now
+    from community import acorn_weather, weather_now, weather_radar
     from core import features, weather
 
     user = request.user
@@ -20,6 +20,7 @@ def weather_help(request):
         {
             "every": weather_now.effective_minutes(),
             "dashboard_on": weather_now.dashboard_on(),
+            "radar_on": weather_now.dashboard_on() and weather_radar.place() is not None,
             "located": weather.location() is not None,
             "helper_remark": features.enabled("help_assistant", request) and acorn_weather.on(),
             "temp_unit": dict(weather_now.TEMP_UNITS).get(user.temp_unit, "°F"),
@@ -43,3 +44,26 @@ def weather_page(request):
     context = wp.page(request.user)
     context["every"] = weather_now.effective_minutes()
     return render(request, "community/weather_page.html", context)
+
+
+@login_required
+@require_GET
+def weather_radar(request):
+    """The weather page's radar loop (D-WEATHER-RADAR): the portal's own drawing of the National
+    Weather Service radar over a Census base map, as the worker last drew it, in the page's
+    theme (``?dark=1`` for the dark one). A visitor's browser never contacts either service.
+    404 when the weather page is off or there is no recent loop."""
+    from django.http import Http404, HttpResponse
+
+    from community import weather_now
+    from community import weather_radar as radar
+
+    if not weather_now.dashboard_on():
+        raise Http404
+    picture = radar.picture("dark" if request.GET.get("dark") == "1" else "light")
+    if picture is None:
+        raise Http404
+    response = HttpResponse(picture, content_type="image/webp")
+    response["Cache-Control"] = "private, max-age=300"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

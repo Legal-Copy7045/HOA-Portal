@@ -268,9 +268,25 @@ def assistant_learn_synonyms(timestamp: int) -> int:
 def helper_weather(timestamp: int) -> bool:
     """The weather right now (D-ACORN-WEATHER, D-WEATHER-WIDGET): read the community's current
     weather every ``weather.read_minutes`` and keep it for the helper's welcome and the
-    dashboard. Nothing is read while neither shows it, or without the community's location."""
+    dashboard, and the weather page's radar loop. Nothing is read while neither shows it, or
+    without the community's location."""
     from community import weather_now
 
-    if not weather_now.wanted() or not weather_now.due():
+    if not weather_now.wanted():
         return False
-    return weather_now.refresh() is not None
+    # The weather first: a slow radar never delays it (stand-in SIR-003/506).
+    read = weather_now.due() and weather_now.refresh() is not None
+    if weather_now.dashboard_on():
+        # The weather page's radar loop (D-WEATHER-RADAR): only while the page can show it, on
+        # every tick (no key, no quota), within its own time limit; a radar failure never
+        # fails the weather's read.
+        from community import weather_radar
+
+        if weather_radar.due():
+            try:
+                weather_radar.refresh()
+            except Exception:  # logged; the weather above is already read
+                import logging
+
+                logging.getLogger(__name__).warning("weather radar read failed")
+    return read
