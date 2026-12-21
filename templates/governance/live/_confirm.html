@@ -1,4 +1,0 @@
-{# Open page = can vote (owner 2026-12-17): asked once, when the page opens or before the meeting starts, never mid-agenda. #}<section class="card stack live-confirm" data-testid="live-confirm"><h2>Confirm it's you for this meeting</h2>
-  <p>Your sign-in won't last until the meeting's planned end ({{ votes_until|date:"g:i A" }}, an hour after it). Confirm it's you now with your passkey or authenticator app, so you can vote all meeting without being asked again.</p>
-  <form method="post" action="{% url 'meeting_live_action' m.pk 'confirm' %}">{% csrf_token %}<button type="submit" data-testid="live-confirm-button">Confirm it's you</button></form>
-</section>

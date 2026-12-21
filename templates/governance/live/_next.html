@@ -1,7 +1,0 @@
-{# The chair's next step (A, owner 2026-12-17): one big button after each outcome; a private item starts the executive session first (F); at the end, End meeting. #}<div class="stack live-next" data-testid="live-next">
-  {% if next_step.kind == "end" %}<p><strong>All items handled.</strong></p>
-  <form method="post" action="{% url 'meeting_live_action' m.pk 'end_review' %}">{% csrf_token %}<button type="submit" class="live-next-button" data-testid="live-next-end">End meeting and review minutes</button></form>
-  {% else %}<form method="post" action="{% url 'meeting_live_action' m.pk 'take' %}">{% csrf_token %}<input type="hidden" name="item" value="{{ next_step.row.item.pk }}"><button type="submit" class="live-next-button" data-testid="live-next-button">{% if next_step.kind == "exec_start" %}Start the executive session and take {{ next_step.row.n }}. {{ next_step.row.title }}{% elif next_step.kind == "exec_end" %}End the executive session and take {{ next_step.row.n }}. {{ next_step.row.title }}{% else %}Next: {{ next_step.row.n }}. {{ next_step.row.title }}{% endif %} &rarr;</button></form>
-  {% if next_step.kind == "exec_start" %}<p class="help">Ask owners to leave the room and the call first. The screen share then shows only "Executive session".</p>{% endif %}
-  <p class="small muted">Or pick any item in the agenda.</p>{% endif %}
-</div>
