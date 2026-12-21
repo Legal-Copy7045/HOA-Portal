@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-u1q159",
- "reviewed_commit": "242d3fc82df0615a05e02753e89b3a9ae870d46d",
- "reviewed_at": "2026-12-21 20:05 UTC",
+ "reviewed_commit": "d0eed57a00f5a623514132d236c5530f3c8c7280",
+ "reviewed_at": "2026-12-21 20:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -607,9 +607,12 @@
    "severity": "low",
    "title": "On a device without a platform authenticator, a board or staff login with one method never sees 'Add a backup' for the whole session",
    "file": "templates/base.html",
-   "line": 69,
+   "line": 70,
    "outcome": "fixed",
-   "note": "passkey_backup: hidden backup question shown by passkey-ask.js where no passkey can be made; UNIT-35270"
+   "history": [
+    "fixed: passkey_backup: hidden backup question shown by passkey-ask.js where no passkey can be made; UNIT-35270"
+   ],
+   "note": "script now after both boxes and looks the fallback up in show(); checked in Chromium: board without passkey device sees Add a backup, with one sees the passkey question; test checks order"
   },
   {
    "id": "SIR-923",

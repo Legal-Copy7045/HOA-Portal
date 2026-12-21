@@ -7,8 +7,8 @@
 // A board or staff login that still needs a backup sees that question instead.
   var box = document.querySelector('[data-passkey-ask]')
   if (!box) return
-  var fallback = document.querySelector('[data-backup-fallback]')
   function show (able) {
+    var fallback = document.querySelector('[data-backup-fallback]')
     if (able) box.hidden = false
     else if (fallback) fallback.hidden = false
   }

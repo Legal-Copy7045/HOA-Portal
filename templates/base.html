@@ -67,11 +67,11 @@
         {% passkey_prompt as passkey_ask %}{% if passkey_ask == "passkey" or passkey_ask == "passkey_backup" %}
           {# Owner 2026-12-21: shown only where this device can make a passkey (static/js/passkey-ask.js checks for a fingerprint, face or screen lock); elsewhere it stays hidden and nothing is remembered. #}
           <div class="alert info passkey-ask" role="status" data-testid="passkey-ask" data-passkey-ask hidden>{% icon "key" %}<span class="passkey-ask-text"><strong>Sign in faster on this device next time?</strong> Add a passkey: your fingerprint, face or screen lock.</span><span class="passkey-ask-actions"><form method="post" action="{% url 'passkey_later' %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="link" data-testid="passkey-ask-later">Not now</button></form><a class="btn small" href="{% url 'mfa_add_webauthn' %}" data-testid="passkey-ask-add">Add a passkey</a></span></div>
-          <script src="{% static 'js/passkey-ask.js' %}"></script>
         {% endif %}
         {% if passkey_ask == "backup" or passkey_ask == "passkey_backup" %}
           <div class="alert info passkey-ask" role="status" data-testid="backup-ask"{% if passkey_ask == "passkey_backup" %} data-backup-fallback hidden{% endif %}>{% icon "lock" %}<span class="passkey-ask-text"><strong>Add a backup way to sign in.</strong> A second passkey (another phone or computer) or an authenticator app keeps you in if you lose this one.</span><span class="passkey-ask-actions"><a class="btn small" href="{% url 'mfa_index' %}" data-testid="backup-ask-add">Add a backup</a></span></div>
         {% endif %}
+        {% if passkey_ask == "passkey" or passkey_ask == "passkey_backup" %}<script src="{% static 'js/passkey-ask.js' %}"></script>{% endif %}
         {% if nav.recovery_locked_until %}
           <div class="alert warning recovery-lock" role="status">{% icon "lock" %}<span><strong>Your sign-in was recently recovered.</strong> For your security, voting, proxies, contact details, notice and text choices, automatic payments and account change requests are available again on {{ nav.recovery_locked_until }}. <a href="{% url 'account_recovery_status' %}">Why?</a></span></div>
         {% endif %}

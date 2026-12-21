@@ -270,6 +270,7 @@ def test_a_device_without_passkeys_still_gets_the_backup_question():
     assert 'data-testid="passkey-ask"' in page
     start = page.index('data-testid="backup-ask"')
     assert "data-backup-fallback hidden" in page[start : page.index(">", start)]
+    assert page.index("js/passkey-ask.js") > start  # the script runs after both boxes exist
     owner_page = _signed_in(make_member(lots=[LotFactory()])).get(reverse("my_profile"))
     assert 'data-testid="backup-ask"' not in owner_page.content.decode()
     script = (settings.BASE_DIR / "static/js/passkey-ask.js").read_text()
