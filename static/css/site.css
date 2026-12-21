@@ -3631,5 +3631,5 @@ table.facts-table tr.section-row h3 { margin: 0; }
    the page picture sits beside the lines on a wide screen and above them on a phone. */
 .scan-reading { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
 .scan-reading mark { background: var(--warning-bg); color: var(--warning); font-weight: 700; text-decoration: underline; }
-.scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.scan-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 @media (min-width: 900px) { .scan-picture { position: sticky; top: 1rem; } }
