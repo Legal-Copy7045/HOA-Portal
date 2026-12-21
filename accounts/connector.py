@@ -669,12 +669,14 @@ def all_connections() -> list:
     from accounts.models import ConnectorGrant
 
     now = timezone.now()
-    return list(
+    rows = (
         ConnectorGrant.objects.unscoped("Claude connector: the sysadmin's list of connections")
-        .select_related("user")
+        .select_related("user", "client")
         .filter(ended_at__isnull=True, expires_at__gt=now)
         .order_by("-last_used_at")
     )
+    # Only connections that could still answer (not quiet, signed out or off the board).
+    return [g for g in rows if not _still_good(g)]
 
 
 def end_all(reason: str, *, actor=None, request=None) -> int:

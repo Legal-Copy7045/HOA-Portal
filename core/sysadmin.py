@@ -195,7 +195,14 @@ def url(slug: str, anchor: str = "") -> str:
 
 def visible(user) -> list[Area]:
     """The areas this login may open, in order."""
-    return [a for a in AREAS if policy.can(user, a.permission)]
+    from core import features
+
+    return [
+        a
+        for a in AREAS
+        if policy.can(user, a.permission)
+        and (not a.url_name or features.url_name_enabled(a.url_name))
+    ]
 
 
 def tasks_for(area: Area, tasks) -> list:

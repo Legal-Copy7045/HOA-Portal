@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-36112
+# highest issued: UNIT-36122
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -20799,3 +20799,13 @@ UNIT-36109: "accounts/tests/test_connector_reads.py::test_only_sysadmins_open_th
 UNIT-36110: "accounts/tests/test_connector_reads.py::test_the_claude_connections_page_is_404_while_the_connector_is_off"
 UNIT-36111: "accounts/tests/test_connector_reads.py::test_the_sysadmin_dashboard_has_a_claude_connections_card"
 UNIT-36112: "accounts/tests/test_connector_reads.py::test_fresh_check_is_not_needed_to_end_a_connection"
+UNIT-36113: "accounts/tests/test_connector_reads.py::test_the_dashboard_card_is_gone_while_the_connector_is_off"
+UNIT-36114: "accounts/tests/test_connector_reads.py::test_search_leaves_out_homes_which_match_owner_names"
+UNIT-36115: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[call 555-0142]"
+UNIT-36116: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[+44 20 7946 0958]"
+UNIT-36117: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[(717) 555-0100]"
+UNIT-36118: "accounts/tests/test_connector_reads.py::test_dates_and_amounts_are_not_mistaken_for_phone_numbers"
+UNIT-36119: "accounts/tests/test_connector_reads.py::test_an_arc_number_is_read_in_any_common_form[ ARC-999998]"
+UNIT-36120: "accounts/tests/test_connector_reads.py::test_an_arc_number_is_read_in_any_common_form[ARC 999998]"
+UNIT-36121: "accounts/tests/test_connector_reads.py::test_an_arc_number_is_read_in_any_common_form[arc#999998]"
+UNIT-36122: "accounts/tests/test_connector_reads.py::test_an_arc_number_is_read_in_any_common_form[999998]"

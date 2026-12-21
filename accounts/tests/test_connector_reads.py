@@ -231,3 +231,36 @@ def test_fresh_check_is_not_needed_to_end_a_connection(client, board, on):
     client.post(reverse("connector_admin"), {"grant": grant.pk})
     grant.refresh_from_db()
     assert grant.ended_at is not None
+
+
+def test_the_dashboard_card_is_gone_while_the_connector_is_off(client):
+    # Review SIR-951: a switched-off feature leaves the menu.
+    from community.models import Role
+
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("sysadmin_home"))
+    assert reverse("connector_admin").encode() not in page.content
+
+
+def test_search_leaves_out_homes_which_match_owner_names():
+    # Review SIR-901.
+    assert {"people", "directory", "lots"} <= connector_reads.SEARCH_LEFT_OUT
+
+
+@pytest.mark.parametrize("text", ["call 555-0142", "+44 20 7946 0958", "(717) 555-0100"])
+def test_phone_numbers_are_masked_in_any_common_form(text):
+    # Review SIR-902.
+    assert "[phone]" in connector_reads._clean(text)
+
+
+def test_dates_and_amounts_are_not_mistaken_for_phone_numbers():
+    assert connector_reads._clean("Due 2026-12-21, $1,234.56, lot 12") == (
+        "Due 2026-12-21, $1,234.56, lot 12"
+    )
+
+
+@pytest.mark.parametrize("number", [" ARC-999998", "ARC 999998", "arc#999998", "999998"])
+def test_an_arc_number_is_read_in_any_common_form(board, number):
+    # Review SIR-955: each reaches the lookup (and is refused as not found).
+    with pytest.raises(connector_tools.ToolError, match="no such request"):
+        connector_reads.arc_request(board, {"number": number})

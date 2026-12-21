@@ -20,9 +20,11 @@ from django.utils import timezone
 
 # Contact details never leave through a search snippet (D-CONNECTOR).
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-_PHONE = re.compile(r"(?<!\d)(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)")
-# Search areas left out: they are about people and their contact details.
-SEARCH_LEFT_OUT = frozenset({"people", "directory"})
+_PHONE = re.compile(
+    r"(?<![\d-])(\+\d{1,3}[\s.-]?)?(\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{4}(?![\d-])"
+)
+# Search areas left out: they are about people (Homes matches owners' names).
+SEARCH_LEFT_OUT = frozenset({"people", "directory", "lots"})
 
 
 def _ct():
@@ -86,11 +88,18 @@ def search(user, arguments: dict) -> dict:
         raise ct.ToolError("Say what to search for.")
     problem = portal_search.query_problem(q)
     if problem:
-        raise ct.ToolError(str(problem))
+        raise ct.ToolError(
+            f"Use at least {portal_search.MIN_LENGTH} letters."
+            if problem == "short"
+            else f"Use at most {portal_search.MAX_LENGTH} characters."
+        )
     rows = []
+    more = []
     for group in portal_search.search(user, q):
         if group.area.key in SEARCH_LEFT_OUT:
             continue
+        if group.more:
+            more.append(group.area.label)
         for result in group.results:
             rows.append(
                 {
@@ -102,7 +111,8 @@ def search(user, arguments: dict) -> dict:
                     "link": ct._link(result.url),
                 }
             )
-    return _page(rows, len(rows), "search", query=q)
+    # Each area shows its first few; "more_in" names the areas with more on the page.
+    return _page(rows, len(rows), "search", query=q, more_in=more)
 
 
 # --- Architectural review ---------------------------------------------------------------------
@@ -146,7 +156,7 @@ def arc_request(user, arguments: dict) -> dict:
     ct = _ct()
     number = arguments.get("number")
     if isinstance(number, str):
-        number = number.upper().removeprefix("ARC-").strip()
+        number = number.strip().upper().removeprefix("ARC").strip(" -#")
         number = int(number) if number.isdigit() else None
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         raise ct.ToolError("Give the request's number, such as ARC-12.")
@@ -385,6 +395,7 @@ def payables(user, arguments: dict) -> dict:
                     {"vendor": _clean(row.vendor.name), "owed": _dollars(row.total)}
                     for row in group.vendors[: ct.MAX_ROWS]
                 ],
+                "vendor_count": len(group.vendors),
             }
         )
     return {

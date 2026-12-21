@@ -1,0 +1,81 @@
+{
+ "branch": "connector-b",
+ "reviewed_commit": "12ba0ed01731304e6b5ec7d77997953bbeb0e043",
+ "reviewed_at": "2026-12-21 22:47 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Connector search leaves out the People area but the Homes area still finds homes by owner name and returns the owners' names",
+   "file": "accounts/connector_reads.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "Homes (lots) left out of the search tool too; docs updated; test"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "Contact-detail masking in connector text misses seven-digit, international and spelled-out phone numbers and emails",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern catches 7-digit and international forms; dates and amounts untouched; tests. Spelled-out addresses ('at ... dot') can't be caught reliably: the UNTRUSTED note and owners' own text stay as is"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "medium",
+   "title": "Claude connections card stays on the sysadmin dashboard and area pages while the connector is off, linking to a 404",
+   "file": "core/sysadmin.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "sysadmin.visible() leaves out an area whose page's feature is off; test"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it",
+   "file": "accounts/connector.py",
+   "line": 666,
+   "outcome": "fixed",
+   "note": "all_connections lists only connections _still_good would keep"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "search tool answers a too-short or too-long query with the bare internal code 'short' or 'long'",
+   "file": "accounts/connector_reads.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "plain messages for too short/long"
+  },
+  {
+   "id": "SIR-954",
+   "severity": "low",
+   "title": "search tool reports 'total' as the shown rows, dropping each area's 'more' flag",
+   "file": "accounts/connector_reads.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "more_in names areas with more results"
+  },
+  {
+   "id": "SIR-955",
+   "severity": "low",
+   "title": "arc_request rejects ' ARC-12' and 'ARC 12' because the prefix is removed before the string is stripped",
+   "file": "accounts/connector_reads.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "strip before the prefix; ARC, spaces, # and - accepted; tests"
+  },
+  {
+   "id": "SIR-956",
+   "severity": "low",
+   "title": "payables tool cuts each group's vendor list at 50 with no count of the vendors left out",
+   "file": "accounts/connector_reads.py",
+   "line": 386,
+   "outcome": "fixed",
+   "note": "vendor_count per group"
+  }
+ ]
+}
