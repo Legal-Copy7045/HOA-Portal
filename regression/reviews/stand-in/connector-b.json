@@ -1,7 +1,7 @@
 {
  "branch": "connector-b",
- "reviewed_commit": "12ba0ed01731304e6b5ec7d77997953bbeb0e043",
- "reviewed_at": "2026-12-21 22:47 UTC",
+ "reviewed_commit": "56ddf0205c7a82e876de4fa287704a5efea01654",
+ "reviewed_at": "2026-12-21 22:51 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -76,6 +76,78 @@
    "line": 386,
    "outcome": "fixed",
    "note": "vendor_count per group"
+  },
+  {
+   "id": "SIR-911",
+   "severity": "medium",
+   "title": "New phone mask no longer catches US numbers written with a leading '1-' or followed by '-ext', which the old pattern masked",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern: international, US with optional 1- and extension, local 555-0142; tests for 1-717-555-0100 and ext"
+  },
+  {
+   "id": "SIR-912",
+   "severity": "low",
+   "title": "Widened phone mask hides invoice numbers, ZIP+4 codes and other 7-8 digit numbers as [phone]",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "a bare run of digits is never masked (invoice, ZIP+4, PO, year pairs); test"
+  },
+  {
+   "id": "SIR-913",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it (fix incomplete: end_by_sysadmin still ends and emails for a dead connection)",
+   "file": "accounts/connector.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin re-checks after the lock: a stopped connection ends for its own reason, no email; test"
+  },
+  {
+   "id": "SIR-961",
+   "severity": "medium",
+   "title": "New phone pattern no longer masks US numbers written with a leading '1-' (1-800-555-0100), which the old pattern caught",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "phone pattern: international, US with optional 1- and extension, local 555-0142; tests for 1-717-555-0100 and ext"
+  },
+  {
+   "id": "SIR-962",
+   "severity": "low",
+   "title": "Phone pattern now masks any 7- or 8-digit run: check, invoice and permit numbers, compact dates and year pairs become '[phone]'",
+   "file": "accounts/connector_reads.py",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "a bare run of digits is never masked (invoice, ZIP+4, PO, year pairs); test"
+  },
+  {
+   "id": "SIR-963",
+   "severity": "low",
+   "title": "Claude connections lists dead connections under 'Connected now' and ending one emails the member that a sysadmin ended it -- fix incomplete: end_by_sysadmin still ends and emails for a dead connection",
+   "file": "accounts/connector.py",
+   "line": 646,
+   "outcome": "fixed",
+   "note": "the sysadmin list ends stopped connections for their reason, as their next call would"
+  },
+  {
+   "id": "SIR-964",
+   "severity": "low",
+   "title": "Hiding connections _still_good refuses leaves them open in the database; one refused only for a passing reason revives unseen and cannot be ended from the page",
+   "file": "accounts/connector.py",
+   "line": 679,
+   "outcome": "fixed",
+   "note": "ASCII digits only, at most 9"
+  },
+  {
+   "id": "SIR-965",
+   "severity": "low",
+   "title": "arc_request turns a superscript digit or a 4,300+ digit number into an unhandled ValueError (500) instead of a ToolError",
+   "file": "accounts/connector_reads.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "same as SIR-964"
   }
  ]
 }

@@ -22,4 +22,4 @@
 - feature: "System administration, Claude connections: sysadmins only (system.connector_review) see who has Claude connected, when and how much, and end a connection (the member is emailed); 404 while the connector is off"
   since: "0.151"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(the_dashboard_card_is_gone|the_sysadmin_sees|only_sysadmins_open|the_claude_connections_page|the_sysadmin_dashboard_has|fresh_check_is_not)"]
+  match: ["^unit:accounts/tests/test_connector_reads\\.py::test_(a_connection_that_already_stopped|the_dashboard_card_is_gone|the_sysadmin_sees|only_sysadmins_open|the_claude_connections_page|the_sysadmin_dashboard_has|fresh_check_is_not)"]

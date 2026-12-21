@@ -10,7 +10,7 @@
     <ul class="plain-list" data-testid="connector-connections">
       {% for r in rows %}
       <li>
-        <span><strong>{{ r.who }}</strong> · connected {{ r.since|date:"M j, g:i A" }} · last question {{ r.last_used|date:"M j, g:i A" }}{% if r.quiet %} (quiet, ends at the next call){% endif %} · {{ r.calls }} call{{ r.calls|pluralize }} · ends {{ r.ends|date:"M j, g:i A" }} at the latest</span>
+        <span><strong>{{ r.who }}</strong> · connected {{ r.since|date:"M j, g:i A" }} · last question {{ r.last_used|date:"M j, g:i A" }} · {{ r.calls }} call{{ r.calls|pluralize }} · ends {{ r.ends|date:"M j, g:i A" }} at the latest</span>
         <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="grant" value="{{ r.pk }}"><button type="submit" class="secondary">End this connection</button></form>
       </li>
       {% endfor %}

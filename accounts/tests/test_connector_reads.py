@@ -247,16 +247,24 @@ def test_search_leaves_out_homes_which_match_owner_names():
     assert {"people", "directory", "lots"} <= connector_reads.SEARCH_LEFT_OUT
 
 
-@pytest.mark.parametrize("text", ["call 555-0142", "+44 20 7946 0958", "(717) 555-0100"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "call 555-0142",
+        "+44 20 7946 0958",
+        "(717) 555-0100",
+        "1-717-555-0100",
+        "717-555-0100 ext 12",
+    ],
+)
 def test_phone_numbers_are_masked_in_any_common_form(text):
     # Review SIR-902.
     assert "[phone]" in connector_reads._clean(text)
 
 
 def test_dates_and_amounts_are_not_mistaken_for_phone_numbers():
-    assert connector_reads._clean("Due 2026-12-21, $1,234.56, lot 12") == (
-        "Due 2026-12-21, $1,234.56, lot 12"
-    )
+    text = "Due 2026-12-21, $1,234.56, lot 12, invoice #20261187, ZIP 17055-1234, PO 1234 5678"
+    assert connector_reads._clean(text) == text
 
 
 @pytest.mark.parametrize("number", [" ARC-999998", "ARC 999998", "arc#999998", "999998"])
@@ -264,3 +272,22 @@ def test_an_arc_number_is_read_in_any_common_form(board, number):
     # Review SIR-955: each reaches the lookup (and is refused as not found).
     with pytest.raises(connector_tools.ToolError, match="no such request"):
         connector_reads.arc_request(board, {"number": number})
+
+
+def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
+    client, board, on, mailoutbox
+):
+    # Review SIR-913 / SIR-952: its real reason stays and nobody is emailed.
+    from community.models import Role
+
+    _tokens(client, board)
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    ConnectorGrant.objects.unscoped("t").update(
+        last_used_at=timezone.now() - datetime.timedelta(hours=connector.IDLE_HOURS + 1)
+    )
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    mailoutbox.clear()
+    connector.end_by_sysadmin(grant.pk, actor=sysadmin)
+    grant.refresh_from_db()
+    assert grant.ended_reason == ConnectorGrant.Ended.EXPIRED
+    assert not mailoutbox

@@ -21,7 +21,13 @@ from django.utils import timezone
 # Contact details never leave through a search snippet (D-CONNECTOR).
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _PHONE = re.compile(
-    r"(?<![\d-])(\+\d{1,3}[\s.-]?)?(\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{4}(?![\d-])"
+    # International (+44 20 7946 0958), US with optional 1- and extension, then a local
+    # 555-0142; never a bare run of digits (invoice, check and permit numbers stay).
+    r"\+\d{1,3}[\s.-]?\d{1,4}(?:[\s.-]?\d{2,4}){2,4}"
+    r"|(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}"
+    r"(?:\s*(?:x|ext\.?)\s*\d{1,5})?(?!\d)"
+    r"|(?<![\d-])\d{3}[\s.-]\d{4}(?![\d-])",
+    re.IGNORECASE,
 )
 # Search areas left out: they are about people (Homes matches owners' names).
 SEARCH_LEFT_OUT = frozenset({"people", "directory", "lots"})
@@ -157,7 +163,7 @@ def arc_request(user, arguments: dict) -> dict:
     number = arguments.get("number")
     if isinstance(number, str):
         number = number.strip().upper().removeprefix("ARC").strip(" -#")
-        number = int(number) if number.isdigit() else None
+        number = int(number) if re.fullmatch(r"[0-9]{1,9}", number) else None
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         raise ct.ToolError("Give the request's number, such as ARC-12.")
     r = ArcRequest.objects.for_user(user).select_related("lot").filter(pk=number).first()

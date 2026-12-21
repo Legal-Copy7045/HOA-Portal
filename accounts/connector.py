@@ -643,6 +643,12 @@ def end_by_sysadmin(grant_id: int, *, actor, request=None) -> None:
             from django.http import Http404
 
             raise Http404
+        problem = _still_good(grant)
+        if problem:
+            # It had already stopped (quiet, signed out, off the board): ended
+            # for that reason, and nobody is told an administrator did it.
+            _end(grant, problem, request=request)
+            return
         _end(grant, ConnectorGrant.Ended.REVOKED_BY_OTHER, actor=actor, request=request)
         member = grant.user
 
@@ -675,8 +681,17 @@ def all_connections() -> list:
         .filter(ended_at__isnull=True, expires_at__gt=now)
         .order_by("-last_used_at")
     )
-    # Only connections that could still answer (not quiet, signed out or off the board).
-    return [g for g in rows if not _still_good(g)]
+    # A connection that could no longer answer (quiet, signed out, off the board)
+    # is ended here for that reason, as its next call would; the rest are listed.
+    live = []
+    for grant in rows:
+        problem = _still_good(grant)
+        if problem:
+            with transaction.atomic():
+                _end(grant, problem)
+        else:
+            live.append(grant)
+    return live
 
 
 def end_all(reason: str, *, actor=None, request=None) -> int:

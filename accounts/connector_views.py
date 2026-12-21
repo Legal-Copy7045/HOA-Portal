@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
 from urllib.parse import urlencode
 
 from csp.decorators import csp_update
@@ -23,7 +22,6 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
@@ -67,7 +65,6 @@ def connector_admin(request):
             "last_used": g.last_used_at,
             "calls": g.calls,
             "ends": g.expires_at,
-            "quiet": g.last_used_at <= timezone.now() - timedelta(hours=connector.IDLE_HOURS),
         }
         for g in connector.all_connections()
     ]
