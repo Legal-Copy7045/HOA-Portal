@@ -508,3 +508,43 @@ def test_every_wording_saved_is_shown_before_saving(client, both):
     shown = shown[: shown.index("</p>")]
     for i in range(9):
         assert f"number {i}" in shown
+
+
+def test_a_long_kept_question_is_cut_to_the_guides_length_and_answered(client, both):
+    """Release stand-in review SIR-501: Acorn keeps questions up to 300 characters, the
+    guide's question is shorter; Answer it cuts it as the guide does, saves, and the group
+    leaves the list."""
+    from community import community_guide as cg
+    from community.models import GuideEntry
+
+    long = "Is the clubhouse open on Sundays " + "and on holidays " * 16
+    assert cg.MAX_QUESTION < len(long.strip()) <= 300
+    _kept(long.strip(), 2)
+    client.force_login(both)
+    got = client.post(
+        reverse("helper_insights_answer"),
+        {"question": long, "answer": "There is no clubhouse.", "days": "30"},
+    )
+    assert got.status_code == 302
+    saved = GuideEntry.objects.get(key__startswith=cg.QA_PREFIX)
+    assert saved.question == long.strip()[: cg.MAX_QUESTION]
+    assert cg.is_answered(long)
+
+
+def test_the_already_answered_check_is_repeated_under_the_lock(both):
+    """Release stand-in review SIR-001/502: two quick saves of one question both pass the
+    view's early check; save_answer looks again after taking the numbering lock."""
+    from community import community_guide as cg
+    from community.models import GuideEntry
+
+    cg.save_answer(None, question="Where is the dog park?", answer="Behind lot 12.", actor=both)
+    with pytest.raises(cg.AlreadyAnswered):
+        cg.save_answer(
+            None,
+            question="where is the dog park?",
+            answer="Next to the basin.",
+            actor=both,
+            refuse_answered=True,
+        )
+    # The guide's own form keeps its behaviour (no refusal asked for).
+    assert GuideEntry.objects.filter(question__iexact="where is the dog park?").count() == 1

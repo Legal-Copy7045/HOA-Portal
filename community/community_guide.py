@@ -60,6 +60,11 @@ class GuideError(Exception):
     """A save the board needs to fix (shown on the form)."""
 
 
+class AlreadyAnswered(GuideError):
+    """A new board question that a live board answer already has (Helper insights' Answer
+    it, checked under the numbering lock so two quick saves never make two answers)."""
+
+
 # --- Reading ----------------------------------------------------------------------------------
 
 
@@ -537,8 +542,11 @@ def save_answer(
     check_months=12,
     actor,
     request=None,
+    refuse_answered: bool = False,
 ):
-    """Add a board question and answer (``key`` None) or save a new version of one."""
+    """Add a board question and answer (``key`` None) or save a new version of one.
+    ``refuse_answered``: a new one whose question is already a live board question or
+    wording raises ``AlreadyAnswered`` (checked again under the lock)."""
     from community.models import GuideEntry
 
     policy.require(actor, EDIT)
@@ -561,6 +569,8 @@ def save_answer(
             from core.locks import lock
 
             lock(GuideEntry, QA_PREFIX)
+            if refuse_answered and is_answered(question):
+                raise AlreadyAnswered("That question is already answered in the Community guide.")
             key = _next_qa_key()
             added = True
         else:

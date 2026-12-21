@@ -452,7 +452,9 @@ def helper_insights_answer(request):
     policy.require(request.user, assistant_insights.PERMISSION)
     policy.require(request.user, cg.EDIT)
     form = {
-        "question": request.POST.get("question", ""),
+        # Acorn keeps questions up to 300 characters; the guide's question is shorter, and
+        # is_answered compares the same cut, so the group leaves the list once answered.
+        "question": request.POST.get("question", "").strip()[: cg.MAX_QUESTION],
         "answer": request.POST.get("answer", ""),
         "wordings": request.POST.get("wordings", ""),
         "section": "qa",
@@ -481,7 +483,11 @@ def helper_insights_answer(request):
             wordings=form["wordings"],
             actor=request.user,
             request=request,
+            refuse_answered=True,
         )
+    except cg.AlreadyAnswered as exc:
+        messages.info(request, str(exc))
+        return redirect(back + "#unanswered")
     except cg.GuideError as exc:
         # The guide's own form, filled in as typed, says what to change: nothing is lost.
         response = render(
