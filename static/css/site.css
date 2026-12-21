@@ -549,8 +549,9 @@ details.signin-password { border-top: 1px solid var(--line); padding-top: 1rem; 
 details.signin-password > summary { display: flex; flex-direction: column; align-items: center; gap: .15rem; list-style: none; color: var(--ink); text-decoration: none; }
 details.signin-password > summary::-webkit-details-marker { display: none; }
 details.signin-password > summary::before { content: none; }
-details.signin-password > summary strong::after { content: " \2304"; }
-details.signin-password[open] > summary strong::after { content: " \2303"; }
+details.signin-password > summary strong { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+details.signin-password > summary strong::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s ease; }
+details.signin-password[open] > summary strong::after { transform: translateY(2px) rotate(-135deg); }
 .signin-more { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: var(--surface-2); }
 .signin-more-title { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; margin: 0 0 .25rem; }
 /* The owner setup wizard (D-OWNER-SETUP, owner 2026-12-19): one card, full screen, no sidebar. */
