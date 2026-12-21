@@ -83,8 +83,14 @@ _SPECS = [
         "text",
     ),
     _spec("auth.logout", "Signed out"),
-    _spec("auth.login_failed", "Failed sign-in"),
-    _spec("auth.lockout", "Sign-in locked out after repeated failures"),
+    _spec("auth.login_failed", "Failed sign-in", "country"),
+    _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),
+    # Owner 2026-12-21 (Sign-in insights): the other ways a sign-in fails.
+    _spec("auth.code_rejected", "Wrong or expired emailed sign-in code", "country", "last_attempt"),
+    _spec("auth.code_unknown_email", "Sign-in code asked for an email with no account", "country"),
+    _spec(
+        "auth.mfa_failed", "Wrong app code, recovery code or passkey at sign-in", "country", "type"
+    ),
     # D59: a login with no passkey or app was signed out (no setup window here).
     _spec(
         "auth.setup_window_closed", "Signed out: no passkey or app and no setup window", "reason"

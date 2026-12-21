@@ -113,7 +113,15 @@ def _login_failed(sender, credentials, request=None, **kwargs):
         target=account,
         outcome=Outcome.FAILURE,
         subject_hash=hash_identifier(identifier) if identifier else "",
+        metadata=country(request),
     )
+
+
+def country(request) -> dict:
+    """The visitor's country as Cloudflare gives it (two letters; never the address),
+    for Sign-in insights (owner 2026-12-21: friction or attacks?)."""
+    value = (request.META.get("HTTP_CF_IPCOUNTRY", "") if request is not None else "")[:2]
+    return {"country": value.upper()} if value.isalpha() else {}
 
 
 def connect_optional_signals() -> None:
@@ -178,6 +186,37 @@ def connect_optional_signals() -> None:
             request=request,
             outcome=Outcome.DENIED,
             subject_hash=hash_identifier(username) if username else "",
+            metadata=country(request),
         )
 
     user_locked_out.connect(_locked, weak=False, dispatch_uid="audit_lockout")
+
+    # Owner 2026-12-21 (Sign-in insights): a wrong or expired emailed code, and a
+    # wrong app code, recovery code or failed passkey, are recorded like a wrong
+    # password (ids and the country only).
+    from allauth.account.signals import login_code_rejected
+    from allauth.mfa.signals import authentication_failed
+
+    def _code_rejected(sender, request, user, last_attempt=False, **kwargs):
+        record_event(
+            "auth.code_rejected",
+            request=request,
+            actor=None,
+            target=user,
+            outcome=Outcome.FAILURE,
+            metadata={**country(request), "last_attempt": bool(last_attempt)},
+        )
+
+    def _mfa_failed(sender, request, user, authenticator=None, **kwargs):
+        kind = str(getattr(authenticator, "type", "") or "")[:20]
+        record_event(
+            "auth.mfa_failed",
+            request=request,
+            actor=None,
+            target=user,
+            outcome=Outcome.FAILURE,
+            metadata={**country(request), "type": kind},
+        )
+
+    login_code_rejected.connect(_code_rejected, weak=False, dispatch_uid="audit_code_rejected")
+    authentication_failed.connect(_mfa_failed, weak=False, dispatch_uid="audit_mfa_failed")
