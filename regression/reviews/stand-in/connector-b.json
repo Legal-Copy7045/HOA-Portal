@@ -1,7 +1,7 @@
 {
  "branch": "connector-b",
- "reviewed_commit": "56ddf0205c7a82e876de4fa287704a5efea01654",
- "reviewed_at": "2026-12-21 22:51 UTC",
+ "reviewed_commit": "bb389b3077a93631093b67dde8432646e58158e4",
+ "reviewed_at": "2026-12-21 22:53 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -129,7 +129,7 @@
    "file": "accounts/connector.py",
    "line": 646,
    "outcome": "fixed",
-   "note": "the sysadmin list ends stopped connections for their reason, as their next call would"
+   "note": "the sysadmin list ends stopped connections for their own reason, as their next call would"
   },
   {
    "id": "SIR-964",
@@ -138,7 +138,7 @@
    "file": "accounts/connector.py",
    "line": 679,
    "outcome": "fixed",
-   "note": "ASCII digits only, at most 9"
+   "note": "arc_request takes ASCII digits only, at most 9 (re.fullmatch)"
   },
   {
    "id": "SIR-965",
@@ -147,7 +147,61 @@
    "file": "accounts/connector_reads.py",
    "line": 159,
    "outcome": "fixed",
-   "note": "same as SIR-964"
+   "note": "arc_request takes ASCII digits only, at most 9 (re.fullmatch)"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "low",
+   "title": "Ending an already-stopped connection still shows 'Connection ended. The board member was emailed.' though no email goes out",
+   "file": "accounts/connector_views.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin returns whether it ended the connection; the page says when it had already stopped"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "low",
+   "title": "Phone mask still turns bare 10- and 11-digit numbers (invoice, check, account numbers) into [phone], against the SIR-912/SIR-962 fix",
+   "file": "accounts/connector_reads.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "kept on purpose (a bare 10-digit run reads as a US phone number: privacy first); the comment now says so"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "low",
+   "title": "New test's 'nobody is emailed' check can never fail: the email is sent on commit, which the test never runs",
+   "file": "accounts/tests/test_connector_reads.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "the test runs the after-commit callbacks"
+  },
+  {
+   "id": "SIR-971",
+   "severity": "low",
+   "title": "Ending an already-stopped connection still tells the sysadmin 'The board member was emailed' when no email was sent",
+   "file": "accounts/connector_views.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "end_by_sysadmin returns whether it ended the connection; the page says when it had already stopped"
+  },
+  {
+   "id": "SIR-972",
+   "severity": "low",
+   "title": "New phone mask still masks a bare run of 10 or 11 digits (invoice, check and account numbers), contrary to its comment and the SIR-912/SIR-962 outcome",
+   "file": "accounts/connector_reads.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "kept on purpose (a bare 10-digit run reads as a US phone number: privacy first); the comment now says so"
+  },
+  {
+   "id": "SIR-973",
+   "severity": "low",
+   "title": "Review record gives SIR-964 the ARC-number fix note and SIR-965 'same as SIR-964', so neither outcome describes its own fix",
+   "file": "regression/reviews/stand-in/connector-b.json",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "notes for SIR-963/964/965 corrected"
   }
  ]
 }

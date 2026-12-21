@@ -624,7 +624,7 @@ def disconnect(grant_id: int, *, actor, request=None) -> None:
         _end(grant, ConnectorGrant.Ended.REVOKED, actor=actor, request=request)
 
 
-def end_by_sysadmin(grant_id: int, *, actor, request=None) -> None:
+def end_by_sysadmin(grant_id: int, *, actor, request=None) -> bool:
     """A sysadmin ends someone's connection (System administration, Claude
     connections); the member is emailed."""
     from accounts.models import ConnectorGrant
@@ -648,7 +648,7 @@ def end_by_sysadmin(grant_id: int, *, actor, request=None) -> None:
             # It had already stopped (quiet, signed out, off the board): ended
             # for that reason, and nobody is told an administrator did it.
             _end(grant, problem, request=request)
-            return
+            return False
         _end(grant, ConnectorGrant.Ended.REVOKED_BY_OTHER, actor=actor, request=request)
         member = grant.user
 
@@ -667,6 +667,7 @@ def end_by_sysadmin(grant_id: int, *, actor, request=None) -> None:
                 )
 
         transaction.on_commit(tell)
+    return True
 
 
 def all_connections() -> list:

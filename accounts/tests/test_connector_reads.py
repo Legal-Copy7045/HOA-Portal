@@ -275,7 +275,7 @@ def test_an_arc_number_is_read_in_any_common_form(board, number):
 
 
 def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
-    client, board, on, mailoutbox
+    client, board, on, mailoutbox, django_capture_on_commit_callbacks
 ):
     # Review SIR-913 / SIR-952: its real reason stays and nobody is emailed.
     from community.models import Role
@@ -287,7 +287,8 @@ def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
     )
     sysadmin = make_member(roles=[Role.SYSADMIN])
     mailoutbox.clear()
-    connector.end_by_sysadmin(grant.pk, actor=sysadmin)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert connector.end_by_sysadmin(grant.pk, actor=sysadmin) is False
     grant.refresh_from_db()
     assert grant.ended_reason == ConnectorGrant.Ended.EXPIRED
     assert not mailoutbox

@@ -54,8 +54,10 @@ def connector_admin(request):
             grant_id = int(request.POST.get("grant", ""))
         except ValueError:
             grant_id = 0
-        connector.end_by_sysadmin(grant_id, actor=request.user, request=request)
-        messages.success(request, "Connection ended. The board member was emailed.")
+        if connector.end_by_sysadmin(grant_id, actor=request.user, request=request):
+            messages.success(request, "Connection ended. The board member was emailed.")
+        else:
+            messages.info(request, "That connection had already stopped; nobody was emailed.")
         return redirect("connector_admin")
     rows = [
         {

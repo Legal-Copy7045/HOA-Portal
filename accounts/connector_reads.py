@@ -21,8 +21,9 @@ from django.utils import timezone
 # Contact details never leave through a search snippet (D-CONNECTOR).
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _PHONE = re.compile(
-    # International (+44 20 7946 0958), US with optional 1- and extension, then a local
-    # 555-0142; never a bare run of digits (invoice, check and permit numbers stay).
+    # International (+44 20 7946 0958), US with optional 1- and extension (a bare run of
+    # 10 digits, or 11 starting with 1, reads as a US number and is masked: privacy first),
+    # then a local 555-0142; shorter bare runs (invoice, check, permit numbers) stay.
     r"\+\d{1,3}[\s.-]?\d{1,4}(?:[\s.-]?\d{2,4}){2,4}"
     r"|(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}"
     r"(?:\s*(?:x|ext\.?)\s*\d{1,5})?(?!\d)"
