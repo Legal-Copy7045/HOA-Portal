@@ -248,7 +248,7 @@
         <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a>
           {# Owner 2026-12-20: a password is optional and set or changed here, never at sign-up. #}
           {% if has_password %}<a class="btn secondary" href="{% url 'account_change_password' %}" data-testid="password-link">{% icon "key" %} Change password</a>{% else %}<a class="btn secondary" href="{% url 'account_set_password' %}" data-testid="password-link">{% icon "key" %} Set a password</a>{% endif %}</div>
-        <p class="small muted">Passkeys, authenticator apps and recovery codes. {% if has_password %}Your password{% else %}A password is optional: you don't need one to sign in. If you set one, it{% endif %} needs capital and lower-case letters, a number and a symbol.</p>
+        <p class="small muted">Passkeys, authenticator apps and recovery codes. {% if has_password %}Your password{% else %}A password is optional: you don't need one to sign in. If you set one, it{% endif %} needs at least 12 characters, with capital and lower-case letters, a number and a symbol.</p>
       </div>
     </section>
 

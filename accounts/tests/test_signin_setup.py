@@ -45,7 +45,7 @@ def new_owner(client):
     person = PersonFactory(email="setup@example.com")
     token = _invite(person, board)
     client.get(reverse("invite_landing", args=[token]))
-    response = client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     return client
 

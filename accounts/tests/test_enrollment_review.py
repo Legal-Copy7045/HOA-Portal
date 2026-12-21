@@ -79,7 +79,7 @@ def _invite(person, board):
 
 def _accept(client, token, password=PASSWORD):
     client.get(reverse("invite_landing", args=[token]))
-    return client.post(reverse("invite_accept"), {"password1": password, "password2": password})
+    return client.post(reverse("invite_accept"), {"step": "passwordless"})
 
 
 @pytest.fixture
@@ -291,7 +291,7 @@ def test_link_works_once_even_in_two_browsers(board):
     first.get(reverse("invite_landing", args=[token]))
     second.get(reverse("invite_landing", args=[token]))
     assert _accept(first, token)["Location"] == reverse("mfa_index")
-    response = second.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    response = second.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response.status_code == 404
     assert Client().get(reverse("invite_landing", args=[token])).status_code == 404
 
@@ -303,7 +303,7 @@ def test_accepting_cycles_the_session_key(client, board):
     before = client.session.session_key
     client.get(reverse("invite_landing", args=[token]))
     landed = client.session.session_key
-    client.post(reverse("invite_accept"), {"password1": PASSWORD, "password2": PASSWORD})
+    client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert len({before, landed, client.session.session_key}) == 3
 
 
@@ -405,9 +405,7 @@ def test_accepting_refuses_if_the_login_enrolled_meanwhile(stuck, board):
     enroll_totp(stuck.user)
     browser = Client()
     browser.get(reverse("invite_landing", args=[token]))
-    response = browser.post(
-        reverse("invite_accept"), {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD}
-    )
+    response = browser.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response.status_code == 200 and b"no longer valid" in response.content
     assert "_auth_user_id" not in browser.session
     assert not User.objects.get(pk=stuck.user_id).check_password(NEW_PASSWORD)

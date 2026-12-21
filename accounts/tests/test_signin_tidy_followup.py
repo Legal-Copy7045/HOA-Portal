@@ -51,8 +51,9 @@ def test_the_board_email_stands_out_as_a_mail_link(client, paper_on):
     [
         ("the board's office, 555-0100", "Contact the board&#x27;s office, 555-0100"),
         ("", "Ask a board member"),
+        ("board@example.org or (555) 010-0142", "Contact board@example.org or (555) 010-0142"),
     ],
-    ids=["not-an-email", "none"],
+    ids=["not-an-email", "none", "email-and-phone"],
 )
 def test_no_email_contact_reads_plainly(client, paper_on, contact, words):
     _contact(contact)

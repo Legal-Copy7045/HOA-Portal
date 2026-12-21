@@ -69,16 +69,21 @@ def test_the_accept_page_asks_for_no_password(client):
     assert "Rather use a password?" not in page and 'name="password1"' not in page
 
 
-def test_a_password_posted_to_the_accept_page_is_ignored(client):
-    """Passwordless only: even a hand-made POST with a password makes no password."""
+@pytest.mark.parametrize("step", ["password", ""], ids=["password-step", "no-step"])
+def test_an_owner_cannot_post_a_password_or_sign_up_by_accident(client, step):
+    """An owner is never offered a password (owner 2026-12-20), and only Continue
+    creates the login: a hand-made password POST, an older tab or a double tap
+    without the step shows the page again (stand-in SIR-508)."""
     _person, token = _invited_owner()
     client.get(reverse("invite_landing", args=[token]))
+    page = client.get(reverse("invite_accept")).content.decode()
+    assert 'data-testid="board-password"' not in page
     secret = "Some Password 41!"  # nosec B105 - test-only
-    response = client.post(reverse("invite_accept"), {"password1": secret, "password2": secret})
-    assert response["Location"] == reverse("mfa_index")
-    user = User.objects.get(email="morgan.lee@example.com")
-    assert not user.has_usable_password()
-    assert client.session.get(enrollment.PASSWORDLESS_KEY)
+    response = client.post(
+        reverse("invite_accept"), {"step": step, "password1": secret, "password2": secret}
+    )
+    assert response.status_code == 200
+    assert not User.objects.filter(email="morgan.lee@example.com").exists()
 
 
 def test_continue_makes_a_login_with_no_password_and_opens_setup(client):

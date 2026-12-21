@@ -17,7 +17,7 @@
   {# Owner 2026-12-20: "way too many words ... make the email bit a bit more obvious". #}
   <p class="small muted">One code per home. The first owner to sign up invites the others.</p>
   <p class="small">Got an email invitation? Press <strong>Create your account</strong> in it.</p>
-  {% signin_contact as contact %}<div class="alert info" role="note" data-testid="no-letter">{% icon "email" %}<span><strong>No letter?</strong> {% if "@" in contact %}Email <a href="mailto:{{ contact }}">{{ contact }}</a>{% elif contact %}Contact {{ contact }}{% else %}Ask a board member{% endif %} and the board will send you one.</span></div>
+  {% signin_contact as contact %}<div class="alert info" role="note" data-testid="no-letter">{% icon "email" %}<span><strong>No letter?</strong> {% if contact|is_bare_email %}Email <a href="mailto:{{ contact }}">{{ contact }}</a>{% elif contact %}Contact {{ contact }}{% else %}Ask a board member{% endif %} and the board will send you one.</span></div>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
 {% endblock %}

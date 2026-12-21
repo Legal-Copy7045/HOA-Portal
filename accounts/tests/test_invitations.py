@@ -41,7 +41,7 @@ def invite_and_send(person, actor):
 
 def accept(client, token, password=PASSWORD):
     client.get(reverse("invite_landing", args=[token]))
-    return client.post(reverse("invite_accept"), {"password1": password, "password2": password})
+    return client.post(reverse("invite_accept"), {"step": "passwordless"})
 
 
 # --- Who may invite ---------------------------------------------------------------

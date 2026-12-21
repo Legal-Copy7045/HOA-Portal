@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 
 from django import template
 
@@ -125,3 +126,13 @@ def signup_links() -> dict:
 
     # D-PAY-CODE: the "Pay here" link while statement pay codes work.
     return {"invite_code": letters, "pay_code": pay_codes.enabled()}
+
+
+_BARE_EMAIL = re.compile(r"[^@\s<>\"']+@[^@\s<>\"']+\.[^@\s<>\"']+")
+
+
+@register.filter
+def is_bare_email(value) -> bool:
+    """The help contact is just an address (so a mailto link fits); a contact such
+    as "board@example.org or (555) 010-0142" stays plain text (stand-in SIR-510)."""
+    return bool(_BARE_EMAIL.fullmatch(str(value or "").strip()))

@@ -312,7 +312,7 @@
   last: ""
 - key: accept an invitation on a phone and a laptop
   check: "An invitation accepted on a phone with a passkey, and another on a laptop with an authenticator app, both end with recovery codes and then the dashboard. Closing the browser midway (before the passkey or app) shows 'Your setup link expired' at the next sign-in; the board sees 'Signed in, no passkey or app yet' on Sign-ups, sends a new setup link, and the person finishes setting up from it."
-  steps: "Board: invite two demo people. Person 1 on a phone: open the link, choose a password, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, choose a password, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, choose a password, close the browser; sign in again; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
+  steps: "Board: invite two demo people. Person 1 on a phone: open the link, press Continue, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, press Continue, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, press Continue, close the browser; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
   last: ""
 - key: recover an owner account on a phone end to end
   check: "As a demo owner on a phone: Sign-in help, 'I've lost my phone and recovery codes', the email arrives (and at the other addresses on file, and a text if opted in), the link opens the confirm page, the board gets the email and the My items entry with Cancel; signing in with the old passkey cancels it; a second request left to wait lets the owner finish from a new link on the phone, add a passkey, save the new codes and see the lock banner; voting and My profile changes are refused with the date; after the lock they work. A board member's address gets no email and the same page."
@@ -1639,7 +1639,7 @@
   last: "not done yet"
 - key: sign-up with codes by phone on a phone
   check: "With codes by phone on and a test phone set, a newly invited owner on a phone: the logo and background show on every setup page, step 2 reads 'Add a second check' and needs no scrolling, 'Get a code by text or phone call' shows two steps, the text arrives, 'Confirm the code' finishes setup and lands on the welcome page (no error page) (MAN-642, 0.84.0)."
-  steps: "POC (portal-dev), fictional invitee: open the invitation on a phone, choose a password, Get a code by text or phone call, type the code."
+  steps: "POC (portal-dev), fictional invitee: open the invitation on a phone, press Continue, Get a code by text or phone call, type the code."
   last: "not done yet"
 - key: production switch on a POC install
   check: "On a server installed by the one-command installer (System status says \"Development site\"), with demo data replaced by the Blank dataset: a sysadmin opens Server tasks, Make this the production site, confirms with a passkey or authenticator app, sees the checks (demo data none, Testers to be cleared, Stripe test keys warned if saved), types PRODUCTION; the board is emailed at once; the pre-launch message hold is on; within a few minutes the task is Done, System status says \"Production\", the server's .env has DEPLOYMENT_STAGE=production and its other lines unchanged, the Testers list is empty, the task page shows \"Next: open mail to the community\", and the board and sysadmins get the result email naming that next step (MAN-643, 0.85.0)."
