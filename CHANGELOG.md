@@ -11,6 +11,45 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.152.0 — 2026-12-21
+
+Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
+
+- Action needed: After installing, a sysadmin can open System administration, Sign-in insights, to review who still has a password and remove passwords where another way in remains.
+
+### Added
+
+- System administration has a Sign-in insights page for sysadmins: failed sign-ins by reason, per day, by network and country, with a verdict of likely friction or likely attack, and counts only for homeowners.
+- Sign-in insights lists board and staff who still have a password, with their other ways in, and homeowners as a count; Remove password and Remove all passwords remove a password only where another way in remains, after a fresh check, emailing each person and recording it in the audit log.
+- After signing in without a passkey on a device that can make one, the page asks once whether to add a passkey on this device; Not now is remembered on that browser.
+- My profile, Sign-in and security, has Add a passkey as its first button; board members and staff with only one passkey or app see Add a backup way to sign in.
+- Owners may tick Remember this device for 90 days after an emailed code and their app or text code; on that browser the emailed code alone then signs them in.
+- Two new board rules set how long owners stay signed in and how long a device is remembered, each 90 days by default.
+- Whoever runs the server can make a one-time sign-in link from the server console for a sysadmin who has lost every sign-in method; the person and the board are emailed and it is recorded in the audit log.
+- Every kind of failed sign-in step is recorded with the country, including unknown email addresses, wrong emailed codes, wrong app codes and refused or canceled passkeys.
+
+### Changed
+
+- Nobody is offered a password at sign-up, the first sysadmin included; sign-up is a passkey or an authenticator app with recovery codes, and the setup asks for a second method as a backup. Passwords set earlier keep working.
+- Owners stay signed in for 90 days from their last visit; board members and staff are unchanged.
+- An emailed sign-in code lasts 15 minutes and allows 5 tries; repeated failures lock the login for 15 minutes after 10 attempts.
+- New owners see no setup reminder right after the owner setup steps; from a visit about eight hours later the dashboard shows one item, Finish setting up with the number of steps left, naming up to three of them, with Not now (30 days) and Don't show again.
+- Owners get no separate to-do about a backup sign-in; a passkey or authenticator app stays an optional setup step.
+- The helper's welcome points to Finish setting up instead of its own payment set-up prompt.
+- The statement email's automatic payment line goes only to homes without automatic payments.
+- A skipped payment step shows no check mark on the owner setup done page.
+- The helper's welcome card is full width, and Other sign-in options on the sign-in page is lighter, with the site's chevron.
+
+### Security
+
+- Any change to a login's passkeys, apps, recovery codes, password or phone codes forgets every remembered device, and a passkey or app added from a remembered or phone-code session starts working after 24 hours, with an email.
+- Board members and staff are never remembered on a device and never get the longer owner session; a new board or staff role ends a long session within 15 minutes.
+
+### Maintenance
+
+- Tests for passwordless sign-up, remembered devices, sign-in insights, password removal, the console sign-in link and the Finish setting up item, with person-only checks for the passkey prompt and the console link.
+- The administrator guide, server runbook and installer say to press Continue without a password and add a second sign-in method.
+
 ## 0.151.0 — 2026-12-21
 
 The weather page gains a radar map and the dashboard weather card flags weather alerts, each statement carries one QR code with an email note worded for the home, and the server keeps its tunnel connector and other software up to date with automatic recovery.

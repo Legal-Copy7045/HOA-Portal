@@ -26,8 +26,9 @@ one:
 2. Board -> Association -> Homes and owners -> Sign-ups: find the persona and
    send a new setup link (D59). On the POC every email goes to the
    `EMAIL_REDIRECT_ALL_TO` test inbox.
-3. Open the link in a private window, press Continue (no password) and set
-   up an authenticator app (or passkey). That browser is now the persona.
+3. Open the link in a private window, press Continue (owners get no
+   password; board personas may choose one under "Rather use a password?")
+   and set up an authenticator app (or passkey). That browser is now the persona.
 
 Quicker on the POC: demo mode (D97). Signed in with your own login (a board
 member or sysadmin, with your passkey or app), use the banner at the top of
