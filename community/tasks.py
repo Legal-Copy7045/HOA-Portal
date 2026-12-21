@@ -219,6 +219,28 @@ def read_governing_documents(reading_id: int) -> int:
     return run_reading(reading_id)
 
 
+@app.task(queue="maintenance")
+def read_scanned_document(reading_id: int) -> int:
+    """Read a scanned governing document twice (Tesseract through OCRmyPDF,
+    then Gemini), compare the readings and file the searchable copy
+    (D-SCAN-TEXT). Claimed once (queued to running), so a second run of the
+    same job does nothing."""
+    from community.scantext import run
+
+    return run(reading_id)
+
+
+@app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="scan_text_sweep")
+def scan_text_sweep(timestamp: int) -> int:
+    """Queue a reading of each listed governing document that is a scan and
+    has none yet (its malware scan just passed), or is due a retry
+    (D-SCAN-TEXT). Nothing to do is a few quick reads."""
+    from community.scantext import sweep
+
+    return sweep()
+
+
 @app.task(queue="email", retry=0)
 def send_queued_transfer_invitations(
     lot_id: int, person_ids: list, actor_id: int, attempt: int = 1

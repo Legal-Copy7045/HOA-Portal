@@ -19,6 +19,7 @@ from community import (
     reservation_views,
     retention_views,
     rules_workbook_views,
+    scantext_views,
     setup_views,
     transfer_views,
     vendor_review_views,
@@ -126,6 +127,27 @@ urlpatterns = [
     # B1 (owner 2026-12-12): every setting still needing a value or citation.
     path("board/community-setup/needs-attention/", setup_views.setup_needs, name="setup_needs"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
+    # Scanned governing documents read twice and checked by the board (D-SCAN-TEXT).
+    path(
+        "board/community-setup/documents/scans/<int:pk>/",
+        scantext_views.scan_check,
+        name="setup_scan_check",
+    ),
+    path(
+        "board/community-setup/documents/scans/line/<int:pk>/",
+        scantext_views.scan_check_line,
+        name="setup_scan_check_line",
+    ),
+    path(
+        "board/community-setup/documents/scans/page/<int:pk>/picture/",
+        scantext_views.scan_page_picture,
+        name="setup_scan_page_picture",
+    ),
+    path(
+        "board/community-setup/documents/<int:pk>/read-scan/",
+        scantext_views.scan_read_again,
+        name="setup_scan_read_again",
+    ),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
     path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
     # The lot map on the Neighbor directory (owner 2026-12-10): street names.

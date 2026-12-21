@@ -1,0 +1,709 @@
+"""Reading scanned governing documents (D-SCAN-TEXT, owner 2026-12-21).
+
+A governing document whose file is a scan (pictures of pages) has no text,
+so the help assistant, search and the amendment tools could not use it. When
+such a document is listed in Community setup (Governing documents), the
+background worker reads every page twice:
+
+1. Tesseract on our own server, through OCRmyPDF. It also writes a hidden
+   text layer into a copy of the PDF, filed as the document's next version
+   ("Searchable copy"), so the copy owners download can be searched. The page
+   pictures are unchanged.
+2. Gemini (``core.ai.read_scanned_pages``), on the association's paid
+   account through the portal's usual Gemini set-up: usage counted, the
+   busy-fallback chain, the month's limit.
+
+The two readings are compared word by word (``community.scancompare``). Where
+they agree, the text is used. Where they disagree, the line goes on a short
+list for the board to check against the page picture; until it is checked
+the line reads "[line not checked yet]". When Gemini is off, busy or over its
+limit, the Tesseract reading is used alone and the document says so ("read
+once, not compared"); the sweep tries the comparison again later.
+
+Never in a web request: the reading is a ``procrastinate`` job. Who checks:
+the board (``community.manage_rules``, as for the rest of the Governing
+documents step). Logs and audit events carry ids and counts, never the text.
+"""
+
+from __future__ import annotations
+
+import datetime
+import io
+import logging
+import os
+import shutil
+import subprocess  # nosec B404: fixed argument lists, no shell (see _run)
+import tempfile
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.db.models import Prefetch, Q
+from django.utils import timezone
+
+from audit.services import record_event
+from community import scancompare
+from core import policy
+
+log = logging.getLogger(__name__)
+
+PERMISSION = "community.manage_rules"
+PLACEHOLDER = "[line not checked yet]"
+CHUNK_PAGES = 8  # pages per Gemini request
+MAX_PAGES = 300
+OCR_TIMEOUT = 45 * 60  # seconds for OCRmyPDF on the whole file
+IMAGE_TIMEOUT = 60
+IMAGE_DPI = 110
+STALE_MINUTES = 90  # a queued or running reading older than this no longer blocks
+RETRY_FAILED_HOURS = 1
+RETRY_ONE_READER_HOURS = 6
+MAX_ATTEMPTS = 4  # readings of one scan the sweep starts by itself
+MIN_PAGE_CHARS = 40  # a page with fewer letters than this has no real text
+TYPED_LIMIT = 4000
+
+
+class ScanTextError(ValueError):
+    """A refusal people can read."""
+
+
+def _models():
+    from community import models
+
+    return models
+
+
+def _limit() -> int:
+    return settings.DOCUMENT_MAX_BYTES
+
+
+# --- Which version, and whether it is a scan -----------------------------------------------
+
+
+def source_version(version):
+    """The scan behind ``version``: itself, or the scan a searchable copy was
+    made from."""
+    m = _models()
+    reading = m.ScanReading.objects.filter(output_version=version).select_related("version").first()
+    return reading.version if reading is not None else version
+
+
+def has_text(pages: list[str] | None) -> bool:
+    """Whether a file's own text is real text: at least half its pages carry
+    a few words (a scan with a typed cover page is still a scan)."""
+    if not pages:
+        return False
+    full = sum(1 for p in pages if len("".join(p.split())) >= MIN_PAGE_CHARS)
+    return full * 2 >= len(pages)
+
+
+def _read_file(version) -> bytes | None:
+    with version.file.open("rb") as fh:
+        data = fh.read(_limit() + 1)
+    return None if len(data) > _limit() else data
+
+
+# --- Queueing ------------------------------------------------------------------------------
+
+
+def _busy(source) -> bool:
+    m = _models()
+    since = timezone.now() - datetime.timedelta(minutes=STALE_MINUTES)
+    return m.ScanReading.objects.filter(
+        version=source,
+        state__in=[m.ScanReading.State.QUEUED, m.ScanReading.State.RUNNING],
+        created_at__gte=since,
+    ).exists()
+
+
+def _due(source) -> bool:
+    """Whether the sweep should start a reading of this scan now: never read,
+    or the last one failed (an hour ago) or was read once only (six hours
+    ago, with Gemini ready now); at most MAX_ATTEMPTS readings by itself."""
+    m = _models()
+    readings = m.ScanReading.objects.filter(version=source)
+    last = readings.order_by("-created_at", "-id").first()
+    if last is None:
+        return True
+    if readings.count() >= MAX_ATTEMPTS or _busy(source):
+        return False
+    age = timezone.now() - last.created_at
+    if last.state == m.ScanReading.State.FAILED:
+        return age >= datetime.timedelta(hours=RETRY_FAILED_HOURS)
+    if last.state == m.ScanReading.State.DONE and last.readers == m.ScanReading.Readers.TESSERACT:
+        if not last.pages:
+            return False
+        return age >= datetime.timedelta(hours=RETRY_ONE_READER_HOURS) and _ai_ready()
+    return False
+
+
+def _ai_ready() -> bool:
+    from core import ai
+
+    return bool(ai.api_key())
+
+
+def queue(document, *, actor=None, request=None, again: bool = False):
+    """Queue a reading of the document's current file (its scan, when the
+    file is a searchable copy). ``again``: the board asked (a failed or
+    one-reader reading, or a newer key); otherwise only when due. Returns
+    the reading, or None when nothing was queued."""
+    from documents.services import downloadable
+
+    version = document.current_version
+    if version is None or version.content_type != "application/pdf":
+        return None
+    source = source_version(version)
+    if not downloadable(source):
+        return None
+    if _busy(source) or not (again or _due(source)):
+        return None
+    m = _models()
+    with transaction.atomic():
+        reading = m.ScanReading.objects.create(
+            document=document, version=source, requested_by=actor
+        )
+        record_event(
+            "setup.scan_text_requested",
+            actor=actor,
+            request=request,
+            target=document,
+            metadata={"reading": reading.pk, "version": source.number, "again": again},
+        )
+    from community.tasks import read_scanned_document
+
+    transaction.on_commit(lambda: read_scanned_document.defer(reading_id=reading.pk))
+    return reading
+
+
+def request_again(document, *, actor, request=None):
+    """The board's "Read the scanned pages again" button."""
+    policy.require(actor, PERMISSION)
+    from community import docread
+
+    if not any(d.pk == document.pk for _kind, d in docread.sources().all()):
+        raise ScanTextError("That document is not on the list.")
+    version = document.current_version
+    if version is None or version.content_type != "application/pdf":
+        raise ScanTextError("Only a PDF can be read.")
+    if _busy(source_version(version)):
+        raise ScanTextError("The pages are being read already. Refresh in a few minutes.")
+    reading = queue(document, actor=actor, request=request, again=True)
+    if reading is None:
+        raise ScanTextError("The file can be read once its malware scan has passed.")
+    return reading
+
+
+def sweep() -> int:
+    """The worker's sweep: queue every listed governing document whose scan
+    is due a reading (just listed, its malware scan just passed, or a retry).
+    Returns the number queued."""
+    from community import docread
+
+    queued = 0
+    for _kind, document in docread.sources().all():
+        try:
+            if queue(document) is not None:
+                queued += 1
+        except Exception as exc:  # one broken document never stops the others
+            log.warning("scan text sweep: queue failed", extra={"exc_type": type(exc).__name__})
+    return queued
+
+
+# --- The worker's job ----------------------------------------------------------------------
+
+
+def run(reading_id: int, *, ocr=None, reader=None, image=None) -> int:
+    """Read one scan. Returns the number of lines left for the board to
+    check. ``ocr``, ``reader`` and ``image`` replace OCRmyPDF, Gemini and the
+    page picture only in tests and the fictional demo data."""
+    m = _models()
+    claimed = m.ScanReading.objects.filter(pk=reading_id, state=m.ScanReading.State.QUEUED).update(
+        state=m.ScanReading.State.RUNNING
+    )
+    if not claimed:
+        return 0
+    reading = m.ScanReading.objects.select_related("version", "document").get(pk=reading_id)
+    try:
+        return _read(reading, ocr or tesseract, reader, image or page_image)
+    except ScanTextError as exc:
+        _fail(reading, str(exc))
+    except Exception as exc:  # recorded as failed; the type only, never content
+        log.warning("scan text reading failed", extra={"exc_type": type(exc).__name__})
+        _fail(reading, f"Reading failed ({type(exc).__name__}). It is tried again later.")
+    return 0
+
+
+def _fail(reading, message: str) -> None:
+    m = _models()
+    m.ScanReading.objects.filter(pk=reading.pk).update(
+        state=m.ScanReading.State.FAILED, error=message[:200], finished_at=timezone.now()
+    )
+    record_event(
+        "setup.scan_text_done",
+        target=reading.document,
+        metadata={"reading": reading.pk, "outcome": "failed", "pages": 0, "to_check": 0},
+    )
+
+
+def _finish_no_scan(reading) -> int:
+    m = _models()
+    m.ScanReading.objects.filter(pk=reading.pk).update(
+        state=m.ScanReading.State.DONE,
+        error="The file has text already: nothing to read.",
+        finished_at=timezone.now(),
+    )
+    return 0
+
+
+def _earlier(reading):
+    """A finished earlier reading of the same scan: its first reading and
+    searchable copy are used again (only the comparison is made again)."""
+    m = _models()
+    return (
+        m.ScanReading.objects.filter(
+            version=reading.version, state=m.ScanReading.State.DONE, pages__gt=0
+        )
+        .exclude(pk=reading.pk)
+        .order_by("-created_at", "-id")
+        .first()
+    )
+
+
+def _read(reading, ocr, reader, image) -> int:
+    from community import docread
+    from core import ai
+    from documents.services import downloadable
+
+    version = reading.version
+    if not downloadable(version):
+        raise ScanTextError("Waiting for its malware scan.")
+    data = _read_file(version)
+    if data is None:
+        raise ScanTextError("Too large to read.")
+    if has_text(docread.extract_pages(data, version.content_type)):
+        return _finish_no_scan(reading)
+    earlier = _earlier(reading)
+    searchable = None
+    if earlier is not None:
+        first = [p.tesseract for p in earlier.page_rows.order_by("number")]
+        output = earlier.output_version
+    else:
+        first, searchable = ocr(data)
+        output = None
+    first = first[:MAX_PAGES]
+    if not any(p.strip() for p in first):
+        raise ScanTextError("No text was found on the pages (blank, or too faint to read).")
+    second: list[str | None] = [None] * len(first)
+    readers = _models().ScanReading.Readers.BOTH
+    note = ""
+    if not _ai_ready():
+        readers, note = (
+            _models().ScanReading.Readers.TESSERACT,
+            ("Gemini isn't set up (Keys and connections), so the pages were read once."),
+        )
+    else:
+        try:
+            second = _second_reading(data, len(first), reader or ai.read_scanned_pages)
+        except ai.AIError as exc:
+            readers = _models().ScanReading.Readers.TESSERACT
+            note = f"The second reading wasn't made: {exc}"[:200]
+    return _store(reading, first, second, readers, note, data, searchable, output, image)
+
+
+def _second_reading(data: bytes, pages: int, reader) -> list[str | None]:
+    """Gemini's reading, CHUNK_PAGES pages per request (the file split with
+    pypdf). A page missing from an answer stays None (read once)."""
+    import pypdf
+
+    source = pypdf.PdfReader(io.BytesIO(data))
+    out: list[str | None] = [None] * pages
+    for start in range(0, pages, CHUNK_PAGES):
+        stop = min(start + CHUNK_PAGES, pages, len(source.pages))
+        if stop <= start:
+            break
+        writer = pypdf.PdfWriter()
+        for i in range(start, stop):
+            writer.add_page(source.pages[i])
+        buf = io.BytesIO()
+        writer.write(buf)
+        found = reader(buf.getvalue(), stop - start)
+        for number, text in (found or {}).items():
+            if isinstance(number, int) and 1 <= number <= stop - start:
+                out[start + number - 1] = scancompare.clean(text, 40_000)
+    return out
+
+
+def _store(reading, first, second, readers, note, data, searchable, output, image) -> int:
+    m = _models()
+    plans = []
+    to_check = 0
+    for number, text in enumerate(first, start=1):
+        other = second[number - 1] if number - 1 < len(second) else None
+        runs = scancompare.compare(text, other) if other is not None else []
+        to_check += len(runs)
+        picture = image(data, number) if runs else None
+        plans.append((number, text, other, runs, picture))
+    with transaction.atomic():
+        for number, text, other, runs, picture in plans:
+            page = m.ScanPage(
+                reading=reading,
+                number=number,
+                tesseract=scancompare.clean(text, 40_000),
+                gemini=other or "",
+            )
+            if picture:
+                page.image.save("page.png", ContentFile(picture), save=False)
+            page.save()
+            for run_ in runs:
+                m.ScanLine.objects.create(
+                    page=page,
+                    first=run_.first,
+                    count=run_.count,
+                    tesseract=run_.first_reading,
+                    gemini=run_.second_reading,
+                )
+        if output is None and searchable is not None:
+            output = _file_searchable_copy(reading, searchable)
+        m.ScanReading.objects.filter(pk=reading.pk).update(
+            state=m.ScanReading.State.DONE,
+            readers=readers,
+            second_note=note[:200],
+            pages=len(first),
+            lines_to_check=to_check,
+            output_version=output,
+            finished_at=timezone.now(),
+            error="",
+        )
+        record_event(
+            "setup.scan_text_done",
+            target=reading.document,
+            metadata={
+                "reading": reading.pk,
+                "outcome": "done",
+                "readers": readers,
+                "pages": len(first),
+                "to_check": to_check,
+            },
+        )
+    return to_check
+
+
+def _file_searchable_copy(reading, searchable: bytes):
+    """File the searchable copy as the document's next version, only while
+    the scan is still its current file (a newer upload is never replaced)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+    from documents import services as documents
+
+    document = reading.document
+    with system_access("searchable copy of a scanned governing document"):
+        document.refresh_from_db(fields=["current_version"])
+    if document.current_version_id != reading.version_id or len(searchable) > _limit():
+        return None
+    name = (reading.version.original_filename or "document.pdf").rsplit(".", 1)[0]
+    upload = SimpleUploadedFile(
+        f"{name[:150]} (searchable).pdf", searchable, content_type="application/pdf"
+    )
+    try:
+        return documents.add_version(
+            document,
+            file=upload,
+            note="Searchable copy: text added by the portal; the page pictures are unchanged",
+            actor=SYSTEM,
+        )
+    except documents.DocumentError as exc:
+        log.warning("scan text: searchable copy refused", extra={"reason": str(exc)[:80]})
+        return None
+
+
+# --- OCRmyPDF and the page picture -----------------------------------------------------------
+
+
+def tools_ready() -> bool:
+    return bool(shutil.which("ocrmypdf")) and bool(shutil.which("tesseract"))
+
+
+def _run(args: list[str], *, cwd: str, timeout: int) -> subprocess.CompletedProcess:
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "TMPDIR": cwd,
+        "HOME": cwd,
+        "OMP_THREAD_LIMIT": "1",  # Tesseract: one thread, the worker is shared
+        "LANG": "C.UTF-8",
+    }
+    # A fixed program (ocrmypdf or gs found on PATH) and arguments the code builds; no shell.
+    return subprocess.run(  # noqa: S603  # nosec B603
+        args, cwd=cwd, env=env, capture_output=True, timeout=timeout, check=False
+    )
+
+
+def tesseract(data: bytes) -> tuple[list[str], bytes | None]:
+    """(text of each page, the searchable PDF) from OCRmyPDF: Tesseract,
+    English, one job; pages that already have text keep it (their text is
+    taken with pypdf); the page pictures are left as they are."""
+    from community import docread
+
+    if not tools_ready():
+        raise ScanTextError("The server can't read scans yet (its text reader isn't installed).")
+    with tempfile.TemporaryDirectory(prefix="scantext-") as tmp:
+        src, out, side = (os.path.join(tmp, n) for n in ("in.pdf", "out.pdf", "text.txt"))
+        with open(src, "wb") as fh:
+            fh.write(data)
+        done = _run(
+            [
+                "ocrmypdf",
+                "--quiet",
+                "--skip-text",
+                "--output-type",
+                "pdf",
+                "--jobs",
+                "1",
+                "-l",
+                "eng",
+                "--sidecar",
+                side,
+                src,
+                out,
+            ],
+            cwd=tmp,
+            timeout=OCR_TIMEOUT,
+        )
+        if done.returncode != 0 or not os.path.exists(side):
+            log.warning("ocrmypdf failed", extra={"code": done.returncode})
+            raise ScanTextError(f"The text reader couldn't read the file (code {done.returncode}).")
+        with open(side, encoding="utf-8", errors="replace") as fh:
+            pages = fh.read().split("\f")
+        searchable = None
+        if os.path.exists(out) and os.path.getsize(out) <= _limit():
+            with open(out, "rb") as fh:
+                searchable = fh.read()
+    if pages and not pages[-1].strip():
+        pages = pages[:-1]
+    own = docread.extract_pages(data, "application/pdf") or []
+    return [
+        (own[i] if i < len(own) else "") if p.lstrip().startswith("[OCR skipped on page") else p
+        for i, p in enumerate(pages)
+    ], searchable
+
+
+def page_image(data: bytes, number: int) -> bytes | None:
+    """One page as a grayscale PNG (Ghostscript, which OCRmyPDF installs),
+    for checking a line against it. None when it can't be drawn."""
+    gs = shutil.which("gs")
+    if not gs:
+        return None
+    with tempfile.TemporaryDirectory(prefix="scanpage-") as tmp:
+        src, out = os.path.join(tmp, "in.pdf"), os.path.join(tmp, "page.png")
+        with open(src, "wb") as fh:
+            fh.write(data)
+        done = _run(
+            [
+                gs,
+                "-q",
+                "-dSAFER",
+                "-dBATCH",
+                "-dNOPAUSE",
+                "-sDEVICE=pnggray",
+                f"-r{IMAGE_DPI}",
+                f"-dFirstPage={int(number)}",
+                f"-dLastPage={int(number)}",
+                f"-sOutputFile={out}",
+                src,
+            ],
+            cwd=tmp,
+            timeout=IMAGE_TIMEOUT,
+        )
+        if done.returncode != 0 or not os.path.exists(out):
+            return None
+        with open(out, "rb") as fh:
+            picture = fh.read()
+    return picture if picture.startswith(b"\x89PNG") else None
+
+
+# --- The text the portal uses ---------------------------------------------------------------
+
+
+def reading_for(version):
+    """The newest finished reading with pages for this version (the scan,
+    or its searchable copy), or None."""
+    if version is None:
+        return None
+    m = _models()
+    return (
+        m.ScanReading.objects.filter(state=m.ScanReading.State.DONE, pages__gt=0)
+        .filter(Q(version=version) | Q(output_version=version))
+        .order_by("-created_at", "-id")
+        .first()
+    )
+
+
+def _newest_checks(lines) -> dict[int, object]:
+    m = _models()
+    out: dict[int, object] = {}
+    for check in m.ScanLineCheck.objects.filter(line__in=lines).order_by("line_id", "-at", "-id"):
+        out.setdefault(check.line_id, check)
+    return out
+
+
+def pages_for(version) -> list[str] | None:
+    """The text of each page as the portal may use it: agreed text, checked
+    lines, and PLACEHOLDER for a line not checked yet. None when the version
+    has no finished reading (the caller reads the file's own text)."""
+    reading = reading_for(version)
+    if reading is None:
+        return None
+    m = _models()
+    pages = list(
+        reading.page_rows.order_by("number").prefetch_related(
+            Prefetch("lines", queryset=m.ScanLine.objects.order_by("-first"))
+        )
+    )
+    checks = _newest_checks([line for p in pages for line in p.lines.all()])
+    out = []
+    for page in pages:
+        lines = page.tesseract.split("\n")
+        for line in page.lines.all():  # from the bottom up: indexes stay right
+            check = checks.get(line.pk)
+            text = check.text if check is not None else PLACEHOLDER
+            lines[line.first : line.first + line.count] = [text]
+        out.append("\n".join(lines))
+    return out if any(p.strip() for p in out) else None
+
+
+def marker(document) -> str:
+    """Changes when the text the portal uses changes (a new reading or a
+    check): part of the help assistant library's fingerprint."""
+    reading = reading_for(getattr(document, "current_version", None))
+    if reading is None:
+        return ""
+    m = _models()
+    checks = m.ScanLineCheck.objects.filter(line__page__reading=reading)
+    newest = checks.order_by("-id").values_list("id", flat=True).first()
+    return f"scan:{reading.pk}:{checks.count()}:{newest or 0}"
+
+
+# --- What the board sees, and checking a line ------------------------------------------------
+
+
+def unchecked(reading) -> int:
+    m = _models()
+    return (
+        m.ScanLine.objects.filter(page__reading=reading)
+        .exclude(pk__in=m.ScanLineCheck.objects.values("line_id"))
+        .count()
+    )
+
+
+def once_only_pages(reading) -> int:
+    """Pages read by Tesseract alone (Gemini off or busy, or a page missing
+    from its answer): their text is used but was not compared."""
+    m = _models()
+    if reading.readers == m.ScanReading.Readers.TESSERACT:
+        return reading.pages
+    return reading.page_rows.filter(gemini="").exclude(tesseract="").count()
+
+
+def status(document) -> dict | None:
+    """The scan line on the Governing documents step, or None when the
+    document is not a PDF that was (or will be) read as a scan."""
+    m = _models()
+    version = getattr(document, "current_version", None)
+    if version is None or version.content_type != "application/pdf":
+        return None
+    source = source_version(version)
+    last = m.ScanReading.objects.filter(version=source).order_by("-created_at", "-id").first()
+    done = reading_for(version)
+    if last is None and done is None:
+        return None
+    out = {"reading": done or last, "to_check": 0, "once": 0, "can_again": False}
+    if last is not None and last.state in (m.ScanReading.State.QUEUED, m.ScanReading.State.RUNNING):
+        out.update(tone="neutral", text="Reading the scanned pages. Refresh in a few minutes.")
+        return out
+    if done is None:
+        if last.state == m.ScanReading.State.DONE:
+            return None  # the file had text already
+        out.update(
+            tone="warning",
+            text=f"The scanned pages couldn't be read: {last.error}",
+            can_again=True,
+        )
+        return out
+    out["to_check"] = unchecked(done)
+    out["once"] = once_only_pages(done)
+    out["can_again"] = out["once"] > 0
+    if out["to_check"]:
+        out.update(
+            tone="warning",
+            text=f"Scanned pages read. {out['to_check']} line"
+            f"{'s' if out['to_check'] != 1 else ''} to check against the page.",
+        )
+    elif out["once"]:
+        out.update(
+            tone="warning",
+            text=f"Scanned pages read once, not compared ({out['once']} of {done.pages} pages): "
+            + (done.second_note or "the second reading is missing for those pages."),
+        )
+    else:
+        out.update(tone="success", text=f"Scanned pages read and checked ({done.pages} pages).")
+    return out
+
+
+def check_line(line, *, choice: str, typed: str = "", actor, request=None):
+    """Record what the line really reads: the first reading, the second, or
+    text typed from the page. A correction is a newer check."""
+    policy.require(actor, PERMISSION)
+    m = _models()
+    reading = line.page.reading
+    if reading_for(reading.output_version or reading.version) != reading:
+        raise ScanTextError("A newer reading replaced this one. Use the newer list.")
+    Choice = m.ScanLineCheck.Choice
+    if choice == Choice.TESSERACT:
+        text = line.tesseract
+    elif choice == Choice.GEMINI:
+        text = line.gemini
+    elif choice == Choice.TYPED:
+        text = scancompare.clean(typed, TYPED_LIMIT)
+        if not text:
+            raise ScanTextError("Type the line as it reads on the page.")
+    else:
+        raise ScanTextError("Choose which reading is right, or type the line.")
+    with transaction.atomic():
+        check = m.ScanLineCheck.objects.create(line=line, choice=choice, text=text, by=actor)
+        record_event(
+            "setup.scan_line_checked",
+            actor=actor,
+            request=request,
+            target=reading.document,
+            metadata={"reading": reading.pk, "line": line.pk, "choice": choice},
+        )
+    return check
+
+
+def check_list(reading) -> list[dict]:
+    """Pages with lines to check, for the check page: each line with both
+    readings (the differing words marked) and its newest check."""
+    m = _models()
+    pages = (
+        reading.page_rows.filter(lines__isnull=False)
+        .distinct()
+        .order_by("number")
+        .prefetch_related(Prefetch("lines", queryset=m.ScanLine.objects.order_by("first")))
+    )
+    pages = list(pages)
+    checks = _newest_checks([line for p in pages for line in p.lines.all()])
+    out = []
+    for page in pages:
+        lines = [
+            {
+                "obj": line,
+                "first": scancompare.marked_words(line.tesseract, line.gemini),
+                "second": scancompare.marked_words(line.gemini, line.tesseract),
+                "check": checks.get(line.pk),
+                "number": line.first + 1,
+            }
+            for line in page.lines.all()
+        ]
+        out.append({"page": page, "lines": lines, "open": sum(1 for x in lines if not x["check"])})
+    return out
