@@ -1,8 +1,0 @@
-{% load portal %}<article class="guide-item" id="{{ it.anchor }}" data-testid="guide-item-{{ it.key }}">
-  <h3>{{ it.title }}</h3>
-  {% if it.rows %}<dl class="guide-facts">{% for label, text in it.rows %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>{% endif %}
-  {% if it.note %}<p class="guide-note">{{ it.note|linebreaksbr }}</p>{% endif %}
-  {% if it.link %}<p class="small"><a href="{{ it.link }}" rel="noopener noreferrer nofollow" target="_blank">{{ it.link|cut:"https://" }}</a></p>{% endif %}
-  <p class="small muted guide-meta">{% if it.checked_on %}<span class="badge {% if it.stale %}tone-warning{% else %}tone-success{% endif %}">{% if it.stale %}May be out of date: checked {{ it.checked_on|date:"F Y" }}{% else %}Checked {{ it.checked_on|date:"F Y" }}{% endif %}</span>{% endif %}
-    {% if it.outside %} Run by {{ it.runner }}, so check with them for changes.{% elif it.runner %} Run by {{ it.runner }}.{% endif %}</p>
-</article>
