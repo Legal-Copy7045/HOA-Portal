@@ -262,6 +262,20 @@ def test_board_and_staff_with_one_method_are_asked_for_a_backup():
     assert not passkey_nudge.needs_backup(board)
 
 
+def test_a_device_without_passkeys_still_gets_the_backup_question():
+    """Stand-in review: a board login offered the passkey question also gets the backup
+    question, hidden, which static/js/passkey-ask.js shows where no passkey can be made."""
+    board = make_member(board=True, lots=[LotFactory()])
+    page = _signed_in(board).get(reverse("my_profile")).content.decode()
+    assert 'data-testid="passkey-ask"' in page
+    start = page.index('data-testid="backup-ask"')
+    assert "data-backup-fallback hidden" in page[start : page.index(">", start)]
+    owner_page = _signed_in(make_member(lots=[LotFactory()])).get(reverse("my_profile"))
+    assert 'data-testid="backup-ask"' not in owner_page.content.decode()
+    script = (settings.BASE_DIR / "static/js/passkey-ask.js").read_text()
+    assert "data-backup-fallback" in script
+
+
 def test_my_profile_has_add_a_passkey():
     owner = make_member(lots=[LotFactory()])
     page = _signed_in(owner, offer=False).get(reverse("my_profile")).content.decode()
