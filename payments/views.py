@@ -432,9 +432,57 @@ def online_payments(request):
             "disclosure": fees.disclosure(),
             "surcharge_bp": fees.surcharge_bp(),
             "autopay": _autopay_board(request),
+            "autopay_pause": _autopay_pause_card(request),
             "differences": differences.page(request.user),
         },
     )
+
+
+def _autopay_pause_card(request) -> dict | None:
+    """G6: pause or resume every automatic payment (autopay on only)."""
+    from core import features
+    from payments import autopay_pause
+
+    if not features.enabled("autopay", request):
+        return None
+    return autopay_pause.board_context(request)
+
+
+@login_required
+@require_POST
+def autopay_pause_all(request):
+    """G6 (go-live plan, owner 2026-12-21): one board member pauses every
+    automatic payment at once; resuming waits for a second board member."""
+    from core import delayed
+    from payments import autopay_pause
+
+    policy.require(request.user, autopay_pause.PERMISSION)
+    action = request.POST.get("action", "")
+    try:
+        if action == "pause":
+            autopay_pause.pause(
+                actor=request.user, request=request, reason=request.POST.get("reason", "")
+            )
+            messages.success(
+                request,
+                "Every automatic payment is paused: nothing new is charged automatically. "
+                "The board has been told.",
+            )
+        elif action == "resume":
+            proposal = autopay_pause.propose_resume(actor=request.user, request=request)
+            if delayed.state(proposal).state == delayed.APPLIED:
+                messages.success(request, "Automatic payments resumed. The board has been told.")
+            else:
+                messages.success(
+                    request,
+                    "Asked. Automatic payments resume when a different board member agrees; "
+                    "the board has been told.",
+                )
+        else:
+            raise Http404
+    except autopay_pause.PauseError as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("online_payments") + "#autopay-pause")
 
 
 @login_required

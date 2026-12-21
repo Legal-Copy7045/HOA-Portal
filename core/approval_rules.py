@@ -749,6 +749,18 @@ _ENTRIES: tuple[Entry, ...] = (
         "key cannot refund. Nobody acts on their own home.",
     ),
     _entry(
+        "payments.autopay_resume",
+        A_MONEY,
+        "Resume automatic payments after the board paused them all",
+        "One person restarting charges the board stopped, before the problem is fixed.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G6 (go-live plan, owner 2026-12-21)",
+        note="Pausing every automatic payment is one board member's, at once, with a fresh "
+        "check (it charges less, never more). Resuming them waits for a second board member.",
+    ),
+    _entry(
         "vendor.activate",
         A_MONEY,
         "Activate a vendor (onboarding)",
@@ -903,6 +915,18 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D76",
     ),
     _entry(
+        "ledger.opening_import",
+        A_BOOKS,
+        "Post opening balances carried over from the previous manager",
+        "One person loading wrong balances onto every home's account.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G4 (go-live plan, owner 2026-12-21)",
+        note="A board member checks the file in a dry run and sends it; a different board "
+        "member posts it. Each home's balance becomes a charge or a credit on its account.",
+    ),
+    _entry(
         "ledger.capital_contribution",
         A_BOOKS,
         "Exempt a sale from the capital contribution",
@@ -948,6 +972,19 @@ _ENTRIES: tuple[Entry, ...] = (
         'anything goes out". Fixed: two board members other than the writer, each with a '
         "fresh check (always asked, not a setting); no setup-mode, sole-board-member or "
         "after-N-days fallback. Nothing here can be loosened.",
+    ),
+    _entry(
+        "mail_hold.signups_open",
+        A_COMMS,
+        "Open owner sign-ups while the pre-launch message hold is on",
+        "One person letting account mail and home letters reach owners before the board is ready.",
+        approvers=OTHER,
+        fresh=True,
+        escalate=False,
+        decision="G1 (go-live plan, owner 2026-12-21)",
+        note="Only account mail passes (sign-in codes, invitations, account notices) and the "
+        "home sign-up letters; statements, notices and everything else stay held. Closing "
+        "sign-ups is one board member's or a sysadmin's, at once.",
     ),
     _entry(
         "inbox.purge",

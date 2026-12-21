@@ -1,0 +1,173 @@
+"""Automatic payments around go-live (go-live plan, owner 2026-12-21):
+
+* G3: before the portal's first charge (``golive.first_charge_on``) autopay
+  charges nothing and the next automatic payment shown is on that day;
+* G6: one board member pauses every automatic payment at once; resuming
+  waits for a different board member (approval rule
+  ``payments.autopay_resume``).
+
+A fake stands in for api.stripe.com: nothing here reaches the network."""
+
+from __future__ import annotations
+
+import datetime
+import time
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.test import RequestFactory
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import Role
+from community.tests.factories import make_member
+from core import delayed
+from payments import autopay, autopay_pause
+from payments.models import AutopayPauseAll
+from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
+
+pytestmark = pytest.mark.django_db
+CITE = "Board resolution 2027-02 (test)"
+
+
+def fresh(user):
+    request = RequestFactory().post("/")
+    request.user = user
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    return request
+
+
+def _first_charge(aw, day):
+    community.set_rule(
+        key="golive.first_charge_on", value=day.isoformat(), citation=CITE, actor=aw["board"]
+    )
+
+
+# --- G3: nothing is charged before the first portal charge --------------------------------
+
+
+def test_autopay_charges_nothing_before_the_first_charge(client, aw):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    _first_charge(aw, aw["due"] + datetime.timedelta(days=40))
+    autopay.run()
+    autopay.charge_due(aw["due"])
+    assert _intent_posts(aw["fake"]) == []
+
+
+def test_autopay_charges_from_the_first_charge_day(client, aw):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    _first_charge(aw, aw["due"].replace(day=1))
+    autopay.run()
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
+def test_the_next_automatic_payment_is_on_the_first_charge_day(client, aw):
+    _enrol(client, aw, "card")
+    first = (aw["due"] + datetime.timedelta(days=70)).replace(day=1)
+    _first_charge(aw, first)
+    when, amount, _surcharge = autopay.next_charge(_account(aw["lot"]))
+    assert (when.year, when.month) == (first.year, first.month)
+    assert amount > 0
+
+
+# --- G6: pause every automatic payment ----------------------------------------------------
+
+
+@pytest.fixture
+def second(aw):
+    return make_member(board=True)
+
+
+def test_one_board_member_pauses_every_automatic_payment(client, aw):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
+    assert autopay_pause.paused()
+    autopay.run()
+    assert _intent_posts(aw["fake"]) == []
+    row = AutopayPauseAll.get()
+    assert row.reason == "Wrong amount" and row.changed_by == aw["board"]
+    assert AuditEvent.objects.filter(
+        action="payments.autopay_pause_changed", metadata__on=True
+    ).exists()
+
+
+def test_pausing_needs_a_reason_and_a_fresh_check(aw):
+    with pytest.raises(autopay_pause.PauseError):
+        autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="  ")
+    stale = RequestFactory().post("/")
+    stale.user = aw["board"]
+    stale.session = {}
+    with pytest.raises(autopay_pause.PauseError):
+        autopay_pause.pause(actor=aw["board"], request=stale, reason="Wrong amount")
+    assert not autopay_pause.paused()
+
+
+@pytest.mark.parametrize("role", [Role.MANAGER, Role.SYSADMIN])
+def test_staff_who_are_not_on_the_board_cannot_pause(aw, role):
+    user = make_member(roles=[role])
+    with pytest.raises((PermissionDenied, autopay_pause.PauseError)):
+        autopay_pause.pause(actor=user, request=fresh(user), reason="x")
+
+
+def test_an_owner_cannot_pause(aw):
+    with pytest.raises(PermissionDenied):
+        autopay_pause.pause(actor=aw["owner"], request=fresh(aw["owner"]), reason="x")
+
+
+def test_resuming_waits_for_a_different_board_member(client, aw, second):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Check amounts")
+    action = autopay_pause.propose_resume(actor=aw["board"], request=fresh(aw["board"]))
+    assert autopay_pause.paused()
+    with pytest.raises(delayed.DelayedError):
+        delayed.agree(action, actor=aw["board"], request=fresh(aw["board"]))
+    delayed.agree(action, actor=second, request=fresh(second))
+    assert not autopay_pause.paused()
+    autopay.run()
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
+def test_resuming_what_is_not_paused_is_refused(aw, second):
+    with pytest.raises(autopay_pause.PauseError, match="not paused"):
+        autopay_pause.propose_resume(actor=aw["board"], request=fresh(aw["board"]))
+
+
+def test_owners_on_autopay_see_the_pause_on_my_account(client, aw):
+    _enrol(client, aw, "card")
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Check amounts")
+    client.force_login(aw["owner"])
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="autopay-paused-line"' in page
+    assert autopay_pause.OWNER_LINE.split(":")[0] in page
+
+
+def test_the_online_payments_page_pauses_and_asks_to_resume(client, aw, second):
+    client.force_login(aw["board"])
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+    page = client.get(reverse("online_payments")).content.decode()
+    assert 'data-testid="autopay-pause-all"' in page
+    client.post(reverse("autopay_pause_all"), {"action": "pause", "reason": "Wrong amount"})
+    assert autopay_pause.paused()
+    client.post(reverse("autopay_pause_all"), {"action": "resume"})
+    assert autopay_pause.pending() is not None and autopay_pause.paused()
+    page = client.get(reverse("online_payments")).content.decode()
+    assert 'data-testid="autopay-resume-waiting"' in page
+    assert 'data-testid="autopay-resume-agree"' not in page
+
+
+def test_an_owner_is_refused_the_pause_page(client, aw):
+    client.force_login(aw["owner"])
+    response = client.post(reverse("autopay_pause_all"), {"action": "pause", "reason": "x"})
+    assert response.status_code == 403
+    assert not autopay_pause.paused()

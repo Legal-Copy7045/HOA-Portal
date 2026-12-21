@@ -277,6 +277,18 @@ def my_account(request):
     return render_my_account(request)
 
 
+def _autopay_paused_words() -> str:
+    from payments import autopay_pause
+
+    return autopay_pause.OWNER_LINE
+
+
+def _autopay_all_paused() -> bool:
+    from payments import autopay_pause
+
+    return autopay_pause.paused()
+
+
 def render_my_account(request, *, lot_id=None, option="", **state):
     """My account. Make a Payment (owner, 2026-11-29) opens the option named
     by ``?option=`` and ``?home=``, or, after a posted payment form,
@@ -357,8 +369,13 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
+        # G3 (owner 2026-12-21): before the portal's first charge, nothing is
+        # due here; owners keep paying as they do today.
+        a["first_charge"] = go_live.nothing_due_words() if a["statement"].balance <= 0 else ""
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        # G6: the board paused every automatic payment.
+        a["autopay_paused"] = bool(a["autopay_line"]) and _autopay_all_paused()
         # Which upcoming charges autopay pays (B082): the dues, and special
         # assessment installments only when the payer included them in the
         # monthly payment (owner 2026-12-10); never a payment plan installment.
@@ -445,6 +462,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            "autopay_paused_words": _autopay_paused_words(),
             # D-FEES (owner 2026-12-17): the check fee, before the owner pays by check.
             "check_fee_words": check_fee_words(),
             "autopay_on": online and autopay_enabled(request),

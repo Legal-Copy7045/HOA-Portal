@@ -976,3 +976,29 @@ class SavedBankEvent(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Saved bank {self.kind}"
+
+
+class AutopayPauseAll(models.Model):
+    """Every automatic payment paused at once (G6, go-live plan, owner
+    2026-12-21: "the April 1 rollback needs a single stop button"). One row,
+    a setting (``payments/autopay_pause.py``): while ``paused``, the hourly
+    run charges nothing new (payments already sent are still followed).
+    Each change is audited and the board is emailed."""
+
+    paused = models.BooleanField(default=False)
+    reason = models.CharField(max_length=200, blank=True)
+    changed_at = models.DateTimeField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    def __str__(self) -> str:
+        return "Pause every automatic payment"
+
+    @classmethod
+    def get(cls) -> AutopayPauseAll:
+        found, _ = cls.objects.get_or_create(pk=1, defaults={"paused": False})
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The pause setting is kept.")
