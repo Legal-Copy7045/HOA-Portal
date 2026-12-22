@@ -219,3 +219,23 @@ def test_an_owner_is_refused_the_pause_page(client, aw):
     response = client.post(reverse("autopay_pause_all"), {"action": "pause", "reason": "x"})
     assert response.status_code == 403
     assert not autopay_pause.paused()
+
+
+def test_no_pay_now_shortfall_box_before_the_first_charge(client, aw):
+    # #426 SIR-701: autopay's "Pay $X now" box isn't offered while the portal
+    # takes no money (checkout would refuse it).
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+
+    _enrol(client, aw, "card")
+    ledger.post_charge(
+        lot=aw["lot"],
+        kind="other_charge",
+        amount_cents=2500,
+        description="A charge (test)",
+        actor=SYSTEM,
+    )
+    client.force_login(aw["owner"])
+    assert 'data-testid="autopay-short"' in client.get(reverse("my_account")).content.decode()
+    _first_charge(aw, aw["due"] + datetime.timedelta(days=40))
+    assert 'data-testid="autopay-short"' not in client.get(reverse("my_account")).content.decode()

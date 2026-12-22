@@ -156,3 +156,25 @@ def test_a_late_charge_that_is_declined_stops_the_same_runs_next_charge(client, 
     autopay.charge_due(next_due)
     assert [a.period for a in _attempts(aw)] == [aw["period"]]
     assert autopay.state(_attempts(aw)[0].account_id).status != autopay.ON
+
+
+def test_in_the_first_portal_month_the_window_runs_from_the_first_charge_day(client, aw):
+    """Go-live (#426 SIR-702): the first charge month's window opens on the
+    first charge day, and the late failure catch-up counts from it too."""
+    from community import services as community
+
+    _enrol(client, aw, "card", funding="debit")
+    dues = _post_dues(aw)
+    checkout = _bank_payment_for(aw, dues)
+    first = _days(aw, 10)
+    community.set_rule(
+        key="golive.first_charge_on",
+        value=first.isoformat(),
+        citation="Board resolution 2027-02 (test)",
+        actor=aw["board"],
+    )
+    for day in range(10, 10 + autopay.CHARGE_WINDOW_DAYS + 1):
+        assert autopay.charge_due(_days(aw, day)) == 0
+    _fail(checkout, _days(aw, 19))
+    assert autopay.charge_due(_days(aw, 19)) == 1
+    assert [a.period for a in _attempts(aw)] == [aw["period"]]

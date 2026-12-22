@@ -15,7 +15,7 @@
 - feature: "First portal charge (golive.first_charge_on, cited): earlier months are never posted (button or automatic posting, never a missed posting), no payment of any kind (one-time, prepayment or pay code), upcoming charges start with the first month, autopay charges nothing (the first month's window opens on that day) and shows the first payment on that day; owners read nothing is due, keep paying as today (dashboard, My account without the check address, the wizard's Paying step); no supplier named"
   since: "next"
   docs: docs/decisions.md
-  match: ["^unit:ledger/tests/test_first_charge\\.py::", "^unit:payments/tests/test_go_live_autopay\\.py::test_(autopay_charges|the_next_automatic_payment|a_first_charge_day_after|a_yearly_payer_s_first_month)"]
+  match: ["^unit:ledger/tests/test_first_charge\\.py::", "^unit:payments/tests/test_go_live_autopay\\.py::test_(autopay_charges|the_next_automatic_payment|a_first_charge_day_after|a_yearly_payer_s_first_month|no_pay_now_shortfall)", "^unit:payments/tests/test_autopay_late_bank_failure\\.py::test_in_the_first_portal_month"]
 - feature: "Opening balances from the previous manager: a CSV dry run that posts nothing and names every bad row, sent by one board member with a citation and posted by a different one as charges and credits dated the as-of day; a home is never loaded twice; neither board member posts their own home (left out for others, D65); board only"
   since: "next"
   docs: docs/decisions.md
