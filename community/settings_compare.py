@@ -1155,8 +1155,8 @@ HERE, THERE = "here", "there"
 
 def _live_side(here: dict, there: dict, said: str = "") -> str:
     """Which portal is the live one: as the person said, else from the kind of
-    site each is; "" when both say the same kind (before go-live, the live
-    portal still counts as a development site)."""
+    site each is; "" when both say the same kind (neither, or both, on the
+    production stage)."""
     from core import env_appearance
 
     if said in (HERE, THERE):

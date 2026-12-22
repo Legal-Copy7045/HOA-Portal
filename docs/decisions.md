@@ -4264,7 +4264,7 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 **Who**: `config.export` (board or sysadmin), and each section only for someone who may see it in the portal, on both sides. Saving and comparing are audited with counts only.
 
-**Expected differences** are named with a reason and folded away: address, kind of site, color, a service's own account names, a setting only the newer release has. Test or live keys, live payments, automatic installs, demo data and a newer release are expected one way round only (test on the test portal); the other way round needs a look. Before go-live both portals count as development sites, so the person can say which one is live.
+**Expected differences** are named with a reason and folded away: address, kind of site, color, a service's own account names, a setting only the newer release has. Test or live keys, live payments, automatic installs, demo data and a newer release are expected one way round only (test on the test portal); the other way round needs a look. Which portal is live is worked out from the type of site each one is (the server's production stage makes it the live one); when both are the same type, the person says which.
 
 **The same on both can still be wrong.** Once it is known which portal is live, these are listed even when the two agree: a test portal with live payments allowed, a live Stripe, PostGrid, DocuPost or Click2Mail key, or email that reaches real people; and a live portal that allows demo data or whose email goes only to testers or one address.
 
