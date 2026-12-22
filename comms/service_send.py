@@ -169,7 +169,7 @@ def queue(
     return send, True
 
 
-def send_now(mailing: Mailing, **kwargs) -> dict:
+def send_through(mailing: Mailing, **kwargs) -> dict:
     """Send in this request and return the finished send's result, with the
     same records as a send from the worker: a failure that may have left a
     letter with the service stops the next Send too. Raises PrintMailError."""
