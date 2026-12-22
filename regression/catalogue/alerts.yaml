@@ -23,4 +23,4 @@
   match: ["^unit:comms/tests/test_digest.py::test_(no_summary|one_email_per_update|held_updates|a_former_owner|only_visible|every_routine)"]
 - feature: "Text alerts code (owner 2026-12-22): the box opens on the page right after asking, the answer shows beside it, a text that was held, dropped or refused by the phone company leaves no box and says why, and the number changes without turning texts off"
   since: "0.159.0"
-  match: ["^unit:comms/tests/test_text_alerts_optin\\.py::test_(the_code_box|a_wrong_code|a_text|a_code_sent|the_number_changes|twilio_is_asked)"]
+  match: ["^unit:comms/tests/test_text_alerts_optin\\.py::test_(the_code_box|a_wrong_code|a_text|a_code_sent|the_number_changes|twilio_is_asked|stopping_texts|the_hourly_limit)"]

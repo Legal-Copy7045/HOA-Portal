@@ -8,7 +8,7 @@
   <p>After your password, we text or call you with a one-time code to type in. It's the simplest way, but a passkey or an authenticator app is safer: a phone number can be taken over by someone who tricks your phone company.</p>
   {% if refusal %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ refusal }}</span></div>
   {% else %}
-  {% if row %}<p class="small">{% if waiting %}Your new number is saved and can be used from {{ row.usable_from|date:"F j, g:i A" }}. Until then your previous way of signing in keeps working.{% else %}Codes by phone are on. Enter a new number below to change it.{% if not confirmed %} First we send a code to your current number, ending in {{ ends }}, then one to the new number. If you no longer have the current one, the next page says what to do.{% endif %}{% endif %}</p>{% endif %}
+  {% if row %}<p class="small">{% if waiting %}Your new number is saved and can be used from {{ row.usable_from|date:"F j, g:i A" }}. Until then your previous way of signing in keeps working.{% else %}Codes by phone are on. Enter a new number below to change it.{% if not confirmed and strong %} First you confirm it's you with your passkey or authenticator app, then we send a code to the new number.{% elif not confirmed %} First we send a code to your current number, ending in {{ ends }}, then one to the new number. If you no longer have the current one, the next page says what to do.{% endif %}{% endif %}</p>{% endif %}
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <form method="post" novalidate>{% csrf_token %}
     <div class="field">

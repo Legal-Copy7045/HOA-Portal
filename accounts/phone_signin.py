@@ -797,7 +797,12 @@ def kept_change(request) -> dict:
 
 
 def note_reconfirm_sent(request, channel: str) -> None:
-    request.session[RECONFIRM_SENT_KEY] = {"channel": channel, "at": timezone.now().timestamp()}
+    at = timezone.now().timestamp()
+    request.session[RECONFIRM_SENT_KEY] = {"channel": channel, "at": at}
+    # The new number is kept as long as the newest code works.
+    kept = kept_change(request)
+    if kept:
+        request.session[CHANGE_KEY] = {**kept, "at": at}
 
 
 def reconfirm_sent(request) -> str:
@@ -825,13 +830,22 @@ def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
     number = _typed_number(raw_number)
     with system_access("phone sign-in setup"):
         _send(user, number, channel, row=None, request=request, purpose="setup")
-    request.session[PENDING_KEY] = {"number": number, "at": timezone.now().timestamp()}
+    request.session[PENDING_KEY] = {
+        "number": number,
+        "channel": channel,
+        "at": timezone.now().timestamp(),
+    }
     request.session.pop(CHANGE_KEY, None)
     return number
 
 
+def pending(request) -> dict:
+    """The number a set-up code was sent to in the last ten minutes."""
+    return _recent(request, PENDING_KEY)
+
+
 def pending_number(request) -> str:
-    return str(_recent(request, PENDING_KEY).get("number") or "")
+    return str(pending(request).get("number") or "")
 
 
 def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:

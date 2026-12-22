@@ -25,6 +25,7 @@ from accounts.tests.test_phone_signin import (  # noqa: F401 - fixtures
     feature_on,
 )
 from community.tests.factories import enroll_totp, make_member
+from core import phones
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -87,7 +88,7 @@ def test_within_the_minute_the_number_waits_filled_in(client, owner, fake):
     )
     page = response.content.decode()
     assert fake.sent == [(NUMBER, "sms")]  # the wait between two codes stands
-    assert f'value="{OTHER}"' in page and "in a minute" in page
+    assert f'value="{phones.display(OTHER)}"' in page and "in a minute" in page
     assert "From your contact details" not in page
     _cool_down()
     response = _ask(client)
@@ -139,6 +140,7 @@ def test_off_the_live_portal_the_pages_say_the_test_phone_gets_it(
     settings.TEST_SMS_NUMBER = "+12155550188"
     page = client.get(reverse(RECHECK)).content.decode()
     assert "codes go to the test phone" in page and "0188" not in page
+    assert "to the test phone, which stands in for your" in page
 
 
 def test_with_an_app_the_number_is_kept_through_the_check(client, fake, feature_on):
@@ -149,7 +151,7 @@ def test_with_an_app_the_number_is_kept_through_the_check(client, fake, feature_
     response = client.post(reverse(SETUP), {"number": TYPED, "channel": "sms"})
     assert response["Location"].startswith(reverse("mfa_reauthenticate"))
     assert fake.sent == []
-    assert f'value="{OTHER}"' in client.get(reverse(SETUP)).content.decode()
+    assert f'value="{phones.display(OTHER)}"' in client.get(reverse(SETUP)).content.decode()
 
 
 def test_a_board_login_with_an_older_number_gets_no_dead_button(client, fake, feature_on):
@@ -167,7 +169,8 @@ def test_one_owners_kept_number_never_reaches_another(client, owner, fake):
     _plant(other, "+12155550166")
     client.logout()
     client.force_login(other)
-    assert OTHER not in client.get(reverse(SETUP)).content.decode()
+    page = client.get(reverse(SETUP)).content.decode()
+    assert OTHER not in page and phones.display(OTHER) not in page
 
 
 def test_it_says_which_number_gets_the_code_and_what_to_do_without_it(client, owner, fake):
@@ -185,3 +188,66 @@ def test_it_says_which_number_gets_the_code_and_what_to_do_without_it(client, ow
     )
     assert response.redirect_chain[-1][0] == reverse("recovery_request")
     assert 'name="email"' in response.content.decode()
+
+
+# --- The 0.160.0 review ------------------------------------------------------------------
+
+
+def _verify(client, code=CODE):
+    return client.post(
+        reverse(RECHECK), {"action": "verify", "code": code, "next": reverse(SETUP)}, follow=True
+    )
+
+
+def test_someone_with_an_app_is_told_the_app_comes_first(client, fake, feature_on):
+    user = _owner()
+    _plant(user)
+    enroll_totp(user)
+    client.force_login(user)
+    page = client.get(reverse(SETUP)).content.decode()
+    assert "with your passkey or authenticator app" in page
+    assert "send a code to your current number" not in page
+
+
+def test_asking_for_another_code_keeps_the_new_number_as_long(client, owner, fake):
+    _ask(client)
+    session = client.session
+    kept = session[phone_signin.CHANGE_KEY]
+    session[phone_signin.CHANGE_KEY] = {**kept, "at": kept["at"] - 9 * 60}
+    session.save()
+    _cool_down()
+    client.post(reverse(RECHECK), {"action": "send", "channel": "sms", "next": reverse(SETUP)})
+    assert client.session[phone_signin.CHANGE_KEY]["at"] >= kept["at"]
+    assert client.session[phone_signin.CHANGE_KEY]["number"] == OTHER
+
+
+def test_a_board_login_is_never_signed_out_to_a_recovery_it_cannot_use(client, fake, feature_on):
+    from accounts import recovery
+
+    user = make_member(board=True, mfa=False)
+    _plant(user)
+    assert not recovery.eligible(user)
+    client.force_login(user)
+    page = client.get(reverse(RECHECK)).content.decode()
+    assert "ask two board members" in page and "Sign out and recover" not in page
+
+
+def test_try_again_after_the_second_code_keeps_the_new_number(client, owner, fake):
+    _ask(client)
+    _cool_down()
+    assert _verify(client).redirect_chain[-1][0] == reverse(CONFIRM)
+    page = client.get(reverse(SETUP)).content.decode()
+    assert f'value="{phones.display(OTHER)}"' in page
+
+
+def test_an_abandoned_earlier_recheck_never_runs_instead(client, owner, fake):
+    from allauth.account.internal.flows import reauthentication
+
+    session = client.session
+    session[reauthentication.STATE_SESSION_KEY] = {"callback": "left behind"}
+    session.save()
+    _ask(client)
+    assert reauthentication.STATE_SESSION_KEY not in client.session
+    _cool_down()
+    assert _verify(client).redirect_chain[-1][0] == reverse(CONFIRM)
+    assert fake.sent[-1] == (OTHER, "sms")
