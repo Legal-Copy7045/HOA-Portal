@@ -209,7 +209,8 @@
    "title": "The refund receipt still shows the people now on the account the earlier owner's payment total, method and date: the refund email still gives the card surcharge",
    "file": "payments/refund_requests.py",
    "line": 709,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "3b854082"
   },
   {
    "id": "SIR-511",
@@ -217,7 +218,8 @@
    "title": "The failed-payment email still promises a second try for a month a yearly payment now holds",
    "file": "payments/autopay.py",
    "line": 2025,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "3b854082"
   },
   {
    "id": "SIR-512",
@@ -225,7 +227,8 @@
    "title": "A retry date is promised up to an amount the board never approved",
    "file": "payments/autopay.py",
    "line": 3026,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "3b854082"
   },
   {
    "id": "SIR-513",
@@ -233,7 +236,8 @@
    "title": "The email about a moved payment's refund still gives the new account's people the amount with the payer's surcharge",
    "file": "payments/refund_requests.py",
    "line": 709,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "3b854082"
   },
   {
    "id": "SIR-514",
@@ -241,7 +245,8 @@
    "title": "The referral packet for counsel pairs the whole past-due amount, held balance included, with the age of the part not held",
    "file": "ledger/collection_policy.py",
    "line": 530,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "3b854082"
   }
  ]
 }
