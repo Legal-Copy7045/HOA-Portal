@@ -94,6 +94,7 @@
 "accounts/phone_stage.py":
   "PhoneCodeStage.handle": {uses: 1, reason: "phone sign-in step"}
 "accounts/phone_views.py":
+  "_signin_test_phone": {uses: 1, reason: "the login being signed in: its own sign-in number, only to say whether its code goes to the test phone"}
   "phone_reconfirm": {uses: 1, reason: "phone sign-in page"}
   "phone_setup": {uses: 1, reason: "phone sign-in page"}
 "accounts/reauth.py":
@@ -439,6 +440,7 @@
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
   "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home sign-up letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
+  "_read_waiting": {uses: 1, reason: "Register addresses of current board members and sysadmins with no login yet, so their own invitation passes the message hold; compared in memory, never shown"}
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
   "_current": {uses: 1, reason: "held mail: still current"}
@@ -580,7 +582,8 @@
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
 "comms/sms.py":
   "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
-  "start_verification": {uses: 2, reason: "sms: rate limit; sms: supersede"}
+  "start_verification": {uses: 3, reason: "the hourly limit counts codes per login and per number across logins; then this login's own earlier codes, and its new one when the text was refused, stop working"}
+  "stop": {uses: 1, reason: "the signed-in login's own waiting code stops working when it turns texts off"}
 "comms/social.py":
   "_bring_rows": {uses: 1, reason: "bring list"}
   "_claimed": {uses: 1, reason: "bring list: claimed"}
@@ -1441,6 +1444,7 @@
   "serve": {uses: 1, reason: "vote document upload"}
 "governance/vote_record.py":
   "_name_at": {uses: 1, reason: "One voter's own name history, to print the name they had when they voted; the caller already required agenda.view or holds the exact file or code"}
+  "disputed_since": {uses: 2, reason: "Whether a phone vote on this one decision was disputed after its record was made (yes or no only), for the agenda item page, which already required agenda.view"}
   "facts": {uses: 4, reason: "One adopted decision's votes with the voters' names and offices, for its PDF (get_or_make requires agenda.view) or for Verify after an exact file or code match; private decisions are refused before this on the public page"}
 "governance/window.py":
   "_amendment_done_lots": {uses: 1, reason: "amendment reminder: lot ids of homes that answered every question of the ballot (ids only), to leave them out of the reminder"}

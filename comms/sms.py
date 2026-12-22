@@ -35,6 +35,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from comms.models import SmsVerification, UrgentNotice
+from core.locks import lock
 from core.outbound import http_request
 
 logger = logging.getLogger(__name__)
@@ -336,16 +337,20 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
     out = provider()
     if not out.available:
         raise SmsNotConfigured("Text messages are not set up yet. Please try again later.")
-    hour_ago = timezone.now() - timedelta(hours=1)
-    recent = SmsVerification.objects.unscoped("sms: rate limit")
-    if (
-        recent.filter(user=user, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
-        or recent.filter(number=number, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
-    ):
-        raise SmsError("Too many codes were sent in the last hour. Please try again later.")
     code = f"{secrets.randbelow(10**6):06d}"
     now = timezone.now()
+    hour_ago = now - timedelta(hours=1)
+    recent = SmsVerification.objects.unscoped("sms: rate limit")
     with transaction.atomic():
+        # Counted and noted one request at a time per login and per number, so
+        # requests at once can't all pass the limit. Released before the send.
+        lock("comms_sms_code_user", str(user.pk))
+        lock("comms_sms_code_number", number)
+        if (
+            recent.filter(user=user, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
+            or recent.filter(number=number, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR
+        ):
+            raise SmsError("Too many codes were sent in the last hour. Please try again later.")
         # Any earlier code for this login stops working.
         SmsVerification.objects.unscoped("sms: supersede").filter(
             user=user, used_at__isnull=True
@@ -436,6 +441,10 @@ def stop(*, user, request=None) -> None:
     from community import services as community
 
     _refuse_if_locked(user)
+    # A code still waiting (a changed number) must not turn texts back on.
+    SmsVerification.objects.unscoped("sms: stopped").filter(user=user, used_at__isnull=True).update(
+        used_at=timezone.now()
+    )
     if community.stop_sms(user=user):
         _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
 

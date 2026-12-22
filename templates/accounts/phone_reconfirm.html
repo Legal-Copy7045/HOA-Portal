@@ -5,7 +5,8 @@
 {% block content %}
   <h1>Confirm it's you</h1>
   {% if changing %}<p class="small muted">Step 1 of 2: your current phone. Step 2 is a second code, to your new number.</p>{% endif %}
-  {% if sent %}<p>We {% if channel == "call" %}called{% else %}sent a text with a code to{% endif %} your <strong>current</strong> number, ending in {{ ends }}{% if changing %}, not the new one{% endif %}. Type that code below.</p>
+  {% if sent and test_phone %}<p>We {% if channel == "call" %}called the test phone{% else %}sent a text with a code to the test phone{% endif %}, which stands in for your <strong>current</strong> number, ending in {{ ends }}. Type that code below.</p>
+  {% elif sent %}<p>We {% if channel == "call" %}called{% else %}sent a text with a code to{% endif %} your <strong>current</strong> number, ending in {{ ends }}{% if changing %}, not the new one{% endif %}. Type that code below.</p>
   {% else %}<p>{% if changing %}Before your sign-in phone changes, press a button and we'll send{% else %}Before your sign-in phone or your email addresses change, press a button and we'll send{% endif %} a one-time code to your <strong>current</strong> number, ending in {{ ends }}{% if changing %}, not the new one{% endif %}.</p>{% endif %}
   {% if test_phone %}<div class="alert warning" data-testid="test-phone-note">{% icon "alert" %}<span>This is not the live portal yet, so codes go to the test phone, not to your own number.</span></div>{% endif %}
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
@@ -25,14 +26,15 @@
     <input type="hidden" name="next" value="{{ next }}">
     <div class="stack-actions">
       <button type="submit" name="channel" value="sms"{% if sent %} class="secondary"{% endif %}>{% if sent %}Text me a new code{% else %}Text me a code{% endif %}</button>
-      <button type="submit" name="channel" value="call" class="secondary">{% if sent %}Call me again{% else %}Call me with a code{% endif %}</button>
+      <button type="submit" name="channel" value="call" class="secondary">{% if sent and channel == "call" %}Call me again{% elif sent %}Call me instead{% else %}Call me with a code{% endif %}</button>
     </div>
   </form>
-  <section class="card" data-testid="lost-number">
+  <section data-testid="lost-number">
     <h2>Can't get codes at the number ending in {{ ends }}?</h2>
-    <p>Then recover your sign-in instead: sign out, and give us your email address. We email you a link, and after a safety wait of {{ recovery_wait }} hours you set up your new number. The board is told, and two board members who know it's you can shorten the wait.</p>
+    {% if can_recover %}<p>Then recover your sign-in instead: sign out, and give us your email address. We email you a link, and after a safety wait of {{ recovery_wait }} hours you set up your new number. The board is told, and two board members who know it's you can shorten the wait.</p>
     <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'recovery_request' %}">
       <div class="form-actions"><button type="submit" class="secondary">Sign out and recover my sign-in</button></div></form>
+    {% else %}<p>Stay signed in, and ask two board members for a sign-in reset: they check it's you. With a board or staff role, now or recently, you can't recover your sign-in by yourself.</p>{% endif %}
     <p class="small muted">Same number on a new phone? The codes still come to it, though after a new SIM card it can take a few days.</p>
   </section>
   <p><a href="{% url 'mfa_index' %}">Back to Sign-in and security</a></p>

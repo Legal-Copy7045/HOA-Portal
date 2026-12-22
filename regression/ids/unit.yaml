@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38529
+# highest issued: UNIT-38536
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21757,3 +21757,10 @@ UNIT-38526: "accounts/tests/test_phone_change.py::test_within_the_minute_the_num
 UNIT-38527: "governance/tests/test_vote_record.py::test_a_private_record_names_no_closed_page"
 UNIT-38528: "governance/tests/test_vote_record.py::test_a_vote_disputed_after_the_record_was_made_is_not_named_publicly"
 UNIT-38529: "comms/tests/test_mailhold.py::test_the_first_invitation_reaches_a_board_member_without_a_login"
+UNIT-38530: "accounts/tests/test_phone_change.py::test_someone_with_an_app_is_told_the_app_comes_first"
+UNIT-38531: "accounts/tests/test_phone_change.py::test_asking_for_another_code_keeps_the_new_number_as_long"
+UNIT-38532: "accounts/tests/test_phone_change.py::test_a_board_login_is_never_signed_out_to_a_recovery_it_cannot_use"
+UNIT-38533: "accounts/tests/test_phone_change.py::test_try_again_after_the_second_code_keeps_the_new_number"
+UNIT-38534: "accounts/tests/test_phone_change.py::test_an_abandoned_earlier_recheck_never_runs_instead"
+UNIT-38535: "comms/tests/test_text_alerts_optin.py::test_stopping_texts_ends_a_waiting_change_of_number"
+UNIT-38536: "comms/tests/test_text_alerts_optin.py::test_the_hourly_limit_is_counted_under_a_lock_released_before_the_send"

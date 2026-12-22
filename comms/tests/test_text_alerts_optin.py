@@ -206,3 +206,25 @@ def test_twilio_is_asked_what_became_of_the_text(settings, answer, expected):
         assert sms.TwilioProvider().refusal("SM1") == expected
     url = opened.call_args.args[0].full_url
     assert url == "https://api.twilio.example/2010-04-01/Accounts/ACtest/Messages/SM1.json"
+
+
+def test_stopping_texts_ends_a_waiting_change_of_number(client, w, fake, sms_on):
+    _opt_in(w["owner"], "215-555-0123", fake)
+    client.force_login(w["owner"])
+    _start(client, "215-555-0124")
+    client.post(reverse("sms_stop"), {})
+    assert 'name="code"' not in client.get(reverse("my_profile")).content.decode()
+    client.post(reverse("sms_verify"), {"code": fake.code_for("+12155550124")})
+    profile = _profile(w["owner"])
+    assert not profile.sms_opt_in and profile.sms_number == ""
+
+
+def test_the_hourly_limit_is_counted_under_a_lock_released_before_the_send(
+    w, fake, sms_on, monkeypatch
+):
+    steps = []
+    monkeypatch.setattr(sms, "lock", lambda name, key: steps.append(name))
+    send = fake.send
+    monkeypatch.setattr(fake, "send", lambda to, body: (steps.append("send"), send(to, body))[1])
+    sms.start_verification(user=w["owner"], number="215-555-0123")
+    assert steps == ["comms_sms_code_user", "comms_sms_code_number", "send"]
