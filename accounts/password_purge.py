@@ -167,6 +167,7 @@ def remove(*, actor, request, user_ids=None) -> Result:
 
 
 def _tell(user_id: int) -> None:
+    from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
@@ -174,15 +175,16 @@ def _tell(user_id: int) -> None:
     with system_access("password removed notice"):
         user = User.objects.get(pk=user_id)
     emails, _number = recovery_contacts(user)
-    send_now(
-        emails,
-        subject=f"[{short_name()}] Your password was removed",
-        body=(
-            "The portal no longer uses passwords, so the one on your account was removed. "
-            "Sign in with your passkey, or ask for an emailed sign-in code and then use your "
-            f"authenticator app or text code, at {settings.PORTAL_BASE_URL}/.\n\n"
-            "You may need to sign in again on your devices. If you didn't expect this, "
-            "call the board.\n\n"
-            f"-- \n{settings.SITE_NAME}"
-        ),
-    )
+    with mailhold.security_notice():
+        send_now(
+            emails,
+            subject=f"[{short_name()}] Your password was removed",
+            body=(
+                "The portal no longer uses passwords, so the one on your account was removed. "
+                "Sign in with your passkey, or ask for an emailed sign-in code and then use your "
+                f"authenticator app or text code, at {settings.PORTAL_BASE_URL}/.\n\n"
+                "You may need to sign in again on your devices. If you didn't expect this, "
+                "call the board.\n\n"
+                f"-- \n{settings.SITE_NAME}"
+            ),
+        )

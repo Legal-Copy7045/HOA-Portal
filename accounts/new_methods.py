@@ -262,6 +262,7 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     from django.conf import settings
     from django.urls import reverse
 
+    from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
@@ -274,27 +275,28 @@ def _tell(user, authenticator, words: str, *, held: bool = False) -> None:
     if not emails:
         return
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    send_now(
-        emails,
-        subject=f"[{short_name()}] A sign-in method changed",
-        body=(
-            f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
-            f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
-            f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
-            + (
-                "It was added right after a sign-in with only the emailed code, so it "
-                f"starts working in {int(wait().total_seconds() // 3600)} hours. Until then, "
-                "sign in as before. To cancel it, open: "
-                f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
-                if held
-                else ""
-            )
-            + "If this was you, there is nothing to do.\n\n"
-            "If it wasn't you, contact the board right away, then check your sign-in "
-            f"methods here:\n{link}\n"
-        ),
-        urgent=True,
-    )
+    with mailhold.security_notice():
+        send_now(
+            emails,
+            subject=f"[{short_name()}] A sign-in method changed",
+            body=(
+                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, "
+                f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
+                f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
+                + (
+                    "It was added right after a sign-in with only the emailed code, so it "
+                    f"starts working in {int(wait().total_seconds() // 3600)} hours. Until then, "
+                    "sign in as before. To cancel it, open: "
+                    f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
+                    if held
+                    else ""
+                )
+                + "If this was you, there is nothing to do.\n\n"
+                "If it wasn't you, contact the board right away, then check your sign-in "
+                f"methods here:\n{link}\n"
+            ),
+            urgent=True,
+        )
 
 
 def hold(user, authenticator, *, request=None):

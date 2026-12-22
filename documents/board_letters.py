@@ -144,6 +144,19 @@ class LetterState:
     events: list = field(default_factory=list)
 
     @property
+    def uncanceled(self) -> list[str]:
+        """PostGrid's pieces from failed sends that it did not confirm
+        canceling: they may still be mailed, so nothing more is sent."""
+        out: list[str] = []
+        for event in self.events:
+            ids = event.provider_orders.split()
+            if event.kind == BoardLetterEventKind.CANCEL_FAILED:
+                out += [x for x in ids if x not in out]
+            elif event.kind == BoardLetterEventKind.CANCELED:
+                out = [x for x in out if x not in ids]
+        return out
+
+    @property
     def words(self) -> str:
         return STATE_WORDS[self.status]
 
@@ -741,59 +754,150 @@ def mail_by_service(
         if certified
         else [(ProviderPiece.REGULAR, postgrid.FIRST_CLASS)]
     )
-    # One send at a time per letter: a double press never mails it twice.
+    # One send at a time per letter: a double press never mails it twice. What
+    # a failure leaves at PostGrid is recorded under the same lock and kept, so
+    # the refusal is raised only after the commit.
+    problem: LetterError | None = None
+    cause: Exception | None = None
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
-        if state(letter).status != SIGNED:
+        now = state(letter)
+        if now.status != SIGNED:
             raise LetterError("This letter was marked meanwhile.")
-        orders: list[str] = []
-        estimated = 0
-        try:
-            for copy, mailing_class in copies:
-                order = print_mail._create_with_retry(
-                    to=to,
-                    sender=sender,
-                    pdf_bytes=data,
-                    mailing_class=mailing_class,
-                    double_sided=False,
-                    idempotency_key=uuid.uuid4().hex,
-                    description=f"Board letter {letter.ref} ({copy})",
-                    metadata={"board_letter": str(letter.pk), "copy": copy},
+        problem = _settle_uncanceled(letter, now, actor=actor, request=request)
+        if problem is None:
+            orders: list[postgrid.Order] = []
+            estimated = 0
+            try:
+                for copy, mailing_class in copies:
+                    order = print_mail._create_with_retry(
+                        to=to,
+                        sender=sender,
+                        pdf_bytes=data,
+                        mailing_class=mailing_class,
+                        double_sided=False,
+                        idempotency_key=uuid.uuid4().hex,
+                        description=f"Board letter {letter.ref} ({copy})",
+                        metadata={"board_letter": str(letter.pk), "copy": copy},
+                    )
+                    orders.append(order)  # before the check: it is canceled too
+                    if order.live != live:
+                        raise postgrid.PostGridError("mode")
+                    estimated += print_mail.price(pages, copy, receipt=receipt)
+                return _record_service_send(
+                    letter,
+                    st,
+                    [order.id for order in orders],
+                    actor=actor,
+                    live=live,
+                    mail_class=mail_class,
+                    estimated=estimated,
+                    category=category,
+                    request=request,
                 )
-                if order.live != live:
-                    raise postgrid.PostGridError("mode")
-                orders.append(order.id)
-                estimated += print_mail.price(pages, copy, receipt=receipt)
-        except postgrid.PostGridError as exc:
-            cancelled = print_mail._cancel_all(orders)
-            note = (
-                f" {cancelled} of {len(orders)} piece(s) already accepted were canceled."
-                if orders
-                else ""
-            )
-            raise LetterError(f"PostGrid: {exc.words}.{note} Nothing was recorded.") from exc
+            except postgrid.PostGridError as exc:
+                cause = exc
+                start = f"PostGrid: {exc.words}."
+                if exc.transient:
+                    start += (
+                        " It may still have taken the letter: look at PostGrid's dashboard "
+                        "before sending it again."
+                    )
+            except Exception as exc:
+                # Anything failing after PostGrid accepted the pieces rolls the
+                # record back, so the accepted pieces are canceled too: a second
+                # press must never mail the letter twice.
+                logger.warning(
+                    "board letter %s: recording the send failed", letter.pk, exc_info=True
+                )
+                cause = exc
+                start = "The letter could not be recorded."
+            left = _cancel_pieces(letter, st, orders, actor=actor, request=request)
+            problem = LetterError(f"{start}{_canceled_words(orders, left)}")
+    raise problem from cause
+
+
+def _cancel_pieces(letter, st, orders, *, actor, request) -> list[str]:
+    """Cancel the pieces PostGrid took. A live one it does not confirm
+    canceling is remembered (append-only), and blocks another send until it
+    is settled. Returns the pieces left."""
+    left = [order for order in orders if not _is_canceled(order.id)]
+    live = [order.id for order in left if order.live]  # a test piece mails nothing
+    if live:
+        BoardLetterEvent.objects.create(
+            letter=letter,
+            version=st.version,
+            kind=BoardLetterEventKind.CANCEL_FAILED,
+            actor=actor,
+            provider_orders=" ".join(live),
+            live=True,
+        )
+        record_event(
+            "board_letter.cancel_failed",
+            actor=actor,
+            request=request,
+            target=letter,
+            metadata={"letter_id": letter.pk, "count": len(live)},
+        )
+    return [order.id for order in left]
+
+
+def _is_canceled(order_id: str) -> bool:
+    """Cancel it at PostGrid; True only once PostGrid says it is canceled."""
+    from comms import postgrid
+
+    for ask in (postgrid.cancel_letter, postgrid.get_letter):
         try:
-            return _record_service_send(
-                letter,
-                st,
-                orders,
-                actor=actor,
-                live=live,
-                mail_class=mail_class,
-                estimated=estimated,
-                category=category,
-                request=request,
-            )
-        except Exception as exc:
-            # Anything failing after PostGrid accepted the pieces rolls the
-            # record back, so the accepted pieces are canceled too: a second
-            # press must never mail the letter twice.
-            cancelled = print_mail._cancel_all(orders)
-            logger.warning("board letter %s: recording the send failed", letter.pk, exc_info=True)
-            raise LetterError(
-                f"The letter could not be recorded; {cancelled} of {len(orders)} piece(s) "
-                "accepted by PostGrid were canceled. Nothing was recorded: try again."
-            ) from exc
+            if ask(order_id).status == "cancelled":
+                return True
+        except postgrid.PostGridError:
+            continue
+    return False
+
+
+def _canceled_words(orders, left: list[str]) -> str:
+    if not orders:
+        return " Nothing was recorded."
+    words = (
+        f" {len(orders) - len(left)} of {len(orders)} piece(s) PostGrid had already accepted "
+        "were canceled."
+    )
+    if not left:
+        return f"{words} Nothing was recorded: try again."
+    return f"{words} {_uncanceled_words(left)}"
+
+
+def _uncanceled_words(orders: list[str]) -> str:
+    return (
+        f"PostGrid has not confirmed canceling {', '.join(orders)}, which may still be mailed. "
+        "Cancel it on PostGrid's dashboard, then send again; if it was mailed, mark the letter "
+        "as mailed instead."
+    )
+
+
+def _settle_uncanceled(letter, st, *, actor, request) -> LetterError | None:
+    """Before another send: every piece an earlier failure left at PostGrid
+    must be canceled there. None when nothing is left; else the refusal."""
+    waiting = st.uncanceled
+    done = [order_id for order_id in waiting if _is_canceled(order_id)]
+    if done:
+        BoardLetterEvent.objects.create(
+            letter=letter,
+            version=st.version,
+            kind=BoardLetterEventKind.CANCELED,
+            actor=actor,
+            provider_orders=" ".join(done),
+            live=True,
+        )
+        record_event(
+            "board_letter.cancel_settled",
+            actor=actor,
+            request=request,
+            target=letter,
+            metadata={"letter_id": letter.pk, "count": len(done)},
+        )
+    left = [order_id for order_id in waiting if order_id not in done]
+    return LetterError(f"Not sent. {_uncanceled_words(left)}") if left else None
 
 
 def _record_service_send(

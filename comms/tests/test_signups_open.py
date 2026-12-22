@@ -218,6 +218,40 @@ def test_a_changed_sign_in_phone_is_told_at_once_only_with_sign_ups_open(
     assert told() == []
 
 
+@pytest.mark.parametrize("notice", ["passkey", "recovery codes", "password", "purged", "suspended"])
+def test_security_notices_reach_an_owner_without_phone_codes_with_sign_ups_open(
+    production, people, notice, django_capture_on_commit_callbacks
+):
+    """A changed sign-in is told at once while sign-ups are open, for owners
+    who don't use phone codes too (#440, SIR-1351); held again once closed."""
+    from types import SimpleNamespace
+
+    from accounts import new_methods, password_purge, password_reset, suspension
+
+    owner = people["owner"]
+    send = {
+        "passkey": lambda: new_methods._tell(
+            owner, SimpleNamespace(type="webauthn"), "added to", held=False
+        ),
+        "recovery codes": lambda: new_methods._tell(owner, None, "made for", held=False),
+        "password": lambda: password_reset._password_changed_notice(owner),
+        "purged": lambda: password_purge._tell(owner.pk),
+        "suspended": lambda: suspension._tell_person(owner, "Your login was suspended", "Body."),
+    }[notice]
+
+    def told():
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            send()
+        return "owner.a@example.com" in _sent_to()
+
+    assert told() is False
+    _open(people)
+    assert told() is True
+    signups.close(actor=people["a"])
+    assert told() is False
+
+
 def test_a_number_confirmation_passes_but_other_texts_stay_held(production, people):
     from comms.sms import SendResult, SmsProvider
 

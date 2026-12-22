@@ -78,6 +78,10 @@ class BoardLetterEventKind(models.TextChoices):
     MAILED_SERVICE = "mailed_service", "Mailed by the print-and-mail service"
     MAILED_HAND = "mailed_hand", "Printed and mailed by hand"
     SET_ASIDE = "set_aside", "Put aside (not sent)"
+    # A send that failed after PostGrid took a live piece: a piece it did not
+    # confirm canceling (it may still be mailed), and later that it did.
+    CANCEL_FAILED = "cancel_failed", "PostGrid did not confirm canceling a piece"
+    CANCELED = "canceled", "Piece canceled at PostGrid"
 
 
 # The events that end a letter. A PostGrid send in test mode mails nothing,

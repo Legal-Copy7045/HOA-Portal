@@ -367,6 +367,93 @@ def test_a_failure_after_postgrid_accepts_cancels_the_pieces(
     assert not BoardLetterEvent.objects.filter(letter=signed, kind="mailed_service").exists()
 
 
+def _refuse_cancel(fake, monkeypatch):
+    """PostGrid refuses every cancel until ``allow`` is set."""
+    allow = {"on": False}
+    real = fake.__call__
+
+    def transport(method, url, data, headers, timeout):
+        if method == "DELETE" and not allow["on"]:
+            fake.calls.append({"method": method, "url": url, "headers": headers, "data": data})
+            return 400, b"{}"
+        return real(method, url, data, headers, timeout)
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    return allow
+
+
+@pytest.mark.parametrize("how", ["second piece refused", "not recorded"])
+def test_a_piece_postgrid_did_not_cancel_blocks_another_send(
+    client, board, signed, fake_postgrid, settings, monkeypatch, how
+):
+    """Neither failure may forget an accepted live piece: a retry would mail
+    the letter twice (#443)."""
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
+    allow = _refuse_cancel(fake_postgrid, monkeypatch)
+    real_close = bl._close
+    if how == "second piece refused":
+        fake_postgrid.fail_letter_after = 1
+        taken = 1
+    else:
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("books refused")
+
+        monkeypatch.setattr(bl, "_close", broken)
+        taken = 2
+
+    def send():
+        return bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
+
+    with pytest.raises(bl.LetterError, match=f"0 of {taken} piece.*may still be mailed"):
+        send()
+    left = bl.state(signed).uncanceled
+    assert len(left) == taken
+    assert AuditEvent.objects.get(action="board_letter.cancel_failed").metadata["count"] == taken
+
+    # Sending works again at PostGrid, but the piece is still there: refused.
+    fake_postgrid.fail_letter_after = None
+    monkeypatch.setattr(bl, "_close", real_close)
+    posted = len(fake_postgrid.letters())
+    with pytest.raises(bl.LetterError, match="Not sent"):
+        send()
+    assert len(fake_postgrid.letters()) == posted
+    client.force_login(board)
+    assert left[0] in client.get(reverse("board_letter", args=[signed.pk])).content.decode()
+
+    # Canceled at PostGrid: the next press sends it, once.
+    allow["on"] = True
+    event = send()
+    assert event.live and bl.state(signed).uncanceled == []
+    assert bl.state(signed).status == bl.MAILED
+    assert len(fake_postgrid.letters()) == posted + 2
+
+
+def test_an_uncanceled_letter_that_went_out_can_be_marked_as_mailed(
+    board, signed, fake_postgrid, settings, monkeypatch
+):
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
+    _refuse_cancel(fake_postgrid, monkeypatch)
+    fake_postgrid.fail_letter_after = 1
+    with pytest.raises(bl.LetterError):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
+    bl.mailed_by_hand(signed, actor=board, mailed_on=None, mail_class=bl.CERTIFIED)
+    assert bl.state(signed).status == bl.MAILED
+
+
+def test_a_piece_taken_in_the_other_mode_is_canceled_too(board, signed, fake_postgrid):
+    """The key says test, PostGrid answers live: that piece would be mailed."""
+    fake_postgrid.live = True
+    with pytest.raises(bl.LetterError, match="1 of 1 piece"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS)
+    assert [c["method"] for c in fake_postgrid.calls].count("DELETE") == 1
+    assert bl.state(signed).uncanceled == []
+
+
 def test_an_unreadable_address_is_refused_before_anything_is_sent(
     client, board, board2, fake_postgrid
 ):

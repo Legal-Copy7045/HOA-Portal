@@ -3756,6 +3756,18 @@ _SPECS = [
         "mail_class",
         "live",
     ),
+    _spec(
+        "board_letter.cancel_failed",
+        "PostGrid did not confirm canceling a board letter",
+        "letter_id",
+        "count",
+    ),
+    _spec(
+        "board_letter.cancel_settled",
+        "Board letter confirmed canceled at PostGrid",
+        "letter_id",
+        "count",
+    ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
