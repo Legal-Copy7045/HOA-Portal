@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from audit.services import record_event
@@ -90,6 +91,19 @@ STATE_WORDS = {
     MAILED: "Mailed",
     SET_ASIDE: "Put aside",
 }
+
+
+# What ends a send that was started: from then on nothing is unknown.
+SEND_KNOWN = (
+    BoardLetterEventKind.MAILED_SERVICE,
+    BoardLetterEventKind.NOT_SENT,
+    BoardLetterEventKind.CHECKED,
+)
+
+
+# Two pieces, each tried twice with three requests, and their cancels, at PostGrid's
+# timeout (30 seconds): past this a send with no end is one the portal stopped in.
+LONGEST_SEND = datetime.timedelta(minutes=15)
 
 
 class LetterError(ValueError):
@@ -154,7 +168,58 @@ class LetterState:
                 out += [x for x in ids if x not in out]
             elif event.kind == BoardLetterEventKind.CANCELED:
                 out = [x for x in out if x not in ids]
+            elif event.kind == BoardLetterEventKind.CHECKED:
+                out = []
         return out
+
+    @property
+    def unanswered(self) -> BoardLetterEvent | None:
+        """A live send whose end is not known (PostGrid's answer was lost, or
+        the portal stopped in between): PostGrid may have taken a piece that
+        has no number here, so nothing more is sent until someone looked."""
+        out = None
+        for event in self.events:
+            if event.kind in (BoardLetterEventKind.SENDING, BoardLetterEventKind.LOST):
+                out = event
+            elif event.kind in SEND_KNOWN:
+                out = None
+        return out
+
+    @property
+    def sending_now(self) -> bool:
+        """A send PostGrid has not answered yet: not lost, just wait for it."""
+        event = self.unanswered
+        return (
+            event is not None
+            and event.kind == BoardLetterEventKind.SENDING
+            and event.at > timezone.now() - LONGEST_SEND
+        )
+
+    @property
+    def to_check(self) -> int | None:
+        """The newest step that left something to look for at PostGrid; what a
+        person says they checked is this one, never a later send's."""
+        if not (self.uncanceled or self.unanswered):
+            return None
+        kinds = (
+            BoardLetterEventKind.SENDING,
+            BoardLetterEventKind.LOST,
+            BoardLetterEventKind.CANCEL_FAILED,
+        )
+        return max(e.pk for e in self.events if e.kind in kinds)
+
+    @property
+    def signed_by(self) -> list[tuple[str, str]]:
+        """(name, office) of who signed, as they signed; empty until signed."""
+        if self.signed is None:
+            return []
+        from documents import esign
+
+        return [
+            (s.signature.typed_name, s.signature.office_label)
+            for s in esign.state(self.envelope).slots
+            if s.status == esign.SIGNED
+        ]
 
     @property
     def words(self) -> str:
@@ -226,6 +291,12 @@ def letters(user):
     if not may_view(user):
         return BoardLetter.objects.none()
     return BoardLetter.objects.all()
+
+
+def open_letters(user):
+    """The letters not mailed or put aside yet."""
+    ended = BoardLetterEvent.objects.filter(END_Q, letter=OuterRef("pk"))
+    return letters(user).exclude(Exists(ended))
 
 
 def get(user, pk) -> BoardLetter:
@@ -347,7 +418,9 @@ def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetter
                 else "This letter can no longer change."
             )
         probe = BoardLetterVersion(letter=letter, **clean)
-        if hashlib.sha256(canonical(probe).encode()).hexdigest() == st.version.sha256:
+        # After a canceled signing the same words may go to the board again.
+        same = hashlib.sha256(canonical(probe).encode()).hexdigest() == st.version.sha256
+        if same and st.sent is None:
             raise LetterError("Nothing changed.")
         version = _add_version(letter, clean, actor)
         record_event(
@@ -467,7 +540,7 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
         name=profile.legal_name or None,
     )
     p += pdf.paragraphs(pdf.plain(version.body))
-    p += [("normal", pdf.plain(version.closing)), ("gap", ""), ("gap", "")]
+    p += [("keep", ""), ("normal", pdf.plain(version.closing)), ("gap", ""), ("gap", "")]
     if signers:
         # Across the page, as many to a row as fit, in signer order (owner
         # 2026-12-21); each block stays whole on one page.
@@ -481,7 +554,8 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
         ]
         p += [("signatures", cells)]
     else:  # a preview before anyone is named
-        p += [("signature", pdf.SignatureBox(key=1)), ("normal", "Board of Directors")]
+        box = pdf.SignatureBox(key=1, width=150, height=24)
+        p += [("signature", box), ("normal", "Board of Directors")]
     return pdf.render_with_spots(p, title=pdf.plain(version.subject))
 
 
@@ -668,9 +742,11 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
         # A piece PostGrid may still mail is settled first (SIR-524); what it
         # did confirm is kept, so the refusal is raised after the commit.
         problem = None
-        if st.status == SIGNED and st.uncanceled:
+        if st.status == SIGNED and st.to_check:
             problem = _settle_uncanceled(letter, st, actor=actor, request=request)
-            if problem is not None:
+            if problem is not None and st.unanswered is not None:
+                problem = LetterError(f"Not put aside. {_unanswered_words(letter, st)}")
+            elif problem is not None:
                 problem = LetterError(
                     "Not put aside. PostGrid has not confirmed canceling every piece, so one may "
                     "still be mailed. Cancel it on PostGrid's dashboard, then put the letter "
@@ -723,6 +799,8 @@ def mail_by_service(
     policy.require(actor, "mail.print")
     if mail_class not in dict(MAIL_CLASSES):
         raise LetterError("Choose how to mail it.")
+    if mail_class == FIRST_CLASS and state(letter).version.certified_note:
+        raise LetterError(f'The letter says "{CERTIFIED_LINE}": choose a certified mailing.')
     ready, why = service_status(request)
     if not ready:
         raise LetterError(f"The print-and-mail service can't take it now: {why}.")
@@ -769,20 +847,32 @@ def mail_by_service(
     )
     # One send at a time per letter: a double press never mails it twice. What
     # a failure leaves at PostGrid is recorded under the same lock and kept, so
-    # the refusal is raised only after the commit.
+    # the refusal is raised only after the commit. A live send is recorded
+    # before PostGrid is asked, so one whose answer never comes is remembered
+    # even when the portal stops in between.
     problem: LetterError | None = None
     cause: Exception | None = None
+    started = None
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         now = state(letter)
         if now.status != SIGNED:
             raise LetterError("This letter was marked meanwhile.")
         problem = _settle_uncanceled(letter, now, actor=actor, request=request)
-        if problem is None:
+        if problem is None and live:
+            started = _note(letter, st, BoardLetterEventKind.SENDING, actor, mail_class)
+    if problem is None:
+        with transaction.atomic():
+            lock(BoardLetter, letter.pk)
+            now = state(letter)
+            if now.status != SIGNED or now.unanswered != started:
+                raise LetterError("This letter was marked meanwhile.")
             orders: list[postgrid.Order] = []
+            asking = False  # PostGrid was asked, and nothing here has its answer
             estimated = 0
             try:
                 for copy, mailing_class in copies:
+                    asking = True
                     order = print_mail._create_with_retry(
                         to=to,
                         sender=sender,
@@ -793,9 +883,12 @@ def mail_by_service(
                         description=f"Board letter {letter.ref} ({copy})",
                         metadata={"board_letter": str(letter.pk), "copy": copy},
                     )
+                    asking = False
                     orders.append(order)  # before the check: it is canceled too
                     if order.live != live:
-                        raise postgrid.PostGridError("mode")
+                        other = postgrid.PostGridError("mode")
+                        other.maybe_taken = False  # its number is known
+                        raise other
                     estimated += print_mail.price(pages, copy, receipt=receipt)
                 return _record_service_send(
                     letter,
@@ -810,12 +903,12 @@ def mail_by_service(
                 )
             except postgrid.PostGridError as exc:
                 cause = exc
-                start = f"PostGrid: {exc.words}."
-                if exc.maybe_taken:  # the piece's number was not kept
-                    start += (
-                        " It may still have taken the letter: look at PostGrid's dashboard "
-                        "before sending it again."
-                    )
+                lost = exc.maybe_taken  # the piece's number was not kept
+                words = exc.words.split("; try again")[0] if lost and live else exc.words
+                start = f"PostGrid: {words}."
+                if lost and started is None and exc.code == "mode":
+                    # The key is a test key, but PostGrid says the piece is live.
+                    started = _note(letter, st, BoardLetterEventKind.SENDING, actor, mail_class)
             except Exception as exc:
                 # Anything failing after PostGrid accepted the pieces rolls the
                 # record back, so the accepted pieces are canceled too: a second
@@ -824,10 +917,80 @@ def mail_by_service(
                     "board letter %s: recording the send failed", letter.pk, exc_info=True
                 )
                 cause = exc
+                lost = asking
                 start = "The letter could not be recorded."
             left = _cancel_pieces(letter, st, orders, live=live, actor=actor, request=request)
-            problem = LetterError(f"{start}{_canceled_words(orders, left)}")
+            lost = lost and started is not None
+            start += _canceled_words(orders, left, ended=not lost)
+            if lost:
+                _note(letter, st, BoardLetterEventKind.LOST, actor, mail_class)
+                start += f" {_unanswered_words(letter)}"
+            elif started is not None:
+                _note(letter, st, BoardLetterEventKind.NOT_SENT, actor, mail_class)
+            problem = LetterError(start)
     raise problem from cause
+
+
+def _note(letter, st, kind, actor, mail_class: str = "", orders=()) -> BoardLetterEvent:
+    """A step of a live send, for the letter's own record."""
+    return BoardLetterEvent.objects.create(
+        letter=letter,
+        version=st.version,
+        kind=kind,
+        actor=actor,
+        mail_class=mail_class,
+        provider_orders=" ".join(orders),
+        live=True,
+    )
+
+
+def checked_dashboard(
+    letter: BoardLetter, *, actor, seen: int | None, request=None
+) -> BoardLetterEvent:
+    """A board member looked at PostGrid's dashboard after a failed send: what
+    may have been left there is canceled, or was never taken. The letter can
+    then be sent again or put aside, also when PostGrid can no longer be asked
+    (its key was changed). ``seen`` is the step the page showed
+    (``LetterState.to_check``): a send made since then was not looked for.
+    Refused while PostGrid itself answers that it still has one of the pieces,
+    or does not answer at all."""
+    from comms import postgrid
+
+    policy.require(actor, "mail.print")
+    with transaction.atomic():
+        lock(BoardLetter, letter.pk)
+        st = state(letter)
+        if st.status != SIGNED or not st.to_check:
+            raise LetterError("There is nothing to check at PostGrid for this letter.")
+        if st.sending_now:
+            raise LetterError(_unanswered_words(letter, st))
+        if seen != st.to_check:
+            raise LetterError(
+                "Another send of this letter ended since you opened the page: read it again and "
+                "look at PostGrid's dashboard once more."
+            )
+        try:
+            there = [order_id for order_id in st.uncanceled if postgrid.still_there(order_id)]
+        except postgrid.PostGridError as exc:
+            raise LetterError(
+                "PostGrid could not be asked whether it still has the letter: try again in a few "
+                "minutes."
+            ) from exc
+        if there:
+            raise LetterError(
+                f"PostGrid says it still has {', '.join(there)}: cancel it on its dashboard "
+                "first. If it was mailed, mark the letter as mailed instead."
+            )
+        lost = st.unanswered is not None
+        event = _note(letter, st, BoardLetterEventKind.CHECKED, actor, orders=st.uncanceled)
+        record_event(
+            "board_letter.dashboard_checked",
+            actor=actor,
+            request=request,
+            target=letter,
+            metadata={"letter_id": letter.pk, "count": len(st.uncanceled), "lost": lost},
+        )
+        return event
 
 
 def _cancel_pieces(letter, st, orders, *, live, actor, request) -> tuple[list[str], int]:
@@ -835,7 +998,9 @@ def _cancel_pieces(letter, st, orders, *, live, actor, request) -> tuple[list[st
     canceling is remembered (append-only), and blocks another send until it
     is settled. With a live key every piece counts as live, whatever the answer
     said. Returns the live pieces left and how many test ones."""
-    left = [order for order in orders if not _is_canceled(order.id)]
+    from comms import postgrid
+
+    left = [order for order in orders if not postgrid.cancel_confirmed(order.id)]
     mailable = [order.id for order in left if order.live or live]  # a test piece mails nothing
     if mailable:
         BoardLetterEvent.objects.create(
@@ -856,46 +1021,51 @@ def _cancel_pieces(letter, st, orders, *, live, actor, request) -> tuple[list[st
     return mailable, len(left) - len(mailable)
 
 
-def _is_canceled(order_id: str) -> bool:
-    """Cancel it at PostGrid; True only once PostGrid says it is canceled."""
-    from comms import postgrid
-
-    for ask in (postgrid.cancel_letter, postgrid.get_letter):
-        try:
-            if ask(order_id).status == "cancelled":
-                return True
-        except postgrid.PostGridError:
-            continue
-    return False
-
-
-def _canceled_words(orders, left: tuple[list[str], int]) -> str:
+def _canceled_words(orders, left: tuple[list[str], int], *, ended: bool = True) -> str:
+    """What became of the pieces a failed send left; ``ended`` False when an
+    answer is missing, so trying again is not the next step."""
     if not orders:
-        return " Nothing was recorded."
+        return " Nothing was recorded." if ended else ""
     mailable, tests = left
     gone = len(orders) - len(mailable) - tests
     words = f" {gone} of {len(orders)} piece(s) PostGrid had already accepted were canceled."
     if mailable:
-        return f"{words} {_uncanceled_words(mailable)}"
+        return f"{words} {_uncanceled_words(mailable, resend=ended)}"
     if tests:
         words += f" {tests} test piece(s) stay on PostGrid's dashboard; "
         words += "test pieces are never mailed."
-    return f"{words} Nothing was recorded: try again."
+    return f"{words} Nothing was recorded: try again." if ended else words
 
 
-def _uncanceled_words(orders: list[str]) -> str:
-    return (
+def _uncanceled_words(orders: list[str], *, resend: bool = True) -> str:
+    words = (
         f"PostGrid has not confirmed canceling {', '.join(orders)}, which may still be mailed. "
-        "Cancel it on PostGrid's dashboard, then send again; if it was mailed, mark the letter "
-        "as mailed instead."
+        "Cancel it on PostGrid's dashboard"
+    )
+    if not resend:  # a lost answer is looked for first; its own words follow
+        return f"{words}."
+    return f"{words}, then send again; if it was mailed, mark the letter as mailed instead."
+
+
+def _unanswered_words(letter, st: LetterState | None = None) -> str:
+    if st is not None and st.sending_now:
+        return "The letter is being sent through PostGrid now: look again in a few minutes."
+    return (
+        "PostGrid's answer was lost, so it may have taken the letter: look for Board letter "
+        f"{letter.ref} on PostGrid's dashboard and cancel it if it is there, then press "
+        "\"I checked PostGrid's dashboard\" on the letter's page. If it was mailed, mark the "
+        "letter as mailed instead."
     )
 
 
 def _settle_uncanceled(letter, st, *, actor, request) -> LetterError | None:
     """Before another send: every piece an earlier failure left at PostGrid
-    must be canceled there. None when nothing is left; else the refusal."""
+    must be canceled there, and a lost answer looked for. None when nothing is
+    left; else the refusal."""
+    from comms import postgrid
+
     waiting = st.uncanceled
-    done = [order_id for order_id in waiting if _is_canceled(order_id)]
+    done = [order_id for order_id in waiting if postgrid.cancel_confirmed(order_id)]
     if done:
         BoardLetterEvent.objects.create(
             letter=letter,
@@ -913,7 +1083,10 @@ def _settle_uncanceled(letter, st, *, actor, request) -> LetterError | None:
             metadata={"letter_id": letter.pk, "count": len(done)},
         )
     left = [order_id for order_id in waiting if order_id not in done]
-    return LetterError(f"Not sent. {_uncanceled_words(left)}") if left else None
+    words = [_uncanceled_words(left, resend=st.unanswered is None)] if left else []
+    if st.unanswered is not None:
+        words.append(_unanswered_words(letter, st))
+    return LetterError(f"Not sent. {' '.join(words)}") if words else None
 
 
 def _record_service_send(
@@ -1004,7 +1177,7 @@ def my_items(user) -> list:
     if not may_view(user):
         return []
     out = []
-    for letter in BoardLetter.objects.all()[:100]:
+    for letter in open_letters(user)[:100]:
         st = state(letter)
         if (
             st.status == DRAFT

@@ -650,7 +650,15 @@ def save_household(
                 row.save()
             extras = found.extras
             if extras is None and any(counts_in.values()):
-                extras = EventRsvpHousehold(event=event, lot_id=found.lot_id, tenant=found.tenant)
+                # The home's one row may hold the counts of the people who
+                # lived here before: used again, from zero, never shown.
+                extras = EventRsvpHousehold.objects.filter(
+                    event=event, lot_id=found.lot_id, tenant=found.tenant
+                ).first() or EventRsvpHousehold(
+                    event=event, lot_id=found.lot_id, tenant=found.tenant
+                )
+                for field_name, _label in EXTRA_FIELDS:
+                    setattr(extras, field_name, 0)
             if extras is not None and any(getattr(extras, f) != v for f, v in counts_in.items()):
                 for field_name, value in counts_in.items():
                     setattr(extras, field_name, value)

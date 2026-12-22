@@ -96,7 +96,7 @@ def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     )
     record_event(
         "vendor.saved",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=vendor,
         metadata={"payee_changed": changed},
@@ -612,7 +612,10 @@ def create_invoice(
     covers_months: int | None = None,
     actor,
     request=None,
+    sender=None,
 ) -> Invoice:
+    """``sender``: whose step caused the bill, kept as the person who entered
+    it (so they never approve it) when the portal itself (SYSTEM) records it."""
     require(actor, "invoice.enter")
     if amount_cents <= 0 or not number.strip():
         raise OperationsError("An invoice needs a number and a positive amount.")
@@ -634,13 +637,13 @@ def create_invoice(
                 fund=fund,
                 covers_from=covers_from,
                 covers_months=covers_months,
-                entered_by=actor,
+                entered_by=sender or actor,
             )
     except IntegrityError as exc:
         raise OperationsError("This vendor already has an invoice with that number.") from exc
     record_event(
         "invoice.entered",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=invoice,
         metadata={"amount_cents": amount_cents},

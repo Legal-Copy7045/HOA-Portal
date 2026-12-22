@@ -126,6 +126,8 @@
 "accounts/rollout.py":
   "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_letter_under_way": {uses: 1, reason: "which printed invitations one home letter covers, so none of its owners is sent a second one (board, invite.send); ids only"}
+  "_mark_mailed": {uses: 1, reason: "a home letter went out: every open printed invitation sharing its code is marked (board, invite.send, or its Paper mail mailing closing)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
   "homes_of": {uses: 1, reason: "printed invitation: homes"}
   "invitation_letter_pdf": {uses: 2, reason: "printed invitation"}
@@ -133,7 +135,6 @@
   "letters_to_mail": {uses: 1, reason: "letters to mail"}
   "others_waiting": {uses: 1, reason: "waiting invitations of people who are not owners"}
   "overview": {uses: 1, reason: "roll-out"}
-  "record_mailed": {uses: 1, reason: "record letters mailed"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
 "accounts/services.py":
   "_matches_record": {uses: 1, reason: "invitation address check"}
@@ -423,6 +424,7 @@
 "comms/inbox_ui.py":
   "_apply_save_address": {uses: 2, reason: "inbox save address; inbox address saved"}
   "_copy_attachments": {uses: 2, reason: "inbox new item files; inbox new item file scan"}
+  "_make_new_item": {uses: 1, reason: "Writes the email's own history line that an item was made from it, after the caller's permission check and under the email's lock; nothing read"}
   "_purge_pending": {uses: 1, reason: "inbox purge proposals"}
   "address_added_note": {uses: 1, reason: "inbox address note"}
   "communication_for": {uses: 1, reason: "communication thread messages"}
@@ -431,7 +433,6 @@
   "history": {uses: 1, reason: "inbox email history"}
   "lots_of": {uses: 1, reason: "inbox new item lots"}
   "made_from_email": {uses: 1, reason: "inbox item made from email"}
-  "make_new_item": {uses: 1, reason: "inbox new item"}
   "pending_addresses": {uses: 1, reason: "inbox pending addresses"}
   "people_of": {uses: 1, reason: "inbox email people"}
   "tab_rows": {uses: 1, reason: "topic move lookup"}
@@ -449,7 +450,7 @@
   "_person": {uses: 1, reason: "held mail: recipient"}
   "_person_for_number": {uses: 1, reason: "held text: whose number"}
   "_release_one": {uses: 1, reason: "held push: devices"}
-  "_release_paper": {uses: 1, reason: "held paper: mailing"}
+  "_release_paper": {uses: 2, reason: "The held mailing the board chose to release and whether it was mailed, called off or sent meanwhile; run by the worker, nothing shown"}
   "_role_words": {uses: 1, reason: "held mail review: roles"}
   "_source_changed": {uses: 1, reason: "held mail review: source"}
   "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
@@ -470,16 +471,19 @@
   "_bounce_copies": {uses: 1, reason: "owner communications"}
   "_of_source": {uses: 1, reason: "owner communications"}
   "_open_for_my_items": {uses: 1, reason: "owner communications"}
+  "_paper_copy": {uses: 1, reason: "The owners of the notice's own homes that an approved email missed, so the portal queues their letter; nothing shown"}
   "_released_prelaunch": {uses: 1, reason: "hold check reads the released pre-launch send by id (system, no actor)"}
   "_waiting_paper": {uses: 1, reason: "owner communications"}
   "deliveries": {uses: 1, reason: "owner communication deliveries"}
   "email_people": {uses: 1, reason: "owner communication deliveries"}
   "for_mailing": {uses: 1, reason: "owner communication"}
   "held_mailing_ids": {uses: 1, reason: "owner communications"}
-  "on_bounce": {uses: 3, reason: "owner communication bounce"}
+  "on_bounce": {uses: 1, reason: "owner communication bounce"}
+  "paper_instead": {uses: 1, reason: "The owners an approved notice's email missed, for the worker that sends it; nothing shown"}
   "paper_state": {uses: 1, reason: "owner communication mailing"}
   "prelaunch_mailing": {uses: 1, reason: "hold check finds the release of a paper mailing (system, no actor)"}
   "prelaunch_plan": {uses: 1, reason: "pre-launch send recipients: owners waiting for paper, to use their email on file"}
+  "reached_by_paper": {uses: 1, reason: "How many of the owners an approved notice's email missed have a letter; counts only, for the worker's message"}
   "release_of": {uses: 1, reason: "owner communication release"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
@@ -500,6 +504,8 @@
   "_on_the_layer": {uses: 1, reason: "legacy notices"}
   "_pieces": {uses: 2, reason: "mail pieces"}
   "audit_printed": {uses: 1, reason: "mail pieces"}
+  "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
+  "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
   "meeting_status": {uses: 1, reason: "meeting paper notices"}
   "open_mailings": {uses: 1, reason: "open mailings"}
@@ -516,8 +522,10 @@
 "comms/print_mail.py":
   "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
   "case_letter": {uses: 1, reason: "case letter copy"}
+  "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "mark_checked": {uses: 1, reason: "service pieces"}
+  "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
   "open_pieces": {uses: 1, reason: "service pieces"}
   "piece_rows": {uses: 1, reason: "service pieces"}
   "poll": {uses: 2, reason: "service status; service settlement"}
@@ -567,6 +575,8 @@
   "emails": {uses: 1, reason: "Sends and deliveries lists every email the relay took or refused, association-wide; the page and the daily reconciliation are gated by comms.view_deliveries or run by the worker"}
   "letters": {uses: 1, reason: "Sends and deliveries lists every paper mailing piece with its print service status, association-wide, behind comms.view_deliveries or for the worker's daily reconciliation"}
 "comms/service_send.py":
+  "_checked": {uses: 1, reason: "Whether someone already looked up the mailing's own failed send; yes or no only, for the send that follows it"}
+  "_last_failure": {uses: 1, reason: "The mailing's own last failed send, for the send that follows it under the same permission check; nothing shown"}
   "_recorded": {uses: 1, reason: "service pieces"}
   "_steps": {uses: 1, reason: "service send steps"}
   "end_step": {uses: 1, reason: "service send end"}
@@ -574,6 +584,8 @@
   "pending": {uses: 1, reason: "service send"}
   "resume_stalled": {uses: 1, reason: "stalled service sends"}
   "run": {uses: 1, reason: "service send"}
+  "to_check": {uses: 1, reason: "whether a failed service send of the mailing the page shows may have left a letter (mail.print checked by the page); step kinds only"}
+  "unchecked": {uses: 1, reason: "What the mailing's own failed sends may have left with the service; the caller holds the mailing after its own permission check"}
 "comms/services.py":
   "_announcement_link": {uses: 1, reason: "announcement link"}
   "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}
@@ -1648,7 +1660,6 @@
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
-  "_sellers_case": {uses: 1, reason: "collection timeline"}
   "referral_packet_pdf": {uses: 3, reason: "referral packet"}
   "reminder_emails": {uses: 1, reason: "reminder recipients"}
   "timeline": {uses: 1, reason: "collection timeline"}

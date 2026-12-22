@@ -445,7 +445,11 @@ def spots_for_preset(data: bytes, preset: str, count: int) -> list:
         return [None] * count
     from documents import esign_pdf
 
-    pages, width, height = esign_pdf.last_page_size(data)
+    try:
+        esign_pdf.page_count(data)
+        pages, width, height = esign_pdf.last_page_size(data)
+    except esign_pdf.PdfProblem as exc:
+        raise EsignError(str(exc)) from exc
     if width > esign_pdf.MAX_SIDE or height > esign_pdf.MAX_SIDE:
         raise EsignError(
             "The last page is larger than 11 x 17 inches: put the signatures on the "
@@ -573,8 +577,8 @@ def adopt(*, actor, style: str, strokes: str = "", saved: bool = True, request=N
     record_event(
         "esign.signature_adopted",
         actor=actor,
-        request=request,
         target=row,
+        channel="web",  # as a signature's own event: no IP address is kept
         metadata={"adopted_id": row.pk, "style": style, "saved": bool(saved)},
     )
     return row
@@ -592,8 +596,8 @@ def remove_adopted(*, actor, request=None) -> AdoptedSignature | None:
     record_event(
         "esign.signature_adopted",
         actor=actor,
-        request=request,
         target=row,
+        channel="web",  # as a signature's own event: no IP address is kept
         metadata={"adopted_id": row.pk, "style": SignatureStyle.REMOVED, "saved": True},
     )
     return row
@@ -707,6 +711,17 @@ def send(
     if file is not None:
         if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
             raise EsignError("Upload a PDF.")
+        if spots is None and spot_preset:
+            # Refused before the upload is filed, or a second try files it twice.
+            # Its type and size are checked before it is read.
+            from documents import validation
+
+            try:
+                validation.check_upload(file, allowed={"pdf"})
+            except validation.UploadRejected as exc:
+                raise EsignError(str(exc)) from exc
+            spots_for_preset(file.read(), spot_preset, len(signers))
+            file.seek(0)
         try:
             document = services.create_document(
                 title=title or file.name,
@@ -912,6 +927,8 @@ def sign(
     factor: str | None,
     fingerprint: str,
     adopted: AdoptedSignature | None = None,
+    consent_version: str = "",
+    finish: bool = True,
     request=None,
 ) -> SignatureEvent:
     """Record the signer's own signature. ``adopted``: the signature picture
@@ -919,7 +936,11 @@ def sign(
     ``factor``: the second factor this session confirmed within the window
     (``fresh_mfa.fresh_type``), recorded as the method when there is one;
     otherwise the signed-in session is the
-    method (D168: no fresh check is asked to sign)."""
+    method (D168: no fresh check is asked to sign). ``consent_version``: the
+    consent wording the page showed, refused when it is no longer the current
+    one. ``finish=False``: the caller holds a transaction and calls
+    ``finish_if_signed`` after it, so making the signed PDF can never undo the
+    signature."""
     _own_slot(slot, actor)
     method = METHOD_FOR_FACTOR.get(factor or "", SignMethod.SESSION)
     if method == SignMethod.SESSION and request is not None:
@@ -942,6 +963,10 @@ def sign(
     if not typed or _norm(typed) != _norm(slot.person.display_name):
         raise EsignError(
             "Type your full name as the portal has it: " + slot.person.display_name + "."
+        )
+    if consent_version and consent_version != CONSENT_VERSION:
+        raise EsignError(
+            "The wording you agree to changed since you opened this page. Read it and sign again."
         )
     with transaction.atomic():
         envelope = _locked(slot.envelope)
@@ -990,12 +1015,19 @@ def sign(
             },
         )
         transaction.on_commit(lambda: _ask_ready(envelope, before))
+    if finish:
+        finish_if_signed(envelope)
+    return event
+
+
+def finish_if_signed(envelope: SignatureEnvelope) -> None:
+    """Make the signed PDF once the last signer has signed; a failure is left
+    to the background sweep (``complete_due``)."""
     if all_signed(state(envelope)):
         try:
             complete(envelope)
         except Exception:
             logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
-    return event
 
 
 def decline(slot: SignerSlot, *, actor, reason: str, request=None) -> SignatureEvent:
@@ -1250,6 +1282,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
     envelope.document.refresh_from_db()
+    _data, pages = _sendable(envelope.document.current_version)
     if st.is_open:
         cancel(
             envelope,
@@ -1270,8 +1303,19 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         message=envelope.message,
         share_with_owners=envelope.share_with_owners,
         supersedes=envelope,
+        spots=[_carried(s.slot.spot, envelope.original_pages, pages) for s in st.slots],
         request=request,
     )
+
+
+def _carried(spot, pages_before: int, pages: int):
+    """A signature's place on a changed document: the same place on the same
+    page, or on the last page when it was there; none when the page is gone."""
+    if spot is None:
+        return None
+    page, *box = spot
+    page = pages if page == pages_before else page
+    return (page, *box) if page <= pages else None
 
 
 # --- Completion ---------------------------------------------------------------------------

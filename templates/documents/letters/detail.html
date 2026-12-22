@@ -10,7 +10,7 @@
   {# The next step first (owner 2026-12-18: actions at the top). #}
   {% if st.status == "draft" %}
   <section class="card" data-testid="letter-agree"><h2>Agree the wording</h2>
-    {% if st.sent %}<p>The signing of this version was canceled. Change the wording to make a new version, which the board agrees again, or put the letter aside.</p>
+    {% if st.sent %}<p>The signing of this version was canceled. Change the wording, or save it as it is, to make a new version, which the board agrees again, or put the letter aside.</p>
     {% elif wrote_it %}<p>You wrote this version, so another board member agrees it. They see it in My items.</p>
       {% if can_agree and agree_alone %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ st.version.number }}"><div class="form-actions"><button type="submit" name="action" value="agree" class="secondary">Agree it myself</button></div></form>{% endif %}
     {% else %}<p>Read the letter below (or <a href="{% url 'board_letter_preview' letter.pk %}" target="_blank" rel="noopener">as printed</a>). Agree to this exact wording, or comment with what should change. Any change afterward is a new version that needs agreeing again.</p>
@@ -19,7 +19,7 @@
   </section>
   {% elif st.status == "agreed" %}
   <section class="card" data-testid="letter-send"><h2>Send for signing</h2>
-    <p>{{ st.agreed.actor.person.display_name|default:"A board member" }} agreed version {{ st.version.number }} on {{ st.agreed.at|date:"M j, Y" }}{% if st.agreed.alone %} (alone, as allowed while setting up or as the sole board member){% endif %}. Each signer signs in the portal with their typed name; their signature picture goes on their line of the letter.</p>
+    <p>{{ st.agreed.actor.person.display_name|default:"A board member" }} agreed version {{ st.version.number }} on {{ st.agreed.at|date:"M j, Y" }}{% if st.agreed.alone %} (alone: {{ alone_words }}){% endif %}. Each signer signs in the portal with their typed name; their signature picture goes on their line of the letter.</p>
     {% if warnings %}<div class="alert warning" role="alert">{% icon "alert" %}<div><strong>Check the signers:</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div></div>{% endif %}
     <p>Signers: {% for s in signers %}<strong>{{ s.person.display_name }}</strong>{% if not forloop.last %}, {% endif %}{% empty %}nobody yet{% endfor %}.</p>
     {% if can_send %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
@@ -35,8 +35,11 @@
   {% elif st.status == "signed" %}
   <section class="card" data-testid="letter-mail"><h2>Mail the signed letter</h2>
     <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is the letter with the signatures and its certificate page (<a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>).</p>
-    {% for t in test_sends %}<p class="small muted" data-testid="letter-test-send">Tried in PostGrid's test mode on {{ t.at|date:"M j, Y" }} ({{ t.get_mail_class_display|default:t.mail_class }}, order {{ t.provider_orders }}): nothing was mailed.</p>{% endfor %}
-    {% if st.uncanceled %}<div class="alert warning" role="status" data-testid="letter-uncanceled">{% icon "alert" %}<span>A send failed and PostGrid has not confirmed canceling {{ st.uncanceled|join:", " }}, so the letter may still be mailed. Cancel it on PostGrid's dashboard, then send again: the portal checks with PostGrid first. If it was mailed, mark the letter as mailed below; don't mail it a second time.</span></div>{% endif %}
+    {% for t in test_sends %}<p class="small muted" data-testid="letter-test-send">Tried in PostGrid's test mode on {{ t.at|date:"M j, Y" }} ({{ t.mail_class_words }}, order {{ t.provider_orders }}): nothing was mailed.</p>{% endfor %}
+    {% if st.uncanceled %}<div class="alert warning" role="status" data-testid="letter-uncanceled">{% icon "alert" %}<span>A send failed and PostGrid has not confirmed canceling {{ st.uncanceled|join:", " }}, so the letter may still be mailed. Cancel it on PostGrid's dashboard{% if not st.unanswered %}, then send again: the portal checks with PostGrid first{% endif %}. If it was mailed, mark the letter as mailed below; don't mail it a second time.</span></div>{% endif %}
+    {% if st.sending_now %}<div class="alert info" role="status" data-testid="letter-sending">{% icon "clock" %}<span>The letter is being sent through PostGrid now. Open this page again in a few minutes.</span></div>
+    {% elif st.unanswered %}<div class="alert warning" role="status" data-testid="letter-unanswered">{% icon "alert" %}<span>PostGrid's answer to the send of {{ st.unanswered.at|date:"M j, Y g:i A" }} was lost, so it may have taken the letter. Look for Board letter {{ letter.ref }} on PostGrid's dashboard and cancel it if it is there, then press "I checked PostGrid's dashboard". If it was mailed, mark the letter as mailed below; don't mail it a second time.</span></div>{% endif %}
+    {% if can_mail and st.to_check and not st.sending_now %}<form method="post" action="{% url 'board_letter_action' letter.pk %}" data-confirm="Record that nothing of this letter is left at PostGrid to be mailed? It can then be sent again or put aside.">{% csrf_token %}<input type="hidden" name="seen" value="{{ st.to_check|stringformat:'d' }}"><div class="form-actions"><button type="submit" name="action" value="checked_dashboard" class="secondary" data-testid="letter-checked">I checked PostGrid's dashboard</button></div></form>{% endif %}
     {% if can_mail %}
     <h3>By the print-and-mail service</h3>
     {% if service_ready %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}
@@ -52,13 +55,13 @@
     {% endif %}
   </section>
   {% elif st.end %}
-  <div class="alert {% if st.status == 'mailed' %}success{% else %}info{% endif %}" role="status" data-testid="letter-done">{% icon "check" %}<span>{% if st.end.kind == "mailed_service" %}Sent through PostGrid on {{ st.end.at|date:"M j, Y" }} ({{ st.end.get_mail_class_display|default:st.end.mail_class }}, order {{ st.end.provider_orders }}){% elif st.end.kind == "mailed_hand" %}Mailed by hand on {{ st.end.mailed_on|date:"M j, Y" }}{% else %}Put aside on {{ st.end.at|date:"M j, Y" }}: {{ st.end.text }}{% endif %}{% if st.end.actor.person %}, recorded by {{ st.end.actor.person.display_name }}{% endif %}.</span></div>
+  <div class="alert {% if st.status == 'mailed' %}success{% else %}info{% endif %}" role="status" data-testid="letter-done">{% icon "check" %}<span>{% if st.end.kind == "mailed_service" %}Sent through PostGrid on {{ st.end.at|date:"M j, Y" }} ({{ st.end.mail_class_words }}, order {{ st.end.provider_orders }}){% elif st.end.kind == "mailed_hand" %}Mailed by hand on {{ st.end.mailed_on|date:"M j, Y" }}{% else %}Put aside on {{ st.end.at|date:"M j, Y" }}: {{ st.end.text }}{% endif %}{% if st.end.actor.person %}, recorded by {{ st.end.actor.person.display_name }}{% endif %}.</span></div>
   {% endif %}
 
   <section class="card" data-testid="letter-text"><h2>The letter (version {{ st.version.number }})</h2>
     <p class="small muted">Written by {{ st.version.created_by.person.display_name|default:"a board member" }} on {{ st.version.created_at|date:"M j, Y g:i A" }}{% if st.version.certified_note %} · marked CERTIFIED AND REGULAR MAIL{% endif %}</p>
     <div class="prose"><p>{{ st.version.recipient_name }}<br>{{ st.version.recipient_address|linebreaksbr }}</p><p><strong>{{ st.version.subject }}</strong></p>{% if st.version.salutation %}<p>{{ st.version.salutation }}</p>{% endif %}{{ st.version.body|linebreaks }}<p>{{ st.version.closing }}</p>
-      <p>{% for s in signers %}{{ s.person.display_name }}{% if not forloop.last %} · {% endif %}{% endfor %}</p></div>
+      <p data-testid="letter-signers">{% if signed_by %}{% for name, office in signed_by %}{{ name }}{% if office %}, {{ office }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}{% for s in signers %}{{ s.person.display_name }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</p></div>
   </section>
 
   <section class="card" data-testid="letter-comments"><h2>Comments</h2>

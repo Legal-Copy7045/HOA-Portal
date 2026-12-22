@@ -6,7 +6,7 @@ from django.http import HttpRequest
 from django.template import TemplateDoesNotExist
 from django.template.loader import render_to_string
 
-from core.net import client_ip
+from core.net import client_ip, network_of
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -59,7 +59,8 @@ class AccountAdapter(DefaultAccountAdapter):
         # Rate limits must key on the real client, as established by
         # TrustedProxyMiddleware, not on the tunnel's address (security
         # review 2026-11: otherwise one client could lock out everyone).
-        return client_ip(request) or "unknown"
+        # An IPv6 connection counts once, whatever address of its /64 it uses.
+        return network_of(client_ip(request) or "unknown")
 
     def authenticate(self, request: HttpRequest, **credentials):
         """A suspended or removed login (D-SUSPEND) fails like a wrong

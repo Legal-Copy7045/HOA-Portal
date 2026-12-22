@@ -74,6 +74,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import html
+import http.client
 import logging
 import re
 import secrets
@@ -349,7 +350,7 @@ def request(
     timeout = float(getattr(settings, "CLICK2MAIL_TIMEOUT", 30) or 30)
     try:
         status, raw = transport(method, url, body, headers, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSErrors
         logger.warning(
             "click2mail.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
