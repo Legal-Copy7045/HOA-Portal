@@ -398,6 +398,7 @@ SUBPAGES = {
         "sysadmin_area",
         "helper_insights",
         "signin_insights",
+        "service_costs",
         "password_purge",
         "system_status",
         "server_tasks",

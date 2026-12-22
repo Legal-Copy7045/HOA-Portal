@@ -114,9 +114,17 @@ class Fake:
                 "ServiceName": name,
             }
             for start, name, cost in self.cloudflare
-            if (start < "2026-12-08") == ("from" in query)
+            if self.in_range(start, query)
         ]
         return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    @staticmethod
+    def in_range(start, query):
+        """No dates: the period under way. Dates: the periods they touch, whole."""
+        if "from" not in query:
+            return start == "2026-12-08"
+        ends = str(service_bills._on_a_month(datetime.date.fromisoformat(start)))
+        return start <= query["to"][0] and ends > query["from"][0]
 
     def hosts(self):
         return [urlsplit(c["url"]).hostname for c in self.calls]
@@ -158,6 +166,7 @@ def test_twilio_keeps_each_months_total_and_its_parts(twilio, fake):
     read = ServiceBillRead.objects.get(service="twilio")
     assert read.ok_at == NOW and read.code == ""
     assert set(fake.hosts()) == {"api.twilio.com"}
+    assert all("IncludeSubaccounts=false" in c["url"] for c in fake.calls)
 
 
 def test_one_twilio_account_on_both_entries_is_counted_once(twilio, fake, settings):
@@ -226,10 +235,40 @@ def test_cloudflare_with_no_paid_use_is_zero(cloudflare, fake):
     assert bill("cloudflare", DEC).amount_micros == 0
 
 
+def test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines(cloudflare, fake):
+    fake.cloudflare = [("2026-11-08", "R2 Storage", 0.7)]
+    service_bills.read_all(datetime.datetime(2026, 12, 14, 15, tzinfo=datetime.UTC))
+    assert bill("cloudflare", NOV).amount_micros == 700_000 and bill("cloudflare", NOV).final
+    assert bill("cloudflare", DEC).amount_micros == 0 and not bill("cloudflare", DEC).final
+    assert fake.calls[-1]["url"].endswith("?from=2026-11-08&to=2026-12-07")
+
+
+def test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it(
+    cloudflare, monkeypatch
+):
+    def answer(method, url, body, headers):
+        starts = ["2027-02-28", "2027-03-31"] if "from=" in url else ["2027-04-30"]
+        lines = [{"BillingPeriodStart": s, "BilledCost": 1, "ServiceName": "R2"} for s in starts]
+        return 200, json.dumps({"success": True, "result": lines}).encode()
+
+    monkeypatch.setattr(service_bills, "transport", answer)
+    service_bills.read_all(datetime.datetime(2027, 5, 3, 15, tzinfo=datetime.UTC))
+    months = set(ServiceBill.objects.values_list("month", flat=True))
+    assert months == {datetime.date(2027, 3, 1), datetime.date(2027, 4, 1)}
+
+
+def test_two_reads_never_run_at_once():
+    from core.tasks import read_service_bills
+
+    assert read_service_bills.lock == "read_service_bills"
+
+
 @pytest.mark.parametrize(
     ("answer", "code"),
     [
         ((401, {"message": "no"}), "refused"),
+        ((400, {"__type": "ValidationException"}), "protocol"),
+        ((404, {}), "protocol"),
         ((400, {"message": "User not enabled for cost explorer access"}), "not_enabled"),
         ((400, {"__type": "DataUnavailableException"}), "not_enabled"),
         ((400, {"__type": "LimitExceededException"}), "busy"),
@@ -252,8 +291,8 @@ def test_cloudflare_with_no_paid_use_is_zero(cloudflare, fake):
         (urllib.error.URLError("down"), "network"),
         (TimeoutError(), "network"),
     ],
-    ids=["401", "not-enabled", "no-data", "limit", "429", "503", "list", "text", "nan", "currency",
-         "url-error", "timeout"],
+    ids=["401", "bad-request", "404", "not-enabled", "no-data", "limit", "429", "503", "list",
+         "text", "nan", "currency", "url-error", "timeout"],
 )  # fmt: skip
 def test_every_failure_is_a_code_and_plain_words_and_keeps_the_last_figure(
     amazon, fake, caplog, answer, code
@@ -354,8 +393,11 @@ def test_only_live_stripe_fees_count_and_say_they_are_in_the_books():
                         net_cents=9001, created=now, livemode=False)  # fmt: skip
     stripe = row("stripe")
     figure = stripe.figures[costs.months()[0]]
-    assert (figure.micros, figure.kind) == (2_800_000, costs.BILLED)
+    assert (figure.micros, figure.kind) == (800_000, costs.BILLED)
     assert stripe.in_books
+    # Stripe's charge to the account itself never posts, so the page never says it does.
+    own = row("stripe_account")
+    assert own.figures[costs.months()[0]].micros == 2_000_000 and not own.in_books
 
 
 def _mailing(board, provider, cents, *, live=True):
@@ -398,7 +440,9 @@ def test_docupost_is_billed_once_every_mailing_is_settled(board):
     from comms.models import ProviderSettlement
 
     month = costs.months()[0]
-    first, _second = _mailing(board, "docupost", 500), _mailing(board, "docupost", 700)
+    # As the portal stores them: never live until the settlement says so.
+    first = _mailing(board, "docupost", 500, live=False)
+    _second = _mailing(board, "docupost", 700, live=False)
     with system_access("t"):
         ProviderSettlement.objects.create(provider_mailing=first, live_pieces=1, actual_cents=450)
     figure = row("docupost").figures[month]
@@ -407,6 +451,42 @@ def test_docupost_is_billed_once_every_mailing_is_settled(board):
         ProviderSettlement.objects.create(provider_mailing=_second, live_pieces=1, actual_cents=650)
     figure = row("docupost").figures[month]
     assert (figure.micros, figure.kind) == (11_000_000, costs.BILLED)
+
+
+def test_docupost_sandbox_letters_cost_nothing(board):
+    from comms.models import PrintMailState, ProviderSettlement
+
+    tried = _mailing(board, "docupost", 500, live=False)
+    with system_access("t"):
+        ProviderSettlement.objects.create(provider_mailing=tried, sandbox_pieces=1)
+    assert row("docupost") is None
+    PrintMailState.get()
+    PrintMailState.objects.update(docupost_sandbox=True)
+    _mailing(board, "docupost", 700, live=False)
+    assert row("docupost") is None
+
+
+def test_letters_mailed_after_the_postgrid_bill_was_entered_still_count(board):
+    from comms.models import PostGridTrueUp
+
+    _mailing(board, "postgrid", 1200)
+    with system_access("t"):
+        PostGridTrueUp.objects.create(
+            month=costs.months()[0], bill_cents=1350, estimated_cents=1200,
+            difference_cents=150, entered_by=board,
+        )  # fmt: skip
+    _mailing(board, "postgrid", 300)
+    figure = row("postgrid").figures[costs.months()[0]]
+    assert (figure.micros, figure.kind) == (16_500_000, costs.ESTIMATED)
+
+
+def test_every_connection_is_on_the_page_or_says_why_not():
+    known = set(costs.QUIET) | set(costs.NO_COST)
+    keys = {k for k in credentials.BY_KEY if k not in credentials.BANK_FEED_CREDENTIALS} | {
+        "simplefin"
+    }
+    assert keys - known == set(), "Give it a row, a QUIET line or a NO_COST reason."
+    assert known - set(credentials.BY_KEY) == set()
 
 
 def test_totals_split_by_where_each_figure_comes_from():
@@ -474,7 +554,15 @@ def test_stopping_keeps_the_past_and_removing_a_mistake_takes_it_all(client, adm
     assert row(f"typed-{price.pk}") is None
     ended = AuditEvent.objects.filter(action="core.service_price_ended").order_by("pk")
     assert [e.metadata["mistake"] for e in ended] == [False, True]
+    assert {e.metadata["last_month"] for e in ended} == {f"{costs.months()[0]:%Y-%m}"}
     _post(client, action="remove", price="9999999999999999999999")  # never a server error
+
+
+def test_a_price_that_has_not_started_offers_only_remove(client, admin):
+    client.force_login(admin)
+    page = _add(client, first_month=f"{costs.add_months(costs.months()[0], 1):%Y-%m}")
+    html = page.content.decode()
+    assert "Remove" in html and "Stop after this month" not in html
 
 
 # --- The page -------------------------------------------------------------------------------
@@ -533,6 +621,19 @@ def test_read_now_queues_the_worker_and_asks_no_provider_itself(client, board, a
     assert "already being read" in _post(client, action="read").content.decode()
     events = AuditEvent.objects.filter(action="core.service_bills_requested").order_by("pk")
     assert [e.metadata["queued"] for e in events] == [True, False]
+
+
+def test_read_now_says_when_amazon_will_be_left_out(client, board, amazon):
+    client.force_login(board)
+    now = timezone.now()
+    ServiceBillRead.objects.create(service="amazon", attempted_at=now, ok_at=now)
+    assert "Amazon charges for each read" in _post(client, action="read").content.decode()
+
+
+def test_read_now_with_nothing_connected_says_so(client, board):
+    client.force_login(board)
+    assert "No service with a bill to read" in _post(client, action="read").content.decode()
+    assert not AuditEvent.objects.filter(action="core.service_bills_requested").exists()
 
 
 def test_nothing_on_the_page_enters_an_invoice_or_the_books(client, board, twilio, fake):

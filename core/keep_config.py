@@ -92,6 +92,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.FileStoreSwitch", "server_settings"),
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
+    ("core.ServicePrice", "server_settings"),  # D-SERVICE-COSTS: prices a person typed
     ("comms.Tester", "testers"),
     ("comms.TestPhone", "testers"),
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
@@ -189,6 +190,7 @@ _RESET = {
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
         DashboardVisit HostTaskDecision DrTest BackgroundRun AIUsage AIUsageNotice
+        ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """

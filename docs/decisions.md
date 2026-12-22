@@ -4251,6 +4251,6 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Cost**: Amazon charges $0.01 for each read of its bill. The portal reads weekly, about 5 cents a month, and never again within a day of a good read, however often the button is pressed. The others are free.
 
-**Not the books**: the page only shows figures. Stripe's fees already post by themselves and each mailing is already entered as an invoice; both say so on the page.
+**Not the books**: the page only shows figures. Stripe's payment fees already post by themselves and each mailing is already entered as an invoice; both say so on the page. What Stripe charges the account itself does not post, so it has its own row that says so.
 
 **Trade-offs**: Amazon has no permission narrower than the whole account's costs, so the portal's email user can also see what else that account spends; it is read only and optional. Cloudflare's billing connection is marked "alpha" by Cloudflare and may change: a changed answer shows as "can't be read", never as a wrong figure. Providers bill the account, so a test site on the same account is included. The Cloudflare token needs one sysadmin, as the weather key does: it can change nothing and sees no owner's data.

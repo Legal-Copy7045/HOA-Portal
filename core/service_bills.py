@@ -152,13 +152,16 @@ def _ask(method: str, url: str, headers: dict, body: bytes = b"") -> dict:
     if status >= 500:
         raise BillError("network")
     if not 200 <= status < 300:
-        raise BillError(_refusal(answer))
+        raise BillError(_refusal(status, answer))
     if not isinstance(answer, dict):
         raise BillError("protocol")
     return answer
 
 
-def _refusal(answer) -> str:
+KEY_REFUSED = ("accessdenied", "unrecognizedclient", "invalidsignature", "invalidclienttoken")
+
+
+def _refusal(status: int, answer) -> str:
     said = answer if isinstance(answer, dict) else {}
     kind = str(said.get("__type") or "").lower()
     text = str(said.get("message") or said.get("Message") or "").lower()
@@ -166,7 +169,9 @@ def _refusal(answer) -> str:
         return "busy"
     if "dataunavailable" in kind or "not enabled" in text:
         return "not_enabled"
-    return "refused"
+    if status in (401, 403) or any(k in kind for k in KEY_REFUSED):
+        return "refused"
+    return "protocol"  # the request or the address, not the key
 
 
 def _micros(value) -> int:
@@ -221,7 +226,12 @@ def _twilio_account(sid: str, token: str, now) -> dict:
 
     def read(category: str) -> dict:
         query = urllib.parse.urlencode(
-            {"Category": category, "StartDate": start.isoformat(), "PageSize": 50}
+            {
+                "Category": category,
+                "StartDate": start.isoformat(),
+                "PageSize": 50,
+                "IncludeSubaccounts": "false",
+            }
         )
         answer = _ask(
             "GET",
@@ -253,7 +263,8 @@ def _twilio_account(sid: str, token: str, now) -> dict:
 
 @sensitive_variables("accounts", "token")
 def read_twilio(now) -> dict:
-    """Both Twilio entries' accounts, one account counted once."""
+    """Both Twilio entries' accounts, one account counted once (and a main
+    account without its subaccounts, which Twilio would add by itself)."""
     from core import credentials
 
     accounts: dict[str, str] = {}
@@ -336,10 +347,11 @@ def read_cloudflare(now) -> dict:
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     base = f"{CLOUDFLARE}/accounts/{account}/billable-usage"
 
-    def read(query: str = "") -> dict:
+    def read(first: datetime.date | None = None, last: datetime.date | None = None) -> dict:
+        query = f"?{urllib.parse.urlencode({'from': first, 'to': last})}" if first else ""
         answer = _ask("GET", base + query, headers)
         if answer.get("success") is not True:
-            raise BillError("refused")
+            raise BillError("protocol")
         periods: dict[datetime.date, dict[str, int]] = {}
         for line in _rows(answer.get("result") or []):
             _dollars_only(line.get("BillingCurrency"))
@@ -351,22 +363,35 @@ def read_cloudflare(now) -> dict:
             parts[name] = parts.get(name, 0) + _micros(cost or 0)
         return periods
 
-    periods = read()
-    if not periods:
-        return {first_of(now.date()): (0, [], False)}
-    began = min(periods)
-    query = {
-        "from": _back_a_month(began).isoformat(),
-        "to": (began - datetime.timedelta(days=1)).isoformat(),
+    today, day = now.date(), datetime.timedelta(days=1)
+    current = read()
+    found: dict[datetime.date, dict[str, int]] = {}
+    if current:
+        began = max(current)
+        found[began] = current[began]
+        # The period before. An answer can also hold the last days of an older
+        # one (billing days 29 to 31), which is not a whole period: left out.
+        since = _back_a_month(began)
+        earlier = read(since, began - day)
+        before = [s for s in earlier if since <= s < began]
+        if before:
+            found[max(before)] = earlier[max(before)]
+    else:
+        # Nothing to pay yet in this period: the last month's lines say when
+        # the period before began, which is then read whole.
+        recent = read(today - 30 * day, today)
+        if recent:
+            began = max(recent)
+            ended = _on_a_month(began)
+            found[began] = read(began, min(ended - day, today)).get(began, {})
+            if ended <= today:
+                found[ended] = {}
+        else:
+            found[first_of(today)] = {}
+    return {
+        first_of(start): (sum(parts.values()), _top(parts), _over(_on_a_month(start), now))
+        for start, parts in sorted(found.items())
     }
-    for start, parts in read("?" + urllib.parse.urlencode(query)).items():
-        if start < began:
-            periods.setdefault(start, parts)
-    out: dict = {}
-    for start in sorted(periods):
-        month, parts = first_of(start), periods[start]
-        out[month] = (sum(parts.values()), _top(parts), _over(_on_a_month(start), now))
-    return out
 
 
 def _on_a_month(day: datetime.date) -> datetime.date:
@@ -400,18 +425,24 @@ def _wanted(service: str) -> bool:
     return any(connected(key) for key in NEEDS[service])
 
 
-def _too_soon(service: str, now) -> bool:
-    """Amazon charges for every request, so it is not asked again at once."""
+def wait_until(service: str, now) -> datetime.datetime | None:
+    """When ``service`` may next be asked, or None for now. Amazon charges for
+    every request, so it is not asked again at once."""
     from core.models import ServiceBillRead
 
     if service != "amazon":
-        return False
+        return None
     read = ServiceBillRead.objects.filter(service=service).first()
     if read is None:
-        return False
-    if read.ok_at and not read.code and now - read.ok_at < AMAZON_AGAIN:
-        return True
-    return now - read.attempted_at < AMAZON_RETRY
+        return None
+    worked = read.ok_at and not read.code
+    until = read.ok_at + AMAZON_AGAIN if worked else read.attempted_at + AMAZON_RETRY
+    return until if until > now else None
+
+
+def wanted() -> list[str]:
+    """The services with a bill to read and their keys saved."""
+    return [service for service in READERS if _wanted(service)]
 
 
 def _store(service: str, found: dict, now) -> None:
@@ -444,7 +475,7 @@ def read_all(now=None) -> dict[str, str]:
     for service, reader in READERS.items():
         if not _wanted(service):
             continue
-        if _too_soon(service, now):
+        if wait_until(service, now):
             out[service] = "skipped"
             continue
         try:

@@ -23,7 +23,7 @@ import datetime
 from dataclasses import dataclass, field
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
@@ -192,32 +192,43 @@ def _gemini(listed, bills, connected) -> Row | None:
     return row
 
 
-def _stripe(listed, bills, connected) -> Row | None:
+def _stripe_lines(listed):
     from payments.models import StripeBalanceTransaction
 
     start, end = _bounds(listed)
-    live = StripeBalanceTransaction.objects.filter(
+    return StripeBalanceTransaction.objects.filter(
         livemode=True, created__gte=start, created__lt=end
     )
-    fees = _by_month(live, "created", "fee_cents")
-    # Stripe's own charges to the account (not to one payment) are lines of
-    # type stripe_fee with the amount below zero.
-    own = _by_month(live.filter(type="stripe_fee"), "created", "amount_cents")
+
+
+def _stripe(listed, bills, connected) -> Row | None:
+    fees = _by_month(_stripe_lines(listed).exclude(fee_cents=0), "created", "fee_cents")
     if not fees and not connected("stripe"):
         return None
-    row = Row(
+    return Row(
         "stripe",
         "Stripe (online payments)",
         "Its fees, taken from each payment before the rest is paid out.",
+        figures={m: Figure(cents * MICROS_PER_CENT, BILLED) for m, cents in fees.items()},
         in_books="Posts to the books by itself",
-        link="online_payments",
+        note="" if fees else "Test payments cost nothing and aren't counted.",
     )
-    for month in {*fees, *own}:
-        cents = fees.get(month, 0) - own.get(month, 0)
-        row.figures[month] = Figure(cents * MICROS_PER_CENT, BILLED)
-    if not fees:
-        row.note = "Test payments cost nothing and aren't counted."
-    return row
+
+
+def _stripe_account(listed, bills, connected) -> Row | None:
+    """What Stripe charges the account itself, not one payment: balance lines
+    of type stripe_fee, the amount below zero and no fee of their own. The
+    books post only payment fees, so these are not in them."""
+    own = _by_month(_stripe_lines(listed).filter(type="stripe_fee"), "created", "amount_cents")
+    if not own:
+        return None
+    return Row(
+        "stripe_account",
+        "Stripe (charges to the account)",
+        "Charges for Stripe's own services, not for one payment. These don't post to the books "
+        "by themselves.",
+        figures={m: Figure(-cents * MICROS_PER_CENT, BILLED) for m, cents in own.items()},
+    )
 
 
 MAIL_NAMES = {
@@ -227,68 +238,86 @@ MAIL_NAMES = {
 }
 
 
+MAIL_IN_BOOKS = {
+    "postgrid": "Each mailing is entered as an invoice when it's sent",
+    "docupost": "Entered as an invoice once DocuPost has accepted every letter",
+    "click2mail": "Each mailing is entered as an invoice when it's sent",
+}
+
+
 def _mail_rows(listed, connected) -> list[Row]:
-    """The print-and-mail services: every live mailing was entered as an
-    invoice when it was sent, so these figures are already in the books."""
-    from comms.models import PostGridTrueUp, ProviderMailing, ProviderSettlement
+    """The print-and-mail services. Every live mailing becomes an invoice, so
+    these figures are already in the books. DocuPost says only once it has
+    accepted the letters whether they were real (Sandbox Mode mails nothing),
+    so its mailings are never stored as live: its settlement tells."""
+    from comms.models import PostGridTrueUp, PrintMailState, ProviderMailing, ProviderSettlement
     from documents.models import BoardLetterEvent, BoardLetterEventKind
 
     start, end = _bounds(listed)
     with system_access("service costs"):
         sent = list(
             ProviderMailing.objects.filter(
-                live=True, sent_at__gte=start, sent_at__lt=end
+                Q(live=True) | Q(provider="docupost"), sent_at__gte=start, sent_at__lt=end
             ).values_list("pk", "provider", "sent_at", "estimated_cents")
         )
-        settled = dict(
-            ProviderSettlement.objects.filter(
+        settled = {
+            pk: (pieces, cents)
+            for pk, pieces, cents in ProviderSettlement.objects.filter(
                 provider_mailing__sent_at__gte=start, provider_mailing__sent_at__lt=end
-            ).values_list("provider_mailing_id", "actual_cents")
-        )
-        letters = _by_month(
+            ).values_list("provider_mailing_id", "live_pieces", "actual_cents")
+        }
+        letters = list(
             BoardLetterEvent.objects.filter(
                 kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
-            ),
-            "at",
-            "estimated_cents",
+            ).values_list("at", "estimated_cents")
         )
-        true_ups = dict(
-            PostGridTrueUp.objects.filter(
+        true_ups = {
+            month: (cents, at)
+            for month, cents, at in PostGridTrueUp.objects.filter(
                 month__in=listed, reverses__isnull=True, reversed_by__isnull=True
-            ).values_list("month", "bill_cents")
-        )
-    cents: dict[tuple, int] = {}
-    open_mailings: set[tuple] = set()
+            ).values_list("month", "bill_cents", "entered_at")
+        }
+        sandbox = PrintMailState.get().docupost_sandbox is True
+    figures: dict[str, dict] = {name: {} for name in MAIL_NAMES}
+
+    def add(provider: str, at, cents: int, kind: str) -> None:
+        month = first_of(timezone.localtime(at).date())
+        bill = true_ups.get(month) if provider == "postgrid" else None
+        if bill and at <= bill[1]:
+            return  # the month's bill covers it
+        had = figures[provider].get(month)
+        if had is None and bill:
+            had = Figure(bill[0] * MICROS_PER_CENT, ESTIMATED)
+        both = ESTIMATED if had and had.kind == ESTIMATED else kind
+        note = "PostGrid's bill and what was mailed since" if bill else ""
+        micros = cents * MICROS_PER_CENT + (had.micros if had else 0)
+        figures[provider][month] = Figure(micros, both, note)
+
     for pk, provider, at, estimate in sent:
-        key = (provider, first_of(timezone.localtime(at).date()))
-        cents[key] = cents.get(key, 0) + settled.get(pk, estimate)
-        if pk not in settled:
-            open_mailings.add(key)
-    for month, amount in letters.items():
-        key = ("postgrid", month)
-        cents[key] = cents.get(key, 0) + amount
-        open_mailings.add(key)
+        if provider not in figures:
+            continue
+        if pk in settled:
+            pieces, cents = settled[pk]
+            if pieces:
+                add(provider, at, cents, BILLED)
+        elif provider != "docupost" or not sandbox:
+            add(provider, at, estimate, ESTIMATED)
+    for at, estimate in letters:
+        add("postgrid", at, estimate or 0, ESTIMATED)
+    for month, (cents, _at) in true_ups.items():
+        figures["postgrid"].setdefault(
+            month, Figure(cents * MICROS_PER_CENT, TYPED, "from PostGrid's bill")
+        )
     out = []
     for provider, name in MAIL_NAMES.items():
-        figures = {
-            month: Figure(
-                amount * MICROS_PER_CENT,
-                ESTIMATED if (p, month) in open_mailings else BILLED,
-            )
-            for (p, month), amount in cents.items()
-            if p == provider
-        }
-        if provider == "postgrid":
-            for month, amount in true_ups.items():
-                figures[month] = Figure(amount * MICROS_PER_CENT, TYPED, "from PostGrid's bill")
-        if not (figures or connected(provider)):
+        if not (figures[provider] or connected(provider)):
             continue
         row = Row(
             provider,
             name,
             "Prints and mails letters.",
-            figures=figures,
-            in_books="Each mailing is entered as an invoice when it's sent",
+            figures=figures[provider],
+            in_books=MAIL_IN_BOOKS[provider],
         )
         if provider == "postgrid":
             row.what += (
@@ -312,7 +341,7 @@ def _smtp2go(listed, bills, connected) -> Row | None:
 
 
 READ_ROWS = (("amazon", _amazon), ("twilio", _twilio), ("cloudflare", _cloudflare))
-OWN_ROWS = (_smtp2go, _gemini, _stripe)
+OWN_ROWS = (_smtp2go, _gemini, _stripe, _stripe_account)
 # Connected services that charge nothing on the plan the portal needs, or whose price only their
 # own site shows (service key -> what to say).
 QUIET = {
@@ -321,7 +350,36 @@ QUIET = {
     "weather": "Weather (Pirate Weather): free plan, 10,000 reads a month.",
     "usps": "Letter tracking (USPS): free.",
     "livepatch": "Server security updates (Ubuntu Pro): free for personal use, up to 5 machines.",
+    "offsite_backup": "Off-site backup copies: Cloudflare's free allowance covers them. If another "
+    "company keeps yours, add its price.",
+    "smtp": "Email through another mail server: if it has a price, add it.",
     "heartbeat": "Outside monitoring: free plan. If yours is paid, add its price.",
+}
+
+
+# The other Keys and connections entries: no cost of their own, or counted in another row. A guard
+# test keeps every entry in a row, in QUIET or here.
+NO_COST = {
+    "ses": "the Amazon row",
+    "sms": "the Twilio row",
+    "twilio_verify": "the Twilio row",
+    "smtp2go": "its own row",
+    "stripe": "its own row",
+    "postgrid": "its own row",
+    "docupost": "its own row",
+    "click2mail": "its own row",
+    "ai": "the Gemini row",
+    "ai_model": "the Gemini row",
+    "cloudflare_billing": "the Cloudflare row",
+    "file_store_r2": "the Cloudflare row",
+    "offsite_readonly": "the same storage as offsite_backup",
+    "bounce": "a mailbox, typed in if it has a price",
+    "inbox": "a mailbox, typed in if it has a price",
+    "vendor_key": "made here",
+    "esign_seal": "made here",
+    "push": "made here",
+    "payments_live": "a switch",
+    "test_box": "made here",
 }
 
 
@@ -422,7 +480,10 @@ def end_price(pk: int, *, mistake: bool, actor, request=None):
         actor=actor,
         request=request,
         target=price,
-        metadata={"mistake": mistake, "last_month": f"{now:%Y-%m}"},
+        metadata={
+            "mistake": mistake,
+            "last_month": f"{price.last_month:%Y-%m}" if price.last_month else None,
+        },
     )
     return price
 

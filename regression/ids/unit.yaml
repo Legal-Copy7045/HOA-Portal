@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-42059
+# highest issued: UNIT-42070
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22161,3 +22161,14 @@ UNIT-42056: "core/tests/test_service_costs.py::test_nothing_on_the_page_enters_a
 UNIT-42057: "core/tests/test_service_costs.py::test_it_opens_from_system_administration_and_from_finance"
 UNIT-42058: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[service_costs]"
 UNIT-42059: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[service_costs]"
+UNIT-42060: "core/tests/test_service_costs.py::test_a_period_just_ended_is_read_to_its_end_when_the_new_one_has_no_lines"
+UNIT-42061: "core/tests/test_service_costs.py::test_a_late_billing_day_never_overwrites_an_older_month_with_a_piece_of_it"
+UNIT-42062: "core/tests/test_service_costs.py::test_two_reads_never_run_at_once"
+UNIT-42063: "core/tests/test_service_costs.py::test_every_failure_is_a_code_and_plain_words_and_keeps_the_last_figure[bad-request]"
+UNIT-42064: "core/tests/test_service_costs.py::test_every_failure_is_a_code_and_plain_words_and_keeps_the_last_figure[404]"
+UNIT-42065: "core/tests/test_service_costs.py::test_docupost_sandbox_letters_cost_nothing"
+UNIT-42066: "core/tests/test_service_costs.py::test_letters_mailed_after_the_postgrid_bill_was_entered_still_count"
+UNIT-42067: "core/tests/test_service_costs.py::test_every_connection_is_on_the_page_or_says_why_not"
+UNIT-42068: "core/tests/test_service_costs.py::test_a_price_that_has_not_started_offers_only_remove"
+UNIT-42069: "core/tests/test_service_costs.py::test_read_now_says_when_amazon_will_be_left_out"
+UNIT-42070: "core/tests/test_service_costs.py::test_read_now_with_nothing_connected_says_so"

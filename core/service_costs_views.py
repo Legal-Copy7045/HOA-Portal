@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 
 from audit.services import record_event
-from core import policy
+from core import policy, service_bills
 from core import service_costs as costs
 from core.money import parse_cents
 
@@ -65,6 +65,9 @@ def _read_now(request) -> None:
 
     from core.tasks import read_service_bills
 
+    if not service_bills.wanted():
+        messages.info(request, "No service with a bill to read is connected yet.")
+        return
     queued = True
     try:
         with transaction.atomic():
@@ -80,7 +83,15 @@ def _read_now(request) -> None:
     if not queued:
         messages.info(request, "The bills are already being read. Open this page again shortly.")
         return
-    messages.success(request, "Reading the bills now. Open this page again in a minute.")
+    until = service_bills.wait_until("amazon", timezone.now())
+    later = ""
+    if until and "amazon" in service_bills.wanted():
+        at = timezone.localtime(until)
+        later = (
+            f" Amazon charges for each read, so its bill can be read again after "
+            f"{at:%B} {at.day}, {at:%I:%M %p}."
+        ).replace(", 0", ", ")
+    messages.success(request, "Reading the bills now. Open this page again in a minute." + later)
 
 
 @login_required

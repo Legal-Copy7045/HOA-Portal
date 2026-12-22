@@ -68,10 +68,11 @@ def gemini_check(timestamp: int) -> int:
 
 
 @schedule.local("11 5 * * 1")  # Mondays (community time)
-@app.task(queue="maintenance", queueing_lock="read_service_bills")
+@app.task(queue="maintenance", queueing_lock="read_service_bills", lock="read_service_bills")
 def read_service_bills(timestamp: int) -> int:
     """D-SERVICE-COSTS: what Twilio, Amazon and Cloudflare charge, once a week (Amazon
-    charges a cent for each request) or on Read the bills now."""
+    charges a cent for each request) or on Read the bills now. One read at a time (``lock``),
+    so a second press never asks Amazon twice."""
     from core import service_bills
 
     return sum(1 for result in service_bills.read_all().values() if result == "ok")
