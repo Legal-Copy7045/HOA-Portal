@@ -237,7 +237,8 @@
    "title": "A lower PostGrid bill credits the wrong expense line, or prepares no journal entry, when the month's estimates come from board letters",
    "file": "comms/postgrid_trueup.py",
    "line": 201,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1102",
@@ -245,7 +246,8 @@
    "title": "Manual check MAN-1010 still expects phone codes to be refused when a Lookup package is missing",
    "file": "regression/manual.yaml",
    "line": 2286,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1152",
@@ -253,7 +255,8 @@
    "title": "With sign-ups open, owners still cannot set up phone codes: held_until_golive ignores signups_open",
    "file": "accounts/phone_signin.py",
    "line": 638,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1153",
@@ -261,7 +264,9 @@
    "title": "Closing sign-ups or switching the hold back on can deadlock with a second board member agreeing, or escape as a 500",
    "file": "comms/signups.py",
    "line": 138,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "same-instant race, nothing lost; queued",
+   "issue": "440"
   },
   {
    "id": "SIR-1154",
@@ -269,7 +274,8 @@
    "title": "A lower PostGrid bill credits the default postage line, not the line a board letter's invoice used",
    "file": "comms/postgrid_trueup.py",
    "line": 209,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1155",
@@ -277,7 +283,8 @@
    "title": "Two line checks that both answer when asked alone: the second answer's null erases the first, so the code is refused",
    "file": "accounts/twilio_verify.py",
    "line": 308,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1156",
@@ -285,7 +292,8 @@
    "title": "The key test says both SIM swaps and reassigned numbers go uncaught when only one check is off",
    "file": "core/credential_checks.py",
    "line": 1324,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   },
   {
    "id": "SIR-1157",
@@ -293,7 +301,8 @@
    "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
    "file": "regression/manual.yaml",
    "line": 2287,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 79aefb1"
   }
  ]
 }
