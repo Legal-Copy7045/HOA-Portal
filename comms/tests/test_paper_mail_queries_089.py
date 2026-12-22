@@ -37,7 +37,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # person records (operations.inspections.my_items), once per request.
 # D-LETTERS board +1: My items reads the board letters waiting on this
 # person (documents.board_letters.my_items), once per request.
-# 0.154.0 board +2: measured 215 once 0.152.0's sign-in changes joined D-LETTERS.
+# 0.152.0 board +2: My items' Set up payments entry costs 2 queries per request,
+# never per letter (215 with D-LETTERS above).
 BUDGET = {"board": 215, "manager": 96}
 
 
