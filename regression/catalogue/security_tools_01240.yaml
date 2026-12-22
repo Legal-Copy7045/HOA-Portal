@@ -3,3 +3,7 @@
   since: "0.124"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_weekly_scan\\.py::", "^ci:workflow security \\(zizmor\\)$", "^unit:core/tests/test_image_pins\\.py::test_(every_action_is_pinned|privacy_guard_runs)", "^unit:core/tests/test_full_check_workflow\\.py::test_same_database_and_browser"]
+- feature: "Dependency audit exceptions (owner 2026-12-22): an ignored advisory is named in CI's pip-audit step and the ci stage, with its reason, only until its end date (Pillow CVE-2026-137940 until 2027-01-15)"
+  since: "0.155.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_pip_audit_ignores\\.py::"]

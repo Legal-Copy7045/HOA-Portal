@@ -30,6 +30,10 @@ Owners can sign up and set up their payments before the portal takes any money: 
 - Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
 - The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
 
+### Maintenance
+
+- The dependency audit ignores one image-library advisory that has no fixed version and does not affect the portal, until January 15, 2027.
+
 ## 0.152.0 — 2026-12-21
 
 Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
