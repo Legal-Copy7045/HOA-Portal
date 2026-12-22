@@ -12,10 +12,10 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 - **BUG-002 / SIR-951 (low):** a pay page closes when the amount due changed while the page was being made.
 - **BUG-003 / SIR-952 (low):** a moved payment's refund receipt opens for the account the refund is on, without the payer's card digits.
 - **BUG-004 / SEC-001 / SIR-961 (low):** a board member's own-matter check covers the account a payment was moved to.
-- **EXP-001 / SIR-955, SIR-962 (low):** house numbers written in words, a hundred or more included, are removed before a question reaches the AI.
+- **EXP-001 / SIR-955, SIR-962 (low):** house numbers written in words before a street name, most of a hundred or more included, are removed before a question reaches the AI.
 - **SEC-002 / EXP-004 (low, info):** Make my account never shows a short mailbox name whole.
 - **SEC-003 (low):** the audit log names whoever printed a pay code.
 
 ## Catch-up (pre-production rule: edge cases, not blocking)
 
-- Issue #462: **EXP-002** (no audit row for pay pages a new start closed), **EXP-003** (`/verify/` in the Cloudflare policy), **SIR-953, SIR-954, SIR-958, SIR-985**.
+- Issue #462: **EXP-002** (no audit row for pay pages a new start closed), **EXP-003** (`/verify/` in the Cloudflare policy), **SIR-953, SIR-954, SIR-958, SIR-985, SIR-991, SIR-992, SIR-1001 to SIR-1003**.

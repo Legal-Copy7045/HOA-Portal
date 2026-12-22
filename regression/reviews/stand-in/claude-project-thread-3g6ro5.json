@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3g6ro5",
- "reviewed_commit": "a800f71bfd666c40a8a5c37481e6148353007cd9",
- "reviewed_at": "2026-12-22 11:54 UTC",
+ "reviewed_commit": "52be49d2aa9cb6a2fafb4d009e846fa5dbbab616",
+ "reviewed_at": "2026-12-22 12:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -446,6 +446,51 @@
    "line": 35,
    "outcome": "fixed",
    "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-991",
+   "severity": "low",
+   "title": "A lot, house or account number of a hundred or more in words, with no street name, still partly reaches the AI (SIR-962/984's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 231,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-992",
+   "severity": "low",
+   "title": "House numbers said with 'oh' or 'zero' ('one oh five') still leave part or all of the number and address in the text sent to the AI (SIR-962/984's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 228,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "A house or labelled number of a hundred or more in words, with no street after it, still leaves its tail in the text sent to the AI",
+   "file": "community/assistant.py",
+   "line": 226,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "'One oh five Oak Lane' and 'a thousand and five Oak Lane' still leave the first part of the house number",
+   "file": "community/assistant.py",
+   "line": 227,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "info",
+   "title": "The refund receipt of a moved payment still shows the new account's owner the payer's payment receipt number",
+   "file": "payments/refund_receipts.py",
+   "line": 325,
+   "outcome": "catch-up",
+   "issue": "#462"
   }
  ]
 }
