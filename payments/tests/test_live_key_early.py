@@ -22,7 +22,7 @@ from ledger import services as ledger
 from payments import autopay, checkout, pay_codes, providers, saved_bank, stripe_api
 from payments.models import PendingCheckout
 from payments.services import online_payments_enabled
-from payments.tests import test_autopay, test_saved_bank
+from payments.tests import test_autopay, test_pay_codes, test_saved_bank
 
 pytestmark = pytest.mark.django_db
 
@@ -199,6 +199,8 @@ def test_no_saved_bank_payment_uses_a_held_key(client, w, settings):
 def test_no_pay_code_payment_uses_a_held_key(client, w, settings):
     """The public pay page: closed, and its service refuses too."""
     FeatureSetting.objects.create(key=pay_codes.FEATURE, enabled=True)
+    # A code only works while nobody at the home has a login (0.161).
+    test_pay_codes._no_login(w)
     raw = pay_codes.issue(w["lot"])
     row = pay_codes.find(raw)
     assert client.get(reverse("pay_code_open", args=[raw])).status_code == 302
