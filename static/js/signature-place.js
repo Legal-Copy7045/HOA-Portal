@@ -352,8 +352,9 @@
           };
           img.src = answer.src;
         } else if (Date.now() - started > GIVE_UP) {
-          words("The page is taking longer than usual.", true);
+          words(answer.words || "The page is taking longer than usual.", true);
         } else {
+          if (answer.words) words(answer.words);
           window.setTimeout(function () {
             if (current === number) fetchPage(number, started);
           }, ASK_EVERY);

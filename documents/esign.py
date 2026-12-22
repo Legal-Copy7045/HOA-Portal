@@ -753,8 +753,8 @@ def send(
         raise EsignError("That document has no file yet.")
     if expected_version is not None and version.pk != expected_version:
         raise EsignError(
-            "The document has a newer version than the one the signatures were placed on: send "
-            "the document again."
+            "The document has a newer version than the one being sent for signature: send the "
+            "document again."
         )
     _data, pages = _sendable(version)
     title = title or document.title
@@ -1121,10 +1121,15 @@ def replace_signer(
         before = _ready_ids(envelope)
         # A board letter prints each signer's name and office under their
         # line, so a replacement's picture would sit above someone else's
-        # name: it goes on the certificate only (a preset spot carries over).
+        # name: it goes on the certificate only. So does a place clicked on a
+        # page (D-ESIGN-PLACE), usually a line naming its signer, unless the
+        # same office signs there. A preset spot carries over.
+        from documents.esign_place import PLACE
         from documents.models import BoardLetterEvent
 
         keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        if envelope.spot_choice == PLACE and not use_office:
+            keep_spot = False
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
             envelope=envelope,
             position=slot.position,
@@ -1267,12 +1272,8 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
     check_file(file)
-    signers = [
-        Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
-        for s in st.slots
-    ]
     try:
-        services.add_version(
+        version = services.add_version(
             envelope.document,
             file=file,
             note=f"Changed for signing (replaces signing {envelope.ref})",
@@ -1281,15 +1282,22 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         )
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
-    envelope.document.refresh_from_db()
-    if not services.downloadable(envelope.document.current_version):
+    if not services.downloadable(version):
         raise EsignError(
             "The changed file is in the library, but it has not passed its malware scan yet. Once "
             "the library shows it as available, cancel this signing and send the document again."
         )
-    data, pages = _sendable(envelope.document.current_version)
-    spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
+    data, pages = _sendable(version)
     with transaction.atomic():  # canceled only when the new one is sent
+        envelope = _locked(envelope)
+        st = state(envelope)  # a signer may have been replaced meanwhile
+        if st.status == CANCELLED:
+            raise EsignError("This envelope was canceled: send the document again instead.")
+        signers = [
+            Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
+            for s in st.slots
+        ]
+        spots = esign_place.carried(envelope, [s.slot.spot for s in st.slots], data, pages)
         if st.is_open:
             cancel(
                 envelope,
@@ -1312,7 +1320,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
             supersedes=envelope,
             spots=spots,
             spot_preset=envelope.spot_choice,
-            expected_version=envelope.document.current_version_id,
+            expected_version=version.pk,
             request=request,
         )
 

@@ -380,7 +380,9 @@ def test_a_draft_is_its_senders_alone(client, board, signer1, library_doc, asked
     for user in (signer1, owner, manager):
         fresh(client, user)
         assert client.get(reverse("signature_place", args=[draft.pk])).status_code == 404
-        assert client.post(reverse("signature_place", args=[draft.pk]), where).status_code == 404
+        # As for one already sent: nothing is said about whose it is.
+        answer = client.post(reverse("signature_place", args=[draft.pk]), where)
+        assert answer.status_code == (404 if user in (owner, manager) else 302)
         for name, how in (("page", client.post), ("picture", client.get)):
             url = reverse(f"signature_place_{name}", args=[draft.pk, 3])
             assert how(url).status_code == 404, (user, name)
@@ -515,6 +517,8 @@ def test_an_upload_waiting_for_its_scan_is_filed_once_and_sent_after_it(
     draft = SigningDraft.objects.get()
     assert response.url == reverse("signature_place", args=[draft.pk])
     assert draft.pages == 3
+    answer = client.post(reverse("signature_place_page", args=[draft.pk, 3])).json()
+    assert answer["state"] == "waiting" and "malware scan" in answer["words"]
     assert esign_place.draw(SigningDraftPage.objects.get().pk, image=blank) == "try later"
     where = places((signer1, 3, 0.5, 0.75))
     with pytest.raises(esign.EsignError, match="malware scan"):
@@ -743,6 +747,55 @@ def test_a_file_refused_by_a_later_scan_or_archived_is_said(client, board, signe
     assert "malware scan refused" in answer["words"]
 
 
+def test_a_replacement_by_name_signs_on_the_certificate(
+    board, signer1, signer2, library_doc, asked
+):
+    draft = start(board, library_doc, [signer1])
+    where = places((signer1, 3, 0.5, 0.75))
+    envelope = esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    new = esign.replace_signer(
+        slot_of(envelope, signer1), actor=board, person=person_of(signer2), reason="Moved away"
+    )
+    assert new.spot is None
+
+
+def test_a_signer_replaced_during_the_upload_is_the_one_asked(
+    board, signer1, signer2, library_doc, asked, monkeypatch
+):
+    draft = start(board, library_doc, [signer1])
+    where = places((signer1, 3, 0.5, 0.75))
+    envelope = esign_place.send(draft, actor=board, places=where, seen=seen(draft))
+    store = documents.add_version
+
+    def slow(*args, **kw):
+        esign.replace_signer(
+            slot_of(envelope, signer1), actor=board, person=person_of(signer2), reason="Moved"
+        )
+        return store(*args, **kw)
+
+    monkeypatch.setattr(documents, "add_version", slow)
+    new = esign.new_version(envelope, actor=board, file=real_pdf(pages=3, text="Changed"))
+    assert [s.slot.user for s in esign.state(new).slots] == [signer2]
+
+
+def test_an_unreadable_page_is_tried_once_more_later(
+    client, board, signer1, library_doc, asked, django_capture_on_commit_callbacks
+):
+    draft = start(board, library_doc, [signer1])
+    row = SigningDraftPage.objects.get()
+    esign_place.draw(row.pk, image=lambda data, number: None)
+    asked.clear()
+    fresh(client, board)
+    url = reverse("signature_place_page", args=[draft.pk, 3])
+    assert client.post(url).json()["state"] == "problem"
+    SigningDraftPage.objects.update(
+        asked_at=timezone.now() - esign_place.ASK_AGAIN - datetime.timedelta(seconds=1)
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        assert client.post(url).json()["state"] == "waiting"
+    assert asked == [row.pk]
+
+
 def test_a_page_asked_while_the_draft_is_sent_is_not_found(
     client, board, signer1, library_doc, asked, monkeypatch
 ):
@@ -804,6 +857,12 @@ def test_a_file_the_portal_cannot_sign_is_refused_before_it_is_filed(
 def test_put_away_after_it_was_sent_says_so(client, board, signer1, library_doc, asked):
     draft = start(board, library_doc, [signer1])
     SigningDraft.objects.all().delete()  # sent in another tab
+    fresh(client, board)
+    url = reverse("signature_place", args=[draft.pk])
+    for action in ("discard", "send"):
+        html = client.post(url, {"action": action}, follow=True).content.decode()
+        assert "already sent or put away" in html
+    assert client.get(url).status_code == 404
     assert esign_place.discard(draft, actor=board) is False
     assert not AuditEvent.objects.filter(action="esign.placing_dropped").exists()
 

@@ -178,6 +178,12 @@ def _draft(request, pk):
 @login_required
 def signature_place(request, pk):
     """The PDF's pages: click where each signature goes, then send."""
+    if request.method == "POST":
+        # Sent or put away in another tab: said, whoever's draft it was.
+        _board(request, "esign.send")
+        if not esign_place.drafts(request.user).filter(pk=pk).exists():
+            messages.warning(request, "This was already sent or put away.")
+            return redirect("signatures")
     draft = _draft(request, pk)
     places = refused = ""
     if request.method == "POST":
@@ -252,6 +258,11 @@ def signature_place_page(request, pk, number):
         }
     else:
         answer = {"state": "waiting"}
+        if not services.downloadable(draft.version):
+            answer["words"] = (
+                "This file is waiting for its malware scan. You can come back to it later: it is "
+                "on Signatures, under Not sent yet."
+            )
     response = JsonResponse(answer)
     response["Cache-Control"] = "private, no-store"
     return response

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-fu1bhc",
- "reviewed_commit": "0553f4367444a6258b5449f51d8e994f73e016ef",
- "reviewed_at": "2026-12-22 19:59 UTC",
+ "reviewed_commit": "c550b99ea1234dc5ba1a430cf381aa3fe846a5f0",
+ "reviewed_at": "2026-12-22 20:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -12,7 +12,7 @@
    "file": "documents/esign.py",
    "line": 1293,
    "outcome": "fixed",
-   "note": "The choice is recorded on the envelope (spot_choice); a preset is worked out again on each new file"
+   "note": "Clicked places stay on their own page number; places are fitted to the new page and an overlapping one goes to the certificate"
   },
   {
    "id": "SIR-002",
@@ -21,7 +21,7 @@
    "file": "documents/esign.py",
    "line": 448,
    "outcome": "fixed",
-   "note": "page_count reads each page's turn too"
+   "note": "Page sizes are read before the upload is filed; PdfProblem becomes a plain message"
   },
   {
    "id": "SIR-003",
@@ -37,9 +37,12 @@
    "severity": "low",
    "title": "A passing failure while drawing a page is kept as permanent",
    "file": "documents/esign_place.py",
-   "line": 226,
+   "line": 246,
    "outcome": "fixed",
-   "note": "A passing failure is tried again after a short wait"
+   "history": [
+    "fixed: A passing failure is tried again after a short wait"
+   ],
+   "note": "A passing failure is tried again after a short wait; an unreadable page once more on a later visit"
   },
   {
    "id": "SIR-005",
@@ -109,9 +112,12 @@
    "severity": "low",
    "title": "One failed drawing marks the page unreadable for the draft's whole life",
    "file": "documents/esign_place.py",
-   "line": 227,
+   "line": 246,
    "outcome": "fixed",
-   "note": "As SIR-004; never over a drawn picture"
+   "history": [
+    "fixed: As SIR-004; never over a drawn picture"
+   ],
+   "note": "As SIR-004"
   },
   {
    "id": "SIR-508",
@@ -174,7 +180,7 @@
    "file": "documents/esign_place.py",
    "line": 345,
    "outcome": "fixed",
-   "note": "The stage is exactly the picture's height; checked in a browser on wide and strip pages"
+   "note": "The choice is recorded on the envelope (spot_choice); a preset is worked out again on each new file"
   },
   {
    "id": "SIR-515",
@@ -183,7 +189,7 @@
    "file": "documents/esign_pdf.py",
    "line": 49,
    "outcome": "fixed",
-   "note": "As SIR-001"
+   "note": "page_count reads each page's turn too"
   },
   {
    "id": "SIR-516",
@@ -192,7 +198,7 @@
    "file": "static/css/site.css",
    "line": 1036,
    "outcome": "fixed",
-   "note": "As SIR-001"
+   "note": "The stage is exactly the picture's height; checked in a browser on wide and strip pages"
   },
   {
    "id": "SIR-517",
@@ -201,7 +207,7 @@
    "file": "documents/esign_place.py",
    "line": 326,
    "outcome": "fixed",
-   "note": "expected_version passed; cancel and send in one transaction"
+   "note": "As SIR-514"
   },
   {
    "id": "SIR-518",
@@ -210,7 +216,7 @@
    "file": "documents/esign_place.py",
    "line": 350,
    "outcome": "fixed",
-   "note": "Drafts locked before their pages"
+   "note": "As SIR-514"
   },
   {
    "id": "SIR-519",
@@ -219,7 +225,7 @@
    "file": "documents/esign.py",
    "line": 1298,
    "outcome": "fixed",
-   "note": "Answered as not found"
+   "note": "expected_version passed; cancel and send in one transaction"
   },
   {
    "id": "SIR-520",
@@ -228,7 +234,7 @@
    "file": "documents/retention.py",
    "line": 717,
    "outcome": "fixed",
-   "note": "Its own words on the page and on Send"
+   "note": "Drafts locked before their pages"
   },
   {
    "id": "SIR-521",
@@ -237,7 +243,7 @@
    "file": "documents/esign_place.py",
    "line": 198,
    "outcome": "fixed",
-   "note": "Refused on Send"
+   "note": "Answered as not found"
   },
   {
    "id": "SIR-522",
@@ -246,7 +252,7 @@
    "file": "documents/esign_place.py",
    "line": 227,
    "outcome": "fixed",
-   "note": "Four IDs, one per person"
+   "note": "Its own words on the page and on Send"
   },
   {
    "id": "SIR-523",
@@ -255,7 +261,7 @@
    "file": "documents/esign_place.py",
    "line": 148,
    "outcome": "fixed",
-   "note": "Only while waiting for the signature"
+   "note": "Refused on Send"
   },
   {
    "id": "SIR-524",
@@ -263,7 +269,8 @@
    "title": "The new scenario's stable ID names a check that never runs",
    "file": "regression/ids/scenarios.yaml",
    "line": 6665,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Four IDs, one per person"
   },
   {
    "id": "SIR-525",
@@ -271,7 +278,71 @@
    "title": "A canceled or declined signing still says 'signature goes on page N'",
    "file": "templates/documents/esign/detail.html",
    "line": 20,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Only while waiting for the signature"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "info",
+   "title": "Migration 0025 skips 0024 and will be a second leaf next to 0024_board_letter_send_steps",
+   "file": "documents/migrations/0025_signing_drafts.py",
+   "line": 11,
+   "outcome": "not-real",
+   "note": "Correct on this branch; the pull request and the notes tell the release to make 0025 depend on 0024"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "new_version uses the signers read before the lock: a signer replaced meanwhile is asked again",
+   "file": "documents/esign.py",
+   "line": 1262,
+   "outcome": "fixed",
+   "note": "Signers and places are read again under the lock"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "new_version sends the document's newest version, which need not be the file just uploaded",
+   "file": "documents/esign.py",
+   "line": 1284,
+   "outcome": "fixed",
+   "note": "The uploaded version itself is sent"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "Send or Put away on a draft already sent gives a bare 404, not 'This was already sent or put away'",
+   "file": "documents/esign_views.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "Said on Signatures, the same for any missing draft"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "After a changed version, a signature that lost its place is not shown, though the message says to check below",
+   "file": "templates/documents/esign/detail.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "Says the certificate page"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "The placing page never says that the file is waiting for its malware scan",
+   "file": "documents/esign_place.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "The waiting scan is said"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "A replacement signer keeps a place clicked on the first signer's own signature line",
+   "file": "documents/esign.py",
+   "line": 1127,
+   "outcome": "fixed",
+   "note": "A replacement by name goes to the certificate page"
   }
  ]
 }

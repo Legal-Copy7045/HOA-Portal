@@ -191,7 +191,8 @@ def purge(now=None) -> int:
 
 def ask_page(draft: SigningDraft, number: int) -> SigningDraftPage:
     """The picture of one page, asked from the worker the first time (and
-    again when it never came)."""
+    again when it never came, or a while after a drawing that failed: the
+    worker may only have been short of memory)."""
     from documents.tasks import draw_signing_page
 
     if not 1 <= number <= draft.pages:
@@ -203,11 +204,16 @@ def ask_page(draft: SigningDraft, number: int) -> SigningDraftPage:
         )
     except IntegrityError as exc:  # sent or put away this moment
         raise EsignError("This was already sent or put away.") from exc
-    if not new and not page.png and not page.problem and page.asked_at < now - ASK_AGAIN:
+    failed = page.problem not in ("", "unreadable")
+    if not new and not page.png and not failed and page.asked_at < now - ASK_AGAIN:
         # Only one of several requests at once asks again.
         new = bool(
-            SigningDraftPage.objects.filter(pk=page.pk, asked_at=page.asked_at).update(asked_at=now)
+            SigningDraftPage.objects.filter(pk=page.pk, asked_at=page.asked_at).update(
+                asked_at=now, problem=""
+            )
         )
+        if new:
+            page.problem = ""
     if new:
         transaction.on_commit(lambda: draw_signing_page.defer(page_id=page.pk))
     return page
