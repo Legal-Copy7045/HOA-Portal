@@ -1,0 +1,317 @@
+"""Board letters pages (D-LETTERS): the list, write and change a letter,
+its page (comments, agree the wording, send for signing, mail), the print
+preview and the signed copy. Board only (``letters.view``); everyone else
+404. The services decide everything (``documents.board_letters``)."""
+
+from __future__ import annotations
+
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from audit.services import record_event
+from core import approval_rules, policy
+from documents import board_letters as bl
+from documents.models import SigningOrder
+
+
+def _board(request, action: str = "letters.view") -> None:
+    if not policy.can(request.user, action):
+        raise Http404
+
+
+class LetterForm(forms.Form):
+    recipient_name = forms.CharField(
+        max_length=120, label="To", help_text="A person or a company, as it goes on the envelope."
+    )
+    recipient_address = forms.CharField(
+        max_length=400,
+        label="Mailing address",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text='Street lines, then "City, ST 12345".',
+    )
+    subject = forms.CharField(max_length=200, label="Subject")
+    salutation = forms.CharField(
+        max_length=120, required=False, label="Greeting", initial="Dear Sir or Madam:"
+    )
+    body = forms.CharField(
+        max_length=12000,
+        label="Letter",
+        widget=forms.Textarea(attrs={"rows": 14}),
+        help_text="Leave a blank line between paragraphs.",
+    )
+    closing = forms.CharField(max_length=60, label="Closing", initial="Sincerely,")
+    certified_note = forms.BooleanField(
+        required=False, label='Print "CERTIFIED AND REGULAR MAIL" beside the address'
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = bl.signer_choices()
+        for i in range(1, bl.MAX_SIGNER_LINES + 1):
+            self.fields[f"signer_{i}"] = forms.ChoiceField(
+                choices=choices, required=False, label=f"Signer {i}"
+            )
+
+    def signer_fields(self):
+        return [self[f"signer_{i}"] for i in range(1, bl.MAX_SIGNER_LINES + 1)]
+
+    def values(self) -> dict:
+        d = self.cleaned_data
+        return {
+            "recipient_name": d["recipient_name"],
+            "recipient_address": d["recipient_address"],
+            "subject": d["subject"],
+            "salutation": d["salutation"],
+            "body": d["body"],
+            "closing": d["closing"],
+            "certified_note": d["certified_note"],
+            "signers": [d.get(f"signer_{i}") or "" for i in range(1, bl.MAX_SIGNER_LINES + 1)],
+        }
+
+
+def _initial(version) -> dict:
+    out = {
+        "recipient_name": version.recipient_name,
+        "recipient_address": version.recipient_address,
+        "subject": version.subject,
+        "salutation": version.salutation,
+        "body": version.body,
+        "closing": version.closing,
+        "certified_note": version.certified_note,
+    }
+    for i, line in enumerate(version.signers, start=1):
+        out[f"signer_{i}"] = line
+    return out
+
+
+@login_required
+def board_letters(request):
+    _board(request)
+    rows = [bl.state(letter) for letter in bl.letters(request.user)[:200]]
+    return render(
+        request,
+        "documents/letters/list.html",
+        {
+            "open": [r for r in rows if r.end is None],
+            "done": [r for r in rows if r.end is not None][:50],
+            "can_write": policy.can(request.user, "letters.write"),
+        },
+    )
+
+
+@login_required
+def board_letter_new(request):
+    _board(request, "letters.write")
+    form = LetterForm(request.POST or None, initial={"signer_1": "office:president"})
+    if request.method == "POST" and form.is_valid():
+        try:
+            letter = bl.create(actor=request.user, request=request, **form.values())
+        except bl.LetterError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Letter {letter.ref} saved as a draft for the board.")
+            return redirect("board_letter", pk=letter.pk)
+    return render(request, "documents/letters/edit.html", {"form": form, "letter": None})
+
+
+@login_required
+def board_letter_edit(request, pk):
+    _board(request, "letters.write")
+    letter = bl.get(request.user, pk)
+    st = bl.state(letter)
+    if not st.editable:
+        messages.error(request, "This letter can't change now.")
+        return redirect("board_letter", pk=letter.pk)
+    form = LetterForm(request.POST or None, initial=_initial(st.version))
+    if request.method == "POST" and form.is_valid():
+        try:
+            version = bl.revise(letter, actor=request.user, request=request, **form.values())
+        except bl.LetterError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request, f"Saved as version {version.number}. The board agrees the new wording."
+            )
+            return redirect("board_letter", pk=letter.pk)
+    return render(
+        request, "documents/letters/edit.html", {"form": form, "letter": letter, "st": st}
+    )
+
+
+@login_required
+def board_letter(request, pk):
+    _board(request)
+    letter = bl.get(request.user, pk)
+    st = bl.state(letter)
+    signers, warnings = ([], [])
+    try:
+        signers, warnings = bl.resolve_signers(st.version)
+    except bl.LetterError as exc:
+        warnings = [str(exc)]
+    ready, why = bl.service_status(request) if st.status == bl.SIGNED else (False, "")
+    from comms import print_mail
+    from operations.models import ExpenseCategory
+
+    return render(
+        request,
+        "documents/letters/detail.html",
+        {
+            "letter": letter,
+            "st": st,
+            "versions": list(letter.versions.order_by("-number")),
+            "comments": [e for e in st.events if e.kind == "comment"],
+            "test_sends": [e for e in st.events if e.kind == "mailed_service" and not e.live],
+            "signers": signers,
+            "warnings": warnings,
+            "can_write": policy.can(request.user, "letters.write"),
+            "can_agree": policy.can(request.user, "letters.agree"),
+            "can_send": policy.can(request.user, "esign.send"),
+            "can_mail": policy.can(request.user, "mail.print"),
+            "wrote_it": st.version.created_by_id == request.user.pk,
+            # The writer gets the button only when the rule lets them agree
+            # alone now (setup mode, the sole board member, the row's value).
+            "agree_alone": st.version.created_by_id == request.user.pk
+            and approval_rules.starter_could_finish(
+                bl.AGREE_RULE, request.user, started_at=st.version.created_at
+            ),
+            "orders": SigningOrder.choices,
+            "mail_classes": bl.MAIL_CLASSES,
+            "service_ready": ready,
+            "service_why": why,
+            "categories": ExpenseCategory.objects.filter(active=True).order_by("code")
+            if st.status == bl.SIGNED
+            else [],
+            "default_category": print_mail.default_category() if st.status == bl.SIGNED else None,
+        },
+    )
+
+
+def _date(value: str):
+    import datetime
+
+    try:
+        return datetime.date.fromisoformat(value) if value else None
+    except ValueError:
+        raise bl.LetterError("Enter the date as YYYY-MM-DD.") from None
+
+
+@login_required
+@require_POST
+def board_letter_action(request, pk):
+    _board(request)
+    letter = bl.get(request.user, pk)
+    action = request.POST.get("action", "")
+    try:
+        if action == "comment":
+            bl.comment(
+                letter, actor=request.user, text=request.POST.get("text", ""), request=request
+            )
+            messages.success(request, "Comment added.")
+        elif action == "agree":
+            try:
+                number = int(request.POST.get("version", ""))
+            except ValueError:
+                raise bl.LetterError("Open the letter again and agree.") from None
+            bl.agree(letter, actor=request.user, version_number=number, request=request)
+            messages.success(request, "Wording agreed. It can be sent for signing now.")
+        elif action == "send":
+            envelope = bl.send_for_signing(
+                letter,
+                actor=request.user,
+                order=request.POST.get("order", "any"),
+                due_on=_date(request.POST.get("due_on", "")),
+                message=request.POST.get("message", ""),
+                send_anyway=request.POST.get("send_anyway") == "on",
+                request=request,
+            )
+            messages.success(request, f"Sent for signing (signing {envelope.ref}).")
+        elif action == "mail_service":
+            from operations.models import ExpenseCategory
+
+            category = ExpenseCategory.objects.filter(
+                active=True, pk=request.POST.get("category") or 0
+            ).first()
+            event = bl.mail_by_service(
+                letter,
+                actor=request.user,
+                mail_class=request.POST.get("mail_class", ""),
+                category=category,
+                request=request,
+            )
+            messages.success(
+                request,
+                "Sent to PostGrid: it prints and mails it."
+                if event.live
+                else "PostGrid's test mode accepted it: nothing was mailed, and the letter is "
+                "still ready to mail. Switch PostGrid to live to mail it, or print it and mail "
+                "it by hand.",
+            )
+        elif action == "mailed_hand":
+            bl.mailed_by_hand(
+                letter,
+                actor=request.user,
+                mailed_on=_date(request.POST.get("mailed_on", "")),
+                mail_class=request.POST.get("mail_class", ""),
+                request=request,
+            )
+            messages.success(request, "Marked as mailed by hand.")
+        elif action == "set_aside":
+            bl.set_aside(
+                letter, actor=request.user, reason=request.POST.get("reason", ""), request=request
+            )
+            messages.success(request, "Put aside: it won't be sent.")
+        else:
+            raise Http404
+    except PermissionDenied:
+        raise Http404 from None
+    except bl.LetterError as exc:
+        messages.error(request, str(exc))
+    return redirect("board_letter", pk=letter.pk)
+
+
+def _pdf(data: bytes, filename: str, *, inline: bool) -> HttpResponse:
+    response = HttpResponse(data, content_type="application/pdf")
+    disposition = "inline" if inline else "attachment"
+    response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
+
+
+@login_required
+def board_letter_preview(request, pk):
+    """The current wording as it prints, dated today, signature lines empty."""
+    _board(request)
+    letter = bl.get(request.user, pk)
+    try:
+        data = bl.preview_pdf(letter, request.user)
+    except bl.LetterError as exc:
+        messages.error(request, str(exc))
+        return redirect("board_letter", pk=letter.pk)
+    return _pdf(data, f"letter-{letter.ref}-draft.pdf", inline=True)
+
+
+@login_required
+def board_letter_signed(request, pk):
+    """The signed copy (the original with the signatures, and its certificate
+    page): print it, or keep it."""
+    _board(request)
+    letter = bl.get(request.user, pk)
+    st = bl.state(letter)
+    if st.signed is None:
+        raise Http404
+    data = bl.signed_bytes(st)
+    record_event(  # every download of a document is audited (as on the signing's page)
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=st.envelope,
+        metadata={"envelope_id": st.envelope.pk, "which": "signed"},
+    )
+    return _pdf(data, f"letter-{letter.ref}-signed.pdf", inline=False)

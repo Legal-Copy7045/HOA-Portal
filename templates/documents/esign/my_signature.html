@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal static %}
+{% block title %}My signature · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>My signature</h1><p class="lede">The picture placed on documents you sign in the portal, like signing on paper. Choose your name in a handwriting style or draw it.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'my_profile' %}">{% icon "user" %} My profile</a></div></div>
+
+  <section class="card" data-testid="my-signature-now"><h2>Your saved signature</h2>
+    {% if saved_picture %}<img class="signature-saved" src="{% url 'signature_picture' saved_picture.pk %}" alt="Your saved signature" data-testid="saved-signature">
+      <p class="small muted">Saved {{ saved_picture.created_at|date:"M j, Y" }} · {{ saved_picture.get_style_display }}. Documents you already signed keep the signature they were signed with.</p>
+      <form method="post">{% csrf_token %}<div class="form-actions"><button type="submit" name="action" value="remove" class="secondary">Remove my saved signature</button></div></form>
+    {% else %}<p>You have no saved signature yet. Choose one below, or choose when you next sign.</p>{% endif %}
+  </section>
+
+  <section class="card" data-testid="my-signature-change"><h2>{% if saved_picture %}Change it{% else %}Choose your signature{% endif %}</h2>
+    <p class="small muted">The styles write your name as the portal has it{% if person %}: {{ person.display_name }}{% endif %}. Signing still needs your typed full name and your consent each time; the picture is how it looks on the page.</p>
+    <form method="post" autocomplete="off">{% csrf_token %}
+      {% include "documents/esign/_picture_choice.html" with with_none=False with_save=False hide_saved=True picture_default=first_style %}
+      <div class="form-actions"><button type="submit" name="action" value="adopt">Save as my signature</button></div>
+    </form>
+  </section>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/signature-pad.js' %}"></script>{% endblock %}
