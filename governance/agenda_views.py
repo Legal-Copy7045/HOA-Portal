@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from audit.services import record_event
 from community.rules import BOARD_ITEM_KINDS
 from core import conflicts, fresh_mfa, policy
 from governance import agenda, agenda_sources
@@ -339,6 +340,64 @@ def _source_link(item) -> tuple[str, str]:
     return "", ""
 
 
+def _vote_record_context(decision) -> dict | None:
+    """Whether the decision has a vote record to download, and the kept one."""
+    from governance import vote_record
+
+    result = getattr(decision, "result", None) if decision is not None else None
+    if result is None or not vote_record.eligible(result):
+        return None
+    return {"record": vote_record.record_for(result), "verify_on": vote_record.verify_on()}
+
+
+@login_required
+@require_POST
+def agenda_vote_record(request, pk):
+    """The adopted decision's PDF record (D-VOTE-RECORD): made the first time
+    anyone asks for it, then the same kept file every time."""
+    from django.http import FileResponse
+
+    from documents import services as documents
+    from governance import vote_record
+
+    item = _item_or_404(request.user, pk)
+    decision = agenda.latest_decision(item)
+    result = getattr(decision, "result", None) if decision is not None else None
+    if result is None or not vote_record.eligible(result):
+        raise Http404
+    try:
+        record = vote_record.get_or_make(result, actor=request.user, request=request)
+    except vote_record.RecordError as exc:
+        messages.error(request, str(exc))
+        return redirect("agenda_item", pk=item.pk)
+    if not documents.downloadable(record.version):
+        messages.error(
+            request,
+            "This file was disposed of under the records retention schedule. Its record is kept."
+            if documents.disposed(record.version)
+            else "The vote record can't be downloaded until it passes a malware scan. "
+            "Try again in a few minutes.",
+        )
+        return redirect("agenda_item", pk=item.pk)
+    record_event(
+        "agenda.vote_record_opened",
+        actor=request.user,
+        request=request,
+        target=item,
+        metadata={"decision_id": decision.pk, "record_id": record.pk},
+    )
+    response = FileResponse(
+        record.version.file.open("rb"),
+        as_attachment=True,
+        filename=f"vote-record-{record.ref}.pdf",
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
+
+
 @login_required
 def agenda_item(request, pk):
     item = _item_or_404(request.user, pk)
@@ -428,6 +487,7 @@ def agenda_item(request, pk):
             "decisions": list(BoardDecision.objects.filter(item=item).order_by("-pk")),
             "decision": decision,
             "summary": agenda._decision_summary(item, with_names=True),
+            "vote_record": _vote_record_context(decision),
             "open_consent": open_consent,
             "tally": tally,
             "can_sign": can_sign,

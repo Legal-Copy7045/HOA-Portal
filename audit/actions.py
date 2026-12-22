@@ -1070,6 +1070,15 @@ _SPECS = [
         "signers",
         "seated",
     ),
+    # D-VOTE-RECORD (owner 2026-12-22): the PDF record of a board decision,
+    # made on its first download and kept.
+    _spec(
+        "agenda.vote_record_made",
+        "Board vote record made (first download)",
+        "decision_id",
+        "record_id",
+    ),
+    _spec("agenda.vote_record_opened", "Board vote record downloaded", "decision_id", "record_id"),
     _spec("agenda.source_applied", "Board decision applied to its source", "item_id", "ok"),
     _spec("agenda.reordered", "Meeting agenda reordered", "meeting_id"),
     _spec("agenda.minutes_notes_saved", "Minutes notes saved", "meeting_id"),
@@ -3777,7 +3786,14 @@ _SPECS = [
         "count",
     ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
-    _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),
+    _spec(
+        "esign.verified",
+        "Signed document checked",
+        "outcome",
+        "envelope_id",
+        "resale_id",
+        "record_id",
+    ),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
     # The test box and the masked production copy (D132). Ids, stamps and
     # job names only.
