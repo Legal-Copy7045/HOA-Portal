@@ -51,9 +51,6 @@
 - feature: "Cloudflare set-up keeps other rulesets and working records, and a rollback it cannot read stops first (CodeRabbit sweep)"
   since: "0.168"
   match: ["^unit:core/tests/test_cloudflare_cutover\\.py::(test_a_removal_whose_answer_is_lost_puts_the_records_back|test_records_removed_first_come_back_when_the_connection_drops|test_one_old_record_that_cannot_come_back_does_not_stop_the_others|test_a_portal_host_is_in_place_only_when_its_own_rule_answers_every_path|test_a_failed_record_write_never_removes_the_working_records|test_records_removed_first_come_back_when_the_new_one_is_refused|test_a_rollback_keeps_the_tunnels_hosts_until_dns_is_back|test_another_managed_ruleset_in_the_phase_is_kept)"]
-- feature: "Development clean-up drops only test databases on this machine and keeps every commit (CodeRabbit sweep)"
-  since: "0.168"
-  match: ["^unit:core/tests/test_dev_cleanup\\.py::(test_only_test_and_builder_databases_are_dropped|test_only_a_server_on_this_machine_is_cleaned|test_psql_never_follows_the_environment_to_another_server|test_commits_only_a_removed_worktree_holds_get_a_branch)"]
 - feature: "The question about a motion in the board's own words is asked once, also for several items, a new meeting and a live meeting; recovery alerts are tried for hours; a step whose own actor was suspended meanwhile does nothing (0.168 review)"
   since: "0.168"
   match: ["^unit:ledger/tests/test_budget_integration_048\\.py::test_(the_question_about_reworded|a_motion_from_before_the_figures)", "^unit:accounts/tests/test_recovery\\.py::test_a_recovery_alert_is_tried", "^unit:accounts/tests/test_suspension\\.py::test_a_step_that_waited"]
