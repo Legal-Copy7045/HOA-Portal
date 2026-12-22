@@ -180,7 +180,7 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 
 ## Annual Board Letter (D128)
 
-**Where:** Board Mode → **Board letters** → **New letter** → **Annual Board Letter**. Board only. It is one type of board letter: a letter already started, published or not being sent is on the Board letters list with the others.
+**Where:** the **Board letters** page (Board Mode) → **New letter** → **Annual Board Letter**. Board only. It is one type of board letter: a letter already started, published or not being sent is on the Board letters list with the others.
 
 1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it: one table by section with each fact, its value, **Leave out** and where it came from; facts the portal cannot give (for example years before the imported history) are shown as notes to fill in the letter by hand. Approve, Save and Compute again are under the table.
 2. **Draft**: Gemini writes from the approved sheet and a style brief (without a key, a template draft). Every number must be in the sheet; an unverified number is marked and blocks sending.
@@ -235,7 +235,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Board letters (D-LETTERS)
 
-**Where:** Board Mode → **Board letters**. Board only (owners and the manager get Not found).
+**Where:** the **Board letters** page (Board Mode; its tile is on the section's overview). Board only (owners and the manager get Not found).
 
 **Two types, one list.** **To a person or company** is described here (feature: Electronic signatures). **Annual Board Letter** is the year-end letter to every owner, with its own steps ([Annual Board Letter](#annual-board-letter-d128)); it stays when Electronic signatures is switched off. **New letter** opens the first type, with the other beside it at the top. Finished letters of both types are under **Finished letters**.
 

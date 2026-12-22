@@ -97,7 +97,7 @@ def _row(st) -> dict:
     v = st.version
     tones = {bl.DRAFT: "warning", bl.SIGNING: "info", bl.SET_ASIDE: "neutral"}
     return {
-        "kind": "Letter to a person or company",
+        "kind": "To a person or company",
         "title": v.subject,
         "url": reverse("board_letter", args=[st.letter.pk]),
         "to": v.recipient_name,

@@ -21869,3 +21869,5 @@ UNIT-39804: "governance/tests/test_letter_types.py::test_the_start_page_says_whi
 UNIT-39805: "governance/tests/test_letter_types.py::test_with_electronic_signatures_off_only_the_annual_letter_is_offered"
 UNIT-39806: "governance/tests/test_letter_types.py::test_nobody_gains_or_loses_a_letter"
 UNIT-39807: "governance/tests/test_letter_types.py::test_my_items_groups_the_annual_letter_with_the_board_letters"
+UNIT-39808: "governance/tests/test_letter_types.py::test_a_started_year_that_is_skipped_can_be_sent_after_all_from_the_start_page"
+UNIT-39809: "governance/tests/test_letter_types.py::test_the_page_search_still_finds_the_annual_letter"

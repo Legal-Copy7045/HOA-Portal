@@ -686,7 +686,7 @@ SECTION_HUBS = {
                 "board_letters",
                 "email",
                 "letters.view",
-                "Letters to people and companies, and the yearly letter to owners.",
+                "Letters in the board's name, and the Annual Board Letter to every owner.",
                 False,
             ),
         ],

@@ -4207,4 +4207,4 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **What stays**: the annual letter's own steps and records: the facts sheet, the check of every number, approval of the exact text, the signer's sign-off, publishing to every owner, and skipping a year with a reason (D-LETTER-SKIP). They differ from a letter to one address, so nothing was moved between tables. Each type keeps its permission (`letter.manage`, `letters.*`; both the board only), so nobody gains or loses access.
 
-**Trade-offs**: with Electronic signatures switched off, Board letters stays in the menu with the annual letter only, because that letter never needed the feature. The annual letter is still signed in its own way (the signer's name and office), not with signature pictures.
+**Trade-offs**: with Electronic signatures switched off, the Board letters page stays, with the annual letter only, because that letter never needed the feature. The annual letter is still signed in its own way (the signer's name and office), not with signature pictures.

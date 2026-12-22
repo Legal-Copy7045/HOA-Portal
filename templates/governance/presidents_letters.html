@@ -24,8 +24,8 @@
       <li><strong>Publish.</strong> Filed in Documents ("Annual letters"), emailed to owners who take notices by email, a paper copy prepared for the rest, and shown on owners' dashboards for 60 days.</li>
     </ol>
   </section>
-  {% if skipped_unstarted %}<section class="card" id="not-sending"><h2>Years without a letter</h2>
-    <ul class="list">{% for s in skipped_unstarted %}
+  {% if skipped %}<section class="card" id="not-sending"><h2>Years without a letter</h2>
+    <ul class="list">{% for s in skipped %}
       <li data-testid="skipped-year"><div class="grow"><span class="title">No letter for {{ s.fiscal_year }}</span>
         <div class="small muted">Not sending this year · {{ s.reason }} · {{ s.decided_by|person_name }}, {{ s.decided_at|short_date }}</div></div>
         <form method="post" data-confirm="Send the {{ s.fiscal_year }} letter after all? My items asks the board to write it again.">{% csrf_token %}<button type="submit" name="unskip" value="{{ s.fiscal_year }}" class="secondary">Send it after all</button></form></li>

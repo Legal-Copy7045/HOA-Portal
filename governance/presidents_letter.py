@@ -1248,7 +1248,7 @@ def list_rows(user) -> list[ListRow]:
                 detail=skip.reason if skip else "",
                 done=published or skip is not None,
                 published=published,
-                at=letter.updated_at,
+                at=skip.decided_at if skip else letter.updated_at,
             )
         )
     for year, skip in skipped.items():  # no letter was started for these years

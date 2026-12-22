@@ -86,10 +86,7 @@ def presidents_letters(request):
         request,
         "governance/presidents_letters.html",
         {
-            # Not sending a year with no letter started (a started one shows its row).
-            "skipped_unstarted": [
-                s for y, s in sorted(skipped.items(), reverse=True) if y not in started
-            ],
+            "skipped": [s for _y, s in sorted(skipped.items(), reverse=True)],
             "skip_years": _skip_years(skipped),
             "skip_error": skip_error,
             "skip_reason": skip_reason,

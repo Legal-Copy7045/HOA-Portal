@@ -44,7 +44,7 @@ def test_the_list_shows_both_types_and_opens_each_on_its_own_page(client, w):
         "Checking the facts",
     ) in rows
     assert (
-        "Letter to a person or company",
+        "To a person or company",
         WORDING["subject"],
         WORDING["recipient_name"],
         "Draft: wording not agreed yet",
@@ -69,6 +69,25 @@ def test_a_published_and_a_skipped_year_are_finished_letters(client, w):
     assert skipped["url"] == reverse("presidents_letters") + "#not-sending"
     start = client.get(reverse("presidents_letters")).content.decode()
     assert 'id="not-sending"' in start and "Send it after all" in start
+
+
+def test_a_started_year_that_is_skipped_can_be_sent_after_all_from_the_start_page(client, w):
+    service.start(FY, actor=w["pres"])
+    skip = service.skip_year(FY, reason="Covered in the packet", actor=w["pres"])
+    [row] = service.list_rows(w["pres"])
+    assert row.done and row.at == skip.decided_at
+    client.force_login(w["pres"])
+    page = client.get(reverse("presidents_letters"))
+    assert [s.fiscal_year for s in page.context["skipped"]] == [FY]
+    client.post(reverse("presidents_letters"), {"unskip": FY})
+    [row] = service.list_rows(w["pres"])
+    assert not row.done
+
+
+def test_the_page_search_still_finds_the_annual_letter(client, w):
+    client.force_login(w["pres"])
+    html = client.get(reverse("search"), {"q": "annual board letter"}).content.decode()
+    assert f'href="{reverse(LIST)}"' in html
 
 
 def test_new_letter_offers_the_two_types(client, w):
