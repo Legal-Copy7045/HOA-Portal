@@ -1131,6 +1131,12 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     for r in (
         AutopayReview.objects.filter(account_id=account_id, schedule=ANNUAL)
         .exclude(decision__outcome=ReviewOutcome.CLOSED)
+        # Approved, but closed without being sent (``_not_sent``): holds nothing.
+        .exclude(
+            period__in=AutopayAttempt.objects.filter(
+                account_id=account_id, schedule=ANNUAL, checkout__state=CheckoutState.EXPIRED
+            ).values("period")
+        )
         .values_list("covers_from", "covers_through")
     ):
         if r[0] and r[0] <= period <= (r[1] or _add(r[0], ANNUAL_MONTHS - 1)):
@@ -2062,8 +2068,9 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
             if _bind(checkout, _id_of(pi)):
                 _read_back(attempt)
             return
-    if not _still_due(attempt, now):
-        _not_sent(attempt)
+    still_due, owed = _still_due(attempt, now)
+    if not still_due:
+        _not_sent(attempt, owed)
         return
     if _before_first_charge(now):
         return  # G3: looked for above, but nothing new is sent before the day
@@ -2071,22 +2078,15 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     _submit(attempt, late=late)
 
 
-def _still_due(attempt: AutopayAttempt, now) -> bool:
-    """Whether a charge Stripe never received may still be sent. A pause or
+def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
+    """(whether a charge Stripe never received may still be sent, what its
+    months still owe). A pause or
     the first charge day can hold it for days, and by then the owner may have
     paid it themselves, changed or stopped automatic payments, or sold; after
     the charge window they are told to pay it (stand-in SIR-1401)."""
     from community.models import Account
 
-    if attempt.created_at < now - datetime.timedelta(days=CHARGE_WINDOW_DAYS):
-        return False
     st = state(attempt.account_id)
-    if st.status != ON or st.method is None:
-        return False
-    if st.method.payment_method_id != attempt.payment_method_id:
-        return False
-    if not Account.objects.filter(pk=attempt.account_id, closed_on__isnull=True).exists():
-        return False
     if attempt.schedule == ANNUAL:
         _views, owed = annual_amount(
             attempt.lot_id, attempt.account_id, attempt.covers_from, attempt.covers_through
@@ -2098,14 +2098,37 @@ def _still_due(attempt: AutopayAttempt, now) -> bool:
             attempt.period,
             installments=st.pays_installments,
         )
-    return owed >= attempt.checkout.base_cents
+    due = (
+        attempt.created_at >= now - datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+        and st.status == ON
+        and st.method is not None
+        and st.method.payment_method_id == attempt.payment_method_id
+        and not (attempt.schedule == ANNUAL and st.schedule != ANNUAL)
+        and st.method.user is not None
+        and attempt.lot_id in flow.payable_lot_ids(st.method.user)
+        and Account.objects.filter(pk=attempt.account_id, closed_on__isnull=True).exists()
+        and owed >= attempt.checkout.base_cents
+    )
+    return due, owed
 
 
-def _not_sent(attempt: AutopayAttempt) -> None:
+def _not_sent(attempt: AutopayAttempt, owed: int) -> None:
     """Close a charge Stripe never received and that is no longer sent: not a
-    decline, so no failure email and the home's automatic payments go on."""
+    decline, so no failure email and the home's automatic payments go on. Its
+    month gets no second automatic try, so the board is told when some of it
+    is still owed."""
     checkout = attempt.checkout
     flow._set_state(checkout, CheckoutState.EXPIRED)
+    if owed >= flow.MIN_CENTS:
+        flow._alert(
+            AlertKind.AUTOPAY,
+            f"not-sent-{checkout.pk}",
+            lot_id=attempt.lot_id,
+            amount=owed,
+            detail=f"An automatic payment for {attempt.lot.label} ({attempt.period}) never "
+            f"reached Stripe and is no longer sent. {format_cents(owed)} is still owed: ask "
+            "the owner to pay it on My account.",
+        )
     record_event(
         "payments.autopay_not_sent",
         actor=None,

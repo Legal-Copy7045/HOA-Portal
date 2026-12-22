@@ -159,7 +159,7 @@ def test_a_held_charge_no_longer_due_is_closed_not_sent(client, aw, second, monk
     """An owner told to pay it themselves is never charged a second time."""
     from core.scoping import system_access
     from ledger import services as ledger
-    from payments.models import AutopayAttempt, CheckoutState
+    from payments.models import AutopayAttempt, CheckoutState, PaymentAlert
 
     _enrol(client, aw, "card")
     dues = _post_dues(aw)
@@ -169,8 +169,9 @@ def test_a_held_charge_no_longer_due_is_closed_not_sent(client, aw, second, monk
     autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
     later = timezone.now() + datetime.timedelta(hours=2)
     if why == "paid by hand":
+        # Twice the month: an older charge on the home is paid first.
         ledger.post_credit(
-            lot=aw["lot"], amount_cents=dues.amount_cents, description="Paid", actor=SYSTEM
+            lot=aw["lot"], amount_cents=2 * dues.amount_cents, description="Paid", actor=SYSTEM
         )
     elif why == "a week later":
         later += datetime.timedelta(days=7)
@@ -188,6 +189,61 @@ def test_a_held_charge_no_longer_due_is_closed_not_sent(client, aw, second, monk
         # It holds no month.
         assert autopay._monthly_held(attempt.account_id) == set()
     assert AuditEvent.objects.filter(action="payments.autopay_not_sent").count() == 1
+    # The board is told only while some of it is still owed.
+    told = PaymentAlert.objects.unscoped("t").filter(key__startswith="not-sent-").count()
+    assert told == (0 if why == "paid by hand" else 1)
+
+
+def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges(client, aw):
+    """After a switch to monthly the yearly charge is never sent, and a closed
+    one holds none of its months (approved by the board or not)."""
+    import dataclasses
+
+    from core.scoping import system_access
+    from payments.models import AutopayAttempt, AutopayReview, CheckoutState, PendingCheckout
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("checkout").get()
+        first, year = aw["period"], aw["period"][:4]
+        checkout = attempt.checkout
+        checkout.pk, checkout.nonce, checkout.payment_intent_id = None, "f" * 64, None
+        checkout.state = CheckoutState.OPEN
+        checkout.save(force_insert=True)
+        yearly = AutopayAttempt.objects.create(
+            schedule=autopay.ANNUAL,
+            covers_from=first,
+            covers_through=first,
+            lot_id=attempt.lot_id,
+            account_id=attempt.account_id,
+            period=year,
+            payment_method_id=attempt.payment_method_id,
+            idempotency_key="autopay-test-annual",
+            checkout=checkout,
+        )
+        assert autopay._still_due(yearly, timezone.now())[0] is False  # monthly now
+        AutopayReview.objects.create(
+            lot_id=attempt.lot_id,
+            account_id=attempt.account_id,
+            schedule=autopay.ANNUAL,
+            period=year,
+            covers_from=first,
+            covers_through=first,
+            method="card",
+            base_cents=1,
+            surcharge_cents=0,
+            total_cents=1,
+            limit_cents=0,
+            expires_at=timezone.now(),
+        )
+        st = dataclasses.replace(autopay.state(attempt.account_id), schedule=autopay.ANNUAL)
+        assert autopay.covered_by_annual(attempt.account_id, first, st)
+        PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
+            state=CheckoutState.EXPIRED
+        )
+        assert not autopay.covered_by_annual(attempt.account_id, first, st)
 
 
 def test_a_run_under_way_stops_when_the_board_pauses(client, aw, monkeypatch):

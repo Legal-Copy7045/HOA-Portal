@@ -3083,15 +3083,6 @@ _SPECS = [
         "amount_cents",
     ),
     _spec(
-        "payments.autopay_not_sent",
-        "Automatic payment closed without being sent",
-        "lot_id",
-        "account_id",
-        "checkout_id",
-        "period",
-        "amount_cents",
-    ),
-    _spec(
         "payments.autopay_held",
         "Automatic payment held back: more than the board approved",
         "lot_id",
