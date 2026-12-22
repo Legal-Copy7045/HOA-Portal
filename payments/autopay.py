@@ -1209,18 +1209,20 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
 def will_pay(account_id, period: str) -> bool:
     """Whether automatic payments, on now, take care of ``period``: charged
     monthly, or part of a yearly payment made or still to come. Not a month of
-    a yearly payment the board declined or let expire: its owner pays that by
-    hand (0.162 review BUG-001)."""
+    a yearly payment the board declined or let expire, or approved too long ago
+    to be charged: its owner pays that by hand (0.162 review BUG-001, SIR-508).
+    The month of the next yearly payment is paid by that one (SIR-509)."""
+    from community.models import Account
     from payments import autopay_review
 
     st = state(account_id)
     if not autopay_enabled() or st.status != ON:
         return False
     held = _annual_holding(account_id, period, st)
-    return held in ("", PAID_YEARLY) or autopay_review.status(held) in (
-        autopay_review.WAITING,
-        autopay_review.APPROVED,
-    )
+    if held in ("", PAID_YEARLY) or autopay_review.may_be_charged(held):
+        return True
+    due = _next_annual_due(Account.objects.get(pk=account_id), st)
+    return due is not None and _period(due) == period and held.period != f"{due.year:04d}"
 
 
 PAID_YEARLY = "paid yearly"

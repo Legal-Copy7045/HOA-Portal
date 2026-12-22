@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
 from community import clarity, privacy_policy
+from community.models import CommunityProfile
 from core import policy
 
 
@@ -31,6 +32,7 @@ def privacy_page(request):
             "clarity_wording": clarity.masking() == clarity.WORDING,
             "periods": privacy_policy.periods(),
             "contact_email": text_info.board_email(public=True),
+            "help_contact": CommunityProfile.get().signin_help_contact.strip(),
             "can_edit": policy.can(request.user, privacy_policy.PERMISSION),
         },
     )

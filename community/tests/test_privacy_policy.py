@@ -185,3 +185,11 @@ def test_the_letters_contact_is_never_made_public(client, db):
     profile.signin_help_contact = "Email board@example.com"
     profile.save()
     assert "board@example.com" in client.get(reverse("privacy_policy")).content.decode()
+
+
+def test_a_help_contact_without_an_email_is_shown(client, db):
+    """SIR-510: a phone number or a name, as the texting terms show it."""
+    profile = CommunityProfile.get()
+    profile.signin_help_contact = "Call the board at 215-555-0100"
+    profile.save()
+    assert "Contact us: Call the board at 215-555-0100" in _page(client)

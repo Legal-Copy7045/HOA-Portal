@@ -217,6 +217,11 @@ def approved_uncharged(now=None) -> list[AutopayReview]:
     return out
 
 
+def may_be_charged(review: AutopayReview) -> bool:
+    """Waiting for the board, or approved and still in time to be charged."""
+    return status(review) == WAITING or review.pk in {r.pk for r in approved_uncharged()}
+
+
 @internal("autopay review payers")
 def pays_for(user, review: AutopayReview) -> bool:
     """Whether this login pays for (or watches the money of) the home: an

@@ -2427,7 +2427,7 @@ _SPECS = [
     _spec("sms.code_sent", "Text message confirmation code sent"),
     _spec("sms.opted_in", "Urgent text messages turned on"),
     _spec("sms.number_changed", "Text message number changed"),
-    _spec("sms.opted_out", "Urgent text messages turned off", "by"),
+    _spec("sms.opted_out", "Text messages turned off", "by"),
     # D-TEXT-CHOICES: which kinds are on, and which wording was agreed to.
     _spec("sms.choices_changed", "Text choices changed", "urgent", "dues", "payments", "version"),
     _spec("sms.dues_queued", "Dues reminder texts queued", "period", "count"),

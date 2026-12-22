@@ -428,18 +428,25 @@ def test_the_board_is_told_when_a_text_would_wake_people(client, w, fake, sms_on
 # --- Release 0.162.0 review ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("outcome,reminded", [("declined", 1), ("expired", 1), ("", 0)])
+@pytest.mark.parametrize(
+    "case,reminded",
+    [("declined", 1), ("expired", 1), ("", 0), ("approved", 0), ("lapsed", 1), ("new_month", 0)],
+)
 def test_a_yearly_payment_the_board_did_not_approve_is_reminded(
-    w, fake, sms_on, dues, monkeypatch, outcome, reminded
+    w, fake, sms_on, dues, monkeypatch, case, reminded
 ):
-    """BUG-001: automatic payments read as on, but nobody pays those months."""
+    """BUG-001, SIR-508, SIR-509: automatic payments read as on, but nobody pays those months."""
     from ledger.accounts import current_account_id
     from payments import autopay
     from payments.models import AutopayReview, AutopayReviewDecision
 
     _choose(w["owner"], NUMBER, fake, dues=True)
     monkeypatch.setattr(autopay, "autopay_enabled", lambda request=None: True)
-    on = autopay.State(autopay.ON, schedule=autopay.ANNUAL)
+    month = 7 if case == "new_month" else 6
+    on = autopay.State(autopay.ON, schedule=autopay.ANNUAL, annual_month=month)
+    outcome = {"lapsed": "approved", "new_month": "declined"}.get(case, case)
+    if case == "lapsed":  # approved too long ago to be charged any more
+        monkeypatch.setattr("payments.autopay_review.APPROVED_CHARGE_DAYS", -1)
     monkeypatch.setattr(autopay, "state", lambda account_id: on)
     monkeypatch.setattr(autopay, "_still_owns", lambda st, row: True)
     with system_access("t"):
@@ -447,9 +454,9 @@ def test_a_yearly_payment_the_board_did_not_approve_is_reminded(
             lot=w["lot"],
             account_id=current_account_id(w["lot"].pk),
             schedule=autopay.ANNUAL,
-            period="2026",
-            covers_from="2026-06",
-            covers_through="2027-05",
+            period="2025" if case == "new_month" else "2026",
+            covers_from="2025-10" if case == "new_month" else "2026-06",
+            covers_through="2026-09" if case == "new_month" else "2027-05",
             method="card",
             base_cents=1,
             surcharge_cents=0,

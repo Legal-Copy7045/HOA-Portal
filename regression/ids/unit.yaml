@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38969
+# highest issued: UNIT-38973
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21999,3 +21999,7 @@ UNIT-38966: "comms/tests/test_text_choices.py::test_a_stop_reply_found_while_sen
 UNIT-38967: "comms/tests/test_text_choices.py::test_a_new_number_waiting_says_where_texts_go_with_urgent_off"
 UNIT-38968: "community/tests/test_privacy_policy.py::test_the_letters_contact_is_never_made_public"
 UNIT-38969: "payments/tests/test_payment_texts.py::test_someone_removed_from_the_home_hears_nothing_of_a_declined_payment"
+UNIT-38970: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[approved-0]"
+UNIT-38971: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[lapsed-1]"
+UNIT-38972: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[new_month-0]"
+UNIT-38973: "community/tests/test_privacy_policy.py::test_a_help_contact_without_an_email_is_shown"
