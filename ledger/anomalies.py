@@ -203,9 +203,6 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
                     inv.amount_cents,
                     inv,
                     subject_id=inv.entered_by_id,
-                    # Whoever entered the earlier one is a party too (D65;
-                    # CodeRabbit sweep): neither dismisses it.
-                    other_id=other.entered_by_id,
                     severity="danger" if same_number and same_amount else "warning",
                 )
             )
@@ -242,7 +239,6 @@ def _duplicates_across_vendors(recent, live, names) -> list[Found]:
                     inv.amount_cents,
                     inv,
                     subject_id=inv.entered_by_id,
-                    other_id=other.entered_by_id,
                     severity="danger",
                 )
             )

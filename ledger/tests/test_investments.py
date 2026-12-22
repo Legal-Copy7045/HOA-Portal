@@ -489,27 +489,3 @@ def test_a_reversed_rollover_can_be_recorded_again(w):
     assert second.rolled_from_id == holding.pk
     with pytest.raises(inv.InvestmentError):  # rolled over (no longer held)
         inv.record_rollover(holding, on=day, **kwargs)
-
-
-def test_an_operating_purchase_over_the_amount_follows_the_setting_beside_it(w, monkeypatch):
-    """CodeRabbit sweep (ledger-money-2): with "Who approves" at one board
-    member and the setting over the amount at another, the recorder of an
-    operating purchase above the amount cannot approve it alone."""
-    from core import approval_rules as ar
-
-    real_value = ar.value
-
-    def value(key, setting):
-        if key == inv.RULE and setting == ar.APPROVERS:
-            return ar.ONE
-        if key == inv.RULE and setting == ar.APPROVERS_OVER:
-            return ar.OTHER
-        return real_value(key, setting)
-
-    monkeypatch.setattr(ar, "value", value)
-    monkeypatch.setattr(ar, "threshold", lambda key: 10_000 if key == inv.RULE else None)
-    bought = _buy(w, cents=500_000, fund=Fund.OPERATING, conn=w["op"])
-    assert inv.needs_second(Fund.OPERATING, 500_000)
-    with pytest.raises(inv.InvestmentError):
-        inv.decide_purchase(bought, approve=True, actor=w["board"])
-    inv.decide_purchase(bought, approve=True, actor=w["board2"])

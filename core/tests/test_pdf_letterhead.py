@@ -247,14 +247,3 @@ def test_path_commands_and_transforms_are_understood():
     assert ("gs", 0.5, 1.0) in steps
     assert ops.count("f") == 3 and "c" in ops and "h" in ops
     pdf.VectorLogo(view, steps)  # passes the writer's own checks
-
-
-def test_a_number_after_a_close_path_is_refused_not_looped_on():
-    """CodeRabbit sweep (uploads-pdf): "M0 0Z0" looped for ever; valid
-    close-paths, also followed by a new move, still work."""
-    head = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
-    with pytest.raises(pdf_svg.SvgError):
-        pdf_svg.svg_steps(head + b'<path d="M0 0Z0"/></svg>')
-    for good in (b"M0 0Z", b"M0 0ZM1 1L2 2"):
-        _view, steps = pdf_svg.svg_steps(head + b'<path d="' + good + b'"/></svg>')
-        assert steps

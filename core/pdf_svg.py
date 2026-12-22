@@ -303,10 +303,6 @@ def _path(d: str) -> list[tuple]:
                 continue
         if cmd is None:
             raise SvgError("A path must start with a command.")
-        if cmd in "Zz":
-            # A number straight after a close-path has no command (CodeRabbit
-            # sweep: "M0 0Z0" looped for ever).
-            raise SvgError("A number follows a close-path command.")
         n = _ARGS[cmd.lower()]
         if cmd in "Aa":
             # Flags may be written without separators ("a1 1 0 01 5 5").
