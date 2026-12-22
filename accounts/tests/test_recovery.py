@@ -838,3 +838,87 @@ def test_password_reset_never_opens_the_enrollment_window(
     assert enrollment.SESSION_KEY not in client.session
     assert "_auth_user_id" not in client.session
     assert Authenticator.objects.filter(user=owner, type="totp").exists()
+
+
+def test_a_recovery_nobody_was_told_about_is_never_finished(
+    client, django_capture_on_commit_callbacks
+):
+    """CodeRabbit sweep (signin-security F012): the mail server was down when it started.
+    The alerts are tried again; until they go, the recovery can't be finished."""
+    from comms import after_commit
+    from core.email import EmailUnavailable
+
+    make_member(board=True, email="board1@example.com")
+    owner = _owner()
+    with mock.patch("django.core.mail.send_mail", side_effect=EmailUnavailable):
+        row = _start(client, owner, django_capture_on_commit_callbacks)
+    assert not recovery.alerted(row)
+    _past_wait(row)
+    link = recovery.find_link(recovery._new_link(owner, RecoveryLinkPurpose.FINISH, row))
+    with pytest.raises(recovery.RecoveryError, match="email the notice"):
+        recovery.complete(link, request=mock.Mock())
+    assert Authenticator.objects.filter(user=owner).exists()
+    mail.outbox.clear()
+    assert after_commit.sweep(timezone.now() + datetime.timedelta(minutes=11)) == 1
+    assert recovery.alerted(row)
+    assert {owner.email, "board1@example.com"} <= {m.to[0] for m in mail.outbox}
+
+
+def test_a_recovery_alert_is_tried_for_hours_and_told_sides_are_left_alone(
+    client, django_capture_on_commit_callbacks, settings
+):
+    """Stand-in SIR-6155 and SIR-6156: a hold is not a delivery, an hour without mail doesn't
+    end the recovery, and the side already told isn't told again."""
+    # The worker sends this outside a transaction, so what it noted stays after a failed
+    # try. A test is one transaction, which would take a note in the database cache back.
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    from comms import after_commit
+    from comms.models import AfterCommitSend
+
+    make_member(board=True, email="board1@example.com")
+    owner = _owner()
+    real, up, sent = mail.send_mail, [], []
+
+    def held(subject, body, sender, to, **kw):
+        if to == ["board1@example.com"] and not up:
+            return 0
+        sent.append(to[0])
+        return real(subject, body, sender, to, **kw)
+
+    with mock.patch("django.core.mail.send_mail", side_effect=held):
+        row = _start(client, owner, django_capture_on_commit_callbacks)
+        assert not recovery.alerted(row) and sent.count(owner.email) == 1
+        later = timezone.now() + datetime.timedelta(minutes=11)
+        for _ in range(5):
+            after_commit.sweep(later)
+        assert not recovery.alerted(row)
+        up.append(True)
+        after_commit.sweep(later)
+    assert recovery.alerted(row)
+    assert sent.count(owner.email) == 1 and sent.count("board1@example.com") == 1
+    assert after_commit.max_tries(AfterCommitSend.RECOVERY_STARTED) > 3
+    assert after_commit.max_tries(AfterCommitSend.VOTE_NOTICE) == 3
+
+
+def test_one_working_address_is_enough_and_a_canceled_recovery_sends_nothing(
+    client, django_capture_on_commit_callbacks
+):
+    from core.email import EmailUnavailable
+
+    owner = _owner()
+    real = mail.send_mail
+
+    def board_down(subject, body, sender, to, **kw):
+        if to == ["board1@example.com"]:
+            raise EmailUnavailable
+        return real(subject, body, sender, to, **kw)
+
+    make_member(board=True, email="board1@example.com")
+    make_member(board=True, email="board2@example.com")
+    with mock.patch("django.core.mail.send_mail", side_effect=board_down):
+        row = _start(client, owner, django_capture_on_commit_callbacks)
+    assert recovery.alerted(row)
+    recovery.cancel(row, actor=owner, by="person")
+    mail.outbox.clear()
+    recovery.deliver_started(mock.Mock(target_id=row.pk))
+    assert not mail.outbox

@@ -6,6 +6,8 @@ BUG-003); and the bugs review's budget fixes (BUG-001, -002, -009)."""
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from django.urls import reverse
 
@@ -175,3 +177,179 @@ def test_bug_009_books_budget_vs_actual_maps_reserve_and_special(w, monkeypatch)
     report = statements.budget_vs_actual(FY)
     row = next(r for r in report["rows"] if r["name"] == bv.RESERVE_NAME)
     assert row["actual_total"] == 25000 * len(report["months"])
+
+
+def test_a_motion_never_goes_out_with_figures_the_budget_no_longer_has(w):
+    """CodeRabbit governance F006: the item kept its first motion while its budget changed;
+    the board would have approved those figures and adopted the new ones."""
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    old = item.motion_text
+    _new_figures(w, 123_400)
+    new = agenda.agenda_sources.source_for(item).motion(agenda.agenda_sources.source_object(item))
+    assert new != old
+    with pytest.raises(agenda.AgendaError, match="changed after its motion was written"):
+        agenda.send(item, path="consent", motion_text=old, actor=chair)
+    item.refresh_from_db()
+    assert item.motion_text == new and item.state == "proposed"
+    decision = agenda.send(item, path="consent", motion_text=new, actor=chair)
+    assert decision.text == new
+
+
+def test_a_motion_the_board_reworded_is_sent_as_written(w):
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    item = agenda.update_item(
+        item,
+        title=item.title,
+        description=item.description,
+        motion_text="Resolved: the budget as presented.",
+        needs_decision=True,
+        private=False,
+        actor=w["board"][0],
+    )
+    _new_figures(w, 123_400)
+    # Told once that the figures changed; the words are never replaced.
+    with pytest.raises(agenda.AgendaError, match="in the board's own words"):
+        agenda.send(item, path="consent", motion_text=item.motion_text, actor=w["board"][0])
+    item.refresh_from_db()
+    assert item.motion_text == "Resolved: the budget as presented."
+    decision = agenda.send(item, path="consent", motion_text=item.motion_text, actor=w["board"][0])
+    assert decision.text == "Resolved: the budget as presented."
+
+
+def test_a_refused_send_keeps_neither_the_words_nor_the_figures(w):
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    motion, figures = item.motion_text, item.source_fingerprint
+    _new_figures(w, 123_400)
+    with pytest.raises(agenda.AgendaError, match="no board meeting scheduled"):
+        agenda.send(item, path="meeting", motion_text="Our own words.", actor=w["board"][0])
+    item.refresh_from_db()
+    assert (item.motion_text, item.source_fingerprint) == (motion, figures)
+    assert not item.motion_reworded
+
+
+def _new_figures(w, cents):
+    ledger.add_line(
+        w["budget"],
+        kind="income",
+        name="Interest",
+        annual_cents=cents,
+        income_source="other",
+        actor=w["manager"],
+    )
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+
+
+def _reword(item, text, actor):
+    return agenda.update_item(
+        item,
+        title=item.title,
+        description=item.description,
+        motion_text=text,
+        needs_decision=True,
+        private=False,
+        actor=actor,
+    )
+
+
+def _board_meeting(w):
+    from django.utils import timezone
+
+    from governance.models import Meeting, MeetingKind
+
+    return Meeting.objects.create(
+        title="Board meeting",
+        kind=MeetingKind.BOARD,
+        starts_at=timezone.now() + datetime.timedelta(days=10),
+        created_by=w["manager"],
+    )
+
+
+def test_a_reworded_motion_keeps_its_words_and_its_figures(w):
+    """Rewording an item on a meeting dropped the captured figures (adoption then checked
+    nothing), and one sent before lost the board's words to the portal's."""
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    agenda.send(item, path="meeting", meeting=_board_meeting(w), actor=chair)
+    item.refresh_from_db()
+    figures = item.source_fingerprint
+    assert figures and not item.motion_reworded
+    item = _reword(item, "Resolved: the budget, with thanks to the treasurer.", chair)
+    assert item.source_fingerprint == figures and item.motion_reworded
+    agenda.remove_from_meeting(item, actor=chair)
+    _new_figures(w, 123_400)
+    item.refresh_from_db()
+    with pytest.raises(agenda.AgendaError, match="in the board's own words"):
+        agenda.send(item, path="meeting", meeting=_board_meeting(w), actor=chair)
+    item.refresh_from_db()
+    agenda.send(item, path="meeting", meeting=_board_meeting(w), actor=chair)
+    item.refresh_from_db()
+    assert item.motion_text == "Resolved: the budget, with thanks to the treasurer."
+    assert item.source_fingerprint not in ("", figures)
+
+
+def test_an_item_brought_forward_has_the_budgets_figures_in_its_motion(w, monkeypatch):
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    old = item.motion_text
+    _new_figures(w, 123_400)
+    monkeypatch.setattr(agenda, "_check_forward_meeting", lambda meeting: None)
+    monkeypatch.setattr(agenda, "_forward_refusal", lambda item, meeting: "")
+    agenda.bring_forward(item, _board_meeting(w), actor=chair)
+    item.refresh_from_db()
+    source = agenda.agenda_sources.source_for(item)
+    budget = agenda.agenda_sources.source_object(item)
+    assert item.motion_text == source.motion(budget) != old
+    assert item.source_fingerprint == source.fingerprint(budget)[:64]
+
+
+def test_the_question_about_reworded_words_outlives_the_step_it_stops(w, monkeypatch):
+    """Stand-in SIR-6101: these steps undo everything on a refusal, the note that it was
+    asked too, so the same words came back for ever. An item on another meeting keeps the
+    figures it was sent with until it moves."""
+    from governance import live_chair, live_meeting
+
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _reword(_item(), "Resolved: the budget, with thanks.", chair)
+    _new_figures(w, 123_400)
+    meeting = _board_meeting(w)
+    with pytest.raises(agenda.AgendaError, match="in the board's own words"):
+        agenda.send_many_to_meeting([item.pk], meeting, actor=chair)
+    agenda.send_many_to_meeting([item.pk], meeting, actor=chair)
+    item.refresh_from_db()
+    figures = item.source_fingerprint
+    assert item.meeting_id == meeting.pk and item.motion_text.endswith("with thanks.")
+
+    _new_figures(w, 1_100)
+    item.refresh_from_db()
+    monkeypatch.setattr(agenda, "_check_forward_meeting", lambda meeting: None)
+    monkeypatch.setattr(agenda, "_forward_refusal", lambda item, meeting: "")
+    monkeypatch.setattr(live_chair, "_chair_running", lambda *a, **kw: None)
+    monkeypatch.setattr(live_meeting, "_touch", lambda row: None)
+    floor = _board_meeting(w)
+    choices = [f"item:{item.pk}"]
+    with pytest.raises(agenda.AgendaError, match="in the board's own words"):
+        live_chair.bring_forward_many(floor, choices, actor=chair)
+    item.refresh_from_db()
+    assert item.meeting_id == meeting.pk and item.source_fingerprint == figures
+    live_chair.bring_forward_many(floor, choices, actor=chair)
+    item.refresh_from_db()
+    assert item.meeting_id == floor.pk and item.source_fingerprint != figures
+
+
+def test_a_motion_from_before_the_figures_were_kept_is_asked_about(w):
+    """Stand-in SIR-6153."""
+    chair = w["board"][0]
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    item = _item()
+    type(item).objects.unscoped("t").filter(pk=item.pk).update(source_fingerprint="")
+    _new_figures(w, 123_400)
+    item.refresh_from_db()
+    with pytest.raises(agenda.AgendaError, match="Check it, then do this again"):
+        agenda.send(item, path="consent", actor=chair)

@@ -1,0 +1,99 @@
+{
+ "branch": "next168-rel",
+ "reviewed_commit": "38d32b72bf34a7372c10d9d973c12a15c43f6923",
+ "reviewed_at": "2026-12-22 18:11 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-6101",
+   "severity": "medium",
+   "title": "\"The figures changed, do this again\" never sticks when an item is brought forward live or sent from a list: the board is refused every time",
+   "file": "governance/agenda.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6102",
+   "severity": "low",
+   "title": "The sole board member can't read or write executive session notes when a private item is their own matter",
+   "file": "governance/agenda.py",
+   "line": 2677,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6103",
+   "severity": "low",
+   "title": "A short mail outage when a recovery starts blocks it for good, and the person learns that only after the full wait",
+   "file": "accounts/recovery.py",
+   "line": 479,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6151",
+   "severity": "medium",
+   "title": "A reworded motion whose figures changed can never be brought forward or put on a meeting in a batch: the 'asked once' mark is rolled back",
+   "file": "governance/agenda.py",
+   "line": 1070,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6152",
+   "severity": "low",
+   "title": "The sole board member can neither read nor write the executive session notes when a private item is their own matter",
+   "file": "governance/agenda.py",
+   "line": 2677,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6153",
+   "severity": "low",
+   "title": "Motions of agenda items proposed before the upgrade still go out with old figures",
+   "file": "governance/agenda.py",
+   "line": 1063,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6154",
+   "severity": "low",
+   "title": "A paper ballot PDF with a drawn (vector) QR code counts as fully read, so a second home's ballot can be filed on the first home",
+   "file": "arc/paper_qr.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6155",
+   "severity": "low",
+   "title": "Recovery alerts that were held or dropped count as delivered",
+   "file": "accounts/recovery.py",
+   "line": 545,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6156",
+   "severity": "low",
+   "title": "A mail outage of about half an hour at the start blocks a recovery for good, and a partial failure repeats the alerts",
+   "file": "accounts/recovery.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  },
+  {
+   "id": "SIR-6157",
+   "severity": "low",
+   "title": "After the new suspension lock, the actor's own standing is not checked again and a refusal is not audited",
+   "file": "accounts/suspension.py",
+   "line": 609,
+   "outcome": "fixed",
+   "note": "Fixed, with a test"
+  }
+ ]
+}

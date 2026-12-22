@@ -196,8 +196,8 @@ def notice_letter(v: Violation) -> bytes:
 
     # The owners of record when the notice went out (SEC-001: never later
     # owners, since a former owner may download their era's notice again).
-    on = timezone.localdate(v.noticed_at) if v.noticed_at else None
-    names, salutation, address = lot_letter_recipient(lot, on)
+    # The moment, not the day: a notice sent on the morning of a sale is the seller's.
+    names, salutation, address = lot_letter_recipient(lot, at=v.noticed_at)
     # House style (0.58.0): the owners at the envelope window.
     body = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address]],

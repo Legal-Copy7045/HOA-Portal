@@ -54,6 +54,7 @@ Votes and ballots already cast are untouched. Audited with ids only.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -436,6 +437,38 @@ def _locked(subject_pk) -> User:
     return User.objects.select_for_update().get(pk=subject_pk)
 
 
+def _floor_lock() -> None:
+    """One change at a time to how many board members can sign in: taken before the
+    login's row, then the count is made again (CodeRabbit sweep signin-security F017:
+    two steps at once each counted the other's login as still there)."""
+    from core.locks import lock
+
+    lock(LoginStatusEvent, 0)
+
+
+def _locked_on_the_server(user: User, since) -> bool:
+    """The break-glass command locked this login after ``since``: ending a suspension
+    never undoes that lock (CodeRabbit sweep signin-security F016)."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="sysadmin.breakglass",
+        metadata__command="breakglass_lock_user",
+        metadata__target_id=str(user.pk),
+        occurred_at__gte=since,
+    ).exists()
+
+
+def _switches_on(user: User, suspension: LoginStatusEvent) -> bool:
+    """Whether ending ``suspension`` turns the login on again: only when this
+    suspension switched it off (BUG-001) and nothing else has since."""
+    return (
+        not user.is_active
+        and suspension.switched_off
+        and not _locked_on_the_server(user, suspension.at)
+    )
+
+
 def _switch_off(user: User) -> None:
     """Off, and signed out everywhere at once (as the break-glass lock)."""
     user.is_active = False
@@ -447,7 +480,7 @@ def _switch_off(user: User) -> None:
 def _switch_on(user: User, suspension: LoginStatusEvent) -> None:
     """On again, only if this suspension switched it off (BUG-001): a login
     that was already off when it started (the break-glass lock) stays off."""
-    if not suspension.switched_off or user.is_active:
+    if not _switches_on(user, suspension):
         return
     user.is_active = True
     user.save(update_fields=["is_active"])
@@ -572,7 +605,12 @@ def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
             _audit_refused(actor, request, subject, words)
             raise SuspensionError(words)
     _require_fresh(actor, request)
-    with transaction.atomic():
+    with _refusal_audited(actor, request, subject):
+        if staff:
+            _floor_lock()
+            words = _actor_gone(actor) or emergency_refusal(actor, subject, request)
+            if words:
+                raise _Refused(words)
         user = _locked(subject.pk)
         state = state_of(user)
         if state.removed:
@@ -613,6 +651,8 @@ def _audit_refused(actor, request, user, words: str) -> None:
     from audit.services import record_event
 
     why = "cool_down" if "ended less than" in words else "last_approvers"
+    if "switched off meanwhile" in words:
+        why = "actor_off"
     record_event(
         "login.suspend_refused",
         actor=actor,
@@ -620,6 +660,28 @@ def _audit_refused(actor, request, user, words: str) -> None:
         outcome="denied",
         metadata={"subject_id": user.pk, "why": why},
     )
+
+
+class _Refused(SuspensionError):
+    """Refused inside the step's transaction: audited once it is undone."""
+
+
+@contextlib.contextmanager
+def _refusal_audited(actor, request, user):
+    try:
+        with transaction.atomic():
+            yield
+    except _Refused as exc:
+        _audit_refused(actor, request, user, str(exc))
+        raise
+
+
+def _actor_gone(actor) -> str:
+    """Read after ``_floor_lock``: a step that waited for the one switching
+    its own actor's login off does nothing (stand-in SIR-6157)."""
+    if actor is SYSTEM or User.objects.filter(pk=actor.pk, is_active=True).exists():
+        return ""
+    return "Your own login was switched off meanwhile."
 
 
 def _suspension(event_pk: int):
@@ -653,6 +715,10 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
         raise SuspensionError(words)
     _require_fresh(actor, request)
     with transaction.atomic():
+        _floor_lock()
+        words = _actor_gone(actor) or last_approver_refusal(subject)
+        if words:
+            raise SuspensionError(words)
         user = _locked(subject.pk)
         state = state_of(user)
         if state.suspension is None or state.suspension.pk != event.pk:
@@ -787,7 +853,7 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
         )
         if alone:
             _record_alone(LIFT_RULE, actor, request, LIFT, row, alone)
-        switched_on = not user.is_active and event.switched_off
+        switched_on = _switches_on(user, event)
         _switch_on(user, event)
         _audit(
             "login.suspension_lifted",
@@ -817,8 +883,8 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             _tell_staff(
                 "A login's suspension was lifted",
                 f"{name_of(actor)} lifted the suspension of {name_of(user)}'s login on "
-                f"{_when(row.at)}. The login stays switched off: it was already switched off by "
-                "other means when it was suspended.",
+                f"{_when(row.at)}. The login stays switched off: it was also switched off by "
+                "other means.",
                 subject=user,
             )
     return row
@@ -931,6 +997,11 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
             raise SuspensionError(words)
         _require_fresh(actor, request, REMOVE_RULE)
     with transaction.atomic():
+        if approve:
+            _floor_lock()
+            words = _actor_gone(actor) or last_approver_refusal(subject)
+            if words:
+                raise SuspensionError(words)
         user = _locked(subject.pk)
         state = state_of(user)
         if state.proposal is None or state.proposal.pk != proposal.pk:
@@ -1008,7 +1079,7 @@ def auto_lift_expired(now=None) -> int:
             row = LoginStatusEvent.objects.create(
                 subject=user, kind=LoginEventKind.AUTO_LIFTED, refers_to_id=pk, by=None
             )
-            switched_on = not state.removed and not user.is_active and state.suspension.switched_off
+            switched_on = not state.removed and _switches_on(user, state.suspension)
             if switched_on:
                 _switch_on(user, state.suspension)
             _audit(

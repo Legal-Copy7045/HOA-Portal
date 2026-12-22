@@ -1229,3 +1229,13 @@ def figures(text):
     return format_html(
         '<table class="table compact figures" data-testid="figures"><tbody>{}</tbody></table>', body
     )
+
+
+@register.simple_tag(takes_context=True)
+def sysadmin_url(context):
+    """{% sysadmin_url %} -> where "System administration" opens for the
+    signed-in person (``core.sysadmin.home_url``): the dashboard for a
+    sysadmin, Task history for the board."""
+    from core import sysadmin
+
+    return sysadmin.home_url(context["request"].user)

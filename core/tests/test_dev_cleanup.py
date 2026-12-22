@@ -2,6 +2,9 @@
 
 import importlib.util
 import pathlib
+import shutil
+
+import pytest
 
 _PATH = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "dev_cleanup.py"
 _spec = importlib.util.spec_from_file_location("dev_cleanup", _PATH)
@@ -22,7 +25,68 @@ def test_never_drops_the_servers_own_databases():
 
 
 def test_an_empty_keep_word_keeps_nothing_extra():
-    assert dev_cleanup.databases_to_drop(["hoa_x"], [""]) == ["hoa_x"]
+    assert dev_cleanup.databases_to_drop(["hoa_b066"], [""]) == ["hoa_b066"]
+
+
+def test_only_test_and_builder_databases_are_dropped(tmp_path):
+    """CodeRabbit sweep: a portal's own database may have any plain name."""
+    names = ["hoa_dev", "shop", "hoa_production", "test_hoa_gw0", "hoa5", "hoa_b066_x"]
+    drop = dev_cleanup.databases_to_drop
+    assert drop(names, []) == ["test_hoa_gw0", "hoa5", "hoa_b066_x"]
+    assert "shop" in drop(names, [], also=("shop", "hoa"))
+    (tmp_path / ".env").write_text("# HOA_DB_NAME=no\nHOA_DB_NAME = 'hoa5' # ours\n")
+    in_use = dev_cleanup.configured_databases(
+        [str(tmp_path)], {"DATABASE_URL": "postgres://u@localhost:5432/hoa_b066_x?sslmode=disable"}
+    )
+    assert in_use == {"hoa5", "hoa_b066_x"}
+    assert drop(names, [], also=("hoa5",), in_use=in_use) == ["test_hoa_gw0"]
+
+
+@pytest.mark.parametrize(
+    ("url", "local"),
+    [
+        ("postgres://u:p@localhost:5432/postgres", True),
+        ("postgresql:///postgres?sslmode=disable", True),
+        ("postgres://u:p@192.0.2.10/postgres", False),
+        ("postgres://localhost/postgres?hostaddr=192.0.2.10", False),
+        ("postgres://localhost/postgres?host=db.example.com", False),
+        ("postgres:///postgres?service=live", False),
+        ("postgres://localhost,db.example.com/postgres", False),
+        ("postgres://u:p@localhost:5432,db.example.com:5432/postgres", False),
+        ("host=db.example.com dbname=postgres", False),
+        ("postgres://u@db.example.com@localhost/postgres", False),
+    ],
+)
+def test_only_a_server_on_this_machine_is_cleaned(url, local):
+    assert dev_cleanup.is_local(url) is local
+
+
+def test_psql_never_follows_the_environment_to_another_server(monkeypatch):
+    seen = {}
+    monkeypatch.setenv("PGHOSTADDR", "192.0.2.10")
+    monkeypatch.setenv("PGSERVICE", "live")
+    monkeypatch.setattr(dev_cleanup, "_run", lambda cmd, **kw: seen.update(kw) or "")
+    dev_cleanup._psql("postgres://localhost/postgres", "select 1")
+    assert not {"PGHOSTADDR", "PGSERVICE"} & set(seen["env"]) and "PATH" in seen["env"]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_commits_only_a_removed_worktree_holds_get_a_branch(tmp_path):
+    def git(where, *args):
+        who = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+        return dev_cleanup._run(["git", "-C", str(where), *who, *args]).strip()
+
+    main, tree = tmp_path / "main", tmp_path / "tree"
+    main.mkdir()
+    git(main, "init", "-q", "-b", "main")
+    git(main, "commit", "-q", "--allow-empty", "-m", "one")
+    git(main, "worktree", "add", "-q", "--detach", str(tree))
+    assert dev_cleanup.keep_detached_commits(str(tree), "s") == ""  # main has it
+    git(tree, "commit", "-q", "--allow-empty", "-m", "only here")
+    only = git(tree, "rev-parse", "HEAD")
+    branch = dev_cleanup.keep_detached_commits(str(tree), "20270105-1200")
+    assert branch.startswith("kept/tree-") and git(main, "rev-parse", branch) == only
+    assert dev_cleanup.keep_detached_commits(str(main), "s") == ""
 
 
 def test_the_routine_is_written_down_for_every_release():
@@ -31,8 +95,8 @@ def test_the_routine_is_written_down_for_every_release():
 
 
 def test_a_name_that_is_not_plain_is_never_dropped():
-    names = ['x" ; drop database "hoa', "Hoa_Mixed", "hoa_old"]
-    assert dev_cleanup.databases_to_drop(names, []) == ["hoa_old"]
+    names = ['x" ; drop database "hoa', "Hoa_Mixed", "test_hoa_old"]
+    assert dev_cleanup.databases_to_drop(names, [], also=tuple(names[:2])) == ["test_hoa_old"]
 
 
 def test_a_worktree_changed_in_the_last_half_hour_is_left_alone():

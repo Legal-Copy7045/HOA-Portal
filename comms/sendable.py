@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime
 
 from django.urls import reverse
-from django.utils import timezone
 
 from comms.document_send import CERTIFIED_RECEIPT, FIRST_CLASS, Document
 from core.scoping import system_access
@@ -88,15 +87,17 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     v = _scoped(Violation, user, _int(key))
     if v is None or v.noticed_at is None:
         return None
-    on = timezone.localdate(v.noticed_at)
+    from community.services import letter_owner_ids
+
     return Document(
         kind="violation_notice",
         key=str(v.pk),
         title="Violation notice",
         filename="violation-notice.pdf",
         lot=_lot(v.lot_id),
-        # The owners of record when the notice went out (SEC-001).
-        people=owners_on(v.lot_id, on),
+        # The owners of record when the notice went out (SEC-001), the same
+        # people its letter names, also on the day of a sale.
+        people=letter_owner_ids(v.lot, v.noticed_at),
         matter=v,
         area="violation",
         permission="violation.manage",

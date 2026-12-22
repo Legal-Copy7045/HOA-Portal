@@ -758,7 +758,6 @@ def put_on_agenda(key: str, pk: int, *, meeting_id=None, actor, request=None):
     board meeting (``agenda.send``: the board), where the board decides it.
     Never one's own matter (D65). Returns the item; raises LookupError when
     the record is not the actor's to see (the page answers 404)."""
-    from django.db import transaction
     from django.utils import timezone
 
     from core import conflicts
@@ -798,7 +797,7 @@ def put_on_agenda(key: str, pk: int, *, meeting_id=None, actor, request=None):
     existing = _open_items(key, [obj.pk]).get(obj.pk)
     if existing is None and obj.pk not in {o.pk for o in source.waiting()}:
         raise AgendaError("This is not waiting on the board now.")
-    with transaction.atomic():
+    with agenda.asking():
         item = existing or agenda.propose(key, obj, actor=actor, request=request)
         if meeting is not None and item.meeting_id != meeting.pk:
             agenda.send_many_to_meeting([item.pk], meeting, actor=actor, request=request)

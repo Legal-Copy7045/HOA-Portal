@@ -13,10 +13,11 @@ import pytest
 import time_machine
 
 from community import services as community
+from community.models import Ownership
 from community.tests.factories import LotFactory, make_member
 from core import policy
 from core.policy import SYSTEM
-from core.scoping import owner_era_q
+from core.scoping import owner_era_q, system_access
 from documents import services
 from documents.models import Document
 from documents.tests.helpers import pdf
@@ -118,3 +119,43 @@ def test_the_buyers_contact_splits_the_sale_day_where_the_buyer_does(home):
             actor=SYSTEM,
         )
     assert _seen(contact, lot) == {"Buyer's afternoon letter (test)"}
+
+
+def test_after_a_resale_the_former_owner_still_never_sees_their_sellers_morning(home):
+    """CodeRabbit scoping F008: B's own seller's morning came back to B once B had sold."""
+    lot, board, _seller = home
+    _added(lot, board, "First seller's morning letter (test)", _at(DAY, 9))
+    middle = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 14))
+    _added(lot, board, "Middle owner's afternoon letter (test)", _at(DAY, 16))
+    later = DAY + datetime.timedelta(days=2)
+    _sale(lot, transfer_date=later, recorded_at=_at(later, 14))
+    _added(lot, board, "Last buyer's letter (test)", _at(later, 16))
+    assert _seen(middle, lot) == {"Middle owner's afternoon letter (test)"}
+
+
+def test_a_letter_about_the_morning_of_a_sale_names_the_seller(home):
+    """CodeRabbit scoping F003: a notice sent before a same-day transfer was printed again
+    with the buyer's name and mailing address, and the seller could download it."""
+    lot, _board, seller = home
+    buyer = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 14))
+    with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
+        morning = community.lot_letter_recipient(lot, at=_at(DAY, 9))
+        evening = community.lot_letter_recipient(lot, at=_at(DAY, 16))
+    assert morning[0] == seller.person.display_name
+    assert evening[0] == buyer.person.display_name
+    # The people it is sent to are the ones it names.
+    with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
+        assert community.letter_owner_ids(lot, _at(DAY, 9)) == [seller.person.pk]
+        assert community.letter_owner_ids(lot, _at(DAY, 16)) == [buyer.person.pk]
+
+
+def test_the_morning_is_the_sellers_also_before_the_buyer_is_recorded(home):
+    """Only the seller's end was recorded on the sale day; the buyer came later."""
+    lot, _board, seller = home
+    with time_machine.travel(_at(DAY, 14), tick=False), system_access("t"):
+        row = Ownership.objects.get(lot=lot, person=seller.person)
+        row.end_date = DAY
+        row.save()
+    with time_machine.travel(_at(DAY + datetime.timedelta(days=1), 12), tick=False):
+        assert community.letter_owner_ids(lot, _at(DAY, 9)) == [seller.person.pk]
+        assert community.letter_owner_ids(lot, _at(DAY, 16)) == []

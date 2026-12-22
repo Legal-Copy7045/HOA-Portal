@@ -671,12 +671,16 @@ def _transition(r: Result, state: str) -> None:
 def alert(results: list[Result], *, now=None) -> int:
     """Email the sysadmins about changes. Returns the number of emails sent.
     Each start of a failure and each recovery is also kept on the incident
-    timeline, as is every alert email (D74)."""
+    timeline, as is every alert email (D74).
+
+    News whose email reached nobody because sending failed is sent again on
+    the next run: a problem has no ``last_alerted_at`` until its email went,
+    and a recovery keeps ``since`` until its own did."""
     from core import ops_timeline
     from core.models import AlertState
 
     now = now or timezone.now()
-    news = []
+    news, states, again = [], [], True
     for r in results:
         state, _ = AlertState.objects.get_or_create(name=r.key)
         if not r.ok:
@@ -689,15 +693,23 @@ def alert(results: list[Result], *, now=None) -> int:
                     news.extend(_error_lines(now))
                 elif r.key in DETAIL_LINES:
                     news.extend(DETAIL_LINES[r.key]())
+                again = again and state.failing and state.last_alerted_at is None
                 state.last_alerted_at = now
+                states.append(state)
             if not state.failing:
                 state.since = now
                 _transition(r, "problem")
             state.failing = True
         elif state.failing:
             news.append(f"RECOVERED  {r.label}: {r.detail}")
+            again = False
             state.failing, state.since = False, None
+            states.append(state)
             _transition(r, "recovered")
+        elif state.since is not None:  # recovered, but the email saying so failed
+            news.append(f"RECOVERED  {r.label}: {r.detail}")
+            state.since = None
+            states.append(state)
         state.save()
     if not news:
         return 0
@@ -711,6 +723,15 @@ def alert(results: list[Result], *, now=None) -> int:
     sent = 0
     for address in recipients:
         sent += send_mail(subject, body, None, [address], fail_silently=True)
+    if recipients and not sent:
+        for state in states:
+            if state.failing:
+                state.last_alerted_at = None
+            else:
+                state.since = now
+            state.save()
+        if again:  # the first failure is on the timeline already
+            return 0
     headline = news[0].split(":")[0].strip()
     problems = sum(1 for line in news if line.startswith("PROBLEM"))
     recovered = sum(1 for line in news if line.startswith("RECOVERED"))
@@ -723,7 +744,7 @@ def alert(results: list[Result], *, now=None) -> int:
         state="info" if sent else "problem",
         count=sent,
     )
-    return len(recipients)
+    return sent
 
 
 def record_server_error(now=None) -> None:

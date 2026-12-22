@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
-from governance import live_minutes
-from governance.models import LiveMinutes
+from governance import agenda, live_minutes
+from governance.models import LiveMinutes, MeetingMinutesNotes
 from governance.tests.test_live_meeting_090 import _item, _post, _running, _vote_through
 from governance.tests.test_live_meeting_090 import w as w
 
@@ -149,3 +150,106 @@ def test_an_executive_action_on_a_public_item_is_withheld_from_its_recused_membe
     assert "Call the mower" in mine
     theirs = live_minutes.text_for(m, w["board"][2], minutes.private, private=True)
     assert "Write to the fence owner" in theirs
+
+
+def test_the_meeting_pages_draft_minutes_show_a_recused_member_the_title_only(w):
+    """CodeRabbit templates-5 F001 and F003: the workspace's draft minutes gave a recused
+    member the private item's outcome and votes, and the executive session notes."""
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE, private=True, lot=w["lots"][1])  # b[1]'s own home
+    _post(c[0], m, "phase", executive="1")
+    _vote_through(m, c, item, choices=("approve", None, "approve"))
+    agenda.save_minutes_notes(m, public_notes="Public.", private_notes=NOTE, actor=b[0])
+    url = reverse("meeting_detail", args=[m.pk]) + "?step=minutes"
+
+    def draft(client):
+        return client.get(url).content.decode().split('id="minutes-draft"', 1)[1]
+
+    mine, other = draft(c[1]), draft(c[2])
+    assert TITLE in mine and "your own matter" in mine
+    assert " for, " not in mine and NOTE not in mine
+    assert " for, " in other and NOTE in other
+    # Saving the public notes leaves the notes they can't read as they were.
+    agenda.save_minutes_notes(m, public_notes="Corrected.", private_notes="", actor=b[1])
+    notes = MeetingMinutesNotes.objects.get(meeting=m)
+    assert notes.public_notes == "Corrected." and notes.private_notes == NOTE
+    # Nor does a page that didn't show the box, for a member who may read them now.
+    agenda.save_minutes_notes(m, public_notes="Again.", private_notes=None, actor=b[0])
+    notes.refresh_from_db()
+    assert notes.public_notes == "Again." and notes.private_notes == NOTE
+    # The chair, and the record filed at publication, have it all.
+    assert NOTE in draft(c[0])
+    assert agenda.minutes_draft(m)["private"][0]["decision"] is not None
+
+
+def test_an_action_item_of_a_members_own_matter_is_another_members(w):
+    """CodeRabbit governance F021: a member could read and finish an action item about
+    their own matter, also one assigned to them; the packet already left it out."""
+    from governance import live_chair
+    from governance.models import ActionItem
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE, lot=w["lots"][1])  # b[1]'s own home
+    action = ActionItem.objects.create(
+        meeting=m,
+        item=item,
+        text="Write to the home about the fence",
+        assignee=b[1],
+        due_on=m.starts_at.date(),
+        created_by=b[0],
+    )
+    url = reverse("action_item", args=[action.pk])
+    assert c[1].get(url).status_code == 404 and c[1].post(url).status_code == 404
+    assert live_chair.my_actions(b[1]) == []
+    with pytest.raises(agenda.AgendaError, match="another board member"):
+        live_chair.finish_action(action.pk, actor=b[1])
+    assert c[2].get(url).status_code == 200
+    c[2].post(url)
+    action.refresh_from_db()
+    assert action.done_by_id == b[2].pk
+    # Nor is one given to them: they could neither read nor finish it.
+    with pytest.raises(live_chair.LiveMeetingError, match="own matter"):
+        live_chair.add_action(
+            m,
+            text="Call the owner",
+            assignee_id=b[1].pk,
+            due_on=timezone.localdate(),
+            item_id=item.pk,
+            actor=b[0],
+        )
+
+
+def test_the_sole_board_members_own_action_item_stays_listed_and_is_recorded():
+    """D177: without a fresh check it is still listed; finishing it makes the
+    "approved alone" record."""
+    from community.tests.factories import LotFactory, make_member
+    from core.models import SoloApproval
+    from core.tests.test_sole_board import fresh, stale
+    from governance import live_chair
+    from governance.models import ActionItem, Meeting, MeetingKind
+
+    lot = LotFactory()
+    sole = make_member(board=True, lots=[lot])
+    meeting = Meeting.objects.create(
+        title="Board meeting", kind=MeetingKind.BOARD, starts_at=timezone.now(), created_by=sole
+    )
+    item = _item(meeting, sole, title=TITLE, lot=lot)
+    action = ActionItem.objects.create(
+        meeting=meeting,
+        item=item,
+        text="Write to the home about the fence",
+        assignee=sole,
+        due_on=timezone.localdate(),
+        created_by=sole,
+    )
+    assert live_chair.my_actions(sole) == [action]
+    with pytest.raises(agenda.AgendaError):
+        live_chair.finish_action(action.pk, actor=sole, request=stale(sole))
+    before = SoloApproval.objects.count()
+    live_chair.finish_action(action.pk, actor=sole, request=fresh(sole))
+    assert SoloApproval.objects.count() == before + 1
+    # Nor are the executive session notes kept from them (SIR-6102).
+    _item(meeting, sole, title=TITLE, private=True, lot=lot)
+    assert not agenda.private_notes_withheld(meeting, sole)

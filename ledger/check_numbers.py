@@ -40,6 +40,20 @@ def taken(numbers) -> set[str]:
     return used
 
 
+def bank_line_used(line) -> bool:
+    """True when this bank line already cleared an association check of
+    either kind: one payment out of the bank clears one check. Read under
+    ``lock``."""
+    from ledger.models import DisbursementCheckEvent
+    from operations.models import VendorCheckEvent
+
+    with system_access("bank lines that cleared a check"):
+        return (
+            DisbursementCheckEvent.objects.filter(bank_transaction_id=line.pk).exists()
+            or VendorCheckEvent.objects.filter(bank_transaction_id=line.pk).exists()
+        )
+
+
 def numbers_from(first: str, count: int) -> list[str]:
     """``count`` numbers from ``first`` up, keeping leading zeros."""
     first = (first or "").strip()

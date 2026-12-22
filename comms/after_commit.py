@@ -7,7 +7,8 @@ home with neither. Now the send is an append-only ``AfterCommitSend`` made
 in the same transaction as what it follows; it is tried right after the
 commit (``record``) and, until one attempt succeeds, again every 15 minutes
 by ``comms.tasks.after_commit_sends`` (``sweep``), at most ``MAX_TRIES``
-times within ``KEEP_TRYING``. Each attempt is an ``AfterCommitSendAttempt``.
+(``LONG_TRIES`` for some kinds) times within ``KEEP_TRYING``. Each attempt is an
+``AfterCommitSendAttempt``.
 One attempt at a time per send (an advisory lock), so a send is never done
 twice by two workers; a worker that dies after sending but before recording
 can repeat it once (a second email beats none). When the last try fails the
@@ -36,12 +37,17 @@ logger = logging.getLogger(__name__)
 MAX_TRIES = 3
 RETRY_AFTER = datetime.timedelta(minutes=10)  # the sweep leaves a fresh send to its first try
 KEEP_TRYING = datetime.timedelta(days=2)
+# About six hours of sweeps: a mail outage of an hour must not end a recovery that can't be
+# finished until its alert has gone, and six leave most of its wait to stop one
+# (stand-in SIR-6156).
+LONG_TRIES = {AfterCommitSend.RECOVERY_STARTED: 24}
 
 HANDLERS = {
     AfterCommitSend.VOTE_NOTICE: "governance.paper_voting.deliver_notice",
     AfterCommitSend.VOTE_LETTERS: "governance.paper_voting.deliver_letters",
     AfterCommitSend.STATEMENT_MAIL: "ledger.statement_email.deliver_mail_fallback",
     AfterCommitSend.VOTE_EXTENSION: "governance.window.deliver_extension",
+    AfterCommitSend.RECOVERY_STARTED: "accounts.recovery.deliver_started",
 }
 
 
@@ -86,7 +92,13 @@ def _handler(kind: str):
 # delivery records for them (OutgoingEmail, EmailSendFailure), so bounces could not be matched.
 # One attempt at a time still: a session-level advisory lock on the send. The others (letters,
 # Paper mail batches) keep their transaction, so a failed try leaves no half-made batch.
-OUTSIDE_TRANSACTION = frozenset({AfterCommitSend.VOTE_NOTICE, AfterCommitSend.VOTE_EXTENSION})
+OUTSIDE_TRANSACTION = frozenset(
+    {
+        AfterCommitSend.VOTE_NOTICE,
+        AfterCommitSend.VOTE_EXTENSION,
+        AfterCommitSend.RECOVERY_STARTED,
+    }
+)
 
 
 def run(send_id: int) -> bool:
@@ -108,7 +120,7 @@ def _run_inside(send_id: int) -> bool:
             lock("comms_after_commit_send", send_id)
             send = AfterCommitSend.objects.get(pk=send_id)
             tries = list(send.attempts.values_list("done", flat=True))
-            if any(tries) or len(tries) >= MAX_TRIES:
+            if any(tries) or len(tries) >= max_tries(send.kind):
                 return False
             _handler(send.kind)(send)
             AfterCommitSendAttempt.objects.create(send=send, done=True)
@@ -122,21 +134,34 @@ def _run_inside(send_id: int) -> bool:
             lock("comms_after_commit_send", send_id)
             send = AfterCommitSend.objects.get(pk=send_id)
             tries = list(send.attempts.values_list("done", flat=True))
-            if any(tries) or len(tries) >= MAX_TRIES:
+            if any(tries) or len(tries) >= max_tries(send.kind):
                 return False
             AfterCommitSendAttempt.objects.create(send=send, done=False)
-            if len(tries) + 1 >= MAX_TRIES:
+            if len(tries) + 1 >= max_tries(send.kind):
                 logger.error("comms.after_commit_send_failed", extra={"kind": send.kind})
                 record_event(
                     "comms.after_commit_send_failed",
                     actor=None,
                     target=send,
                     outcome="failure",
-                    metadata={"kind": send.kind, "send_id": send.pk, "tries": MAX_TRIES},
+                    metadata={"kind": send.kind, "send_id": send.pk, "tries": max_tries(send.kind)},
                 )
     except Exception:
         logger.exception("comms.after_commit_send_not_recorded")
     return False
+
+
+def max_tries(kind) -> int:
+    return LONG_TRIES.get(kind, MAX_TRIES)
+
+
+def _tries_left():
+    from django.db.models import Q
+
+    q = Q(tries__lt=MAX_TRIES)
+    for kind, most in LONG_TRIES.items():
+        q |= Q(kind=kind, tries__lt=most)
+    return q
 
 
 def _tries(send) -> list[bool]:
@@ -150,14 +175,14 @@ def _record_attempt(send_id: int, done: bool) -> None:
         send = AfterCommitSend.objects.get(pk=send_id)
         tries = _tries(send)
         AfterCommitSendAttempt.objects.create(send=send, done=done)
-        if not done and len(tries) + 1 >= MAX_TRIES:
+        if not done and len(tries) + 1 >= max_tries(send.kind):
             logger.error("comms.after_commit_send_failed", extra={"kind": send.kind})
             record_event(
                 "comms.after_commit_send_failed",
                 actor=None,
                 target=send,
                 outcome="failure",
-                metadata={"kind": send.kind, "send_id": send.pk, "tries": MAX_TRIES},
+                metadata={"kind": send.kind, "send_id": send.pk, "tries": max_tries(send.kind)},
             )
 
 
@@ -181,7 +206,7 @@ def _run_outside(send_id: int) -> bool:
     try:
         send = AfterCommitSend.objects.get(pk=send_id)
         tries = _tries(send)
-        if any(tries) or len(tries) >= MAX_TRIES:
+        if any(tries) or len(tries) >= max_tries(send.kind):
             return False
         try:
             _handler(send.kind)(send)
@@ -222,7 +247,7 @@ def pending(now=None):
             done=Count("attempts", filter=Q(attempts__done=True)),
             tries=Count("attempts"),
         )
-        .filter(done=0, tries__lt=MAX_TRIES)
+        .filter(_tries_left(), done=0)
         .order_by("created_at", "pk")
     )
 
@@ -239,7 +264,7 @@ def still_trying(now=None):
             done=Count("attempts", filter=Q(attempts__done=True)),
             tries=Count("attempts"),
         )
-        .filter(done=0, tries__lt=MAX_TRIES)
+        .filter(_tries_left(), done=0)
         .order_by("created_at", "pk")
     )
 

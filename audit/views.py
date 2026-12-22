@@ -451,38 +451,32 @@ def activity_log(request):
     window_start, window_end = _bounds(start), _bounds(end + datetime.timedelta(days=1))
     everything = AuditEvent.objects.select_related("actor")
     events = everything.filter(occurred_at__gte=window_start, occurred_at__lt=window_end)
-    from django.contrib.auth import get_user_model
-
     from core.people import audit_name
 
-    User = get_user_model()
-    actor_ids = set(
-        events.filter(actor__isnull=False).order_by().values_list("actor_id", flat=True)
-    )
-    people = {u.pk: audit_name(u) for u in User.objects.filter(pk__in=actor_ids).order_by("pk")}
-    actions = sorted(set(events.order_by().values_list("action", flat=True).distinct()))
+    # Withheld first: the Who list names only people behind events this reader may open.
+    events = list(events.order_by("-occurred_at", "-id"))
+    _withhold(request.user, events)
+    actors = {e.actor_id: e.actor for e in events if e.actor_id}
+    people = {pk: audit_name(actors[pk]) for pk in sorted(actors)}
+    actions = sorted({e.action for e in events})
     areas = sorted({area_of(a) for a in actions}, key=lambda a: area_label(a).lower())
     who = request.GET.get("who", "")
     area = request.GET.get("area", "")
     action = request.GET.get("action", "")
     if who == SYSTEM_WHO:
-        events = events.filter(actor__isnull=True)
+        events = [e for e in events if not e.actor_id and not getattr(e, "withheld", False)]
     elif who.isdigit() and int(who) in people:
-        events = events.filter(actor_id=int(who))
+        events = [e for e in events if e.actor_id == int(who)]  # never a withheld one
     else:
         who = ""
     if area in areas:
-        events = events.filter(action__startswith=area + ".")
+        events = [e for e in events if e.action.startswith(area + ".")]
     else:
         area = ""
     if action in actions:
-        events = events.filter(action=action)
+        events = [e for e in events if e.action == action]
     else:
         action = ""
-    events = list(events.order_by("-occurred_at", "-id"))
-    _withhold(request.user, events)
-    if who:  # a person's or the portal's own rows: never a withheld one
-        events = [e for e in events if not getattr(e, "withheld", False)]
     show_jobs = not (who and who != SYSTEM_WHO) and not area and not action
     runs = background.runs_between(window_start, window_end) if show_jobs else []
     job_days = background.days_between(start, end) if show_jobs else {}

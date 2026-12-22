@@ -125,6 +125,9 @@ class AgendaItem(ScopedModel):
     # A source record's figures when the item was sent for approval (0.48.0,
     # BUG-003): adoption applies only those figures.
     source_fingerprint = models.CharField(max_length=64, blank=True)
+    # A person wrote or changed the motion: the portal never replaces it with
+    # its own wording when the source record changes.
+    motion_reworded = models.BooleanField(default=False, db_default=False)
     # Governance calendar items (governance/govcal.py): when it is due and
     # the page it is about.
     due_on = models.DateField(null=True, blank=True)

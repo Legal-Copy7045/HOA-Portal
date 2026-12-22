@@ -776,9 +776,10 @@ def action_item(request, pk):
     from governance.models import ActionItem
 
     action = get_object_or_404(ActionItem.objects.select_related("meeting", "item"), pk=pk)
-    if action.assignee_id != request.user.pk and not policy.can(
-        request.user, "meeting.action_items"
-    ):
+    # Also for the person it is assigned to: a member who left the board reads it no more.
+    if not policy.can(request.user, "meeting.action_items"):
+        raise Http404
+    if live_chair.action_is_withheld(request.user, action):
         raise Http404
     if request.method == "POST":
         try:

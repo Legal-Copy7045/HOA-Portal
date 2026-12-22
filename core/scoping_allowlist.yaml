@@ -107,6 +107,7 @@
   "board_items_queryset": {uses: 1, reason: "board recovery items"}
   "cancel": {uses: 1, reason: "cancel account recovery"}
   "complete": {uses: 1, reason: "complete account recovery"}
+  "deliver_started": {uses: 1, reason: "The recovery alert's own recipients (the person and the board), sent by the worker for a recovery already started; ids only in the audit"}
   "find_link": {uses: 1, reason: "recovery link"}
   "has_recovery_on_record": {uses: 1, reason: "recovery on record"}
   "link_from_session": {uses: 1, reason: "recovery link from session"}
@@ -888,6 +889,7 @@
   "end_role": {uses: 1, reason: "end_role"}
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
+  "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
@@ -1054,6 +1056,9 @@
 "core/keep_config.py":
   "export_data": {uses: 1, reason: "keep_config export"}
   "import_data": {uses: 1, reason: "keep_config import"}
+"core/kek_rotation.py":
+  "_unopenable_held": {uses: 1, reason: "Counts held messages the server's new key cannot open, inside the key replacement task; returns a count, never the content"}
+  "held_messages": {uses: 1, reason: "Counts held messages still sealed with the old key, inside the key replacement task; returns a count, never the content"}
 "core/make_production.py":
   "_testers": {uses: 1, reason: "SEC-002: Make this the production site counts and clears the test system's Testers list (sysadmin server task)"}
   "after_switch": {uses: 1, reason: "SEC-002: Make this the production site counts and clears the test system's Testers list (sysadmin server task)"}
@@ -1156,8 +1161,7 @@
 "governance/agenda.py":
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_items": {uses: 1, reason: "board agenda service"}
-  "_lock_sendable": {uses: 1, reason: "Locks and re-reads the agenda item being sent for a consent or to a meeting, after the caller's permission and own-matter checks (Aikido #22)"}
-  "_lock_topic": {uses: 1, reason: "Locks the item of an owner's topic while it is accepted, declined, withdrawn or answered, after the caller's permission and own-matter checks"}
+  "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
@@ -1171,7 +1175,7 @@
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
   "open_consent_counts": {uses: 1, reason: "how many approved or objected per open consent, never who, for items already scoped to the viewer"}
-  "record_meeting_votes": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "record_meeting_votes": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
   "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
@@ -1179,8 +1183,7 @@
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
   "unreachable_signers": {uses: 2, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
-  "update_item": {uses: 1, reason: "Locks and re-reads the agenda item being edited, after the caller's permission and own-matter checks, to refuse an edit once it left the editable state (Aikido #7)"}
-  "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
+  "withdraw_item": {uses: 2, reason: "The agenda item being withdrawn and its topic, after the caller's permission and own-matter checks"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
   "_arc_adopted": {uses: 1, reason: "SEC-002: board votes of an adopted ARC item, applied when the board's vote closes"}
@@ -1653,6 +1656,7 @@
   "recipients": {uses: 1, reason: "charge-back notice recipients"}
   "reverse": {uses: 1, reason: "charge-back entry"}
 "ledger/check_numbers.py":
+  "bank_line_used": {uses: 1, reason: "Whether a bank line already cleared a check, for the check register (board and manager only); returns yes or no"}
   "suggest_next": {uses: 1, reason: "next check number"}
   "taken": {uses: 1, reason: "check numbers in use"}
 "ledger/collect_views.py":

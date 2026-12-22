@@ -564,3 +564,27 @@ def test_people_without_phone_codes_change_emails_as_before(client):
 
     with system_access("t"):
         assert ContactMethod.objects.filter(value="x.extra@example.com").exists()
+
+
+@pytest.mark.parametrize("adding", [True, False])
+def test_adding_and_removing_a_method_take_turns_on_the_login(rf, monkeypatch, adding):
+    """CodeRabbit sweep (signin-security F011): the hold of a new method is read under
+    the same lock the removal of another one takes."""
+    from django.db import connection
+    from django.http import HttpResponse
+    from django.test.utils import CaptureQueriesContext
+
+    from accounts import mfa_views
+
+    monkeypatch.setattr(mfa_views, "_fresh_for_elevated", lambda *a, **kw: None)
+    wrapped = mfa_views._guarded(lambda request: HttpResponse("ok"), adding=adding)
+    request = rf.post("/")
+    request.user = make_member()
+    with CaptureQueriesContext(connection) as queries:
+        assert wrapped(request).status_code == 200
+    assert any("FOR UPDATE" in q["sql"] for q in queries)
+    request = rf.get("/")
+    request.user = make_member()
+    with CaptureQueriesContext(connection) as queries:
+        wrapped(request)
+    assert not any("FOR UPDATE" in q["sql"] for q in queries)

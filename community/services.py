@@ -2632,7 +2632,12 @@ def set_email_by_board(
     if person.user_id is not None:
         raise CommunityError(SIGNED_UP_EMAIL)
     _refuse_staff_change_without_fresh(actor, person.pk, request)
+    from core.locks import lock
+
     with transaction.atomic(), system_access("board sets the email on record"):
+        # The lock a delivery request's approval takes (community.delivery_requests): it
+        # never turns on email for an address changed between its check and its write.
+        lock(Person, person.pk)
         person = Person.objects.select_for_update().get(pk=person.pk)
         if person.merged_into_id:
             raise CommunityError("This record is merged into another; change the kept record.")
@@ -4948,25 +4953,46 @@ def person_and_homes(user) -> tuple[str, list[str]]:
     return (person.display_name if person else "A login"), [lot.label for lot in lots]
 
 
-def lot_letter_recipient(lot: Lot, on: datetime.date | None = None) -> tuple[str, str, list[str]]:
+def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> list[Ownership]:
+    """The owners of record on ``day``; on a sale day, those at the moment
+    ``at`` (split where ``owner_era_q`` splits it: once the sale is recorded)."""
+    from core.policy import sale_day_split
+
+    split = sale_day_split(lot.pk, day) if at is not None else None
+    rows = Ownership.objects.filter(lot=lot).select_related("person")
+    if split is not None and at < split:
+        # Still the sellers': in force the day before, or ended by this sale.
+        rows = rows.filter(start_date__lt=day).filter(
+            Q(end_date__isnull=True) | Q(end_date__gte=day)
+        )
+    else:
+        rows = rows.active(day)
+    return list(rows.order_by("start_date", "pk"))
+
+
+def letter_owner_ids(lot: Lot, at: datetime.datetime) -> list[int]:
+    """The people ``lot_letter_recipient(lot, at=at)`` names."""
+    with system_access("letter recipient"):
+        return list(dict.fromkeys(o.person_id for o in _owners_on(lot, timezone.localdate(at), at)))
+
+
+def lot_letter_recipient(
+    lot: Lot, on: datetime.date | None = None, *, at: datetime.datetime | None = None
+) -> tuple[str, str, list[str]]:
     """(names, salutation, address lines) for a letter about a home to its
     owners (the house style's address block, 0.58.0): everyone on the deed,
     the first owner's postal address (D44), else the home's address.
 
     ``on``: the owners of record on that day (a letter regenerated later,
-    such as a violation notice, SEC-001), never later owners. When those
+    such as a violation notice, SEC-001), never later owners; ``at`` is the
+    moment, which on a sale day tells the seller from the buyer. When those
     owners have since left the deed, the home's address is printed rather
     than anyone's current mailing address (data from after their ownership)."""
     from community.models import today as _today
 
-    day = on or _today()
+    day = on or (timezone.localdate(at) if at is not None else _today())
     with system_access("letter recipient"):
-        owners = list(
-            Ownership.objects.active(day)
-            .filter(lot=lot)
-            .select_related("person")
-            .order_by("start_date", "pk")
-        )
+        owners = _owners_on(lot, day, at)
     people = [o.person for o in owners]
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"
