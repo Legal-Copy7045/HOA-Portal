@@ -1,0 +1,3 @@
+- feature: "Invitations page: pending invitations of board members and others with no home on record are counted apart from the homeowner numbers (owner 2026-12-22)"
+  since: "0.160"
+  match: ["^unit:accounts/tests/test_rollout\\.py::(test_board_invitations_are_counted_apart_from_homeowners)$"]
