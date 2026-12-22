@@ -223,9 +223,9 @@ def test_a_try_that_lost_its_claim_stops_and_writes_nothing(
     taken = []
 
     def stall(subject, body, sender, to, **kw):
-        if not taken:  # another worker takes the notice while this send stalls
+        taken.append(to[0])
+        if len(taken) == 1:  # another worker takes the notice while this send stalls
             BoardNotice.objects.update(claimed_until=timezone.now() + datetime.timedelta(hours=1))
-            taken.append(to[0])
         return 1
 
     with mock.patch("django.core.mail.send_mail", side_effect=stall):

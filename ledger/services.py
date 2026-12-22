@@ -1275,7 +1275,13 @@ def online_refund_description(refund_id: str) -> str:
 
 @internal("ledger service")
 def record_online_refund(
-    *, payment: LedgerEntry, amount_cents: int, refund_id: str, actor, request=None
+    *,
+    payment: LedgerEntry,
+    amount_cents: int,
+    refund_id: str,
+    actor,
+    request=None,
+    approved_account_id: int | None = None,
 ) -> LedgerEntry:
     """Record on the account the part of an online payment refunded at Stripe
     (the payment's share, without the surcharge: D33-acctfix-5). Only for
@@ -1287,7 +1293,11 @@ def record_online_refund(
     A payment moved to another account (a sale recorded with an earlier date,
     or the board's reassign) is a reversal plus a ``moved_from`` copy: the
     refund goes on the copy the payment lives as now, and the move's own
-    reversal is not a refund (catch-up #326)."""
+    reversal is not a refund (catch-up #326).
+
+    ``approved_account_id``: the account a refund request was approved on. Checked again
+    under the payment's lock, so a move at that moment never books it on another account
+    (CodeRabbit, PR 463)."""
     _authorize(actor, "ledger.manage")
     if payment.kind != EntryKind.PAYMENT or not payment.reference or amount_cents <= 0:
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
@@ -1306,6 +1316,10 @@ def record_online_refund(
             raise LedgerError("This payment was reversed; that already records the refund.")
         if now.pk != payment.pk:
             raise LedgerError("The payment moved to another account just now. Try again.")
+        if approved_account_id is not None and payment.account_id != approved_account_id:
+            raise LedgerError(
+                "the payment has moved to another account since the request was approved"
+            )
         refunds = _recorded_refunds(payment)
         if refunds.filter(description=description).exists():
             raise LedgerError("This refund is already recorded on the account.")

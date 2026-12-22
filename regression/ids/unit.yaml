@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38333
+# highest issued: UNIT-38336
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21689,3 +21689,6 @@ UNIT-38330: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusa
 UNIT-38331: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[may never]"
 UNIT-38332: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[could never]"
 UNIT-38333: "community/tests/test_acorn_approval.py::test_a_never_stays_a_refusal[never]"
+UNIT-38334: "ledger/tests/test_capital_contribution.py::test_a_month_the_schedule_sets_to_nothing_charges_nothing"
+UNIT-38335: "payments/tests/test_refund_requests.py::test_a_payment_that_moves_while_its_refund_is_recorded_is_left_to_the_board"
+UNIT-38336: "reports/tests/test_budget_spread.py::test_a_generated_name_never_takes_another_lines_own_name"

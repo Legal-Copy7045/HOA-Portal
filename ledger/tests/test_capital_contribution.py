@@ -587,3 +587,26 @@ def test_a_sale_dated_before_the_first_monthly_amount_still_carries_one(w):
     )
     before = TODAY.replace(day=1) - datetime.timedelta(days=3)
     assert cc.terms(before).amount_cents == 36000
+
+
+def test_a_month_the_schedule_sets_to_nothing_charges_nothing(w):
+    """CodeRabbit on PR 463: today's amount stands in only before the first scheduled one,
+    never for a month whose row is $0."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("resale.capital_contribution_months", "2")
+    this_month = TODAY.replace(day=1)
+    later = (this_month + datetime.timedelta(days=70)).replace(day=1)
+    for cents, month in ((18000, this_month), (0, later)):
+        AssessmentRate.objects.create(
+            amount_cents=cents,
+            effective_month=month,
+            source=RateSource.RULE,
+            citation="Budget (test)",
+            created_by=w["board"],
+        )
+    assert cc.terms(TODAY).amount_cents == 36000
+    assert cc.terms(later) is None

@@ -19,9 +19,6 @@
 - feature: "Acorn: the mode switch sends the side drawn (choosing it keeps the conversation), carried answers drop AI-only follow-ups while the AI is down, the scrub keeps everyday street-kind phrases and removes punctuated street names (catch-up #325)"
   since: "0.159"
   match: ["^unit:community/tests/test_acorn_carry\\.py::test_(choosing_the_unstored_default|the_mode_switch_sends_the_side|a_carried_answer_drops_its_ai_only)", "^unit:community/tests/test_assistant_b\\.py::test_punctuated_street_names"]
-- feature: "Walk layout rules: every rule in layout_rules.js RULE_CHECKS is a low (non-blocking) finding without being listed anywhere else (catch-up #336)"
-  since: "0.159"
-  match: ["^unit:regression/tests/test_walk_baseline\\.py::"]
 - feature: "Pay codes: a new start expires the code's earlier unpaid checkout (or stops if it was paid), the amount due is one snapshot and re-checked at Pay, checkouts carry the code's own account and today's account before a future-dated sale, limits under locks, failures emailed to the home's owners, return page on its own grant (catch-up #328, #331)"
   since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(a_new_start_closes|an_earlier_checkout_already_paid|a_start_that_finds_a_newer|a_refused_start_never_closes|an_older_page_stripe_cannot_find|the_return_page_without_the_marker|a_pay_code_failure_email|a_pay_code_checkout_carries|a_future_dated_sale|signed_in_checkout_and_autopay|the_amount_due_reads|a_changed_amount|a_failed_pay_code_bank|the_return_page_outlives)", "^unit:payments/tests/test_stripe\\.py::test_the_portal_has_no_way_to_write_refunds"]
@@ -55,3 +52,6 @@
 - feature: "Moved online payments count as online on the account they moved to: never cash to deposit, their refund receipt opens for that account's owner, an alert is the own matter of both accounts; a pay page closes when the amount due changed while it was made; Acorn's \"never\" stays a refusal (0.159 release review)"
   since: "0.159"
   match: ["^unit:payments/tests/test_refund_receipt\\.py::test_a_moved_", "^unit:payments/tests/test_pay_codes\\.py::test_a_payment_recorded_while", "^unit:community/tests/test_acorn_approval\\.py::test_a_never_stays"]
+- feature: "Fixes from CodeRabbit's review of 0.159: a $0 month carries no capital contribution, a refund stays on the account it was approved on, budget report names stay unique"
+  since: "0.159"
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::test_a_month_the_schedule", "^unit:payments/tests/test_refund_requests\\.py::test_a_payment_that_moves_while", "^unit:reports/tests/test_budget_spread\\.py::test_a_generated_name"]

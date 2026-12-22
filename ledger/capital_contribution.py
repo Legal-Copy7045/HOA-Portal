@@ -146,10 +146,14 @@ def terms(on: datetime.date | None = None) -> Terms | None:
         months, months_cite = rule_with_citation(MONTHS_RULE)
         # From the adopted schedule (CodeRabbit sweep: a budget changes the
         # schedule, not the starting rule).
-        from ledger.dues import current_amount
+        from ledger.dues import current_amount, rate_for
 
-        # A sale dated before the first scheduled amount uses today's.
-        dues = current_amount(on) or current_amount()
+        # A sale dated before the first scheduled amount uses today's; a month the
+        # schedule sets to nothing stays at nothing (CodeRabbit, PR 463).
+        day = on or timezone.localdate()
+        dues = current_amount(day)
+        if not dues and rate_for(day.year, day.month) is None:
+            dues = current_amount()
         if not months or not dues:
             return None
         from community.terms import official_term
