@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kcg9nb",
- "reviewed_commit": "4d206448ac6f45b8187cc28509cf0a9a9af9425f",
- "reviewed_at": "2026-12-22 17:14 UTC",
+ "reviewed_commit": "a98ef19ce69189aaf11d7890d98c9410ffcb2167",
+ "reviewed_at": "2026-12-22 17:16 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -166,6 +166,16 @@
    "line": 355,
    "outcome": "fixed",
    "note": "005e476"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "An owner is reminded to pay by hand for the month the yearly payment is charged, when a lapsed approval from the same year exists",
+   "file": "payments/autopay.py",
+   "line": 1225,
+   "outcome": "catch-up",
+   "note": "Needs an approval left uncharged for over 30 days, then a new yearly month the same year; only an optional reminder text is wrong",
+   "issue": "#475"
   }
  ]
 }

@@ -22,3 +22,7 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 ## Not a fault
 
 - **SIR-505:** an approval charges the payment method on now, so its owner is the one told.
+
+## Catch-up (pre-production rule: edge cases, not blocking)
+
+- Issue #475: **SIR-601** (an approval that lapsed, then a new yearly month in the same year) and the second half of **SIR-508** (an approved yearly payment held because its total grew): only an optional reminder text is affected.
