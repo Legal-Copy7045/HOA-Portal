@@ -685,9 +685,11 @@ def test_not_present_is_refused_once_the_member_voted_in_the_open_vote(w):
     with pytest.raises(checkin.CheckInError, match="has voted"):
         checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
     assert not MeetingArrivalReversal.objects.exists()
+    # Nor once it is closed: their vote is in the minutes (#446 SIR-560).
     _post(c[0], m, "close_vote")
-    checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
-    assert b[1].person.pk not in live_meeting.present_ids(m)
+    with pytest.raises(checkin.CheckInError, match="voted at this meeting"):
+        checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
+    assert b[1].person.pk in live_meeting.present_ids(m)
 
 
 def test_only_a_written_consent_adopted_by_the_meeting_shows_in_its_record(w):
@@ -734,3 +736,23 @@ def test_no_phone_vote_for_a_member_marked_not_present_until_marked_again(w):
     live_meeting.mark_present_by_phone(m, person, actor=b[0])
     live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
     assert person.pk in live_meeting.present_ids(m)
+
+
+def test_a_member_who_voted_in_a_closed_vote_is_not_marked_not_present(w):
+    """#446 SIR-560: the minutes would list them absent beside their vote."""
+    from governance.models import BoardDecision, BoardDecisionResult, LiveBallot
+
+    b = w["board"]
+    m, _c = _running(w)
+    member = b[1].person.pk
+    item = _item(m, b[0], title="A closed vote")
+    decision = BoardDecision.objects.create(
+        item=item, path="meeting", text="Moved.", rule="meeting", meeting=m, sent_by=b[0]
+    )
+    LiveBallot.objects.create(
+        decision=decision, person_id=member, choice="for", how="own", recorded_by=b[1]
+    )
+    BoardDecisionResult.objects.create(decision=decision, outcome="adopted", how="meeting")
+    with pytest.raises(live_meeting.LiveMeetingError, match="voted at this meeting"):
+        live_meeting.refuse_not_present_after_voting(m, member)
+    live_meeting.refuse_not_present_after_voting(m, b[2].person.pk)

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38864
+# highest issued: UNIT-38866
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22097,3 +22097,5 @@ UNIT-38861: "payments/tests/test_go_live_autopay.py::test_a_year_paid_by_hand_af
 UNIT-38862: "payments/tests/test_go_live_autopay.py::test_an_approved_year_declined_for_good_goes_monthly_on_a_new_method"
 UNIT-38863: "payments/tests/test_go_live_autopay.py::test_an_approved_year_never_charged_goes_monthly_and_is_told"
 UNIT-38864: "payments/tests/test_go_live_autopay.py::test_no_retry_date_is_promised_while_the_board_has_the_second_try"
+UNIT-38865: "governance/tests/test_live_review_fixes_090.py::test_a_member_who_voted_in_a_closed_vote_is_not_marked_not_present"
+UNIT-38866: "governance/tests/test_record_sources_091.py::test_a_vote_adopting_an_invoice_is_recorded_once_when_a_fresh_check_is_wanted"

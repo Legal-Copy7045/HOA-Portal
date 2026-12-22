@@ -2028,7 +2028,15 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
         )
         _topic_adopted(item, actor, label)
         if apply_source:
+            from core import fresh_resume
+
+            earlier = fresh_resume.refused(request)
             _apply(item, resolution, actor, request)
+            if not earlier:
+                # The decision is recorded. A source that wants a fresh check
+                # keeps "Not yet applied" and its Apply again; the vote's own
+                # POST is never sent a second time (#446 SIR-592).
+                fresh_resume.clear_refused(request)
     elif outcome == DecisionOutcome.WITHDRAWN:
         pass
     elif decision.path == DecisionPath.CONSENT:

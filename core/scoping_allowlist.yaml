@@ -1318,6 +1318,7 @@
   "open_disputes": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
   "phone_ids": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
   "record_phone_vote": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
+  "refuse_not_present_after_voting": {uses: 1, reason: "TODO: not present: live ballots"}
 "governance/live_minutes.py":
   "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
