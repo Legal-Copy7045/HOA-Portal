@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-iq7b6n",
- "reviewed_commit": "6d56d40ec321aab8002b48bb0919406bcf35e76b",
- "reviewed_at": "2026-12-22 00:37 UTC",
+ "reviewed_commit": "2cf8eaaeee1f985d8294b1eb6d64bc1cdd340409",
+ "reviewed_at": "2026-12-22 02:14 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -261,6 +261,22 @@
    "line": 31,
    "outcome": "fixed",
    "note": "release note wording"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "With the signed date now read in local time, the leftover one-day slack lets a hand-mailing be recorded the day before the letter was signed",
+   "file": "documents/board_letters.py",
+   "line": 630,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The esign.verify feature in the matrix and the esign catalogue still say signers and the title are for the board only, contrary to the renamed scenario",
+   "file": "regression/scenarios/matrix.py",
+   "line": 1943,
+   "outcome": "open"
   }
  ]
 }

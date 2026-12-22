@@ -19,7 +19,7 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_esign\\.py::test_parallel_flow_produces_the_signed_pdf", "^manual:signed pdf opened in a reader"]
-- feature: "Verify a signed document (any signed-in role): a copy hashed in memory and never stored; genuine, the unsigned original, unknown, or what differs (pages removed with their numbers, pages added, bytes appended after completion, content changed); lookup by ID without the title for people who may not see it"
+- feature: "Verify a signed document (any signed-in role): a copy hashed in memory and never stored; genuine, the unsigned original, unknown, or what differs (pages removed with their numbers, pages added, bytes appended after completion, content changed); lookup by ID shows a completed signing's title, signers and date (D-VERIFY-PUBLIC)"
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_esign\\.py::test_verification_"]

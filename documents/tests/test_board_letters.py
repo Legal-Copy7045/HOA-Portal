@@ -7,6 +7,7 @@ only."""
 
 from __future__ import annotations
 
+import datetime
 import io
 import itertools
 
@@ -262,6 +263,23 @@ def signed(client, board, board2):
     sign_all(client, envelope, [board2])
     assert bl.state(letter).status == bl.SIGNED
     return letter
+
+
+def test_a_hand_mailing_is_never_dated_before_the_signing(board, signed):
+    """Stand-in SIR-518: the mailing date is compared with the local signing
+    date, with no day of allowance."""
+    from django.utils import timezone
+
+    st = bl.state(signed)
+    signed_on = timezone.localtime(st.signed.created_at).date()
+    with pytest.raises(bl.LetterError):
+        bl.mailed_by_hand(
+            signed,
+            actor=board,
+            mailed_on=signed_on - datetime.timedelta(days=1),
+            mail_class=bl.FIRST_CLASS,
+        )
+    bl.mailed_by_hand(signed, actor=board, mailed_on=signed_on, mail_class=bl.FIRST_CLASS)
 
 
 def test_mailed_by_hand_once(board, signed):

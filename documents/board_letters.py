@@ -627,7 +627,7 @@ def mailed_by_hand(
         st = state(letter)
         if st.status != SIGNED:
             raise LetterError("Only a signed letter is mailed.")
-        if mailed_on < timezone.localtime(st.signed.created_at).date() - datetime.timedelta(days=1):
+        if mailed_on < timezone.localtime(st.signed.created_at).date():
             raise LetterError("The mailing date is before the letter was signed.")
         return _close(
             letter,

@@ -1940,8 +1940,9 @@ FUNCTIONS += (
     F(
         "esign.verify",
         "Governance",
-        "Verify a signed document: every signed-in persona checks a copy (nothing stored); the "
-        "signers are shown to the board only; a changed copy is not genuine",
+        "Verify a signed document: every signed-in persona checks a copy (nothing stored); a "
+        "completed signing's code shows its signers to everyone who may verify; a changed copy "
+        "is not genuine",
         ("esign.yaml",),
         ALL,
     ),
