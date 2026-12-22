@@ -209,7 +209,7 @@ def test_contact_details_for_a_tenant_leave_no_empty_column(client, directory):
     assert 'id="reach"' not in html and html.count('id="contact"') == 1
     assert ('id="directory"' in html) is directory
     grid = html.split('class="profile-grid"', 1)[1].split('id="contact"', 1)[0]
-    assert grid.count("<section") == (2 if directory else 1)  # an odd last card takes the row
+    assert grid.count("</section>") == (2 if directory else 1)  # an odd last card takes the row
     assert "grid-tall" not in html
 
 
