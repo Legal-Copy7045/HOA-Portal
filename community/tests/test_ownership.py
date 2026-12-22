@@ -216,4 +216,5 @@ def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
             transfer_date=today(),
             actor=board_user,
         )
-    assert not AccountContact.objects.filter(person=contact.person, end_date__isnull=True).exists()
+    rows = AccountContact.objects.unscoped("t").filter(person=contact.person)
+    assert not rows.filter(end_date__isnull=True).exists()

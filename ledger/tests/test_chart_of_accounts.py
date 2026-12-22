@@ -861,7 +861,7 @@ def test_a_bank_account_must_sit_on_an_asset_account(w):
     for a bank is refused, so its opening balance is never read as income."""
     board = w["board"]
     chart.sync()
-    income = chart.add(number="4500", name="Interest income", kind="income", actor=board)
+    income = chart.add(number="4790", name="Sundry income", kind="income", actor=board)
     conn = BankConnection.objects.create(provider="file", display_name="Third", created_by=board)
     with pytest.raises(funds.BooksError, match="not an asset account"):
         funds.save_account(

@@ -1886,6 +1886,21 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     return None
 
 
+def _still_owns(st: State, row) -> bool:
+    """Whether the enrolment on now is the one ``row`` (an attempt or a board
+    review) was made under. Set up again after the month's due date, automatic
+    payments start with the next one, as ``charge_due`` has it (stand-in
+    SIR-516, SIR-519). A yearly row counts from the day it was made: moving the
+    payer's month later or earlier never drops a year they were told about
+    (SIR-520)."""
+    if row.schedule == ANNUAL:
+        due_on = timezone.localdate(row.created_at)
+    else:
+        year, month = (int(x) for x in row.period.split("-"))
+        due_on = datetime.date(year, month, _due_day())
+    return not (st.since and timezone.localdate(st.since) > due_on)
+
+
 @internal("autopay retries")
 def retry_due(now=None) -> int:
     """One more try, three days after a soft decline, while automatic
@@ -1904,6 +1919,8 @@ def retry_due(now=None) -> int:
         attempt = failure.attempt
         st = state(failure.account_id)
         if st.status != ON or st.method is None:
+            continue
+        if not _still_owns(st, attempt):
             continue
         if attempt.schedule == ANNUAL and st.schedule != ANNUAL:
             continue
@@ -1940,6 +1957,8 @@ def charge_approved(now=None) -> int:
         st = state(account.pk)
         if st.status != ON or st.method is None:
             continue
+        if not _still_owns(st, review):
+            continue  # approved for an enrolment since cancelled (SIR-521)
         if review.schedule == ANNUAL and st.schedule != ANNUAL:
             continue
         if review.schedule == MONTHLY and covered_by_annual(account.pk, review.period, st):
@@ -2050,8 +2069,7 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     stands = (
         st.status == ON
         and enroller is not None
-        # The same enrolment: one begun since starts with its own month.
-        and not (st.since and st.since > attempt.created_at)
+        and _still_owns(st, attempt)
         and attempt.lot_id in flow.payable_lot_ids(enroller)
     )
     if stands and st.method.payment_method_id != event.payment_method_id:
