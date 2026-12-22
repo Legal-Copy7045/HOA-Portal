@@ -415,9 +415,8 @@ def test_changing_the_sign_in_phone_needs_a_new_code_to_the_current_number(
     fake.sent.clear()
     response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
     assert reverse("mfa_phone_reconfirm") in response["Location"]
-    assert fake.sent == []  # nothing sent to the new number
-    # The check: a code to the CURRENT number.
-    client.post(reverse("mfa_phone_reconfirm"), {"action": "send", "channel": "sms"})
+    # The check: a code to the CURRENT number, sent at once (owner 2026-12-22);
+    # nothing to the new number.
     assert fake.sent == [(NUMBER, "sms")]
     response = client.post(
         reverse("mfa_phone_reconfirm"),

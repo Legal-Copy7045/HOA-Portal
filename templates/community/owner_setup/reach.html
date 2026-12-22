@@ -32,8 +32,8 @@
 {% block content %}
   {{ block.super }}
   {% if texts and text_pending %}
-  <form method="post" class="wizard-textcode">{% csrf_token %}<input type="hidden" name="practice_run" value="{{ practice_run }}"><input type="hidden" name="action" value="verify_text">
-    <label for="id_text_code">Code we texted to your number ending in {{ text_pending.number|slice:"-4:" }}</label>
+  <form method="post" class="wizard-textcode" id="text-code">{% csrf_token %}<input type="hidden" name="practice_run" value="{{ practice_run }}"><input type="hidden" name="action" value="verify_text">
+    <label for="id_text_code">Code for your number ending in {{ text_pending.number|slice:"-4:" }}</label>
     <input type="text" name="code" id="id_text_code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
     <button type="submit">Turn on urgent texts</button>
   </form>

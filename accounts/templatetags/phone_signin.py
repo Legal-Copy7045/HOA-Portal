@@ -27,6 +27,11 @@ def phone_signin_state(context) -> dict:
     golive = on and refusal == "golive"
     return {
         "offered": offered and on and not golive,
+        # Changing the number is refused to a login that now holds a board or
+        # staff role: no button that leads to "not found".
+        "can_change": offered and on and not golive and refusal != "not_eligible",
+        "not_for_role": refusal == "not_eligible",
+        "role_words": phone_signin.WORDS["not_eligible"],
         "golive": golive,
         "golive_words": phone_signin.WORDS["golive"],
         "row": row,
