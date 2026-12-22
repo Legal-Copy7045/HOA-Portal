@@ -2175,7 +2175,8 @@
   "figures": {uses: 1, reason: "payment failure figures"}
 "payments/models.py":
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
-  "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it was first, to refuse an own matter"}
+  "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}
+  "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "_signed_up_since": {uses: 1, reason: "whether an owner of the code's own home signed up since it was made; a yes or no, nothing shown"}

@@ -245,7 +245,12 @@ LOT_WORDS = re.compile(
     rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
-_LENGTH_AFTER = re.compile(r"\s+(?:feet|foot|yards?|miles?|acres?|inch(?:es)?)\b", re.I)
+# A distance: a plural measure and where from. "the house twenty two yard light" and "lot
+# twelve yard" name a home (release 0.166 review SEC-001).
+_LENGTH_AFTER = re.compile(
+    r"\s+(?:feet|yards|miles|inches)\s+(?:from|away|off|behind|apart|back)\b", re.I
+)
+_A_HOUSE = re.compile(r"(?:homes?|houses?)\b", re.I)
 # "lot twelve and a hundred feet from the road" still names the lot.
 _LISTED = re.compile(r"\b(?:and|or|to|through)\b|[,&]", re.I)
 _COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
@@ -264,7 +269,11 @@ def _lot_words(m: re.Match) -> str:
     never reaches the AI to keep a count readable (release 0.145 reviews SIR-001, SIR-505,
     SIR-010, SIR-510). A distance is no house number ("my house a hundred feet from
     the road"; stand-in SIR-5956)."""
-    if _LENGTH_AFTER.match(m.string, m.end()) and not _LISTED.search(m.group(0)):
+    if (
+        _A_HOUSE.match(m.group(0))
+        and _LENGTH_AFTER.match(m.string, m.end())
+        and not _LISTED.search(m.group(0))
+    ):
         return m.group(0)
     if not _COUNT_AFTER.match(m.string, m.end()):
         return f"{m.group(1)} {REMOVED}"

@@ -309,16 +309,12 @@ def _audit(action, req, actor=None, request=None, **metadata):
 def _matters(payment: StripePayment) -> list:
     """What makes a payment's refund someone's own matter (D65, D87): the payment
     itself (whoever paid it: the money goes back to their card or bank, SIR-4601), its
-    home, the account it was paid on (a seller's dormant account included) and the one
-    it is on now."""
+    home, and every account it is or was on (a seller's dormant one, and one it only
+    passed through, included; release 0.166 review SEC-003)."""
     from community.models import Account
 
     with system_access("refund request: own matter"):
-        accounts = list(
-            Account.objects.filter(
-                pk__in={payment.entry.account_id, _account_now(payment)} - {None}
-            )
-        )
+        accounts = list(Account.objects.filter(pk__in=payment.every_account_id()))
     return [payment, payment.lot, *accounts]
 
 

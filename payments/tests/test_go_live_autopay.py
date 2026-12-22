@@ -822,6 +822,14 @@ def test_a_year_that_cannot_be_tried_again_goes_back_to_monthly_and_is_told_once
 
     st, yearly = _declined_year(client, aw, monkeypatch)
     account, month = yearly.account_id, aw["period"]
+    asked = []
+    emails = autopay.payer_emails
+
+    def payers(account_id, *args, **kwargs):
+        asked.append(kwargs.get("still_pays"))
+        return emails(account_id, *args, **kwargs)
+
+    monkeypatch.setattr(autopay, "payer_emails", payers)
     now = timezone.now()
     with system_access("t"):
         assert autopay.covered_by_annual(account, month, st)
@@ -840,6 +848,7 @@ def test_a_year_that_cannot_be_tried_again_goes_back_to_monthly_and_is_told_once
     assert "charged on its own" in alert.detail
     (sent,) = [m for m in mail.outbox if "yearly automatic payment was not made" in m.subject]
     assert "Each month is now charged on its own" in sent.body
+    assert asked == [True]  # never someone who no longer pays for the home (0.166 review)
 
 
 def _alerts_named(prefix):
@@ -959,6 +968,7 @@ def test_no_retry_date_is_promised_while_the_board_has_the_second_try(client, aw
     import dataclasses
 
     st = dataclasses.replace(st, last_failure=failure)
+    monkeypatch.setattr(autopay, "review_cents", lambda: 1_000_000)  # the year needs none
     with system_access("t"):
         # Never a date already past: the fixture's day is later than the decline.
         due = timezone.localdate(failure.created_at) + datetime.timedelta(days=3)
@@ -979,6 +989,39 @@ def test_no_retry_is_promised_once_it_is_paid_by_hand(client, aw, monkeypatch):
         st = autopay.state(attempt.account_id)
         assert autopay._retry_on(st) is not None
         monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 0)
+        assert autopay._retry_on(st) is None
+
+
+def test_no_retry_is_promised_for_a_month_a_yearly_payment_holds(client, aw, monkeypatch):
+    """Release 0.166 review SIR-502: ``retry_due`` leaves it to the yearly payment."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    autopay._failed(attempt, "insufficient_funds")
+    with system_access("t"):
+        st = autopay.state(attempt.account_id)
+        assert autopay._retry_on(st) is not None
+        monkeypatch.setattr(autopay, "covered_by_annual", lambda *_args: True)
+        assert autopay._retry_on(st) is None
+
+
+def test_no_retry_is_promised_when_its_fee_takes_it_to_the_board(client, aw, monkeypatch):
+    """Release 0.166 review SIR-503: over the limit on the new method, with no review yet."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    autopay._failed(attempt, "insufficient_funds")
+    with system_access("t"):
+        st = autopay.state(attempt.account_id)
+        base = autopay._still_to_pay(attempt, st)
+        monkeypatch.setattr(autopay, "review_cents", lambda: base)
+        monkeypatch.setattr(autopay.fees, "surcharge", lambda _base, _method: 0)
+        assert autopay._retry_on(st) is not None
+        monkeypatch.setattr(autopay.fees, "surcharge", lambda _base, _method: 1)
         assert autopay._retry_on(st) is None
 
 
@@ -1431,6 +1474,7 @@ def test_no_new_try_is_promised_for_a_year_that_is_no_longer_paid(
     assert "Please pay now" not in sent.body and "each month" in sent.body  # SIR-1753
     monthly = autopay.state(yearly.account_id)
     assert monthly.status == autopay.ON
+    monkeypatch.setattr(autopay, "review_cents", lambda: 1_000_000)  # the year needs none
     with system_access("t"):
         assert autopay._retry_on(dataclasses.replace(monthly, schedule=autopay.ANNUAL))
         assert autopay._retry_on(dataclasses.replace(monthly, schedule=autopay.MONTHLY)) is None

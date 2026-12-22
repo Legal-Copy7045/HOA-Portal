@@ -1382,7 +1382,7 @@ def _email_lapsed(row, why: str) -> None:
     from comms.notify import send_now
 
     send_now(
-        payer_emails(row.account_id),
+        payer_emails(row.account_id, still_pays=True),
         subject=f"[{short_name()}] Your yearly automatic payment was not made",
         body="\n".join(
             [
@@ -3009,19 +3009,23 @@ def _retry_on(st: State) -> datetime.date | None:
         account_id=failure.account_id, period=failure.attempt.period, try_number=2
     ).exists():
         return None
+    if failure.attempt.schedule == MONTHLY and covered_by_annual(
+        failure.account_id, failure.attempt.period, st
+    ):
+        return None  # a yearly payment has the month now, as in retry_due (SIR-502)
     base = _still_to_pay(failure.attempt, st)
     if base < flow.MIN_CENTS:
         return None  # paid by hand since: nothing is tried again (SIR-5953)
     review = AutopayReview.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period
     ).first()
-    # As ``_charge``: only more than the board approved goes back to it (SIR-5954).
-    most = max(review_cents(), review.total_cents) if review is not None else 0
-    if review is not None and (
-        review.created_at > failure.created_at
-        or (st.method and base + fees.surcharge(base, _surcharge_method(st.method)) > most)
-    ):
+    if review is not None and review.created_at > failure.created_at:
         return None  # the board's review says what happens next (SIR-5403)
+    # As ``_charge``: more than the board approved, or than needs no review, goes to it
+    # first, so no day is promised (SIR-5954, SIR-503).
+    most = max(review_cents(), review.total_cents if review is not None else 0)
+    if st.method and base + fees.surcharge(base, _surcharge_method(st.method)) > most:
+        return None
     due = timezone.localdate(failure.created_at) + datetime.timedelta(days=RETRY_DAYS)
     return max(due, _today())
 

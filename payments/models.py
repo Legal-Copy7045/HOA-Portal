@@ -198,6 +198,16 @@ class StripePayment(ScopedAppendOnlyModel):
         of Stripe's long PaymentIntent id (which stays on board pages)."""
         return f"OP-{self.pk:05d}"
 
+    def every_account_id(self) -> set[int]:
+        """Every ownership account the payment is or was on: the one it was paid on, and
+        each one it moved to (release 0.166 review SEC-003)."""
+        from ledger.models import LedgerEntry
+        from ledger.services import with_moved_copies
+
+        with system_access("payment: the accounts it is or was on"):
+            found = LedgerEntry.objects.filter(pk__in=with_moved_copies({self.entry_id}))
+            return set(found.values_list("account_id", flat=True)) - {None}
+
 
 class EventKind(models.TextChoices):
     REFUND_SEEN = "refund", "Refund seen at Stripe"
@@ -588,19 +598,18 @@ class RefundRequest(ScopedAppendOnlyModel):
 
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65, D87): the payment's home, an account the user is or
-        was on the deed of (the one refunded, and the one the payment was first
-        made on before it moved: SIR-4001), or their own payment."""
+        was on the deed of (the one refunded, and every one the payment was on
+        before it moved: SIR-4001, SEC-003), or their own payment."""
         from core.conflicts import deed_account_ids, party_to_lots
 
         if party_to_lots(user, {self.lot_id}):
             return True
         with system_access("refund request: whose payment"):
-            first, payer = StripePayment.objects.values_list(
-                "entry__account_id", "checkout__user_id"
-            ).get(pk=self.payment_id)
+            payment = StripePayment.objects.select_related("checkout").get(pk=self.payment_id)
+            payer, accounts = payment.checkout.user_id, payment.every_account_id()
         if payer is not None and payer == user.pk:
             return True
-        accounts = {self.account_id, first} - {None}
+        accounts = (accounts | {self.account_id}) - {None}
         return bool(accounts & set(deed_account_ids(user))) if accounts else False
 
 

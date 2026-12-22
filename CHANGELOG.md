@@ -20,13 +20,13 @@ Fixes needed before the first monthly charge through the portal: what is held un
 - The help text on board decisions says that at a meeting the board acts by a majority of the directors present and voting, once a quorum is present.
 - Until the first portal charge day, balances carried over from before are held: no reminder, collection notice, late fee or interest. Collections says until which day, and why.
 - No late fee is charged for an amount that fell late before the portal took payments.
-- A former owner's notice asks only for the part of the balance that is not held.
+- Reminders and collection notices, to owners and former owners, ask only for the part of the balance that is not held.
 - When a monthly amount of nothing is followed by a later scheduled amount, the resale certificate says from which transfer date the capital contribution is due again, and how much it is.
 
 ### Fixed
 
 - A yearly automatic payment that was declined and will be tried again holds its months when the owner changes the payment method or the board is reviewing it, so the months are not charged as well. When it can't be tried again, it goes back to monthly payments and the owners are told once by email.
-- No date for a second try is shown once the amount has been paid by hand, or while the board is still reviewing it.
+- No date for a second try is shown once the amount has been paid by hand, while a yearly payment covers the month, or when the board has to approve the amount first.
 - Changing the automatic payment day to an earlier one no longer drops a second try.
 - A payment moved to another account of the home is refunded from the account it is on now. A refund request is not approved if the payment has moved since it was asked for.
 - A dispute settled by reversing the payment is no longer reported to the board as a failed refund.
@@ -42,8 +42,8 @@ Fixes needed before the first monthly charge through the portal: what is held un
 ### Security
 
 - Whoever made an online payment can't ask for or approve its refund, nor can anyone whose own account the payment is or was on.
-- The people now on an account that a payment moved to are told of a refund without the earlier owner's payment or receipt number.
-- An owner on a remembered device who becomes a board member or staff is signed out at once and signs in again with both steps.
+- The people now on an account that a payment moved to are told of a refund without the earlier owner's payment or receipt number, and the refund receipt leaves out the same details.
+- An owner on a remembered device who becomes a board member or staff is signed out on the next page and signs in again with both steps.
 - Closing a home's older payment pages, when a newer one is started with a pay code, is recorded in the audit log.
 - Verify by code never names a document of an executive session.
 - More ways of writing a house or lot number in words are taken out of a question before it goes to the AI.

@@ -596,6 +596,8 @@ def test_a_moved_payments_refund_receipt_leaves_out_the_receipt_number(client, w
         text = pdf_text(refund_receipts.receipt_pdf(event, refund_receipts.recorded_entry(event)))
     assert "Part of the payment" in text
     assert payment.receipt_number not in text
+    # Nor the payer's own total, method or surcharge (release 0.166 review SEC-004).
+    assert "$103.00" not in text and "redit card" not in text and "$20.60" not in text
 
 
 def test_a_reversal_that_answers_a_dispute_is_no_failed_refund(client, w):  # noqa: F811

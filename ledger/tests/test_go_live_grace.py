@@ -246,6 +246,34 @@ def test_courtesy_reminders_skip_a_held_balance(held_today):
     }
 
 
+def test_letters_and_reminders_ask_only_for_what_is_not_held(
+    held_today, django_capture_on_commit_callbacks
+):
+    """Release 0.166 review SIR-501: they asked for the held opening balance too."""
+    from core.tests.pdftext import pdf_text
+
+    w = held_today
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=5), "Gate repair share")
+    assert services.paper_letter_values(w["held"])["amount"] == "$50.00"
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        collection_policy.send_reminder(w["held"], actor=w["board"])
+    assert "$50.00 past due" in mail.outbox[0].body and "$350.00" not in mail.outbox[0].body
+    case = services.open_case(lot=w["held"], actor=w["board"])
+    data, _kind = accounting.generate_case_letter(case, actor=w["board"])
+    assert CollectionLetter.objects.unscoped("t").get(case=case).amount_cents == 5000
+    assert "$50.00" in pdf_text(data)
+
+
+def test_the_courtesy_reminder_asks_only_for_what_is_not_held(held_today):
+    """Release 0.166 review SIR-501."""
+    w = held_today
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=5), "Gate repair share")
+    _rule("collections.courtesy_reminder_day", "1")
+    accounting.send_courtesy_reminders(today=TODAY)
+    assert CourtesyReminder.objects.unscoped("t").get(lot=w["held"]).amount_cents == 5000
+
+
 # --- What owners see ---------------------------------------------------------------------
 
 

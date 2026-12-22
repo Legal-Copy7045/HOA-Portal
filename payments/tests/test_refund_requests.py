@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from community.models import Role
+from community.models import ContactProfile, Role
 from community.tests.factories import make_member
 from core import approval_rules, fresh_mfa
 from core.append_only import AppendOnlyError
@@ -701,6 +701,30 @@ def test_whoever_paid_never_asks_for_or_approves_the_refund(r):
         refund_requests.propose(payment, account_cents=5_000, reason=REASON, actor=payer)
 
 
+def test_an_account_the_payment_only_passed_through_counts_too(r):
+    """Release 0.166 review SEC-003: moved twice, the account in the middle was missed."""
+    from community.models import Account
+    from ledger.models import LedgerEntry
+    from payments.tests.test_refund_receipt import _moved_to_the_buyer
+
+    payment = r["payment"]
+    _buyer, copy = _moved_to_the_buyer(r, payment)
+    with system_access("t"):
+        ledger.reverse_entry(copy, reason="Moved back", actor=r["board"])
+        LedgerEntry.objects.create(
+            lot_id=copy.lot_id,
+            account_id=payment.entry.account_id,
+            posted_on=copy.posted_on,
+            kind=copy.kind,
+            amount_cents=copy.amount_cents,
+            description=copy.description,
+            reference=copy.reference,
+            moved_from=copy,
+        )
+        assert payment.every_account_id() == {payment.entry.account_id, copy.account_id}
+        assert Account.objects.get(pk=copy.account_id) in refund_requests._matters(payment)
+
+
 def test_the_page_offers_the_refund_on_the_copy_a_payment_is_now(client, r):
     """Stand-in SIR-4003: the first entry is reversed, so only the copy carries the link."""
     from payments.tests.test_refund_receipt import _moved_to_the_buyer
@@ -731,6 +755,10 @@ def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_comm
     from payments.tests.test_refund_receipt import _moved_to_the_buyer
 
     buyer, _copy = _moved_to_the_buyer(r, r["payment"])
+    with system_access("t"):  # the buyer chose email for notices
+        ContactProfile.objects.update_or_create(
+            person=buyer.person, defaults={"electronic_notice_consent": True}
+        )
     req = _ask(r)
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):

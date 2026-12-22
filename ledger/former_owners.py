@@ -141,6 +141,7 @@ class Standing:
     since: datetime.date | None
     days_past_due: int
     asked_cents: int = 0  # past due and not held at go-live: what a notice may ask for
+    asked_days: int = 0  # how long the oldest of it has been past due
     emailed: list = field(default_factory=list)  # [(person, [addresses])]
     posted: list = field(default_factory=list)  # [(person, address)]: every one with an address
     no_address: list = field(default_factory=list)  # neither an address nor email notices
@@ -205,6 +206,7 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     # Balances held at go-live get no notice here either (stand-in SIR-4505).
     asked = [(on, cents) for on, cents in late if not go_live.is_held(on, today)]
     s.asked_cents = sum(cents for _on, cents in asked)
+    s.asked_days = (today - min(on for on, _c in asked)).days if asked else 0
     if owed > 0 and not asked:
         s.status = go_live.paused_words(
             today, go_live.soonest_held(account.lot_id, today, account=account.pk) or since
@@ -747,7 +749,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
                 Item(
                     "Collections",
                     f"{s.next_label} to the former owners of {home}",
-                    f"{format_cents(s.asked_cents)} past due {s.days_past_due} days; due "
+                    f"{format_cents(s.asked_cents)} past due {s.asked_days} days; due "
                     f"{short_date(s.due_on)} under the collection policy",
                     url,
                     "danger" if s.due_on < today else "warning",

@@ -89,9 +89,14 @@ def touch(request) -> None:
     if session is None or not session.get(OWNER_KEY) or not getattr(user, "is_authenticated", 0):
         return
     now = int(time.time())
-    if now - int(session.get(TOUCH_KEY) or 0) < RECHECK_SECONDS:
+    due = now - int(session.get(TOUCH_KEY) or 0) >= RECHECK_SECONDS
+    # A remembered device's session is looked at on every page: no minutes with board
+    # powers on an emailed code alone (release 0.166 review SEC-002).
+    if not due and not session.get(TRUSTED_KEY):
         return
     if is_owner_login(user):
+        if not due:
+            return
         session.set_expiry(session_days() * DAY)
     elif session.get(TRUSTED_KEY):
         # Signed in with an emailed code on a remembered device: board and staff are always

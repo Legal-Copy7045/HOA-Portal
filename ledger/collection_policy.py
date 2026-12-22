@@ -433,6 +433,7 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
             f"{go_live.notice_words(lot.pk, today, account=CURRENT)}. "
             "No reminder until then."
         )
+    owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
     from ledger import carried_stage
 
     if carried_stage.with_attorney(lot.pk, today):

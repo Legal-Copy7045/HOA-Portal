@@ -106,6 +106,18 @@ def late_fee_waived(posted_on: datetime.date, late_on: datetime.date, on=None) -
     return w is not None and covers_all() and w[0] <= late_on <= w[1]
 
 
+def amount_to_ask(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
+    """What a reminder or notice asks for: what is past due and not held. When everything
+    past due is held (the board prints a notice all the same), what is past due (release
+    0.166 review SIR-501)."""
+    from ledger.accounts import ALL
+    from ledger.services import past_due
+
+    account = ALL if account is None else account
+    asked = past_due_not_held(lot_id, today, account=account)
+    return asked if asked > 0 else past_due(lot_id, today, account=account)
+
+
 def past_due_not_held(lot_id: int, today: datetime.date | None = None, *, account=None) -> int:
     """What is past due on ``today`` leaving out the held opening balances
     (the same open-item figures as ``ledger.services.past_due``)."""

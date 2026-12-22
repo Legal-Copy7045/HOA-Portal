@@ -430,5 +430,6 @@ def test_a_former_owners_notice_asks_only_for_what_is_not_held(w, monkeypatch):
     monkeypatch.setattr(go_live, "is_held", lambda on, _today=None: on == held)
     s = former_owners.standing(account)
     assert s.past_due_cents == 35_000 and s.asked_cents == 5_000
+    assert s.days_past_due == 60 and s.asked_days == 40  # the to-do's days (0.166 review)
     _subject, body, _certified = former_owners.notice_words(s, former_owners.NOTICES[0])
     assert "$50.00" in body and "$350.00" not in body

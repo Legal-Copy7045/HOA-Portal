@@ -377,6 +377,22 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
     assert "twelve" not in text
 
 
+@pytest.mark.parametrize(
+    ("asked", "gone"),
+    [
+        ("Who fixes the lot twelve yard?", "twelve"),
+        ("the house twenty two yard light is out", "twenty"),
+        ("lot forty one foot path is broken", "forty"),
+        ("my house one hundred twelve yards are flooded", "twelve"),
+        ("is lot fourteen feet from the road", "fourteen"),
+    ],
+    ids=["lot-yard", "house-yard", "lot-foot", "house-yards", "lot-feet"],
+)
+def test_a_home_named_before_a_measure_word_is_taken_out(asked, gone):
+    """Release 0.166 review SEC-001: "yard" and "foot" follow a lot number too."""
+    assert gone not in assistant.scrub(asked, register=([], [], []))
+
+
 def test_the_manager_gets_settings_but_never_approval_rules(on):
     from community.models import Role
 

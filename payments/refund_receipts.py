@@ -298,15 +298,15 @@ def status_words(event) -> tuple[str, str]:
 
 def where_words(event, entry=None) -> str:
     """Where the money went: the kind of card or bank account the payment
-    was made with, and its last four digits when Stripe gave them. Not the
-    digits when the refund (``entry``) is on another account than the payment
+    was made with, and its last four digits when Stripe gave them. Neither
+    when the refund (``entry``) is on another account than the payment
     was made on: its people may not be the payer (stand-in SIR-982)."""
     payment = event.payment
     kind = _METHOD_WORDS.get(payment.method, "The card or bank account")
     row = latest(event)
     last4 = row.last4 if row is not None else ""
     if entry is not None and entry.account_id != payment.entry.account_id:
-        last4 = ""
+        return "The card or bank account the payment was made with"
     if last4:
         return f"{kind} ending {last4}"
     return f"{kind} used for the payment"
@@ -322,10 +322,19 @@ def receipt_pdf(event, entry) -> bytes:
     paid = timezone.localtime(payment.recorded_at)
     status, meaning = status_words(event)
     method = _METHOD_WORDS.get(payment.method, payment.method).lower()
-    surcharge = max(0, event.amount_cents - entry.amount_cents)
-    # On another account than the payment was made on, its people have no receipt with
-    # that number to open: it is left out (catch-up #462 SIR-1003).
-    number = payment.receipt_number if entry.account_id == payment.entry.account_id else ""
+    # On another account than the payment was made on, its people read what their account
+    # shows, never the payer's own payment: no number, total, method or surcharge
+    # (catch-up #462 SIR-1003; release 0.166 review SEC-004).
+    moved = entry.account_id != payment.entry.account_id
+    refunded = entry.amount_cents if moved else event.amount_cents
+    surcharge = max(0, refunded - entry.amount_cents)
+    number = "" if moved else payment.receipt_number
+    original = (
+        "Original payment: an online payment moved to this account"
+        if moved
+        else f"Original payment: {format_cents(payment.total_cents)} by {method} (online) on "
+        f"{paid:%B %-d, %Y}, receipt {number}"
+    )
     paras = [
         *pdf.letterhead(profile.legal_name),
         ("gap", ""),
@@ -335,11 +344,7 @@ def receipt_pdf(event, entry) -> bytes:
         ("normal", f"Refunded to: {where_words(event, entry)}"),
         ("normal", f"Status: {status}"),
         ("normal", f"Refund number: {event.receipt_number}"),
-        (
-            "normal",
-            f"Original payment: {format_cents(payment.total_cents)} by {method} (online) on "
-            f"{paid:%B %-d, %Y}" + (f", receipt {number}" if number else ""),
-        ),
+        ("normal", original),
         ("gap", ""),
         ("mono", pdf.label_values("REFUNDED", "AMOUNT")),
         (
@@ -353,13 +358,14 @@ def receipt_pdf(event, entry) -> bytes:
     if surcharge:
         paras.append(("mono", pdf.label_values("Credit card surcharge", format_cents(surcharge))))
     paras += [
-        ("mono", pdf.label_values("TOTAL REFUNDED", format_cents(event.amount_cents))),
+        ("mono", pdf.label_values("TOTAL REFUNDED", format_cents(refunded))),
         ("gap", ""),
         ("small", meaning),
         (
             "small",
             "The refunded part of the payment is added back to your account balance, so your "
-            "statement shows it as a charge. A surcharge refunded was never part of the balance.",
+            "statement shows it as a charge."
+            + ("" if moved else " A surcharge refunded was never part of the balance."),
         ),
     ]
     return pdf.render(paras, title=f"Refund receipt {event.receipt_number}")
