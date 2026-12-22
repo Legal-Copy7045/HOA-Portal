@@ -713,7 +713,7 @@ def test_the_page_offers_the_refund_on_the_copy_a_payment_is_now(client, r):
     assert reverse("refund_request_new", args=[r["payment"].pk]) in page
 
 
-def test_the_new_owners_never_read_the_sellers_payment(r):
+def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_commit_callbacks):
     """Stand-in SIR-4004: they hear of the refund on their account; the payer hears of
     their own payment, without a line on an account that isn't theirs."""
     from payments.tests.test_refund_receipt import _moved_to_the_buyer
@@ -721,7 +721,8 @@ def test_the_new_owners_never_read_the_sellers_payment(r):
     buyer, _copy = _moved_to_the_buyer(r, r["payment"])
     req = _ask(r)
     mail.outbox.clear()
-    assert refund_requests.tell_owners(req, r["payment"], refund_cents=5_000) == 2
+    with django_capture_on_commit_callbacks(execute=True):
+        assert refund_requests.tell_owners(req, r["payment"], refund_cents=5_000) == 2
     sent = {m.to[0]: m.body for m in mail.outbox}
     number = r["payment"].receipt_number
     assert number in sent[r["owner"].email] and "portal shows" not in sent[r["owner"].email]

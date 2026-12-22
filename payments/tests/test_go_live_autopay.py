@@ -25,7 +25,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import delayed
 from core.policy import SYSTEM
-from payments import autopay, autopay_pause
+from payments import autopay, autopay_pause, autopay_review
 from payments.models import AutopayPauseAll
 from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
 
@@ -227,7 +227,14 @@ def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges
     import dataclasses
 
     from core.scoping import system_access
-    from payments.models import AutopayAttempt, AutopayReview, CheckoutState, PendingCheckout
+    from payments.models import (
+        AutopayAttempt,
+        AutopayReview,
+        AutopayReviewDecision,
+        CheckoutState,
+        PendingCheckout,
+        ReviewOutcome,
+    )
 
     _enrol(client, aw, "card")
     _post_dues(aw)
@@ -258,7 +265,7 @@ def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges
             patch.setattr(autopay, "state", lambda _account: now_yearly)
             assert autopay._still_due(yearly, timezone.now())[0] is True
         assert autopay._still_due(yearly, timezone.now())[0] is False
-        AutopayReview.objects.create(
+        review = AutopayReview.objects.create(
             lot_id=attempt.lot_id,
             account_id=attempt.account_id,
             schedule=autopay.ANNUAL,
@@ -272,6 +279,7 @@ def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges
             limit_cents=0,
             expires_at=timezone.now(),
         )
+        AutopayReviewDecision.objects.create(review=review, outcome=ReviewOutcome.APPROVED)
         st = dataclasses.replace(autopay.state(attempt.account_id), schedule=autopay.ANNUAL)
         assert autopay.covered_by_annual(attempt.account_id, first, st)
         PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
@@ -298,8 +306,6 @@ def test_a_run_under_way_stops_when_the_board_pauses(client, aw, monkeypatch):
 
 
 def test_no_retry_approved_charge_or_resend_before_the_first_charge(client, aw, monkeypatch):
-    from payments import autopay_review
-
     _enrol(client, aw, "card")
     _post_dues(aw)
     with monkeypatch.context() as patch:
@@ -635,7 +641,7 @@ def test_a_late_first_charge_day_is_still_charged_early_the_next_month(client, a
 
 
 def test_a_month_before_the_first_charge_never_opens_a_window(aw, monkeypatch):
-    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    monkeypatch.setattr(autopay, "_due_day", lambda at=None: 28)
     _first_charge(aw, datetime.date(2027, 4, 1))
     assert autopay._open_due_days(datetime.date(2027, 4, 1)) == []
     assert autopay._open_due_days(datetime.date(2027, 5, 2)) == [datetime.date(2027, 4, 28)]
@@ -737,6 +743,244 @@ def test_a_year_tried_again_on_a_new_method_holds_its_months(client, aw, monkeyp
     with monkeypatch.context() as patch, system_access("t"):
         patch.setattr(autopay.timezone, "now", lambda: done)
         assert not autopay._annual_attempts(attempt.account_id, since=later).exists()
+
+
+def test_a_year_declined_for_now_holds_its_months_on_a_new_method(client, aw, monkeypatch):
+    """#468 SIR-651: the month was charged on its own, then the rest of the year."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt)
+    autopay._failed(yearly, "insufficient_funds")
+    later = yearly.created_at + datetime.timedelta(hours=1)  # a new method since
+
+    def held(**kw):
+        found = autopay._annual_attempts(attempt.account_id, since=later, **kw)
+        return [a.pk for a in found]
+
+    with system_access("t"):
+        assert held() == [yearly.pk]
+        # Turned off and on again since: no second try is made, so nothing is held.
+        assert held(on_since=later) == []
+        # The second try was made and failed too, on the old method: nothing more to come.
+        _yearly(aw, attempt, try_number=2, state="failed")
+        assert held() == []
+
+
+def _declined_year(client, aw, monkeypatch):
+    """(a yearly payer's state, the first try of the year, declined for now)."""
+    import dataclasses
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    yearly = _yearly(aw, _unsent(aw, monkeypatch))
+    autopay._failed(yearly, "insufficient_funds")
+    st = dataclasses.replace(autopay.state(yearly.account_id), schedule=autopay.ANNUAL)
+    monkeypatch.setattr(autopay, "state", lambda _account: st)
+    return st, yearly
+
+
+def _second_try_review(yearly, *, outcome="", decided_at=None):
+    from payments.models import AutopayReview, AutopayReviewDecision
+
+    review = AutopayReview.objects.create(
+        lot_id=yearly.lot_id,
+        account_id=yearly.account_id,
+        schedule=autopay.ANNUAL,
+        period=yearly.period,
+        covers_from=yearly.covers_from,
+        covers_through=yearly.covers_through,
+        method="credit",
+        base_cents=100,
+        surcharge_cents=3,
+        total_cents=103,
+        limit_cents=0,
+        expires_at=timezone.now() + datetime.timedelta(days=14),
+    )
+    if outcome:
+        AutopayReviewDecision.objects.create(
+            review=review, outcome=outcome, created_at=decided_at or timezone.now()
+        )
+    return review
+
+
+def _at(monkeypatch, moment):
+    monkeypatch.setattr(autopay.timezone, "now", lambda: moment)
+
+
+def test_a_year_that_cannot_be_tried_again_goes_back_to_monthly_and_is_told_once(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """#468 SIR-5302, SIR-5303: the second try was never made (the board's pause, or it
+    cost more than approved) and all twelve months stayed held, with nobody told."""
+    from django.core import mail
+
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    account, month = yearly.account_id, aw["period"]
+    now = timezone.now()
+    with system_access("t"):
+        assert autopay.covered_by_annual(account, month, st)
+        _at(monkeypatch, now + datetime.timedelta(days=9))
+        assert autopay.covered_by_annual(account, month, st)
+        autopay._tell_lapsed(now + datetime.timedelta(days=9))
+        assert _alerts_named("year-not-retried-") == []
+        later = now + datetime.timedelta(days=11)
+        _at(monkeypatch, later)
+        assert not autopay.covered_by_annual(account, month, st)
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            autopay._tell_lapsed(later)
+            autopay._tell_lapsed(later)
+    (alert,) = _alerts_named("year-not-retried-")
+    assert "charged on its own" in alert.detail
+    (sent,) = [m for m in mail.outbox if "yearly automatic payment was not made" in m.subject]
+    assert "Each month is now charged on its own" in sent.body
+
+
+def _alerts_named(prefix):
+    from payments.models import PaymentAlert
+
+    return list(PaymentAlert.objects.unscoped("t").filter(key__startswith=prefix))
+
+
+@pytest.mark.parametrize("outcome", ["", "declined", "expired"])
+def test_a_second_try_at_the_board_holds_its_months(client, aw, monkeypatch, outcome):
+    """#468 SIR-652: waiting, declined or expired there, and nobody is told twice."""
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    later = timezone.now() + datetime.timedelta(days=12)
+    with system_access("t"):
+        _second_try_review(yearly, outcome=outcome)
+        _at(monkeypatch, later)
+        assert autopay.covered_by_annual(yearly.account_id, aw["period"], st)
+        autopay._tell_lapsed(later)
+    assert _alerts_named("year-not-retried-") == []
+
+
+def test_a_second_try_the_board_approves_late_is_still_made(client, aw, monkeypatch):
+    """#468 SIR-5302: reviews may take 14 days, the second try had only ten."""
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    now = timezone.now()
+    tried = []
+    monkeypatch.setattr(autopay, "_charge", lambda *a, **kw: tried.append(kw["try_number"]))
+    with system_access("t"):
+        decided = now + datetime.timedelta(days=12)
+        _second_try_review(yearly, outcome="approved", decided_at=decided)
+        _at(monkeypatch, decided)
+        autopay.retry_due(decided + datetime.timedelta(hours=1))
+        assert tried == [2]
+        # A week after the approval it is over: the months are charged on their own.
+        over = decided + datetime.timedelta(days=8)
+        _at(monkeypatch, over)
+        autopay.retry_due(over)
+        assert tried == [2]
+        assert not autopay.covered_by_annual(yearly.account_id, aw["period"], st)
+
+
+def test_a_year_paid_by_hand_after_the_decline_is_not_called_unpaid(client, aw, monkeypatch):
+    """#468 SIR-5402: ten days on, the payer was told the year was not paid."""
+    from core.scoping import system_access
+
+    _declined_year(client, aw, monkeypatch)
+    monkeypatch.setattr(autopay, "annual_amount", lambda *a, **kw: ([], 0))
+    with system_access("t"):
+        autopay._tell_lapsed(timezone.now() + datetime.timedelta(days=11))
+    assert _alerts_named("year-not-") == []
+
+
+def test_an_approved_year_declined_for_good_goes_monthly_on_a_new_method(client, aw, monkeypatch):
+    """#468 SIR-5452: the approval held all twelve months and nothing was charged."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    yearly = _yearly(aw, _unsent(aw, monkeypatch))
+    account, month = yearly.account_id, aw["period"]
+    with system_access("t"):
+        _second_try_review(yearly, outcome="approved")
+        autopay._failed(yearly, "expired_card")
+        st = dataclasses.replace(autopay.state(account), schedule=autopay.ANNUAL)
+        # Paused on the failed card: nothing else is charged.
+        assert autopay.covered_by_annual(account, month, st)
+        _enrol(client, aw, "card")
+        st = dataclasses.replace(autopay.state(account), schedule=autopay.ANNUAL)
+        assert not autopay.covered_by_annual(account, month, st)
+
+
+def test_an_approved_year_never_charged_goes_monthly_and_is_told(client, aw, monkeypatch):
+    """#468 SIR-5401: approved, then its total grew or everything was paused for a month."""
+    import dataclasses
+    from types import SimpleNamespace
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    account = _account(aw["lot"])
+    year = SimpleNamespace(
+        lot_id=account.lot_id,
+        account_id=account.pk,
+        period=aw["period"],
+        covers_from=aw["period"],
+        covers_through=autopay._add(aw["period"], 11),
+    )
+    st = dataclasses.replace(autopay.state(account.pk), schedule=autopay.ANNUAL)
+    monkeypatch.setattr(autopay, "state", lambda _account: st)
+    now = timezone.now()
+    with system_access("t"):
+        review = _second_try_review(year, outcome="approved")
+        assert autopay.covered_by_annual(account.pk, aw["period"], st)
+        assert [r.pk for r in autopay_review.approved_uncharged(now)] == [review.pk]
+        later = now + datetime.timedelta(days=31)
+        _at(monkeypatch, later)
+        assert autopay_review.approved_uncharged(later) == []
+        assert not autopay.covered_by_annual(account.pk, aw["period"], st)
+        autopay._tell_lapsed(later)
+        autopay._tell_lapsed(later)
+    (alert,) = _alerts_named("year-not-charged-")
+    assert "approved by the board" in alert.detail
+
+
+def test_no_retry_date_is_promised_while_the_board_has_the_second_try(client, aw, monkeypatch):
+    """#468 SIR-5403."""
+    from core.scoping import system_access
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    failure = autopay.AutopayEvent.objects.unscoped("t").get(attempt=yearly, kind="failed")
+    import dataclasses
+
+    st = dataclasses.replace(st, last_failure=failure)
+    with system_access("t"):
+        # Never a date already past: the fixture's day is later than the decline.
+        due = timezone.localdate(failure.created_at) + datetime.timedelta(days=3)
+        assert autopay._retry_on(st) == max(due, autopay._today())
+        _second_try_review(yearly)
+        assert autopay._retry_on(st) is None
+
+
+def test_a_new_method_still_shows_the_second_try(client, aw, monkeypatch):
+    """#468 SIR-5304: My account named next year's payment instead."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    autopay._failed(attempt, "insufficient_funds")
+    with system_access("t"):
+        before = autopay._retry_on(autopay.state(attempt.account_id))
+    _enrol(client, aw, "card")
+    with system_access("t"):
+        st = autopay.state(attempt.account_id)
+        assert st.last_failure is None and before is not None
+        assert autopay._retry_on(st) == before
 
 
 def test_a_changed_method_waits_out_the_boards_pause(client, aw, second, monkeypatch):
@@ -1160,7 +1404,7 @@ def test_the_next_payment_is_last_months_while_its_week_is_open(client, aw, monk
         autopay, "state", lambda pk: dataclasses.replace(real(pk), since=old, schedule_since=old)
     )
     january = datetime.date(2028, 1, 2)
-    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    monkeypatch.setattr(autopay, "_due_day", lambda at=None: 28)
     monkeypatch.setattr(autopay, "_from_day", lambda: january)
     st = dataclasses.replace(autopay.state(account.pk), schedule=autopay.ANNUAL, annual_month=12)
     with system_access("t"):
@@ -1194,7 +1438,7 @@ def test_a_month_not_due_yet_is_never_asked_for(client, aw, monkeypatch):
     yearly = _yearly(aw, attempt)
     _expire(attempt)
     client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
-    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    monkeypatch.setattr(autopay, "_due_day", lambda at=None: 28)
     with system_access("t"):
         assert autopay._owed_now(yearly, 1, aw["due"].replace(day=5)) == 0
         assert autopay._owed_now(yearly, 1, aw["due"].replace(day=28)) > 0

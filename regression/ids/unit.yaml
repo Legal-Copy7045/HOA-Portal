@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38854
+# highest issued: UNIT-38864
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22087,3 +22087,13 @@ UNIT-38851: "payments/tests/test_refund_requests.py::test_the_first_payer_never_
 UNIT-38852: "payments/tests/test_refund_requests.py::test_the_page_offers_the_refund_on_the_copy_a_payment_is_now"
 UNIT-38853: "payments/tests/test_refund_requests.py::test_the_new_owners_never_read_the_sellers_payment"
 UNIT-38854: "payments/tests/test_refund_requests.py::test_whoever_paid_never_asks_for_or_approves_the_refund"
+UNIT-38855: "payments/tests/test_autopay.py::test_a_due_day_moved_earlier_keeps_the_same_days_set_up"
+UNIT-38856: "payments/tests/test_go_live_autopay.py::test_a_year_declined_for_now_holds_its_months_on_a_new_method"
+UNIT-38857: "payments/tests/test_go_live_autopay.py::test_a_year_that_cannot_be_tried_again_goes_back_to_monthly_and_is_told_once"
+UNIT-38858: "payments/tests/test_go_live_autopay.py::test_a_second_try_at_the_board_holds_its_months"
+UNIT-38859: "payments/tests/test_go_live_autopay.py::test_a_second_try_the_board_approves_late_is_still_made"
+UNIT-38860: "payments/tests/test_go_live_autopay.py::test_a_new_method_still_shows_the_second_try"
+UNIT-38861: "payments/tests/test_go_live_autopay.py::test_a_year_paid_by_hand_after_the_decline_is_not_called_unpaid"
+UNIT-38862: "payments/tests/test_go_live_autopay.py::test_an_approved_year_declined_for_good_goes_monthly_on_a_new_method"
+UNIT-38863: "payments/tests/test_go_live_autopay.py::test_an_approved_year_never_charged_goes_monthly_and_is_told"
+UNIT-38864: "payments/tests/test_go_live_autopay.py::test_no_retry_date_is_promised_while_the_board_has_the_second_try"

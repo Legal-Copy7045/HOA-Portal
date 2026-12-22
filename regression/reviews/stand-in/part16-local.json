@@ -1,0 +1,138 @@
+{
+ "branch": "part16-local",
+ "reviewed_commit": "7a2e440591e72bd1bccba3f41c2afdf378a7f05f",
+ "reviewed_at": "2026-12-22 16:27 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5301",
+   "severity": "medium",
+   "title": "The changed test creates two reviews for one account and year, which the database refuses, so it fails",
+   "file": "payments/tests/test_go_live_autopay.py",
+   "line": 292,
+   "outcome": "fixed",
+   "note": "One review per account and year; held before the decision, freed after an approval that was never sent."
+  },
+  {
+   "id": "SIR-5302",
+   "severity": "medium",
+   "title": "A yearly second try not made within ten days still holds all twelve months, so none is ever charged",
+   "file": "payments/autopay.py",
+   "line": 1193,
+   "outcome": "fixed",
+   "note": "A year whose second try can no longer come frees its months; a late approval is still tried; payer and board told once."
+  },
+  {
+   "id": "SIR-5303",
+   "severity": "medium",
+   "title": "Changing from bank to credit card after an approved yearly payment is declined leaves the whole year uncharged",
+   "file": "payments/autopay.py",
+   "line": 1229,
+   "outcome": "fixed",
+   "note": "Same rule whatever the method or approval: the year lapses to monthly charges and the payer and board are told."
+  },
+  {
+   "id": "SIR-5304",
+   "severity": "low",
+   "title": "After a method change the payer is shown next year's payment while this year's is about to be retried",
+   "file": "payments/autopay.py",
+   "line": 1182,
+   "outcome": "fixed",
+   "note": "The pending second try stays shown after a method change; the email says the new method is used."
+  },
+  {
+   "id": "SIR-5305",
+   "severity": "low",
+   "title": "rule_at returns the default for a rule that has a value but no history",
+   "file": "community/rules.py",
+   "line": 3264,
+   "outcome": "fixed",
+   "history": [
+    "fixed: A value with no history counts as it is now."
+   ],
+   "note": "Rules carried over a reseed now get a history row dated at their last change."
+  },
+  {
+   "id": "SIR-5451",
+   "severity": "medium",
+   "title": "The changed due-day test expects the default before the board's first value, but its fixture already recorded 5, so it fails",
+   "file": "payments/tests/test_autopay.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "The test asks for a moment before the fixture's row."
+  },
+  {
+   "id": "SIR-5452",
+   "severity": "medium",
+   "title": "An approved yearly payment that is refused outright (or fails twice) still holds all twelve months after the payer sets up a new method",
+   "file": "payments/autopay.py",
+   "line": 1346,
+   "outcome": "fixed",
+   "note": "An approval holds the months only while it can still be charged."
+  },
+  {
+   "id": "SIR-5453",
+   "severity": "low",
+   "title": "A payer who paid the year by hand after the decline is told ten days later that it was not made",
+   "file": "payments/autopay.py",
+   "line": 1270,
+   "outcome": "fixed",
+   "note": "Nothing is said when nothing is owed."
+  },
+  {
+   "id": "SIR-5401",
+   "severity": "medium",
+   "title": "A yearly payment the board approved but that was never sent holds all twelve months for good",
+   "file": "payments/autopay.py",
+   "line": 1346,
+   "outcome": "fixed",
+   "note": "Freed when the 30 days to charge an approval are over; payer and board told once."
+  },
+  {
+   "id": "SIR-5402",
+   "severity": "medium",
+   "title": "A payer who pays the year by hand after the decline is told 10 days later that it was not made",
+   "file": "payments/autopay.py",
+   "line": 1264,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-5453."
+  },
+  {
+   "id": "SIR-5403",
+   "severity": "low",
+   "title": "The retry date is promised while the second try waits for the board, was refused, or will never be made",
+   "file": "payments/autopay.py",
+   "line": 2836,
+   "outcome": "fixed",
+   "note": "No date once the board has the second try or the new method costs differently; never a past date."
+  },
+  {
+   "id": "SIR-5404",
+   "severity": "low",
+   "title": "Nobody is told of a lapsed year when the pause outlasts 60 days from the decline",
+   "file": "payments/autopay.py",
+   "line": 1270,
+   "outcome": "fixed",
+   "note": "Looks back a year."
+  },
+  {
+   "id": "SIR-5405",
+   "severity": "low",
+   "title": "rule_at returns the default again after the first change to a value kept without its history",
+   "file": "community/rules.py",
+   "line": 3264,
+   "outcome": "fixed",
+   "note": "Same fix as SIR-5305."
+  },
+  {
+   "id": "SIR-5406",
+   "severity": "info",
+   "title": "The hourly run re-reads every old yearly decline forever",
+   "file": "payments/autopay.py",
+   "line": 1267,
+   "outcome": "fixed",
+   "note": "Bounded to a year; years already told are skipped."
+  }
+ ]
+}

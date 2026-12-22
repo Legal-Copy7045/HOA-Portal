@@ -2084,6 +2084,7 @@
   "_read_back": {uses: 1, reason: "autopay check"}
   "_set_setup_state": {uses: 1, reason: "setup state"}
   "_submit": {uses: 1, reason: "autopay submit"}
+  "_tell_lapsed": {uses: 1, reason: "autopay year not tried again"}
   "annual_coverage_end": {uses: 1, reason: "autopay coverage"}
   "board_failure_items": {uses: 1, reason: "autopay failures for the board"}
   "board_summary": {uses: 1, reason: "autopay board"}

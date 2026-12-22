@@ -991,7 +991,7 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             path=DecisionPath.MEETING,
             text=(text_prefix + motion)[:5000],
             rule="meeting",
-            rule_citation="Majority of the directors present at a meeting with a quorum",
+            rule_citation=agenda.MEETING_RULE,
             meeting=meeting,
             opens_at=timezone.now(),
             eligible=[p.pk for p in eligible],

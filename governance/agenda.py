@@ -93,6 +93,11 @@ TAG_LABELS = dict(TOPIC_TAGS)
 # What owners see for private items: one line per meeting, nothing more.
 EXECUTIVE_LINE = "Executive session: confidential matters"
 PRIVATE_RESOLUTION_TITLE = "Decision taken in executive session"
+# The rule printed on a vote taken at a meeting (owner 2026-12-22, #466): the count is
+# of the votes cast, abstentions included.
+MEETING_RULE = (
+    "Majority of the directors present and voting at a meeting with a quorum (15 Pa.C.S. § 5727)"
+)
 MAX_OPEN_TOPIC_REQUESTS = 3
 OWNERS_FOLDER = "Board meeting agendas and minutes"
 BOARD_FOLDER = "Executive session minutes (board)"
@@ -1833,7 +1838,8 @@ def refuse_owner_vote_words(text: str) -> None:
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
-    and are left out. Passes with a majority of those present, once a
+    and are left out. Passes with a majority of the votes cast, abstentions
+    counted; present without voting counts for the quorum only (#466). Needs a
     majority of the members who may vote are present."""
     require(actor, "agenda.decide")
     meeting = item.meeting
@@ -1891,7 +1897,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             path=DecisionPath.MEETING,
             text=text,
             rule="meeting",
-            rule_citation="Majority of the directors present at a meeting with a quorum",
+            rule_citation=MEETING_RULE,
             meeting=meeting,
             eligible=[p.pk for p in eligible],
             excluded=[p.pk for p in excluded],
