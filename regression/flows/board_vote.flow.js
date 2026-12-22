@@ -38,8 +38,8 @@ module.exports = {
       await p.see('abstains: it is their own matter');
       await p.submit({ motion_text: motion, path: 'consent' }, { button: 'Send for board approval' });
       await p.see('Sent to every serving board member for written consent');
-      await p.see('0 approved');
-      await p.see('1 abstaining (own matter, not counted)');
+      await p.see(`0 of ${signers.length} approved`);
+      await p.see('Abstains (own matter), not counted');
     });
 
     await t.step('director', 'is recused: no Approve or Object, not waiting on them', async () => {
@@ -76,7 +76,7 @@ module.exports = {
         await m.submit({}, { form: `main form[action$="/sign/"]`, button: /^Approve$/ });
         await m.see('Signed');
         if (!last) {
-          await m.see(`${i + 1} approved`);
+          await m.see(`${i + 1} of ${signers.length} approved`);
           await m.notSee(/\bAdopted\b(?! \(not yet\))/);
         }
         await m.go('/board/agenda/decisions/');

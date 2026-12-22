@@ -319,3 +319,14 @@ def test_clarity_never_loads_on_pages_that_name_people(name):
 
     match = SimpleNamespace(url_name=name, func=SimpleNamespace(__module__="core.views"))
     assert clarity.page_excluded(SimpleNamespace(resolver_match=match, META={})) is True
+
+
+def test_the_loader_asks_microsoft_to_store_nothing_for_advertising():
+    """D-PRIVACY-POLICY: the public policy says so."""
+    from pathlib import Path
+
+    from django.conf import settings
+
+    script = (Path(settings.BASE_DIR) / "static/js/clarity.js").read_text()
+    ask = 'window.clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });'
+    assert script.index(ask) < script.index("document.head.appendChild(tag)")

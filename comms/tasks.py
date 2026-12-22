@@ -123,6 +123,35 @@ def send_urgent_sms(notice_id: int) -> dict:
     return deliver_urgent_notice(notice_id)
 
 
+@app.task(queue="email", queueing_lock="send_texts", lock="texts", retry=0)
+def send_texts() -> dict:
+    """Dues reminders and payment texts just queued (D-TEXT-CHOICES)."""
+    from comms.texts import send_queued
+
+    return send_queued()
+
+
+@app.periodic(cron="*/10 * * * *")  # what waited for the morning, or a missed job
+@app.task(queue="email", queueing_lock="texts_sweep", lock="texts", retry=0)
+def texts_sweep(timestamp: int) -> dict:
+    from comms import sms
+    from comms.texts import send_queued
+
+    return {**send_queued(), "codes_removed": sms.forget_old_codes()}
+
+
+@schedule.local("20 10 * * *")  # each morning (community time)
+@app.task(queue="email", queueing_lock="dues_reminder_texts", retry=0)
+def dues_reminder_texts(timestamp: int) -> int:
+    """Text the owners who chose dues reminders, a few days before the due day."""
+    from comms.texts import queue_dues_reminders
+    from core import environment
+
+    if environment.paused("dues_reminder_texts"):  # the test box (D132)
+        return 0
+    return queue_dues_reminders()
+
+
 @app.periodic(cron="41 */4 * * *")  # every 4 hours; only with "usps_tracking" on and set up
 @app.task(queue="maintenance", queueing_lock="usps_tracking")
 def usps_tracking(timestamp: int) -> dict:

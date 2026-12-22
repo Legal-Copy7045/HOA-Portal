@@ -65,7 +65,7 @@ def test_opting_in_needs_the_texted_code(client, w, fake, sms_on):
     assert profile.sms_opt_in and profile.sms_verified_at
     page = client.get(reverse("my_profile")).content.decode()
     texts = _texts(page)
-    assert "checked" in texts and "ending in 0123" in texts
+    assert "ending in 0123" in texts and "Choose which texts you get" in texts
 
 
 def test_unticking_turns_texts_off_at_once_and_is_audited(client, w, fake, sms_on):

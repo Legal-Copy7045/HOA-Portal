@@ -8,7 +8,7 @@ privacy policy; 0 means never). A person qualifies when:
   its account goes dormant) more than that many days ago;
 * they hold no active board seat, office or role.
 
-For them the portal clears their phone, mailing address and directory
+For them the portal clears their phone, mailing address, photo and directory
 choices, and removes their extra contact methods. Their name, login and
 every record (ledger, ARC, violations, votes, audit) are kept: those are the
 association's records and are never edited here. Each run writes an
@@ -28,6 +28,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from community import profile_photo
 from community.models import (
     AccountContact,
     BoardSeat,
@@ -116,8 +117,13 @@ def _has_details(profile: ContactProfile) -> bool:
         or profile.mail_street
         or profile.directory_show_email
         or profile.directory_show_phone
+        or profile.directory_show_photo
+        or profile.resident_in_directory
+        or profile.photo
         or profile.sms_number
         or profile.sms_opt_in
+        or profile.sms_dues
+        or profile.sms_payments
     )
 
 
@@ -147,10 +153,18 @@ def run(*, actor, request=None, on: datetime.date | None = None) -> RetentionRun
                     profile.in_directory = False
                     profile.directory_show_email = False
                     profile.directory_show_phone = False
+                    profile.directory_show_photo = False
+                    profile.resident_in_directory = False
+                    if profile.photo:
+                        profile_photo.delete_after_commit(profile.photo.name)
+                        profile.photo = ""
+                        profile.photo_updated_at = timezone.now()
                     # Text-message number too (review R2-006, D27.5).
                     profile.sms_number = ""
                     profile.sms_verified_at = None
                     profile.sms_opt_in = False
+                    profile.sms_dues = False
+                    profile.sms_payments = False
                     profile.save()
                     profiles_cleared += 1
                 if c.methods:

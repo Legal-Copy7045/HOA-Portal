@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0060_signups_open"),
+        ("comms", "0061_text_choices"),
     ]
 
     operations = [

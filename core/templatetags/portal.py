@@ -260,6 +260,7 @@ _TONES = {
         "open",
         "pending",
         "queued",
+        "sending",  # a text message being handed over (D-TEXT-CHOICES)
         "scheduled",
         "draft",
         "waiting",

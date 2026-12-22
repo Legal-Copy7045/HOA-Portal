@@ -405,6 +405,44 @@ class UrgentNotice(models.Model):
         raise PermissionError("Urgent notices are kept as a record.")
 
 
+class TextState(models.TextChoices):
+    QUEUED = "queued", "Waiting"
+    SENDING = "sending", "Being sent"
+    SENT = "sent", "Sent"
+    FAILED = "failed", "Not sent"
+    SKIPPED = "skipped", "No longer needed"
+
+
+class TextMessage(models.Model):
+    """A dues reminder or payment text for one login (D-TEXT-CHOICES,
+    ``comms.texts``). Holds what it is about, never the number or the words;
+    one per login and ``key``, sent at most once."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=20)
+    about = models.CharField(max_length=40)
+    key = models.CharField(max_length=80)
+    due_on = models.DateField(null=True, blank=True)
+    state = models.CharField(
+        max_length=10, choices=TextState.choices, default=TextState.QUEUED, db_index=True
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    objects = OwnLoginQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key"], name="one_text_per_login_and_event")
+        ]
+
+    def __str__(self) -> str:
+        return f"text message #{self.pk}"
+
+
 # --- Event RSVPs and volunteer sign-ups -------------------------------------------------
 
 from simple_history.models import HistoricalRecords  # noqa: E402

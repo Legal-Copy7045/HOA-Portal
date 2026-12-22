@@ -294,6 +294,17 @@ REGISTRY: dict[str, RuleSpec] = {
             "Blank means no courtesy emails. Formal notices are the printed letters.",
         ),
         RuleSpec(
+            "texts.dues_reminder_days",
+            "Days before a payment is due to text owners who chose {term} reminders",
+            INT,
+            "3",
+            "Notices",
+            "Only owners who turned on {Term} reminders on My profile, and only when automatic "
+            "payments or a credit won't cover it. Sent once a month, in the daytime. 0 means "
+            "no reminder texts.",
+            maximum=28,
+        ),
+        RuleSpec(
             "accounting.1099_threshold_cents",
             "Payments to a vendor in a year at which a 1099 is likely needed",
             CENTS,
@@ -1578,7 +1589,7 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "730",
             "Privacy",
-            "Former owners and contacts: phone, mailing address, extra contact methods and "
+            "Former owners and contacts: phone, mailing address, photo, extra contact methods and "
             "directory choices are cleared; names and records are kept. 0 means never.",
         ),
         # D58: self-service account recovery. Board security policy; the
@@ -3672,6 +3683,8 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "statements.paper_frequency",
         "statements.paper_every_home",
         "welcome.after_sale",
+        # Notices: how early the opt-in dues reminder text goes out.
+        "texts.dues_reminder_days",
         # Books and close: bookkeeping routines and coding.
         "books.auto_close",
         "books.auto_close_year",
