@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0314p2",
- "reviewed_commit": "932a8e250713c57eb5835aeceef340c54e073e97",
- "reviewed_at": "2026-12-22 20:59 UTC",
+ "reviewed_commit": "6811b4ed3632ef1c4f657d2446b79b2ddeda63d0",
+ "reviewed_at": "2026-12-22 21:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -261,6 +261,46 @@
    "title": "'For a month-to-month lease' becomes 'for [fill in: date]-to-month lease'",
    "file": "governance/motion_draft.py",
    "line": 91,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-060",
+   "severity": "medium",
+   "title": "Declining a topic that is out for written consent leaves the consent open, so the board can adopt what it told the owner it declined (SIR-043/SIR-541 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 3350,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-061",
+   "severity": "low",
+   "title": "The new agenda note gives the wrong day for an evening meeting",
+   "file": "governance/agenda.py",
+   "line": 3323,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-062",
+   "severity": "low",
+   "title": "Agreeing a reply at the same moment as a decline or accept still counts both answers (SIR-541 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 846,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-063",
+   "severity": "low",
+   "title": "'Double' as a plain description is now blanked: 'Install double doors' becomes 'Install [fill in: number] doors'",
+   "file": "governance/motion_draft.py",
+   "line": 82,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-064",
+   "severity": "low",
+   "title": "An invented 'one year' or 'one month' now passes when the item says 'a year-end ...' or 'a month-to-month ...', and an invented 'a year-long contract' passes too",
+   "file": "governance/motion_draft.py",
+   "line": 312,
    "outcome": "fixed"
   }
  ]

@@ -79,7 +79,9 @@ NUMBER_WORDS = re.compile(
 LOOSE_NUMBER = re.compile(
     r"\b(?:half|dozens?|thirds|quarters|(?<=one )(?:third|quarter)|(?<=one-)(?:third|quarter)"
     r"|(?:third|quarter)(?=\s+of\b)|twice|thrice"
-    r"|(?:doubl|tripl)(?:es?|ed|ing)(?!-))\b",
+    # "Double late fees" and "to double": the verb, never "double doors".
+    r"|(?:doubl|tripl)(?:es|ed|ing)|(?:(?<=\bto )|^)(?:double|triple)(?!-)"
+    r"|(?:double|triple)(?=\s+(?:the|its|their|each|every|all|any)\b))\b",
     re.I,
 )
 LOOSE_DATE = re.compile(
@@ -90,7 +92,7 @@ LOOSE_DATE = re.compile(
 # "for a year": a term, known when the board gave one year, week or so in any of these words.
 A_TERM = re.compile(
     r"\b((?:for|within|after|in|by)\s+)an?\s+(?:full\s+|calendar\s+)?"
-    r"(day|week|month|quarter|year)\b(?!-|\s+of\b)",
+    r"(day|week|month|quarter|year)(?:-long)?\b(?!-|\s+of\b)",
     re.I,
 )
 # "one year" is a term; "one" anywhere else is an everyday word, and in "twenty-one" or
@@ -309,7 +311,9 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
     def unit_given(unit):
         """The board said one of it: "one year", "a year" or "1-year"."""
         return unit.lower() in {u.lower() for u in ONE_OF_A_UNIT.findall(plain)} or re.search(
-            rf"\b(?:an?|1)[\s-]+(?:full\s+|calendar\s+|business\s+)?{unit}\b", plain, re.I
+            rf"\b(?:an?|1)[\s-]+(?:full\s+|calendar\s+|business\s+)?{unit}(?:-long)?(?![\w-])",
+            plain,
+            re.I,
         )
 
     def one(m):

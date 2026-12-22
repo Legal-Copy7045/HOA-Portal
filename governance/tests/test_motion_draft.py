@@ -166,6 +166,13 @@ def test_a_number_inside_another_is_not_the_boards_word():
     assert check("for one year", "for twenty-one days", {}) == ("for [fill in: number] year", True)
     for clause in ("Extend the warranty one year", "The fee is doubled", "Double late fees"):
         assert check(clause, "the late fee and the warranty", {})[1] is True
+    for clause in ("Install double doors", "paint the double yellow line", "a week-long event"):
+        assert check(clause, "doors, a line and an event", {}) == (clause, False)
+    assert check("for a year-long deal", "a year-end party", {}) == (
+        "for [fill in: date] deal",
+        True,
+    )
+    assert check("for one month", "a month-to-month lease", {})[1] is True
     assert check("hire them for one year", "for a year", {})[1] is False
     assert check("for a month-to-month lease", "a lease", {})[1] is False
     assert check("the board doubles the fee", "Double the fee", {})[1] is False
@@ -575,6 +582,23 @@ def test_a_topic_out_for_written_consent_goes_on_no_meeting(live_w):  # noqa: F8
     item.refresh_from_db()
     assert item.meeting_id is None
     assert key not in [s.key for s in agenda_suggest._topics(m, b)]
+
+
+@pytest.mark.parametrize("how", ["declined", "withdrawn"])
+def test_a_topic_closed_while_out_for_consent_ends_the_consent(live_w, how):  # noqa: F811
+    b, owner = live_w["board"][0], live_w["owner"]
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Speed bumps", actor=owner)
+    item = AgendaItem.objects.unscoped("test").get(pk=req.agenda_item_id)
+    agenda.send(item, path=DecisionPath.CONSENT, motion_text="Resolved, that it is so.", actor=b)
+    req.refresh_from_db()
+    if how == "declined":
+        agenda.decline_topic(req, reason="No room", actor=b)
+    else:
+        agenda.withdraw_topic(req, actor=owner)
+    assert agenda._open_consent(item) is None
+    assert BoardDecision.objects.get(item=item).result.outcome == "withdrawn"
+    item.refresh_from_db()
+    assert item.state == "withdrawn"
 
 
 @pytest.mark.parametrize("state", ["lapsed", "failed"])

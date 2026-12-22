@@ -843,8 +843,9 @@ def agree_reply(reply, *, actor, request=None):
     req = topic_request_for_item(item)
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        if req is None or req.state not in TOPIC_OPEN_STATES:
+        if req is None:
             raise AgendaError("This topic has already been answered.")
+        _lock_topic(req)
         if AgendaReplyAgreement.objects.filter(reply=reply).exists():
             raise AgendaError("This reply has already been agreed.")
         AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
@@ -859,6 +860,7 @@ def agree_reply(reply, *, actor, request=None):
             decided_at=timezone.now(),
         )
         _items().filter(pk=item.pk).update(offline=False)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.NOTED, "Closed with a reply to the owner")
         record_event(
             "agenda.topic_decided",
@@ -910,6 +912,13 @@ def topic_status(req) -> str:
     return req.get_state_display()
 
 
+def _end_consent(item, actor) -> None:
+    """The item is closed another way: an open written consent ends with it, never adopted."""
+    open_consent = _open_consent(item)
+    if open_consent is not None:
+        _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+
+
 def withdraw_item(item, *, actor, request=None) -> AgendaItem:
     require(actor, "agenda.send")
     _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
@@ -917,9 +926,7 @@ def withdraw_item(item, *, actor, request=None) -> AgendaItem:
         raise AgendaError("This item is already closed.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        open_consent = _open_consent(item)
-        if open_consent is not None:
-            _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
         req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
         if req is not None and req.state in TOPIC_OPEN_STATES:
@@ -3320,7 +3327,8 @@ def accept_topic(
         if item.state != AgendaState.PROPOSED:
             # A written consent failed or lapsed: the meeting may decide it now.
             state = AgendaState.SENT if item.needs_decision else AgendaState.PROPOSED
-            _set_state(item, state, f"On the agenda of the meeting of {_day(meeting.starts_at)}")
+            when = _day(timezone.localdate(meeting.starts_at))
+            _set_state(item, state, f"On the agenda of the meeting of {when}")
         TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
             state=TopicRequestState.ACCEPTED, decided_by=actor, decided_at=timezone.now()
         )
@@ -3354,6 +3362,7 @@ def decline_topic(req, *, reason: str, actor, request=None):
             decided_by=actor,
             decided_at=timezone.now(),
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Owner's topic declined")
         record_event(
             "agenda.topic_decided",
@@ -3386,6 +3395,7 @@ def withdraw_topic(req, *, actor, request=None):
         TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
             state=TopicRequestState.WITHDRAWN
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Withdrawn by the owner")
         record_event(
             "agenda.topic_decided",
