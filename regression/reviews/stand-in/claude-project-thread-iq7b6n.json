@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-iq7b6n",
- "reviewed_commit": "0485ecedcc0205562e1f197acd78edafef9d6358",
- "reviewed_at": "2026-12-22 03:28 UTC",
+ "reviewed_commit": "c58b59460a7da1f22556669d72777f2cc689ed20",
+ "reviewed_at": "2026-12-22 04:37 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -349,6 +349,15 @@
    "outcome": "catch-up",
    "note": "low/info, no current caller or edge case",
    "issue": "#436"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "medium",
+   "title": "The new expiry test uses datetime.date.today(), which the existing date guard bans in every test file, so the release's own suite goes red",
+   "file": "core/tests/test_pip_audit_ignores.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "timezone.localdate(), test_local_dates passes"
   }
  ]
 }
