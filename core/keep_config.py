@@ -218,9 +218,10 @@ _RESET = {
         VolunteerSignup Mailing MailingEvent CombinedPart PaperMailFee MailPiece MailPieceScan
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
-        EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
-        ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt BoardNotice
-        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
+        SentEmailDetail EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing
+        ProviderPiece ProviderPieceEvent EmailSendFailure AfterCommitSend AfterCommitSendAttempt
+        BoardNotice ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend
+        ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd

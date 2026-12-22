@@ -158,13 +158,17 @@ def signups_open() -> bool:
         return False
 
 
+@contextlib.contextmanager
 def security_notice():
     """Wrap a security notice ("if this wasn't you") about a login: it goes out
     while owner sign-ups are open under the hold (D-GOLIVE-SIGNUP), like the
-    sign-in mail it warns about. Otherwise it is held and kept as before."""
-    from core.email import is_signin_mail, signin_mail
+    sign-in mail it warns about. Otherwise it is held and kept as before.
+    Always private to the person: the board's list of sent email never keeps
+    its subject (D-SENT-LIST)."""
+    from core.email import is_signin_mail, private_mail, signin_mail
 
-    return signin_mail(is_signin_mail() or (active() and signups_open()))
+    with signin_mail(is_signin_mail() or (active() and signups_open())), private_mail():
+        yield
 
 
 def _account_mail() -> bool:

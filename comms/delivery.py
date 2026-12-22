@@ -71,7 +71,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
     """One OutgoingEmail per message the relay accepted. A message carries
     ``portal_ref`` etc. from core.email.tag; SMTP2Go's backend adds
     ``provider_message_id``. Returns how many were recorded."""
-    from comms import bounces, email_api
+    from comms import bounces, email_api, sent_detail
     from comms.models import EmailProviderState, OutgoingEmail
 
     now = now or timezone.now()
@@ -118,6 +118,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
                 )
         except IntegrityError:  # the same message recorded already
             continue
+        sent_detail.record(message, intended, now=now, known=known)
         recorded += 1
     if recorded:
         with transaction.atomic():
@@ -131,7 +132,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
 def record_failed(messages, *, provider: str, reason: str, now=None) -> int:
     """One EmailSendFailure per message the relay did not take (0.109.0,
     D-SENDS). Never the address, subject or text. Never fails the caller."""
-    from comms import bounces
+    from comms import bounces, sent_detail
     from comms.models import EmailSendFailure
 
     now = now or timezone.now()
@@ -161,6 +162,7 @@ def record_failed(messages, *, provider: str, reason: str, now=None) -> int:
             sent_by=sender,
             failed_at=now,
         )
+        sent_detail.record(message, intended, now=now, known=known)
         written += 1
     return written
 

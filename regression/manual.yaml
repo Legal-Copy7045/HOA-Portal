@@ -2574,3 +2574,7 @@
   check: "An owner login that signs in with codes by phone (no passkey or app): Sign-in and security, Change number, a new number, Send me a code. The next page says the code went to the current number (its last four digits) and has the box; the code arrives; typed in at once, without waiting a minute, it brings up the second box and the second code reaches the new number. Before the production switch both codes reach the test phone and each page says so. Sign out and recover my sign-in opens the recovery form."
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
+- key: "sent email list against amazon ses"
+  check: "Association -> Sends and deliveries: send yourself a portal email (a request reply, a notice), then find it by your name and by a word of its subject; the row shows the subject, your name, your shortened address and, a few minutes later, Delivered. Ask for a sign-in code: its row says the subject is not kept. On your person page press Emails sent: only yours. On a phone the rows stack and nothing runs off the side (MAN-1482)."
+  steps: "Test site or production with Amazon SES connected; a board login that is also an owner; desktop and phone."
+  last: "not done yet"

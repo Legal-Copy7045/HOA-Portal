@@ -4198,3 +4198,15 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-SENT-LIST. The board sees who was emailed, what about and when (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "can I see in AWS the emails send and who they went to?", then "Build" to a list in the portal: who was emailed, what and when, without going into AWS.
+
+**How**: Sends and deliveries (D-SENDS) already listed every email, but without its subject, with "2 recipients" for a group, and nothing to search by. It is extended rather than a second list made. Each email now keeps its subject and its recipients (the person, and a shortened address such as "j•••@example.com") in `SentEmailDetail`, beside the append-only delivery record. The page searches names and subjects over 90 days; a person's page links to the emails sent to them; the CSV has both.
+
+**What changes from before**: D-SENDS kept no subject and no address. The subject is now kept, for two years, then removed by the daily job (`sent_detail.KEEP_DAYS`); that an email was sent, and its delivery, stay for good. The text and the whole address are still never kept.
+
+**What stays private** (`comms.sends.withhold`, before any search, filter or export): mail about someone's own login keeps no subject at all, and a message nobody marked counts as private; an email about an item the viewer can't open (a request private to a household, a committee's conversation) or is recused from shows its time, kind and state only; a board notification shows its subject only to those it was meant for, so a member left out of one learns nothing from the list; voting reminders and "your home has voted" need the permission to see turnout, so the auditor doesn't see them.
+
+**Trade-offs**: subjects can name a home or an item, so they add some personal data to the database and its backups, for people who may already open those records. The auditor sees few board notification subjects, as the auditor is not sent them. A held email shows no subject here: it waits on the message hold's own page. Emails from before this release show their kind only.

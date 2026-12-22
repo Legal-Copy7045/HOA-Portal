@@ -1807,6 +1807,7 @@ def remind_voter(req: ArcRequest, voter_id: int, *, actor, request=None):
                 + ". A colleague sent you this reminder.\n\n"
                 f"Sign in to read it and vote:\n{link}\n\n-- \n{settings.SITE_NAME}"
             ),
+            about=("arc_request", locked.pk),
         )
         record_event(
             "arc.vote_reminded",

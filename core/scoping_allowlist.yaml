@@ -560,6 +560,10 @@
   "payment_plan.render": {uses: 1, reason: "payment plan letter"}
   "resale_certificate": {uses: 1, reason: "document send: issued certificate"}
   "resale_certificate.render": {uses: 1, reason: "document send: issued certificate"}
+"comms/sent_detail.py":
+  "by_ref": {uses: 1, reason: "Sends and deliveries: subjects and recipients by the email's token; comms.sends.withhold then decides per viewer, behind comms.view_deliveries"}
+  "purge": {uses: 1, reason: "the daily job removes subjects and recipients older than two years"}
+  "record": {uses: 1, reason: "keeps a sent email's subject and recipients as it goes out, whoever causes it; nothing is shown"}
 "comms/sends.py":
   "_people": {uses: 1, reason: "Sends and deliveries names the person each email went to; the page itself is gated by comms.view_deliveries (board, manager, auditor), who see every person already"}
   "_send_matter": {uses: 1, reason: "Reads the matter a send was about (an owner notice, a mailing's notice, an ARC or meeting record) only to check the viewer's recusal; recused rows lose their recipient, sender and reference (Aikido #55)"}

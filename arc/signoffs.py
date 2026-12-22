@@ -471,6 +471,7 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             subject=subject,
             body=f"{text}\n\n{link}\n\n-- \n{settings.SITE_NAME}",
             link=link,
+            about=("arc_request", req.pk),
         )
     return True
 
@@ -1429,6 +1430,7 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
                     f"it decides.\n{link}\n\n-- \n" + settings.SITE_NAME
                 ),
                 link=link,
+                about=("arc_signoff", s.pk),
             )
 
 

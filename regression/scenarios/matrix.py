@@ -1273,7 +1273,7 @@ FUNCTIONS += (
         "dashboards.activity",
         "Dashboards",
         "What happened per role; the auditor's read-only start",
-        ("dashboard_plain.yaml", "dashboards_069.yaml"),
+        ("dashboard_plain.yaml", "dashboards_069.yaml", "sent_list_1222.yaml"),
         ALL,
     ),
     F(

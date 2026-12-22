@@ -170,7 +170,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Incidents, incident timeline | System administration; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
 | Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
 | Activity log | BM → Association → Activity log | audit | board, auditor | [board](board.md#activity-log-and-sends-0109) |
-| Sends and deliveries | BM → Association → Sends and deliveries | comms | board, manager, auditor | [board](board.md#activity-log-and-sends-0109) |
+| Sends and deliveries (emails sent: who, what, when) | BM → Association → Sends and deliveries | comms | board, manager, auditor | [board](board.md#activity-log-and-sends-0109) |
 | Invitations (each is the board's welcome letter; owners get their home and dues, household members and tenants the "Welcome letter for household members"; why phone codes are or are not offered shows here) | BM → Association → Invitations; sysadmins: System administration → Invitations | core | board; sysadmins re-send, revoke | [security](security.md#signing-in) |
 | Setup guide | BM → Settings → Setup guide | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |

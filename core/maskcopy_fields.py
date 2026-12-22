@@ -146,6 +146,8 @@ DROPPED: frozenset[str] = frozenset(
         "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
+        # D-SENT-LIST: production's email subjects and shortened addresses.
+        "comms.SentEmailDetail",
         # D-SENDREC (Aikido PR 233): production's pending sends must never be
         # swept again on the test box.
         "comms.AfterCommitSendAttempt",
@@ -190,6 +192,7 @@ DROP_ORDER: tuple[str, ...] = (
     "analytics.SearchWord",
     "core.EnvironmentAppearance",
     "comms.HeldPayload",
+    "comms.SentEmailDetail",
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
     "comms.BoardNotice",

@@ -1,0 +1,7 @@
+# The board's list of sent email (D-SENT-LIST), owner 2026-12-22. `match` runs over "<stage>:<check>".
+- feature: "Sends and deliveries shows each email's subject and who it went to (name and shortened address, never the text or a whole address), refused ones too; search by name or subject over 90 days, one person's emails from their page, both in the CSV; subjects and recipients removed after two years while the delivery record stays"
+  since: "0.171.0"
+  match: ["^unit:comms/tests/test_sent_list\\.py::test_(an_address|the_list|neither|a_refused|search|a_search|one_persons|an_older|subjects_are|a_missing|an_owner_email)", "^manual:sent email list"]
+- feature: "The sent-email list keeps private mail private: no subject for mail about someone's own login or left unmarked; nothing of an email about an item the viewer can't open or is recused from; a board notification's subject only to those it was meant for; voting reminders only with the turnout permission; search, person filter and export run after that; owners refused"
+  since: "0.171.0"
+  match: ["^unit:comms/tests/test_sent_list\\.py::test_(mail_about|an_email_nothing|a_board_notification|a_real_request|who_has_voted|an_unknown|owners_never)"]

@@ -574,6 +574,7 @@ def person_detail(request, pk):
             .filter(merged_into=person)
             .order_by("display_name"),
             "can_merge": policy.can(user, "person.merge"),
+            "can_sends": policy.can(user, "comms.view_deliveries"),
             # D-SUSPEND: suspend, lift or remove the login.
             "login_card": person_card(user, person),
         },

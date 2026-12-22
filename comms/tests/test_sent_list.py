@@ -1,0 +1,295 @@
+"""The board's list of sent email (D-SENT-LIST, owner 2026-12-22: "can I see
+in AWS the emails send and who they went to?"): Sends and deliveries shows each
+email's subject and who it went to, is searched by them, and hides what one
+viewer may not see: sign-in mail, items they can't open or are recused from,
+and board notifications not meant for them."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from django.core.mail import EmailMessage, send_mail
+from django.urls import reverse
+from django.utils import timezone
+
+from comms import mailhold, notify, sends, sent_detail
+from comms.models import OutgoingEmail, SentEmailDetail
+from comms.tests.test_sends import _rows, fake  # noqa: F401
+from community.models import Role
+from community.tests.factories import LotFactory, days_ago, make_member
+from core import email as portal_email
+from core.scoping import system_access
+
+pytestmark = pytest.mark.django_db
+TO = "jordan@example.com"
+
+
+@pytest.fixture(autouse=True)
+def _relay(fake):  # noqa: F811
+    return fake
+
+
+def _page(client, user, query=""):
+    client.force_login(user)
+    response = client.get(reverse("sends") + query)
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def _csv(client, user, query=""):
+    client.force_login(user)
+    return client.get(reverse("sends") + (query or "?") + "&export=csv").content.decode()
+
+
+def _detail():
+    with system_access("t"):
+        return SentEmailDetail.objects.get()
+
+
+def _seen(user):
+    (row,) = sends.withhold(user, _rows())
+    return row
+
+
+@pytest.mark.parametrize(
+    "address,short",
+    [(TO, "j•••@example.com"), ("", "•••"), ("nothing", "•••"), ("@example.com", "•••")],
+    ids=["usual", "empty", "no-at", "no-local"],
+)
+def test_an_address_is_shortened(address, short):
+    assert sent_detail.shorten(address) == short
+
+
+def test_the_list_shows_the_subject_and_who_it_went_to(client):
+    board = make_member(board=True)
+    owner = make_member(lots=[LotFactory()], email=TO)
+    send_mail("Pond path closed\n Friday", "The text", None, [TO, "vendor@example.net"])
+    page = _page(client, board)
+    assert "Pond path closed Friday" in page
+    assert owner.person.display_name in page and "j•••@example.com" in page
+    assert "Not in People" in page and "v•••@example.net" in page
+    assert TO not in page and "vendor@example.net" not in page and "The text" not in page
+    out = _csv(client, board)
+    assert "Pond path closed Friday" in out and "v•••@example.net" in out and TO not in out
+
+
+def test_neither_the_text_nor_a_whole_address_is_stored():
+    send_mail("Subject", "The text", None, [TO])
+    detail = _detail()
+    kept = str([getattr(detail, f.name) for f in detail._meta.fields])
+    assert "Subject" in kept and TO not in kept and "The text" not in kept
+
+
+def test_a_refused_email_has_its_subject_too(client, _relay):
+    board = make_member(board=True)
+    _relay.status["email/send"] = 503
+    send_mail("Pond path closed", "B", None, [TO], fail_silently=True)
+    assert "Pond path closed" in _page(client, board, "?show=flagged")
+
+
+def test_search_finds_a_name_a_subject_or_nothing(client):
+    board = make_member(board=True)
+    owner = make_member(lots=[LotFactory()], email=TO)
+    send_mail("Pond path closed", "B", None, [TO])
+    send_mail("Budget meeting", "B", None, ["other@example.com"])
+    found = _page(client, board, "?q=pond+PATH")
+    assert "Pond path closed" in found and "Budget meeting" not in found
+    found = _page(client, board, f"?q={owner.person.display_name}")
+    assert "Pond path closed" in found and "Budget meeting" not in found
+    assert 'data-testid="send-row"' not in _page(client, board, "?q=nothing-like-it")
+
+
+def test_a_search_looks_back_ninety_days(client):
+    board = make_member(board=True)
+    long_ago = timezone.now() - datetime.timedelta(days=40)
+    with system_access("t"):
+        OutgoingEmail.objects.create(ref="old", provider="ses", mail_kind="other", sent_at=long_ago)
+        SentEmailDetail.objects.create(ref="old", subject="Pond path closed", created_at=long_ago)
+    assert "Pond path closed" not in _page(client, board)
+    assert "Pond path closed" in _page(client, board, "?q=pond")
+
+
+def test_one_persons_emails_from_their_page(client):
+    board = make_member(board=True)
+    owner = make_member(lots=[LotFactory()], email=TO)
+    send_mail("Pond path closed", "B", None, [TO])
+    send_mail("Budget meeting", "B", None, ["other@example.com"])
+    client.force_login(board)
+    person_page = client.get(reverse("person_detail", args=[owner.person.pk])).content.decode()
+    link = f"{reverse('sends')}?person={owner.person.pk}"
+    assert link in person_page
+    page = _page(client, board, f"?person={owner.person.pk}")
+    assert "Pond path closed" in page and "Budget meeting" not in page
+    for bad in ("999999", "abc", "²"):
+        assert client.get(reverse("sends"), {"person": bad}).status_code == 404
+
+
+@pytest.mark.parametrize("how", ["signin", "kind", "security_notice"])
+def test_mail_about_a_persons_own_login_keeps_no_subject(
+    client, how, django_capture_on_commit_callbacks
+):
+    board = make_member(board=True)
+    if how == "signin":
+        with portal_email.signin_mail():
+            send_mail("Code 482913", "B", None, [TO])
+    elif how == "kind":
+        headers = {portal_email.KIND_HEADER: portal_email.ACCOUNT}
+        EmailMessage("Code 482913", "B", None, [TO], headers=headers).send()
+    else:  # sent after the commit, once the block has ended
+        with django_capture_on_commit_callbacks(execute=True), mailhold.security_notice():
+            notify.send_now([TO], subject="Code 482913", body="B")
+    detail = _detail()
+    assert detail.private and detail.subject == ""
+    page = _page(client, board)
+    assert "482913" not in page and "about someone&#x27;s own login" in page
+
+
+def test_an_email_nothing_marked_is_private():
+    """Fail closed: a message without its marks never shows its subject."""
+    message = EmailMessage("S", "B", None, [TO])
+    message.portal_ref = "x"
+    message.portal_subject = "S"
+    sent_detail.record(message, [TO])
+    assert _detail().private and _detail().subject == ""
+
+
+@pytest.mark.parametrize("sender", ["mail_board", "send_now", "send_update"])
+def test_a_board_notification_shows_its_subject_only_to_those_it_was_for(
+    sender, django_capture_on_commit_callbacks
+):
+    """A board member left out (their own matter) learns that an email went,
+    never what it said; one on a digest was meant to have it."""
+    told, left_out = make_member(board=True), make_member(board=True)
+    on_digest = make_member(board=True)
+    from community.models import ContactProfile
+
+    with system_access("t"):
+        ContactProfile.objects.update_or_create(
+            person=on_digest.person, defaults={"board_email_mode": "daily"}
+        )
+    to = [told.email, on_digest.email]
+    with django_capture_on_commit_callbacks(execute=True):
+        if sender == "mail_board":
+            notify.mail_board(to, subject="Lien on a home", body="B")
+        elif sender == "send_now":
+            notify.send_now(to, subject="Lien on a home", body="B", board=True)
+        else:
+            notify.send_update(to, subject="Lien on a home", body="B", link="/x/", board=True)
+    assert "Lien on a home" in _seen(told).subject
+    assert "Lien on a home" in _seen(on_digest).subject
+    hidden = _seen(left_out)
+    assert hidden.subject == "" and hidden.no_subject == sends.NO_SUBJECT_BOARD
+    assert hidden.to == told.person.display_name
+
+
+def test_an_owner_email_is_not_taken_for_a_board_one():
+    board = make_member(board=True)
+    send_mail("Pond path closed", "B", None, [TO])
+    assert _seen(board).subject == "Pond path closed"
+
+
+def _request_mail(monkeypatch, *, opens):
+    from django.http import Http404
+
+    from comms import threads
+
+    def subject_for(kind, pk, user):
+        if not opens:
+            raise Http404
+        return object()
+
+    monkeypatch.setattr(threads, "subject_for", subject_for)
+    monkeypatch.setattr(threads, "_recused", lambda kind, obj, user: opens == "own")
+    with portal_email.mail_about("thread.request", 12):
+        send_mail("Your request #12: loud music", "B", None, [TO])
+
+
+@pytest.mark.parametrize(
+    "opens,words",
+    [(False, sends.CLOSED_WORDS), ("own", sends.RECUSED_WORDS)],
+    ids=["private-to-the-household", "own-matter"],
+)
+def test_mail_about_an_item_the_viewer_cant_open_shows_nothing_of_it(
+    client, monkeypatch, opens, words
+):
+    board = make_member(board=True)
+    _request_mail(monkeypatch, opens=opens)
+    row = _seen(board)
+    assert row.about == words
+    assert not (row.subject or row.to or row.by or row.reference or row.recipients)
+    # Search and the person filter run after it: they never find it.
+    assert 'data-testid="send-row"' not in _page(client, board, "?q=music")
+    assert "music" not in _page(client, board) + _csv(client, board)
+
+
+def test_mail_about_an_item_the_viewer_can_open_is_shown(monkeypatch):
+    board = make_member(board=True)
+    _request_mail(monkeypatch, opens=True)
+    assert _seen(board).subject.endswith("loud music")
+
+
+def test_a_real_request_about_your_own_home_is_hidden():
+    from operations.services import submit_request
+
+    lot = LotFactory()
+    mine = make_member(board=True, lots=[lot], since=days_ago(400))
+    other = make_member(board=True)
+    req = submit_request(
+        lot=lot, request_type="general", subject="Loud music", description="At night", actor=mine
+    )
+    with portal_email.mail_about("thread.request", req.pk):
+        send_mail("Your request: Loud music", "B", None, [TO])
+    assert _seen(mine).about == sends.RECUSED_WORDS and not _seen(mine).subject
+    assert "Loud music" in _seen(other).subject
+
+
+@pytest.mark.parametrize("area", ["vote_reminder", "vote_cast"])
+def test_who_has_voted_shows_only_to_those_who_may_see_turnout(area):
+    with portal_email.mail_about(area, 3):
+        send_mail("Vote by Friday: Budget", "B", None, [TO])
+    assert _seen(make_member(board=True)).subject
+    auditor = _seen(make_member(roles=[Role.AUDITOR]))
+    assert not (auditor.subject or auditor.to or auditor.recipients)
+
+
+def test_an_unknown_item_is_withheld_when_it_cannot_be_checked(monkeypatch):
+    board = make_member(board=True)
+
+    def boom(*args):
+        raise RuntimeError
+
+    monkeypatch.setattr(sends, "_send_matter", boom)
+    with portal_email.mail_about("arc_request", 1):
+        send_mail("Changes requested", "B", None, [TO])
+    assert _seen(board).about == sends.RECUSED_WORDS and not _seen(board).subject
+
+
+def test_an_older_email_without_a_record_says_so(client):
+    board = make_member(board=True)
+    with system_access("t"):
+        OutgoingEmail.objects.create(ref="old", provider="ses", mail_kind="notice", recipients=3)
+    page = _page(client, board)
+    assert "Official notice" in page and "3 recipients" in page and sends.NO_SUBJECT_OLD in page
+
+
+def test_subjects_are_removed_after_two_years_and_the_delivery_record_stays():
+    send_mail("Pond path closed", "B", None, [TO])
+    now = timezone.now()
+    assert sent_detail.purge(now + datetime.timedelta(days=sent_detail.KEEP_DAYS - 1)) == 0
+    assert sent_detail.purge(now + datetime.timedelta(days=sent_detail.KEEP_DAYS + 1)) == 1
+    with system_access("t"):
+        assert OutgoingEmail.objects.count() == 1 and not SentEmailDetail.objects.exists()
+
+
+def test_a_missing_detail_never_stops_the_send(monkeypatch):
+    monkeypatch.setattr(sent_detail, "shorten", lambda address: 1 / 0)
+    assert send_mail("S", "B", None, [TO]) == 1
+    with system_access("t"):
+        assert OutgoingEmail.objects.count() == 1 and not SentEmailDetail.objects.exists()
+
+
+def test_owners_never_open_the_list(client):
+    client.force_login(make_member(lots=[LotFactory()]))
+    for query in ("", "?q=pond", "?person=1", "?export=csv"):
+        assert client.get(reverse("sends") + query).status_code in (403, 404)

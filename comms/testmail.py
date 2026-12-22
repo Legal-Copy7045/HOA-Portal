@@ -178,6 +178,7 @@ def on_procrastinate_ready(app) -> None:
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
+    "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
     "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
@@ -622,6 +623,7 @@ class TestersOnlyBackend(RedirectingBackend):
                 logger.warning("email.not_tagged", extra={"exc_type": type(exc).__name__})
                 tagged = rewritten
             tagged.portal_intended = intended
+            tagged.portal_subject = str(message.subject or "")
             tagged.to, tagged.cc, tagged.bcc = [target], [], []
             tagged.reply_to = portal_reply_to(message)
             # The last word: nothing but the one allowed address is handed on.

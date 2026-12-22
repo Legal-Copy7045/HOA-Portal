@@ -587,6 +587,7 @@ def _remind(target) -> int:
                 f"You can also vote from the menu on our website until the deadline.\n\n-- \n"
                 f"{settings.SITE_NAME}"
             ),
+            about=("vote_reminder", target.pk),
         )
     return len(people)
 
