@@ -108,6 +108,7 @@ def _html(client, user, url) -> str | None:
     return None
 
 
+@pytest.mark.page_sweep(by_page=True)  # sampled on a builder's PR (D-CI-HALF, ci_select.py)
 @pytest.mark.parametrize("page", PAGES)
 def test_no_page_names_a_home_by_lot_number(client, world, page):
     url = _url_for(page, world["targets"])

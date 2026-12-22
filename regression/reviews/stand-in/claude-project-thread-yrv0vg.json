@@ -1,0 +1,99 @@
+{
+ "branch": "claude/project-thread-yrv0vg",
+ "reviewed_commit": "ca89fdd6b1edc592fa04c1ecf9322ee733cee9c0",
+ "reviewed_at": "2026-12-21 23:17 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A stale failed-test id in the rerun list makes xdist collect 0 tests (exit 5), and the release PR then stays red on every later push",
+   "file": "regression/tools/release_rerun.py",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "plan() falls back to full when a failing test's file is gone; the pytest step runs the whole suite when a rerun exits 4 or 5"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The rerun gate treats changes to core's template tags and views as local: the 595 templates that use them are not retested",
+   "file": "regression/tools/release_rerun.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "every core/*.py module and any templatetags change runs the whole suite"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A full run with more than 500 failures is recorded, but the rerun re-checks only the first 500",
+   "file": "regression/tools/release_rerun.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "a failure list at the 500 limit plans a full run"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A stale failure id in the rerun file makes pytest exit 4, and every later fix push repeats it",
+   "file": "regression/tools/release_rerun.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "same fix as SIR-001; tests added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A changed test module's importers are not rerun, so shared test code in test_*.py can break other modules unseen",
+   "file": "regression/tools/affected_tests.py",
+   "line": 263,
+   "outcome": "fixed",
+   "note": "affected_tests selects importers of changed test modules too"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A template-only fix push does not rerun the app's tests and needs no test that names it",
+   "file": "regression/tools/release_rerun.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "a changed template adds its app's tests"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "MAX_TESTS check counts test functions, not cases, so the 6,000 cap undercounts by thousands",
+   "file": "regression/tools/release_rerun.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "size counts cases from regression/ids/unit.yaml"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Docs say the release PR's full run and the next release run every test, but demo_rebuild tests are deselected on release PRs too",
+   "file": "regression/tools/release_rerun.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "docstring, development.md and decisions.md say release PRs leave the demo-seed rebuild tests out without demo changes"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Changed-app matching in ci_select treats the waiting-strip sweep's persona-mode ids as page names",
+   "file": "core/tests/ci_select.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "changed-app keep rule only for page_sweep(by_page=True); waiting strip sampled by hash alone"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "ci.yml says an interrupted run removes the full-run record, but a cancelled run never reaches the record step",
+   "file": ".github/workflows/ci.yml",
+   "line": 311,
+   "outcome": "fixed",
+   "note": "comment reworded"
+  }
+ ]
+}

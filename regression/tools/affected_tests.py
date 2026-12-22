@@ -59,20 +59,20 @@ def _git(root: Path, *args: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
-def changed_files(root: Path, base: str) -> list[str] | None:
+def changed_files(root: Path, base: str, head: str = "HEAD") -> list[str] | None:
     """Paths the change touches (added, edited, renamed or deleted), or None
     when git or the base is unavailable."""
-    out = _git(root, "diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    out = _git(root, "diff", "--name-only", "--no-renames", f"{base}...{head}")
     if out is None:
-        out = _git(root, "diff", "--name-only", "--no-renames", base, "HEAD")
+        out = _git(root, "diff", "--name-only", "--no-renames", base, head)
     return None if out is None else [line for line in out.splitlines() if line.strip()]
 
 
-def diff_lines(root: Path, base: str) -> list[tuple[str, str]]:
+def diff_lines(root: Path, base: str, head: str = "HEAD") -> list[tuple[str, str]]:
     """(path, text) of every added or removed line."""
-    out = _git(root, "diff", "-U0", "--no-renames", f"{base}...HEAD")
+    out = _git(root, "diff", "-U0", "--no-renames", f"{base}...{head}")
     if out is None:
-        out = _git(root, "diff", "-U0", "--no-renames", base, "HEAD") or ""
+        out = _git(root, "diff", "-U0", "--no-renames", base, head) or ""
     lines, path = [], ""
     for line in out.splitlines():
         if line.startswith("+++ "):
@@ -221,6 +221,14 @@ def last_failed() -> list[str]:
 
 
 def select(root: Path, base: str | None, cap: int = DEFAULT_CAP, failed=None) -> list[str]:
+    return selection(root, base, cap, failed)[0]
+
+
+def selection(
+    root: Path, base: str | None, cap: int = DEFAULT_CAP, failed=None, head: str = "HEAD"
+) -> tuple[list[str], bool]:
+    """(the selection, whether it is whole): False when the cap cut it short or
+    git could not compare ``base`` with ``head``."""
     failed = list(failed if failed is not None else last_failed())
     chosen: list[str] = []
     counts = 0
@@ -237,11 +245,13 @@ def select(root: Path, base: str | None, cap: int = DEFAULT_CAP, failed=None) ->
             counts += n
         return True
 
-    if not take(failed[:cap]):
-        return chosen
-    changed = changed_files(root, base) if base else None
+    if not take(failed[:cap]) or len(failed) > cap:
+        return chosen, False
+    changed = changed_files(root, base, head) if base else None
+    if changed is None:
+        return chosen, False
     if not changed:
-        return chosen
+        return chosen, True
     existing = [rel for rel in changed if (root / rel).is_file()]
     imap = import_map(root)
     tests = sorted(rel for rel in imap if is_test_file(rel))
@@ -250,17 +260,17 @@ def select(root: Path, base: str | None, cap: int = DEFAULT_CAP, failed=None) ->
     modules = {
         module_name(rel)
         for rel in changed
-        if rel.endswith(".py") and not is_test_file(rel) and not rel.startswith("regression/tools/")
-    }
+        if rel.endswith(".py") and not rel.startswith("regression/tools/")
+    }  # changed test modules too: other tests import their helpers (D-CI-HALF review SIR-502)
     kinds.append(sorted(importers(imap, modules)))
-    lines = diff_lines(root, base)
+    lines = diff_lines(root, base, head)
     named = mentions(root, tests, template_names(changed) | url_names(lines))
     named.update(mentions(root, tests, literals(lines)))
     kinds.append([rel for rel, _n in sorted(named.items(), key=lambda kv: (-kv[1], kv[0]))])
     for group in kinds:
         if not take(group, count):
-            break
-    return chosen
+            return chosen, False
+    return chosen, True
 
 
 def main(argv=None) -> int:

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Which CI groups this run needs (project standard, STANDARD.md 1.2). Writes to $GITHUB_OUTPUT:
-  <group>=true|false for every group in .github/changes.yaml, full=true|false, release=true|false.
+  <group>=true|false for every group in .github/changes.yaml, full=true|false, release=true|false,
+  release_pr=true|false (a pull request that changes VERSION: a release), apps=<the app folders the
+  pull request changes, comma-separated; for sampling the page sweeps, D-CI-HALF>.
 
 pull_request: by the files the PR changes (BASE...HEAD). push to main: no group; release=true when VERSION has no
 v<VERSION> tag. schedule / workflow_dispatch: every group, full=true (dispatch with RELEASE_INPUT=true on main also
@@ -21,7 +23,19 @@ ignore, shared = compile_all(cfg.get("ignore")), compile_all(cfg.get("shared"))
 patterns = {g: compile_all(p) for g, p in groups.items()}
 event = os.environ.get("EVENT", "")
 out = {g: False for g in groups}
-full = release = False
+full = release = release_pr = False
+apps: set[str] = set()
+
+
+def app_of(path: str) -> str | None:
+    """The app folder a changed file belongs to: ``finance/views.py`` and
+    ``templates/finance/x.html`` are finance's."""
+    parts = path.split("/")
+    if parts[0] == "templates" and len(parts) > 2:
+        parts = parts[1:]
+    if len(parts) > 1 and re.fullmatch(r"[a-z][a-z0-9_]*", parts[0]) and Path(parts[0], "apps.py").is_file():
+        return parts[0]
+    return None
 
 
 def untagged() -> bool:
@@ -59,6 +73,8 @@ if event == "pull_request":
     files = changed(f"{os.environ['BASE']}...{os.environ['HEAD']}")
     if files is None:
         sys.exit("changes.py: git could not compare the pull request with its base")
+    release_pr = "VERSION" in files
+    apps = {a for a in map(app_of, files) if a}
     for f in files:
         if any(p.search(f) for p in ignore):
             continue
@@ -87,8 +103,9 @@ else:  # schedule, workflow_dispatch
         out["pins"] = pinned_since_main()
     release = os.environ.get("RELEASE_INPUT") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main" and untagged()
 
-out.update(full=full, release=release)
+out.update(full=full, release=release, release_pr=release_pr)
 lines = [f"{k}={'true' if v else 'false'}" for k, v in out.items()]
+lines.append(f"apps={','.join(sorted(apps))}")
 print("\n".join(lines))
 if os.environ.get("GITHUB_OUTPUT"):
     with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
