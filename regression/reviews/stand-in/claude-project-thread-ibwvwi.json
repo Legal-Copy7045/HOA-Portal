@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ibwvwi",
- "reviewed_commit": "cb3af7c3f3a393519c2e6f53343284bf41f4a64f",
- "reviewed_at": "2026-12-22 18:06 UTC",
+ "reviewed_commit": "4769fa008272a0ba0fa27da6d34e4a221047c534",
+ "reviewed_at": "2026-12-22 18:29 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -145,9 +145,11 @@
    "severity": "low",
    "title": "The Allow live payments page reports the opposite of what is in force when the server's .env sets it",
    "file": "core/credential_checks.py",
-   "line": 1367,
-   "outcome": "fixed",
-   "note": "334705a"
+   "line": 1369,
+   "outcome": "open",
+   "history": [
+    "fixed: 334705a"
+   ]
   },
   {
    "id": "SIR-511",
@@ -191,6 +193,71 @@
    "title": "The 'one door to Stripe' test does not look at seven of the apps",
    "file": "payments/tests/test_live_key_early.py",
    "line": 219,
+   "outcome": "fixed",
+   "note": "334705a"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "low",
+   "title": "Removing a saved 'Not allowed' turns live payments back on, in a reopened setup mode too, and the board is not told that",
+   "file": "payments/providers.py",
+   "line": 176,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "Removing a saved 'Not allowed' switches live payments back on, past the reopened-setup-mode refusal and without the 'Live payments switched on' notice",
+   "file": "payments/providers.py",
+   "line": 176,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Removing the saved 'Allowed' silently stops payments made with a portal key",
+   "file": "core/credentials.py",
+   "line": 2541,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The key test and check_stripe --server judge the wrong key: live_allowed asks where the saved key is, not the key being tested",
+   "file": "payments/providers.py",
+   "line": 180,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "With PAYMENTS_LIVE_ALLOWED=true in .env, changing a live key in use on Keys and connections (or installing this version) stops owners' payments, and the notices do not say so",
+   "file": "docs/decisions.md",
+   "line": 4210,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "On a test box that runs the production stage, the board email about a Stripe test key change says that no payment is taken",
+   "file": "payments/providers.py",
+   "line": 185,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "check_stripe says to 'test the key again' for the Checkout Sessions right, but the key test on Keys and connections never checks it",
+   "file": "core/management/commands/check_stripe.py",
+   "line": 89,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Following the new 'Switch on Allow live payments here first' tells the board that live payments were just switched on, with a key saved in the portal",
+   "file": "core/credentials.py",
+   "line": 2210,
    "outcome": "open"
   }
  ]

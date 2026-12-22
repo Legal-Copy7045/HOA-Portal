@@ -1370,7 +1370,7 @@ def _payments_live() -> TestResult:
     if allowed and providers.server_brake():
         return failed("server_brake", providers.SERVER_BRAKE_WORDS)
     return passed(
-        "Live payments would be allowed (production, not in setup mode)."
+        "Saved as Allowed, live payments run (production, not in setup mode)."
         if allowed
         else "Live payments stay refused."
     )

@@ -450,10 +450,8 @@ LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 PAYMENTS_PROVIDER = env("PAYMENTS_PROVIDER", default="none")
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 PAYMENTS_LIVE_ALLOWED = env.bool("PAYMENTS_LIVE_ALLOWED", default=False)
-# D136, D-LIVE-KEY-EARLY: "false" in .env keeps live payments off whatever Keys
-# and connections says; "true" counts only for a key in the .env too, until the
-# portal's own switch is saved (payments.providers.live_allowed); empty, the
-# portal decides.
+# D136: set in .env at all, it is a hard override of the setting on Keys and
+# connections (payments.providers.live_allowed); empty, the portal decides.
 PAYMENTS_LIVE_ALLOWED_ENV = env("PAYMENTS_LIVE_ALLOWED", default="")
 # Where this server runs: "local", "poc" or "production" (production
 # settings default to "production").

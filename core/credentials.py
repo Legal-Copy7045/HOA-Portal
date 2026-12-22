@@ -814,7 +814,9 @@ SERVICES: tuple[Service, ...] = (
         "Allow live payments",
         "The brake on real money: a live Stripe key can be saved, but no payment can be taken "
         "until this is on. One sysadmin turns it on with a fresh second factor and the board is "
-        "told; production only, never in setup mode.",
+        "told; production only, never in setup mode. Switching it off stops new payments at "
+        "once, but a Stripe payment page an owner already opened can still be paid for up to 24 "
+        "hours, and the portal records nothing from Stripe until it is on again.",
         (
             Field(
                 "PAYMENTS_LIVE_ALLOWED",
@@ -1958,8 +1960,6 @@ def save(
     from core import setup_mode
 
     setup_mode.refuse_live_keys(service_key, clean)
-    if service_key == "stripe":
-        _refuse_stopping_payments(clean)
     clean.update(service.implied)
     if service.method and use_for_sending:
         clean["EMAIL_PROVIDER"] = service.method
@@ -2193,26 +2193,6 @@ def stripe_step(values: dict | None = None) -> str:
     if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
         return STRIPE_LIVE_ON
     return STRIPE_CHANGE
-
-
-def _refuse_stopping_payments(values: dict) -> None:
-    """A live key from the server's .env is taking payments on the .env's own
-    PAYMENTS_LIVE_ALLOWED: a key saved here would wait for the switch here and
-    stop them, so the switch comes first (D-LIVE-KEY-EARLY)."""
-    from payments import providers
-
-    cfg = providers.config()
-    if (
-        values.get("STRIPE_SECRET_KEY")
-        and cfg.available
-        and cfg.livemode
-        and providers.portal_key_waits()
-    ):
-        raise CredentialError(
-            "Switch on Allow live payments here first (Keys and connections). Owners' payments "
-            "run on the server's own setting now, which doesn't cover a key saved here, so "
-            "saving this key would stop them."
-        )
 
 
 def live_key_held() -> bool:
@@ -2954,7 +2934,7 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
-        if providers.portal_key_waits():
+        if providers.live_payments_wait():
             body += " Live payments are off, so no payment is taken until they are switched on."
     elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and live_key_held():
         # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
@@ -2983,6 +2963,14 @@ def _tell_board_saved(
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )
+    elif service.key == "payments_live":
+        subject = f"Live payments switched off: {service.label}"
+        body += (
+            " No new online or automatic payment can start. A Stripe payment page an owner "
+            "already opened can still be paid for up to 24 hours, and the portal records nothing "
+            "from Stripe until live payments are on again. If you did not expect this, contact "
+            "the sysadmin and the board."
+        )
     elif inbox_first:
         subject = f"Connected: {service.label} (first connection)"
         body += (
@@ -2994,6 +2982,10 @@ def _tell_board_saved(
             "expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:
+        cfg = providers.config()
+        if cfg.available and cfg.livemode:
+            subject = f"Live payments switched on: {service.label}"
+            body += " It is a live key and live payments are allowed: owners' payments are real."
         body += (
             " These are the association's first Stripe keys, so one sysadmin set them up and "
             f"they are in use at once; the Stripe account ending {change.account_ref[-4:]} is "

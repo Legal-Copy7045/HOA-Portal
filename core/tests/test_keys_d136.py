@@ -281,7 +281,7 @@ def test_live_payments_are_refused_in_setup_mode_and_off_production(settings):
     assert not any("setup mode" in p for p in problems)
     settings.DEPLOYMENT_STAGE = "production"
     settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"
-    assert live_allowed() is True
+    assert live_allowed() is False  # the .env can only hold payments back (D-LIVE-KEY-EARLY)
     assert setup_mode.start() is not None and setup_mode.on()
     assert browser_ops.setup_mode() is True
     problems = credential_checks.validate(

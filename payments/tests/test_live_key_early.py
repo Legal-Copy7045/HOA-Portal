@@ -5,12 +5,10 @@ payments is on. The key is fictional and built from parts; no network."""
 
 import contextlib
 import datetime
-import io
 from pathlib import Path
 
 import pytest
 from django.core import mail
-from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
@@ -229,7 +227,6 @@ def test_only_the_key_test_asks_for_a_held_key():
         "payments/providers.py",
         "payments/stripe_api.py",
         "core/credential_checks.py",
-        "core/management/commands/check_stripe.py",
     }
     assert senders <= {"payments/stripe_api.py", "ledger/bankfeeds/stripe_fa.py"}
 
@@ -258,30 +255,38 @@ def test_the_servers_own_brake_is_named_and_the_switch_refused(held, settings):
     assert any("server's own settings" in p for p in problems)
 
 
-def test_not_allowed_in_the_portal_always_stops_live_payments(calls, settings):
-    """Even a key and a "true" in the server's .env: the switch is the brake."""
+def test_only_the_portals_switch_allows_live_payments(calls, settings):
+    """The server's "true" allows nothing, for a key in the .env either."""
     settings.PAYMENTS_PROVIDER, settings.STRIPE_SECRET_KEY = "stripe", LIVE
     settings.PAYMENTS_LIVE_ALLOWED, settings.PAYMENTS_LIVE_ALLOWED_ENV = True, "true"
     credentials.forget()
+    assert providers.config().held
+    admin = make_member(roles=[Role.SYSADMIN])
+    credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
     assert providers.config().available
-    credentials.save(
-        make_member(roles=[Role.SYSADMIN]), "payments_live", {"PAYMENTS_LIVE_ALLOWED": "false"}
-    )
+    credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "false"})
+    assert providers.config().held
+    credentials.clear(admin, "payments_live")
     assert providers.config().held
 
 
-def test_a_new_key_never_silently_stops_payments_run_from_the_server(calls, settings):
-    settings.PAYMENTS_PROVIDER, settings.STRIPE_SECRET_KEY = "stripe", LIVE
-    settings.PAYMENTS_LIVE_ALLOWED, settings.PAYMENTS_LIVE_ALLOWED_ENV = True, "true"
-    credentials.forget()
+def test_the_board_is_told_what_each_switch_means(calls, django_capture_on_commit_callbacks):
+    """Off: what still can be paid. A first live key saved with it on: live."""
+    make_member(board=True)
     admin = make_member(roles=[Role.SYSADMIN])
-    new = {"STRIPE_SECRET_KEY": LIVE + "2"}
     ok = credential_checks.TestResult(True, "ok", "ok", ACCT)
-    with pytest.raises(credentials.CredentialError, match="Switch on Allow live payments"):
-        credentials.save(admin, "stripe", new, test=ok)
-    credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
-    assert credentials.save(admin, "stripe", new, test=ok).pk
-    assert providers.config().available
+
+    def told(service, values, **kwargs):
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            credentials.save(admin, service, values, **kwargs)
+        return " ".join(m.subject + " " + m.body for m in mail.outbox).replace("\n", " ")
+
+    told("payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
+    first = told("stripe", {"STRIPE_SECRET_KEY": LIVE}, test=ok)
+    assert "Live payments switched on: Online payments" in first
+    off = told("payments_live", {"PAYMENTS_LIVE_ALLOWED": "false"})
+    assert "Live payments switched off" in off and "up to 24 hours" in off
 
 
 def test_a_waiting_key_change_is_never_approved_alone_in_a_reopened_setup_mode(held, monkeypatch):
@@ -301,16 +306,6 @@ def test_the_page_says_the_key_is_not_in_use_yet(client, calls):
     page = client.post(reverse("keys_service", args=["stripe"]), data, follow=True)
     assert "saved, not in use yet" in page.content.decode()
     assert "saved and in use now" not in page.content.decode()
-
-
-def test_the_server_check_accepts_a_held_key(calls, settings):
-    settings.PAYMENTS_PROVIDER = "stripe"
-    settings.STRIPE_SECRET_KEY = LIVE
-    credentials.forget()
-    out = io.StringIO()
-    call_command("check_stripe", "--server", stdout=out)
-    assert "live mode" in out.getvalue() and "no payment can be taken" in out.getvalue()
-    assert {(m, p) for m, p, _ in calls} == {("GET", "/v1/account"), ("GET", "/v1/balance")}
 
 
 def test_a_reopened_setup_mode_never_says_payments_are_off(client, held):

@@ -31,8 +31,6 @@ class Command(BaseCommand):
     def _check(self, *args, **options):
         from payments import providers, stripe_api
 
-        if providers.config().held:
-            return self._check_held()
         try:
             stripe_api.secret_key()
         except Exception as exc:
@@ -65,27 +63,3 @@ class Command(BaseCommand):
                 + '. Add them to the restricted key (docs/runbook.md, "Online payments").'
             )
         self.stdout.write(f"Stripe key OK ({mode} mode).")
-
-    def _check_held(self):
-        """A live key waiting for Allow live payments (D-LIVE-KEY-EARLY): only
-        the key test's own two reads."""
-        from payments import providers, stripe_api
-
-        try:
-            for path in sorted(stripe_api.KEY_TEST_PATHS):
-                stripe_api.key_test_get(path, what="check_held")
-        except stripe_api.StripeError as exc:
-            if exc.status == 0:
-                raise CommandError("Stripe could not be reached from this server.") from exc
-            if exc.status == 401:
-                raise CommandError("Stripe refused the key (wrong or revoked).") from exc
-            raise CommandError(
-                f"The key works but lacks the rights to read its account and balance (HTTP "
-                f"{exc.status}). Add them to the restricted key (docs/runbook.md, "
-                '"Online payments").'
-            ) from exc
-        self.stdout.write(
-            f"Stripe key OK (live mode). {providers.held_words()} "
-            "The right to take payments (Checkout Sessions) isn't checked until live payments "
-            "are on: test the key again then."
-        )
