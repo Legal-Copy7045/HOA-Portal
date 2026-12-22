@@ -1123,7 +1123,7 @@ Built and tested in test mode; live use needs the HOA's own Stripe account
    of each kind in test mode on the production server's settings.
 5. Live restricted key with the same rights, entered with the same hidden
    prompt, and `DEPLOYMENT_STAGE=production` plus `PAYMENTS_LIVE_ALLOWED=true`
-   in the production `.env`. The portal refuses live keys without both, and
+   in the production `.env`. The portal takes no payment with a live key without both, and
    refuses test keys in production.
 
 ## Disbursements and checks (D52)

@@ -10,7 +10,7 @@
   <p class="small muted">Raising takes effect at once. Lowering follows its approval rule: starting with your fresh passkey or app check, then 7 days' notice to the board, during which any board member may cancel it. Each action's own rule is on {% if user|can:"approval_rules.view" %}<a href="{% url 'approval_rules' %}">Approval rules</a>{% else %}Approval rules{% endif %}.</p>
 </fieldset>
 <section class="card setup-group" data-testid="setup-mode-status"><h2>Initial setup mode</h2>
-  {% if security.setup_mode.on %}<p><span class="status tone-warning">On</span> One board member can approve everything (with a fresh passkey or app check), waiting periods end at once, and live payment keys and live bank connections are refused. It ends by itself when every step of this setup is complete. <a href="{% url 'setup_mode' %}">Setup mode</a></p>
+  {% if security.setup_mode.on %}<p><span class="status tone-warning">On</span> One board member can approve everything (with a fresh passkey or app check), waiting periods end at once, and live payments and live bank connections stay off. It ends by itself when every step of this setup is complete. <a href="{% url 'setup_mode' %}">Setup mode</a></p>
   {% else %}<p><span class="status tone-success">Off</span> Two-person rules apply. <a href="{% url 'setup_mode' %}">Setup mode history</a></p>{% endif %}
 </section>
 <section class="card setup-group" data-testid="setup-sole-board"><h2>When there is only one board member</h2>
