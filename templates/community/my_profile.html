@@ -38,7 +38,7 @@
   </section>
   {% endif %}
   {% if person %}
-  <div class="profile-grid">
+  <div class="profile-grid{% if forms.directory.hide_details or forms.resident_directory %} grid-tall{% endif %}">
     {# 1. About me: name, home, role, sign-in email; one action: Change my name (one's own; the board approves) #}
     <section class="card" id="about" data-testid="about-me">
       <h2>About me</h2>
@@ -56,7 +56,7 @@
     </section>
 
     {# 2. How we reach you: the one delivery choice, what is on file, and Edit contact details (the page's primary button) #}
-    <section class="card reach" id="reach">
+    <section class="card reach tall" id="reach">
       <h2>How we reach you</h2>
         {% if show_notices %}<div class="reach-section" id="notices" data-testid="delivery-choice">
           <h3>Notices, statements and letters</h3>
@@ -218,7 +218,7 @@
     {% endif %}
 
     {# 4. Email updates: the weekly digest, board emails for board members, and alerts on this device #}
-    <section class="card" id="choices" data-testid="notifications-card">
+    <section class="card across" id="choices" data-testid="notifications-card">
       <h2>Email updates</h2>
       {% with form=forms.updates %}
       {# 0.108 (owner 2026-12-14): the choices show open, the saved one picked; each saves as it is picked (forms.js data-autosubmit; the Save button stays without JavaScript). #}
@@ -226,11 +226,11 @@
       {% include "partials/form_errors.html" %}
       <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form" data-autosubmit data-testid="updates-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
         <fieldset><legend>{{ form.weekly_digest.label }}</legend>
-          {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="grid grid-2">{% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
           <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
         </fieldset>
         {% if form.board_email_mode %}<fieldset id="board-emails"><legend>{{ form.board_email_mode.label }}</legend>
-          {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="grid grid-3">{% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
           <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
         <div class="form-actions" data-autosubmit-button><button type="submit">Save email updates</button></div>
       </form>

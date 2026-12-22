@@ -136,7 +136,7 @@ def _wake_worker() -> None:
 
     from comms.tasks import send_texts
 
-    with contextlib.suppress(AlreadyEnqueued):
+    with contextlib.suppress(AlreadyEnqueued), transaction.atomic():
         send_texts.defer()
 
 

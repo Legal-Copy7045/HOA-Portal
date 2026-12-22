@@ -423,7 +423,7 @@ The association's USPS **Business Customer Gateway** (BCG) login with **Informed
 
 ### 5.9 Text messages (Twilio)
 
-Urgent alerts, dues reminders and payment messages as texts to owners who confirmed their number with a texted code and turned that kind on (adding a phone never opts in).
+Urgent alerts, dues reminders and payment messages as texts to owners who confirmed their number with a texted code and turned that type on (adding a phone never opts in).
 
 1. The association's Twilio account and a sending number that US carriers accept: an ordinary US number needs Twilio's **A2P 10DLC** registration, a toll-free number needs Twilio's toll-free verification. The portal does not check this; Twilio's console guides you through it. When it asks for the privacy policy and the terms, give your portal's address followed by `/texting/`: that page opens without signing in, before texts are switched on. Set the **Sign-in help contact** (Community settings) first, so the page says who to ask.
 2. Keys and connections → **Text messages (Twilio)**: **Account SID** (AC + 32 hex), **Auth token**, **Sending number** (+1... form), and optionally **Send the test text to** your own mobile (used for the test only, never saved). With Twilio's test credentials nothing is delivered.

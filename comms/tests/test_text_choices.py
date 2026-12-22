@@ -28,7 +28,6 @@ from community.models import Ownership
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
-from ledger.models import EntryKind
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 D = datetime.date
@@ -233,15 +232,7 @@ def test_paid_before_the_text_goes_means_no_text(w, fake, sms_on, dues):
 
 def test_a_charge_posted_ahead_and_still_open_is_reminded(w, fake, sms_on, dues):
     _choose(w["owner"], NUMBER, fake, dues=True)
-    ledger.post_charge(
-        lot=w["lot"],
-        kind=EntryKind.ASSESSMENT,
-        amount_cents=4500,
-        description="July",
-        posted_on=D(2026, 7, 1),
-        period="2026-07",
-        actor=SYSTEM,
-    )
+    ledger.post_monthly_assessments(year=2026, month=7, actor=w["board"])
     assert texts.queue_dues_reminders(FIXED_DAY) == 1
 
 

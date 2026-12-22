@@ -9,7 +9,7 @@ The full rules and reference live in `docs/claude/`: before changing an area, re
 ## Run and test
 
 - First time: `cp .env.example .env`; then `docker compose up` (site :8000, mail :8025).
-- Before a PR is marked ready: `python3 regression/run.py --stage ci` (lint, security, migrations, audit, versions, privacy) and `pytest` on the areas changed; CI (Bruce) runs the whole suite; `ci-result` gates the merge. No CI or test time limit under 3 h (owner). `run.py check` runs all locally (needs Postgres: `docker/postgres/init-roles.sh`).
+- Before a PR is marked ready: `python3 regression/run.py --stage ci` (lint, security, audit, privacy) and `pytest` on the areas changed; CI (Bruce) runs the whole suite; `ci-result` gates the merge. No CI or test time limit under 3 h (owner). `run.py check` runs all locally (needs Postgres: `docker/postgres/init-roles.sh`).
 - One area: `pytest <app>/tests/`; lint: `ruff check . && ruff format --check .`
 - Full regression, walkthrough, both: `/regression`, `/walkthrough`, `/full-check` (`regression/README.md`). A run fixes no code; each finding with a clear fix goes in the next release unasked; ask the owner only when a fix is uncertain, weakens security, changes a legal or governance rule, or merges or removes pages.
 
@@ -38,7 +38,8 @@ The full rules and reference live in `docs/claude/`: before changing an area, re
 - `assistant.md`: the AI help assistant, AI usage and limits, Community guide.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.
-- `inbox.md`, `inbox-spec.md`: inbox contract, spec.
+- `inbox.md`: inbox contract.
+- `inbox-spec.md`: inbox spec.
 - `roadmap.md`: start here: release queue, open decisions, how releases run.
 - `operations.md`: management commands, demo data, backups and drills, host security, health and monitoring, register import, access review, server resources.
 - `deployment.md`: updates and release tags, server tasks, file storage, production settings, scan queue, image pins, POC VM, deployment targets.

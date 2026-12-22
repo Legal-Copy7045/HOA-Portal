@@ -102,10 +102,12 @@ def test_a_name_cannot_add_a_line_to_the_card(settings, number):
 
 
 def test_the_contact_card_is_for_signed_in_people_while_texts_are_on(client, w, fake, number):
-    assert client.get(reverse("text_contact")).status_code == 302
     client.force_login(w["owner"])
     assert client.get(reverse("text_contact")).status_code == 404  # texts off
+    client.logout()
     FeatureSetting.objects.create(key="sms", enabled=True)
+    assert client.get(reverse("text_contact")).status_code == 302  # to sign-in
+    client.force_login(w["owner"])
     assert client.get(reverse("text_contact")).status_code == 200
 
 

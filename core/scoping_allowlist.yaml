@@ -93,6 +93,7 @@
 "accounts/phone_stage.py":
   "PhoneCodeStage.handle": {uses: 1, reason: "phone sign-in step"}
 "accounts/phone_views.py":
+  "_signin_test_phone": {uses: 1, reason: "the sign-in code page asks whether the signing-in login's own code goes to the test phone; yes or no only"}
   "phone_reconfirm": {uses: 1, reason: "phone sign-in page"}
   "phone_setup": {uses: 1, reason: "phone sign-in page"}
 "accounts/reauth.py":
@@ -579,7 +580,8 @@
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
 "comms/sms.py":
   "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
-  "start_verification": {uses: 2, reason: "sms: rate limit; sms: supersede"}
+  "start_verification": {uses: 3, reason: "the signed-in person's own codes: counted for the hourly limit under a lock, and an earlier waiting one ended"}
+  "stop": {uses: 1, reason: "the signed-in person's own waiting codes, ended when they stop texts"}
 "comms/social.py":
   "_bring_rows": {uses: 1, reason: "bring list"}
   "_claimed": {uses: 1, reason: "bring list: claimed"}
@@ -617,6 +619,15 @@
   "testers": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/testmail_views.py":
   "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+"comms/texts.py":
+  "_finish": {uses: 1, reason: "the worker marks one queued text sent, failed or skipped by its own id"}
+  "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
+  "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
+  "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
+  "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
+  "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
+  "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
+  "sent_this_month": {uses: 2, reason: "counts of this month's texts by kind for the board's Urgent texts page; no person is named"}
 "comms/thread_anonymity.py":
   "_apply_off": {uses: 1, reason: "thread anonymity apply"}
   "_off": {uses: 1, reason: "thread anonymity off"}
@@ -897,11 +908,15 @@
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
+  "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
   "staff_people": {uses: 1, reason: "staff people"}
   "statement_emailed_lots": {uses: 1, reason: "paper statement recipients"}
   "stop_sms": {uses: 1, reason: "stop sms"}
+  "text_choice_counts": {uses: 1, reason: "how many owners turned each switch on, for the board's Urgent texts page; counts only"}
+  "text_choices": {uses: 1, reason: "the signed-in person's own switches"}
+  "text_numbers": {uses: 1, reason: "the numbers of the logins given who turned that switch on, for sending; never shown"}
   "transfer_lot": {uses: 1, reason: "transfer: seller account"}
   "update_my_profile": {uses: 2, reason: "email choices before the lock check; update_my_profile"}
   "withdraw_account_change": {uses: 1, reason: "withdraw account change"}

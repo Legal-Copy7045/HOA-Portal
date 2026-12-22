@@ -160,6 +160,10 @@ OWN_ACCOUNT = {
     "pwa_service_worker",
     "push_subscribe",
     "push_unsubscribe",
+    # D-TEXT-CHOICES: the signed-in login's own switches, and the sending
+    # number's contact card (nothing about any person); no id in either URL.
+    "sms_choices",
+    "text_contact",
     "sms_start",
     "sms_verify",
     "sms_stop",
