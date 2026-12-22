@@ -96,17 +96,22 @@ def test_set_up_between_the_due_day_and_the_first_charge_day_keeps_its_retry(aw)
 
     due = aw["due"].replace(day=1)
     first = due + datetime.timedelta(days=14)
-    row = SimpleNamespace(schedule=autopay.MONTHLY, period=due.strftime("%Y-%m"))
 
-    def owns(day):
-        since = timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+    def noon(day):
+        return timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+
+    def owns(day, made):
+        row = SimpleNamespace(
+            schedule=autopay.MONTHLY, period=due.strftime("%Y-%m"), created_at=noon(made)
+        )
+        since = noon(day)
         return autopay._still_owns(autopay.State(autopay.ON, since=since), row)
 
     between = first - datetime.timedelta(days=1)
-    assert not owns(between)  # a normal month: the next one is its first
+    assert not owns(between, due)  # a normal month: the next one is its first
     _first_charge(aw, first)
-    assert owns(between) and owns(first)
-    assert not owns(first + datetime.timedelta(days=1))
+    assert owns(between, first) and owns(first, first)
+    assert not owns(first + datetime.timedelta(days=1), first)
 
 
 def test_a_yearly_payer_s_first_month_window_opens_on_the_first_charge_day(client, aw):
@@ -214,7 +219,9 @@ def test_a_held_charge_no_longer_due_is_closed_not_sent(client, aw, second, monk
     assert told == (0 if why == "paid by hand" else 1)
 
 
-def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges(client, aw):
+def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges(
+    client, aw, monkeypatch
+):
     """After a switch to monthly the yearly charge is never sent, and a closed
     one holds none of its months (approved by the board or not)."""
     import dataclasses
@@ -243,7 +250,14 @@ def test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges
             idempotency_key="autopay-test-annual",
             checkout=checkout,
         )
-        assert autopay._still_due(yearly, timezone.now())[0] is False  # monthly now
+        # Not due because the payer is on monthly now (SIR-1603), nothing else.
+        assert autopay._still_due(yearly, timezone.now())[0] is False
+        now_yearly = dataclasses.replace(autopay.state(attempt.account_id), schedule=autopay.ANNUAL)
+        yearly.checkout.base_cents = 0
+        with monkeypatch.context() as patch:
+            patch.setattr(autopay, "state", lambda _account: now_yearly)
+            assert autopay._still_due(yearly, timezone.now())[0] is True
+        assert autopay._still_due(yearly, timezone.now())[0] is False
         AutopayReview.objects.create(
             lot_id=attempt.lot_id,
             account_id=attempt.account_id,
@@ -434,3 +448,891 @@ def test_the_board_card_never_says_owners_need_do_nothing():
     card = (Path(__file__).resolve().parents[2] / "templates/payments/board.html").read_text()
     assert "don't need to do anything" not in card
     assert "within a week of its due day" in card
+
+
+# --- #452: a held charge closed unsent, and the week it may be sent in ---------------------
+
+
+def _unsent(aw, monkeypatch):
+    """The month's automatic payment, never received by Stripe."""
+    from core.scoping import system_access
+    from payments.models import AutopayAttempt
+
+    with monkeypatch.context() as patch:
+        _no_answer(patch)
+        autopay.run()
+    with system_access("t"):
+        return AutopayAttempt.objects.select_related("checkout", "lot").get()
+
+
+def _yearly(aw, attempt, *, try_number=1, state="open", covers_through=""):
+    """A yearly charge beside ``attempt``, in the given checkout state."""
+    from core.scoping import system_access
+    from payments.models import AutopayAttempt, PendingCheckout
+
+    with system_access("t"):
+        checkout = PendingCheckout.objects.get(pk=attempt.checkout_id)
+        checkout.pk, checkout.nonce, checkout.payment_intent_id = None, f"{try_number}" * 64, None
+        checkout.state = state
+        checkout.save(force_insert=True)
+        return AutopayAttempt.objects.create(
+            schedule=autopay.ANNUAL,
+            covers_from=aw["period"],
+            covers_through=covers_through or autopay._add(aw["period"], 11),
+            lot_id=attempt.lot_id,
+            account_id=attempt.account_id,
+            period=aw["period"][:4],
+            try_number=try_number,
+            payment_method_id=attempt.payment_method_id,
+            idempotency_key=f"autopay-test-annual-{try_number}",
+            checkout=checkout,
+        )
+
+
+def _alerts():
+    from payments.models import PaymentAlert
+
+    return list(PaymentAlert.objects.unscoped("t").filter(key__startswith="not-sent-"))
+
+
+def _owed(attempt, period):
+    from core.scoping import system_access
+
+    with system_access("t"):
+        return autopay.annual_amount(attempt.lot_id, attempt.account_id, period, period)[1]
+
+
+def _expire(attempt):
+    from payments.models import PendingCheckout
+
+    PendingCheckout.objects.unscoped("t").filter(pk=attempt.checkout_id).update(state="expired")
+
+
+def test_a_yearly_charge_closed_unsent_tells_the_board_only_the_months_due(client, aw, monkeypatch):
+    """SIR-1651: its later months are charged monthly again, so they aren't owed."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt)
+    _expire(attempt)
+    month = _owed(attempt, aw["period"])
+    with system_access("t"):
+        whole = autopay.annual_amount(
+            attempt.lot_id, attempt.account_id, yearly.covers_from, yearly.covers_through
+        )[1]
+        after = autopay._window_closes(aw["due"]) + datetime.timedelta(days=1)
+        autopay._not_sent(yearly, whole, after)
+    (alert,) = _alerts()
+    assert 0 < month < whole
+    assert alert.amount_cents == month
+    assert "yearly automatic payment" in alert.detail and "due so far" in alert.detail
+    assert "charged monthly instead" in alert.detail and "ask the owner" in alert.detail
+
+
+def test_nothing_is_asked_for_while_the_month_is_still_charged_monthly(client, aw, monkeypatch):
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt)
+    _expire(attempt)
+    with system_access("t"):
+        autopay._not_sent(yearly, 1_000_000, aw["due"])
+    assert _alerts() == []
+
+
+def test_a_second_yearly_try_closed_unsent_frees_the_failed_first_one(client, aw, monkeypatch):
+    """SIR-1652: the failed first try held all twelve months for good."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    _yearly(aw, attempt, state="failed")
+    second_try = _yearly(aw, attempt, try_number=2)
+    with system_access("t"):
+        st = dataclasses.replace(autopay.state(attempt.account_id), schedule=autopay.ANNUAL)
+        later = autopay._add(aw["period"], 3)
+        assert autopay.covered_by_annual(attempt.account_id, later, st)
+        _expire(second_try)
+        assert not autopay.covered_by_annual(attempt.account_id, later, st)
+
+
+def test_after_a_sale_the_board_is_told_to_ask_the_former_owner(client, aw, monkeypatch):
+    """SIR-1653: "the owner" is the buyer by then."""
+    from community.tests.factories import PersonFactory
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    sold = aw["due"] + datetime.timedelta(days=1)  # after the dues: they stay the seller's
+    community.transfer_lot(
+        aw["lot"], new_owners=[PersonFactory()], transfer_date=sold, actor=SYSTEM
+    )
+    monkeypatch.setattr("community.models.today", lambda: sold)
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(hours=2))
+    attempt.checkout.refresh_from_db()
+    assert attempt.checkout.state == "expired"
+    (alert,) = _alerts()
+    assert "ask the former owner" in alert.detail and "on My account" not in alert.detail
+
+
+def test_a_month_left_to_a_bank_payment_still_processing_is_told(client, aw, monkeypatch):
+    """SIR-1654: if that payment fails nothing else charges the month."""
+    from core.scoping import system_access
+    from payments import checkout as flow
+    from payments.models import PendingCheckout
+
+    _enrol(client, aw, "card")
+    dues = _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    assert flow.start(aw["owner"], aw["lot"], method="bank", charge_ids=[dues.pk])
+    with system_access("t"):
+        bank = PendingCheckout.objects.order_by("pk").last()
+        PendingCheckout.objects.filter(pk=bank.pk).update(state="processing")
+    assert bank.pk != attempt.checkout_id
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(hours=2))
+    (alert,) = _alerts()
+    assert "still processing" in alert.detail and "still owed" not in alert.detail
+    assert alert.amount_cents == bank.base_cents
+
+
+def test_the_week_a_held_charge_may_be_sent_counts_from_the_due_day(client, aw, monkeypatch):
+    """SIR-1555: made late in the week, it isn't sent after the week owners are told."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+
+    def at(day):
+        return timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+
+    closes = autopay._window_closes(aw["due"])
+    with system_access("t"):
+        attempt.created_at = at(closes - datetime.timedelta(days=1))
+        assert autopay._may_still_send(attempt, at(closes))
+        assert not autopay._may_still_send(attempt, at(closes + datetime.timedelta(days=1)))
+        # One made after the week (the board approved it then) has its own week.
+        attempt.created_at = at(closes + datetime.timedelta(days=5))
+        assert autopay._may_still_send(attempt, at(closes + datetime.timedelta(days=11)))
+        assert not autopay._may_still_send(attempt, at(closes + datetime.timedelta(days=13)))
+
+
+def test_a_late_first_charge_day_is_still_charged_early_the_next_month(client, aw):
+    """#452: the run on the first charge day was missed and the month ended."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    next_month = (aw["due"].replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+    _first_charge(aw, next_month - datetime.timedelta(days=1))
+    assert autopay.charge_due(next_month + datetime.timedelta(days=1)) == 1
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
+def test_a_month_before_the_first_charge_never_opens_a_window(aw, monkeypatch):
+    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    _first_charge(aw, datetime.date(2027, 4, 1))
+    assert autopay._open_due_days(datetime.date(2027, 4, 1)) == []
+    assert autopay._open_due_days(datetime.date(2027, 5, 2)) == [datetime.date(2027, 4, 28)]
+
+
+def test_pages_opened_before_the_first_charge_day_was_set_are_closed(client, aw):
+    from core.scoping import system_access
+    from payments import checkout as flow
+    from payments import sync
+    from payments.models import CheckoutState, PendingCheckout
+
+    dues = _post_dues(aw)
+    assert flow.start(aw["owner"], aw["lot"], method="bank", charge_ids=[dues.pk])
+    with system_access("t"):
+        page = PendingCheckout.objects.get()
+        assert sync.close_before_first_charge() == 0
+        _first_charge(aw, timezone.localdate() + datetime.timedelta(days=40))
+        assert sync.close_before_first_charge() == 1
+        page.refresh_from_db()
+    assert page.state == CheckoutState.EXPIRED
+
+
+# --- #457: a sale ahead, a changed method, the board's pause ---------------------------------
+
+
+def _sale_in(aw, days):
+    account = _account(aw["lot"])
+    _sale_in_place(account, days)
+    return account
+
+
+def test_a_sale_recorded_ahead_keeps_automatic_payments_until_its_day(client, aw):
+    """BUG-009: the seller's months are still charged; the day ends it."""
+    from payments import services as payment_services
+
+    _enrol(client, aw, "card")
+    account = _sale_in(aw, 40)
+    assert payment_services.ownership_changed(aw["lot"].pk) == 0
+    assert payment_services.end_sold_accounts() == 0
+    assert autopay.state(account.pk).status == autopay.ON
+    _post_dues(aw)
+    autopay.run()
+    assert len(_intent_posts(aw["fake"])) == 1
+    _sale_in_place(account, 0)
+    assert payment_services.end_sold_accounts() >= 1
+    assert autopay.state(account.pk).status == autopay.OFF
+    assert payment_services.end_sold_accounts() == 0  # once
+
+
+def _sale_in_place(account, days):
+    from community.models import Account
+
+    account.closed_on = timezone.localdate() + datetime.timedelta(days=days)
+    Account.objects.unscoped("t").filter(pk=account.pk).update(closed_on=account.closed_on)
+
+
+def test_a_yearly_payer_with_a_sale_ahead_pays_month_by_month(client, aw, monkeypatch):
+    import dataclasses
+
+    _enrol(client, aw, "card")
+    real = autopay.state
+
+    def yearly(account_id):
+        st = real(account_id)
+        return dataclasses.replace(st, schedule=autopay.ANNUAL, annual_month=aw["due"].month)
+
+    monkeypatch.setattr(autopay, "state", yearly)
+    account = _sale_in(aw, 40)
+    _post_dues(aw)
+    assert autopay.next_annual_date(account, yearly(account.pk)) is None
+    autopay.run()
+    from core.scoping import system_access
+    from payments.models import AutopayAttempt
+
+    with system_access("t"):
+        (attempt,) = AutopayAttempt.objects.all()
+    assert attempt.schedule == autopay.MONTHLY and attempt.period == aw["period"]
+    # Nothing is announced for a day after the sale.
+    _sale_in_place(account, 1)
+    assert autopay.next_charge_kind(account) is None
+
+
+def test_a_year_tried_again_on_a_new_method_holds_its_months(client, aw, monkeypatch):
+    """BUG-002: the same run charged one month beside the yearly retry."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    _enrol(client, aw, "card")  # the payer changes the method
+    since = autopay.state(attempt.account_id).method.created_at
+    yearly = _yearly(aw, attempt)
+    later = since + datetime.timedelta(hours=1)  # as if made before the change
+    autopay._failed(yearly, "not_sent")
+    with system_access("t"):
+        held = autopay._annual_attempts(attempt.account_id, since=later)
+        assert [a.pk for a in held] == [yearly.pk]
+    done = timezone.now() + datetime.timedelta(days=30)
+    with monkeypatch.context() as patch, system_access("t"):
+        patch.setattr(autopay.timezone, "now", lambda: done)
+        assert not autopay._annual_attempts(attempt.account_id, since=later).exists()
+
+
+def test_a_changed_method_waits_out_the_boards_pause(client, aw, second, monkeypatch):
+    """BUG-003: no failed try, and no retry promised, while paused."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    _enrol(client, aw, "card")
+    later = timezone.now() + datetime.timedelta(hours=2)
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
+    autopay.poll_attempts(later)
+    attempt.checkout.refresh_from_db()
+    assert attempt.checkout.state == "open"
+    action = autopay_pause.propose_resume(actor=aw["board"], request=fresh(aw["board"]))
+    delayed.agree(action, actor=second, request=fresh(second))
+    autopay.poll_attempts(later)
+    attempt.checkout.refresh_from_db()
+    assert attempt.checkout.state == "failed"
+
+
+def test_with_a_sale_ahead_only_monthly_payments_can_be_set_up(client, aw):
+    """SIR-1506, SIR-1507: a declined card can be replaced until the sale."""
+    _enrol(client, aw, "card")
+    account = _sale_in(aw, 40)
+    _enrol(client, aw, "card")
+    assert autopay.state(account.pk).status == autopay.ON
+    with pytest.raises(autopay.AutopayError, match="yearly payment can't be set up"):
+        autopay.change_schedule(aw["owner"], aw["lot"], schedule=autopay.ANNUAL, annual_month=6)
+    assert autopay.state(account.pk).schedule == autopay.MONTHLY
+
+
+def test_getting_started_knows_autopay_is_on_with_a_sale_ahead(client, aw):
+    """SIR-1505: it looked at the buyer's next account."""
+    from community import checklist
+    from community.models import Account
+    from core import policy
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    account = _sale_in(aw, 40)
+    with system_access("t"):
+        Account.objects.create(lot=aw["lot"], number="NEXT-1", opened_on=account.closed_on)
+    lots, on = checklist._autopay_offer(aw["owner"], policy.roles_for(aw["owner"]), None)
+    assert lots == [aw["lot"].pk] and on
+
+
+def _yearly_review(account):
+    from core.scoping import system_access
+    from payments import autopay_review
+
+    with system_access("t"):
+        return autopay_review.hold(
+            account,
+            schedule=autopay.ANNUAL,
+            period="2027",
+            covers_from="2027-01",
+            covers_through="2027-12",
+            method="credit",
+            base=240000,
+            surcharge=7200,
+            limit=50000,
+        )
+
+
+def _waiting_yearly(client, aw):
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    with system_access("t"):
+        autopay.change_schedule(aw["owner"], aw["lot"], schedule=autopay.ANNUAL, annual_month=6)
+    return _yearly_review(_account(aw["lot"]))
+
+
+def test_a_yearly_payment_waiting_for_the_board_is_closed_by_a_sale(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1503: it could still be approved, and nothing was ever charged."""
+    from django.core import mail
+
+    from payments import autopay_review
+    from payments import services as payment_services
+
+    review = _waiting_yearly(client, aw)
+    _sale_in(aw, 40)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+        payment_services.ownership_changed(aw["lot"].pk)
+    assert autopay_review.status(review) == autopay_review.CLOSED
+    (sent,) = mail.outbox
+    assert "yearly payment will not be charged" in sent.subject
+    assert "A sale of" in sent.body and "stay set up once a year" not in sent.body
+    assert "paid automatically instead" in sent.body
+    # When the sale falls through, that year is still not made (SIR-1755).
+    assert autopay_review.stopped_years(review.account_id) == {"2027"}
+
+
+def test_a_sale_today_tells_the_seller_never_the_buyer(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1101/SIR-1601: the buyers were the home's owners by then."""
+    from django.core import mail
+
+    from core.scoping import system_access
+    from payments import autopay_review
+
+    review = _waiting_yearly(client, aw)
+    buyer = make_member()
+    with system_access("t"):
+        person = buyer.person
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        community.transfer_lot(
+            aw["lot"], new_owners=[person], transfer_date=timezone.localdate(), actor=SYSTEM
+        )
+    assert autopay_review.status(review) == autopay_review.CLOSED
+    told = [m for m in mail.outbox if "yearly payment will not be charged" in m.subject]
+    assert {a for m in told for a in m.to + m.bcc} == {aw["owner"].email}
+    assert all("please ask the board" in m.body for m in told)
+    assert not any("paid automatically instead" in m.body for m in told)
+
+
+def _approved_yearly(client, aw):
+    """A payer who pays yearly, with this year's payment approved, not made."""
+    from core.scoping import system_access
+    from payments import autopay_review
+
+    review = _waiting_yearly(client, aw)
+    with system_access("t"):
+        autopay_review._decide(review, autopay_review.APPROVED, user=aw["board"])
+    return review
+
+
+def test_an_approved_yearly_payment_not_made_yet_is_told_too(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1104/SIR-1603: approved during the pause, then dropped in silence.
+    SIR-1703: once told, it isn't made after all when the sale falls through."""
+    from django.core import mail
+
+    from community.models import Account
+    from core.scoping import system_access
+    from payments import autopay_review
+    from payments import services as payment_services
+    from payments.models import PaymentAlert
+
+    review = _approved_yearly(client, aw)
+    with system_access("t"):
+        assert autopay.covered_by_annual(review.account_id, "2027-03")
+    _sale_in(aw, 40)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+        payment_services.ownership_changed(aw["lot"].pk)
+    assert len([m for m in mail.outbox if "yearly payment" in m.subject]) == 1
+    alerts = PaymentAlert.objects.unscoped("t").filter(key=f"sale-review-{review.pk}")
+    assert alerts.count() == 1
+    Account.objects.unscoped("t").filter(pk=review.account_id).update(closed_on=None)
+    assert autopay_review.status(review) == autopay_review.CLOSED
+    assert autopay_review.stopped_years(review.account_id) == {"2027"}
+    assert autopay_review.approved_uncharged() == []
+    assert autopay.charge_approved() == 0
+    with system_access("t"):  # its months are paid one by one
+        assert not autopay.covered_by_annual(review.account_id, "2027-03")
+
+
+def test_a_sale_says_nothing_about_a_year_the_payer_dropped_before(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1705: they pay monthly by then."""
+    from django.core import mail
+
+    from core.scoping import system_access
+    from payments import services as payment_services
+    from payments.models import PaymentAlert
+
+    review = _approved_yearly(client, aw)
+    with system_access("t"):
+        autopay.change_schedule(aw["owner"], aw["lot"], schedule=autopay.MONTHLY)
+    _sale_in(aw, 40)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+    assert not [m for m in mail.outbox if "yearly payment" in m.subject]
+    alerts = PaymentAlert.objects.unscoped("t").filter(key=f"sale-review-{review.pk}")
+    assert not alerts.exists()
+
+
+def test_a_sale_closes_a_waiting_year_after_automatic_payments_were_turned_off(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1201/SIR-1701: it stayed waiting and its end was told to the buyer."""
+    from django.core import mail
+
+    from payments import autopay_review
+    from payments import services as payment_services
+
+    review = _waiting_yearly(client, aw)
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _sale_in(aw, 40)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+    assert autopay_review.status(review) == autopay_review.CLOSED
+    assert not [m for m in mail.outbox if "yearly payment" in m.subject]
+
+
+def test_the_sale_email_promises_nothing_while_the_board_paused_all(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """SIR-1205."""
+    from django.core import mail
+
+    from payments import autopay_pause
+    from payments import services as payment_services
+
+    _waiting_yearly(client, aw)
+    _sale_in(aw, 40)
+    monkeypatch.setattr(autopay_pause, "paused_now", lambda: True)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+    (sent,) = [m for m in mail.outbox if "yearly payment" in m.subject]
+    assert "paid automatically instead" not in sent.body
+    assert "Please pay each month" in sent.body
+
+
+def test_a_sale_says_nothing_to_a_payer_who_started_over_monthly(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1255/SIR-1756, SIR-1254: the yearly review is the old set-up's."""
+    from django.core import mail
+
+    from core.scoping import system_access
+    from payments import autopay_review
+    from payments import services as payment_services
+
+    review = _waiting_yearly(client, aw)
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _enrol(client, aw, "card")
+    import dataclasses
+
+    yearly_again = dataclasses.replace(
+        autopay.state(review.account_id), schedule=autopay.ANNUAL, annual_month=6
+    )
+    with system_access("t"):  # nor does it hold the new set-up's months
+        assert not autopay.covered_by_annual(review.account_id, "2027-03", yearly_again)
+    _sale_in(aw, 40)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        payment_services.ownership_changed(aw["lot"].pk)
+    assert autopay_review.status(review) == autopay_review.CLOSED
+    assert not [m for m in mail.outbox if "yearly payment" in m.subject]
+
+
+def test_a_year_a_sale_stopped_is_not_made_when_it_now_costs_less(client, aw, monkeypatch):
+    """SIR-1252/SIR-1754: under the review limit nobody would have looked."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    account = _account(aw["lot"])
+    st = autopay.state(account.pk)
+    year = aw["period"][:4]
+    covers = {"covers_from": aw["period"], "covers_through": autopay._add(aw["period"], 11)}
+    from payments import autopay_review
+
+    monkeypatch.setattr(autopay_review, "stopped_years", lambda pk: {year})
+    monkeypatch.setattr(autopay, "review_cents", lambda: 10_000_000)
+    with system_access("t"):
+        assert (
+            autopay._charge(account, st, year, try_number=1, schedule=autopay.ANNUAL, **covers)
+            is None
+        )
+    assert _intent_posts(aw["fake"]) == []
+
+
+def test_a_co_owner_who_left_earlier_or_starts_later_is_not_emailed(aw):
+    """SIR-1202/SIR-1702, SIR-1251/SIR-1752: they have a sign-in, not a share."""
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    account = _account(aw["lot"])
+    former, seller = make_member(), make_member()
+    today = timezone.localdate()
+    with system_access("t"):
+        for user, end in ((former, today - datetime.timedelta(days=700)), (seller, today)):
+            Ownership.objects.create(
+                person=user.person,
+                lot=aw["lot"],
+                account=account,
+                start_date=today - datetime.timedelta(days=900),
+                end_date=end,
+            )
+        Ownership.objects.create(
+            person=make_member().person,
+            lot=aw["lot"],
+            account=account,
+            start_date=today + datetime.timedelta(days=30),
+        )
+    assert autopay.payer_emails(account.pk) == {aw["owner"].email}
+    _sale_in(aw, 0)
+    assert autopay.payer_emails(account.pk) == {aw["owner"].email, seller.email}
+
+
+def test_a_payment_that_fails_after_the_sale_is_told_to_the_seller(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """SIR-1704: the buyer was told the seller's amount and to pay it."""
+    from django.core import mail
+
+    from core.scoping import system_access
+    from payments.models import PaymentAlert
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    buyer = make_member()
+    with system_access("t"):
+        person = buyer.person
+    community.transfer_lot(
+        aw["lot"], new_owners=[person], transfer_date=timezone.localdate(), actor=SYSTEM
+    )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay._failed(attempt, "insufficient_funds")
+    (sent,) = [m for m in mail.outbox if "didn't go through" in m.subject]
+    assert set(sent.to + sent.bcc) == {aw["owner"].email}
+    # No second try is promised, and the board knows (SIR-1751).
+    assert "once more" not in sent.body and "ask the board" in sent.body
+    key = f"failed-after-sale-{attempt.pk}"
+    assert PaymentAlert.objects.unscoped("t").filter(key=key).exists()
+
+
+def test_a_yearly_set_up_finished_after_the_sale_is_recorded_starts_nothing(
+    client, aw, django_capture_on_commit_callbacks
+):
+    """SIR-1604: it would have charged monthly, which nobody agreed to.
+    SIR-1707: the payer is told, and what they can do instead."""
+    from django.core import mail
+
+    from payments.models import AutopaySetup, SetupState
+    from payments.tests.test_autopay import _start
+
+    setup = _start(client, aw, "card")
+    AutopaySetup.objects.unscoped("t").filter(pk=setup.pk).update(
+        schedule=autopay.ANNUAL, annual_month=6
+    )
+    account = _sale_in(aw, 40)
+    aw["fake"].complete_setup(setup.session_id)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        page = client.get(
+            reverse("autopay_return", args=[setup.pk]),
+            {"session_id": setup.session_id},
+            follow=True,
+        )
+    assert "so a yearly payment can&#x27;t be set up" in page.content.decode()
+    (sent,) = [m for m in mail.outbox if "were not set up" in m.subject]
+    assert sent.to + sent.bcc == [aw["owner"].email] and "until the sale" in sent.body
+    assert autopay.state(account.pk).status == autopay.OFF
+    assert AutopaySetup.objects.unscoped("t").get(pk=setup.pk).state != SetupState.DONE
+
+
+def test_a_year_that_failed_holds_nothing_once_the_payer_pays_monthly(client, aw, monkeypatch):
+    """SIR-1002, SIR-1602: also on the same card, declined only for now."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt)
+    autopay._failed(yearly, "not_sent")
+    monthly = autopay.state(attempt.account_id)
+    yearly_payer = dataclasses.replace(monthly, schedule=autopay.ANNUAL)
+    with system_access("t"):
+        assert autopay.covered_by_annual(attempt.account_id, aw["period"], yearly_payer)
+        assert not autopay.covered_by_annual(attempt.account_id, aw["period"], monthly)
+
+
+def test_no_new_try_is_promised_for_a_year_that_is_no_longer_paid(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """SIR-1102, SIR-1706: the page and the email still named a day after the
+    switch to monthly. The months go on."""
+    import dataclasses
+
+    from django.core import mail
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    yearly = _yearly(aw, _unsent(aw, monkeypatch))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay._failed(yearly, "insufficient_funds")
+    (sent,) = [m for m in mail.outbox if "didn't go through" in m.subject]
+    assert "once more" not in sent.body and "paused" not in sent.body
+    assert "Please pay now" not in sent.body and "each month" in sent.body  # SIR-1753
+    monthly = autopay.state(yearly.account_id)
+    assert monthly.status == autopay.ON
+    with system_access("t"):
+        assert autopay._retry_on(dataclasses.replace(monthly, schedule=autopay.ANNUAL))
+        assert autopay._retry_on(dataclasses.replace(monthly, schedule=autopay.MONTHLY)) is None
+
+
+def test_the_next_payment_is_last_months_while_its_week_is_open(client, aw, monkeypatch):
+    """SIR-1508."""
+    import dataclasses
+
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    account = _account(aw["lot"])
+    old = timezone.now() - datetime.timedelta(days=400)
+    real = autopay.state
+    monkeypatch.setattr(
+        autopay, "state", lambda pk: dataclasses.replace(real(pk), since=old, schedule_since=old)
+    )
+    january = datetime.date(2028, 1, 2)
+    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    monkeypatch.setattr(autopay, "_from_day", lambda: january)
+    st = dataclasses.replace(autopay.state(account.pk), schedule=autopay.ANNUAL, annual_month=12)
+    with system_access("t"):
+        assert autopay.next_annual_date(account, st) == january
+    monkeypatch.setattr(autopay, "_from_day", lambda: datetime.date(2028, 1, 10))
+    with system_access("t"):
+        assert autopay.next_annual_date(account, st) == datetime.date(2028, 12, 28)
+    monkeypatch.setattr(autopay, "_from_day", lambda: january)
+    monkeypatch.setattr(autopay, "amount_for", lambda lot, acct, period: (None, 0))
+    monkeypatch.setattr(autopay, "_posted", lambda acct, period: False)
+    monkeypatch.setattr(autopay, "_monthly_after_credit", lambda acct, cents: 20000)
+    with system_access("t"):
+        when, _base, _fee, due_on = autopay._next_monthly(account, autopay.state(account.pk))
+        assert (when, due_on) == (january, datetime.date(2027, 12, 28))
+        # The year shown is the one charged: from December (SIR-1605).
+        seen = []
+        monkeypatch.setattr(
+            autopay, "annual_window", lambda acct, period: seen.append(period) or (period, period)
+        )
+        autopay._next_annual(account, st)
+        assert seen == ["2027-12"]
+
+
+def test_a_month_not_due_yet_is_never_asked_for(client, aw, monkeypatch):
+    """SIR-1509: with automatic payments off the current month was counted."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt)
+    _expire(attempt)
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    monkeypatch.setattr(autopay, "_due_day", lambda: 28)
+    with system_access("t"):
+        assert autopay._owed_now(yearly, 1, aw["due"].replace(day=5)) == 0
+        assert autopay._owed_now(yearly, 1, aw["due"].replace(day=28)) > 0
+
+
+def test_a_seller_never_pays_an_installment_due_after_the_sale(client, aw, monkeypatch):
+    """0.161 review BUG-001: it posts to the buyers' account."""
+    from core.scoping import system_access
+    from ledger import services as ledger
+
+    account = _account(aw["lot"])
+    asked = []
+
+    def upcoming(lot_id, account_id, end, since):
+        asked.append(end)
+        return 5000
+
+    monkeypatch.setattr(ledger, "special_installments_not_posted", upcoming)
+    today = timezone.localdate()
+    monkeypatch.setattr(autopay, "_today", lambda: today)
+    period = f"{today:%Y-%m}"
+    with system_access("t"):
+        assert autopay.installment_amount(aw["lot"].pk, account.pk, period)[1] == 5000
+        assert asked == [autopay._month_end(period)]
+        _sale_in_place(account, 0)
+        assert autopay.installment_amount(aw["lot"].pk, account.pk, period)[1] == 0
+        later = autopay._add(period, 2)
+        _sale_in_place(account, 20)
+        autopay.installment_amount(aw["lot"].pk, account.pk, later)
+    assert asked[-1] == today + datetime.timedelta(days=19)
+
+
+def test_a_returned_yearly_bank_payment_holds_no_months(client, aw, monkeypatch):
+    """0.161 review BUG-002: its checkout still says paid, so none of the twelve
+    months was ever charged again."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    yearly = _yearly(aw, attempt, state="paid")
+    with system_access("t"):
+        monthly = autopay.state(attempt.account_id)
+        assert autopay.covered_by_annual(attempt.account_id, aw["period"], monthly)
+        autopay._failed(yearly, "returned")
+        assert not autopay.covered_by_annual(attempt.account_id, aw["period"], monthly)
+        assert autopay.annual_coverage_end(attempt.account_id) == ""
+
+
+def test_a_failed_year_promises_no_months_once_automatic_payments_are_off(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """0.161 review BUG-004: the email said each month was paid on its own."""
+    from django.core import mail
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    yearly = _yearly(aw, _unsent(aw, monkeypatch))
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay._failed(yearly, "insufficient_funds")
+    (sent,) = [m for m in mail.outbox if "didn't go through" in m.subject]
+    assert "each month is paid" not in sent.body and "Please pay now" in sent.body
+
+
+def test_someone_removed_from_the_home_is_not_told_about_its_sale(aw):
+    """0.161 review EXP-001."""
+    account = _account(aw["lot"])
+    casey = make_member()
+    assert casey.email in autopay.payer_emails(account.pk, casey)
+    assert casey.email not in autopay.payer_emails(account.pk, casey, still_pays=True)
+    assert aw["owner"].email in autopay.payer_emails(account.pk, aw["owner"], still_pays=True)
+
+
+@pytest.mark.parametrize(("state", "code"), [("paid", "returned"), ("failed", "card_declined")])
+def test_a_returned_yearly_payment_the_board_approved_holds_no_months(
+    client, aw, monkeypatch, state, code
+):
+    """0.161 review SIR-502, SIR-551: its approval held them, for a payer who stays yearly."""
+    import dataclasses
+    from types import SimpleNamespace
+
+    from core.scoping import system_access
+    from payments.models import AutopayReview, AutopayReviewDecision
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    paid = _yearly(aw, attempt, state=state)
+    with system_access("t"):
+        review = AutopayReview.objects.create(
+            lot_id=paid.lot_id,
+            account_id=paid.account_id,
+            schedule=autopay.ANNUAL,
+            period=paid.period,
+            covers_from=paid.covers_from,
+            covers_through=paid.covers_through,
+            method="card",
+            base_cents=1,
+            surcharge_cents=0,
+            total_cents=1,
+            limit_cents=0,
+            expires_at=timezone.now() + datetime.timedelta(days=1),
+        )
+        AutopayReviewDecision.objects.create(review=review, outcome="approved")
+        yearly = dataclasses.replace(autopay.state(paid.account_id), schedule=autopay.ANNUAL)
+        assert autopay.covered_by_annual(paid.account_id, aw["period"], yearly)
+        autopay._failed(paid, code)
+        # The payer sets up a new method, still once a year.
+        newer = SimpleNamespace(created_at=timezone.now(), user=aw["owner"])
+        yearly = dataclasses.replace(yearly, method=newer)
+        assert not autopay.covered_by_annual(paid.account_id, aw["period"], yearly)
+
+
+def test_a_contact_whose_access_ends_with_the_sale_hears_of_it(aw):
+    """0.161 review SIR-505: they paid until that day; one removed before did not."""
+    from community.models import AccountContact, ContactKind, Person
+    from core.scoping import system_access
+
+    account = _account(aw["lot"])
+    casey = make_member()
+    today = timezone.localdate()
+    with system_access("t"):
+        person = Person.objects.filter(user=casey).first() or Person.objects.create(
+            user=casey, full_name="Casey Hill"
+        )
+        contact = AccountContact.objects.create(
+            account=account,
+            person=person,
+            kind=ContactKind.AUTHORIZED,
+            start_date=today - datetime.timedelta(days=30),
+            end_date=today,
+        )
+    _sale_in_place(account, 0)
+    assert casey.email in autopay.payer_emails(account.pk, casey, still_pays=True)
+    with system_access("t"):
+        AccountContact.objects.filter(pk=contact.pk).update(
+            end_date=today - datetime.timedelta(days=5)
+        )
+    assert casey.email not in autopay.payer_emails(account.pk, casey, still_pays=True)

@@ -774,6 +774,12 @@ def autopay_return(request, pk):
         )
     elif state == SetupState.OPEN:
         messages.info(request, "Waiting for the payment provider. Refresh My account in a minute.")
+    elif setup.schedule == auto.ANNUAL and setup.account.closed_on is not None:
+        messages.error(
+            request,
+            "A sale of this home is on record, so a yearly payment can't be set up. Nothing "
+            "was saved. You can set up monthly payments until the sale.",
+        )
     else:
         messages.error(request, "Automatic payments were not set up. Nothing was saved.")
     return redirect(_wizard_back(request, setup, state) or _setup_back(setup))

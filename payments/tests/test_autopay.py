@@ -846,3 +846,23 @@ def test_the_enrolment_rule_for_yearly_rows_and_reviews():
 
     assert owns(made - day, 1) and owns(made - day, 12) and owns(made, 6)
     assert not owns(made + 2 * day, 1) and not owns(made + 2 * day, 12)
+    # Stopped and set up again the same day: not the new payer's (#461).
+    assert not owns(made + datetime.timedelta(seconds=1), 1)
+
+
+@pytest.mark.parametrize("due_day", [1, 10, 15, 28])
+def test_moving_the_due_day_changes_no_enrolment(monkeypatch, due_day):
+    """#461: a month's row keeps its enrolment, and never passes to a later one,
+    whatever the due-day setting becomes."""
+    import datetime as dt
+
+    zone = timezone.get_current_timezone()
+    made = dt.datetime(2027, 6, 10, 12, tzinfo=zone)
+    row = SimpleNamespace(schedule=autopay.MONTHLY, period="2027-06", created_at=made)
+    monkeypatch.setattr(autopay, "_due_day", lambda: due_day)
+
+    def owns(since):
+        return autopay._still_owns(autopay.State(autopay.ON, since=since), row)
+
+    assert owns(made - dt.timedelta(days=5)) and owns(made - dt.timedelta(days=40))
+    assert not owns(made + dt.timedelta(days=1))  # declined on the 10th, set up again the 11th

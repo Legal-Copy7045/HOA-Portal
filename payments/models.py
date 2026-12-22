@@ -34,13 +34,13 @@ class CheckoutState(models.TextChoices):
 
 
 class StatementPayCode(ScopedModel):
-    """A pay code printed on a paper statement (D-PAY-CODE, owner 2026-12-19):
+    """A pay code on a mailed or emailed statement (D-PAY-CODE, owner 2026-12-19):
     16 characters from the letters' alphabet (about 79 bits), only its SHA-256
     kept. It lets anyone holding the statement pay that home's amount due
     online without signing in, nothing else: no history, no autopay, no saved
     bank ("Make my account" names the home's owners without a login only by
-    first name and last initial). A new code for every statement printed; each
-    works until ``expires_at`` (``statements.pay_code_days``)."""
+    first name and last initial). A new code for every statement; each works
+    until ``expires_at`` (``statements.pay_code_days``) or ``revoked_at``."""
 
     scope_lot_path = "lot"
     objects = ScopedQuerySet.as_manager()

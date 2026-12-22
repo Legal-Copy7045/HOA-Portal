@@ -65,6 +65,17 @@ def _recovery_visited(row) -> list[str]:
 def _shorten_who(row, viewer) -> str:
     if row.shortened:
         return "Nobody: it can still be canceled from any alert until the shorter wait ends"
+    from accounts import recovery_shorten
+
+    # The proposer too, where the approval rule lets one person finish it.
+    waiting = recovery_shorten.pending(row)
+    if (
+        waiting is not None
+        and viewer is not None
+        and waiting.proposed_by_id == viewer.pk
+        and not recovery_shorten.decide_refusal(viewer, waiting)
+    ):
+        return "You: approve the shorter wait, or withdraw it"
     return "Another board member: approve or decline the shorter wait"
 
 

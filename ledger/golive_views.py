@@ -5,6 +5,7 @@ the Collections page), Opening statements and Possible double payments
 from __future__ import annotations
 
 import datetime
+import secrets
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -263,6 +264,14 @@ def _opening_post(request):
         checked = request.session.get(OPENING_SESSION)
         if not checked:
             return _opening_page(request, error="Check the file first.", status=400)
+        if request.POST.get("draft", "") != checked.get("draft"):
+            # Another file was checked since, in another tab: what is sent is
+            # always what this page showed (#452).
+            return _opening_page(
+                request,
+                error="Another file was checked after this one. Check this file again.",
+                status=400,
+            )
         try:
             opening_import.send(
                 actor=request.user,
@@ -287,6 +296,7 @@ def _opening_post(request):
     result = opening_import.check(data, as_of=as_of)
     if result.ok:
         request.session[OPENING_SESSION] = {
+            "draft": secrets.token_hex(8),
             "as_of": as_of.isoformat(),
             "lines": opening_import.lines_of(result),
         }

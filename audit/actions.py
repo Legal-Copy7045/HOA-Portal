@@ -2842,8 +2842,14 @@ _SPECS = [
         "pay_code",
     ),
     # D-PAY-CODE: a statement's pay code (ids only, never the code).
+    _spec("pay_code.issued", "A statement got a new pay code", "lot_id", "days", "mailing_id"),
     _spec(
-        "pay_code.issued", "A paper statement got a new pay code", "lot_id", "days", "mailing_id"
+        "pay_code.revoked",
+        "A home's pay codes were canceled",
+        "lot_id",
+        "account_id",
+        "count",
+        "reason",
     ),
     _spec(
         "pay_code.signup_started",

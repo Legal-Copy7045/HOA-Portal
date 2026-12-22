@@ -51,6 +51,7 @@ BODY = (
 def body() -> str:
     """The covering letter (owner 2026-12-04): paying online first, then a
     check only while checks are accepted (the slip is on the statement)."""
+    from ledger.letters import _online_from
     from payments.services import (
         autopay_on,
         check_lead,
@@ -60,8 +61,11 @@ def body() -> str:
 
     words = [BODY]
     if online_payments_enabled():
+        # Before the first portal charge, from which day (0.161 review SIR-3503).
+        start = _online_from()
+        lead = f"You can pay online{start}" if start else "The quickest way to pay is online"
         words.append(
-            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            f"{lead}: sign in at {pdf.portal_address()} and open My "
             "account, or scan the code on the statement."
             + (" You can also set up autopay there." if autopay_on() else "")
         )

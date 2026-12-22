@@ -422,11 +422,10 @@ def test_changing_the_sign_in_phone_needs_a_new_code_to_the_current_number(
         reverse("mfa_phone_reconfirm"),
         {"action": "verify", "code": CODE, "next": reverse("mfa_phone_setup")},
     )
-    assert response["Location"] == reverse("mfa_phone_setup")
-    assert AuditEvent.objects.filter(action="phone_signin.reconfirmed").exists()
-    _cool_down()
-    response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    # Confirmed: the second code goes to the new number at once (owner 2026-12-22).
     assert response["Location"] == reverse("mfa_phone_confirm")
+    assert AuditEvent.objects.filter(action="phone_signin.reconfirmed").exists()
+    assert fake.sent[-1][0] == "+12155550143"
 
 
 def test_a_stale_reconfirmation_is_asked_again(client, fake, feature_on):

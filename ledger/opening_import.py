@@ -191,7 +191,9 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
             break
         cells = [*cells, "", "", ""][:3]
         row = Row(line=number, home=cells[0].strip()[:80])
-        lot = (lots.get(row.home) or lots.get(_norm(row.home))) if _norm(row.home) else None
+        # Looked up in full: only what the page shows is cut (#452).
+        home = cells[0].strip()
+        lot = (lots.get(home) or lots.get(_norm(home))) if _norm(home) else None
         try:
             row.owed_cents = _amount(cells[1])
             row.prepaid_cents = _amount(cells[2])

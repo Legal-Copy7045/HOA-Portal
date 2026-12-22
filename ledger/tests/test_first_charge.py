@@ -201,3 +201,102 @@ def test_the_pay_code_page_gives_the_first_payment_day_before_it(w):
 
     page = (Path(__file__).resolve().parents[2] / "templates/payments/guest/pay.html").read_text()
     assert 'data-testid="guest-first-charge"' in page
+
+
+def test_dues_due_after_the_first_charge_day_name_the_due_day(w):
+    """#452: the first charge on the 1st with dues due on the 10th is paid on the 10th."""
+    _rule("golive.first_charge_on", "2027-04-01")
+    _rule("dues.due_day", "10")
+    assert "due April 10, 2027" in go_live.nothing_due_words()
+    assert "First automatic payment: April 10, 2027" in go_live.autopay_words()
+
+
+def test_the_dues_posting_card_offers_no_month_before_the_first_charge(client, w):
+    from django.utils import timezone
+
+    today = timezone.localdate()
+    first = today.replace(day=1)
+    _rule("golive.first_charge_on", first.isoformat())
+    client.force_login(w["board"])
+    options = client.get(reverse("ledger_home")).context["month_options"]
+    assert options and min(m["value"] for m in options) == f"{first:%Y-%m}"
+
+
+def test_no_pay_button_leads_to_a_page_that_takes_nothing(client, w, monkeypatch):
+    """#440 SIR-951: the dashboard, My items, the phone bar's Pay, the set-up steps
+    and the statement email offer no one-time payment before the first charge."""
+    from community import help_views
+    from community.models import Account
+    from core import my_items
+    from core.scoping import system_access
+    from ledger import statement_email
+
+    monkeypatch.setattr("payments.services.online_payments_enabled", lambda request=None: True)
+    services.post_charge(
+        lot=w["lot"],
+        kind="other_charge",
+        amount_cents=2500,
+        description="A charge (test)",
+        actor=SYSTEM,
+    )
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"])
+
+    def offered():
+        owed = next(i for i in my_items.items_for(w["owner"]) if i.kind == "owe")
+        return owed, help_views._payments_extra(w["owner"], None)[0]
+
+    owed, extra = offered()
+    assert owed.pay_url == "" and owed.action_url == reverse("my_account")
+    assert "until April 1, 2027" in owed.pay_note
+    assert extra["pay"] == "" and extra["monthly"]
+    assert statement_email._pay_url(account) == ""
+    client.force_login(w["owner"])
+    assert 'data-testid="owner-pay-now"' not in client.get(reverse("home")).content.decode()
+    # From the day on, all of them are back.
+    monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: None)
+    owed, extra = offered()
+    assert owed.pay_url and extra["pay"] and statement_email._pay_url(account)
+
+
+def test_emails_and_letters_name_the_day_paying_online_starts(w, monkeypatch):
+    """0.161 review SIR-3501 to SIR-3503: they offered a payment the portal refused."""
+    from types import SimpleNamespace
+
+    from comms import paper_statements
+    from ledger import statement_email, statement_send
+    from payments.services import email_pay_lines
+
+    monkeypatch.setattr("payments.services.online_payments_enabled", lambda request=None: True)
+    plan = SimpleNamespace(lot=w["lot"], period="", period_label="as of today")
+
+    def words():
+        return (
+            "\n".join(email_pay_lines(pay_link="https://portal.example/account/")),
+            statement_send._letter_words(plan)[1],
+            paper_statements.body(),
+        )
+
+    for text in words():
+        assert "April 1, 2027" in text and "quickest way" not in text
+    assert "pay online" not in statement_email.no_login_lines()[0]
+    monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: None)
+    for text in words():
+        assert "The quickest way to pay is online" in text and "2027" not in text
+    assert "pay online" in statement_email.no_login_lines()[0]
+
+
+def test_the_posting_card_says_when_the_first_charge_is_months_ahead(client, w, monkeypatch):
+    """0.161 review SIR-3505: it said no monthly amount was set."""
+    from django.utils import timezone
+
+    first = (timezone.localdate() + datetime.timedelta(days=200)).replace(day=1)
+    _rule("golive.first_charge_on", first.isoformat())
+    client.force_login(w["board"])
+    page = client.get(reverse("ledger_home")).content.decode()
+    assert 'data-testid="first-charge-later"' in page and f"{first:%B %Y}" in page
+    assert "amount is set. Set it in" not in page
+    # No amount recorded: the card says that instead (SIR-507).
+    monkeypatch.setattr(services, "dues_amount_for_period", lambda *a, **kw: 0)
+    page = client.get(reverse("ledger_home")).content.decode()
+    assert 'data-testid="first-charge-later"' not in page and "amount is set. Set it in" in page

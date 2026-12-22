@@ -198,8 +198,8 @@ def _body(
         ]
     else:
         # D-NOLOGIN (owner 2026-12-17): a login is the owner's choice.
-        no_login = NO_LOGIN_LINES_WITH_CODE if code_lines and may_pay else NO_LOGIN_LINES
-        lines += ["", *no_login, base + "/"]
+        # The code's lines already say how to sign up.
+        lines += ["", *no_login_lines(with_code=bool(code_lines and may_pay))]
     lines += [
         "",
         "Your statement is attached (PDF).",
@@ -213,15 +213,30 @@ def _body(
 
 
 # D-NOLOGIN: an owner emailed without a login (owner 2026-12-17).
-NO_LOGIN_LINES = [
-    "You have no portal login, and you don't need one to get these emails. If you'd like "
-    "to see your account or pay online, ask the association for an invitation to sign up:",
-]
-# With a pay code in the email, paying needs no invitation (#419 BUG-003).
-NO_LOGIN_LINES_WITH_CODE = [
-    "You have no portal login, and you don't need one to get these emails or to pay. If "
-    "you'd like to see your account online, ask the association for an invitation to sign up:",
-]
+# It encourages signing up (owner 2026-12-22), never requires it.
+NO_LOGIN_LINE = (
+    "Set up your portal account: see your statements and payments at any time{pay} and send "
+    "requests to the board. It takes about two minutes. Ask the association for your "
+    "invitation, or start here if you have one:"
+)
+NO_LOGIN_OPTIONAL = "An account is your choice: you get these emails either way."
+
+
+def no_login_lines(*, with_code: bool = False) -> list[str]:
+    """The sign-up lines of an email to someone without a login. ``with_code``:
+    the email carries a pay code, whose lines (``pay_codes.email_lines``) have
+    their own link to sign up (#419 BUG-003)."""
+    if with_code:
+        return [NO_LOGIN_OPTIONAL]
+    from ledger import go_live
+    from payments.services import online_payments_enabled
+
+    # Paying online only once the portal takes money (0.161 review SIR-3502).
+    pays = online_payments_enabled() and go_live.before_first_charge() is None
+    line = NO_LOGIN_LINE.format(pay=", pay online" if pays else "")
+    return [line, settings.PORTAL_BASE_URL + "/", NO_LOGIN_OPTIONAL]
+
+
 WHY_LINES_NO_LOGIN = [
     "You are getting this email because you asked for notices, statements and letters by "
     "email. To get them by mail again, contact the association.",
@@ -240,6 +255,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     """Email this month's statement to the account's people, once. Returns
     how many emails were sent (0 when it was sent before or nobody wants it)."""
     from ledger import services
+    from payments import pay_codes
 
     term = term or charge_term()
     period = f"{year:04d}-{month:02d}"
@@ -287,6 +303,8 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             connection=connection,
             headers={KIND_HEADER: STATEMENT},  # what a bounce was (D74)
         )
+        if code_lines and person.may_pay and not person.has_login:
+            message.portal_buttons = pay_codes.email_buttons(code_lines)
         # No names or numbers in the file name.
         message.attach(f"statement-{period}.pdf", pdf, "application/pdf")
         try:
@@ -370,9 +388,11 @@ def deliver_mail_fallback(send) -> None:
 def _pay_url(account) -> str:
     """The signed-in pay page, when online payments work (no tokens)."""
     try:
+        from ledger import go_live
         from payments.services import online_payments_enabled
 
-        if not online_payments_enabled():
+        # Not before the portal's first charge: the page takes nothing yet.
+        if not online_payments_enabled() or go_live.before_first_charge() is not None:
             return ""
         return reverse("pay_online", args=[account.lot_id]) + "?all=1"
     except Exception:

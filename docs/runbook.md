@@ -627,7 +627,9 @@ sudo bash /opt/hoa-portal/infra/poc/restore-drill.sh
 ```
 
 It loads the newest backup into a throwaway copy, brings it up to the current
-code, checks the file store and prints the record counts. Do this before any
+code, checks the file store and prints the record counts. If it passes but the
+running portal can't record it, it ends as failed and says so: run it again.
+(With the portal down it still passes, unrecorded.) Do this before any
 real data goes in, and every few months after.
 
 The drill always uses its own empty file store, never the live one (even

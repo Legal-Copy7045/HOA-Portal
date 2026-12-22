@@ -20,7 +20,9 @@ only).
   one, sign-in asks for that (``accounts.phone_stage``).
 * Limits per person and per client address (``LIMITS``), a 60-second wait
   between sends and a community-wide daily cap, because each text costs
-  money and repeated taps must not run up texts.
+  money and repeated taps must not run up texts. When the number changes,
+  the code to the new number skips that wait once: right after the code to
+  the current number was typed back correctly (owner 2026-12-22).
 * Twilio's line check (Lookup) before every code: VoIP, a recent SIM change
   or a reassigned number is refused.
 * A new or changed number is usable only after 24 hours when the login
@@ -63,6 +65,9 @@ PENDING_TTL_SECONDS = 10 * 60
 CHANGE_KEY = "phone_signin_change"
 # The re-check's code was really sent: {"channel", "at"}.
 RECONFIRM_SENT_KEY = "phone_reconfirm_sent"
+# The send (its PhoneCodeEvent id) whose code was last typed back correctly in
+# the re-check. The next send makes a newer one, so it skips one wait at most.
+ANSWERED_KEY = "phone_reconfirm_answered"
 CODE_LENGTHS = (4, 10)  # Twilio Verify codes are 4 to 10 digits
 
 
@@ -399,9 +404,18 @@ def _lock(user):
 # --- Sending and checking ---------------------------------------------------------------
 
 
-def _send(user, number: str, channel: str, *, row, request, purpose: str) -> None:
+def _last_sent():
+    return _events().filter(kind=PhoneCodeEventKind.SENT).order_by("-at", "-pk")
+
+
+def _send(
+    user, number: str, channel: str, *, row, request, purpose: str, answered: int | None = None
+) -> None:
     """Limits, the line check, then one Verify send. Raises PhoneSignInError.
-    A refusal is counted and audited after the locked block, so it stays."""
+    A refusal is counted and audited after the locked block, so it stays.
+    ``answered``: the send whose code the person has just typed back; while it
+    is still their latest send, the wait between two codes does not apply
+    (every other limit does)."""
     if channel not in CHANNELS:
         raise PhoneSignInError("channel")
     ip_hash = _ip_hash(request)
@@ -410,8 +424,12 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
     checks_off = ""
     with transaction.atomic(), system_access("phone code send"):
         _lock(user)
-        last = _events().filter(user=user, kind=PhoneCodeEventKind.SENT).order_by("-at").first()
-        if last is not None and (now - last.at).total_seconds() < SEND_COOLDOWN_SECONDS:
+        last = _last_sent().filter(user=user).first()
+        if (
+            last is not None
+            and last.pk != answered
+            and (now - last.at).total_seconds() < SEND_COOLDOWN_SECONDS
+        ):
             refused = "cooldown"
         elif any(
             _over(kind, user, ip_hash, now)
@@ -623,8 +641,10 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
         if reason:
             raise _refuse(user, request, reason, "reconfirm")
         ok = _check(user, row.usable_number(), code, request=request, purpose="reconfirm")
+        answered = _last_sent().filter(user=user).first() if ok else None
     if ok:
         request.session[RECONFIRM_KEY] = time.time()
+        request.session[ANSWERED_KEY] = answered.pk if answered is not None else None
         record_event(
             "phone_signin.reconfirmed", request=request, actor=user, target=user, metadata={}
         )
@@ -829,7 +849,15 @@ def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
         raise _refuse(user, request, "not_fresh", "setup")
     number = _typed_number(raw_number)
     with system_access("phone sign-in setup"):
-        _send(user, number, channel, row=None, request=request, purpose="setup")
+        _send(
+            user,
+            number,
+            channel,
+            row=None,
+            request=request,
+            purpose="setup",
+            answered=request.session.get(ANSWERED_KEY),
+        )
     request.session[PENDING_KEY] = {
         "number": number,
         "channel": channel,

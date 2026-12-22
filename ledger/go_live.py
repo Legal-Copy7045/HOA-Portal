@@ -34,7 +34,7 @@ import datetime
 
 from django.utils import timezone
 
-from community.rules import rule_with_citation
+from community.rules import rule, rule_with_citation
 from core.money import format_cents
 
 START_RULE = "golive.grace_start"
@@ -234,6 +234,12 @@ def refusal_for_period(year: int, month: int) -> str:
     )
 
 
+def first_payment_on(first: datetime.date) -> datetime.date:
+    """The day the first month is due and paid automatically: its due day, or
+    the first charge day when that is later (#452)."""
+    return max(first, first.replace(day=min(rule("dues.due_day") or 1, 28)))
+
+
 def nothing_due_words(first: datetime.date | None = None) -> str:
     """What an owner reads instead of a pay button before the first charge."""
     first = first or before_first_charge()
@@ -241,7 +247,7 @@ def nothing_due_words(first: datetime.date | None = None) -> str:
         return ""
     return (
         f"Nothing is due here yet. Your first payment through the portal is the {first:%B %Y} "
-        f"payment, due {_day(first)}. Pay earlier months the way you do today."
+        f"payment, due {_day(first_payment_on(first))}. Pay earlier months the way you do today."
     )
 
 
@@ -251,7 +257,7 @@ def autopay_words(first: datetime.date | None = None) -> str:
     if first is None:
         return ""
     return (
-        f"First automatic payment: {_day(first)}, for {first:%B %Y}. "
+        f"First automatic payment: {_day(first_payment_on(first))}, for {first:%B %Y}. "
         "Nothing is charged before then."
     )
 

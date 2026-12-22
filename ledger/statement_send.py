@@ -631,6 +631,7 @@ def _letter_words(p: Plan) -> tuple[str, str]:
         )
     subject = f"Your account statement {p.period_label}"
     from core import pdf
+    from ledger.letters import _online_from
     from payments.services import online_payments_enabled
 
     body = (
@@ -639,8 +640,10 @@ def _letter_words(p: Plan) -> tuple[str, str]:
     )
     if online_payments_enabled():
         # Online first (owner 2026-12-04).
+        start = _online_from()
+        lead = f"You can pay online{start}" if start else "The quickest way to pay is online"
         body += (
-            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            f"{lead}: sign in at {pdf.portal_address()} and open My "
             "account, or scan the code on the statement.\n\n"
         )
     body += (
@@ -662,15 +665,14 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     from community.terms import charge_term
     from ledger import go_live, services
     from ledger.statement_email import (
-        NO_LOGIN_LINES,
-        NO_LOGIN_LINES_WITH_CODE,
         WHY_LINES_NO_LOGIN,
+        no_login_lines,
     )
 
     online = (
         ["See your account online:", base_url(reverse("my_account"))]
         if has_login
-        else [*(NO_LOGIN_LINES_WITH_CODE if code_lines else NO_LOGIN_LINES), base_url("/")]
+        else no_login_lines(with_code=bool(code_lines))
     )
     why = (
         [
@@ -698,7 +700,7 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
                 *(
                     ["See it online at any time on My account:", base + reverse("my_account")]
                     if has_login
-                    else [*NO_LOGIN_LINES, base + "/"]
+                    else no_login_lines()
                 ),
                 "",
                 *(
@@ -772,6 +774,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     """(sent, failed). Fail-soft per recipient; logs counts only."""
     from core.email import KIND_HEADER, STATEMENT
     from core.site_name import short_name
+    from payments import pay_codes
 
     if not p.emails:
         return 0, 0
@@ -780,7 +783,8 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     subject = f"[{short_name()}] Your account statement{when}"
     # #419 BUG-003: the pay code goes only to people with no login who may pay.
     coded = [r for r in p.emails if _gets_code(r)]
-    with_code = _email_body(p, has_login=False, code_lines=_code_lines(p)) if coded else ""
+    code_lines = _code_lines(p) if coded else []
+    with_code = _email_body(p, has_login=False, code_lines=code_lines) if coded else ""
     bodies = {True: _email_body(p), False: _email_body(p, has_login=False)}
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
     year = summary_year(p.period)
@@ -801,6 +805,8 @@ def _send_emails(p: Plan) -> tuple[int, int]:
             connection=connection,
             headers={KIND_HEADER: STATEMENT},  # what a bounce was (D74)
         )
+        if code_lines and _gets_code(r):
+            message.portal_buttons = pay_codes.email_buttons(code_lines)
         message.attach(name, data, "application/pdf")  # no names or numbers in the name
         try:
             message.send()

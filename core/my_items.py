@@ -2450,6 +2450,18 @@ def offline_payment(lot) -> dict:
     from payments.services import check_fee_words, checks_accepted
 
     how = reverse("my_account") + f"#how-to-pay-{lot.pk}"
+    from ledger import go_live
+
+    first = go_live.before_first_charge()
+    if first is not None:
+        # The portal takes no money yet: neither online nor by its slips.
+        return {
+            "label": "See your account",
+            "url": reverse("my_account"),
+            "note": f"Pay the way you do today until {first:%B} {first.day}, {first.year}: the "
+            "portal takes payments from then.",
+            "slips_url": "",
+        }
     if not checks_accepted():
         return {
             "label": "Ask how to pay",
@@ -2499,8 +2511,13 @@ def _pay_shortcut(user, lot) -> tuple[str, str]:
 
 
 def _payable_online(user) -> frozenset[int]:
-    """Lots this person can pay online now (feature on, provider set up)."""
+    """Lots this person can pay online now (feature on, provider set up, and
+    the portal's first charge day reached: G3, #440 SIR-951)."""
     if not policy.can(user, "payments.pay"):
+        return frozenset()
+    from ledger import go_live
+
+    if go_live.before_first_charge() is not None:
         return frozenset()
     from payments.checkout import payable_lot_ids
     from payments.services import online_payments_enabled

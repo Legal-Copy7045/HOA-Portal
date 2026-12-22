@@ -378,3 +378,58 @@ def test_one_waiting_change_per_session(client, board):
     _pass_check(client)
     assert client.get(first)["Location"] == "/"
     assert client.get(second).status_code == 200
+
+
+@pytest.mark.parametrize(("window", "asks"), [(None, False), (60, True)])
+def test_a_check_too_old_for_the_rules_own_window_asks_again(client, board, window, asks):
+    """#456: fresh for the community, stale for the rule (its own minutes are
+    shorter): the refusal used to stay an error with no way to check again."""
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.http import HttpResponse
+    from django.test import RequestFactory
+
+    _sign_in(client, board, age=120)
+    request = RequestFactory().post("/x/", {"note": "Fictional"})
+    request.user, request.session = board, client.session
+    request._messages = FallbackStorage(request)
+    assert fresh_mfa.is_fresh(request)
+    fresh_mfa.refusal(request, seconds=window)
+    response = fresh_resume.after_refusal(request, HttpResponse("refused"))
+    assert (response.status_code == 302) is asks
+
+
+def test_a_feature_switch_that_goes_stale_midway_asks_again(client, board, monkeypatch):
+    """#456: between the page's own check and the service's."""
+    from core import features
+
+    def stale(*args, **kwargs):
+        raise features.FreshCheckNeeded()
+
+    _sign_in(client, board, age=1)
+    monkeypatch.setattr(features, "set_feature", stale)
+    key = next(k for k in features.BY_KEY if k not in features.SECURITY_FEATURES)
+    response = client.post(reverse("feature_settings"), {"feature": key, "enabled": "on"})
+    assert "/confirm/resume/" in _resume_url(response)
+    from community import setup_views
+
+    monkeypatch.setattr(
+        setup_views, "_feature_changes", lambda request, keys: {key: not features.enabled(key)}
+    )
+    response = client.post(
+        reverse("setup_step", args=["features"]), {"action": "save", "confirm": "yes"}
+    )
+    assert "/confirm/resume/" in _resume_url(response)
+
+
+def test_every_service_with_a_rules_own_window_names_it_in_its_refusal():
+    """SIR-1504: a refusal without the window never led to the check."""
+    import inspect
+
+    from accounts import new_methods, recovery_shorten
+    from core import backup_schedule, delayed
+
+    for module in (new_methods, recovery_shorten, backup_schedule, delayed, security_level):
+        source = inspect.getsource(module)
+        assert source.count("fresh_mfa.refusal(") == source.count("seconds=seconds") + source.count(
+            "seconds=approval_rules.fresh_seconds(RULE),\n"
+        ) + source.count("seconds=approval_rules.fresh_seconds(LOWER_RULE),\n"), module.__name__

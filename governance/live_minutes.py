@@ -211,13 +211,15 @@ def _item_block(n, item, work, meeting, live_row, *, private_actions: bool = Tru
         # An action added in executive session to a public item stays in the
         # board-only part (CodeRabbit sweep).
         if a.item_id == item.pk and (private_actions or not a.private):
-            from core.people import display_name
-
-            lines.append(
-                f"Action item: {a.text} ({display_name(a.assignee) or 'someone'}, due "
-                f"{_day(a.due_on)})."
-            )
+            lines.append(f"Action item: {_action_text(a)}.")
     return lines
+
+
+def _action_text(action) -> str:
+    from core.people import display_name
+
+    who = display_name(action.assignee) or "someone"
+    return f"{action.text} ({who}, due {_day(action.due_on)})"
 
 
 def _attendance_lines(meeting, live_row) -> list[str]:
@@ -414,22 +416,31 @@ def assemble_texts(meeting) -> tuple[str, str]:
                 "",
                 *_item_block(row["n"], item, works.get(item.pk), meeting, live_row),
             ]
-        # C-3: what the chair noted during the executive session, and its
-        # action items, are the board's only.
-        if live_row.private_notes:
-            private_lines += ["", f"General (executive session): {live_row.private_notes}"]
         public_ids = {r["item"].pk for r in rows if not r["private"]}
         secret = [
             a
             for a in live_chair.meeting_actions(meeting)
             if a.private and (a.item_id is None or a.item_id in public_ids)
         ]
-        if secret:
+        # An action added in executive session to a public item stands under
+        # the item's own heading, so a member recused from it does not read it
+        # here either (text_for; #456).
+        for row in rows:
+            under = [a for a in secret if a.item_id == row["item"].pk]
+            if under:
+                private_lines += [
+                    "",
+                    f"{row['n']}. {row['item'].title}",
+                    *(f"Action item (executive session): {_action_text(a)}" for a in under),
+                ]
+        # C-3: what the chair noted during the executive session, and its
+        # action items, are the board's only.
+        if live_row.private_notes:
+            private_lines += ["", f"General (executive session): {live_row.private_notes}"]
+        general = [a for a in secret if a.item_id is None]
+        if general:
             private_lines += ["", "Action items (executive session):"]
-            for a in secret:
-                private_lines.append(
-                    f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
-                )
+            private_lines += [f"- {_action_text(a)}" for a in general]
     for row in live_chair.owner_votes_since(meeting):
         open_lines += [
             "",
@@ -452,9 +463,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
     if loose:
         open_lines += ["", "Action items:"]
         for a in loose:
-            open_lines.append(
-                f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
-            )
+            open_lines.append(f"- {_action_text(a)}")
     ended = live_row.ended_at
     open_lines += ["", f"Adjourned {_time(ended)}." if ended else "Not yet adjourned."]
     private = ""
@@ -1176,11 +1185,13 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     rows = [r for r in agenda.numbered(meeting, board=True) if r["item"] is not None]
     items = [r["item"] for r in rows]
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
-    own = [
-        r["item"]
-        for r in rows
-        if (r["private"] and not whole_executive) == private and agenda.is_own_item(user, r["item"])
-    ]
+    here = {r["item"].pk for r in rows if (r["private"] and not whole_executive) == private}
+    if private:
+        # Public items with an action added in executive session (#456).
+        from governance import live_chair
+
+        here |= {a.item_id for a in live_chair.meeting_actions(meeting) if a.private and a.item_id}
+    own = [i for i in items if i.pk in here and agenda.is_own_item(user, i)]
     if not own:
         return text
     heads = {

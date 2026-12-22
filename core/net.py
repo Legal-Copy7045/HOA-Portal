@@ -60,6 +60,8 @@ class TrustedProxyMiddleware:
                 meta["wsgi.url_scheme"] = "https"
         else:
             request.client_ip = remote
+            # The visitor's country (Sign-in insights) comes only from Cloudflare.
+            meta.pop("HTTP_CF_IPCOUNTRY", None)
         # Nobody downstream may read these directly.
         for key in (client_header, *_PROXY_HEADERS):
             meta.pop(key, None)
