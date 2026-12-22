@@ -2958,8 +2958,8 @@ def _tell_board_saved(
     ):
         subject = f"Live payments switched on: {service.label}"
         body += (
-            " Owners' payments can now be real money, with the live Stripe key saved on Keys "
-            "and connections (or as soon as one is saved). One "
+            " Owners' payments can now be real money: at once if a live Stripe key is "
+            "already saved, otherwise as soon as one is. One "
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )
