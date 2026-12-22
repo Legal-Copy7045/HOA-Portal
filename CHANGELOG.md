@@ -11,6 +11,20 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.160.0 — 2026-12-22
+
+A PDF record of an adopted board decision that anyone can check against the portal, and steadier release checks.
+
+### Added
+
+- An adopted board agenda item has Download the vote record (PDF) for the board and the manager: the resolution, how it was decided, and each member's name, office, vote and time. Approvals given by written consent print as typed electronic signatures.
+- The Verify page confirms a vote record by its file or its code. The record of a private decision is for the board only and is never confirmed on the public page.
+
+### Maintenance
+
+- Test runs that overlap on the same PC no longer reach each other's database, and either runner can pick up a release's last full run.
+- The prepared test database is refreshed after each merge, so most release checks no longer rebuild it.
+
 ## 0.159.0 — 2026-12-22
 
 The third set of fixes from the review of the whole code base: statement pay codes, refunds and returned payments, capital contributions at a sale, reports, owner sign-up and the help assistant.
