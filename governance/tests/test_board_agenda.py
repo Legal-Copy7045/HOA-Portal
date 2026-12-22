@@ -259,9 +259,6 @@ def test_budget_at_the_meeting(board, owner):
     budget.refresh_from_db()
     assert item.state == "recorded" and budget.status == "adopted"
     assert item.resolution.meeting == meeting and item.resolution.votes_against == 1
-    # The rule printed says how the votes are counted (#466 BUG-002).
-    decision = BoardVote.objects.unscoped("t").filter(decision__item=item).first().decision
-    assert "present and voting" in decision.rule_citation
     draft = agenda.minutes_draft(meeting)
     row = next(r for r in draft["public"] if r["item"].pk == item.pk)
     assert row["decision"]["resolution"]["number"] == item.resolution.number

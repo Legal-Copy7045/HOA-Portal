@@ -39,8 +39,6 @@ x-app-env: &app-env
   # The bucket's secrets go to the worker alone (D-KEYS); the others are
   # told only whether the read-only one is set.
   BACKUP_S3_READ_SECRET_SET: ${BACKUP_S3_READ_SECRET_ACCESS_KEY:+true}
-  # Which services' keys only the worker holds: names, never a key (the emergency sheet).
-  WORKER_KEY_SERVICES: "${BACKUP_S3_SECRET_ACCESS_KEY:+offsite_backup,}${BACKUP_S3_READ_SECRET_ACCESS_KEY:+offsite_readonly,}${POSTGRID_API_KEY:+postgrid,}${DOCUPOST_API_TOKEN:+docupost,}${CLICK2MAIL_PASSWORD:+click2mail,}"
   BACKUP_S3_READ_BUCKET: ${BACKUP_S3_READ_BUCKET:-}
   BACKUP_S3_READ_ENDPOINT_URL: ${BACKUP_S3_READ_ENDPOINT_URL:-}
   BACKUP_S3_READ_REGION: ${BACKUP_S3_READ_REGION:-}
@@ -297,6 +295,8 @@ services:
     mem_limit: 768m
     environment:
       <<: *app-env
+      # Which services' keys only the worker holds: names, never a key (the emergency sheet).
+      WORKER_KEY_SERVICES: &worker-key-services "${BACKUP_S3_SECRET_ACCESS_KEY:+offsite_backup,}${BACKUP_S3_READ_SECRET_ACCESS_KEY:+offsite_readonly,}${POSTGRID_API_KEY:+postgrid,}${DOCUPOST_API_TOKEN:+docupost,}${CLICK2MAIL_PASSWORD:+click2mail,}"
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       SES_SECRET_ACCESS_KEY: ${SES_SECRET_ACCESS_KEY:-}
       POSTGRID_API_KEY: ${POSTGRID_API_KEY:-}
@@ -337,6 +337,7 @@ services:
     pids_limit: 256
     environment:
       <<: *app-env
+      WORKER_KEY_SERVICES: *worker-key-services
       USPS_IV_PASSWORD: ${USPS_IV_PASSWORD:-}
       BOUNCE_IMAP_PASSWORD: ${BOUNCE_IMAP_PASSWORD:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}

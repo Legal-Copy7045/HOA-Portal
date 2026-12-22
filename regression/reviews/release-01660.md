@@ -40,3 +40,10 @@ Critical 0, high 0, medium 0, low 1, fixed.
 ## Fifth round
 
 A closing pass over the fourth round's fix found nothing.
+
+## Sixth round
+
+A pass over the merge with 0.165.0's final version and the last corrections: critical 0, high 0, medium 0, low 1.
+
+- The local test run, not a review, found that the Homes list failed to open when a home had a household member or tenant. Fixed before release.
+- **SIR-601 (low):** one of two checks of the "present and voting" citation was left out for size; queued in #508.

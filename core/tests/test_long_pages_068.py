@@ -6,13 +6,15 @@ Presentation only: who may see or start anything is unchanged."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+import re
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community.models import Account, AccountContact, ContactKind, Role
+from community.models import ContactKind, Role
 from community.tests.factories import LotFactory, make_member
 from community.tests.test_notice_consent import _contact
 from core.health import Result
@@ -196,14 +198,11 @@ def test_contact_details_run_across_the_page_when_open(client):
 
 
 @pytest.mark.parametrize("directory", [True, False])
-def test_contact_details_for_a_tenant_leave_no_empty_column(client, directory):
+def test_contact_details_for_a_tenant_leave_no_empty_column(client, directory, monkeypatch):
     """A tenant has no notices choice; without a directory card either, About me takes the row."""
     tenant = _contact(ContactKind.TENANT)
-    if not directory:  # a sale is recorded ahead: no neighbor directory choice
-        with system_access("t"):
-            pk = AccountContact.objects.get(person__user=tenant).account_id
-            closing = timezone.localdate() + timedelta(days=9)
-            Account.objects.filter(pk=pk).update(closed_on=closing)
+    if not directory:  # no neighbor directory choice (a sale recorded ahead keeps it)
+        monkeypatch.setattr("community.profile_views._is_resident", lambda _person: False)
     client.force_login(tenant)
     html = client.get(reverse("my_profile")).content.decode()
     assert 'id="reach"' not in html and html.count('id="contact"') == 1
@@ -289,7 +288,6 @@ def test_board_permissions_open_on_your_own_office(client):
     from community.models import Office, OfficeHolding
     from community.tests.factories import days_ago
     from core import policy
-    from core.scoping import system_access
 
     treasurer = make_member(board=True)
     with system_access("test: an office"):
@@ -355,3 +353,14 @@ def test_status_keeps_online_payments_on_the_page_without_finance(client, admin,
         reverse("sysadmin_area", args=["health"]) + "#health"
     )
     assert reverse("online_payments") not in response.content.decode()
+
+
+def test_the_link_under_the_sign_in_card_is_white_on_the_picture(client):
+    """Owner 2026-12-22: the Privacy policy link was dark on the background picture."""
+    page = client.get(reverse("account_login")).content.decode()
+    assert re.search(r'<p class="auth-foot">[^<]*<a href="[^"]*" data-testid="privacy-link">', page)
+    css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
+    for state in ("", ":visited", ":hover"):
+        assert re.search(
+            rf"\.auth\.has-bg \.auth-foot a{state}(?:,[^{{]*)? \{{ color: inherit; \}}", css
+        )
