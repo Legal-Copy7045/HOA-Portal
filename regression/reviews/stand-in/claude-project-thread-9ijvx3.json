@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9ijvx3",
- "reviewed_commit": "d2a71ab2cdd0c6bfc3140f60f90df4e84042aece",
- "reviewed_at": "2026-12-22 10:17 UTC",
+ "reviewed_commit": "7f3c1722778ff54578bd77216f0d3a1257aa27b3",
+ "reviewed_at": "2026-12-22 10:20 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -359,24 +359,37 @@
    "severity": "low",
    "title": "A piece PostGrid did not cancel is reported as canceled when it is, or is taken for, a test piece",
    "file": "documents/board_letters.py",
-   "line": 849,
-   "outcome": "fixed"
+   "line": 872,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-534",
    "severity": "low",
    "title": "An amount with cents, or any abbreviation, before 'under the limit' still makes the vote refused as over it",
    "file": "governance/vote_types.py",
-   "line": 108,
-   "outcome": "fixed"
+   "line": 109,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
   },
   {
    "id": "SIR-535",
    "severity": "low",
    "title": "Wording that says the improvement is NOT under the Declaration's spending limit now passes as under it",
    "file": "governance/vote_types.py",
-   "line": 107,
-   "outcome": "fixed"
+   "line": 109,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
   },
   {
    "id": "SIR-536",
@@ -387,6 +400,74 @@
    "outcome": "catch-up",
    "note": "Paper codes: feature off by default; before the first portal charge the pay page refuses payment, so nothing goes wrong but the wording.",
    "issue": "#457"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "medium",
+   "title": "The capital contribution in months uses the assessment on the day the sale is recorded, not on the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 143,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-538",
+   "severity": "low",
+   "title": "A co-owner's old contact row keeps their access when a planned end of ownership is brought forward",
+   "file": "community/services.py",
+   "line": 459,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-539",
+   "severity": "low",
+   "title": "Wording that says the improvement is NOT under the Declaration's spending limit still passes as under it, in most phrasings",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "low",
+   "title": "An abbreviation before 'under the limit' still makes the vote refused as over it",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "With a live key, a piece whose answer leaves out 'live' is called a test piece that is never mailed",
+   "file": "documents/board_letters.py",
+   "line": 872,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "medium",
+   "title": "A capital contribution in months uses today's assessment, not the one in effect on the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 143,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "Moving a recorded-ahead ownership end to an earlier date leaves the old contact row, and access, until the later date",
+   "file": "community/services.py",
+   "line": 459,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "info",
+   "title": "The reference and the module text still say the contribution is months of the starting rule, and the release notes leave the fix out",
+   "file": "docs/claude/finance.md",
+   "line": 99,
+   "outcome": "fixed"
   }
  ]
 }
