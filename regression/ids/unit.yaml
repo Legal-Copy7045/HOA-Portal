@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38973
+# highest issued: UNIT-38974
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22003,3 +22003,4 @@ UNIT-38970: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_d
 UNIT-38971: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[lapsed-1]"
 UNIT-38972: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[new_month-0]"
 UNIT-38973: "community/tests/test_privacy_policy.py::test_a_help_contact_without_an_email_is_shown"
+UNIT-38974: "comms/tests/test_text_choices.py::test_the_reminder_and_its_switch_use_the_communitys_word"

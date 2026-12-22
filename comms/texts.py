@@ -74,7 +74,7 @@ SWITCHES = (
 )
 
 WORDS = {
-    "dues_due": "your monthly HOA payment is due {due}. Sign in to see it and pay:",
+    "dues_due": "your monthly {term} payment is due {due}. Sign in to see it and pay:",
     "payment_received": "we received your payment, thank you. Sign in for your receipt:",
     "autopay_failed": "your automatic payment didn't go through. Sign in to see what to do:",
     "autopay_not_made": "your automatic payment was not made. Sign in to pay:",
@@ -94,7 +94,9 @@ def switches(chosen: dict[str, bool]) -> list[dict]:
 
 
 def compose(about: str, *, due: datetime.date | None = None) -> str:
-    words = WORDS[about].format(due=f"{due:%B} {due.day}" if due else "")
+    from community.terms import term_text
+
+    words = term_text(WORDS[about]).replace("{due}", f"{due:%B} {due.day}" if due else "")
     link = settings.PORTAL_BASE_URL + reverse("my_account")
     return f"{settings.SITE_NAME}: {words} {link} {sms.STOP_NOTE}"
 

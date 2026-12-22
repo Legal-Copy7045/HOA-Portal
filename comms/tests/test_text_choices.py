@@ -24,6 +24,7 @@ from comms.tests.test_sms import (  # noqa: F401 - fixtures
     w,
 )
 from community import services as community
+from community import terms
 from community.models import Ownership
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -326,6 +327,16 @@ def test_no_text_names_the_supplier_an_amount_or_runs_long(about):
     assert body.isascii()  # one odd character halves what fits in a text
     assert len(body) <= 306  # two segments at most
     assert body.endswith(sms.STOP_NOTE)
+
+
+def test_the_reminder_and_its_switch_use_the_communitys_word(settings):
+    """Owner 2026-12-22: "we should use whatever the configuration has"."""
+    due = D(2027, 4, 1)
+    assert "your monthly assessment payment is due April 1." in texts.compose("dues_due", due=due)
+    assert "Assessment reminders" in [s["label"] for s in texts.switches({})]
+    with mock.patch("community.terms.charge_term", return_value=terms.parse("Dues")):
+        assert "your monthly dues payment is due April 1." in texts.compose("dues_due", due=due)
+        assert "Dues reminders" in [s["label"] for s in texts.switches({})]
 
 
 @pytest.mark.parametrize("hour,sent", [(8, 0), (9, 1), (19, 1), (20, 0), (23, 0)])
