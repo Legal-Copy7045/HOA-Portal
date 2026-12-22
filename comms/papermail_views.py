@@ -457,6 +457,7 @@ def paper_mail_detail(request, pk):
             "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
+            "left_behind": _left_behind(mailing, closing),
             "combined": combined,
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
@@ -644,6 +645,15 @@ def paper_mail_test(request):
 # --- The print-and-mail service (D155) ---------------------------------------------
 
 
+def _left_behind(mailing, closing) -> dict | None:
+    """The failed send that may have left a letter with a service, for the
+    page of a board that has since chosen to print, or another service."""
+    from comms import service_send
+
+    found = service_send.unchecked(mailing) if closing is None else None
+    return service_send.status(found["send"]) if found is not None else None
+
+
 def _service_context(request, mailing, closing) -> dict | None:
     """What the mailing page shows about the service (PostGrid, DocuPost or
     Click2Mail): the send form while the
@@ -667,6 +677,7 @@ def _service_context(request, mailing, closing) -> dict | None:
             settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
     out = {
         "sent": sent,
+        "none_sent": sent is not None and print_mail.none_sent(mailing),
         "settlement": settlement,
         "rows": print_mail.piece_rows(sent) if sent else [],
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
@@ -780,11 +791,20 @@ def paper_mail_send_status(request, pk):
 @login_required
 @require_POST
 def paper_mail_service_checked(request, pk):
-    """A letter USPS returned: the address was checked (ends its My item)."""
-    from comms import print_mail
+    """A letter USPS returned: the address was checked (ends its My item). Or,
+    after a failed send, the service's dashboard was."""
+    from comms import print_mail, service_send
     from comms.models import ProviderPiece
 
     mailing = _mailing(request, pk)
+    if request.POST.get("dashboard") == "1":
+        try:
+            service_send.mark_checked(mailing, actor=request.user, request=request)
+        except print_mail.PrintMailError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Recorded. The mailing can be sent again.")
+        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
     sent = print_mail.provider_mailing(mailing)
     if sent is None:
         raise Http404
@@ -792,12 +812,18 @@ def paper_mail_service_checked(request, pk):
         ProviderPiece.objects.for_user(request.user).filter(provider_mailing=sent),
         pk=_int(request.POST.get("piece")) or 0,
     )
+    by_hand = print_mail.completes_notice(piece)
     try:
         print_mail.mark_checked(piece, actor=request.user, request=request)
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Recorded that the address was checked.")
+        messages.success(
+            request,
+            "Recorded that you mailed this letter yourself."
+            if by_hand
+            else "Recorded that the address was checked.",
+        )
     return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 

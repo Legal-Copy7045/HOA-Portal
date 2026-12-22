@@ -261,9 +261,12 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
         }
     )
     if mailing.kind == MailingKind.TEMPLATE:
+        from comms.paper_statements import letter_account
         from ledger.services import paper_letter_values
 
-        values.update(paper_letter_values(letter["lot"]))
+        # The account the letter was prepared about, not the one open today: a
+        # sale before printing never puts the buyer's balance on it.
+        values.update(paper_letter_values(letter["lot"], account=letter_account(mailing, letter)))
     return {k: str(v) for k, v in values.items()}
 
 
@@ -483,6 +486,7 @@ def _unsaved(
                 # owners' notice, BUG-001) is kept with it: printing never
                 # falls back to the home they sold.
                 **({"address": g["address"]} if g.get("fixed") else {}),
+                **_about_account(defaults["kind"], g),
             }
             for g in groups
         ],
@@ -491,6 +495,17 @@ def _unsaved(
         consent_version=CONSENT_VERSION,
         letter_date=timezone.localdate(),
     )
+
+
+def _about_account(kind: str, group: dict) -> dict:
+    """A delinquency letter keeps the account it is about: its amount, its
+    account number and the statement it says is attached all follow it."""
+    if kind != MailingKind.TEMPLATE:
+        return {}
+    from ledger.accounts import current_account_id
+
+    account = group.get("account") or current_account_id(group["lot"].pk)
+    return {"account": int(account)} if account else {}
 
 
 def create_mailing(
@@ -549,6 +564,20 @@ def create_mailing(
     return mailing
 
 
+CASE_ACCOUNT_CLOSED = (
+    "The home was sold since this case was opened: it is about the previous owner's account, "
+    "so its letter cannot go to today's owners. Write to the previous owner from Former owners "
+    "still owing."
+)
+
+
+def case_account_closed(case) -> bool:
+    """The case is about an account that is not the home's open one."""
+    from ledger.accounts import case_account_id, current_account_id
+
+    return case_account_id(case) != current_account_id(case.lot_id)
+
+
 def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     """A paper copy of one collection-case letter (WT-006): a mailing for that
     home only, to every owner on the deed (delinquency notices are not a
@@ -558,6 +587,9 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     case = letter.case
     if case.state in ("closed", "referred"):
         raise PaperMailError("This case is closed or referred.")
+    if case_account_closed(case):
+        # Its letter goes to the owners of today, about their own account.
+        raise PaperMailError(CASE_ACCOUNT_CLOSED)
     defaults = source_defaults(template=letter.kind)
     with transaction.atomic():
         mailing = create_mailing(
@@ -597,28 +629,45 @@ def record_mailed(
     request=None,
     by_service: bool = False,
     by_combined: Mailing | None = None,
+    sender=None,
 ) -> MailingEvent:
     """Mailed on a date (not in the future), or not sent: once, append-only.
     A mailing sent through the print-and-mail service is closed by the
     service's own record (``by_service``), never by hand: DocuPost letters are
     still on their way to being accepted when the person clicks Send. A
     mailing carried by a combined mailing (D-COMBINE) is closed with it
-    (``by_combined``), never alone."""
+    (``by_combined``), never alone. ``sender``: who clicked Send, kept on the
+    record when the portal (SYSTEM) closes it after they left their role."""
     from comms import combine
 
     require(actor, "mail.print")
     if by_combined is None:
         combine.refuse_if_carried(mailing, error=PaperMailError)
+        if not by_service:
+            # Marking starts what follows a letter (a neighbor's days to answer), so it
+            # follows the send's own-matter rule; a combined mailing, each of its parts'.
+            from comms import print_mail
+
+            print_mail.refuse_own(
+                mailing, actor=actor, request=request, action="mark_mailed", error=PaperMailError
+            )
     if not by_service:
+        from comms import print_mail
         from comms.models import ProviderMailing
 
         with system_access("service mailing"):
             sent = ProviderMailing.objects.filter(mailing=mailing).exists()
-        if sent:
+        if sent and not print_mail.none_sent(mailing):
             raise PaperMailError(
                 "This mailing was sent through the print-and-mail service; it is marked when "
                 "the service reports it."
             )
+        if discard:
+            from comms import service_send
+
+            found = service_send.unchecked(mailing)
+            if found is not None:  # it may still be mailed
+                raise PaperMailError(service_send.unchecked_words(found))
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")
@@ -632,12 +681,12 @@ def record_mailed(
                 mailing=mailing,
                 kind=MailingEventKind.DISCARDED if discard else MailingEventKind.MAILED,
                 mailed_on=None if discard else mailed_on,
-                recorded_by=actor,
+                recorded_by=sender or actor,
                 combined=by_combined,
             )
             record_event(
                 "mailing.mailed",
-                actor=actor,
+                actor=None if actor is SYSTEM else actor,
                 request=request,
                 target=mailing,
                 metadata={
@@ -661,7 +710,12 @@ def record_mailed(
                 )
             if combine.is_combined(mailing):
                 combine.close_parts(
-                    mailing, event, actor=actor, request=request, by_service=by_service
+                    mailing,
+                    event,
+                    actor=actor,
+                    request=request,
+                    by_service=by_service,
+                    sender=sender,
                 )
             if not discard:
                 # D-PAPERFEE (owner 2026-12-17): the board's fee on each

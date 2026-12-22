@@ -1392,6 +1392,8 @@ def collection_detail(request, pk):
     ]
     # Own matters (D65): one's own home's collection case is read-only here.
     own = conflicts.page_context(request.user, case, services.COLLECTION)
+    from comms import papermail
+
     return render(
         request,
         "ledger/collection_detail.html",
@@ -1409,7 +1411,8 @@ def collection_detail(request, pk):
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
-            and policy.can(request.user, "mail.print"),
+            and policy.can(request.user, "mail.print")
+            and not papermail.case_account_closed(case),
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],

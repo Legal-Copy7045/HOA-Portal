@@ -82,6 +82,12 @@ class BoardLetterEventKind(models.TextChoices):
     # confirm canceling (it may still be mailed), and later that it did.
     CANCEL_FAILED = "cancel_failed", "PostGrid did not confirm canceling a piece"
     CANCELED = "canceled", "Piece canceled at PostGrid"
+    # A live send is recorded before PostGrid is asked. Until it is mailed, not
+    # sent or checked, PostGrid may have taken a piece nothing here knows of.
+    SENDING = "sending", "Sending through PostGrid"
+    LOST = "lost", "The send ended without PostGrid's answer"
+    NOT_SENT = "not_sent", "The send failed: PostGrid's answer is known"
+    CHECKED = "checked", "PostGrid's dashboard checked: nothing left to mail"
 
 
 # The events that end a letter. A PostGrid send in test mode mails nothing,
@@ -137,6 +143,12 @@ class BoardLetterEvent(AppendOnlyModel):
                 name="board_letter_sent_has_envelope",
             ),
         ]
+
+    @property
+    def mail_class_words(self) -> str:
+        from documents.board_letters import MAIL_CLASSES
+
+        return dict(MAIL_CLASSES).get(self.mail_class, self.mail_class)
 
     def __str__(self) -> str:
         return f"Board letter event #{self.pk}"

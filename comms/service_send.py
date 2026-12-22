@@ -21,6 +21,14 @@ Exactly once:
 * the service unreachable (PostGrid, DocuPost): the worker pauses and tries
   again later (``SEND_RETRY``); after ``RETRY_HOURS`` the letters already
   accepted are canceled and the send stops;
+* a failed send that left an accepted letter with the service (it did not
+  confirm the cancel), or may have left one at Click2Mail, is remembered on
+  its last step: the mailing is not sent again, nor marked "not sent", until
+  someone looked at the service's dashboard and says so (``unchecked``,
+  ``mark_checked``). A PostGrid or DocuPost letter whose answer never came is
+  asked for again with its own key instead (``Progress.unresolved``), unless
+  someone had to look at the dashboard anyway: then it is canceled there too
+  and the next send asks for new letters;
 * a worker that stopped mid-batch: ``resume_stalled`` (every 5 minutes) queues
   the send again.
 
@@ -43,10 +51,11 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import print_mail
+from comms import papermail, print_mail
 from comms.models import Mailing, ProviderPiece, ServiceSend
 from comms.models import ServiceSendStep as Step
 from core import locks
+from core.policy import require
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -103,11 +112,13 @@ def queue(
     double_sided: bool | None = None,
     quoted_cents: int | None = None,
     request=None,
+    background: bool = True,
 ) -> tuple[ServiceSend, bool]:
     """(the send, whether this press made it). Refuses at once what
     ``print_mail.send`` would refuse before contacting the service; a mailing
     already being sent returns that send (``False``): never a second one.
-    ``double_sided``: default the Paper mail setting (D180)."""
+    ``double_sided``: default the Paper mail setting (D180).
+    ``background=False``: the caller runs it itself (``send_now``)."""
     if double_sided is None:
         double_sided = print_mail.double_sided_default()
     the_plan = print_mail.check_send(
@@ -125,6 +136,10 @@ def queue(
             return already, False
         if print_mail.provider_mailing(mailing) is not None:
             raise print_mail.PrintMailError("This mailing was already sent through the service.")
+        _refuse_stale_keys(mailing)
+        found = unchecked(mailing)
+        if found is not None:  # a second Send could mail a letter twice
+            raise print_mail.PrintMailError(f"Not sent. {unchecked_words(found)}")
         send = ServiceSend.objects.create(
             mailing=mailing,
             provider=print_mail.provider(),
@@ -149,8 +164,23 @@ def queue(
                 "send_id": send.pk,
             },
         )
-        transaction.on_commit(lambda: defer(send.pk))
+        if background:
+            transaction.on_commit(lambda: defer(send.pk))
     return send, True
+
+
+def send_now(mailing: Mailing, **kwargs) -> dict:
+    """Send in this request and return the finished send's result, with the
+    same records as a send from the worker: a failure that may have left a
+    letter with the service stops the next Send too. Raises PrintMailError."""
+    send, created = queue(mailing, background=False, **kwargs)
+    if not created:
+        raise print_mail.PrintMailError("This mailing is being sent already.")
+    out = run(send.pk, attempt=MAX_ATTEMPTS - 1)
+    if out.get("state") != Step.FINISHED:
+        end = end_step(send)
+        raise print_mail.PrintMailError(end.message if end and end.message else "Not sent.")
+    return out
 
 
 def defer(send_id: int) -> None:
@@ -170,6 +200,69 @@ def _key(token: str, group: int, copy: str) -> str:
     return hashlib.sha256(f"{token}:{group}:{copy}".encode()).hexdigest()[:40]
 
 
+# Services that answer a letter's own key with the letter they already have
+# (Click2Mail keeps none: ``Progress.prior`` stops there instead), and for how long.
+KEEPS_KEYS = (print_mail.POSTGRID, print_mail.DOCUPOST)
+KEY_HOURS = 24
+
+
+def _last_failure(mailing: Mailing, provider: str) -> Step | None:
+    """How the mailing's newest ended send through ``provider`` failed."""
+    with system_access("service send: earlier"):
+        return (
+            Step.objects.filter(send__mailing=mailing, send__provider=provider, kind=Step.FAILED)
+            .order_by("-send_id")
+            .first()
+        )
+
+
+def _left_open(mailing: Mailing, provider: str) -> list[dict]:
+    """The letters ``provider`` was handed and never answered for."""
+    ended = _last_failure(mailing, provider)
+    if ended is None or _checked(ended.send_id):  # looked up, and canceled there
+        return []
+    return (ended.result or {}).get("unresolved", [])
+
+
+def _checked(send_id: int) -> bool:
+    with system_access("service send: earlier"):
+        return Step.objects.filter(send_id=send_id, kind=Step.CHECKED).exists()
+
+
+def unanswered(mailing: Mailing) -> bool:
+    """A service may still print a letter it never answered for."""
+    return any(  # a test letter is never printed
+        r.get("live", True) for provider in KEEPS_KEYS for r in _left_open(mailing, provider)
+    )
+
+
+def _refuse_stale_keys(mailing: Mailing) -> None:
+    """A letter the service never answered for, first handed over too long
+    ago for it to know its key, or to a service the board no longer uses:
+    sending again could print it twice, so a person looks first."""
+    chosen = print_mail.provider()
+    cutoff = (timezone.now() - datetime.timedelta(hours=KEY_HOURS)).isoformat()
+    for provider in KEEPS_KEYS:
+        left = _left_open(mailing, provider)
+        if not left or (provider == chosen and all(r["since"] > cutoff for r in left)):
+            continue
+        name = print_mail.provider_name(provider)
+        raise print_mail.PrintMailError(
+            f"{name} never answered for {len(left)} letter(s) of an earlier send"
+            + (", more than a day ago" if provider == chosen else "")
+            + f", so sending again could print them twice. Look on {name}'s dashboard and cancel "
+            "them there if they are listed. Then mark this mailing as not sent and prepare it "
+            "again, or print it."
+        )
+
+
+def _unresolved_keys(send: ServiceSend) -> dict[tuple[int, str], dict]:
+    """(letter, copy) -> what an earlier send of the mailing kept for it (its
+    key and when it was first used) without learning whether the service took
+    it (``Progress.unresolved``)."""
+    return {(int(r["group"]), str(r["copy"])): r for r in _left_open(send.mailing, send.provider)}
+
+
 def _add(**fields) -> Step | None:
     try:
         with transaction.atomic():
@@ -186,12 +279,69 @@ class Progress:
         self.final = final
         # How many accepted letters the send loop canceled itself (None: it did not).
         self.cancelled: int | None = None
+        self.left: list[str] = []  # the ones not canceled, which may be mailed
         steps = _steps(send)
         self._accepted = {(s.group, s.copy): s for s in steps if s.kind == Step.ACCEPTED}
         self._started = {(s.group, s.copy) for s in steps if s.kind == Step.STARTED}
+        self._test = {
+            (s.group, s.copy) for s in steps if s.kind == Step.STARTED and not _is_live(s)
+        }
+        self._earlier = _unresolved_keys(send)
+        # Handed over by an earlier try of this send that never got an answer.
+        self._unknown = self._started - set(self._accepted)
+        self._sending: tuple[int, str] | None = None
+        # Letters the service answered with a refusal: never taken.
+        self._refused: set[tuple[int, str]] = set()
 
     def key(self, piece) -> str:
-        return _key(self.send.token, piece.group, piece.copy)
+        """This send's own key for the letter, or, when an earlier send never
+        learned whether the service took it, that send's key: the service then
+        answers with the first letter, never prints a second one."""
+        kept = self._earlier.get((piece.group, piece.copy))
+        return kept["key"] if kept else _key(self.send.token, piece.group, piece.copy)
+
+    def unresolved(self) -> list[dict]:
+        """The letters handed to the service with no answer kept, by this
+        send or an earlier one it did not get to: each with its key and when
+        that key was first used."""
+        if self.send.provider not in KEEPS_KEYS:
+            return []
+        own = {
+            (g, c): {
+                "group": g,
+                "copy": c,
+                "key": _key(self.send.token, g, c),
+                "since": self.send.requested_at.isoformat(),
+                "live": (g, c) not in self._test,
+            }
+            for g, c in self._started - self._refused
+        }
+        left = {**own, **self._earlier}
+        return [left[k] for k in sorted(left) if k not in self._accepted]
+
+    def keep_accepted(self, the_plan, *, receipt: bool) -> None:
+        """Put back in a resumed send's plan the letters the service already
+        took whose address can no longer be read: they are being printed, so
+        they are recorded, counted and paid for."""
+        classes = dict(print_mail._copies(the_plan.certified, receipt))
+        still = []
+        for entry in the_plan.skipped:
+            rows = [r for (g, _c), r in self._accepted.items() if g == entry["index"]]
+            if {r.copy for r in rows} != set(classes):
+                still.append(entry)
+                continue
+            the_plan.pieces.extend(
+                print_mail.PlannedPiece(
+                    group=r.group,
+                    lot=entry["lot"],
+                    copy=r.copy,
+                    mailing_class=classes[r.copy],
+                    pages=r.pages or 1,
+                    cost_cents=r.cost_cents,
+                )
+                for r in rows
+            )
+        the_plan.skipped[:] = still
 
     def prior(self, piece):
         """(piece, key, order id) when the service already accepted this piece
@@ -208,15 +358,39 @@ class Progress:
                 f"The send stopped while letter {piece.group + 1} was being handed to Click2Mail, "
                 "which keeps no record that would stop a second copy. Look for reference "
                 f"portal-{self.key(piece)[:20]} in Click2Mail's job list and cancel it there if "
-                "it is listed; then send again."
+                "it is listed."
             )
         return None
 
-    def starting(self, piece) -> None:
+    def starting(self, piece, *, live: bool = True) -> None:
+        """About to ask for this piece. ``live``: it would really be mailed."""
+        self._sending = (piece.group, piece.copy)
         if (piece.group, piece.copy) in self._started:
             return
-        _add(send=self.send, kind=Step.STARTED, group=piece.group, copy=piece.copy)
+        _add(
+            send=self.send,
+            kind=Step.STARTED,
+            group=piece.group,
+            copy=piece.copy,
+            result={"live": live},
+        )
         self._started.add((piece.group, piece.copy))
+        if not live:
+            self._test.add((piece.group, piece.copy))
+
+    def never_taken(self) -> None:
+        """The letter just asked for is not with the service without its
+        number here: nothing to look for, no key to use again."""
+        self._refused.add(self._sending)
+        self._earlier.pop(self._sending, None)
+
+    def lost(self) -> list[int]:
+        """The letters (numbered from 1) Click2Mail, which keeps no keys, was
+        handed without an answer kept here. A test letter is never mailed."""
+        if self.send.provider in KEEPS_KEYS:
+            return []
+        open_ = self._started - self._refused - self._test - set(self._accepted)
+        return sorted({g + 1 for g, _c in open_})
 
     def accepted(self, piece, key: str, order_id: str) -> None:
         row = _add(
@@ -235,7 +409,17 @@ class Progress:
     def interrupted(self, exc, *, retry_ok: bool) -> None:
         """A network or server error after the one quick retry: pause and try
         again later (raises), unless this is the last try."""
-        if not retry_ok or self.final or not getattr(exc, "transient", False):
+        transient = getattr(exc, "transient", False)
+        if getattr(exc, "number_known", False):
+            self.never_taken()  # taken, but canceled by its number (or left: ``left``)
+        elif (
+            not getattr(exc, "maybe_taken", True)  # any try of it, not only the last
+            and self._sending not in self._unknown
+        ):
+            # A plain refusal of a letter only ever handed over this once. (An
+            # answer that could not be read may stand for a letter taken.)
+            self._refused.add(self._sending)
+        if not retry_ok or self.final or not transient:
             return
         name = print_mail.provider_name(self.send.provider)
         _add(
@@ -278,24 +462,126 @@ def _recorded(send: ServiceSend):
         return row if mine.exists() else None
 
 
-def _cancel_accepted(send: ServiceSend) -> tuple[int, int]:
-    """Cancel every letter the service accepted for this send: (canceled, accepted)."""
+def _uncanceled(send: ServiceSend) -> tuple[list[str], int]:
+    """Cancel every letter the service accepted for this send: (the ones it
+    did not confirm, how many it had accepted)."""
     ids = [s.order_id for s in _steps(send) if s.kind == Step.ACCEPTED and s.order_id]
     if not ids:
-        return 0, 0
+        return [], 0
     cancel = {
-        print_mail.DOCUPOST: print_mail._docupost_cancel_all,
-        print_mail.CLICK2MAIL: print_mail._click2mail_cancel_all,
-    }.get(send.provider, print_mail._cancel_all)
+        print_mail.DOCUPOST: print_mail._docupost_uncanceled,
+        print_mail.CLICK2MAIL: print_mail._click2mail_uncanceled,
+    }.get(send.provider, print_mail._uncanceled)
     return cancel(ids), len(ids)
 
 
+def _is_live(started: Step) -> bool:
+    """Whether the piece asked for would really be mailed (not a test key)."""
+    return bool(started.result.get("live", True))
+
+
+def unchecked(mailing: Mailing) -> dict | None:
+    """What a failed send of this mailing may have left with the service to be
+    mailed, until someone looked at the service's dashboard: ``send``,
+    ``left`` (order ids not confirmed canceled) and ``lost`` (letter numbers
+    without an answer); None when there is nothing to look for."""
+    with system_access("service send left behind"):
+        ends = Step.objects.filter(send__mailing=mailing, kind=Step.FAILED).select_related("send")
+        checked = set(
+            Step.objects.filter(send__mailing=mailing, kind=Step.CHECKED).values_list(
+                "send_id", flat=True
+            )
+        )
+        for end in ends:
+            left, lost = end.result.get("left") or [], end.result.get("lost") or []
+            if (left or lost) and end.send_id not in checked:
+                return {"send": end.send, "left": left, "lost": lost}
+    return None
+
+
+# Marking the mailing as mailed says every home got its letter.
+PRINTED = (
+    "print and mail every other letter of this mailing yourself first (the failed send canceled "
+    "them or never sent them), then mark the mailing as mailed."
+)
+
+
+def unchecked_words(found: dict) -> str:
+    """What to look for, and what to do then."""
+    send = found["send"]
+    name = print_mail.provider_name(send.provider)
+    parts = []
+    if found["left"]:
+        numbers = {s.order_id: s.group + 1 for s in _steps(send) if s.kind == Step.ACCEPTED}
+        listed = [f"letter {numbers[x]} ({x})" if x in numbers else x for x in found["left"]]
+        parts.append(f"{name} has not confirmed canceling {', '.join(listed)}")
+    if found["lost"]:
+        numbers = ", ".join(str(n) for n in found["lost"])
+        parts.append(
+            f"{name}'s answer about letter {numbers} was lost, so it may have taken it"
+            if len(found["lost"]) == 1
+            else f"{name}'s answers about letters {numbers} were lost, so it may have taken them"
+        )
+    return (
+        f"{' and '.join(parts)}. It may still be mailed: look for Paper mail {send.mailing_id} on "
+        f"{name}'s dashboard and cancel what is there, then press \"I checked {name}'s dashboard\" "
+        f"on the mailing's page. If it was already printed, {PRINTED}"
+    )
+
+
+def mark_checked(mailing: Mailing, *, actor, request=None) -> None:
+    """Someone looked at the service's dashboard: what a failed send may have
+    left there is canceled or was never taken, so Send works again. Refused
+    while PostGrid itself answers that it still has one of the letters."""
+    require(actor, "mail.print")
+    with transaction.atomic():
+        locks.lock(Mailing, mailing.pk)
+        found = unchecked(mailing)
+        if found is None:
+            raise print_mail.PrintMailError("There is nothing to check for this mailing.")
+        send = found["send"]
+        if send.provider == print_mail.POSTGRID:
+            from comms import postgrid
+
+            try:
+                there = [x for x in found["left"] if postgrid.still_there(x)]
+            except postgrid.PostGridError as exc:
+                raise print_mail.PrintMailError(
+                    f"PostGrid could not be asked about the letter ({exc.words}). Try again later."
+                ) from exc
+            if there:
+                raise print_mail.PrintMailError(
+                    f"PostGrid says it still has {', '.join(there)}: cancel it on its dashboard "
+                    f"first. If it was already printed, {PRINTED}"
+                )
+        _add(send=send, kind=Step.CHECKED)
+        record_event(
+            "mailing.service_send_checked",
+            actor=actor,
+            request=request,
+            target=mailing,
+            metadata={
+                "provider": send.provider,
+                "send_id": send.pk,
+                "left": len(found["left"]),
+                "lost": len(found["lost"]),
+            },
+        )
+
+
 def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
-    accepted = sum(1 for s in _steps(send) if s.kind == Step.ACCEPTED)
-    if job is not None and job.cancelled is not None:
-        cancelled = job.cancelled  # the send loop canceled them and said so
+    job = job or Progress(send, final=True)
+    steps = _steps(send)
+    accepted = sum(1 for s in steps if s.kind == Step.ACCEPTED)
+    left: list[str] = []
+    if job.cancelled is not None:
+        cancelled, left = job.cancelled, job.left  # the send loop canceled them and said so
     elif _recorded(send) is None:
-        cancelled, accepted = _cancel_accepted(send)
+        kept, accepted = _uncanceled(send)
+        cancelled = accepted - len(kept)
+        live = {(s.group, s.copy) for s in steps if s.kind == Step.STARTED and _is_live(s)}
+        orders = {s.order_id: (s.group, s.copy) for s in steps if s.kind == Step.ACCEPTED}
+        left = [x for x in kept if orders.get(x) in live]
         if accepted:
             name = print_mail.provider_name(send.provider)
             message += (
@@ -305,7 +591,23 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
             )
     else:
         cancelled = 0
-    if _add(send=send, kind=Step.FAILED, message=message[:2000]) is not None:
+    # A letter the service was handed with no answer may still print. The next
+    # send asks for it with the same key; carried on until it is answered.
+    open_letters = job.unresolved()
+    lost = job.lost()
+    result = {"unresolved": open_letters} if open_letters else {}
+    if left or lost:  # someone looks at the dashboard: at the unanswered letters too
+        lost = sorted({*lost, *(r["group"] + 1 for r in open_letters if r.get("live", True))})
+        result.update(left=left, lost=lost)
+        message += " " + unchecked_words({"send": send, "left": left, "lost": lost})
+    elif open_letters:
+        name = print_mail.provider_name(send.provider)
+        message += (
+            f" {name} did not answer for {len(open_letters)} letter(s), which it may still print: "
+            "sending again asks for the same letters, not new ones. To print them yourself "
+            f"instead, look on {name}'s dashboard first."
+        )
+    if _add(send=send, kind=Step.FAILED, message=message[:2000], result=result) is not None:
         record_event(
             "mailing.service_send_failed",
             actor=send.requested_by,
@@ -540,12 +842,15 @@ def status(send: ServiceSend) -> dict:
         "state": "",
         "words": "",
         "lines": [],
+        "check": None,  # what a failed send may have left with the service
     }
     if end is not None and end.kind == Step.FINISHED:
         out.update(state="finished", lines=result_words(end.result))
         out["words"] = "Sent." if end.result.get("live") is not False else "Done (test mode)."
     elif end is not None:
         out.update(state="failed", words=end.message or "The send stopped.")
+        if papermail.closing_event(send.mailing) is None:
+            out["check"] = unchecked(send.mailing)
     elif last is not None and last.kind == Step.PAUSED:
         out.update(state="waiting", words=last.message)
     elif not started:
@@ -567,6 +872,7 @@ def panel(mailing: Mailing) -> dict | None:
     out = status(send)
     if not out["pending"]:
         end = end_step(send)
-        if end and timezone.now() - end.recorded_at > datetime.timedelta(hours=SHOWN_HOURS):
+        old = end and timezone.now() - end.recorded_at > datetime.timedelta(hours=SHOWN_HOURS)
+        if old and not out["check"]:
             return None
     return out

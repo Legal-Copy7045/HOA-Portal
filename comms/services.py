@@ -95,8 +95,9 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
         locks.lock("comms_mailing_statement_run", key)
         comm = owner_comms.latest(STATEMENT_KIND, None, key)
         if comm is None:
-            batch = None
-            if paper_statements.batch_for(key) is None and paper_statements.recipients(period):
+            # The batch staff already prepared for this period, else a new one.
+            batch = paper_statements.batch_for(key)
+            if batch is None and paper_statements.recipients(period):
                 batch = paper_statements.prepare(actor=SYSTEM, on=on)
             comm = owner_comms.draft(
                 kind=STATEMENT_KIND,
@@ -135,7 +136,9 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
                             "reason": DeliveryReason.ONE_OWNER,
                         }
                     )
-            owner_comms.release_routine(comm, mailing=batch, plan=plan)
+            # ``paper=False``: without a batch there is no letter to send, and
+            # a covering letter alone would promise a statement it lacks.
+            owner_comms.release_routine(comm, mailing=batch, paper=False, plan=plan)
         # Former owners who still owe and chose paper: their own letters,
         # once a month each (ledger.former_owners keeps that record).
         for lot_id, people, mailing_id in former_owners.mail_statements(year=year, month=month):
@@ -859,7 +862,7 @@ def send_if_service_ready(
     "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging
 
-    from comms import papermail, print_mail
+    from comms import papermail, print_mail, service_send
     from comms.models import Mailing
     from core.scoping import system_access
 
@@ -878,8 +881,6 @@ def send_if_service_ready(
         if which == print_mail.DOCUPOST:
             quoted = print_mail.quote(mailing).total_cents
         if background:
-            from comms import service_send
-
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
@@ -890,7 +891,7 @@ def send_if_service_ready(
             )
             info["send_id"] = send.pk
             return "service_sending", info
-        result = print_mail.send(
+        result = service_send.send_now(
             mailing,
             actor=actor,
             category=print_mail.default_category(),
@@ -909,10 +910,10 @@ def send_if_service_ready(
         return "service_failed", info
     # Letters the service could not take went no further (owner 2026-12-04):
     # the caller says so; they print from the mailing's page.
-    info["skipped"] = len(result.skipped)
-    if result.live is None:
+    info["skipped"] = result["skipped"]
+    if result["live"] is None:
         return "service_queued", info
-    return ("service" if result.live else "service_test"), info
+    return ("service" if result["live"] else "service_test"), info
 
 
 def paper_fee_entry_ids(end=None) -> set[int]:

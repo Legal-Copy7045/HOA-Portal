@@ -380,7 +380,9 @@ def _letter(lot, t, *, actor, request, paper):
         try:
             result.mailing = comms.paper_copy_of_case_letter(letter, actor=actor, request=request)
         except ValueError:
-            result.mailing = None  # the letter stands; the case page offers the copy again
+            result.mailing = (
+                None  # the letter stands; the case page offers the copy again (never after a sale)
+            )
     return result
 
 

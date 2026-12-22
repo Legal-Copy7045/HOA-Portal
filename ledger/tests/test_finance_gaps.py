@@ -813,3 +813,24 @@ def test_a_board_member_never_cancels_an_assessment_levied_on_their_own_home(w):
     with mock.patch("core.sole_board.applies", return_value=True):
         assert not sa_service.on_own_home(sa, w["board_owner"])
     sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board2"])
+
+
+def test_equal_shares_stay_a_community_matter_when_a_home_is_added(w):
+    """Release 0.158 review (#457 BUG-005): levied on every home there was."""
+    sa = _levy(w)
+    LotFactory(street_address="5 Charlie Way")
+    assert sa_service.letter_matter_lots(sa) == []
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board_owner"])
+
+
+def test_a_cancel_that_is_out_of_date_leaves_no_decided_alone_record(w):
+    """Release 0.158 review (#461): the sole board member's confirmation is
+    recorded only for a cancel that can go through."""
+    sa = _levy(w)
+    sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board"])
+    with mock.patch.object(sa_service, "_refuse_own_homes") as own:
+        with pytest.raises(sa_service.SpecialAssessmentError, match="already canceled"):
+            sa_service.cancel_future(sa, from_number=1, reason="Again", actor=w["board"])
+        with pytest.raises(sa_service.SpecialAssessmentError, match="Choose an installment"):
+            sa_service.cancel_future(sa, from_number=9, reason="Again", actor=w["board"])
+    own.assert_not_called()

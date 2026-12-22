@@ -3651,14 +3651,15 @@ def paper_letter_certified(kind: str) -> bool:
     return kind in dict(paper_letter_templates()) and bool(letters.template(kind).certified)
 
 
-def paper_letter_values(lot: Lot) -> dict:
+def paper_letter_values(lot: Lot, *, account: int | None = None) -> dict:
     """{amount} and {days} for one home's delinquency wording (D55): the
-    amount past due on the current account and the notice period."""
+    amount past due on ``account`` (default the current one) and the notice
+    period."""
     from ledger import letters
 
     days = rule("collections.notice_days") or 10
     return {
-        "amount": format_cents(max(past_due(lot.pk, None, account=CURRENT), 0)),
+        "amount": format_cents(max(past_due(lot.pk, None, account=account or CURRENT), 0)),
         "days": letters._days_text(int(days)),
     }
 

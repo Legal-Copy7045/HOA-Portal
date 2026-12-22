@@ -37,7 +37,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from core import fresh_mfa, phones, policy
 from core.money import parse_cents
-from core.net import client_ip
+from core.net import client_ip, network_of
 from operations import vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
@@ -172,7 +172,7 @@ def start(request, token):
     """Swap the emailed token for a short session and leave the URL bar."""
     if request.user.is_authenticated:
         return _neutral(request, status=400, signed_in=True)
-    ip = client_ip(request) or "-"
+    ip = network_of(client_ip(request) or "-")
     if limited("open_ip", ip) or limited("open_token", hashlib.sha256(token.encode()).hexdigest()):
         return _too_many(request)
     link = vo.find_open_link(token)
@@ -415,7 +415,9 @@ def form(request):
     if rnd is None:
         return _neutral(request)
     if request.method == "POST":
-        if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
+        if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+            "post_round", str(rnd.pk)
+        ):
             return _too_many(request)
         form = VendorInfoForm(request.POST, rnd=rnd)
         if form.is_valid():
@@ -455,7 +457,9 @@ def _upload_checked(request, ok):
     rnd = _session_round(request)
     if rnd is None:
         return _neutral(request)
-    if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
+    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+        "post_round", str(rnd.pk)
+    ):
         return _too_many(request)
     if not ok or getattr(request, "upload_too_large", False):
         messages.error(
@@ -483,7 +487,9 @@ def submit(request):
     rnd = _session_round(request)
     if rnd is None:
         return _neutral(request)
-    if limited("post_ip", client_ip(request) or "-") or limited("post_round", str(rnd.pk)):
+    if limited("post_ip", network_of(client_ip(request) or "-")) or limited(
+        "post_round", str(rnd.pk)
+    ):
         return _too_many(request)
     try:
         vo.submit(rnd, request=request)

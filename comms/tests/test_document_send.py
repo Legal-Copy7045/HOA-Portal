@@ -813,3 +813,17 @@ def test_a_reviewers_check_and_send_run_under_one_lock(w, service, monkeypatch):
     )
     document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
     assert seen == [True] and held == [True, False]
+
+
+def test_nobody_marks_a_letter_about_their_own_matter_mailed(w):
+    """CodeRabbit mail-notices-2 F007: marking it starts what follows the letter, so it
+    follows the same own-matter rule as sending it. Also for "not sent"."""
+    document_send.send("violation_notice", str(w["v"].pk), channel="mail", actor=w["board"])
+    mailing = _mailing()
+    member = make_member(board=True, lots=[w["lot"]], email="member@example.test")
+    today = timezone.localdate()
+    for how in ({"mailed_on": today}, {"discard": True}):
+        with pytest.raises(papermail.PaperMailError, match="another board member"):
+            papermail.record_mailed(mailing, actor=member, **how)
+    assert AuditEvent.objects.filter(outcome="denied", actor=member).count() == 2
+    papermail.record_mailed(mailing, actor=w["board"], mailed_on=today)

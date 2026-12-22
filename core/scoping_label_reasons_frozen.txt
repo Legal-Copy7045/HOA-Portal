@@ -297,7 +297,6 @@ comms/inbox_ui.py :: files_of :: 1
 comms/inbox_ui.py :: history :: 1
 comms/inbox_ui.py :: lots_of :: 1
 comms/inbox_ui.py :: made_from_email :: 1
-comms/inbox_ui.py :: make_new_item :: 1
 comms/inbox_ui.py :: pending_addresses :: 1
 comms/inbox_ui.py :: people_of :: 1
 comms/inbox_ui.py :: tab_rows :: 1
@@ -308,7 +307,6 @@ comms/mailhold_release.py :: _current :: 1
 comms/mailhold_release.py :: _person :: 1
 comms/mailhold_release.py :: _person_for_number :: 1
 comms/mailhold_release.py :: _release_one :: 1
-comms/mailhold_release.py :: _release_paper :: 1
 comms/mailhold_release.py :: _role_words :: 1
 comms/mailhold_release.py :: _source_changed :: 1
 comms/mailhold_release.py :: keep_push :: 1
