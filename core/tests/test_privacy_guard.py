@@ -159,8 +159,9 @@ def test_an_exact_real_value_still_fails_main_without_repeating_it(tmp_path):
     [
         ("fictional \u00e9 x.txt", "owner = '{}'\n"),
         ("fictional-notes.txt", "++ a list item\nowner = '{}'\n"),
+        ("fictional-page.txt", "one page\x0cowner = '{}'\n"),
     ],
-    ids=["non_ascii_and_a_space", "a_line_like_a_header"],
+    ids=["non_ascii_and_a_space", "a_line_like_a_header", "after_a_form_feed"],
 )
 def test_no_added_line_escapes_the_patch_reader(tmp_path, name, text):
     """Stand-in SIR-001 and SIR-511: git ends a spaced path with a tab, and

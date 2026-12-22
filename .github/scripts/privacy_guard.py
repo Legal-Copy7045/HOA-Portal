@@ -306,7 +306,9 @@ def added_lines(sha: str):
         sha,
     ).decode("utf-8", "replace")
     path, header = None, False
-    for line in out.splitlines():
+    # "\n" only: splitlines() also breaks at a form feed or a lone carriage
+    # return, and the rest of such a line would go unread.
+    for line in out.split("\n"):
         # File headers sit between "diff --git" and the first "@@": an added
         # line that itself starts with "++ " is content, not a header.
         if line.startswith("diff --git "):

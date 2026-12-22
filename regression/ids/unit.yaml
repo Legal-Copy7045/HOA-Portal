@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38043
+# highest issued: UNIT-38047
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21078,3 +21078,7 @@ UNIT-38040: "reports/tests/test_report_pdfs.py::test_an_invoice_paid_by_the_date
 UNIT-38041: "payments/tests/test_autopay.py::test_an_unanswered_charge_moves_to_the_payers_new_method"
 UNIT-38042: "payments/tests/test_pay_codes.py::test_a_sale_recorded_ahead_leaves_the_seller_their_code"
 UNIT-38043: "payments/tests/test_pay_codes.py::test_the_email_with_a_code_never_says_paying_needs_an_invitation"
+UNIT-38044: "core/tests/test_privacy_guard.py::test_no_added_line_escapes_the_patch_reader[after_a_form_feed]"
+UNIT-38045: "reports/tests/test_budget_spread.py::test_two_lines_of_one_name_and_kind_are_numbered"
+UNIT-38046: "payments/tests/test_autopay.py::test_a_second_try_never_sent_does_not_pause_the_new_method"
+UNIT-38047: "payments/tests/test_autopay.py::test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment"

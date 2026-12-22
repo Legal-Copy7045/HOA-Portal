@@ -738,3 +738,39 @@ def test_an_unanswered_charge_moves_to_the_payers_new_method(client, aw):
     with system_access("t"):
         second = AutopayAttempt.objects.get(try_number=2)
     assert second.period == attempt.period and second.payment_method_id == new_method
+
+
+def test_a_second_try_never_sent_does_not_pause_the_new_method(client, aw):
+    """Stand-in SIR-512: the method on file now was never charged, so
+    automatic payments stay on and the payer is asked to pay now."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].fail_next = (500, {"error": {"type": "api_error"}})
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.select_related("lot", "checkout").get()
+    attempt.try_number = 2  # in memory: the row itself is append-only
+    mail.outbox.clear()
+    autopay._failed(attempt, "not_sent")
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert mail.outbox and "Please pay now from My account" in mail.outbox[0].body
+    assert "paused" not in mail.outbox[0].body
+
+
+def test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment(client, aw):
+    """Stand-in SIR-516: cancelled and set up again since; the new enrolment
+    starts with its own month, and the board is told about the old one."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].fail_next = (500, {"error": {"type": "api_error"}})
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    _fresh(client, aw["owner"])
+    client.post(reverse("autopay_cancel", args=[aw["lot"].pk]))
+    _enrol(client, aw, "card")
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 0
+    with system_access("t"):
+        assert PaymentAlert.objects.filter(key=f"unsent-{attempt.checkout_id}").exists()

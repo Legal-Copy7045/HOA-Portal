@@ -710,10 +710,13 @@ def _refuse_own_homes(sa: SpecialAssessment, actor, action: str, request=None) -
 
 def on_own_home(sa: SpecialAssessment, actor) -> bool:
     """Whether ``cancel_future`` would refuse ``actor``: one of the homes it
-    is levied on is theirs. A check only, it records nothing."""
+    is levied on is theirs. A check only, it records nothing. The sole board
+    member (D177) keeps the form: the service asks them to confirm it's them."""
     from community.models import Lot
-    from core import conflicts
+    from core import conflicts, sole_board
 
+    if sole_board.applies(actor):
+        return False
     lot_ids = letter_matter_lots(sa)
     if not lot_ids:
         return False

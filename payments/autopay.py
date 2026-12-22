@@ -1641,7 +1641,8 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         )
         retry = _is_soft(code) and attempt.try_number == 1 and code != "returned"
         paused = False
-        if not retry and st.status == ON:
+        # "not_sent": the method on file now was never tried, so it stays on.
+        if not retry and code != "not_sent" and st.status == ON:
             AutopayEvent.objects.create(
                 lot_id=attempt.lot_id,
                 account_id=attempt.account_id,
@@ -2041,6 +2042,8 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     stands = (
         st.status == ON
         and enroller is not None
+        # The same enrolment: one begun since starts with its own month.
+        and not (st.since and st.since > attempt.created_at)
         and attempt.lot_id in flow.payable_lot_ids(enroller)
     )
     if stands and st.method.payment_method_id != event.payment_method_id:

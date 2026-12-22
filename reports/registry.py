@@ -773,9 +773,13 @@ def budget_spread(fiscal_year):
     rows = []
     names = Counter(name for name, *_rest in lines)
     kinds = dict(LineKind.choices)
+    seen = Counter()
     for name, kind, planned, actual in lines:
         if names[name] > 1:  # the PDF groups by name: say which line it is
             name = f"{name} ({kinds.get(kind, kind)})"
+            seen[name] += 1
+            if seen[name] > 1:  # the same kind too: number them
+                name = f"{name} {seen[name]}"
         variance = [a - p for a, p in zip(actual, planned, strict=True)]
         for label, values in (
             ("Budget", planned),

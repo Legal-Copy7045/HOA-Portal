@@ -1,7 +1,7 @@
 {
  "branch": "part2-local",
- "reviewed_commit": "843694a1334f64f9e228647381274f78b7f30156",
- "reviewed_at": "2026-12-22 04:55 UTC",
+ "reviewed_commit": "80e3eaf1e8bbbbcb530fde2bf9c95671a904e3c2",
+ "reviewed_at": "2026-12-22 04:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -101,9 +101,12 @@
    "severity": "low",
    "title": "Budget lines that share a name are still merged and cannot be told apart in the report",
    "file": "reports/registry.py",
-   "line": 771,
+   "line": 778,
    "outcome": "fixed",
-   "note": "kind-named"
+   "history": [
+    "fixed: kind-named"
+   ],
+   "note": "fixed with test"
   },
   {
    "id": "SIR-507",
@@ -147,9 +150,75 @@
    "severity": "low",
    "title": "An added line starting with '++ ' is still read as a file header, so the rest of that file's added lines go unchecked",
    "file": ".github/scripts/privacy_guard.py",
-   "line": 261,
+   "line": 309,
    "outcome": "fixed",
-   "note": "header-state"
+   "history": [
+    "fixed: header-state"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A second automatic try that was never sent pauses autopay on the payer's new, untried method",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The sole board member without a fresh check no longer sees Cancel future installments, nor why",
+   "file": "ledger/finance_gaps_views.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An automatic payment that was never sent is counted as declined by the payer's bank",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "An unanswered second try pauses automatic payments on the payer's new, never-tried method",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A charge from before the payer turned autopay off is retried on their new enrollment",
+   "file": "payments/autopay.py",
+   "line": 2036,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The new 'not_sent' failure is reported to operators as a decline by the payer's bank",
+   "file": "payments/failure_alerts.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A form feed or lone carriage return in an added line still hides the rest of that line from the privacy guard",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 309,
+   "outcome": "fixed",
+   "note": "fixed with test"
   }
  ]
 }

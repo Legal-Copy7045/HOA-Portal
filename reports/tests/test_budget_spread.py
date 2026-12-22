@@ -64,3 +64,17 @@ def test_lines_sharing_a_name_say_which_is_which_in_the_rows(monkeypatch):
     names = [r[0] for r in rows]
     assert names.count("Landscaping (Income)") == names.count("Landscaping (Expense)") == 3
     assert "Landscaping" not in names and "Snow removal (not in the budget)" in names
+
+
+def test_two_lines_of_one_name_and_kind_are_numbered(monkeypatch):
+    from ledger import services
+
+    data = _data()
+    data["rows"].append(
+        {"line": _line("Landscaping", "expense"), "planned": [1, 1], "actual": [1, 1]}
+    )
+    monkeypatch.setattr(services, "budget_vs_actual", lambda budget: data)
+    monkeypatch.setattr(registry, "_budget", lambda fy: object())
+    _head, rows = registry.budget_spread(2026)
+    names = [r[0] for r in rows]
+    assert names.count("Landscaping (Expense)") == names.count("Landscaping (Expense) 2") == 3
