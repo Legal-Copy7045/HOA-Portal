@@ -261,7 +261,9 @@ def _packages() -> str:
     for path in sorted((ROOT / "requirements").glob("*.txt")):
         text = path.read_text(encoding="utf-8")
         pinned |= {plain(n) for n in re.findall(r"^([A-Za-z0-9][\w.-]*)(?:\[.*?\])?==", text, re.M)}
-    found = {plain(d.metadata["Name"]): d.version for d in metadata.distributions()}
+    # A half-removed package's folder has no name: skipped.
+    named = [(d.metadata["Name"], d) for d in metadata.distributions() if d.metadata]
+    found = {plain(name): d.version for name, d in named if name}
     return "\n".join(f"{n}=={found[n]}" for n in sorted(found) if not pinned or n in pinned)
 
 

@@ -196,7 +196,7 @@ def test_main_refreshes_the_test_template_after_each_merge():
     assert workflow["permissions"] == {"contents": "read"}
     (job,) = workflow["jobs"].values()
     assert job["runs-on"] == ["self-hosted", "hoa-local"]
-    assert job["if"] == "vars.LOCAL_RUNNER != 'off'"
+    assert job["if"] == "github.ref == 'refs/heads/main' && vars.LOCAL_RUNNER != 'off'"
     shard = _ci()["jobs"]["test-shard"]
     runs = [s["run"] for s in job["steps"] if "pytest" in s.get("run", "")]
     assert len(runs) == 1 and runs[0].count("::") == 1  # one test, which makes the template

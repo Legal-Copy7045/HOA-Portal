@@ -1,7 +1,7 @@
 {
  "branch": "claude/ci-runner-share-179793577924366",
- "reviewed_commit": "589d96e37cefa74293718bf0539628ea9e9fb41f",
- "reviewed_at": "2026-12-22 13:05 UTC",
+ "reviewed_commit": "d46d138e1c3e8625352017a6abedaa72e417fa59",
+ "reviewed_at": "2026-12-22 13:06 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -113,7 +113,10 @@
    "title": "ci.yml's header and development.md still say a push to main runs only the private-terms check and the release",
    "file": "docs/claude/development.md",
    "line": 35,
-   "outcome": "fixed"
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-524",
@@ -122,6 +125,39 @@
    "file": "core/tests/template_db.py",
    "line": 250,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The template workflow, started by hand on another branch, runs that branch's pinned dependencies on the owner's PC",
+   "file": ".github/workflows/test-template.yml",
+   "line": 26,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A leftover package folder without metadata on a runner now crashes every test worker",
+   "file": "core/tests/template_db.py",
+   "line": 264,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "Test template started by hand on a branch runs that branch's pinned packages on the owner's PC",
+   "file": ".github/workflows/test-template.yml",
+   "line": 25,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "With LOCAL_RUNNER off nothing saves main's test template any more, so every pull request's first run builds it from zero on all four shards",
+   "file": ".github/workflows/ci.yml",
+   "line": 395,
+   "outcome": "not-real",
+   "note": "Accepted: with the PC off a run builds its template as it did before this change; time only, no result changes. GitHub-hosted refreshes would spend Actions minutes on every merge."
   }
  ]
 }

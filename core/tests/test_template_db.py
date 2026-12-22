@@ -373,6 +373,9 @@ def test_only_pinned_packages_make_the_template(monkeypatch, tmp_path):
 
     assert installed(Django="5.2.1", left_over="1") == installed(Django="5.2.1") == "django==5.2.1"
     assert installed(Django="5.2.2") != installed(Django="5.2.1")
+    half_removed = [SimpleNamespace(metadata=m, version=None) for m in (None, {"Name": None})]
+    monkeypatch.setattr(metadata, "distributions", lambda: half_removed)
+    assert template_db._packages() == ""
 
 
 class _Item:

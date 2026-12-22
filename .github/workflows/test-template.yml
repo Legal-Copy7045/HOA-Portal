@@ -22,7 +22,7 @@ concurrency:
 jobs:
   template:
     name: test template
-    if: vars.LOCAL_RUNNER != 'off'
+    if: github.ref == 'refs/heads/main' && vars.LOCAL_RUNNER != 'off'  # only main's code by hand too
     runs-on: [self-hosted, hoa-local]
     timeout-minutes: 180
     env:
