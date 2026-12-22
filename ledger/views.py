@@ -204,7 +204,7 @@ def _attach_receipts(user, lot_id, rows) -> None:
 def _attach_refund_receipts(user, lot_id, rows) -> None:
     """The same receipt icon on each line that is an online refund (owner
     2026-12-19, D-REFUND-RECEIPT), scoped exactly like payment receipts:
-    refunds of payments the viewer's scope reaches, paid on today's account;
+    refunds of payments the viewer's scope reaches, booked on today's account;
     ``refund_receipt`` checks again."""
     from django.urls import reverse
 
@@ -232,9 +232,10 @@ def _attach_refund_receipts(user, lot_id, rows) -> None:
             kind=EventKind.REFUND_SEEN,
             stripe_id__in=set(refund_ids.values()),
             payment__lot_id=lot_id,
-            payment__entry__account_id=account_id,
         )
     }
+    # The rows are the refund entries of this account, so a refund booked on the copy of a
+    # moved payment shows here and never on the account it left (stand-in SIR-952).
     for r in rows:
         event = events.get(refund_ids.get(r.entry_id, ""))
         if event is not None:
@@ -2077,7 +2078,7 @@ def resale_detail(request, pk):
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "resale", obj),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
-            "capital_contribution": _capital_contribution_text(),
+            "capital_contribution": _capital_contribution_text(obj),
         },
     )
 
@@ -2093,10 +2094,10 @@ def _five_days(revision) -> dict:
     return {"from": start, "until": start + datetime.timedelta(days=5)}
 
 
-def _capital_contribution_text() -> str:
-    from ledger.capital_contribution import certificate_text
+def _capital_contribution_text(obj) -> str:
+    from ledger.capital_contribution import certificate_text, resale_date
 
-    return certificate_text()
+    return certificate_text(resale_date(obj.expected_settlement))
 
 
 @login_required

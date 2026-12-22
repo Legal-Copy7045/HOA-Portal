@@ -38,7 +38,10 @@ MAX_VALUE = 300
 MAX_NOTE = 2000
 MAX_QUESTION = 200
 MAX_WORDINGS = 12
-MAX_IMPORT_BYTES = 200_000
+# 1 MB (catch-up #331: 100 answers of 2,000 characters made a 218 KB file the old 200 KB
+# limit refused). Board answers have no count limit, so a guide past about 450 full-length
+# answers still exports over it.
+MAX_IMPORT_BYTES = 1_000_000
 QA_PREFIX = "qa-"
 CHECK_CHOICES = (1, 3, 6, 12, 24)
 
@@ -625,7 +628,7 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
     topics that are blank now, so the board's own edits are never overwritten."""
     policy.require(actor, EDIT)
     if len(raw) > MAX_IMPORT_BYTES:
-        raise GuideError("That file is too big for a guide (200 KB at most).")
+        raise GuideError("That file is too big for a guide (1 MB at most).")
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -640,6 +643,7 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
             raise GuideError(f'In a guide answers file, "{part}" is a list.')
     now = current()
     done = {"filled": 0, "kept": 0, "added": 0, "off": 0, "skipped": 0}
+    filled_now: set[str] = set()
     with transaction.atomic():
         for key, spec in (data.get("topics") or {}).items():
             topic = catalogue.BY_KEY.get(str(key))
@@ -691,18 +695,25 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
                     f'"{topic.title}" ({topic.key}): {exc} Nothing was imported.'
                 ) from None
             done["filled"] += 1
-        # BUG-002: a removed answer may come back; a question repeated in the file is added once.
-        existing = {
-            e.question.strip().lower()
+            filled_now.add(topic.key)
+        # BUG-002: a removed answer may come back; an answer repeated in the file is added once.
+        # Its identity is the question AND the answer (catch-up #331): two answers to "Who
+        # plows?" (township roads, the HOA's lanes) both come back.
+        # A question the guide already answers is kept as the board has it now, so an older
+        # export never brings back old wording (stand-in SIR-531).
+        answered = {
+            _answer_identity(e.question, "")[0]
             for e in now.values()
             if e.key.startswith(QA_PREFIX) and not e.removed
         }
+        existing: set = set()
         for spec in data.get("answers") or []:
             if not isinstance(spec, dict):
                 done["skipped"] += 1
                 continue
             question = str(spec.get("question") or "")
-            if question.strip().lower() in existing:
+            identity = _answer_identity(question, str(spec.get("answer") or ""))
+            if identity in existing or identity[0] in answered:
                 done["kept"] += 1
                 continue
             wordings = spec.get("wordings") or ""
@@ -724,12 +735,16 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
             except GuideError as exc:
                 name = question.strip()[:60] or "(no question)"
                 raise GuideError(f'Answer "{name}": {exc} Nothing was imported.') from None
-            existing.add(question.strip().lower())
+            existing.add(identity)
             done["added"] += 1
-        now = current()  # a topic filled above is never switched off
+        now = current()
         for key in data.get("switch_off") or []:
             entry = now.get(str(key))
-            if filled(entry) or (entry is not None and entry.switched_off):
+            # A topic the board had already filled is never switched off; one filled from this
+            # file and listed as switched off was exported that way (its answers kept, #328).
+            if (filled(entry) and str(key) not in filled_now) or (
+                entry is not None and entry.switched_off
+            ):
                 done["kept"] += 1
                 continue
             try:
@@ -748,18 +763,28 @@ def import_answers(raw: bytes, *, actor, request=None) -> dict:
     return done
 
 
+def _answer_identity(question: str, answer: str) -> tuple[str, str]:
+    return (" ".join(question.split()).lower(), " ".join(answer.split()).lower())
+
+
 def export_answers(*, actor, request=None) -> dict:
     """The guide as a file of answers, in the format ``import_answers`` reads (owner
     2026-12-19: "add an export of the answers as well"): every filled topic with its values
-    under the field labels, the board's own questions and answers, and the topics switched
-    off. Importing it into an empty guide gives the same guide back; ``checked_on`` is there
-    for the reader (an import counts as checked on the day it is imported)."""
+    under the field labels (a switched-off topic's too, so its answers come back with it,
+    catch-up #328 SIR-509), the board's own questions and answers, and the topics switched
+    off. Importing it into an empty guide gives the same guide back, except ``checked_on``:
+    it is there for the reader, and an import counts as checked on the day it is imported
+    (so the next check falls due from then)."""
     policy.require(actor, EDIT)
     now = current()
     out_topics: dict = {}
     for topic in topics():
         entry = now.get(topic.key)
-        if not filled(entry):
+        kept_off = entry is not None and entry.switched_off and not entry.removed
+        if not filled(entry) and not (
+            kept_off
+            and (any(str(v).strip() for v in (entry.values or {}).values()) or entry.note.strip())
+        ):
             continue
         values = {
             f.label: str(entry.values.get(f.key, ""))

@@ -323,6 +323,8 @@ def lot_transfer_review(request, pk):
     data["owners_seen"] = sorted(
         {s["person"].pk for s in plan["sellers"]} | {p.pk for p in plan["continuing"]}
     )
+    # ... and the amount it says the buyer pays: Confirm never posts another one.
+    data["contribution_seen"] = plan["terms"].amount_cents if plan["terms"] else None
     transfer_flow.save_draft(request, lot, data)
     from documents.services import home_documents, may_set_goes_with_home
 

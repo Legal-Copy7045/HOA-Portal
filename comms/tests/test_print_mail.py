@@ -511,7 +511,8 @@ def test_a_delinquency_notice_copy_carries_its_statement_on_every_path(w):
     ):
         text = pdf_text(data)
         assert "attached statement" in text  # the letter
-        assert "Account activity" in text and "What this amount is made of" in text
+        # New charges only: the activity alone lists them (catch-up #343).
+        assert "Account activity" in text and "Assessment share (test)" in text
 
 
 @pytest.mark.parametrize(

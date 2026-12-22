@@ -207,17 +207,19 @@ def _returned(payment: StripePayment) -> None:
     refund go out before the return?): the board gets an item to reverse it
     by hand."""
     from ledger import services as ledger
-    from ledger.models import LedgerEntry
 
     with transaction.atomic():
         if not _event(payment, EventKind.RETURNED, payment.charge_id, payment.base_cents):
             return
-        done = LedgerEntry.objects.filter(reverses=payment.entry).exists()
+        # A payment moved to another account lives on as its copy: the move's own
+        # reversal is not the return's (stand-in SIR-503, as catch-up #326).
+        live = ledger.live_copy(payment.entry)
+        done = live is None
         if not done:
             try:
                 with transaction.atomic():
                     ledger.reverse_entry(
-                        payment.entry, reason="Bank payment returned (Stripe)", actor=SYSTEM
+                        live, reason="Bank payment returned (Stripe)", actor=SYSTEM
                     )
                 done = True
             except ledger.LedgerError:

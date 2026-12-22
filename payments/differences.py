@@ -133,17 +133,24 @@ def _ties(stripe_id: str) -> tuple[set[int], set[int]]:
     accounts: set[int] = set()
     if not stripe_id:
         return lots, accounts
+    from django.db.models import Q
+
+    from ledger.models import LedgerEntry
+    from ledger.services import with_moved_copies
+
     with system_access("stripe difference: own matter"):
-        for lot_id, account_id in StripePayment.objects.filter(
-            payment_intent_id=stripe_id
-        ).values_list("lot_id", "entry__account_id"):
-            lots.add(lot_id)
-            accounts.add(account_id)
-        for lot_id, account_id in StripePayment.objects.filter(charge_id=stripe_id).values_list(
-            "lot_id", "entry__account_id"
-        ):
-            lots.add(lot_id)
-            accounts.add(account_id)
+        paid = set(
+            StripePayment.objects.filter(
+                Q(payment_intent_id=stripe_id) | Q(charge_id=stripe_id)
+            ).values_list("entry_id", flat=True)
+        )
+        if paid:
+            # The accounts the payment is or was on, moves included (stand-in SIR-961).
+            for lot_id, account_id in LedgerEntry.objects.filter(
+                pk__in=with_moved_copies(paid)
+            ).values_list("lot_id", "account_id"):
+                lots.add(lot_id)
+                accounts.add(account_id)
         # A charge the ledger never recorded (``stripe_without_ledger`` names
         # the ch_/py_ id): its payment intent, kept from the balance line,
         # leads to the checkout that started it (Aikido #44).

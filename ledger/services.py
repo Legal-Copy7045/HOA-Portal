@@ -1275,25 +1275,51 @@ def online_refund_description(refund_id: str) -> str:
 
 @internal("ledger service")
 def record_online_refund(
-    *, payment: LedgerEntry, amount_cents: int, refund_id: str, actor, request=None
+    *,
+    payment: LedgerEntry,
+    amount_cents: int,
+    refund_id: str,
+    actor,
+    request=None,
+    approved_account_id: int | None = None,
 ) -> LedgerEntry:
     """Record on the account the part of an online payment refunded at Stripe
     (the payment's share, without the surcharge: D33-acctfix-5). Only for
     payments.services.record_refund, from a refund Stripe reported. The owner
     has the money back, so the account goes up by it; the journal books it
     against Stripe clearing. A full refund may instead reverse the payment,
-    which also reopens the charges it paid."""
+    which also reopens the charges it paid.
+
+    A payment moved to another account (a sale recorded with an earlier date,
+    or the board's reassign) is a reversal plus a ``moved_from`` copy: the
+    refund goes on the copy the payment lives as now, and the move's own
+    reversal is not a refund (catch-up #326).
+
+    ``approved_account_id``: the account a refund request was approved on. Checked again
+    under the payment's lock, so a move at that moment never books it on another account
+    (CodeRabbit, PR 463)."""
     _authorize(actor, "ledger.manage")
-    # D87 (SEC-001): never on an account the actor is or was on the deed of.
-    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     if payment.kind != EntryKind.PAYMENT or not payment.reference or amount_cents <= 0:
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
+    first = payment
+    payment = live_copy(first)
+    if payment is None:
+        raise LedgerError("This payment was reversed; that already records the refund.")
+    # D87 (SEC-001): never on an account the actor is or was on the deed of.
+    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     description = online_refund_description(refund_id)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(LedgerEntry, payment.pk)
-        if LedgerEntry.objects.unscoped("refund").filter(reverses=payment).exists():
+        now = live_copy(first)
+        if now is None:
             raise LedgerError("This payment was reversed; that already records the refund.")
+        if now.pk != payment.pk:
+            raise LedgerError("The payment moved to another account just now. Try again.")
+        if approved_account_id is not None and payment.account_id != approved_account_id:
+            raise LedgerError(
+                "the payment has moved to another account since the request was approved"
+            )
         refunds = _recorded_refunds(payment)
         if refunds.filter(description=description).exists():
             raise LedgerError("This refund is already recorded on the account.")
@@ -3845,11 +3871,12 @@ def record_capital_contribution(**kwargs):
         raise LedgerError(str(exc)) from exc
 
 
-def capital_contribution_terms():
-    """What a sale's capital contribution is today, or None."""
+def capital_contribution_terms(on=None):
+    """What the capital contribution of a sale on that day (today when not
+    given) is, or None."""
     from ledger import capital_contribution
 
-    return capital_contribution.terms()
+    return capital_contribution.terms(on)
 
 
 def capital_contribution_problem(method: str, check_reference: str = "") -> str:

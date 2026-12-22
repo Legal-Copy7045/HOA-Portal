@@ -1655,14 +1655,14 @@ def alone_ids(model, action: str | None = None) -> set[str]:
     return found | set(qs.values_list("target_id", flat=True))
 
 
-def refusal(key: str, words: str, *, request=None, started_at=None) -> str:
+def refusal(key: str, words: str, *, request=None, started_at=None, amount_cents=None) -> str:
     """``words`` (why another person is needed), plus how the row's
     own value or fallbacks help when one could apply: the notice's end, the
     fresh check, setup mode."""
     from core import delayed, setup_mode
 
-    if starter_may_approve(key):
-        if notice_waiting(key, started_at):
+    if starter_may_approve(key, amount_cents):
+        if notice_waiting(key, started_at, amount_cents):
             ends = notice_ends(key, started_at)
             if ends is not None:
                 return (
