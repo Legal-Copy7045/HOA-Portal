@@ -554,21 +554,19 @@ def test_the_certificate_states_the_amount_for_the_expected_settlement(w, client
         created_by=w["board"],
     )
 
-    def said(settles):
+    def said(lot, owner, settles):
         req = services.request_resale(
-            lot=w["lot"], requester_name="Seller", expected_settlement=settles, actor=w["seller"]
+            lot=w[lot], requester_name="Seller", expected_settlement=settles, actor=w[owner]
         )
         client.force_login(w["manager"])
         page = client.get(reverse("resale_detail", args=[req.pk])).content.decode()
         text = " ".join(pdf_text(services.resale_certificate(req)).split())
-        with system_access("t"):
-            req.delete()
         return text, " ".join(page.split())
 
-    for text in said(ahead):
+    for text in said("lot", "seller", ahead):
         assert "capital contribution of $360.00" in text and "transfer on" in text
         assert "$300.00" not in text
-    for text in said(None):  # not known: today's, and the change ahead
+    for text in said("other_lot", "other_owner", None):  # not known: today's, and the change ahead
         assert "capital contribution of $300.00" in text and "it is $360.00" in text
 
 
