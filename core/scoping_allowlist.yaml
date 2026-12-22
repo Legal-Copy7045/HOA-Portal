@@ -2036,6 +2036,7 @@
 "operations/views.py":
   "_deadlines": {uses: 4, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
   "task_close": {uses: 1, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
+  "task_file": {uses: 1, reason: "a board task's attached notice, behind task.manage; a committee's own task is left out (404)"}
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/volunteering.py":
   "_emails_of": {uses: 1, reason: "email addresses of the volunteers, backups or committee members a notice goes to; the worker and services have no reader"}

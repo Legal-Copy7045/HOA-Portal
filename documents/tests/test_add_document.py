@@ -670,7 +670,7 @@ def test_letter_becomes_that_homes_request(client, board):
     assert form.initial["lot"] == lot and form.initial["person"] == owner.person.pk
     data = {
         "added": added.pk,
-        "lot": lot.pk,
+        "lot": lot.street_address,
         "person": owner.person.pk,
         "request_type": "general",
         "subject": "Drainage",

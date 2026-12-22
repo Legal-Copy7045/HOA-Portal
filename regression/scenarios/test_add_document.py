@@ -60,7 +60,7 @@ def test_an_upload_is_suggested_a_place_and_filed_by_the_form(world, as_, effect
     kept = Document.objects.unscoped("test").get(title="March minutes (persona)")
     assert kept.visibility == Visibility.BOARD
     assert effects.audit("document.added_filed")[-1].actor_id == user.pk
-    assert not effects.emails()
+    assert not effects.emails
     assert as_("sole_owner").get(reverse("document_detail", args=[kept.pk])).status_code == 404
 
 

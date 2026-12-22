@@ -74,7 +74,7 @@ CODES = {
 }
 
 NOT_READ = {
-    "off": "AI reading is off (no AI key on Keys and connections), so choose what it is yourself.",
+    "off": "AI reading is off, so choose what it is yourself.",
     "type": "The portal can't tell what this type of file is, so choose it yourself.",
     "scan": (
         "The file has not passed its malware scan yet, so it was not read. Try the scan "

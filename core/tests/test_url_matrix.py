@@ -2453,6 +2453,10 @@ def _url(name, key, targets):
         kwargs["style"] = "dancing"
     elif name == "task_close":
         kwargs["status"] = "done"
+    elif name in ("added_document", "added_file", "added_letter"):
+        kwargs["pk"] = 1  # none exists here: the uploader rule is in test_add_document.py
+    elif name == "task_file":
+        kwargs.update(pk=1, file_id=1)
     elif name == "document_version_download":
         kwargs["version"] = 1
     elif name == "document_archive":
