@@ -94,7 +94,7 @@ def _contribution(account) -> CapitalContribution:
 
 def test_no_rule_no_contribution(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
-    assert cc.terms() is None
+    assert cc.terms(TODAY) is None
     _old, new, _buyer = _sell(w)
     assert _entries(new) == []
     with system_access("t"):
@@ -105,14 +105,14 @@ def test_months_of_assessments_and_fund(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
     _rule("dues.monthly_cents", "15000", "Budget 2026")
     _rule("resale.capital_contribution_months", "2")
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.amount_cents == 30000 and t.fund == "reserve"
     assert "2 months of the $150.00" in t.basis
     assert t.citation == "Declaration §8.12 (test)"
 
 
 def test_the_fund_defaults_to_the_reserve_and_the_exemptions_to_the_declarations_list(w):
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.fund == "reserve"
     assert [k for k, _ in t.exemptions] == ["spouse", "trust", "estate"]
 
@@ -507,7 +507,7 @@ def test_capital_contributions_always_go_to_the_reserve_fund(w):
     GoverningRule.objects.update_or_create(
         key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
-    assert cc.terms().fund == "reserve"
+    assert cc.terms(TODAY).fund == "reserve"
 
 
 def test_months_of_assessments_use_the_amount_in_effect_today(w):
@@ -530,7 +530,7 @@ def test_months_of_assessments_use_the_amount_in_effect_today(w):
         citation="Resolution 2026-9 (test)",
         created_by=w["board"],
     )
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.amount_cents == 36000
     assert "$180.00" in t.basis
 
@@ -587,3 +587,27 @@ def test_a_sale_dated_before_the_first_monthly_amount_still_carries_one(w):
     )
     before = TODAY.replace(day=1) - datetime.timedelta(days=3)
     assert cc.terms(before).amount_cents == 36000
+
+
+def test_a_month_the_schedule_sets_to_nothing_charges_nothing(w):
+    """CodeRabbit on PR 463: today's amount stands in only before the first scheduled one,
+    never for a month whose row is $0."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("resale.capital_contribution_months", "2")
+    this_month = TODAY.replace(day=1)
+    later = (this_month + datetime.timedelta(days=70)).replace(day=1)
+    for cents, month in ((18000, this_month), (0, later)):
+        AssessmentRate.objects.create(
+            amount_cents=cents,
+            effective_month=month,
+            source=RateSource.RULE,
+            citation="Budget (test)",
+            created_by=w["board"],
+        )
+    assert cc.terms(TODAY).amount_cents == 36000
+    assert "it is nothing." in cc.date_words(cc.terms(TODAY))  # the certificate says so
+    assert cc.terms(later) is None

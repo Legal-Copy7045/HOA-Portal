@@ -78,3 +78,17 @@ def test_two_lines_of_one_name_and_kind_are_numbered(monkeypatch):
     _head, rows = registry.budget_spread(2026)
     names = [r[0] for r in rows]
     assert names.count("Landscaping (Expense)") == names.count("Landscaping (Expense) 2") == 3
+
+
+def test_a_generated_name_never_takes_another_lines_own_name(monkeypatch):
+    """CodeRabbit on PR 463: the PDF groups by name, so the generated one stays unique."""
+    from ledger import services
+
+    data = _data()
+    data["rows"].append(
+        {"line": _line("Landscaping (Expense)", "expense"), "planned": [1, 1], "actual": [1, 1]}
+    )
+    monkeypatch.setattr(services, "budget_vs_actual", lambda budget: data)
+    monkeypatch.setattr(registry, "_budget", lambda fy: object())
+    names = [r[0] for r in registry.budget_spread(2026)[1]]
+    assert names.count("Landscaping (Expense)") == names.count("Landscaping (Expense) 2") == 3

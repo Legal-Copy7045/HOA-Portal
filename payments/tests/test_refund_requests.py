@@ -32,6 +32,7 @@ from core.models import ApprovalRuleUse
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
+from ledger.models import LedgerEntry
 from payments import refund_requests, sync
 from payments.models import (
     AlertKind,
@@ -583,3 +584,21 @@ def test_a_payment_moved_since_the_approval_is_left_to_the_board(r, monkeypatch)
     with system_access("t"):
         alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
     assert alert.resolved_at is None and "moved to another account" in alert.detail
+
+
+def test_a_payment_that_moves_while_its_refund_is_recorded_is_left_to_the_board(r):
+    """CodeRabbit on PR 463: the approved account is checked again under the payment's lock."""
+    req = _ask(r)
+    with system_access("t"):
+        payment = req.payment
+        before = LedgerEntry.objects.count()
+    with pytest.raises(ledger.LedgerError, match="moved to another account"):
+        ledger.record_online_refund(
+            payment=payment.entry,
+            amount_cents=100,
+            refund_id="re_test000463",
+            actor=SYSTEM,
+            approved_account_id=req.account_id + 1000,
+        )
+    with system_access("t"):
+        assert LedgerEntry.objects.count() == before

@@ -146,10 +146,14 @@ def terms(on: datetime.date | None = None) -> Terms | None:
         months, months_cite = rule_with_citation(MONTHS_RULE)
         # From the adopted schedule (CodeRabbit sweep: a budget changes the
         # schedule, not the starting rule).
-        from ledger.dues import current_amount
+        from ledger.dues import current_amount, rate_for, this_month
 
-        # A sale dated before the first scheduled amount uses today's.
-        dues = current_amount(on) or current_amount()
+        # A sale dated before the first scheduled amount uses today's; a month the
+        # schedule sets to nothing stays at nothing (CodeRabbit, PR 463).
+        month = this_month(on)
+        dues = current_amount(month)
+        if not dues and rate_for(month.year, month.month) is None:
+            dues = current_amount()
         if not months or not dues:
             return None
         from community.terms import official_term
@@ -194,10 +198,11 @@ def date_words(t: Terms) -> str:
 
     words = f" This is the amount for a transfer on {date_format(t.on, 'F j, Y')}"
     change = dues.next_change(t.on)
-    if change and change["amount_cents"]:
+    if change:
+        cents = t.months * (change["amount_cents"] or 0)
         words += (
             f"; for a transfer from {date_format(change['month'], 'F j, Y')} it is "
-            f"{format_cents(t.months * change['amount_cents'])}"
+            f"{format_cents(cents) if cents else 'nothing'}"
         )
     return words + "."
 

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3g6ro5",
- "reviewed_commit": "52be49d2aa9cb6a2fafb4d009e846fa5dbbab616",
- "reviewed_at": "2026-12-22 12:03 UTC",
+ "reviewed_commit": "6331741ec9587fc35a7226edad81446aa852b032",
+ "reviewed_at": "2026-12-22 13:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -491,6 +491,91 @@
    "line": 325,
    "outcome": "catch-up",
    "issue": "#462"
+  },
+  {
+   "id": "SIR-1011",
+   "severity": "low",
+   "title": "The new house-number rule removes ordinary words after a number: 'two may run for the board' becomes '[removed] for the board'",
+   "file": "community/assistant.py",
+   "line": 444,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1012",
+   "severity": "low",
+   "title": "A lower-case address whose street name ends in s, or starts with a counted word, still reaches the AI without a lead-in word (the new rule is incomplete)",
+   "file": "community/assistant.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1021",
+   "severity": "low",
+   "title": "A lower-case street name ending in s or starting with a counted word still reaches the AI whole",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the commit after round 4"
+   ]
+  },
+  {
+   "id": "SIR-1022",
+   "severity": "low",
+   "title": "Ordinary questions with a counted singular word before court, run, place or view now lose their subject",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the commit after round 4"
+   ]
+  },
+  {
+   "id": "SIR-1023",
+   "severity": "low",
+   "title": "The resale certificate leaves out a scheduled change to no contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1031",
+   "severity": "low",
+   "title": "The resale certificate says nothing about the capital contribution when the settlement month is $0 but a scheduled amount brings one back",
+   "file": "ledger/capital_contribution.py",
+   "line": 157,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1041",
+   "severity": "low",
+   "title": "Ordinary questions with a count of ten or more and a word not on the list still lose their subject (SIR-1011's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 302,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1042",
+   "severity": "low",
+   "title": "The resale certificate says nothing of a contribution that starts again after a $0 month",
+   "file": "ledger/capital_contribution.py",
+   "line": 214,
+   "outcome": "catch-up",
+   "issue": "#464"
+  },
+  {
+   "id": "SIR-1061",
+   "severity": "info",
+   "title": "One test now mixes the date read at import with the date read when it runs",
+   "file": "ledger/tests/test_capital_contribution.py",
+   "line": 533,
+   "outcome": "not-real",
+   "note": "Only a run crossing midnight at a month's end; the file already sets TODAY at import throughout"
   }
  ]
 }

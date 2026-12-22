@@ -42,7 +42,7 @@ The third set of fixes from the review of the whole code base: statement pay cod
 
 ### Fixed
 
-- A capital contribution counted in months follows the monthly amount in effect on the transfer date, on the form, the review, the charge and the resale certificate; the transfer stops for another look when the amount changed after the review.
+- A capital contribution counted in months follows the monthly amount in effect on the transfer date, on the form, the review, the charge and the resale certificate; the transfer stops for another look when the amount changed after the review, and a month with no monthly amount charges none.
 - A pay-code payment asks for the amount due at that moment and shows a changed amount before anything is paid; starting a new payment closes the home's earlier unpaid payment page.
 - The home's owners are emailed when a bank payment made with a pay code fails or is returned.
 - A partial refund of a payment that moved to another account is recorded on the account the payment is on now, and a returned bank payment reverses it there.

@@ -297,6 +297,18 @@ _PLAIN_STREET_WORDS = (
     r"pike|circle|cir"
 )
 _EVERYDAY_STREET_WORDS = r"court|ct|way|place|pl|run|hollow|ridge|view|farms?"
+# Words that follow a count of ten or more, not a house number ("a twelve foot run of
+# fence", "twenty may run"): no address in lower case without a lead-in.
+_COUNTED_WORD = (
+    r"feet|foot|inch(?:es)?|yards?|miles?|acres?|people|men|women|children|kids|dogs|cats|cars?|"
+    r"parking|years?|months?|weeks?|days?|hours?|minutes?|times?|percent|members|owners|"
+    r"that|who|which|may|can|will|could|should|must|would|still|also|board"
+)
+# A house number in words that is ten or more, so a small count ("two pickleball court
+# lights") is left alone (stand-in SIR-1011, SIR-1022).
+_BIG_HOUSE_NUMBER = (
+    rf"(?=(?:(?:a|{_DIGITS})[\s-]+)?(?:{_TEENS}|{_TENS}|hundred|thousand)){_HOUSE_NUMBER}"
+)
 # A street name word, punctuated too ("O'Malley", "St.", "Smith-Jones"; catch-up #325).
 # A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
 # stand-in SIR-513, SIR-519).
@@ -430,6 +442,16 @@ def scrub(text: str, register=None) -> str:
         rf"\b(at|on|off|near|lives?|living|address(?:\s+is|:)?)\s+{_HOUSE_NUMBER}\s+"
         rf"(?:(?!(?:{_NOT_A_STREET_NAME})\b){_NAME_WORD}\s+){{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
         lambda m: f"{m.group(1)} {REMOVED}",
+        text,
+        flags=re.I,
+    )
+    # Without one, a number of ten or more is a house number when the word after it is
+    # not a counted thing ("a fence like twelve birch court"; CodeRabbit, PR 463).
+    text = re.sub(
+        rf"\b{_BIG_HOUSE_NUMBER}\s+"
+        rf"(?:(?!(?:{_NOT_A_STREET_NAME}|{_COUNTED_WORD})\b){_NAME_WORD}\s+){{1,2}}"
+        rf"(?:{_EVERYDAY_STREET_WORDS})\b\.?",
+        REMOVED,
         text,
         flags=re.I,
     )

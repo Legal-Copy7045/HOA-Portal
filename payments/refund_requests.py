@@ -608,6 +608,7 @@ def _record(req, payment, refund_id: str, amount: int):
                 amount_cents=base,
                 refund_id=refund_id,
                 actor=SYSTEM,
+                approved_account_id=req.account_id,
             )
         RefundStep.objects.create(
             request=req,

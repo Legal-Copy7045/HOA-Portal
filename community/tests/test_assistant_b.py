@@ -307,6 +307,11 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         # Catch-up #325 (CodeRabbit on 0.145): a street kind that is an everyday word.
         "Can I have one parking place?",
         "Where does one dog run go?",
+        "My two dogs that run loose",
+        "a twelve foot run of fence",
+        "Is there a two car place to park?",
+        "Which of the two may run for the board again?",
+        "when are the two pickleball court lights on",
         # Stand-in SIR-513/519: a sentence end is never crossed.
         "We have 3 cars. Drive slowly please",
         "I have 2 dogs. Run them where?",
@@ -331,6 +336,10 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
         ("my address is one hundred twelve birch court", ("one", "hundred", "twelve", "birch")),
         ("I live at two hundred and five Birch Lane", ("two", "hundred", "five", "Birch")),
         ("One Twelve Oak Court", ("One", "Twelve", "Oak")),
+        # CodeRabbit on 0.159: no lead-in word at all.
+        ("Can I build a fence like twelve birch court?", ("twelve", "birch")),
+        ("a fence like twelve whispering pines court", ("twelve", "pines")),
+        ("same shed as one hundred ten cypress hollow", ("hundred", "ten", "cypress")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:
