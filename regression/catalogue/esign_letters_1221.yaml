@@ -2,7 +2,7 @@
 - feature: "Signature pictures: the name on file in four bundled open-licensed handwriting styles or a drawing posted as numbers and re-drawn by the server; hostile, empty or oversized drawings refused"
   since: "0.152"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_esign_pictures\\.py::test_(each_style|the_fonts_are_bundled|drawn_strokes|hostile_or_empty|an_unknown_style|pdf_signature_boxes|a_style_always)"]
+  match: ["^unit:documents/tests/test_esign_pictures\\.py::test_(each_style|a_very_long_bold_name|the_fonts_are_bundled|drawn_strokes|hostile_or_empty|an_unknown_style|pdf_signature_boxes|a_style_always)"]
 - feature: "Adopted signature: saved on My profile → My signature (signers only), changed or removed as new rows, never someone else's; audit names the style only"
   since: "0.152"
   docs: docs/decisions.md
@@ -10,7 +10,7 @@
 - feature: "Signing with a picture: saved, styled, drawn once or typed name only; the picture on the certificate and stamped in the slot's spot; replacement signers keep the spot; spots checked against the document"
   since: "0.152"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_esign_pictures\\.py::test_(signing_with_a_style|a_saved_signature_is_reused|a_typed_name_only|nobody_signs_with|a_replacement_signer|spots_are_checked)", "^manual:stamped signature reads in Adobe and a phone viewer"]
+  match: ["^unit:documents/tests/test_esign_pictures\\.py::test_(signing_with_a_style|a_flat_drawing_or|a_saved_signature_is_reused|a_typed_name_only|nobody_signs_with|a_replacement_signer|spots_are_checked)", "^manual:stamped signature reads in Adobe and a phone viewer"]
 - feature: "Board letters: write with signers by name or office, comment, another board member agrees the newest version, a change makes a new version needing agreement, nothing goes for signing before agreement"
   since: "0.152"
   docs: docs/decisions.md

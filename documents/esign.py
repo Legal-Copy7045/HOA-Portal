@@ -610,7 +610,10 @@ def _stamps(st) -> list:
         page, x, y, w, h = s.slot.spot
         # Printed at the pen scale, resting on the spot's foot at its left.
         pw, ph = signature_art.printed_size(logo, w, h)
-        out.append((page, x, y, pw, ph, logo))
+        # The box is never under PlacedImage's 4 points a side (a flat
+        # drawing, a very long name or a narrow spot): the picture is still
+        # fitted inside it at its own shape (SIR-535).
+        out.append((page, x, y, min(max(pw, 4.0), w), min(max(ph, 4.0), h), logo))
     return out
 
 

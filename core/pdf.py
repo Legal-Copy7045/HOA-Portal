@@ -2220,7 +2220,9 @@ def wrap_text(text: str, size: float, width: float, bold: bool = False) -> list[
             continue
         if current:
             lines.append(current)
-        current = word if text_width(word, size, bold) <= width else fit_text(word, size, width)
+        current = (
+            word if text_width(word, size, bold) <= width else fit_text(word, size, width, bold)
+        )
     if current or not lines:
         lines.append(current)
     return lines
