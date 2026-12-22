@@ -36,6 +36,10 @@ Signers can add a picture of their signature, the board writes, agrees, signs an
 - The Verify page reads an uploaded file in memory only, checks its size and the visitor's rate before reading it, and shows no personal details beyond the signers' names and offices.
 - A drawn signature is sent as numbers only and redrawn by the server, so no image from the browser is opened.
 
+### Maintenance
+
+- The dependency audit ignores one image-library advisory that has no fixed version and does not affect the portal, until January 15, 2027.
+
 ## 0.153.0 — 2026-12-22
 
 Scanned governing documents are now read by the portal and checked by the board, any meeting can be run live, amendment ballots are easier to draft and to read, and joining an online meeting opens the video link.

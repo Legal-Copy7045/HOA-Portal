@@ -21200,3 +21200,5 @@ UNIT-37220: "governance/tests/test_vote_record.py::test_votes_entered_days_later
 UNIT-37221: "governance/tests/test_vote_record.py::test_a_record_is_never_offered_as_minutes"
 UNIT-37222: "governance/tests/test_vote_record.py::test_a_file_waiting_for_the_scanner_explains_itself"
 UNIT-37223: "governance/tests/test_vote_record.py::test_a_folder_owners_can_read_is_refused_with_the_reason"
+UNIT-37081: "core/tests/test_pip_audit_ignores.py::test_each_ignored_advisory_is_in_both_audits_with_its_reason"
+UNIT-37082: "core/tests/test_pip_audit_ignores.py::test_no_exception_outlives_its_end_date"
