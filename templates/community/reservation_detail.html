@@ -9,7 +9,7 @@
       <dt>Status</dt><dd>{% status res.state res.get_state_display %}</dd>
       <dt>Starts</dt><dd>{{ res.starts_at|date:"l, F j, Y g:i A" }}</dd>
       <dt>Ends</dt><dd>{{ res.ends_at|date:"l, F j, Y g:i A" }}</dd>
-      {% if show_purpose and res.purpose %}<dt>For</dt><dd>{{ res.purpose }}</dd>{% endif %}
+      {% if res.purpose %}<dt>For</dt><dd>{{ res.purpose }}</dd>{% endif %}
       {% if res.event_id %}<dt>Committee event</dt><dd data-testid="booking-event"><a href="{% url 'event_detail' res.event_id %}">For {{ res.event.title }}</a>{% if res.event.cancelled %} <span class="status tone-danger">Canceled</span>{% endif %}</dd>{% elif res.committee_id %}<dt>Committee</dt><dd>For the {{ res.committee.name }} committee</dd>{% endif %}
       {% if requester %}<dt>Requested by</dt><dd>{{ requester.display_name }}</dd>{% endif %}
       <dt>Requested</dt><dd>{{ res.created_at|date:"M j, Y g:i A" }}</dd>

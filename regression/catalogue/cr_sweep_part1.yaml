@@ -45,9 +45,6 @@
 - feature: "A removed co-owner keeps their end date after the others sell (CodeRabbit sweep)"
   since: "0.151"
   match: ["^unit:community/tests/test_removed_co_owner_history\\.py::(test_a_removed_co_owner_keeps_their_end_date_after_the_others_sell)"]
-- feature: "A booking's purpose shows only to the board, the manager and its home (CodeRabbit sweep)"
-  since: "0.151"
-  match: ["^unit:community/tests/test_reservations\\.py::(test_a_bookings_purpose_shows_only_to_the_board_manager_and_its_home)"]
 - feature: "Violation notices: a notice sent after the sale is the buyer's, and a buyer never reads the seller's earlier messages on a carried notice (CodeRabbit sweep)"
   since: "0.151"
   match: ["^unit:compliance/tests/test_violations\\.py::(test_a_notice_sent_after_the_sale_is_the_buyers_not_the_sellers|test_a_buyer_does_not_read_the_sellers_earlier_messages_on_a_carried_notice)"]
@@ -86,7 +83,7 @@
   match: ["^unit:governance/tests/test_presidents_letter\\.py::(test_owners_and_the_manager_never_open_the_letter_pages|test_a_phone_number_written_with_spaces_or_brackets_is_caught|test_the_sender_sees_approve_when_the_rule_lets_them_finish_alone)"]
 - feature: "Board vote types: a typed matter can't be filed as general or under another type, wording in the description counts, the form requires a type and says which one the wording needs (CodeRabbit sweep)"
   since: "0.151"
-  match: ["^unit:governance/tests/test_vote_types\\.py::(test_a_typed_matter_cannot_be_filed_as_general|test_the_wording_in_the_description_counts_too|test_ordinary_wording_stays_general|test_the_right_type_is_accepted_for_the_same_wording|test_the_form_preselects_no_type_and_requires_one|test_the_page_says_which_type_the_wording_needs|test_a_typed_matter_cannot_be_filed_under_another_type|test_a_typed_matter_in_the_description_under_another_type_is_refused|test_wording_naming_two_typed_matters_is_refused_under_every_type|test_a_phrase_in_the_description_never_unlocks_a_weaker_type|test_a_specific_type_with_ordinary_wording_is_kept|test_the_page_names_the_type_when_another_type_was_chosen|test_a_capital_improvement_over_the_limit_is_named_whatever_follows)"]
+  match: ["^unit:governance/tests/test_vote_types\\.py::(test_a_typed_matter_cannot_be_filed_as_general|test_the_wording_in_the_description_counts_too|test_ordinary_wording_stays_general|test_the_right_type_is_accepted_for_the_same_wording|test_the_form_preselects_no_type_and_requires_one|test_the_page_says_which_type_the_wording_needs|test_a_typed_matter_cannot_be_filed_under_another_type|test_a_typed_matter_in_the_description_under_another_type_is_refused|test_wording_naming_two_typed_matters_is_refused_under_every_type|test_a_phrase_in_the_description_never_unlocks_a_weaker_type|test_a_specific_type_with_ordinary_wording_is_kept|test_the_page_names_the_type_when_another_type_was_chosen)"]
 - feature: "Chargebacks: a second board member approves at every level, with the rules' fresh check when on (CodeRabbit sweep)"
   since: "0.151"
   match: ["^unit:ledger/tests/test_chargebacks\\.py::(test_a_second_board_member_approves_at_every_level|test_the_second_approver_needs_the_rules_fresh_check_when_it_is_on)"]

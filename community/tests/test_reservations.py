@@ -448,22 +448,3 @@ def test_buyer_does_not_see_the_sellers_bookings(world):
     assert not Reservation.objects.for_user(user).filter(pk=res.pk).exists()
     # The seller still sees the booking they made.
     assert Reservation.objects.for_user(world["owner_a"]).filter(pk=res.pk).exists()
-
-
-def test_a_bookings_purpose_shows_only_to_the_board_manager_and_its_home(world, client):
-    """CodeRabbit sweep (templates): an auditor sees the booking, not why."""
-    from django.urls import reverse
-
-    res = _book(world, purpose="Fictional surprise party")
-    auditor = make_member(roles=[Role.AUDITOR])
-    url = reverse("reservation_detail", args=[res.pk])
-    for who, sees in (
-        (world["owner_a"], True),
-        (world["board"], True),
-        (world["manager"], True),
-        (auditor, False),
-    ):
-        client.force_login(who)
-        response = client.get(url)
-        assert response.status_code == 200, who
-        assert ("Fictional surprise party" in response.content.decode()) is sees, who

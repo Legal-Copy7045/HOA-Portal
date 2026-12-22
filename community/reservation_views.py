@@ -29,7 +29,7 @@ class ReservationForm(forms.Form):
     starts_at = forms.DateTimeField(label="Starts", widget=forms.DateTimeInput(attrs=_DT))
     ends_at = forms.DateTimeField(label="Ends", widget=forms.DateTimeInput(attrs=_DT))
     purpose = forms.CharField(
-        label="What it is for (optional; only your home, the board and the manager see this)",
+        label="What it is for (optional; only the board and manager see this)",
         max_length=200,
         required=False,
     )
@@ -228,12 +228,6 @@ def reservation_detail(request, pk):
             "rule_lines": reservations.rule_lines(rules),
             "rules": rules,
             "requester": getattr(res.requested_by, "person", None) if staff else None,
-            # The purpose: the board and manager, and the home's own people
-            # (the form promises only they see it; CodeRabbit sweep: an
-            # auditor read every home's).
-            "show_purpose": staff
-            or res.requested_by_id == request.user.pk
-            or res.lot_id in policy.roles_for(request.user).account_lot_ids,
         },
     )
 

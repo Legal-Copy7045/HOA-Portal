@@ -101,14 +101,7 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
     ),
     (
         "capital_improvement",
-        # Not one said to be under the limit ("(under the Declaration limit)",
-        # "below the spending limit"); "over the limit under section 7" still
-        # names one (CodeRabbit sweep: any later "under" let it through).
-        re.compile(
-            r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\s+(?:the\s+)?"
-            r"(?:declaration(?:'s)?\s+|spending\s+|\$[\d,]+\s+)?(?:limit|threshold|cap)\b)",
-            re.I,
-        ),
+        re.compile(r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\b)", re.I),
     ),
 )
 
