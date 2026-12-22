@@ -1,0 +1,90 @@
+{
+ "branch": "mail-local",
+ "reviewed_commit": "009fab437cc27642e02f0dc0807b0f6bf8f4bd77",
+ "reviewed_at": "2026-12-22 17:29 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5801",
+   "severity": "medium",
+   "title": "The one-owner rule leaves a co-owner with no notice when the emailed owner leaves the deed or can't be written to",
+   "file": "comms/owner_comms.py",
+   "line": 1239,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5802",
+   "severity": "low",
+   "title": "A mailing with a letter PostGrid or DocuPost never answered for can go into a combined mailing and be printed twice",
+   "file": "comms/combine.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5803",
+   "severity": "low",
+   "title": "After switching to printing by hand (or the feature off), a failed send can't be cleared: the button the refusal names is not shown",
+   "file": "comms/papermail_views.py",
+   "line": 661,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5804",
+   "severity": "low",
+   "title": "A scoping bypass is committed with the reason \"TODO\", which the scoping guard refuses",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5805",
+   "severity": "medium",
+   "title": "After 'I checked the dashboard' the next send reuses the key of a letter the person was told to cancel, so it is recorded as mailed but never printed",
+   "file": "comms/service_send.py",
+   "line": 281,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5806",
+   "severity": "medium",
+   "title": "When one letter of a failed send was already printed, the page says to mark the whole mailing as mailed",
+   "file": "comms/service_send.py",
+   "line": 501,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5807",
+   "severity": "medium",
+   "title": "The scoping allowlist entry for service_send.unchecked still says TODO, so the inventory test fails",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5808",
+   "severity": "low",
+   "title": "Switching to 'print and mail it yourself' hides the 'I checked' button while 'Not sending this' still demands it",
+   "file": "comms/papermail_views.py",
+   "line": 661,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5809",
+   "severity": "low",
+   "title": "A plain 'too many requests' refusal is reported as an unanswered letter that may still print",
+   "file": "comms/service_send.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+  }
+ ]
+}
