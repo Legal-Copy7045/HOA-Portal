@@ -458,6 +458,7 @@ def add_item(
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)
+        refuse_blanks(motion_text)  # its packet and notice print the motion
     locked = subject_lot is not None
     if locked and not private:
         private, private_topic = True, private_topic or "personnel"
@@ -567,12 +568,21 @@ def update_item(
         private, private_topic, private_reason, locked=item.private_locked
     )
     refuse_public_on_executive(private, item.meeting)
+    if item.meeting_id:
+        refuse_blanks(motion_text)
     with transaction.atomic():
         # Again under the item's lock, which a written consent's send takes
         # too: an edit never follows a consent sent meanwhile (Aikido #36).
         locked = AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if locked is None or locked.state not in EDITABLE or _open_consent(item) is not None:
             raise AgendaError("This item can no longer be changed.")
+        if locked.meeting_id:  # put on a meeting since the page was opened
+            refuse_public_on_executive(private, locked.meeting)
+            refuse_blanks(motion_text)
+        from governance.motion_draft import default_text
+
+        if (motion_text or "").strip() == default_text(locked.title):
+            motion_text = default_text(title)  # the portal's own words follow a new title
         _items().filter(pk=item.pk).update(
             title=title,
             description=(description or "").strip()[:5000],
@@ -833,8 +843,9 @@ def agree_reply(reply, *, actor, request=None):
     req = topic_request_for_item(item)
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        if req is None or req.state not in TOPIC_OPEN_STATES:
+        if req is None:
             raise AgendaError("This topic has already been answered.")
+        _lock_topic(req)
         if AgendaReplyAgreement.objects.filter(reply=reply).exists():
             raise AgendaError("This reply has already been agreed.")
         AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
@@ -849,6 +860,7 @@ def agree_reply(reply, *, actor, request=None):
             decided_at=timezone.now(),
         )
         _items().filter(pk=item.pk).update(offline=False)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.NOTED, "Closed with a reply to the owner")
         record_event(
             "agenda.topic_decided",
@@ -900,6 +912,13 @@ def topic_status(req) -> str:
     return req.get_state_display()
 
 
+def _end_consent(item, actor) -> None:
+    """The item is closed another way: an open written consent ends with it, never adopted."""
+    open_consent = _open_consent(item)
+    if open_consent is not None:
+        _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+
+
 def withdraw_item(item, *, actor, request=None) -> AgendaItem:
     require(actor, "agenda.send")
     _refuse_own(actor, item, "withdraw", request)  # D65, Aikido #7
@@ -907,9 +926,7 @@ def withdraw_item(item, *, actor, request=None) -> AgendaItem:
         raise AgendaError("This item is already closed.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
-        open_consent = _open_consent(item)
-        if open_consent is not None:
-            _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+        _end_consent(item, actor)
         _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
         req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
         if req is not None and req.state in TOPIC_OPEN_STATES:
@@ -1019,7 +1036,9 @@ def _doc_hashes(item) -> list[dict]:
 def draft_motion(item) -> str:
     if item.motion_text.strip():
         return item.motion_text
-    return f"Resolved, that the board approves: {item.title}."
+    from governance.motion_draft import default_text
+
+    return default_text(item.title)
 
 
 def next_board_meeting(item=None):
@@ -1045,6 +1064,7 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
     # 0.48.0: a source may refuse to be sent (a budget that does not
     # balance), and the figures sent are captured so that exactly those are
     # adopted (BUG-003).
@@ -1316,6 +1336,7 @@ def _check_for_meeting(item, meeting, actor, request) -> None:
     try:
         refuse_public_on_executive(item.private, meeting)
         refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(draft_motion(item))
     except AgendaError as exc:
         raise AgendaError(f"\u201c{item.title}\u201d: {exc}") from exc
     source = agenda_sources.source_for(item)
@@ -1906,6 +1927,18 @@ def refuse_owner_vote_words(text: str) -> None:
         )
 
 
+# A blank a drafted motion leaves for the board to complete (D-MOTION-DRAFT).
+# Also with a space after the bracket, or the closing bracket lost in an edit.
+UNFINISHED = re.compile(r"\[\s*(?:fill in\b[^\]\n]*\]?|removed\s*\])", re.I)
+
+
+def refuse_blanks(text: str) -> None:
+    """A motion with a blank still in it is never sent for approval or voted on."""
+    blank = UNFINISHED.search(text or "")
+    if blank:
+        raise AgendaError(f"Fill in the blanks in the motion first: {blank.group(0)[:120]}")
+
+
 def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
@@ -1937,6 +1970,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             raise AgendaError(reason)
     text = (motion_text or draft_motion(item)).strip()[:5000]
     refuse_owner_vote_words(text)
+    refuse_blanks(text)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:
@@ -3250,6 +3284,15 @@ def _tell_requester_accepted(req, meeting) -> None:
     )
 
 
+def _lock_topic(req) -> None:
+    """Inside the transaction: the item's row lock, always taken before the request changes,
+    then the request as it is now, so two answers at once never both count."""
+    _items().select_for_update(of=("self",)).get(pk=req.agenda_item_id)
+    req.refresh_from_db()
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("This request has already been answered.")
+
+
 def accept_topic(
     req, *, meeting, private: bool = False, private_topic: str = "", actor, request=None
 ):
@@ -3262,15 +3305,18 @@ def accept_topic(
     if meeting is None or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         raise AgendaError("Choose a scheduled board meeting.")
     _check_meeting_open(meeting)
-    item = req.agenda_item
-    private = private or item.private
-    private, topic, _reason = _clean_private(
-        private, private_topic or item.private_topic or "personnel", ""
-    )
-    # Checked before anything is saved or the owner is emailed.
-    refuse_public_on_executive(private, meeting)
-    refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
+        # Checked before anything is saved or the owner is emailed, on the rows as they are
+        # under the lock: never both on a meeting and out for written consent.
+        _lock_sendable(req.agenda_item)
+        _lock_topic(req)
+        item = _items().get(pk=req.agenda_item_id)
+        private, topic, _reason = _clean_private(
+            private or item.private, private_topic or item.private_topic or "personnel", ""
+        )
+        refuse_public_on_executive(private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(item.motion_text)  # the meeting's packet prints the motion
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),
@@ -3278,6 +3324,11 @@ def accept_topic(
             private_topic=topic,
             tags="" if private else item.tags,
         )
+        if item.state != AgendaState.PROPOSED:
+            # A written consent failed or lapsed: the meeting may decide it now.
+            state = AgendaState.SENT if item.needs_decision else AgendaState.PROPOSED
+            when = _day(timezone.localdate(meeting.starts_at))
+            _set_state(item, state, f"On the agenda of the meeting of {when}")
         TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
             state=TopicRequestState.ACCEPTED, decided_by=actor, decided_at=timezone.now()
         )
@@ -3304,12 +3355,14 @@ def decline_topic(req, *, reason: str, actor, request=None):
     if not reason:
         raise AgendaError("Tell the owner why the board declines it.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("decline").filter(pk=req.pk).update(
             state=TopicRequestState.DECLINED,
             decline_reason=reason,
             decided_by=actor,
             decided_at=timezone.now(),
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Owner's topic declined")
         record_event(
             "agenda.topic_decided",
@@ -3338,9 +3391,11 @@ def withdraw_topic(req, *, actor, request=None):
     if req.state not in TOPIC_OPEN_STATES:
         raise AgendaError("The board has already answered this request.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
             state=TopicRequestState.WITHDRAWN
         )
+        _end_consent(req.agenda_item, actor)
         _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Withdrawn by the owner")
         record_event(
             "agenda.topic_decided",

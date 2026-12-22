@@ -1837,11 +1837,14 @@ def items_for(user) -> list[Item]:
     out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
-    from core import browser_ops, recovery_kit
+    from core import browser_ops, emergency_sheet, recovery_kit
 
     out.extend(browser_ops.board_items(user))
     out.extend(browser_ops.update_items(user))
     out.extend(recovery_kit.board_items(user))
+    # The printed emergency sheet: out of date, not in its envelope yet, or
+    # its handwritten part due for a look (D-EMERGENCY-SHEET).
+    out.extend(emergency_sheet.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))

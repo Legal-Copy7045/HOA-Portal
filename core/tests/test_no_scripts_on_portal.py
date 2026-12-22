@@ -24,6 +24,10 @@ PATTERN = re.compile(
     r"|/etc/|/var/|\.env\b|\bssh\b|\bbash\b",
     re.IGNORECASE,
 )
+# The printed emergency sheet (D-EMERGENCY-SHEET, owner 2026-12-22) names the commands to
+# type when no page opens. Its page and emails still name none: test_emergency_sheet.py
+# (test_the_page_names_no_command, test_the_email_goes_once_then_monthly_and_names_the_part).
+ALLOWED_FILES = {"core/emergency_sheet.py"}
 ALLOWED_DIRS = {
     "docs",
     "infra",
@@ -47,6 +51,7 @@ def _skipped(path: Path) -> bool:
     parts = set(path.relative_to(ROOT).parts)
     return (
         bool(parts & ALLOWED_DIRS)
+        or path.relative_to(ROOT).as_posix() in ALLOWED_FILES
         or path.name.startswith("test_")
         or path.name
         in {

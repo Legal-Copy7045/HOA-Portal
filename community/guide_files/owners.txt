@@ -138,7 +138,7 @@ If your community has switched them on, **Vendor reviews** under Community lists
 ## Your profile
 
 ### How the association reaches you
-Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choose once how to get [[Notices, statements and letters]]: by email or by mail on paper. [[Edit contact details]] changes your emails, phones and mailing address.
+Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choose once how to get [[Notices, statements and letters]]: by email or by mail on paper. Under [[Contact details]], [[Edit contact details]] changes your emails, phones and mailing address.
 
 ![My profile: how the association reaches you](owners-profile)
 
