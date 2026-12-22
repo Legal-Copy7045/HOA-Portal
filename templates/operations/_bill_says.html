@@ -5,7 +5,7 @@
   <dt>Dated</dt><dd>{% if bill.invoice_date %}{{ bill.invoice_date|date:"M j, Y" }}{% else %}not clear{% endif %}</dd>
   <dt>Due</dt><dd>{% if bill.due_date %}{{ bill.due_date|date:"M j, Y" }}{% else %}not found{% endif %}</dd>
   {% if bill.period_start %}<dt>Covers</dt><dd>{{ bill.period_start|date:"M j, Y" }} to {{ bill.period_end|date:"M j, Y" }}</dd>{% endif %}
-  <dt>This bill's charges</dt><dd class="num">{% if bill.total_cents %}{{ bill.total_cents|cents }}{% else %}not clear{% endif %}</dd>
-  {% if bill.previous_balance_cents %}<dt>From an earlier bill</dt><dd class="num">{{ bill.previous_balance_cents|cents }}</dd>{% endif %}
+  <dt>This bill's charges</dt><dd>{% if bill.total_cents %}{{ bill.total_cents|cents }}{% else %}not clear{% endif %}</dd>
+  {% if bill.previous_balance_cents %}<dt>From an earlier bill</dt><dd>{{ bill.previous_balance_cents|cents }}</dd>{% endif %}
   <dt>Pay to</dt><dd>{% if bill.pay_to_name or bill.pay_to_address %}{{ bill.pay_to_name }}{% if bill.pay_to_name and bill.pay_to_address %}, {% endif %}{{ bill.pay_to_address }}{% else %}not found{% endif %}</dd>
 </dl>

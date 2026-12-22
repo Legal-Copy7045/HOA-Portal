@@ -3747,3 +3747,4 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .bill-caution { min-width: 0; margin: 0 0 1rem; }
 .bill-caution > div { min-width: 0; overflow-wrap: anywhere; }
 .bill-caution .choice { margin-top: .4rem; }
+.bill-read { margin-bottom: 1rem; }

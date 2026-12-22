@@ -7,7 +7,6 @@ replaced), and the bills are made up here with fictional values.
 from __future__ import annotations
 
 import datetime
-import io
 import logging
 
 import pytest
@@ -25,6 +24,7 @@ from documents import attachments as attachments_mod
 from documents.models import Attachment, ScanResult
 from documents.services import DocumentError
 from operations import bill_reader, bills, reimbursements, services, spending
+from operations.demo_files import text_pdf
 from operations.models import (
     BillReading,
     BillState,
@@ -44,16 +44,10 @@ DAY = datetime.date(2026, 6, 10)
 
 def bill_pdf(*lines, name="bill.pdf") -> SimpleUploadedFile:
     """A made-up one-page bill with its own text."""
-    from reportlab.pdfgen import canvas
-
-    out = io.BytesIO()
-    page = canvas.Canvas(out, invariant=1)
-    for i, line in enumerate(
-        lines or (LAWNS, "Invoice PL-207", "Dated June 10, 2026", "Total due $1,250.00", ADDRESS)
-    ):
-        page.drawString(50, 750 - 16 * i, line)
-    page.save()
-    return SimpleUploadedFile(name, out.getvalue(), content_type="application/pdf")
+    lines = lines or (
+        LAWNS, "Invoice PL-207", "Dated June 10, 2026", "Total due $1,250.00", ADDRESS
+    )  # fmt: skip
+    return text_pdf(name, lines)
 
 
 def answer(**over) -> dict:
@@ -325,7 +319,7 @@ def test_upload_reads_the_bill_and_enters_nothing(w, reader, caplog):
         assert value not in said
 
 
-@pytest.mark.parametrize("scan", [ScanResult.ERROR, ScanResult.NOT_SCANNED])
+@pytest.mark.parametrize("scan", [ScanResult.ERROR, ScanResult.UNSCANNED])
 def test_a_file_without_a_clean_scan_is_never_sent(w, reader, monkeypatch, scan):
     monkeypatch.setattr(attachments_mod, "scan", lambda f: (scan, "test"))
     reading = bills.upload(bill_pdf(), actor=w["board"])
