@@ -374,7 +374,9 @@ def test_nothing_is_put_on_the_owner_any_more(w):
     items = [
         i
         for i in my_items.items_for(w["owner"])
-        if i.area != "Sign-in and security" and i.title != "Finish getting started"
+        if i.area != "Sign-in and security"
+        and i.title != "Finish getting started"
+        and not i.title.startswith("Finish setting up")
     ]
     assert items == []
     req.refresh_from_db()

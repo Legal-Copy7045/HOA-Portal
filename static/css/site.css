@@ -1000,6 +1000,24 @@ html[data-theme="dark"] .wp-radar-dark { display: block; }
 .reveal-password .when-shown, .reveal-password[aria-pressed="true"] .when-hidden { display: none; }
 .reveal-password[aria-pressed="true"] .when-shown { display: inline; }
 
+/* Signature pictures (D-ESIGN-ART): the choice on the signing page and My signature.
+   The pictures are dark ink, so they sit on white paper in both color modes. */
+.signature-pick { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; }
+.signature-pick legend { font-weight: 600; padding: 0 4px; }
+.signature-options { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.signature-option { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
+.signature-option:has(input:checked) { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); }
+/* The picture wraps under its label on a phone, never past the box. */
+.signature-option .signature-img { flex: 0 1 auto; min-width: 0; }
+.signature-option .small { flex: 1 1 12em; }
+.signature-img, .signature-saved { background: var(--paper, #fff); border-radius: 4px; padding: 2px 4px; max-width: 100%; }
+.signature-img { max-height: 54px; height: auto; object-fit: contain; object-position: left center; justify-self: start; }
+/* A long fingerprint or code wraps on a phone rather than widening the page. */
+p code { overflow-wrap: anywhere; }
+.signature-saved { max-height: 80px; padding: 6px 10px; }
+.signature-pad { margin-top: 10px; }
+.signature-pad canvas { width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: var(--paper, #fff); color: var(--paper-ink, #111827); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); touch-action: none; display: block; }
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
@@ -3703,6 +3721,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .wp-bar { display: block; width: 100%; height: 6px; }
 .wp-bar-bg { fill: var(--line); }
 .wp-bar-fg { fill: var(--warning); }
+
 /* Scanned governing documents (D-SCAN-TEXT): the board's check list. The words the two readings
    disagree on are marked (bold and underlined as well as tinted, so it never relies on color);
    the page picture sits beside the lines on a wide screen and above them on a phone. */

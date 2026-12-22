@@ -345,6 +345,10 @@ SUBPAGES = {
     "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
+    # D-LETTERS: a letter's page and its writing pages open from Board letters.
+    "board_letters": ["board_letter", "board_letter_new", "board_letter_edit"],
+    # D-ESIGN-ART: My signature opens from My profile.
+    "my_profile": ["my_signature"],
     # The Annual Board Letter (D128): a year's letter and its sign-off page.
     "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
@@ -664,6 +668,15 @@ SECTION_HUBS = {
                 "signature",
                 "esign.view",
                 "Documents to sign and standing acknowledgments.",
+                False,
+            ),
+            # D-LETTERS: letters to people and companies outside the owner list.
+            (
+                "Board letters",
+                "board_letters",
+                "email",
+                "letters.view",
+                "Write a letter, agree the wording, sign it here and mail it.",
                 False,
             ),
         ],

@@ -212,7 +212,8 @@ def test_parallel_flow_produces_the_signed_pdf_with_certificate_and_footers(
     assert envelope.original_sha256 in certificate
     for user in (signer1, signer2):
         assert name_of(user) in certificate
-    assert "authenticator app" in certificate
+    assert "while signed in to my own portal account" in certificate
+    assert "confirmed with my passkey" not in certificate
     assert "not digitally sealed" in certificate
     assert "73 P.S." in certificate
     # The original pages are kept (their own text still there).
@@ -220,6 +221,35 @@ def test_parallel_flow_produces_the_signed_pdf_with_certificate_and_footers(
     # Everyone is told, with a link to their copy.
     assert {m.to[0] for m in mail.outbox} >= {signer1.email, signer2.email, board.email}
     assert any(reverse("signature_signed", args=[envelope.pk]) in m.body for m in mail.outbox)
+
+
+def test_the_consent_wording_is_versioned_and_never_rewrites_a_past_consent(
+    client, monkeypatch, board, signer1, signer2, library_doc, no_network
+):
+    """D-CONSENT-WORDING (2026-12-21): the current wording describes what
+    happens since D168 (the name typed while signed in, no passkey check);
+    a signature keeps the version it agreed to, and the certificate prints
+    the wording of every version its signers agreed to."""
+    assert "passkey" not in esign.CONSENT_TEXT
+    assert "authenticator" not in esign.CONSENT_TEXT
+    assert esign.CONSENT_TEXTS[esign.CONSENT_VERSION] == esign.CONSENT_TEXT
+    assert "confirmed with my passkey" in esign.CONSENT_TEXTS["2026-11-29"]
+    envelope = send(board, library_doc, [signer1, signer2])
+    monkeypatch.setattr(esign, "CONSENT_VERSION", "2026-11-29")
+    sign_via_page(client, signer2, envelope)
+    monkeypatch.undo()
+    sign_via_page(client, signer1, envelope)
+    versions = dict(
+        SignatureEvent.objects.filter(envelope=envelope, kind=EventKind.SIGNED).values_list(
+            "actor_id", "consent_version"
+        )
+    )
+    assert versions == {signer2.pk: "2026-11-29", signer1.pk: esign.CONSENT_VERSION}
+    certificate = " ".join(page_texts(signed_bytes(envelope))[2:])
+    assert "Wording 2026-11-29" in certificate
+    assert f"Wording {esign.CONSENT_VERSION}" in certificate
+    assert "confirmed with my passkey" in certificate
+    assert "while signed in to my own portal account" in certificate
 
 
 def test_sequential_order_asks_the_next_signer_only_after_the_previous_signs(
@@ -640,10 +670,11 @@ def test_verification_genuine_original_and_unknown(client, completed, no_network
     assert 'data-testid="verify-unreadable"' in page
     assert Document.objects.unscoped("t").count() == documents_before  # nothing stored
     assert AuditEvent.objects.filter(action="esign.verified", metadata__outcome="genuine").exists()
-    # A board-only document's title is not shown to an owner for a copy they do not hold.
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): the code of a completed signing
+    # names its title to whoever holds it, as the public Verify page does.
     client.force_login(owner)
     page = client.get(reverse("signature_verify"), {"ref": completed.ref}).content.decode()
-    assert 'data-testid="verify-by-id"' in page and completed.title not in page
+    assert 'data-testid="verify-by-id"' in page and completed.title in page
     page = client.get(reverse("signature_verify"), {"ref": "S-2222222222"}).content.decode()
     assert 'data-testid="verify-no-id"' in page
 
@@ -935,7 +966,7 @@ def test_audit_carries_ids_only_and_no_ip_for_signatures(client, board, signer1,
             client.get(reverse("signature_original", args=[envelope.pk]))
         assert AuditEvent.objects.filter(action=action).exists(), action
     signed_event = AuditEvent.objects.get(action="esign.signed")
-    assert set(signed_event.metadata) <= {"envelope_id", "slot_id", "method"}
+    assert set(signed_event.metadata) <= {"envelope_id", "slot_id", "method", "picture"}
     assert not AuditEventNetwork.objects.filter(event=signed_event).exists()
     for event in AuditEvent.objects.filter(action__startswith="esign."):
         text = str(event.metadata)
@@ -1016,11 +1047,12 @@ def test_the_signing_as_line_is_shown_recorded_and_on_the_certificate(
     client.force_login(board)
     page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
     assert 'data-testid="verify-signers"' in page and f"Director, {assoc}" in page
-    # An owner looking the ID up sees no signers.
+    # D-VERIFY-PUBLIC (owner card 2026-12-21): anyone holding a completed
+    # signing's code sees its signers, as on the public Verify page.
     owner = make_member(lots=[LotFactory(street_address="6 Lookup Lane")])
     client.force_login(owner)
     page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
-    assert "verify-signers" not in page and "Signing as" not in page
+    assert 'data-testid="verify-signers"' in page
 
 
 def test_a_committee_slot_signs_as_a_member_of_the_committee(client, board, library_doc):

@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1380
+# highest issued: MAN-1444
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -644,3 +644,7 @@ MAN-1380: "scanned governing documents read and checked"
 MAN-1370: "passkey on this device, remembered device and staying signed in"
 MAN-1371: "sign-in insights and removing passwords"
 MAN-1372: "fewer setup nudges: finish setting up waits for the next visit"
+MAN-1441: "draw and adopt a signature on a phone and sign with it"
+MAN-1442: "stamped signature reads in Adobe and a phone viewer"
+MAN-1443: "board letter agreed signed and mailed"
+MAN-1444: "public verify page from outside the portal"

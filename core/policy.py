@@ -671,6 +671,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "esign.send": frozenset({BOARD}),
     "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
     "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
+    # Board letters (D-LETTERS): letters to people outside the owner list,
+    # written, agreed, signed (esign) and mailed by the board.
+    "letters.view": frozenset({BOARD}),
+    "letters.write": frozenset({BOARD}),
+    "letters.agree": frozenset({BOARD}),
     # Incident response (D108): the board and sysadmins declare and work an
     # incident; the auditor reads it. No owner data on these pages.
     "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),

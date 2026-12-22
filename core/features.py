@@ -761,19 +761,36 @@ FEATURES: list[Feature] = [
         "esign",
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
-        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
+        "minutes sign-off...); signers type their full name while signed in, and the "
         "signed PDF with its certificate page is filed in the library. Anyone signed in can "
-        "check a copy on Verify a signed document.",
+        "check a copy on Verify a signed document, and anyone holding a signed PDF can "
+        "check it at /verify/ without signing in. Signers add a signature picture (their name "
+        "in a handwriting style, or drawn). Board letters to outside people and companies are "
+        "written, agreed, signed and mailed here too.",
         {
             "signatures",
             "signature_new",
             "signature_standing",
             "signature_verify",
+            # D-VERIFY-PUBLIC: the no-sign-in Verify page.
+            "public_verify",
             "signature_sign",
             "signature_detail",
             "signature_action",
             "signature_original",
             "signature_signed",
+            # D-ESIGN-ART: the signer's own signature picture.
+            "my_signature",
+            "signature_style_preview",
+            "signature_picture",
+            # D-LETTERS: board letters, agreed, signed here and mailed.
+            "board_letters",
+            "board_letter_new",
+            "board_letter",
+            "board_letter_edit",
+            "board_letter_action",
+            "board_letter_preview",
+            "board_letter_signed",
         },
     ),
 ]
