@@ -30,17 +30,21 @@ from __future__ import annotations
 
 import datetime
 import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Min
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from accounts import services
 from accounts.models import Invitation, InvitationChannel
 from audit.services import record_event
+from core import locks
 from core.policy import require
 from core.scoping import system_access
 
@@ -81,6 +85,8 @@ FILTERS = (
 )
 NEXT_SIZES = (10, 20)
 MAX_BATCH = 200
+# An owner whose letter went to Paper mail in the last days gets no second one.
+LETTER_REMAIL_DAYS = 30
 
 # The printed letter's code: 16 characters of an alphabet without 0/O and
 # 1/I/L look-alikes (31 symbols, about 79 bits), typed in groups of four.
@@ -598,6 +604,36 @@ def weekly_board_nudge(now=None) -> int:
 # --- Printed letters (feature paper_invitations) --------------------------------
 
 
+_same_code: ContextVar[str] = ContextVar("rollout_same_code", default="")
+
+
+@contextmanager
+def code_for(key: str):
+    """Inside the block a printed letter's code follows from ``key`` (the
+    print-and-mail service's own key for that letter) and the server's secret:
+    a send that stopped after the service took the letter makes the same code
+    again, so the letter already printing still works."""
+    token = _same_code.set(key)
+    try:
+        yield
+    finally:
+        _same_code.reset(token)
+
+
+def _letter_code() -> str:
+    key = _same_code.get()
+    if not key:
+        return new_code()
+    digest = salted_hmac("accounts.rollout.letter_code", key, algorithm="sha256").digest()
+    # 31 letters and digits: 32 bytes for 16 places keeps the bias negligible.
+    number = int.from_bytes(digest, "big")
+    out = []
+    for _ in range(CODE_LENGTH):
+        number, place = divmod(number, len(CODE_ALPHABET))
+        out.append(CODE_ALPHABET[place])
+    return "".join(out)
+
+
 def new_code() -> str:
     return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
 
@@ -807,7 +843,7 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     if final:
         if inv.status in ("accepted", "revoked", "expired"):
             raise RolloutError("This invitation can no longer be used.")
-        code = new_code()
+        code = _letter_code()
         with transaction.atomic():
             _share_code(siblings, code)
     with system_access("printed invitation: names"):
@@ -824,18 +860,72 @@ def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=
     made only then, so the letter the service prints is the one that
     works), otherwise waiting in Paper mail, where printing it makes the
     code. Nothing needs to come back: the owner signs up with the code or
-    the QR link. Returns counts and the mailing ids."""
-    from comms import document_send, mailhold
-
+    the QR link. One batch at a time, and an owner whose letter is already in
+    Paper mail or on its way gets no second one, which would stop the code in
+    the first (``recent``). Returns counts and the mailing ids."""
     _require_letters(actor)
     require(actor, "mail.print")
+    # A session lock, not a transaction: the letters the service took stay
+    # recorded whatever happens to the rest of the batch.
+    keys = [locks.table_key("rollout_mail_letters"), 0]
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", keys)
+        if not cursor.fetchone()[0]:
+            raise RolloutError(
+                "Invitation letters are being sent right now. Paper mail shows each one; "
+                "wait until they are done before sending more."
+            )
+    try:
+        return _mail_letters(person_ids, mail_class=mail_class, actor=actor, request=request)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", keys)
+
+
+def _letter_under_way(entry) -> bool:
+    """The owner's open invitation is in a Paper mail letter of the last
+    ``LETTER_REMAIL_DAYS`` that was not closed as not sent."""
+    from comms import document_send
+
+    inv = entry["invitation"]
+    if inv is None or inv.channel != InvitationChannel.PAPER:
+        return False
+    if inv.status not in ("queued", "pending"):  # queued: its code is made when it prints
+        return False
+    since = timezone.now() - datetime.timedelta(days=LETTER_REMAIL_DAYS)
+    keys = {inv.pk}
+    if inv.letter_lot_id and inv.token_hash:
+        # The mailing names one of the home's owners and its letter covers them
+        # all, also once that one's own invitation is replaced.
+        with system_access("printed invitation: one letter"):
+            keys |= set(
+                Invitation.objects.filter(
+                    channel=InvitationChannel.PAPER,
+                    letter_lot_id=inv.letter_lot_id,
+                    token_hash=inv.token_hash,
+                ).values_list("pk", flat=True)
+            )
+    return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
+
+
+def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
+    from comms import document_send, mailhold
+
     wanted = _ids(person_ids)
     ov = overview()
     chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
     if not chosen:
         raise RolloutError("Choose owners with no email or a bouncing email and no login.")
     out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
-    for lot, group in home_groups(chosen[:MAX_BATCH]):
+    fresh = [e for e in chosen if not _letter_under_way(e)]
+    out["recent"] = len(chosen) - len(fresh)
+    if not fresh:
+        raise RolloutError(
+            "Nothing was sent: these owners already have an invitation letter in Paper mail or "
+            "on its way. If it is still waiting there, mark it as not sent to make a new one; if "
+            "it was mailed and got lost, use Print letters."
+        )
+    for lot, group in home_groups(fresh[:MAX_BATCH]):
         # One letter per home (D-OWNER-SETUP): its owners share one code.
         invs = _home_invitations(lot, group, actor=actor, request=request)
         out["skipped"] += len(group) - len(invs)
@@ -989,12 +1079,14 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ("subheading", term_text("Paying your {term}")),
     ]
     if online_payments_enabled():
+        from ledger.go_live import online_from
+
         out.append(
             (
                 "para",
                 # Online first (owner 2026-12-04).
-                "**Pay online, the quickest way:** in the owner portal, use **Pay now** on My "
-                f"account to pay {ONLINE_METHODS}."
+                f"**Pay online{online_from()}, the quickest way:** in the owner portal, use "
+                f"**Pay now** on My account to pay {ONLINE_METHODS}."
                 + (
                     " Or set up autopay there so your charges are paid automatically when due."
                     if autopay_on()
@@ -1055,8 +1147,16 @@ def record_mailed(invitation_ids, *, actor, request=None) -> int:
     """The board posted the letters: record them as mailed (the roll-out's
     "Letter mailed"). Returns how many."""
     _require_letters(actor)
-    wanted = _ids(invitation_ids)
-    now = timezone.now()
+    return _mark_mailed(_ids(invitation_ids), when=timezone.now(), by=actor, request=request)
+
+
+def letter_went_out(inv: Invitation, when, by=None) -> int:
+    """The Paper mail letter of ``inv`` was mailed, by hand or by the
+    print-and-mail service (``Document.after_mailed``)."""
+    return _mark_mailed({inv.pk}, when=when, by=by, request=None)
+
+
+def _mark_mailed(wanted: set[int], *, when, by, request) -> int:
     with transaction.atomic(), system_access("record letters mailed"):
         # A home's letter covers its owners (D-OWNER-SETUP): mark them all.
         hashes = set(
@@ -1077,13 +1177,13 @@ def record_mailed(invitation_ids, *, actor, request=None) -> int:
             .filter(pk__in=wanted, channel=InvitationChannel.PAPER, mailed_at__isnull=True)
         )
         for inv in rows:
-            inv.mailed_at = now
-            inv.mailed_by = actor
+            inv.mailed_at = when
+            inv.mailed_by = by
             inv.save(update_fields=["mailed_at", "mailed_by"])
         if rows:
             record_event(
                 "invite.letters_mailed",
-                actor=actor,
+                actor=by,
                 request=request,
                 metadata={"count": len(rows)},
             )

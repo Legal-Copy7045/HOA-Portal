@@ -244,7 +244,9 @@ def how_to_pay() -> str:
     from payments.services import autopay_on, online_payments_enabled
 
     if online_payments_enabled():
-        return "The quickest way to pay is online" + (
+        from ledger.go_live import online_from
+
+        return f"The quickest way to pay{online_from()} is online" + (
             ", where you can also set up autopay so it is paid automatically."
             if autopay_on()
             else "."

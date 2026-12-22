@@ -22,6 +22,7 @@
     var ctx = canvas.getContext("2d");
     var strokes = [];
     var current = null;
+    var pointer = null; // the finger or pen drawing now: a second one is ignored
     var points = 0;
     drawOption.hidden = false;
 
@@ -55,9 +56,11 @@
     }
 
     canvas.addEventListener("pointerdown", function (event) {
+      if (current) return;
       if (points >= MAX_POINTS || strokes.length >= MAX_STROKES) return;
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
+      pointer = event.pointerId;
       var p = at(event);
       current = [p[0], p[1]];
       strokes.push(current);
@@ -68,7 +71,7 @@
       dot(p);
     });
     canvas.addEventListener("pointermove", function (event) {
-      if (!current || points >= MAX_POINTS) return;
+      if (!current || event.pointerId !== pointer || points >= MAX_POINTS) return;
       event.preventDefault();
       var p = at(event);
       var n = current.length;
@@ -79,15 +82,16 @@
       current.push(p[0], p[1]);
       points++;
     });
-    function end() {
-      if (!current) return;
-      current = null;
+    function end(event) {
+      if (!current || event.pointerId !== pointer) return;
+      current = pointer = null;
       save();
     }
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointerleave", end);
     clear.addEventListener("click", function () {
+      current = pointer = null;
       strokes = [];
       points = 0;
       ctx.clearRect(0, 0, canvas.width, canvas.height);

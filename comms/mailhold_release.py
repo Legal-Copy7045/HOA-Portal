@@ -79,6 +79,10 @@ REASONS = {
         "prepare it again if it is still needed"
     ),
     "not_sent": "the channel did not send it",
+    "needs_price": (
+        "DocuPost's price must be confirmed first: open the mailing on Paper mail, get the "
+        "price and send it"
+    ),
     "unreadable": "the kept copy could not be opened",
     "hold_on": "the message hold was switched on again",
     "gone": "nothing was kept",
@@ -768,11 +772,21 @@ def _send_email(content: dict) -> bool:
         return bool(message.send())
 
 
+def _hold_came_back(release) -> bool:
+    """The hold is on, or was switched on again after this decision (D178:
+    the rest of the release then stops for good). Mail opened once more is a
+    new decision, about what was held since; it never restarts this one."""
+    from comms.models import MailHold
+
+    row = MailHold.get()
+    return row.on or row.since > release.decided_at
+
+
 def _release_one(release, held, payload) -> tuple[str, str]:
     """(outcome, reason) for one chosen message: sent, or skipped."""
     from comms import mailhold
 
-    if mailhold.applies() and mailhold.setting_on():
+    if mailhold.applies() and _hold_came_back(release):
         return "skipped", "hold_on"
     if payload is None or not payload.kept:
         return "skipped", "gone"
@@ -930,17 +944,30 @@ def _for_owners_now(mailing, *, actor):
 def _release_paper(release, content: dict) -> tuple[str, str]:
     """Queue the same mailing's send again through the print service (its
     own page then follows it; the service's plan reads the addresses now)."""
+    from comms import papermail, print_mail
     from comms.models import Mailing
 
     with system_access("held paper: mailing"):
         mailing = Mailing.objects.filter(pk=content["mailing_id"]).first()
     if mailing is None:
         return "skipped", "paper_refused"
+    with system_access("held paper: mailing"):
+        done = papermail.closing_event(mailing) or print_mail.provider_mailing(mailing)
+    if done is not None:  # mailed, called off or sent while it was held
+        return "skipped", "paper_refused"
     with transaction.atomic():
         sid = transaction.savepoint()
         made = _for_owners_now(mailing, actor=release.decided_by)
         if made is None:
             return "skipped", "owner_changed"
+        if print_mail.provider() == print_mail.DOCUPOST:
+            # Nobody has seen today's price: a person confirms it on the
+            # mailing's own page, never this job. The mailing stays open on
+            # Paper mail; one made again for new owners is prepared again.
+            if made.pk != mailing.pk:
+                transaction.savepoint_rollback(sid)
+                return "skipped", "owner_changed"
+            return "skipped", "needs_price"
         outcome = _queue_paper(made, release, content)
         if outcome[0] != "released" and made.pk != mailing.pk:
             # The remade copy never lingers on Paper mail (review BUG-001).

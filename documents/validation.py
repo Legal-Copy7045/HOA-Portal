@@ -8,10 +8,12 @@ table, never from the browser.
 from __future__ import annotations
 
 import codecs
+import lzma
 import os
 import re
 import unicodedata
 import zipfile
+import zlib
 from dataclasses import dataclass, replace
 
 from django.conf import settings
@@ -171,6 +173,18 @@ def _check_text(uploaded, encodings=("utf-8",)) -> None:
             uploaded.seek(0)
 
 
+# What reading a damaged, encrypted or oddly packed archive raises.
+ARCHIVE_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+
 def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
     name = (uploaded.name or "").lower()
     ext = name.rsplit(".", 1)[-1] if "." in name else ""
@@ -196,7 +210,7 @@ def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
         try:
             with zipfile.ZipFile(uploaded) as archive:
                 problem = _office_problem(archive, kind)
-        except zipfile.BadZipFile as exc:
+        except ARCHIVE_ERRORS as exc:
             raise UploadRejected("The file's contents do not match its type.") from exc
         finally:
             uploaded.seek(0)

@@ -65,6 +65,7 @@ from comms.models import (
     ThreadParticipantEnd,
 )
 from core import policy
+from core.locks import lock
 from core.scoping import system_access
 from core.site_name import short_name
 
@@ -513,6 +514,13 @@ def reply(
         raise _error("Give a name only when you add exactly one outside address.")
     added_people, added_codes = [], []
     with transaction.atomic():
+        # Two replies at once never add the same person or address twice: a
+        # second row would keep them on the thread after they were removed.
+        lock(ThreadParticipant, f"{kind}:{obj.pk}")
+        if who.outside_count:
+            # Counted again while nobody else adds one here or by this person.
+            lock(ThreadOutsideCode, f"by:{actor.pk}")
+            _check_caps(kind, obj, who, actor)
         for person in who.members:
             row, new = _add_participant(person, kind, obj.pk, actor)
             if new:
