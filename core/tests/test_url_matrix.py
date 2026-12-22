@@ -842,6 +842,7 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    "agenda_vote_record": ("POST", "agenda_item"),
     # D204: put a violation (or another record source) on the board agenda.
     "agenda_source_put": ("POST", "violation_b"),
     # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET

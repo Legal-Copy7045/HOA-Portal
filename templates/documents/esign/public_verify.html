@@ -7,20 +7,23 @@
   {% else %}
   {% if answer %}
     {% if answer.genuine %}
-    <div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the signed document the portal recorded.{% else %}This code belongs to a completed signing. To check that your copy was not changed, upload the file.{% endif %}</span></div>
+    {% if answer.kind == "record" %}<div class="alert success" role="status" data-testid="verify-record-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the board vote record the portal made.{% else %}This code belongs to a board vote record. To check that your copy was not changed, upload the file.{% endif %}</span></div>
+    {% else %}<div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the signed document the portal recorded.{% else %}This code belongs to a completed signing. To check that your copy was not changed, upload the file.{% endif %}</span></div>{% endif %}
     <section class="card"><dl class="facts">
       <dt>Document</dt><dd data-testid="verify-title">{{ answer.title }}</dd>
-      <dt>{% if answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
+      <dt>{% if answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
+      {% if answer.outcome %}<dt>Outcome</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
+      {% if answer.votes %}<dt>Votes</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
       {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
     </dl></section>
     {% else %}
-    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing has that code. Check it against the certificate page.{% endif %}</span></div>
+    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing or board vote record has that code. Check it against the certificate page or the record's footer.{% endif %}</span></div>
     {% endif %}
   {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <p>Check a PDF signed through {{ SITE_NAME|default:"the association's portal" }}. The file is checked in memory and never kept.</p>
   <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
     <div class="field"><label for="id_copy">The signed PDF (up to {{ max_mb }} MB)</label><input type="file" id="id_copy" name="copy" accept="application/pdf,.pdf"></div>
-    <div class="field"><label for="id_code">Or the code on its certificate page</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
+    <div class="field"><label for="id_code">Or the code on its certificate page or footer</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
     <div class="form-actions"><button type="submit" class="block" data-testid="verify-button">Check</button></div>
   </form>
   {% endif %}

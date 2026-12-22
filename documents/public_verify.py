@@ -10,6 +10,10 @@ the document's title, each signer's name and office and the date it was
 completed, or "no match". Nothing else: no file, no original's fingerprint,
 no unfinished signing, no comparison of a changed copy (signed in, Verify
 says what differs). Rate limited per client; audited without the address.
+
+A board vote record (D-VOTE-RECORD, ``R-`` code) is checked the same way:
+genuine with the decision's title, outcome and each member's name, office
+that day and vote; an executive-session decision's record is "no match".
 """
 
 from __future__ import annotations
@@ -31,6 +35,11 @@ class Answer:
     title: str = ""
     completed_on: object = None
     signers: list[tuple[str, str]] = field(default_factory=list)  # (name, office or capacity)
+    # D-VOTE-RECORD: a board vote record ("record"): its outcome line and
+    # each member's (name, office that day, vote).
+    kind: str = "signing"
+    outcome: str = ""
+    votes: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 def _signed(envelope: SignatureEnvelope) -> SignedDocument | None:
@@ -51,15 +60,48 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
     return Answer(True, by, title=envelope.title, completed_on=signed.created_at, signers=signers)
 
 
-def _record(outcome: str, envelope, request) -> None:
+def _record(outcome: str, envelope, request, *, vote_record=None) -> None:
     # No request: the audit keeps no address and no signed-in name for an
     # anonymous page's check (only the outcome and the signing's id).
+    metadata = {"outcome": outcome, "envelope_id": envelope.pk if envelope else None}
+    if vote_record is not None:
+        metadata["record_id"] = vote_record.pk
     record_event(
         "esign.verified",
         actor=None,
         request=None,
         target=envelope,
-        metadata={"outcome": outcome, "envelope_id": envelope.pk if envelope else None},
+        metadata=metadata,
+    )
+
+
+def _vote_record(record, by: str, request) -> Answer:
+    """A board vote record (D-VOTE-RECORD). An executive-session decision's
+    is never confirmed here: the same "no match" as a file never made, so
+    the public page names no private decision."""
+    from governance import vote_record
+
+    if vote_record.is_private(record):
+        _record("public_no_match", None, request)
+        return Answer(False, by)
+    _record("public_record_genuine", None, request, vote_record=record)
+    f = vote_record.facts(record.result, made_at=record.made_at)
+    title = f"Record of board action: {f.number + ', ' if f.number else ''}{f.title}"
+    return Answer(
+        True,
+        by,
+        title=title,
+        completed_on=f.decided_on,
+        kind="record",
+        outcome=f"{f.outcome}. {f.how_words}. Votes: {f.count}."
+        + (f" {f.disputes}" if f.disputes else "")
+        + (
+            " A vote was questioned after this record was made: ask the board."
+            if f.questioned
+            else ""
+        )
+        + (f" Replaced since by {f.superseded_by}." if f.superseded_by else ""),
+        votes=[(v.name, v.office, v.vote) for v in f.votes],
     )
 
 
@@ -75,6 +117,11 @@ def check_file(data: bytes, *, request=None) -> Answer:
     if signed is not None:
         _record("public_genuine", signed.envelope, request)
         return _answer(signed, "file")
+    from governance import vote_record
+
+    record = vote_record.by_hash(digest)
+    if record is not None:
+        return _vote_record(record, "file", request)
     # A resale certificate issued here (D192) tells buyers to check it on
     # Verify: genuine only for the exact issued file; its date, nothing else.
     resale = esign._resale_check(data, digest, by_title=False)
@@ -91,14 +138,23 @@ def check_file(data: bytes, *, request=None) -> Answer:
 
 def normalize(code: str) -> str:
     code = "".join((code or "").split()).upper()
-    if code and not code.startswith("S-"):
+    if code and not code.startswith(("S-", "R-")):
         code = "S-" + code
     return code
 
 
 def check_code(code: str, *, request=None) -> Answer:
-    """The code on the certificate page: genuine only for a completed signing."""
+    """The code on the certificate page: genuine only for a completed signing
+    (``S-``), or on a board vote record's footer (``R-``, D-VOTE-RECORD)."""
     code = normalize(code)
+    if code.startswith("R-"):
+        from governance import vote_record
+
+        record = vote_record.by_code(code)
+        if record is not None:
+            return _vote_record(record, "code", request)
+        _record("public_no_match", None, request)
+        return Answer(False, "code")
     envelope = (
         SignatureEnvelope.objects.filter(ref=code).first() if esign.REF_RE.match(code) else None
     )

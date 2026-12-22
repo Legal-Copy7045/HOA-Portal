@@ -1996,6 +1996,35 @@ def test_b_president_sees_the_consent_adopted_with_a_resolution_once_all_four_si
         assert any(B_POLICY in m.subject for m in effects.emailed(member)), member
 
 
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
+    "who", [*P.BOARD, "manager", *B_HOMEOWNERS, *B_HOUSEHOLD, "former_owner", "auditor", "sysadmin"]
+)
+def test_b_only_the_board_and_manager_download_a_vote_record(world, as_, effects, b_consent, who):
+    """D-VOTE-RECORD: made on the first download and kept, audited by ids."""
+    from governance.models import BoardDecisionRecord
+
+    for member in P.BOARD:
+        _b_sign(as_, member, b_consent)
+    effects.mark()
+    url = reverse("agenda_vote_record", args=[b_consent.pk])
+    response = as_(who).post(url)
+    if who in (*P.BOARD, "manager"):
+        assert response.status_code == 200
+        first = b"".join(response.streaming_content)
+        assert first.startswith(b"%PDF-")
+        assert b"".join(as_(who).post(url).streaming_content) == first
+        assert _b_count(BoardDecisionRecord) == 1
+        [made] = effects.audit("agenda.vote_record_made")
+        assert set(made.metadata) == {"decision_id", "record_id"}
+        assert len(effects.audit("agenda.vote_record_opened")) == 2
+    else:
+        assert response.status_code == 404
+        assert _b_count(BoardDecisionRecord) == 0
+        assert _b_audited(effects) == []
+    assert effects.emails == []
+
+
 @pytest.mark.scenario("board.agenda", persona="director")
 def test_b_director_objects_and_a_unanimous_consent_lapses_to_the_next_meeting(
     world, as_, b_consent

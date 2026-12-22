@@ -51,6 +51,7 @@ HOUSE_STYLE = {
     "core/report_pdf.py": "report PDFs (cover letterhead, own page header and footer, D122)",
     "documents/esign.py": "certificate of completion (signing footer of its own)",
     "governance/agenda.py": "agenda and minutes",
+    "governance/vote_record.py": "board vote record (its code in the footer)",
     "governance/packets.py": "meeting packets",
     "governance/presidents_letter.py": "Annual Board Letter",
     "governance/live_minutes.py": "minutes from the live meeting",

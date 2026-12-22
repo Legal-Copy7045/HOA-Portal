@@ -1713,6 +1713,9 @@ class Verification:
     # issued, who signed) and, when a corrected one replaced it, the newest.
     resale_revision: object = None
     superseded_by: object = None
+    # D-VOTE-RECORD: a board vote record made by the portal (its facts).
+    record: object = None
+    record_facts: object = None
 
 
 def _rate_ok(user) -> bool:
@@ -1753,6 +1756,21 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         if original is not None:
             result = Verification("original", original, fingerprint_matches=True)
     if result is None:
+        from governance import vote_record
+
+        found = vote_record.by_hash(digest)
+        # An executive-session decision's record is confirmed only to those
+        # who read executive sessions (the auditor never does).
+        if found is not None and (
+            not vote_record.is_private(found) or policy.can(actor, "meeting.view_executive")
+        ):
+            result = Verification(
+                "record",
+                fingerprint_matches=True,
+                record=found,
+                record_facts=vote_record.facts(found.result),
+            )
+    if result is None:
         # 0.108 review EXP-001: naming a certificate in a made-up title tells
         # only those who prepare certificates whether it exists.
         result = _resale_check(data, digest, by_title=policy.can(actor, "resale.manage"))
@@ -1770,6 +1788,7 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
             "outcome": result.outcome,
             "envelope_id": result.envelope.pk if result.envelope else None,
             "resale_id": result.resale.pk if result.resale else None,
+            **({"record_id": result.record.pk} if result.record is not None else {}),
         },
     )
     return result

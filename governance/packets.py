@@ -113,7 +113,13 @@ def attachment_choices(user, variant: str):
 
 
 def minutes_choices(user):
-    return attachment_choices(user, PacketVariant.BOARD).filter(category=Category.MINUTES)
+    from governance.vote_record import record_document_ids
+
+    return (
+        attachment_choices(user, PacketVariant.BOARD)
+        .filter(category=Category.MINUTES)
+        .exclude(pk__in=record_document_ids())  # a vote record is not a meeting's minutes
+    )
 
 
 def previous_meeting(meeting: Meeting) -> Meeting | None:

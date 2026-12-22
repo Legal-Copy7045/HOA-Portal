@@ -11,6 +11,9 @@ sends may reach anyone but the people setting it up:
   read here, and the Testers page stays a test-system page (D163).
   Their own email, push and texts go out as usual: sign-in mail,
   invitations, recovery and board mail.
+* **Before their login exists**, a current board member or sysadmin gets
+  only sign-in mail (their invitation), at their register entry's address
+  (``waiting_addresses``); everything else for them is held.
 * **What is held**: email to anyone else, texts and push to anyone else,
   sign-in codes by phone to anyone else, and live paper mail of any kind
   (PostGrid live, Click2Mail production, DocuPost), as on a test system
@@ -225,6 +228,25 @@ def allowed() -> dict:
     return request_cache.remember("mailhold.allowed", _read_allowed)
 
 
+def _read_waiting() -> set[str]:
+    from community.models import Person
+
+    with system_access("mail hold: board members and sysadmins not invited yet"):
+        return {
+            email.strip().lower()
+            for email in Person.objects.filter(
+                pk__in=_allowed_people(), user__isnull=True
+            ).values_list("email", flat=True)
+            if email
+        }
+
+
+def waiting_addresses() -> set[str]:
+    """Register addresses of current board members and sysadmins with no login
+    yet: sign-in mail alone (their invitation) reaches them."""
+    return request_cache.remember("mailhold.waiting", _read_waiting)
+
+
 def allowed_user_ids() -> set[int]:
     return set(allowed()["users"])
 
@@ -379,12 +401,16 @@ def hold_emails(messages) -> list:
         # G1: sign-ups are open and this is account mail (codes, invitations,
         # account notices): it reaches whoever it is addressed to.
         return list(messages)
+    from core.email import is_signin_mail
+
+    signin = is_signin_mail()
+    waiting = waiting_addresses() if signin else set()
     out, held = [], []
     for message in messages:
         if _inbox_test(message):  # the association's own inbox, one address
             out.append(message)
             continue
-        passes = _prelaunch_passes(message)
+        passes = _prelaunch_passes(message) | waiting
 
         def ok(address, passes=passes):
             return address_allowed(address) or (address or "").strip().lower() in passes
@@ -405,9 +431,6 @@ def hold_emails(messages) -> list:
             intended = getattr(message, "portal_intended", None) or everyone
             message.portal_intended = [a for a in intended if ok(a)] or (to + cc + bcc)
         out.append(message)
-    from core.email import is_signin_mail
-
-    signin = is_signin_mail()
     for message, removed in held:
         kind = getattr(message, "portal_kind", "") or "other"
         area = _area(getattr(message, "portal_about", ""))

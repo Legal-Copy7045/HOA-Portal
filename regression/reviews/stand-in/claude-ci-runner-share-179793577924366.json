@@ -1,0 +1,163 @@
+{
+ "branch": "claude/ci-runner-share-179793577924366",
+ "reviewed_commit": "d46d138e1c3e8625352017a6abedaa72e417fa59",
+ "reviewed_at": "2026-12-22 13:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A runner's stale local failure list outlives a newer green full run on the other runner and forces another full run",
+   "file": "regression/tools/release_rerun.py",
+   "line": 352,
+   "outcome": "not-real",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Kept on purpose: when the other runner's last save failed, this list may hold a failure nobody else knows. It costs a longer rerun, never a missed test."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The manual says runners in two distributions can run side by side with nothing to set up, but the simulation and walk databases still use Docker's default address pool",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 1040,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The shared cache is also missed when only one of the two runners has zstd, which the set-up steps do not mention",
+   "file": ".github/workflows/ci.yml",
+   "line": 262,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "docs/claude/development.md still describes the full-run record as kept only beside the failfast list",
+   "file": "docs/claude/development.md",
+   "line": 38,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "'A cache miss or fault is the full run' is not true on a runner that has its own older record",
+   "file": "regression/tools/release_rerun.py",
+   "line": 44,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "A network left by a killed job is never cleared: the next run's name differs",
+   "file": ".github/workflows/ci.yml",
+   "line": 383,
+   "outcome": "catch-up",
+   "note": "container leak predates this change; killed jobs only",
+   "issue": "#448"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An error in the share step turns a green suite red",
+   "file": "regression/tools/release_rerun.py",
+   "line": 468,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "Job template keeps the push run open while it waits for the PC, so the next merge's release waits behind it and a third merge cancels it",
+   "file": ".github/workflows/ci.yml",
+   "line": 446,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A pull request's shared template copy drops main's base after three changed pushes and hides main's newer one, so the template is built from zero again",
+   "file": "core/tests/template_db.py",
+   "line": 692,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "Job template keeps main's push run open, so the next merge's release waits behind the PC and a third merge cancels it",
+   "file": ".github/workflows/ci.yml",
+   "line": 446,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A pull request's own cache hides main's newer template from its first save on",
+   "file": ".github/workflows/ci.yml",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The shared folder's prune drops main's template, the only one that can be built on, after three pull request pushes",
+   "file": "core/tests/template_db.py",
+   "line": 692,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "ci.yml's header and development.md still say a push to main runs only the private-terms check and the release",
+   "file": "docs/claude/development.md",
+   "line": 35,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "Leftover or different packages on a runner make the shared template never match there",
+   "file": "core/tests/template_db.py",
+   "line": 250,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "The template workflow, started by hand on another branch, runs that branch's pinned dependencies on the owner's PC",
+   "file": ".github/workflows/test-template.yml",
+   "line": 26,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A leftover package folder without metadata on a runner now crashes every test worker",
+   "file": "core/tests/template_db.py",
+   "line": 264,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "Test template started by hand on a branch runs that branch's pinned packages on the owner's PC",
+   "file": ".github/workflows/test-template.yml",
+   "line": 25,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "With LOCAL_RUNNER off nothing saves main's test template any more, so every pull request's first run builds it from zero on all four shards",
+   "file": ".github/workflows/ci.yml",
+   "line": 395,
+   "outcome": "not-real",
+   "note": "Accepted: with the PC off a run builds its template as it did before this change; time only, no result changes. GitHub-hosted refreshes would spend Actions minutes on every merge."
+  }
+ ]
+}

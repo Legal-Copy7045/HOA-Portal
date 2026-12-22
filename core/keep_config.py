@@ -264,7 +264,8 @@ _RESET = {
         MeetingPacket MeetingPacketItem MinutesApproval Survey SurveyQuestion SurveyChoice
         SurveyParticipation SurveyResponse SurveyAnswer PendingSecretChoice VoteDocument
         VoteDocumentFreeze FrozenVoteDocument AgendaItem BoardDecision BoardDecisionReminder
-        BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
+        BoardVote BoardDecisionResult BoardDecisionRecord MeetingMinutesNotes
+        MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery LetterSkip
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution

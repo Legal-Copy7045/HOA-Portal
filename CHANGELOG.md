@@ -11,6 +11,31 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.160.0 — 2026-12-22
+
+A PDF record of an adopted board decision that can be checked against the portal, and a clearer way to change a phone number.
+
+### Added
+
+- An adopted board agenda item has Download the vote record (PDF) for the board and the manager: the resolution, how it was decided, and each member's name, office, vote and time. Approvals given by written consent print as typed electronic signatures.
+- The Verify page confirms a vote record by its file or its code. The record of a private decision is for the board only and is never confirmed on the public page.
+
+### Changed
+
+- Changing the phone number for sign-in codes: the first code goes at once to the current phone, the next page has the box for it, and the new number is never typed twice. The page names the current number by its last four digits and says what to do without that phone.
+- Text alerts on My profile show the code box and the answer right where the number was entered, and the number can be changed without turning texts off.
+
+### Fixed
+
+- While mail is held before go-live, the first invitation to a board member or sysadmin who has no login yet goes out.
+- No page says a code was sent when it was held, dropped or refused by the phone company; it says why instead.
+- A board or staff login with an older sign-in number no longer gets a Change number button that leads nowhere.
+
+### Maintenance
+
+- Test runs that overlap on the same PC no longer reach each other's database, and either runner can pick up a release's last full run.
+- The prepared test database is refreshed after each merge, so most release checks no longer rebuild it.
+
 ## 0.159.0 — 2026-12-22
 
 The third set of fixes from the review of the whole code base: statement pay codes, refunds and returned payments, capital contributions at a sale, reports, owner sign-up and the help assistant.
