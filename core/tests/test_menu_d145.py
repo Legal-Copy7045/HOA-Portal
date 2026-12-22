@@ -119,6 +119,13 @@ def test_the_board_sidebar_groups(client, board):
     labels = [i["label"] for s in nav["sections"] for i in s["items"]]
     # 0.84.0: no "Manage " prefix anywhere in the menu.
     assert not [label for label in labels if label.startswith("Manage ")]
+    # Board letters and Signatures are tiles of Publish & decide, not Association.
+    moved = {"board_letters", "signatures"}
+    tiles = {
+        hub: {link["name"] for link in client.get(reverse(hub)).context["links"]}
+        for hub in ("publish_hub", "association_hub")
+    }
+    assert moved <= tiles["publish_hub"] and not moved & tiles["association_hub"]
 
 
 def test_every_page_once_in_a_menu_is_still_reachable(client, board):
