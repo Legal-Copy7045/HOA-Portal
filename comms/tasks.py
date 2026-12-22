@@ -134,9 +134,10 @@ def send_texts() -> dict:
 @app.periodic(cron="*/10 * * * *")  # what waited for the morning, or a missed job
 @app.task(queue="email", queueing_lock="texts_sweep", lock="texts", retry=0)
 def texts_sweep(timestamp: int) -> dict:
+    from comms import sms
     from comms.texts import send_queued
 
-    return send_queued()
+    return {**send_queued(), "codes_removed": sms.forget_old_codes()}
 
 
 @schedule.local("20 10 * * *")  # each morning (community time)

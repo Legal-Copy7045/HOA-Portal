@@ -6,11 +6,14 @@ from django.core import mail
 from django.utils import timezone
 
 from comms.models import TextMessage
+from community import services as community
 from community.models import ContactProfile, Person
+from community.tests.factories import days_ago, make_member
 from core.models import FeatureSetting
+from core.policy import SYSTEM
 from core.scoping import system_access
 from payments import autopay, sync
-from payments.tests.test_autopay import _enrol, _events, _post_dues
+from payments.tests.test_autopay import _account, _enrol, _events, _post_dues
 from payments.tests.test_bank_status import _processing
 from payments.tests.test_stripe import _return, _start
 
@@ -85,16 +88,52 @@ def test_an_automatic_payment_that_fails(client, aw, django_capture_on_commit_ca
     assert _abouts() == [("autopay_failed", aw["owner"].pk)]
 
 
-def test_an_automatic_payment_the_board_did_not_approve(aw):
+def _review(aw, account_id):
     from types import SimpleNamespace
-    from unittest import mock
 
+    return SimpleNamespace(
+        pk=7,
+        lot=aw["lot"],
+        lot_id=aw["lot"].pk,
+        account_id=account_id,
+        total_cents=100,
+        schedule="",
+    )
+
+
+def test_an_automatic_payment_the_board_did_not_approve(aw, monkeypatch):
     from payments import autopay_review
 
     _choose(aw["owner"], sms_payments=True)
-    review = SimpleNamespace(
-        pk=7, lot=aw["lot"], lot_id=aw["lot"].pk, account_id=None, total_cents=100, schedule=""
-    )
-    with mock.patch.object(autopay_review, "what_text", return_value="July"):
-        autopay_review._email(review, declined_reason="Check the amount")
+    monkeypatch.setattr(autopay_review, "what_text", lambda *a, **k: "July")
+    autopay_review._email(_review(aw, _account(aw["lot"]).pk), declined_reason="Check the amount")
     assert _abouts() == [("autopay_not_made", aw["owner"].pk)]
+
+
+def _sell(lot):
+    buyer = make_member()
+    with system_access("t"):
+        person = Person.objects.get(user=buyer)
+    community.transfer_lot(lot, new_owners=[person], transfer_date=days_ago(0), actor=SYSTEM)
+    _choose(buyer, sms_payments=True)
+    return buyer
+
+
+def test_the_buyers_hear_nothing_about_the_sellers_payment(aw, monkeypatch):
+    """SIR-002: after a sale, a payment on the seller's account is the payer's
+    alone, by text and by email."""
+    from payments import autopay_review
+
+    monkeypatch.setattr(autopay_review, "what_text", lambda *a, **k: "July")
+    old = _account(aw["lot"]).pk
+    buyer = _sell(aw["lot"])
+    lot_id, seller = aw["lot"].pk, aw["owner"]
+    assert autopay.payer_emails(lot_id, seller, account_id=old) == {seller.email}
+    assert buyer.email in autopay.payer_emails(lot_id, account_id=_account(aw["lot"]).pk)
+    _choose(seller, sms_payments=True)
+    autopay._text_payers(lot_id, seller.pk, "attempt:1:failed", account_id=old)
+    assert _abouts() == [("autopay_failed", seller.pk)]
+    mail.outbox.clear()
+    autopay_review._email(_review(aw, old), declined_reason="Check the amount")
+    assert buyer.email not in [a for m in mail.outbox for a in m.recipients()]
+    assert buyer.pk not in [user_id for _about, user_id in _abouts()]

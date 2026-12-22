@@ -30,7 +30,7 @@ def text_alerts_panel(context):
     (comms.sms). Nothing about texts shows while the "sms" feature is off,
     except a number still stored, which can always be removed (R2-008)."""
     from comms import sms, text_info
-    from community.services import sms_settings
+    from community.services import sms_settings, text_choices
     from core import policy
 
     request = context["request"]
@@ -40,6 +40,7 @@ def text_alerts_panel(context):
     number, opted_in = sms_settings(user)
     out["sms_number"] = sms.masked(number) if number else ""
     out["sms_opted_in"] = opted_in
+    out["texts_wanted"] = any((text_choices(user) or {}).values())
     if out["sms_on"]:
         # Also while texts are on: the code for a changed number.
         out["sms_pending"] = sms.pending(user)

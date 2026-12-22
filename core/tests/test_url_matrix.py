@@ -72,6 +72,9 @@ PUBLIC = {
     # promise, which phone companies read before they carry the texts. Fixed
     # words, no form, no owner data; comms/tests/test_text_info.py.
     "text_terms",
+    # D-PRIVACY-POLICY (owner 2026-12-22): the privacy policy. No form, no owner
+    # data; community/tests/test_privacy_policy.py.
+    "privacy_policy",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",
@@ -388,6 +391,8 @@ PROTECTED = {
     "community_guide_answer": ("POST", None),
     "community_guide_import": ("POST", None),
     "community_guide_export": ("GET", None),
+    # D-PRIVACY-POLICY: the board edits the public policy (test_privacy_policy.py).
+    "privacy_policy_edit": ("GET", None),
     "assistant_synonym": ("POST", None),
     # D-ASSISTANT-SEND: only this session's own conversation (404 otherwise);
     # it becomes the person's own request (community/tests/test_assistant_send.py).

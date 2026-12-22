@@ -20,7 +20,7 @@
     <h3>How many, and what they cost</h3>
     <p>It depends on what happens in the community and which types you turn on: usually no more than 4 a month. We don't charge for texts. Message and data rates may apply.</p>
     <h3>How to stop or get help</h3>
-    <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. You can also turn off each type, or remove your number, on your profile page. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
+    <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. To get texts again, text <strong>START</strong> to the same number, then add your number on your profile page. You can also turn off each type, or remove your number, on your profile page. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
     {% if sending_number %}<p>Our texts come from <strong>{{ sending_number }}</strong>. Codes for signing in may come from a different number.</p>{% endif %}
     <p class="small muted">Phone companies are not liable for delayed or undelivered messages.</p>
   </section>
@@ -32,8 +32,9 @@
       <li><strong>What we keep</strong>: your cell number, which texts you turned on and when, and a record that a text was sent.</li>
       <li><strong>What we use it for</strong>: only to send the texts you asked for and to protect your account.</li>
       <li><strong>Who else handles it</strong>: only the text message service and phone companies that deliver our texts, and only to deliver them.</li>
-      <li><strong>How to remove it</strong>: remove your number on your profile page at any time. Texts stop at once.</li>
+      <li><strong>How to remove it</strong>: remove your number on your profile page at any time. Texts stop at once. The portal keeps a protected history of changes to your profile, which can include an old number, as part of the association's records.</li>
     </ul>
+    <p>For everything else the portal keeps, read our <a href="{% url 'privacy_policy' %}">privacy policy</a>.</p>
   </section>
   {% if not user.is_authenticated %}<div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>{% endif %}
 {% endblock %}

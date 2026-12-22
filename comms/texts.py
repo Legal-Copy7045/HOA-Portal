@@ -191,7 +191,7 @@ def _will_owe(lot_id: int, due_on: datetime.date, today: datetime.date) -> bool:
     from ledger import allocation, carried_stage, services
     from ledger.accounts import current_account_id
     from ledger.models import EntryKind
-    from payments import autopay, autopay_pause
+    from payments import autopay, autopay_pause, bank_status
 
     if carried_stage.with_attorney(lot_id, today):
         return False
@@ -202,16 +202,23 @@ def _will_owe(lot_id: int, due_on: datetime.date, today: datetime.date) -> bool:
         and autopay.state(account_id).status == autopay.ON
     ):
         return False
-    balance = services.balance(lot_id, account=account_id)
+    # A bank payment on its way counts as paid: never urge paying twice.
+    on_the_way = bank_status.one_time_processing(lot_id)
+    balance = services.balance(lot_id, account=account_id) - sum(c for c, _ids in on_the_way)
     for charge in services.upcoming_charges(balance, lot_id=lot_id, months=1, on=today):
         if charge.due_on == due_on:
             return not charge.covered_by_credit
     # Posted ahead of its due day: still open?
     period = f"{due_on:%Y-%m}"
-    return any(
-        view.entry.kind == EntryKind.ASSESSMENT and view.entry.period == period
+    owed = [
+        view
         for view in allocation.charges(lot_id, open_only=True, account=account_id)
+        if view.entry.kind == EntryKind.ASSESSMENT and view.entry.period == period
+    ]
+    coming = allocation.on_the_way_to(
+        lot_id, on_the_way, [view.entry.pk for view in owed], account=account_id
     )
+    return sum(view.open_cents for view in owed) > coming
 
 
 def queue_dues_reminders(today: datetime.date | None = None) -> int:
@@ -348,7 +355,7 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
     """Texts sent since the 1st (community time), by kind: counts only."""
     from django.db.models import Sum
 
-    from comms.models import SmsVerification
+    from audit.models import AuditEvent
 
     start = _local(now or timezone.now()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     sent = TextMessage.objects.unscoped("texts: month count").filter(
@@ -361,9 +368,9 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
         or 0,
         "dues": sent.filter(kind=DUES).count(),
         "payments": sent.filter(kind=PAYMENTS).count(),
-        "codes": SmsVerification.objects.unscoped("texts: month count")
-        .filter(created_at__gte=start)
-        .count(),
+        # The audit has one only for a code that went out; a held or refused
+        # one is not counted.
+        "codes": AuditEvent.objects.filter(action="sms.code_sent", occurred_at__gte=start).count(),
     }
     out["total"] = sum(out.values())
     return out

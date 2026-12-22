@@ -30,3 +30,6 @@
 - feature: "The number our texts come from with Add to contacts (vCard), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
   since: "0.159.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]
+- feature: "The public privacy policy (/privacy/, D-PRIVACY-POLICY): readable without signing in; the standard wording or the board's own, every version kept; the services and keeping periods in use today come from the settings"
+  since: "0.159.0"
+  match: ["^unit:community/tests/test_privacy_policy\\.py::"]

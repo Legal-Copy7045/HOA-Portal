@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Edit the privacy policy · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'privacy_policy' %}">Privacy policy</a> / Edit</nav>
+  <div class="page-head"><div><h1>Edit the privacy policy</h1>
+    <p class="subtitle">Anyone can read this page without signing in. Saving publishes it at once.</p></div></div>
+  <section class="card">
+    <form method="post">{% csrf_token %}
+      {% if edit_error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ edit_error }}</span></div>{% endif %}
+      <div class="field"><label for="privacy-body">The policy</label>
+        <textarea id="privacy-body" name="body" rows="24" maxlength="{{ max_text }}" aria-describedby="privacy-body-help">{{ form_body }}</textarea>
+        <p class="help" id="privacy-body-help">Plain text. A blank line starts a new paragraph; "- " starts a list item; "## " a heading; **bold**; [link text](https://...). Empty the box and save to go back to the standard wording. The list of outside services and keeping periods below the policy is added by the portal and stays current by itself.</p></div>
+      <div class="form-actions"><button type="submit">Publish</button><a class="btn secondary" href="{% url 'privacy_policy' %}">Cancel</a></div>
+    </form>
+  </section>
+  {% if history %}<section class="card" data-testid="privacy-history"><h2>Earlier versions</h2>
+    {% for h in history %}<details class="panel"><summary>{{ h.saved_at|short_date }} · {% if h.saved_by %}{% actor_label h.saved_by %}{% else %}System{% endif %}{% if not h.body %} · Standard wording{% endif %}</summary>{% if h.body %}<div class="panel-body">{{ h.body|linebreaks }}</div>{% endif %}</details>{% endfor %}
+  </section>{% endif %}
+{% endblock %}

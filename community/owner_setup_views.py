@@ -399,7 +399,10 @@ def _act_reach(request, action):
     if action == "verify_text":
         try:
             number = sms.confirm(
-                user=request.user, code=request.POST.get("code", ""), request=request
+                user=request.user,
+                code=request.POST.get("code", ""),
+                request=request,
+                urgent=True,  # the button says Turn on urgent texts
             )
         except sms.SmsError as exc:
             messages.error(request, str(exc))

@@ -223,8 +223,14 @@ def sms_verify(request):
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
         return _to_texts(request, "danger", str(exc))
+    from community.services import sms_settings
+
+    urgent = sms_settings(request.user)[1]
     return _to_texts(
-        request, "success", f"Urgent texts will go to your number {sms.masked(number)}."
+        request,
+        "success",
+        f"{'Urgent texts' if urgent else 'The texts you turned on'} will go to your number "
+        f"{sms.masked(number)}.",
     )
 
 

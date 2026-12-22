@@ -336,7 +336,11 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
     ]
     method = state(review.account_id).method
     _text_payers(
-        review.lot_id, method.user_id if method else None, f"review:{review.pk}", "autopay_not_made"
+        review.lot_id,
+        method.user_id if method else None,
+        f"review:{review.pk}",
+        "autopay_not_made",
+        account_id=review.account_id,
     )
     send_now(
         payer_emails(review.lot_id, account_id=review.account_id),

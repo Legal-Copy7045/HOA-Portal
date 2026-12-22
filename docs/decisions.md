@@ -4190,3 +4190,13 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank.
 
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
+
+## D-PRIVACY-POLICY. One privacy policy anyone can read (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Do we need a full Privacy policy, made openly available that is more than just text messages?" On the card he chose "Yes, build it with a draft for the board", then: "build it and publish it for now, we can edit it in the future".
+
+**Why**: phone companies want a privacy promise they can open, Microsoft's terms for Clarity ask for a notice, and owners should be able to read what the portal keeps before they sign up. We found no general Pennsylvania privacy law in force that requires one (checked 2026-12-22; HB 78 was in a Senate committee). It is a plain statement of what the portal does, not legal advice; the association's lawyer may want to read it.
+
+**What it does**: `/privacy/`, no sign-in, linked from the foot of every signed-out page, the texting terms, Help and My profile. Two parts. The **wording** is the standard text in `community/privacy_policy_standard.txt` until a board member rewrites it on Edit this policy (`help.edit`, the right to word the help pages); saving publishes at once, every version is kept, and an empty box goes back to the standard text. **In use today** lists the outside services and keeping periods from the portal's own settings and can't be edited, so switching a service on updates the policy by itself.
+
+**Trade-offs**: one more page without sign-in, and one board member can reword it alone; each change is audited and earlier versions stay. The page says online payments use a payment company without naming it. A change to what the portal collects, shares or keeps must also change the standard text; a board's own wording is the board's to keep right.

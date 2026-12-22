@@ -208,7 +208,7 @@ At the top, your photo or initials, your name, role and home; then six cards (tw
 - **Neighbor directory** (owners on the deed): **Hide my details in the Directory (I understand property ownership is public information).** Left unchecked, your name and address show on the lot map and the listing (0.108); checked, neighbors don't see you there (the board and the manager still see who owns each home). Unless hidden, choose whether it also shows your email, phone and photo; **Save listing**.
 - **Email updates**: community updates one by one or a weekly summary (official notices are never held), and board emails for board members; the choices show open with your saved one picked, and each saves as soon as you pick it (0.108).
 - **Sign-in and security**: whether your passkey, authenticator app and codes by phone are on, and **Manage sign-in** for your passkeys, authenticator app, recovery codes and password ([security.md](security.md#sign-in-and-security-page)).
-- **Words and data**: the finance words choice (if you can open the finance pages) and **Download my data**: everything the portal holds about you.
+- **Words and data**: the finance words choice (if you can open the finance pages) and **Download my data**: everything the portal holds about you. The **Privacy policy** link beside it opens the association's privacy policy, which anyone can read without signing in: what the portal keeps, who else handles it, how long, and your choices.
 - A bounced email address shows here; please give the board a working one.
 
 For 48 hours after a self-service account recovery you cannot vote, give a proxy, change contact or notice choices or set up automatic payments (D58).

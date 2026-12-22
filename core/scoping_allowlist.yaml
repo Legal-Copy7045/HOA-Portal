@@ -580,6 +580,7 @@
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
 "comms/sms.py":
   "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
+  "forget_old_codes": {uses: 1, reason: "the daily clean-up deletes used and expired codes over a day old; it returns a count"}
   "start_verification": {uses: 3, reason: "the signed-in person's own codes: counted for the hourly limit under a lock, and an earlier waiting one ended"}
   "stop": {uses: 1, reason: "the signed-in person's own waiting codes, ended when they stop texts"}
 "comms/social.py":
@@ -627,7 +628,7 @@
   "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
   "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
   "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
-  "sent_this_month": {uses: 2, reason: "counts of this month's texts by kind for the board's Urgent texts page; no person is named"}
+  "sent_this_month": {uses: 1, reason: "counts of this month's texts by kind for the board's Urgent texts page; no person is named"}
 "comms/thread_anonymity.py":
   "_apply_off": {uses: 1, reason: "thread anonymity apply"}
   "_off": {uses: 1, reason: "thread anonymity off"}

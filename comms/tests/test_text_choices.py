@@ -152,6 +152,51 @@ def test_a_changed_number_keeps_the_switches(w, fake, sms_on):
     assert community.text_choices(w["owner"]) == {"urgent": False, "dues": True, "payments": False}
 
 
+def test_a_changed_number_is_audited_as_that(client, w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    client.force_login(w["owner"])
+    sms.start_verification(user=w["owner"], number=OTHER)
+    answer = client.post(
+        reverse("sms_verify"), {"code": fake.code_for("+12155550188")}, follow=True
+    )
+    page = answer.content.decode()
+    assert "The texts you turned on will go to your number" in page
+    assert "Urgent texts will go" not in page
+    assert AuditEvent.objects.filter(action="sms.number_changed").count() == 1
+    assert AuditEvent.objects.filter(action="sms.opted_in").count() == 1  # the first number
+
+
+def test_asking_for_urgent_texts_turns_them_on_for_a_number_on_file(w, fake, sms_on):
+    """SIR-001: the owner setup button says Turn on urgent texts."""
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    sms.start_verification(user=w["owner"], number=NUMBER)
+    sms.confirm(user=w["owner"], code=fake.code_for("+12155550123"), urgent=True)
+    assert community.text_choices(w["owner"]) == {"urgent": True, "dues": True, "payments": False}
+    assert AuditEvent.objects.filter(action="sms.opted_in").count() == 2
+
+
+def test_a_phone_that_replied_stop_is_told_to_text_start(w, sms_on, monkeypatch):
+    class Refuses:
+        name, available = "fake", True
+
+        def send(self, to, body):
+            return sms.SendResult(ok=False, opted_out=True)
+
+    monkeypatch.setattr(sms, "provider", lambda: Refuses())
+    with pytest.raises(sms.SmsError, match="Text START to our number"):
+        sms.start_verification(user=w["owner"], number=NUMBER)
+
+
+def test_old_codes_and_the_numbers_typed_go_after_a_day(w, fake, sms_on):
+    now = timezone.now()
+    for number in (NUMBER, OTHER):
+        sms.start_verification(user=w["owner"], number=number)
+    rows = SmsVerification.objects.unscoped("t")
+    rows.filter(number="+12155550123").update(created_at=now - datetime.timedelta(hours=25))
+    assert sms.forget_old_codes(now) == 1
+    assert [r.number for r in SmsVerification.objects.unscoped("t")] == ["+12155550188"]
+
+
 def test_removing_the_number_turns_everything_off(w, fake, sms_on):
     _choose(w["owner"], NUMBER, fake, dues=True, payments=True)
     sms.stop(user=w["owner"])
@@ -234,6 +279,19 @@ def test_a_charge_posted_ahead_and_still_open_is_reminded(w, fake, sms_on, dues)
     _choose(w["owner"], NUMBER, fake, dues=True)
     ledger.post_monthly_assessments(year=2026, month=7, actor=w["board"])
     assert texts.queue_dues_reminders(FIXED_DAY) == 1
+
+
+@pytest.mark.parametrize("posted", [True, False])
+@pytest.mark.parametrize("cents,reminded", [(4500, 0), (2000, 1)])
+def test_a_bank_payment_on_its_way_counts_as_paid(
+    w, fake, sms_on, dues, monkeypatch, posted, cents, reminded
+):
+    """SIR-003: never urge someone to pay twice."""
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    if posted:
+        ledger.post_monthly_assessments(year=2026, month=7, actor=w["board"])
+    monkeypatch.setattr("payments.bank_status.one_time_processing", lambda lot_id: [(cents, [])])
+    assert texts.queue_dues_reminders(FIXED_DAY) == reminded
 
 
 # --- Payment texts -----------------------------------------------------------------------
@@ -341,7 +399,8 @@ def test_the_board_sees_counts_only(client, w, fake, sms_on):
         message="Water off", link_path="/", sent_by=w["board"], sent_count=3
     )
     sent = texts.sent_this_month()
-    codes = SmsVerification.objects.unscoped("t").count()
+    codes = AuditEvent.objects.filter(action="sms.code_sent").count()
+    assert codes == 1
     assert sent == {"urgent": 3, "dues": 0, "payments": 1, "codes": codes, "total": 4 + codes}
     assert community.text_choice_counts() == {"urgent": 0, "dues": 1, "payments": 1}
     client.force_login(w["board"])

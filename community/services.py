@@ -3159,8 +3159,10 @@ def sms_settings(user) -> tuple[str, bool]:
     return profile.sms_number, profile.sms_opt_in
 
 
-def set_sms_number(*, user, number: str) -> None:
-    """Save a number the owner just proved (comms.sms checks the code)."""
+def set_sms_number(*, user, number: str, urgent: bool = False) -> bool:
+    """Save a number the owner just proved (comms.sms checks the code).
+    ``urgent``: they asked for urgent texts in the same step. Returns whether
+    this turned urgent notices on."""
     _refuse_read_only(user)
     _refuse_if_locked(user, "text alerts")
     from community.models import ContactProfile
@@ -3170,13 +3172,15 @@ def set_sms_number(*, user, number: str) -> None:
         if person is None:
             raise CommunityError("Your login is not linked to a person yet.")
         profile, _ = ContactProfile.objects.select_for_update().get_or_create(person=person)
-        if not (profile.sms_number and profile.sms_verified_at):
+        was_on = profile.sms_opt_in
+        if urgent or not (profile.sms_number and profile.sms_verified_at):
             # A first number: the box they checked is for urgent notices alone.
             # A changed number keeps the switches as they were (D-TEXT-CHOICES).
             profile.sms_opt_in = True
         profile.sms_number = number
         profile.sms_verified_at = timezone.now()
         profile.save()
+        return profile.sms_opt_in and not was_on
 
 
 def stop_sms(*, user=None, number: str = "") -> int:

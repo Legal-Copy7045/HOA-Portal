@@ -130,6 +130,8 @@ BACKGROUND_SIGNED_IN = frozenset(
         "public_verify",
         # D-TEXT-CHOICES: the no-sign-in texting terms and privacy page.
         "text_terms",
+        # D-PRIVACY-POLICY: the no-sign-in privacy policy.
+        "privacy_policy",
     }
 )
 
