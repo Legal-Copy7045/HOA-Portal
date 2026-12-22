@@ -116,7 +116,7 @@ variants:
     variant: "Send an announcement past the pre-launch message hold: nothing can be changed (fixed at two board members, each with a fresh check); the page shows the row with no other choice, the writer is refused, and one approval sends nothing."
   mail_hold.signups_open:
     persona: "board member"
-    variant: "Open owner sign-ups while the message hold is on: set Who approves to 'one board member'; the one who asks opens sign-ups alone, recorded, and an owner's sign-in code arrives while a statement stays held."
+    variant: "Open owner sign-ups while the pre-launch message hold is on: set Who approves to 'one board member'; the one who asks opens sign-ups alone, recorded, and an owner's sign-in code arrives while a statement stays held."
   ledger.opening_import:
     persona: "board member"
     variant: "Post opening balances: set Who approves to 'one board member'; the one who checked the file posts it alone, recorded."

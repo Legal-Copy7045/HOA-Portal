@@ -8,7 +8,7 @@
     <h2>{% icon "alert" %} Waiting for a second board member</h2>
     <p>{{ waiting.action.summary }}. Sent {{ waiting.action.proposed_at|date:"M j, g:i A" }}.</p>
     {% if waiting_lines %}<details data-testid="opening-import-waiting-lines"><summary>Each home's balance ({{ waiting_lines|length }}): check them against the ledger handed over</summary>
-      <table class="table"><thead><tr><th>Home</th><th class="num">Owed</th><th class="num">Paid ahead</th></tr></thead>
+      <table class="table stack-sm"><thead><tr><th>Home</th><th class="num">Owed</th><th class="num">Paid ahead</th></tr></thead>
       <tbody>{% for x in waiting_lines %}<tr><td class="cell-title" data-label="Home">{{ x.label }}{% if x.yours %} <span class="status tone-warning">Your home: left out when you agree</span>{% endif %}</td><td class="num" data-label="Owed">{{ x.owed_cents|cents }}</td><td class="num" data-label="Paid ahead">{{ x.prepaid_cents|cents }}</td></tr>{% endfor %}</tbody></table>
     </details>{% endif %}
     <div class="form-actions">
@@ -30,7 +30,7 @@
     <h2>Check</h2>
     {% for p in result.problems %}<p class="alert danger" role="alert">{% icon "alert" %}<span>{{ p }}</span></p>{% endfor %}
     {% for w in result.warnings %}<p class="alert warning" role="note">{% icon "alert" %}<span>{{ w }}</span></p>{% endfor %}
-    {% if result.rows %}<div class="table-wrap"><table class="table"><thead><tr><th>Line</th><th>Home</th><th class="num">Owed</th><th class="num">Paid ahead</th><th>Check</th></tr></thead>
+    {% if result.rows %}<div class="table-wrap"><table class="table stack-sm"><thead><tr><th>Line</th><th>Home</th><th class="num">Owed</th><th class="num">Paid ahead</th><th>Check</th></tr></thead>
       <tbody>{% for r in result.rows %}<tr><td data-label="Line">{{ r.line }}</td><td class="cell-title" data-label="Home">{% if r.label %}{{ r.label }}{% else %}{{ r.home }}{% endif %}</td><td class="num" data-label="Owed">{{ r.owed_cents|cents }}</td><td class="num" data-label="Paid ahead">{{ r.prepaid_cents|cents }}</td><td data-label="Check">{% if r.problem %}<span class="status tone-danger">{{ r.problem }}</span>{% elif r.skipped %}<span class="status tone-neutral">{{ r.skipped }}</span>{% else %}<span class="status tone-success">OK</span>{% endif %}</td></tr>{% endfor %}</tbody>
       <tfoot><tr><th colspan="2">Total</th><th class="num">{{ result.owed_cents|cents }}</th><th class="num">{{ result.prepaid_cents|cents }}</th><th></th></tr></tfoot></table></div>{% endif %}
     {% if result.missing %}<details><summary class="small">{{ result.missing|length }} home{{ result.missing|pluralize }} not in the file (no balance carried over)</summary><p class="small">{{ result.missing|join:", " }}</p></details>{% endif %}
