@@ -894,6 +894,10 @@ class AccountContact(NeverDeleteMixin, ScopedModel):
     def __str__(self) -> str:
         return f"{self.get_kind_display()} #{self.pk}"
 
+    def is_active(self, on: datetime.date | None = None) -> bool:
+        on = on or today()
+        return self.start_date <= on and (self.end_date is None or self.end_date > on)
+
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.filter(account__lot_id__in=roles.account_lot_ids).active()
