@@ -156,6 +156,10 @@ def passkey_prompt(context) -> str:
     request = context.get("request")
     if request is None or not getattr(request.user, "is_authenticated", False):
         return ""
+    if passkey_nudge.on_security_pages(request):
+        # Owner 2026-12-22: never on Sign-in and security, which has its own
+        # Add a passkey (and lists the passkeys the login has).
+        return ""
     if passkey_nudge.offered(request):
         # The passkey question shows only where the device can make one
         # (static/js/passkey-ask.js); elsewhere a login that needs a backup sees that.
@@ -163,3 +167,13 @@ def passkey_prompt(context) -> str:
     if passkey_nudge.needs_backup(request.user):
         return "backup"
     return ""
+
+
+@register.simple_tag(takes_context=True)
+def has_passkey(context) -> bool:
+    """Whether the signed-in login already has a passkey (read only while the
+    passkey question shows): it then says the passkey may be on another device."""
+    from accounts import passkey_nudge
+
+    request = context.get("request")
+    return bool(request is not None and passkey_nudge.has_passkey(request.user))

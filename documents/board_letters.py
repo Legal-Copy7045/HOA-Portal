@@ -835,6 +835,44 @@ def _record_service_send(
         )
 
 
+def live_service_estimates_cents(start, end) -> int:
+    """The estimates of board letters mailed live through PostGrid between
+    ``start`` and ``end`` (aware datetimes), for the monthly PostGrid true-up
+    (``comms.postgrid_trueup``): each was entered as PostGrid's invoice at its
+    estimate, so the month's bill is checked against these too. Test-mode
+    sends mail nothing and are never counted."""
+    from django.db.models import Sum
+
+    from core.scoping import system_access
+
+    with system_access("postgrid true-up"):
+        total = BoardLetterEvent.objects.filter(
+            kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
+        ).aggregate(s=Sum("estimated_cents"))["s"]
+    return int(total or 0)
+
+
+def live_service_category(start, end):
+    """The expense line of the latest board letter mailed live through
+    PostGrid between ``start`` and ``end`` (its invoice's), or None."""
+    from core.scoping import system_access
+
+    with system_access("postgrid true-up"):
+        event = (
+            BoardLetterEvent.objects.filter(
+                kind=BoardLetterEventKind.MAILED_SERVICE,
+                live=True,
+                at__gte=start,
+                at__lt=end,
+                invoice__isnull=False,
+            )
+            .select_related("invoice__category")
+            .order_by("-at", "-pk")
+            .first()
+        )
+        return event.invoice.category if event else None
+
+
 # --- My items -----------------------------------------------------------------------------
 
 

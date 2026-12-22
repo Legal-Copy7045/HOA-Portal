@@ -53,6 +53,18 @@ def _collections(ctx) -> str:
     return f"{_n(n, 'open case')}." if n else "No open collection cases."
 
 
+def _opening_import(ctx) -> str:
+    """G4: whether the opening balances are loaded."""
+    from ledger import opening_import
+
+    if opening_import.pending() is not None:
+        return "Waiting for a second board member to post them."
+    homes = len(opening_import.loaded_lot_ids())  # not reversed (release stand-in SIR-507)
+    if not homes:
+        return "Not loaded yet: check the opening balances file, then send it."
+    return f"Loaded for {homes} home{'s' if homes != 1 else ''}."
+
+
 def _opening_statements(ctx) -> str:
     """Go-live (D169): how many accounts have their opening statement."""
     from ledger import opening_statements
@@ -439,6 +451,7 @@ WHEN = {
     "interest": "When overdue balances should be charged interest.",
     "fees_and_fines": "When you want every fee owners can be charged, its rule and its account.",
     "opening_statements": "Once, when the portal starts: the first statement to every home.",
+    "ledger_opening_import": "Once, at hand-over: each home's opening balance.",
     "double_payments": "When an owner may have paid the same charge twice.",
     "resales": "When a home is being sold and the buyer needs a certificate.",
     "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
@@ -547,6 +560,15 @@ CARDS: tuple[Card, ...] = (
         "finance.view",
         _interest,
         ("interest",),
+    ),
+    # G4 (go-live plan): each home's opening balance.
+    Card(
+        OWED_TO_US,
+        "Opening balances",
+        "ledger_opening_import",
+        "download",
+        "ledger.credit_owner",
+        _opening_import,
     ),
     # Go-live (D169): the opening statement run and the double-payment check.
     Card(

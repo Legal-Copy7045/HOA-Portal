@@ -1385,6 +1385,14 @@ GUIDES["golive.grace_all_charges"] = Guide(
     "that falls late inside the period never gets its late fee.",
     "Yes: Board resolution 2027-03 (no late payment penalties for the first 60 days).",
 )
+GUIDES["golive.first_charge_on"] = Guide(
+    BOARD,
+    "Not covered by the Act; when the association starts collecting through the portal is a "
+    "board decision recorded by resolution (it may collect assessments, "
+    f"{ACT} § 5302(a)(2)). It changes no amount and waives nothing: months before it are still "
+    "owed and paid as before.",
+    "2027-04-01: Board resolution 2027-02 (payments through the portal from April 1).",
+)
 
 
 def guide(key: str) -> Guide | None:

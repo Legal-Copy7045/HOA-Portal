@@ -812,7 +812,7 @@ def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=
     works), otherwise waiting in Paper mail, where printing it makes the
     code. Nothing needs to come back: the owner signs up with the code or
     the QR link. Returns counts and the mailing ids."""
-    from comms import document_send
+    from comms import document_send, mailhold
 
     _require_letters(actor)
     require(actor, "mail.print")
@@ -831,15 +831,18 @@ def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=
         _bind_letter(invs)
         inv = invs[0]
         try:
-            result = document_send.send(
-                "invitation",
-                str(inv.pk),
-                channel=document_send.MAIL,
-                mail_class=mail_class,
-                actor=actor,
-                request=request,
-                prepared=True,
-            )
+            # G2: while sign-ups are open, home letters may go through the
+            # print-and-mail service past the pre-launch message hold.
+            with mailhold.home_letters():
+                result = document_send.send(
+                    "invitation",
+                    str(inv.pk),
+                    channel=document_send.MAIL,
+                    mail_class=mail_class,
+                    actor=actor,
+                    request=request,
+                    prepared=True,
+                )
         except document_send.SendError:
             out["skipped"] += len(invs)
             continue
