@@ -379,6 +379,36 @@ def test_paper_homes_get_the_announcement_as_a_letter(world, as_, effects, backg
 
 
 @pytest.mark.scenario("announcement.mailed")
+@pytest.mark.parametrize("who", ["paper_owner", "paper_no_login"])
+def test_the_letter_can_be_previewed_before_submitting(world, as_, effects, who):
+    """Owner 2026-12-22: the letters open as a PDF first; nothing is made or sent."""
+    import io
+
+    from pypdf import PdfReader
+
+    from comms.models import Announcement, OwnerCommunication
+    from core.scoping import system_access
+
+    form = {
+        "title": "Pool preview (persona)",
+        "body": "The pool opens on Saturday.",
+        "audience": "members",
+        "also_mail": "on",
+        "step": "preview_pdf",
+    }
+    response = as_("manager").post(reverse("announcements"), form)
+    assert response["Content-Type"] == "application/pdf"
+    text = " ".join(p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages)
+    assert world[who].person.display_name in " ".join(text.split())
+    with system_access("persona preview"):
+        assert not OwnerCommunication.objects.filter(subject=form["title"]).exists()
+    assert not Announcement.objects.filter(title=form["title"]).exists()
+    assert not effects.letters_for(who)
+    # An owner can't make one.
+    assert as_("paper_owner").post(reverse("announcements"), form).status_code in (403, 404)
+
+
+@pytest.mark.scenario("announcement.mailed")
 @pytest.mark.parametrize("who", ["paper_owner", "sole_owner"])
 def test_the_portal_offers_the_mailed_announcement_as_a_pdf(world, as_, background_worker, who):
     from comms import services as comms

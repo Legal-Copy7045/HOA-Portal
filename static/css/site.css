@@ -2180,6 +2180,8 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 @media (max-width: 640px) {
   .mail-compose .form-actions button { width: 100%; justify-content: center; }
 }
+/* Announcements: the letter preview shows only while a box that mails it is checked. */
+.announce-form:not(:has(:is([name="also_mail"], [name="prelaunch"]):checked)) .letter-preview-button { display: none; }
 /* Budget grid (owner, 2026-11-29: "can we get rid of the scroll bars"; ledger/budget_grid.py).
    One row per line: a month cell is its plan, with the actual under it. The grid's box is a
    container: twelve months show where they fit (the bg-need-N class is the width they need,

@@ -2574,3 +2574,7 @@
   check: "An owner login that signs in with codes by phone (no passkey or app): Sign-in and security, Change number, a new number, Send me a code. The next page says the code went to the current number (its last four digits) and has the box; the code arrives; typed in at once, without waiting a minute, it brings up the second box and the second code reaches the new number. Before the production switch both codes reach the test phone and each page says so. Sign out and recover my sign-in opens the recovery form."
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
+- key: "announcement letter previewed before publishing"
+  check: "On Announcements open Publish an announcement: no preview button until Also mail this to paper homes is checked. Type a title and message, check it and press Preview the letter (PDF): a new tab (on a phone, the PDF viewer) shows the letters as they would be mailed; back on the form everything typed is still there and Publish works. Nothing was drafted or sent by the preview (MAN-1481)."
+  steps: "Test site; a board or manager login; at least one home that gets paper; Chrome, Safari on an iPhone."
+  last: "not done yet"

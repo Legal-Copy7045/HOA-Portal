@@ -408,14 +408,23 @@ def refuse_unaddressed(groups) -> None:
 
 
 def preview_pdf(
-    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+    *,
+    actor,
+    defaults: dict,
+    subject: str,
+    body: str,
+    everyone: bool,
+    lot_id: int | None,
+    groups: list[dict] | None = None,
 ) -> tuple[bytes, int]:
     """(PDF, pages) of the letters as they would print, for review before the
     mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
-    are given out. Board and manager."""
+    are given out. Board and manager. ``groups`` names the letters instead,
+    as for :func:`create_mailing`."""
     require(actor, "mail.print")
     subject, body = _clean(subject, body)
-    groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
+    if groups is None:
+        groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
