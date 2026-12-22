@@ -304,8 +304,33 @@ def test_scrub_removes_lot_and_house_numbers_written_as_words():
         "Is my home one of the lots on the basin?",
         "my house two doors down has a shed",
         "one more run of fence",
+        # Catch-up #325 (CodeRabbit on 0.145): a street kind that is an everyday word.
+        "Can I have one parking place?",
+        "Where does one dog run go?",
+        # Stand-in SIR-513/519: a sentence end is never crossed.
+        "We have 3 cars. Drive slowly please",
+        "I have 2 dogs. Run them where?",
     ):
         assert assistant.scrub(kept, register=([], [], [])) == kept, kept
+
+
+def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
+    """Catch-up #325 (CodeRabbit on 0.145): a house number with a punctuated street
+    name goes ("O'Malley", "St. James"), and a hyphenated count goes whole."""
+    for question, leaks in (
+        ("I live at twelve O'Malley Lane", ("twelve", "Malley")),
+        ("I live at 12 O'Malley Lane", ("12", "Malley")),
+        ("twelve St. James Place", ("twelve", "James")),
+        ("twenty two Oak Court", ("twenty", "Oak")),
+        # Stand-in SIR-512: typed in lower case after "at" or "lives".
+        ("my mother lives at fourteen maple hollow", ("fourteen", "maple")),
+        ("we're on twelve birch court", ("twelve", "birch")),
+    ):
+        text = assistant.scrub(question, register=([], [], []))
+        for leak in leaks:
+            assert leak.lower() not in text.lower(), (question, text)
+    text = assistant.scrub("I bought my house twenty-two years ago", register=([], [], []))
+    assert "-two" not in text and "years ago" in text
 
 
 def test_the_manager_gets_settings_but_never_approval_rules(on):

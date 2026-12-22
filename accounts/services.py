@@ -143,6 +143,9 @@ def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
         transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
+PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
+
+
 def create_invitation(
     *,
     person: Person,
@@ -150,7 +153,12 @@ def create_invitation(
     request: HttpRequest | None = None,
     send_email: bool = True,
     channel: str = InvitationChannel.EMAIL,
+    keep_pending: bool = False,
 ) -> Invitation:
+    """A new invitation for ``person``; it cancels their pending ones, unless
+    ``keep_pending``: then a pending one refuses the new one (checked under the
+    person's lock, which every invitation made here takes, so one made a moment ago by
+    the board is never cancelled; catch-up #331)."""
     if actor is not SYSTEM:
         require(actor, "invite.send")
     if channel not in InvitationChannel.values:
@@ -187,6 +195,11 @@ def create_invitation(
         raise InvitationError("That email address already belongs to a login.")
     now = timezone.now()
     with transaction.atomic(), system_access("create_invitation"):
+        from core.locks import lock
+
+        lock(Person, person.pk)
+        if keep_pending and Invitation.objects.filter(person=person).pending().exists():
+            raise InvitationError(PENDING_KEPT)
         for old in Invitation.objects.select_for_update().filter(person=person).pending():
             old.revoked_at = now
             old.revoked_by = _actor_user(actor)

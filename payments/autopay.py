@@ -270,9 +270,11 @@ def state(account_id) -> State:
 
 def _current_account(lot_id):
     from community.models import Account
+    from ledger.accounts import current_account_id
 
+    # The account open today, never a future-dated sale's next one (catch-up #331, SIR-523).
     with system_access("autopay account"):
-        return Account.objects.filter(lot_id=lot_id, closed_on__isnull=True).first()
+        return Account.objects.filter(pk=current_account_id(lot_id)).first()
 
 
 def _surcharge_method(event: AutopayEvent) -> str:

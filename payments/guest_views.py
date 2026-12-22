@@ -83,7 +83,12 @@ def pay_guest(request):
         return redirect("pay_code")
     if request.method == "POST":
         try:
-            url = pay_codes.start(row, request.POST.get("method", ""), request=request)
+            url = pay_codes.start(
+                row,
+                request.POST.get("method", ""),
+                shown=request.POST.get("shown"),
+                request=request,
+            )
         except pay_codes.PayCodeError as exc:
             messages.error(request, str(exc))
             return redirect("pay_guest")
@@ -133,6 +138,9 @@ def pay_guest_return(request, pk):
             "processing": checkout.state == CheckoutState.PROCESSING,
             "home": pay_codes.home_words(checkout.pay_code),
             "test_mode": not checkout.livemode,
+            # The links back need the pay-code marker, which the return page outlives
+            # (stand-in SIR-529): without it they are left off.
+            "has_code": pay_codes.from_session(request) is not None,
             "can_sign_up": bool(pay_codes.signup_owners(checkout.pay_code)),
         },
     )
@@ -173,7 +181,7 @@ def pay_guest_account(request):
         "payments/guest/account.html",
         {
             "home": pay_codes.home_words(row),
-            "owners": [{"id": p.pk, "name": p.display_name} for p in owners],
+            "owners": [{"id": p.pk, "name": pay_codes.short_name(p.display_name)} for p in owners],
             "error": error,
         },
     )

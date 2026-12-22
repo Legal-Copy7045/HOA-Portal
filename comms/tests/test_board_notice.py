@@ -156,3 +156,80 @@ def test_a_notice_older_than_two_days_is_given_up(members, django_capture_on_com
     notice = BoardNotice.objects.get()
     assert notice.given_up_at is not None and notice.body == ""
     assert not mail.outbox
+
+
+def _refusing(addresses, *, result=None):
+    """send_mail that raises for ``addresses`` (or returns ``result`` for them)."""
+    from django.core.mail import send_mail as real
+
+    def send(subject, body, sender, to, **kw):
+        if to[0] in addresses:
+            if result is None:
+                raise OSError("refused")
+            return result
+        return real(subject, body, sender, to, **kw)
+
+    return send
+
+
+def test_a_retry_never_goes_to_someone_no_longer_on_the_board(
+    members, django_capture_on_commit_callbacks
+):
+    """Catch-up #325 (CodeRabbit on 0.145): a seat that ends inside the retry window
+    gets nothing more."""
+    from community.models import BoardSeat, SeatEndReason, today
+
+    with mock.patch("django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"})):
+        _tell(django_capture_on_commit_callbacks)
+    with system_access("t"):
+        BoardSeat.objects.filter(person__user=members[0]).update(
+            ended_on=today(), end_reason=SeatEndReason.values[0]
+        )
+    mail.outbox = []
+    assert board_notice.sweep(now=timezone.now() + LATER) == 1
+    assert mail.outbox == []
+    assert BoardNotice.objects.get().sent_at is not None
+
+
+def test_a_send_accepted_for_no_one_is_tried_again(members, django_capture_on_commit_callbacks):
+    """Catch-up #325: the backend can return 0 without raising (the elevation guard
+    failing closed); that address is still to do."""
+    with mock.patch(
+        "django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"}, result=0)
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    notice = BoardNotice.objects.get()
+    assert notice.sent_at is None and notice.pending_to == ["morgan@example.test"]
+
+
+def test_a_copy_held_on_purpose_counts_as_done(members, django_capture_on_commit_callbacks):
+    """Catch-up #325: a copy the pre-launch hold or the elevation guard keeps back is
+    done, as for every other send, never retried a day long."""
+    with (
+        mock.patch(
+            "django.core.mail.send_mail", side_effect=_refusing({"morgan@example.test"}, result=0)
+        ),
+        mock.patch("comms.mailhold.held_on_purpose", return_value=True),
+    ):
+        _tell(django_capture_on_commit_callbacks)
+    assert BoardNotice.objects.get().sent_at is not None
+
+
+def test_a_try_that_lost_its_claim_stops_and_writes_nothing(
+    members, django_capture_on_commit_callbacks
+):
+    """Catch-up #325: a send that stalls past the claim lets another try take the
+    notice; the stalled try sends no more and leaves the other try's result alone."""
+    taken = []
+
+    def stall(subject, body, sender, to, **kw):
+        if not taken:  # another worker takes the notice while this send stalls
+            BoardNotice.objects.update(claimed_until=timezone.now() + datetime.timedelta(hours=1))
+            taken.append(to[0])
+        return 1
+
+    with mock.patch("django.core.mail.send_mail", side_effect=stall):
+        _tell(django_capture_on_commit_callbacks)
+    assert len(taken) == 1  # the second address was left to the try that holds the claim
+    notice = BoardNotice.objects.get()
+    assert notice.sent_at is None and notice.tries == 1

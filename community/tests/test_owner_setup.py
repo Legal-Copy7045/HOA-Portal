@@ -435,3 +435,62 @@ def test_confirming_the_text_code_returns_to_the_step_to_save_the_choice(
     )
     assert response["Location"] == reverse("owner_setup_step", args=["reach"])
     assert _row(owner).reach_at is None  # Continue saves the choice and moves on
+
+
+def test_a_practice_form_sent_after_the_practice_ended_saves_nothing_real(client):
+    """Catch-up #331 (CodeRabbit on 0.146): a step opened in a practice run and
+    sent from another tab after the practice ended never goes down the real
+    steps (it would save the board member's own notice choice)."""
+    import re
+
+    me = make_member(board=True, lots=[LotFactory()])
+    client.force_login(me)
+    client.post(reverse("owner_setup_try"), {"scenario": "email"})
+    page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    run = re.search(r'name="practice_run" value="([0-9a-f]{16})"', page).group(1)
+    client.post(reverse("owner_setup_try"), {"action": "end"})
+    response = client.post(
+        reverse("owner_setup_step", args=["reach"]),
+        {"action": "next", "delivery": "post", "practice_run": run},
+    )
+    assert response["Location"] == reverse("owner_setup_step", args=["reach"])
+    with system_access("t"):
+        assert not OwnerSetupProgress.objects.filter(reach_at__isnull=False).exists()
+        assert not ContactProfile.objects.filter(consent_changed_at__isnull=False).exists()
+    # The real steps' own form (no practice run) still works.
+    page = client.get(reverse("owner_setup_step", args=["reach"])).content.decode()
+    assert 'name="practice_run" value=""' in page
+    client.post(
+        reverse("owner_setup_step", args=["reach"]),
+        {"action": "next", "delivery": "email", "practice_run": ""},
+    )
+    assert _row(me).reach_at is not None
+
+
+def test_a_real_step_form_sent_during_a_later_practice_is_not_taken_as_practice(client):
+    me = make_member(board=True, lots=[LotFactory()])
+    client.force_login(me)
+    client.post(reverse("owner_setup_try"), {"scenario": "bare"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]),
+        {"action": "next", "delivery": "post", "practice_run": ""},
+    )
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "Statements and notices by mail" not in page
+
+
+def test_a_practice_run_offers_texts_as_a_new_owner_would_see_them(rf, monkeypatch):
+    """Catch-up #331: the practice shows a new owner's step, so the board
+    member's own text-message permission doesn't decide it."""
+    from comms import sms
+    from core import policy
+
+    monkeypatch.setattr(sms, "available", lambda request=None: True)
+    monkeypatch.setattr(sms, "can_send", lambda: True)
+    monkeypatch.setattr(policy, "can", lambda user, perm, *a, **k: False)
+    request = rf.get("/")
+    request.user = make_member(board=True)
+    assert owner_setup.texts_offered(request, practice=True) is True
+    assert owner_setup.texts_offered(request) is False
+    monkeypatch.setattr(sms, "can_send", lambda: False)
+    assert owner_setup.texts_offered(request, practice=True) is False

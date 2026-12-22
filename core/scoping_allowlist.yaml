@@ -16,6 +16,7 @@
   "_own_person": {uses: 1, reason: "co-owners: the signed-in login's own Person only"}
   "_owner_lot_ids": {uses: 1, reason: "co-owners: the signed-in owner's own current homes only"}
   "_sent_today": {uses: 1, reason: "co-owner invitations: counts the sender's own sends today for the limit"}
+  "_start_from_pay_code_locked": {uses: 1, reason: "pay code sign-up: the home's sign-ups started today (audit rows for the one lot), counted under the home's lock for the 5-a-day limit"}
   "close_letter_siblings": {uses: 1, reason: "home letter: revokes the other open invitations sharing the accepted code's hash (sign-in step, no actor yet)"}
   "co_owners": {uses: 1, reason: "co-owners: other owners of record of the signed-in owner's own homes, masked email only"}
   "holds_a_seat_office_or_role": {uses: 1, reason: "co-owners: whether one person on a home letter or co-owner invitation holds any seat, office or role (yes or no only; release 0.142 review EXP-001)"}
@@ -23,7 +24,7 @@
   "lock_not_me": {uses: 1, reason: "This wasn't me: the login named by a signed, 30-day token from its own set-up email"}
   "open_for_hash": {uses: 1, reason: "home letter: open invitations matching the code's hash (the code is the credential)"}
   "shared_with_a_role": {uses: 1, reason: "home letter: whether the home has another active owner besides the letter's role holder (yes or no only; release 0.142 stand-in SIR-001)"}
-  "start_from_pay_code": {uses: 2, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login; today's count for the limit"}
+  "start_from_pay_code": {uses: 1, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
 "accounts/keep_logins.py":
@@ -1636,7 +1637,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
-  "recipient_person_ids": {uses: 1, reason: "check payees and the current owners of a credit that stays with the home"}
+  "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
   "reserved_cents": {uses: 1, reason: "disbursement credit"}
@@ -1806,7 +1807,7 @@
   "reassign_entry": {uses: 3, reason: "board moves an entry to another account; reassign"}
   "record_capital_contribution": {uses: 1, reason: "ledger service"}
   "record_online_payment": {uses: 1, reason: "ledger service"}
-  "record_online_refund": {uses: 2, reason: "refund; ledger service"}
+  "record_online_refund": {uses: 1, reason: "the refund entry is written on the account the payment lives on now (its live copy after a move, catch-up #326), by the board or the system after an authorization check"}
   "record_payment": {uses: 1, reason: "ledger service"}
   "record_payments": {uses: 1, reason: "ledger service"}
   "request_resale": {uses: 1, reason: "ledger service"}
@@ -1836,6 +1837,7 @@
   "_notice_title": {uses: 1, reason: "special assessment notice"}
   "_on_release": {uses: 1, reason: "special assessment notice"}
   "_posted_numbers": {uses: 1, reason: "special assessment posted"}
+  "_refuse_own_homes": {uses: 1, reason: "reads the lots one assessment is levied on to compare them with the acting board member's own (nothing is returned); the caller requires special_assessment.levy"}
   "due_by_month": {uses: 1, reason: "special assessment installments by month"}
   "for_lot": {uses: 1, reason: "special assessments for an owner"}
   "homes": {uses: 1, reason: "special assessment homes"}
@@ -1843,6 +1845,7 @@
   "late_fee_candidates": {uses: 1, reason: "special assessment late fees"}
   "letter_matter_lots": {uses: 1, reason: "special assessment notice"}
   "notice_wording": {uses: 1, reason: "special assessment notice"}
+  "on_own_home": {uses: 1, reason: "reads the lots one assessment is levied on for a yes or no: is one of them the viewer's own (the page itself needs the board or staff)"}
   "post_due": {uses: 1, reason: "post special assessment installments"}
   "post_late_fees": {uses: 1, reason: "special assessment late fees"}
   "shares": {uses: 1, reason: "special assessment shares"}
@@ -2079,6 +2082,7 @@
 "payments/models.py":
   "PaymentAlert.account_ids": {uses: 3, reason: "alert: payment's account; alert: refund's account; alert: checkout's account"}
 "payments/pay_codes.py":
+  "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "amount_due": {uses: 1, reason: "pay code: the open charges of the one home the code names (amount due only, no names)"}
   "find": {uses: 1, reason: "pay code: the usable code row matching the typed code's hash (the code is the credential)"}
   "from_session": {uses: 1, reason: "pay code: the code row this browser session proved, while its marker lasts"}

@@ -25,6 +25,7 @@ from core.scoping import internal
 from payments.models import (
     AlertKind,
     EventKind,
+    PaymentAlert,
     RefundState,
     StripeEvent,
     StripeRefundStatus,
@@ -62,8 +63,6 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
     its status (or the last four digits) is new. True when a row was added.
     A refund recorded on the account that failed or was canceled becomes a
     board item ("Refund did not go through")."""
-    from payments.checkout import _alert
-
     if status not in RefundState.values or not refund_id:
         return False
     event = StripeEvent.objects.filter(
@@ -77,6 +76,11 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
         before = latest(event)
         last4 = last4 or (before.last4 if before else "")
         if before is not None and before.status == status and before.last4 == last4:
+            # Seen before: a failed refund is reconciled again on every
+            # report, so a reversal that committed after the first report
+            # still raises the board item (the alert's key makes it once).
+            if status in NOT_SENT:
+                _tell_board_refund_failed(payment, event, status)
             return False
         # A pending report never follows a final one: a poll that read the refund
         # before it changed must not cover the newer status.
@@ -86,39 +90,53 @@ def note_status(payment, refund_id: str, status: str, last4: str = "") -> bool:
         # Failed and canceled are final at Stripe: a stale "succeeded" read never
         # hides a refund that did not go through.
         if before is not None and before.status in NOT_SENT:
+            _tell_board_refund_failed(payment, event, before.status)
             return False
         StripeRefundStatus.objects.create(event=event, status=status, last4=last4)
-        failed_now = status in NOT_SENT and (before is None or before.status not in NOT_SENT)
-        entry = recorded_entry(event) if failed_now else None
-        # A full refund the board recorded by reversing the payment instead
-        # (CodeRabbit, PR 293): the account changed all the same.
-        reversal = payment_reversal(payment) if failed_now and entry is None else None
-        if entry is not None or reversal is not None:
-            how = "a refund entry" if entry is not None else "reversing the payment"
-            _alert(
-                AlertKind.REFUND_FAILED,
-                event.stripe_id,
-                lot_id=payment.lot_id,
-                amount=(entry or reversal).amount_cents,
-                ref=payment.payment_intent_id,
-                detail=(
-                    f"A refund of {format_cents(event.amount_cents)} for {payment.lot.label} "
-                    f"(receipt {payment.receipt_number}) was recorded on the account by {how}, "
-                    f"but Stripe reports it {RefundState(status).label.lower()}: the money did "
-                    "not go back. Correct the home's account, or make the refund again."
-                ),
-            )
-            record_event(
-                "payments.refund_failed",
-                actor=None,
-                target=payment.checkout,
-                metadata={
-                    "event_id": event.pk,
-                    "status": status,
-                    "amount_cents": event.amount_cents,
-                },
-            )
+        if status in NOT_SENT:
+            _tell_board_refund_failed(payment, event, status)
     return True
+
+
+def _tell_board_refund_failed(payment, event, status) -> None:
+    """Inside ``note_status``'s transaction: a refund that failed or was
+    canceled but is recorded on the account becomes one board item. Called
+    on every report of the failure; the alert's unique key keeps it to one
+    item and one audit row."""
+    from payments.checkout import _alert
+
+    entry = recorded_entry(event)
+    # A full refund the board recorded by reversing the payment instead
+    # (CodeRabbit, PR 293): the account changed all the same.
+    reversal = payment_reversal(payment) if entry is None else None
+    if entry is None and reversal is None:
+        return
+    how = "a refund entry" if entry is not None else "reversing the payment"
+    made = _alert(
+        AlertKind.REFUND_FAILED,
+        event.stripe_id,
+        lot_id=payment.lot_id,
+        amount=(entry or reversal).amount_cents,
+        ref=payment.payment_intent_id,
+        detail=(
+            f"A refund of {format_cents(event.amount_cents)} for {payment.lot.label} "
+            f"(receipt {payment.receipt_number}) was recorded on the account by {how}, "
+            f"but Stripe reports it {RefundState(status).label.lower()}: the money did "
+            "not go back. Correct the home's account, or make the refund again."
+        ),
+    )
+    if made is None:
+        return
+    record_event(
+        "payments.refund_failed",
+        actor=None,
+        target=payment.checkout,
+        metadata={
+            "event_id": event.pk,
+            "status": status,
+            "amount_cents": event.amount_cents,
+        },
+    )
 
 
 @internal("refund status")
@@ -137,6 +155,32 @@ def pending_payment_ids(now=None) -> set[int]:
     ):
         last[event_id] = (status, payment_id)
     pending = {pid for status, pid in last.values() if status == RefundState.PENDING}
+    # A failed or canceled refund with no board item yet is asked about again
+    # too, however long ago it failed, so a reversal or refund entry recorded
+    # later still raises it (stand-in SIR-504, SIR-509); the item's key is the
+    # refund's id. Failed and canceled are final (note_status), so any such row
+    # is the refund's latest.
+    failed = dict(
+        StripeRefundStatus.objects.filter(status__in=list(NOT_SENT)).values_list(
+            "event_id", "event__payment_id"
+        )
+    )
+    if failed:
+        told = set(
+            PaymentAlert.objects.filter(
+                kind=AlertKind.REFUND_FAILED,
+                key__in=list(
+                    StripeEvent.objects.filter(pk__in=list(failed)).values_list(
+                        "stripe_id", flat=True
+                    )
+                ),
+            ).values_list("key", flat=True)
+        )
+        for eid, sid in StripeEvent.objects.filter(pk__in=list(failed)).values_list(
+            "pk", "stripe_id"
+        ):
+            if sid not in told:
+                pending.add(failed[eid])
     # Refunds seen before statuses were kept, whatever the payment's age: asked
     # about once, so their receipt's "checked again within a day" holds.
     never = (
@@ -164,14 +208,16 @@ def recorded_entry(event):
     """The refund entry this refund became on the account the payment was
     paid on, or None (not recorded, or all surcharge)."""
     from ledger.models import LedgerEntry
-    from ledger.services import online_refund_description
+    from ledger.services import online_refund_description, with_moved_copies
 
     payment = event.payment
+    copies = with_moved_copies({payment.entry_id})
+    accounts = set(LedgerEntry.objects.filter(pk__in=copies).values_list("account_id", flat=True))
     return (
         LedgerEntry.objects.filter(
             kind="refund",
             lot_id=payment.lot_id,
-            account_id=payment.entry.account_id,
+            account_id__in=accounts,
             reference=payment.payment_intent_id,
             description=online_refund_description(event.stripe_id),
         )
@@ -182,11 +228,22 @@ def recorded_entry(event):
 
 @internal("refund receipt")
 def payment_reversal(payment):
-    """The entry reversing the payment, or None (a full refund recorded by
-    reversing the payment, or a bank return)."""
+    """The entry reversing the payment when that reversal recorded a full
+    refund, or None. The payment may have moved to another account (a
+    reversal and a ``moved_from`` copy, copies of copies too): a reversal that
+    is part of such a move is not a refund, but a reversal of the copy the
+    payment now lives as is (CodeRabbit, PR 306; catch-up #309; stand-in
+    SIR-503). A bank return's reversal is not a refund either."""
     from ledger.models import LedgerEntry
+    from ledger.services import with_moved_copies
 
-    return LedgerEntry.objects.filter(reverses_id=payment.entry_id).order_by("pk").first()
+    if StripeEvent.objects.filter(payment=payment, kind=EventKind.RETURNED).exists():
+        return None
+    copies = with_moved_copies({payment.entry_id})
+    moved = set(
+        LedgerEntry.objects.filter(moved_from_id__in=copies).values_list("moved_from_id", flat=True)
+    )
+    return LedgerEntry.objects.filter(reverses_id__in=copies - moved).order_by("pk").first()
 
 
 # --- The receipt ------------------------------------------------------------------------------

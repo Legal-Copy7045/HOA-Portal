@@ -53,9 +53,14 @@ action (owner 2026-12-17): it answers and links to the page where the person act
 no limit for that period (owner 2026-12-19: "does 0 mean unlimited?", "why is there a limit?"),
 and the monthly AI limit then stops questions on its own (`assistant.over`; `AssistantUse`: one
 counter per login per day, no time of day and no row per question); `ai.monthly_limit_cents` ($5) covers every AI feature (`AIUsage`, counts only;
-board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). "Ask Acorn"
-shows only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
-failing, no failed call in the last 15 minutes (2 minutes when Google was only busy: 503, 429, other 5xx, a timeout or a lost connection). Every Gemini request first reserves its
+board told at 80% and 100% via `AIUsageNotice`; 0 stops all AI use). The AI is
+used only while `ai_usage.usable()`: a key, room under the limit, Gemini's test not
+failing, no failed call in the last 15 minutes (2 minutes when Google was only busy: 503, 429, other 5xx, a timeout or a lost connection). Otherwise "Ask Acorn" stays, in portal-only mode
+(`assistant.state` "portal_only", owner 2026-12-19, #248): the portal's own answers (balance,
+statements, payment method, home, who is on the board) and a line that he can't look up
+anything else just now; a carried conversation drops its AI-only follow-up forms
+(catch-up #325). The button greys only when the person's own daily or monthly limit is used
+up. Every Gemini request first reserves its
 largest likely cost (`ai_usage.reserve`, text bytes / 3 as tokens, 300 tokens per page of an inline file (a PDF's real page count), plus the
 whole output allowance, which every call now sends: readers without their own cap send 65,536) under one advisory lock, so concurrent calls can't pass the limit together; the
 reservation is the call's `AIUsage` row, corrected to the reported tokens (a refused call keeps
@@ -485,7 +490,8 @@ nod, wiggle, glow, pulse); reduced motion stops all of it. Mockups: project file
 ## Daft questions and a mix of "can't answer" lines (D-ACORN-DAFT)
 
 Owner 2026-12-19. `community/acorn_daft.py`: `kind_of` matches about twenty kinds of daft
-question on the WHOLE question (a leading "hey Acorn," and a trailing name or "please" trimmed;
+question on the WHOLE question (a leading greeting or filler such as "hey Acorn,", "oh" or "so", and a trailing name,
+"please", "buddy" or "then" trimmed;
 80 characters at most; one sentence), so "What time is the annual meeting?" still goes to the
 documents. `answer` returns the helper's own line (`LINES[kind]["*"]` plus the helper's or the
 dog's own; `{time}`/`{day}` from the community's clock) or None. It runs in `assistant.ask` right
@@ -493,7 +499,7 @@ after the look question: outcome `playful`, no AI, no question used, not recorde
 for Send to the board (only the person's own carried conversation shows it), no board link under it. Duncan and Lilly answer "Where is <the other>?" with a
 silly line (themselves: "Right here!"); other helpers leave it to the usual path. Never for a
 `serious` question; days of remembrance and the plain Help helper get `PLAIN` words (time and date
-still answered). Lines never state a community fact (tested for rule, fee and money words), are
+still answered; two lines or more each, catch-up #309). Lines never state a community fact (tested for rule, fee and money words), are
 American English, and are not repeated back to back (session `acorn_daft_last`). The dog answering speaks about itself in the first person and names only the other dog (owner 2026-12-19).
 
 "Can't answer" lines: `acorn_lines.NOT_FOUND` (12) and `OFF_TOPIC` (8), each helper's own in
@@ -577,11 +583,14 @@ Code: `community/guide_catalogue.py` (the ready-made topics), `community/communi
 - The board's page (`/help/community/manage/`), actions first: Needs the board (questions Acorn
   couldn't answer, Needs checking, how full the guide is), All topics, Board questions and
   answers. A topic's form; a question and answer's form; Import (pasted JSON, never stored,
-  200 KB at most, fills blank topics only and adds board answers once; all or nothing: a refusal
+  1 MB at most, fills blank topics only and adds each board answer once (by question and
+  answer together, so two answers to one question both come back); all or nothing: a refusal
   names the topic or answer and the field, with its length, and keeps the paste in the box). Export
   (owner 2026-12-19, `/help/community/manage/export/`, `community_guide.edit`, GET, a download with
-  `no-store`): filled topics by field label, live board answers, switched-off topics, in the import's
-  format; importing it into an empty guide gives the same export back (tested); audited
+  `no-store`): filled topics by field label, live board answers, switched-off topics (with any
+  answers they hold), in the import's format; importing it into an empty guide gives the same
+  export back (tested), except each `checked_on`: an import counts as checked on the day it is
+  imported, so the next check falls due from then; audited
   `community_guide.exported` with counts only.
 
 ### Acorn

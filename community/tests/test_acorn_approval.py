@@ -331,3 +331,38 @@ def test_part_openings_are_no_amendable_section(on):
         )
     sections = [s["section"] for s in amendments.library_base("declaration")]
     assert sections == ["1.1"]
+
+
+# --- Catch-up #329 BUG-002 / #331 (CodeRabbit on 0.146) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ai_wrote", "shown"),
+    [
+        (
+            "No, you may not build even if you get township approval.",
+            "You may not build even if you get township approval.",
+        ),
+        (
+            "No, you can't, even with the Committee's approval.",
+            "You can't, even with the Committee's approval.",
+        ),
+        (
+            "No. Nobody may build there, even with approval.",
+            "Nobody may build there, even with approval.",
+        ),
+    ],
+    ids=["may-not-even-if", "cant-even-with", "nobody-may"],
+)
+def test_an_outright_no_stays_a_no(ai_wrote, shown):
+    out = assistant.without_yes_or_no(ai_wrote)
+    assert out == shown
+    assert not out.startswith("You need")
+    assert assistant.refused(out)
+
+
+def test_a_no_that_only_needs_approval_still_says_what_is_needed():
+    out = assistant.without_yes_or_no(
+        "No, you can't build a fence without approval from the Committee."
+    )
+    assert out.startswith("You need")

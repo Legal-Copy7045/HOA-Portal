@@ -1255,18 +1255,30 @@ def record_online_refund(
     payments.services.record_refund, from a refund Stripe reported. The owner
     has the money back, so the account goes up by it; the journal books it
     against Stripe clearing. A full refund may instead reverse the payment,
-    which also reopens the charges it paid."""
+    which also reopens the charges it paid.
+
+    A payment moved to another account (a sale recorded with an earlier date,
+    or the board's reassign) is a reversal plus a ``moved_from`` copy: the
+    refund goes on the copy the payment lives as now, and the move's own
+    reversal is not a refund (catch-up #326)."""
     _authorize(actor, "ledger.manage")
-    # D87 (SEC-001): never on an account the actor is or was on the deed of.
-    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     if payment.kind != EntryKind.PAYMENT or not payment.reference or amount_cents <= 0:
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
+    first = payment
+    payment = live_copy(first)
+    if payment is None:
+        raise LedgerError("This payment was reversed; that already records the refund.")
+    # D87 (SEC-001): never on an account the actor is or was on the deed of.
+    _refuse_own_account(actor, payment.account_id, "record_refund", request)
     description = online_refund_description(refund_id)
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(LedgerEntry, payment.pk)
-        if LedgerEntry.objects.unscoped("refund").filter(reverses=payment).exists():
+        now = live_copy(first)
+        if now is None:
             raise LedgerError("This payment was reversed; that already records the refund.")
+        if now.pk != payment.pk:
+            raise LedgerError("The payment moved to another account just now. Try again.")
         refunds = _recorded_refunds(payment)
         if refunds.filter(description=description).exists():
             raise LedgerError("This refund is already recorded on the account.")

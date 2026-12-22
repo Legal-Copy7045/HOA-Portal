@@ -160,13 +160,16 @@ def homes(user) -> list:
         ]
 
 
-def texts_offered(request) -> bool:
+def texts_offered(request, *, practice: bool = False) -> bool:
     """Urgent texts show only while the board has them on AND a provider is
-    connected (owner 2026-12-19)."""
+    connected (owner 2026-12-19). A practice run shows what a new owner would
+    see, whatever the board member's own permissions (catch-up #331)."""
     from comms import sms
 
     try:
-        return sms.available(request) and sms.can_send() and policy.can(request.user, "sms.opt_in")
+        if not (sms.available(request) and sms.can_send()):
+            return False
+        return practice or policy.can(request.user, "sms.opt_in")
     except Exception:  # a missing provider never breaks the step
         return False
 

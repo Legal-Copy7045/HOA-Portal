@@ -1,11 +1,15 @@
 """The help assistant's floating button (D-ASSISTANT): on every signed-in page
 while the feature is on, the person may ask and the AI can be used now."""
 
+import re
 import secrets
 
 from django import template
 
 register = template.Library()
+
+# The AI-only follow-up form inside a rendered exchange (community/assistant/exchange.html).
+AI_ONLY_FORM = re.compile(r"<form\b[^>]*\bdata-assistant-more\b.*?</form>", re.S)
 
 
 @register.inclusion_tag("community/assistant/button.html", takes_context=True)
@@ -35,7 +39,13 @@ def assistant_button(context):
 
         from community.assistant_views import carried
 
-        out["carried"] = [mark_safe(f) for f in carried(request)]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
+        fragments = carried(request)
+        if state != "ready":
+            # A fragment drawn while the AI was usable may carry its AI-only follow-up
+            # ("See more from the governing documents"): not offered while the AI is down
+            # or the person's own limit is used up (catch-up #325, stand-in SIR-518).
+            fragments = [AI_ONLY_FORM.sub("", f) for f in fragments]
+        out["carried"] = [mark_safe(f) for f in fragments]  # noqa: S308  # nosec B308 B703: fragments this portal rendered (autoescaped), kept server-side in the session
     if state == "ready":
         # Questions to tap for the page he was opened on (D-ACORN-PAGE-TIPS): only the page's
         # address name is used, never what's on it.

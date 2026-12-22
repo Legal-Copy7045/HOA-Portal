@@ -27,6 +27,8 @@ file asks the board for a sign-up letter.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import datetime
 import hashlib
 import secrets
@@ -38,6 +40,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
+from core.money import format_cents
 from core.scoping import system_access
 from payments.models import CheckoutState, Method, PendingCheckout, StatementPayCode
 
@@ -45,6 +48,11 @@ FEATURE = "statement_pay_codes"
 DAYS_RULE = "statements.pay_code_days"
 SESSION_KEY = "pay_code"
 SESSION_SECONDS = 30 * 60
+# The checkouts this session started, each until it can no longer be paid: its return page
+# shows the result without the pay-code marker, which never comes back from it (catch-up
+# #331: an expired marker cleared in another tab took the return page with it).
+RETURN_KEY = "pay_code_returns"
+RETURNS_KEPT = 5
 MAX_STARTS_PER_HOUR = 5
 
 
@@ -103,6 +111,20 @@ def normalize(code: str) -> str:
     return raw
 
 
+_ISSUING = contextvars.ContextVar("pay_code_issuing_for", default=None)
+
+
+@contextlib.contextmanager
+def issuing_for(mailing):
+    """Codes made while printing ``mailing``'s copy for the mail record who
+    made that mailing and which one it is (catch-up #329, SIR-512)."""
+    token = _ISSUING.set(mailing)
+    try:
+        yield
+    finally:
+        _ISSUING.reset(token)
+
+
 def issue(lot, *, account=None, actor=None) -> str:
     """A new code for one printed statement of ``lot`` (the plain code is
     returned once, printed, and never stored). ``account``: the statement's
@@ -130,12 +152,13 @@ def issue(lot, *, account=None, actor=None) -> str:
             token_hash=_hash(raw),
             expires_at=timezone.now() + datetime.timedelta(days=days),
         )
-    record_event(
-        "pay_code.issued",
-        actor=actor,
-        target=row,
-        metadata={"lot_id": lot.pk, "days": days},
-    )
+    metadata = {"lot_id": lot.pk, "days": days}
+    mailing = _ISSUING.get()
+    if mailing is not None:
+        metadata["mailing_id"] = mailing.pk
+        if actor is None:
+            actor = mailing.created_by
+    record_event("pay_code.issued", actor=actor, target=row, metadata=metadata)
     return raw
 
 
@@ -227,6 +250,21 @@ def home_words(row: StatementPayCode) -> str:
     return lot.street_address or lot.label
 
 
+@contextlib.contextmanager
+def _one_snapshot():
+    """A REPEATABLE READ transaction, so several reads see one moment.
+    Inside a caller's transaction it changes nothing (that one decides)."""
+    from django.db import connection
+
+    if connection.in_atomic_block:
+        yield
+        return
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield
+
+
 def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     """Every open charge of the home's account today, as one payment (no
     typed amount: a pay code can't put credit on the account)."""
@@ -235,14 +273,18 @@ def amount_due(row: StatementPayCode) -> tuple[int, list[int]]:
     from payments import bank_status
     from payments import checkout as flow
 
-    # Bank payments still processing (one-time and autopay) are on their way:
-    # never asked for again (release 0.146 review SIR-502).
-    due = flow.payable_cents(row.lot_id) - bank_status.all_processing_cents(row.lot_id)
-    if due <= 0:
-        return 0, []
-    with system_access("statement pay code"):
-        charges = allocation.open_charges(row.lot_id, account=CURRENT)
-    ids = [c.entry.pk for c in charges]
+    # The balance, processing payments and open charges are read as one
+    # snapshot, so a payment settling between reads can't make it over-ask
+    # (catch-up #331).
+    with _one_snapshot():
+        # Bank payments still processing (one-time and autopay) are on their
+        # way: never asked for again (release 0.146 review SIR-502).
+        due = flow.payable_cents(row.lot_id) - bank_status.all_processing_cents(row.lot_id)
+        if due <= 0:
+            return 0, []
+        with system_access("statement pay code"):
+            charges = allocation.open_charges(row.lot_id, account=CURRENT)
+        ids = [c.entry.pk for c in charges]
     base = min(sum(c.open_cents for c in charges), due)
     return base, ids
 
@@ -254,7 +296,85 @@ def options(row: StatementPayCode) -> list[dict]:
     return fees.payment_options(base) if base > 0 else []
 
 
-def start(row: StatementPayCode, method: str, *, request=None) -> str:
+STILL_OPEN = (
+    "A payment for this home was started a moment ago and may have gone through. "
+    "Wait a few minutes, then open this page again."
+)
+
+
+NEWER_STARTED = (
+    "Another payment for this home was started just now. Use that page, or open this one "
+    "again in a few minutes."
+)
+
+
+def _expire_at_stripe(checkout: PendingCheckout) -> str:
+    """Expire one hosted checkout: "expired" (now or already), "complete" (it was paid or is
+    being paid) or "unknown" (Stripe can't say)."""
+    from payments import stripe_api
+
+    try:
+        stripe_api.expire_checkout_session(
+            checkout.session_id, idempotency_key=f"expire-{checkout.pk}-{checkout.nonce[:24]}"
+        )
+        return "expired"
+    except stripe_api.StripeError:
+        pass
+    try:
+        status = stripe_api.retrieve_checkout_session(checkout.session_id).get("status")
+    except stripe_api.StripeError:
+        return "unknown"
+    return {"expired": "expired", "complete": "complete"}.get(str(status), "unknown")
+
+
+def _only_the_newest(mine: PendingCheckout, *, livemode: bool) -> None:
+    """Once the new checkout's page exists, the home keeps one payable pay-code page: the
+    newest (catch-up #331; stand-in SIR-526/SIR-521). Under the home's lock, so starts close
+    together take turns: a start that finds a newer one closes its own page; otherwise it
+    expires the home's older unpaid pages at Stripe. An older page that was paid (or Stripe
+    can't say, while it can still be paid) closes the new one instead: that payment is
+    recorded first. Nothing is expired before the new page exists (SIR-527); a page made
+    under other keys is left to the usual checks (SIR-522)."""
+    from core.locks import lock
+    from payments import checkout as flow
+
+    refusal = ""
+    with transaction.atomic(), system_access("pay code checkout"):
+        lock("pay_code_home", int(mine.lot_id))
+        others = PendingCheckout.objects.filter(lot_id=mine.lot_id, pay_code__isnull=False)
+        others = others.exclude(pk=mine.pk)
+        older = []
+        if others.filter(pk__gt=mine.pk).exclude(state=CheckoutState.FAILED).exists():
+            refusal = NEWER_STARTED
+        else:
+            older = list(
+                others.filter(state=CheckoutState.OPEN, livemode=livemode)
+                .exclude(session_id="")
+                .exclude(session_id__isnull=True)
+            )
+        for checkout in older:
+            outcome = _expire_at_stripe(checkout)
+            if outcome == "unknown" and checkout.expires_at <= timezone.now():
+                outcome = "expired"  # past its time: Stripe ended it anyway
+            if outcome != "expired":
+                refusal = STILL_OPEN
+                break
+            flow._set_state(checkout, CheckoutState.EXPIRED)
+        if refusal:
+            # Closed while the home's lock is held, so a start waiting on it sees it.
+            _close_mine(mine)
+    if refusal:
+        raise PayCodeError(refusal)
+
+
+def _close_mine(mine: PendingCheckout) -> None:
+    from payments import checkout as flow
+
+    _expire_at_stripe(mine)
+    flow._set_state(mine, CheckoutState.EXPIRED)
+
+
+def start(row: StatementPayCode, method: str, *, shown=None, request=None) -> str:
     """A hosted checkout for the home's amount due. Returns the page to send
     the payer to. Same checks as a signed-in payment, minus the person."""
     from core import setup_mode
@@ -272,22 +392,44 @@ def start(row: StatementPayCode, method: str, *, request=None) -> str:
         setup_mode.refuse_real_money("one_time_checkout", livemode=cfg.livemode)
     except setup_mode.SetupModeError as exc:
         raise PayCodeError(str(exc)) from exc
-    base, charge_ids = amount_due(row)
-    if base <= 0:
-        raise PayCodeError("Nothing is due on this home's account right now.")
-    if base < flow.MIN_CENTS:
-        raise PayCodeError("This amount is too small to pay online. Please ask the board.")
     flow.refuse_if_too_many(
         PendingCheckout.objects.unscoped("pay code rate limit").filter(pay_code=row),
         MAX_STARTS_PER_HOUR,
         failed=CheckoutState.FAILED,
         error=PayCodeError,
     )
+    base, charge_ids = amount_due(row)
+    if base <= 0:
+        raise PayCodeError("Nothing is due on this home's account right now.")
+    if base < flow.MIN_CENTS:
+        raise PayCodeError("This amount is too small to pay online. Please ask the board.")
+    # The amount the page showed, checked again: a charge or payment since
+    # then changes what is due, and the payer sees the new amount before
+    # paying it (catch-up #328, SIR-506).
+    if shown is not None and str(shown) != str(base):
+        raise PayCodeError(
+            f"The amount due changed to {format_cents(base)}. Check it, then choose how to pay."
+        )
     from community.models import Account
 
     surcharge = fees.surcharge(base, method)
     now = timezone.now()
     with transaction.atomic(), system_access("pay code checkout"):
+        from core.locks import lock
+
+        # The hourly count and the new checkout under the code's lock, so
+        # parallel starts can't pass the limit (catch-up #328, SIR-007); and the
+        # code checked again, so a sale that took effect a moment ago refuses
+        # it rather than paying another account (catch-up #331).
+        lock(StatementPayCode, row.pk)
+        flow.refuse_if_too_many(
+            PendingCheckout.objects.filter(pay_code=row),
+            MAX_STARTS_PER_HOUR,
+            failed=CheckoutState.FAILED,
+            error=PayCodeError,
+        )
+        if _usable(StatementPayCode.objects.filter(pk=row.pk).first()) is None:
+            raise PayCodeError("This code has ended. Use the code on your latest statement.")
         # The account the code was printed for, which ``_usable`` checked is
         # still the home's account today; never a sale's next account (release
         # 0.146 review SIR-520).
@@ -333,6 +475,8 @@ def start(row: StatementPayCode, method: str, *, request=None) -> str:
     with system_access("pay code checkout"):
         PendingCheckout.objects.filter(pk=checkout.pk).update(session_id=session_id)
         StatementPayCode.objects.filter(pk=row.pk, used_at__isnull=True).update(used_at=now)
+    checkout.session_id = session_id
+    _only_the_newest(checkout, livemode=cfg.livemode)
     record_event(
         "payments.checkout_started",
         actor=None,
@@ -347,17 +491,39 @@ def start(row: StatementPayCode, method: str, *, request=None) -> str:
             "pay_code": True,
         },
     )
+    if request is not None:
+        returns = {
+            k: v
+            for k, v in (request.session.get(RETURN_KEY) or {}).items()
+            if isinstance(v, int | float) and v > time.time()
+        }
+        returns[str(checkout.pk)] = int(checkout.expires_at.timestamp()) + 3600
+        request.session[RETURN_KEY] = dict(
+            sorted(returns.items(), key=lambda kv: kv[1])[-RETURNS_KEPT:]
+        )
     return url
 
 
 def own_checkout(request, pk: int) -> PendingCheckout | None:
-    """The checkout started from the pay code held in this session, or None."""
-    state = request.session.get(SESSION_KEY) or {}
+    """A checkout this session started from a pay code, while it can still be paid (and an
+    hour after), or None. Separate from the pay-code marker: it shows the result only and
+    never lets the session start another payment or a sign-up (catch-up #331)."""
+    until = (request.session.get(RETURN_KEY) or {}).get(str(pk))
+    if not isinstance(until, int | float) or until <= time.time():
+        return None
     with system_access("pay code checkout"):
-        checkout = PendingCheckout.objects.filter(
-            pk=pk, pay_code_id=state.get("id"), pay_code__token_hash=state.get("hash", "")
-        ).first()
+        checkout = PendingCheckout.objects.filter(pk=pk, pay_code__isnull=False).first()
     return checkout
+
+
+def short_name(display_name: str) -> str:
+    """First name and last initial ("Casey M."): enough for an owner to pick
+    themselves on "Make my account", less for anyone else holding the
+    statement (catch-up #329, BUG-004)."""
+    words = (display_name or "").split()
+    if len(words) < 2:
+        return words[0] if words else "Owner"
+    return f"{words[0]} {words[-1][0].upper()}."
 
 
 def signup_owners(row: StatementPayCode) -> list:
@@ -375,4 +541,9 @@ def signup_owners(row: StatementPayCode) -> list:
             .select_related("person")
             .order_by("start_date", "pk")
         )
-        return [o.person for o in rows]
+        people = [o.person for o in rows]
+    from accounts.home_signup import holds_a_seat_office_or_role
+
+    # A seat, office or role holder is invited by the board itself (CLM-009): never
+    # offered here, where every press would be refused (stand-in SIR-004/SIR-528).
+    return [p for p in people if not holds_a_seat_office_or_role(p.pk)]

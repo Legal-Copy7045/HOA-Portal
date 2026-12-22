@@ -208,7 +208,7 @@ def test_the_free_plan_limits_hold():
     assert len(custom) <= 5
     rl = cf_apply.desired_rate_limit(policy, ["p.example.org"])
     assert rl["ratelimit"]["period"] == 10 and rl["ratelimit"]["mitigation_timeout"] == 10
-    for path in ("/accounts/login/", "/invite/", "/vendor-form/", "/sign-in-help/"):
+    for path in ("/accounts/login/", "/invite/", "/vendor-form/", "/sign-in-help/", "/pay/"):
         assert json.dumps(path) in rl["expression"]
     # The country rule is off unless countries are given.
     assert len(cf_apply.desired_custom_rules(policy, ["p.example.org"], [])) == len(custom) - 1
@@ -225,6 +225,7 @@ COUNTRY_PATHS = (
     "/account/phone/code/",
     "/sign-in-help/",
     "/vendor-form/",
+    "/pay/",
 )
 
 
