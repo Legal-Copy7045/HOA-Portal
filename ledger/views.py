@@ -421,7 +421,11 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # with Pay (the rest prefilled) and Include in monthly payment.
         a["autopay_short"] = (
             _autopay_short(lot.pk, autopay_shortfall(lot.pk), a)
-            if a["can_pay_online"] and a["autopay_line"] and a["autopay_line"]["tone"] == "success"
+            if a["can_pay_online"]
+            and a["autopay_line"]
+            and a["autopay_line"]["tone"] == "success"
+            # Nothing is paid here before the first portal charge (G3; #426 SIR-701).
+            and not a["first_charge"]
             else None
         )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:

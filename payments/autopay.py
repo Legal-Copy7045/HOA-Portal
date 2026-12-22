@@ -1855,9 +1855,12 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     for months_back in (0, 1):
         year, month = _shift(today.year, today.month, -months_back)
         due_on = datetime.date(year, month, due_day)
-        if today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS):
+        # The first portal charge month's window opens on its first charge
+        # day (G3; #426 SIR-702), as in the normal run.
+        opens = _window_opens(due_on)
+        if today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS):
             continue  # still in the window (or not due yet): the normal run
-        if st.since and timezone.localdate(st.since) > due_on:
+        if st.since and timezone.localdate(st.since) > opens:
             continue  # set up after that month's due date
         period = _period(due_on)
         if covered_by_annual(account.pk, period, st):
