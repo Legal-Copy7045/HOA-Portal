@@ -1,0 +1,90 @@
+{
+ "branch": "next165-local",
+ "reviewed_commit": "d305ffa87ca1fe51e20ea5fcaf1ed89f81e4fb5b",
+ "reviewed_at": "2026-12-22 17:47 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5901",
+   "severity": "high",
+   "title": "Paying by statement code fails with a server error whenever a page is closed: the new audit event is given a list",
+   "file": "payments/pay_codes.py",
+   "line": 565,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5902",
+   "severity": "low",
+   "title": "A phone vote recorded for the wrong member now makes their attendance uncorrectable at the meeting",
+   "file": "governance/live_meeting.py",
+   "line": 1039,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5951",
+   "severity": "medium",
+   "title": "A charge that fell late before the first portal charge gets its late fee on that very day",
+   "file": "ledger/go_live.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5952",
+   "severity": "low",
+   "title": "A former owner's notice still demands the held balance in its amount",
+   "file": "ledger/former_owners.py",
+   "line": 302,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5953",
+   "severity": "low",
+   "title": "My account and the statement promise a retry 'today' after the month was paid by hand",
+   "file": "payments/autopay.py",
+   "line": 2967,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5954",
+   "severity": "low",
+   "title": "The coming retry is hidden when the payer changes from credit card to bank",
+   "file": "payments/autopay.py",
+   "line": 2963,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5955",
+   "severity": "low",
+   "title": "The refund form is offered to the person who paid, then refuses them",
+   "file": "payments/views.py",
+   "line": 966,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5956",
+   "severity": "low",
+   "title": "A distance written 'a hundred feet' after 'house' or 'lot' is now removed from questions",
+   "file": "community/assistant.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5957",
+   "severity": "low",
+   "title": "deployment.md leaves the Verify page out of the edge rate-limit list",
+   "file": "docs/claude/deployment.md",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  }
+ ]
+}
