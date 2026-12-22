@@ -450,6 +450,15 @@ def end_ownership(
             raise CommunityError("An ownership cannot end before it starts.")
         ownership.end_date = end_date
         ownership.save(update_fields=["end_date"])
+        # A contact record from before they were on the deed ends with it
+        # (release 0.158 review BUG-001): it would leave them the account.
+        AccountContact.objects.filter(
+            account_id=ownership.account_id,
+            person_id=ownership.person_id,
+            start_date__lte=end_date,
+            end_date__isnull=True,
+        ).update(end_date=end_date)
+        _invalidate_roles()
         _close_account_if_empty(ownership.account_id, end_date)
         _audit(
             "ownership.ended",

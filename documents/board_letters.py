@@ -824,10 +824,10 @@ def mail_by_service(
     raise problem from cause
 
 
-def _cancel_pieces(letter, st, orders, *, actor, request) -> list[str]:
+def _cancel_pieces(letter, st, orders, *, actor, request) -> list:
     """Cancel the pieces PostGrid took. A live one it does not confirm
     canceling is remembered (append-only), and blocks another send until it
-    is settled. Returns the live pieces left."""
+    is settled. Returns the pieces left, test ones too."""
     left = [order for order in orders if not _is_canceled(order.id)]
     live = [order.id for order in left if order.live]  # a test piece mails nothing
     if live:
@@ -846,7 +846,7 @@ def _cancel_pieces(letter, st, orders, *, actor, request) -> list[str]:
             target=letter,
             metadata={"letter_id": letter.pk, "count": len(live)},
         )
-    return live
+    return left
 
 
 def _is_canceled(order_id: str) -> bool:
@@ -862,16 +862,20 @@ def _is_canceled(order_id: str) -> bool:
     return False
 
 
-def _canceled_words(orders, left: list[str]) -> str:
+def _canceled_words(orders, left: list) -> str:
     if not orders:
         return " Nothing was recorded."
     words = (
         f" {len(orders) - len(left)} of {len(orders)} piece(s) PostGrid had already accepted "
         "were canceled."
     )
-    if not left:
-        return f"{words} Nothing was recorded: try again."
-    return f"{words} {_uncanceled_words(left)}"
+    live = [order.id for order in left if order.live]
+    if live:
+        return f"{words} {_uncanceled_words(live)}"
+    if left:
+        words += f" {len(left)} test piece(s) stay on PostGrid's dashboard; "
+        words += "test pieces are never mailed."
+    return f"{words} Nothing was recorded: try again."
 
 
 def _uncanceled_words(orders: list[str]) -> str:

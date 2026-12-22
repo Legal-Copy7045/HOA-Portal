@@ -40,7 +40,7 @@ The second set of fixes from the review of the whole code base: automatic paymen
 - Security notices about a changed sign-in, password, suspension or contact detail reach owners at once while sign-ups are open during the pre-launch message hold.
 - Someone who leaves the deed keeps no access through an earlier record as an authorized contact.
 - A full architectural approval given at a board meeting needs the township permit on file, as every other approval does.
-- A board member never cancels the installments of a special assessment on their own home, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
+- A board member never cancels the installments of a special assessment levied on their own home and only some others, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
 - A second approver of a charge-back passes a fresh sign-in check when the approval rules ask for it.
 - The database role check also refuses a role that owns a schema, may run programs on the server or was switched to from another role; the role's rights are set in one step.
 - File exports can be read only by the account that made them, and a file import that stops part way is recorded.

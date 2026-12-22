@@ -409,12 +409,16 @@ def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
     it general; a later "under section 7" does not."""
     from governance import vote_types
 
-    title = "Capital improvement over the Declaration's limit under section 7"
-    assert vote_types.named_type(title) == "capital_improvement"
+    for over in (
+        "Capital improvement over the Declaration's limit under section 7",
+        "Capital improvement not under the Declaration's spending limit",
+    ):
+        assert vote_types.named_type(over) == "capital_improvement", over
     for under in (
         "Capital improvement below the spending limit",
         "Pool fence: capital improvement under the Declaration's spending limit",
         "Capital improvement within the $5,000.00 limit",
+        "Capital improvement of $4,500.00, under the spending limit",
         "Capital improvement under the $5,000 spending limit",
         "Path: a capital improvement under the Declaration\u2019s spending limit",
     ):

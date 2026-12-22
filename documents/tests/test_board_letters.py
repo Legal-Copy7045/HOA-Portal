@@ -501,7 +501,9 @@ def test_a_test_piece_left_at_postgrid_is_not_called_mailable(
     fake_postgrid.fail_letter_after = 1
     with pytest.raises(bl.LetterError) as refused:
         bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED)
-    assert "may still be mailed" not in str(refused.value)
+    words = str(refused.value)
+    assert "may still be mailed" not in words
+    assert "0 of 1 piece(s)" in words and "test pieces are never mailed" in words
     assert bl.state(signed).uncanceled == []
 
 

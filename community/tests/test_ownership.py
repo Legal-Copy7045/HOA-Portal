@@ -220,7 +220,8 @@ def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
     assert not rows.filter(end_date__isnull=True).exists()
 
 
-def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(board_user):
+@pytest.mark.parametrize("how", ["transfer", "end_ownership"])
+def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(board_user, how):
     """Release 0.158 review BUG-001: put on the deed while their contact row
     was open, then left out of a continuing transfer: no access is left."""
     from unittest import mock
@@ -239,9 +240,14 @@ def test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed(boa
         start_date=days_ago(20),
         actor=board_user,
     )
-    record_ownership(person=leaver.person, lot=lot, start_date=days_ago(10), actor=board_user)
+    deed = record_ownership(
+        person=leaver.person, lot=lot, start_date=days_ago(10), actor=board_user
+    )
     with mock.patch("community.tasks.notify_board.defer"):
-        transfer_lot(lot, new_owners=[owner], transfer_date=today(), actor=board_user)
+        if how == "transfer":
+            transfer_lot(lot, new_owners=[owner], transfer_date=today(), actor=board_user)
+        else:
+            end_ownership(deed, end_date=today(), actor=board_user)
     policy.invalidate_roles(leaver)
     assert lot.pk not in policy.roles_for(leaver).account_lot_ids
     rows = AccountContact.objects.unscoped("t").filter(person=leaver.person)
