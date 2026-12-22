@@ -30,6 +30,7 @@ class Repo:
         self.write(
             {
                 "VERSION": "0.1.0\n",
+                ".gitignore": "regression/out/\n",
                 "CHANGELOG.md": "# Changelog\n",
                 "conftest.py": "",
                 "shop/__init__.py": "",
@@ -338,3 +339,120 @@ def test_the_shared_template_folder_exists():
     partials = [f"templates/partials/{p.name}" for p in (ROOT / "templates/partials").glob("*")]
     assert partials
     assert all(any(p.search(rel) for p in rr.FULL) for rel in partials)
+
+
+def _other_runner(monkeypatch, tmp_path):
+    """The PC's second runner: a state folder of its own; the shared copy came along."""
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(tmp_path / "store2" / "pr-7.json"))
+
+
+def test_a_fix_push_on_the_other_runner_finds_the_full_run(repo, tmp_path, monkeypatch):
+    from core.tests import failfast
+
+    failed = "shop/tests/test_more.py::test_more"
+    rr.record(1)
+    failfast.write(rr.record_path().with_name("pr-7.json"), [failed])
+    assert "1 failures shared" in rr.share(1)
+    _other_runner(monkeypatch, tmp_path)
+    repo.commit("fix", {"shop/views.py": "x = 8\n"})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert args[0] == failed
+    # Without the copy (a cache miss) the other runner runs everything.
+    (repo.path / rr.SHARED / rr.SHARED_RECORD).unlink()
+    assert _plan(tmp_path)[0] == "full"
+
+
+def test_the_later_full_run_of_the_two_runners_counts(repo, tmp_path, monkeypatch):
+    first = str(rr.record_path().with_name("pr-7.json"))
+    rr.record(1)
+    old = repo.head
+    repo.commit("more", {"shop/views.py": "x = 9\n"})
+    _other_runner(monkeypatch, tmp_path)
+    from core.tests import failfast
+
+    failfast.write(rr.record_path().with_name("pr-7.json"), [])
+    rr.record(0)
+    rr.share(0)
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", first)  # back on the first runner
+    assert rr.newest_record("7")["head"] == repo.head != old
+
+
+def test_a_full_run_cut_short_takes_the_record_back_on_both_runners(repo, tmp_path, monkeypatch):
+    first = str(rr.record_path().with_name("pr-7.json"))
+    rr.record(1)
+    rr.share(1)
+    _other_runner(monkeypatch, tmp_path)
+    rr.record(2)
+    assert "removed record" in rr.share(2)
+    repo.commit("fix", {"shop/views.py": "x = 10\n"})
+    assert _plan(tmp_path)[0] == "full"
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", first)  # its own older record is still there
+    assert rr.record_path().is_file() and _plan(tmp_path)[0] == "full"
+
+
+def test_a_run_cut_short_never_drops_the_shared_failures(repo, tmp_path, monkeypatch):
+    from core.tests import failfast
+
+    failed = "shop/tests/test_more.py::test_more"
+    rr.record(1)
+    failfast.write(rr.record_path().with_name("pr-7.json"), [failed])
+    rr.share(1)
+    _other_runner(monkeypatch, tmp_path)
+    failfast.write(rr.record_path().with_name("pr-7.json"), [])
+    rr.share(2)
+    assert failfast.read(repo.path / rr.SHARED / rr.SHARED_FAILURES) == [failed]
+    rr.share(0)
+    assert failfast.read(repo.path / rr.SHARED / rr.SHARED_FAILURES) == []
+
+
+def test_a_later_full_run_replaces_this_runners_older_failures(repo, tmp_path, monkeypatch):
+    """Review SIR-508: an old list naming a test since removed forced the full run."""
+    import os
+
+    from core.tests import failfast
+
+    first = rr.record_path().with_name("pr-7.json")
+    failfast.write(first, ["shop/tests/test_gone.py::test_old"])
+    os.utime(first, (1, 1))
+    _other_runner(monkeypatch, tmp_path)
+    failfast.write(rr.record_path().with_name("pr-7.json"), [])
+    rr.record(0)
+    rr.share(0)
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(first))
+    repo.commit("fix", {"shop/views.py": "x = 11\n"})
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "rerun", reason
+
+
+@pytest.mark.parametrize(("name", "value"), [("PR_NUMBER", "8"), ("GITHUB_REPOSITORY", "o/r")])
+def test_another_pull_requests_copy_is_never_used(repo, tmp_path, monkeypatch, name, value):
+    rr.record(1)
+    rr.share(1)
+    _other_runner(monkeypatch, tmp_path)
+    monkeypatch.setenv(name, value)
+    assert "nothing to share" in rr.share(1)
+    assert _plan(tmp_path)[0] == "full"
+
+
+def test_ci_carries_the_record_between_the_runners():
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    steps = ci["jobs"]["test-shard"]["steps"]
+    names = [s.get("name") for s in steps]
+    restore = steps[names.index("Full-run record of this pull request (from either runner)")]
+    keep = steps[names.index("Keep the full-run record")]
+    for step in (restore, keep):
+        assert step["continue-on-error"] is True  # a cache fault is the full run, never red
+        assert step["with"]["path"] == rr.SHARED  # relative: found again on either runner
+        assert step["with"]["key"].startswith("full-run-${{ github.event.pull_request.number }}-")
+    assert "contains(needs.changes.outputs.test_runner, 'hoa-local')" in restore["if"]
+    assert restore["with"]["restore-keys"] == "full-run-${{ github.event.pull_request.number }}-"
+    order = [
+        "Full-run record of this pull request (from either runner)",
+        "Release fix push (rerun plan)",
+        "pytest",
+        "Record the full run (release pull request)",
+        "Share the full-run record",
+        "Keep the full-run record",
+    ]
+    assert sorted(order, key=names.index) == order

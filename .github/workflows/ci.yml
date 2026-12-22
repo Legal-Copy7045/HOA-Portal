@@ -215,6 +215,7 @@ jobs:
       # the branch changes a pinned file (then GitHub's runners, four shards).
       HOA_TEST_SHUFFLE_SEED: ${{ inputs.readiness && 'random' || '' }}
       HOA_TEST_DB_TEMPLATE: ${{ inputs.readiness && '0' || '1' }}
+      HOA_TEST_TEMPLATE_SHARED: regression/out/test-template  # in the checkout: emptied by the next one
       # What a pull request leaves for the weekly run (D-CI-HALF, owner 2026-12-21;
       # core/tests/ci_select.py): deselected, never skipped. The weekly, manual and
       # readiness runs set neither, so they run every test.
@@ -252,9 +253,41 @@ jobs:
           # owner 2026-12-21); 55432 above is only the hand-run default.
           PG_NAME: hoa-ci-postgres-${{ github.run_id }}
         run: bash .github/scripts/test_database.sh
+      # The migrated test template (core/tests/template_db.py), 7 to 13 minutes to build: main's,
+      # refreshed after each merge by test-template.yml (owner 2026-12-22), then this pull request's
+      # own from its last run beside it (other file names). GitHub shows a pull request's cache to
+      # no other pull request and never to main.
+      - name: Shared test template (main's)
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-main-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-main-
+      - name: Shared test template (this pull request's)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-template-pr-${{ github.event.pull_request.number }}-
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
+      # The full-run record and the last failures travel with the pull request (D-CI-HALF
+      # follow-up, 2026-12-22): the PC's two runners keep separate folders, so a fix push
+      # taken by the other one found no record and ran everything. GitHub's cache for this
+      # pull request only (its own ref); a miss leaves this runner's own record, else the full run. A relative path: the cache
+      # is found again only under the same path text.
+      - name: Full-run record of this pull request (from either runner)
+        if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/full-run
+          key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: full-run-${{ github.event.pull_request.number }}-
       # A release pull request's fix push (D-CI-HALF, owner 2026-12-21;
       # regression/tools/release_rerun.py): after a full run of this pull request on
       # the owner's PC, a push that changes only a few files and no shared test set-up,
@@ -337,6 +370,37 @@ jobs:
           CODE: ${{ steps.pytest.outputs.code }}
           SHARD: ${{ matrix.shard }}
         run: python regression/tools/release_rerun.py record --exit-code "${CODE:-2}"
+      # For the pull request's next push, whichever runner takes it (also after a rerun: its
+      # failures are the newest list).
+      - name: Share the full-run record
+        id: share
+        continue-on-error: true  # never turns a green suite red
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
+        env:
+          CODE: ${{ steps.pytest.outputs.code }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHARD: ${{ matrix.shard }}
+        run: python regression/tools/release_rerun.py share --exit-code "${CODE:-2}"
+      - name: Keep the full-run record
+        if: ${{ !cancelled() && steps.share.outputs.shared == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/full-run
+          key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # One shard's is enough: every shard builds the same one.
+      - name: Test template changed
+        id: template
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(matrix.shard, '0/') }}
+        run: if rm regression/out/test-template/.new 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the shared test template
+        if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: regression/out/test-template
+          key: test-template-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker
       # results into the role x function coverage table (this shard's part
@@ -353,7 +417,9 @@ jobs:
       # the next run's first step).
       - name: Remove the throwaway database
         if: always()
-        run: docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+        run: |
+          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+          docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
       # The weekly run's failing tests as one notice (0.120.2, owner 2026-12-16: the whole
       # suite weekly; regression/weekly_tests.py prints test ids only).
       - name: Weekly tests notice
