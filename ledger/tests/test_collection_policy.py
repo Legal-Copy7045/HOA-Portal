@@ -431,7 +431,8 @@ def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
     from comms import papermail, sendable
     from community.models import Person
     from core.scoping import system_access
-    from ledger import collection_costs
+    from ledger import collection_costs, legal
+    from ledger.models_options import LegalEvent, LegalKind
 
     lot, case = _open_case_after_a_first_notice(w)
     letter = CollectionLetter.objects.unscoped("test").get(case=case)
@@ -448,6 +449,18 @@ def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
     )
     with pytest.raises(collection_costs.MailingCostError, match="previous owner"):
         collection_costs.charge(letter, 500, how="by_hand", actor=w["board"])
+    community.set_rule(key="legal.costs_chargeable", value="true", citation=CITE, actor=w["board"])
+    cost = LegalEvent.objects.create(
+        case=case,
+        kind=LegalKind.COST,
+        occurred_on=TODAY(),
+        amount_cents=9_000,
+        chargeable=True,
+        detail="Filing fee",
+        recorded_by=w["board"],
+    )
+    with pytest.raises(legal.LegalError, match="previous owner"):
+        legal.post_cost(cost, actor=w["board"])
     _owe(w, lot, 40)  # the buyers' own: no step for them from the seller's case
     assert not cp.timeline(lot).next_key
 

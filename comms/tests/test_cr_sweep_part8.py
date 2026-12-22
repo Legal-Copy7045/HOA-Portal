@@ -723,6 +723,20 @@ def test_a_test_letter_without_an_answer_never_holds_up_the_real_ones(
     assert service_send.unanswered(mailing)
 
 
+def test_a_test_send_never_settles_a_real_letter_without_an_answer(
+    postgrid_w,  # noqa: F811
+    settings,
+):
+    w = postgrid_w
+    test_key = settings.POSTGRID_API_KEY
+    _go_live(w, settings)
+    mailing, _left = _failed_with_one_open(w)
+    settings.POSTGRID_API_KEY = test_key
+    with pytest.raises(print_mail.PrintMailError, match="never answered for 1 letter"):
+        service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    assert service_send.unanswered(mailing)
+
+
 def test_a_send_that_stood_still_for_a_day_never_asks_again(postgrid_w, settings):  # noqa: F811
     """PostGrid keeps a letter's key for a day: after that it would print a second one."""
     w = postgrid_w

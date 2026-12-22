@@ -2880,6 +2880,7 @@ def _double_payment_count(request) -> int:
 def _mailing_costs(request, case, own_matter: bool) -> dict:
     """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
+    from comms import papermail
     from ledger import collection_costs
     from ledger.models_collect import CollectionMailingCost
 
@@ -2894,7 +2895,8 @@ def _mailing_costs(request, case, own_matter: bool) -> dict:
         and not own_matter
         and case.state != "closed"
         and policy.can(request.user, "ledger.manage")
-        and policy.can(request.user, "collections.manage"),
+        and policy.can(request.user, "collections.manage")
+        and not papermail.case_costs_misplaced(case),
     }
 
 

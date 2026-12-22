@@ -96,9 +96,7 @@ def charge(
     from comms import papermail
 
     account_id = accounts.case_account_id(case)
-    if account_id == accounts.current_account_id(case.lot_id) and papermail.case_account_closed(
-        case
-    ):  # a sale recorded later with an earlier date: the buyers never pay it
+    if papermail.case_costs_misplaced(case):  # the buyers never pay it
         raise MailingCostError(papermail.CASE_ACCOUNT_CLOSED)
     try:
         with transaction.atomic():

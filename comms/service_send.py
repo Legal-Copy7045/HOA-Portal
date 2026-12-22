@@ -242,20 +242,29 @@ def _key_cutoff() -> str:
     return (timezone.now() - datetime.timedelta(hours=KEY_HOURS)).isoformat()
 
 
+def _asks_again(provider: str, letters: list[dict]) -> bool:
+    """Send now would ask ``provider`` for these same letters: it still knows
+    their keys, is the board's service and is not in test mode, which has
+    letters of its own."""
+    return (
+        provider == print_mail.provider()
+        and all(r["since"] > _key_cutoff() for r in letters)
+        and (provider == print_mail.DOCUPOST or print_mail.test_mode(provider) is not True)
+    )
+
+
 def _refuse_stale_keys(mailing: Mailing) -> None:
     """A letter the service never answered for, first handed over too long
     ago for it to know its key, or to a service the board no longer uses:
     sending again could print it twice, so a person looks first."""
-    chosen = print_mail.provider()
-    cutoff = _key_cutoff()
     for provider in KEEPS_KEYS:
         left = _left_open(mailing, provider)
-        if not left or (provider == chosen and all(r["since"] > cutoff for r in left)):
+        if not left or _asks_again(provider, left):
             continue
         name = print_mail.provider_name(provider)
         raise print_mail.PrintMailError(
             f"{name} never answered for {len(left)} letter(s) of an earlier send"
-            + (", more than a day ago" if provider == chosen else "")
+            + (", more than a day ago" if any(r["since"] <= _key_cutoff() for r in left) else "")
             + f", so sending again could print them twice. {to_check_words(mailing)}"
         )
 
@@ -326,10 +335,12 @@ class Progress:
     def other_mode(self) -> bool:
         """The board changed between a test key and a live one since the
         first letters were handed over."""
-        test = print_mail.test_mode(self.send.provider)
-        if self.send.provider == print_mail.DOCUPOST or test is None:
-            return False  # Sandbox Mode is DocuPost's own setting
-        return bool(self._started - self._test if test else self._test)
+        provider = self.send.provider
+        if provider == print_mail.DOCUPOST or not print_mail.configured(provider)[0]:
+            return False  # Sandbox Mode is DocuPost's own setting; no key: the send says so
+        if print_mail.test_mode(provider):
+            return bool(self._started - self._test or self._earlier)
+        return bool(self._test)
 
     def forgotten(self) -> bool:
         """A letter without an answer was asked for so long ago that the
@@ -640,7 +651,7 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
             name = print_mail.provider_name(send.provider)
             message += (
                 f" {cancelled} of {accepted} letter(s) {name} had accepted were canceled"
-                + ("" if cancelled == accepted else f"; cancel the rest on {name}'s dashboard")
+                + (f"; cancel the rest on {name}'s dashboard" if left else "")
                 + ". Nothing was recorded."
             )
     else:
@@ -655,7 +666,9 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
         lost = sorted({*lost, *(r["group"] + 1 for r in live_open)})
         result.update(left=left, lost=lost)
         message += " " + unchecked_words(_found(send, left, lost))
-    elif live_open and job.forgotten():  # sending again would ask for new letters
+    elif live_open and not _asks_again(
+        send.provider, live_open
+    ):  # sending again would ask for new letters
         lost = sorted({r["group"] + 1 for r in live_open})
         message += " " + unchecked_words(_found(send, [], lost))
     elif live_open:

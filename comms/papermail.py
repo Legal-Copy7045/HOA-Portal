@@ -27,6 +27,7 @@ import re
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -579,20 +580,25 @@ def case_account_closed(case) -> bool:
     from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
-    current = current_account_id(case.lot_id)
-    if case_account_id(case) != current:
+    if case_account_id(case) != current_account_id(case.lot_id):
         return True
     with system_access("collection case: sold since"):
-        accounts = list(Account.objects.filter(lot_id=case.lot_id))
-    return any(  # today's owners' account was made after the case, by a sale recorded then
-        a.pk == current and a.created_at >= case.opened_at for a in accounts
-    ) and any(
-        a.closed_recorded_at is not None
-        and a.closed_recorded_at >= case.opened_at
-        and a.closed_on is not None
-        and a.opened_on < a.closed_on <= timezone.localdate()
-        for a in accounts
-    )
+        return (
+            Account.objects.filter(
+                lot_id=case.lot_id,
+                closed_on__gt=F("opened_on"),
+                closed_on__lte=timezone.localdate(),
+                closed_recorded_at__gte=case.opened_at,
+            )
+        ).exists()
+
+
+def case_costs_misplaced(case) -> bool:
+    """A cost of the case would go to today's owners although it is about the
+    sellers: their sale was recorded later with a date before the case."""
+    from ledger.accounts import case_account_id, current_account_id
+
+    return case_account_id(case) == current_account_id(case.lot_id) and case_account_closed(case)
 
 
 def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
