@@ -156,6 +156,8 @@ def test_demo_homes_have_the_houses_either_side_as_neighbors(settings):
     check_neighbors("120 Makebelieve Creek Drive")
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_naming_oak_creek_gives_the_same_data_as_the_default(settings):
     settings.SEED_DEMO_ALLOWED = True
     try:

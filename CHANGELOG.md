@@ -11,6 +11,17 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.156.0 — 2026-12-22
+
+A maintenance release: the automatic checks before each release take less time, with every test still run in full every week. Nothing changes on the portal's pages.
+
+### Maintenance
+
+- The tests a change affects run first inside the one full test run, and the longest tests start first, so the test suite is no longer collected twice.
+- A release's correction, after a full run on the same release, reruns the earlier failures, the tests it affects and the guards; a change to anything shared, or any doubt, runs every test.
+- A pull request that is not a release checks a sample of pages for menu mode, lot-number wording and the waiting strip, always with the pages of the areas it changes and any that failed last time; releases and the weekly run check every page.
+- The tests that rebuild the whole demo community run on a pull request only when demo code changes, and always in the weekly run.
+
 ## 0.155.0 — 2026-12-22
 
 Owners can sign up and set up their payments before the portal takes any money: the board can open sign-ups while other mail is still held, nothing is due or charged before the first portal charge day, opening balances can be loaded, and every automatic payment can be paused at once.
