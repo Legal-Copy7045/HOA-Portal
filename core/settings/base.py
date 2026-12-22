@@ -112,6 +112,9 @@ BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
 # USPS and bounce mailbox passwords); web is told only that the read-only one
 # is set, for the recovery kit's status lines.
 BACKUP_S3_READ_SECRET_SET = env.bool("BACKUP_S3_READ_SECRET_SET", default=False)
+# Services whose key is in .env and goes to the worker alone: their names, told to web
+# and the worker alike, so both list the same logins on the emergency sheet.
+WORKER_KEY_SERVICES = env.list("WORKER_KEY_SERVICES", default=[])
 # The test box (D132): public keys only, normally pasted on Keys and
 # connections. On production, the test box's public key (copies are
 # encrypted to it; its heartbeat is checked with it). On the test box,

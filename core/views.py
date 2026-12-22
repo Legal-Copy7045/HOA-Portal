@@ -1028,10 +1028,18 @@ BROWSER_OPS_NAMES = (
 def _browser_ops_context(request) -> dict:
     """D136: the channels to the server (a Repair link when one is missing),
     extra tunnel connectors, the recovery kit's state, open guarded requests."""
-    from core import browser_ops, credential_checks, dr_test, host_tasks, recovery_kit
+    from core import (
+        browser_ops,
+        credential_checks,
+        dr_test,
+        emergency_sheet,
+        host_tasks,
+        recovery_kit,
+    )
 
     try:
         return {
+            "sheet": emergency_sheet.status(),
             "channels": browser_ops.server_channels(),
             "kit": recovery_kit.status(),
             "ops_waiting": list(browser_ops.pending()[:5]),

@@ -231,7 +231,7 @@ def steps(user, request=None) -> list[Step]:
             "contact",
             "Check your contact details",
             "Your email, phone and the mailing address, so the board can reach you.",
-            reverse("my_profile") + "#reach",
+            reverse("my_profile") + "#contact",
             (K.CONFIRMED, "contact") in marks
             or _audited(user, ("contact.method_added", "contact.method_changed"))
             or _audited(user, ("profile.updated",), has_key="mailing"),
@@ -329,7 +329,7 @@ def steps(user, request=None) -> list[Step]:
                 "Text alerts for urgent news (optional)",
                 "A text when something urgent happens, such as a water shut-off. Only if "
                 "you sign up.",
-                reverse("my_profile") + "#phone",
+                reverse("my_profile") + "#texts",
                 bool(profile and profile.wants_texts) or (K.DISMISSED, "texts") in marks,
                 "Sign up on My profile",
                 dismissible=True,

@@ -6,14 +6,21 @@ Presentation only: who may see or start anything is unchanged."""
 
 from __future__ import annotations
 
+import re
+from datetime import timedelta
+from pathlib import Path
+
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community.models import Role
+from community.models import Account, AccountContact, ContactKind, Role
 from community.tests.factories import LotFactory, make_member
+from community.tests.test_notice_consent import _contact
 from core.health import Result
 from core.models import UpdateStatus
+from core.scoping import system_access
 from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
@@ -155,13 +162,58 @@ def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
     # 0.88.0 (owner 2026-12-08, the owner's mockup): six cards two by two
     # (About me, How we reach you, Owner directory, Email updates, Sign-in and
     # security, Words and data), then Appearance across; no jump links.
-    anchors = ["about", "reach", "directory", "choices", "security", "words", "appearance"]
+    anchors = [
+        "about",
+        "reach",
+        "directory",
+        "contact",
+        "choices",
+        "security",
+        "words",
+        "appearance",
+    ]
     positions = [html.index(f'id="{a}"') for a in anchors]
     assert positions == sorted(positions)
     grid = html.split('class="profile-grid', 1)[1].split('id="appearance"', 1)[0]
     assert all(f'id="{a}"' in grid for a in anchors[:-1])
     assert "<h2>Neighbor directory</h2>" in html and "<h2>Email updates</h2>" in html
     assert 'id="app-data"' not in html and 'data-testid="profile-parts"' not in html
+
+
+def test_contact_details_run_across_the_page_when_open(client):
+    """Edit contact details opens in its own card across the page, its sections
+    two by two, so no empty column is left beside it (owner 2026-12-22)."""
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    html = client.get(reverse("my_profile")).content.decode()
+    reach = html.split('id="reach"', 1)[1].split("</section>", 1)[0]
+    assert 'id="notices"' in reach and 'id="contact-details"' not in reach
+    card = html.split('id="contact"', 1)[1].split("</section>", 1)[0]
+    # After the first grid of cards, so it is as wide as the page.
+    before = html.split('<section class="card reach" id="contact"', 1)[0]
+    assert before.rsplit("</section>", 1)[1].strip() == "</div>"
+    assert "<h2>Contact details</h2>" in card
+    form_grid = card.split('class="grid grid-2 grid-fill"', 1)[1]
+    assert all(f'id="{a}"' in form_grid for a in ("email", "phone", "mailing"))
+    assert owner.email in card.split('id="contact-details"', 1)[0]
+
+
+@pytest.mark.parametrize("directory", [True, False])
+def test_contact_details_for_a_tenant_leave_no_empty_column(client, directory):
+    """A tenant has no notices choice; without a directory card either, About me takes the row."""
+    tenant = _contact(ContactKind.TENANT)
+    if not directory:  # a sale is recorded ahead: no neighbor directory choice
+        with system_access("t"):
+            pk = AccountContact.objects.get(person__user=tenant).account_id
+            closing = timezone.localdate() + timedelta(days=9)
+            Account.objects.filter(pk=pk).update(closed_on=closing)
+    client.force_login(tenant)
+    html = client.get(reverse("my_profile")).content.decode()
+    assert 'id="reach"' not in html and html.count('id="contact"') == 1
+    assert ('id="directory"' in html) is directory
+    grid = html.split('class="profile-grid"', 1)[1].split('id="contact"', 1)[0]
+    assert grid.count("</section>") == (2 if directory else 1)  # an odd last card takes the row
+    assert "grid-tall" not in html
 
 
 # --- WP-HOME-026: the resale request is filled in; "Selling your home?" on My account -----------
@@ -306,3 +358,14 @@ def test_status_keeps_online_payments_on_the_page_without_finance(client, admin,
         reverse("sysadmin_area", args=["health"]) + "#health"
     )
     assert reverse("online_payments") not in response.content.decode()
+
+
+def test_the_link_under_the_sign_in_card_is_white_on_the_picture(client):
+    """Owner 2026-12-22: the Privacy policy link was dark on the background picture."""
+    page = client.get(reverse("account_login")).content.decode()
+    assert re.search(r'<p class="auth-foot">[^<]*<a href="[^"]*" data-testid="privacy-link">', page)
+    css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
+    for state in ("", ":visited", ":hover"):
+        assert re.search(
+            rf"\.auth\.has-bg \.auth-foot a{state}(?:,[^{{]*)? \{{ color: inherit; \}}", css
+        )

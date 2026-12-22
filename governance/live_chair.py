@@ -259,7 +259,7 @@ def _current(meeting, actor, request, action):
 
 def table(meeting, *, actor, request=None) -> LiveItemWork:
     """Table the current item to the next meeting: it moves there when the
-    meeting ends (or back to the agenda inbox when none is scheduled)."""
+    meeting ends (or back to the agenda inbox, as ``move_tabled`` says)."""
     if not live.board_decides(meeting):
         # Tabled items move to the next board meeting, so an owners' or
         # committee meeting doesn't table (review SIR-503, 2026-12-21).
@@ -637,7 +637,8 @@ def executive_times(meeting) -> list[tuple]:
 
 def move_tabled(meeting, *, actor, request=None) -> int:
     """At the end of the meeting, each tabled item goes to the next board
-    meeting (or back to the agenda inbox when none is scheduled)."""
+    meeting (or back to the agenda inbox when none is scheduled, or while its
+    motion has a blank to fill in)."""
     moved = 0
     when = _day(meeting.starts_at)
     for work in LiveItemWork.objects.filter(meeting=meeting, outcome=LiveOutcome.TABLED):
@@ -647,12 +648,18 @@ def move_tabled(meeting, *, actor, request=None) -> int:
         nxt = agenda.next_board_meeting(item)
         if nxt is not None and nxt.pk == meeting.pk:
             nxt = None
+        # The next meeting's packet prints the motion, so a blank is filled in first.
+        blank = agenda.UNFINISHED.search(item.motion_text) is not None
+        if blank:
+            nxt = None
         agenda._items().filter(pk=item.pk).update(meeting=nxt, position=agenda._next_position(nxt))
         item.meeting = nxt
         state = (
             AgendaState.SENT if nxt is not None and item.needs_decision else AgendaState.PROPOSED
         )
         where = f"moved to the meeting on {_day(nxt.starts_at)}" if nxt else "back on the agenda"
+        if blank:
+            where += ", its motion still has a blank to fill in"
         agenda._set_state(item, state, f"Tabled at the meeting of {when}; {where}")
         LiveItemWork.objects.filter(pk=work.pk).update(tabled_to=nxt)
         record_event(

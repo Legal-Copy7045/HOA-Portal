@@ -212,7 +212,7 @@ def test_a_saved_page_returns_to_the_flow(client, w):
     response = client.get(reverse("getting_started_go", args=["contact"]))
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("my_profile") + "?next=")
-    assert response["Location"].endswith("#reach")
+    assert response["Location"].endswith("#contact")
     # Other pages show the way back while the step is remembered.
     page = client.get(reverse("mfa_index")).content.decode()
     assert 'data-testid="flow-return"' in page and _step_url("contact") in page
