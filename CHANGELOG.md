@@ -50,6 +50,7 @@ Scanned governing documents are now read by the portal and checked by the board,
 
 - The server image adds the text recognition tools.
 - Tests for scanned documents, live owners' and committee meetings, the amendment form, the booklet and motion wording, and person-only checks for each.
+
 ## 0.152.0 — 2026-12-21
 
 Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
