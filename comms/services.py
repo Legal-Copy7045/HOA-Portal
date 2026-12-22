@@ -891,7 +891,7 @@ def send_if_service_ready(
             )
             info["send_id"] = send.pk
             return "service_sending", info
-        result = service_send.send_now(
+        result = service_send.send_through(
             mailing,
             actor=actor,
             category=print_mail.default_category(),
