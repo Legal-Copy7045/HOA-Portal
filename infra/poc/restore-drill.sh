@@ -58,10 +58,10 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   # The version label and the row-count manifest (older off-site backups have
   # neither). The manifest is signed when there is one (D137): the keyed
   # checksum below refuses the backup if it did not arrive.
-  for f in APP_VERSION MANIFEST.json; do
-    "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" \
-      > "$SRC/$f" 2>/dev/null || rm -f "$SRC/$f"
-  done
+  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
+    > "$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
+  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-MANIFEST.json" \
+    > "$SRC/MANIFEST.json" 2>/dev/null || rm -f "$SRC/MANIFEST.json"
 fi
 if [ -z "$SRC" ]; then
   SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
