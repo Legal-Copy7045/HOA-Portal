@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3g6ro5",
- "reviewed_commit": "52be49d2aa9cb6a2fafb4d009e846fa5dbbab616",
- "reviewed_at": "2026-12-22 12:03 UTC",
+ "reviewed_commit": "346003d3c8f6066a58de27e6667682b169d858a2",
+ "reviewed_at": "2026-12-22 13:19 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -491,6 +491,51 @@
    "line": 325,
    "outcome": "catch-up",
    "issue": "#462"
+  },
+  {
+   "id": "SIR-1011",
+   "severity": "low",
+   "title": "The new house-number rule removes ordinary words after a number: 'two may run for the board' becomes '[removed] for the board'",
+   "file": "community/assistant.py",
+   "line": 444,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1012",
+   "severity": "low",
+   "title": "A lower-case address whose street name ends in s, or starts with a counted word, still reaches the AI without a lead-in word (the new rule is incomplete)",
+   "file": "community/assistant.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1021",
+   "severity": "low",
+   "title": "A lower-case street name ending in s or starting with a counted word still reaches the AI whole",
+   "file": "community/assistant.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1022",
+   "severity": "low",
+   "title": "Ordinary questions with a counted singular word before court, run, place or view now lose their subject",
+   "file": "community/assistant.py",
+   "line": 444,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
+  },
+  {
+   "id": "SIR-1023",
+   "severity": "low",
+   "title": "The resale certificate leaves out a scheduled change to no contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 4"
   }
  ]
 }
