@@ -333,3 +333,16 @@ def test_the_save_form_offers_the_tick(client, admin, settings, fake_tests):
     at = page.index('name="use_for_sending"')
     tick = page[at : at + 200]
     assert "checked" in tick
+
+
+def test_removing_the_backups_key_keeps_the_sender_in_use(admin, settings):
+    """The email services share the sender: the one sending keeps it (D-EMAIL-BACKUP)."""
+    settings.EMAIL_PROVIDER = "smtp"
+    _smtp2go(admin)
+    assert credentials.sending_method() == "smtp"
+    sender = credentials.get("DEFAULT_FROM_EMAIL")
+    assert "DEFAULT_FROM_EMAIL" not in credentials.portal_names("smtp2go")
+    credentials.clear(admin, "smtp2go")
+    credentials.forget()
+    assert credentials.get("DEFAULT_FROM_EMAIL") == sender
+    assert credentials.source("SMTP2GO_API_KEY") != "portal"

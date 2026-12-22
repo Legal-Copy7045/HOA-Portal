@@ -272,6 +272,10 @@ def _code_for(status: int, headers: dict, answer) -> str:
         else ""
     )
     text = message.lower()
+    # AWS reports the used-up daily quota as throttling too; only its words differ.
+    # https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html
+    if "daily message quota" in text:
+        return "quota"
     if status == 429 or "throttl" in kind or "toomanyrequests" in kind:
         return "rate_limited"
     if status >= 500:

@@ -1711,6 +1711,10 @@ def portal_names(service_key: str) -> list[str]:
         for n in service.names
         if n in st.values
         and n not in KEPT_ON_CLEAR
+        # The email services share the sender: the one in use keeps it (D-EMAIL-BACKUP).
+        and not (
+            n == "DEFAULT_FROM_EMAIL" and service.method and service.method != sending_method()
+        )
         and _holds(n, getattr(st.values[n].change, "service", ""), service_key)
     ]
 

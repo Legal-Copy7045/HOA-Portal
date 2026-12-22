@@ -7,7 +7,7 @@ saved (Keys and connections); there is nothing to switch on. ``core.email``
 hands every message here after the test-system redirect and the pre-launch
 message hold, so both apply whichever service carries it.
 
-**Never the same email twice.** A refusal, or a connection that was never
+**The backup never sends what SES may have sent.** A refusal, or a connection that was never
 made, is certain: nothing went, so the backup sends it. A timeout after the
 request was handed over, or a server error, is not: SES may have taken the
 message. Then only sign-in mail goes to the backup (a second copy of the same
@@ -28,6 +28,8 @@ always tried. Invitations can wait: a roll-out sends many at once. Counted
 over the last 24 hours and 31 days, whatever day SMTP2Go's month starts.
 
 The state is in the cache (``KEY``): when SES began failing and a short code.
+The cache is a database table, so a failed send inside a transaction takes it
+back; this process then remembers it itself until SES is due to be tried.
 No address, subject or text is kept or logged here.
 """
 
@@ -80,6 +82,8 @@ def ready() -> bool:
 
 # --- Whether SES is failing ---------------------------------------------------------------
 
+_here: dict = {}  # this process's own copy, for a send whose transaction is undone
+
 
 def current() -> dict | None:
     """{"since", "code", "retry_at", "answered_at"} while SES is failing."""
@@ -89,8 +93,11 @@ def current() -> dict | None:
         state = cache.get(KEY)
     except Exception as exc:  # unreadable: SES is simply tried first
         logger.warning("email_backup.state_unreadable", extra={"exc_type": type(exc).__name__})
-        return None
-    return state if isinstance(state, dict) else None
+        state = None
+    if isinstance(state, dict):
+        return state
+    mine = _here.get("state")
+    return mine if mine and timezone.now() < mine["retry_at"] else None
 
 
 def _save(state: dict | None) -> None:
@@ -107,20 +114,24 @@ def _save(state: dict | None) -> None:
 
 def clear() -> None:
     """Forget the failure: a sysadmin's Clear, or Amazon SES works again."""
+    _here.clear()
     _save(None)
 
 
 def _failed(code: str) -> None:
+    from django.db import connection
+
     now = timezone.now()
     before = current()
-    _save(
-        {
-            "since": before["since"] if before else now,
-            "code": code,
-            "retry_at": now + REST,
-            "answered_at": None,
-        }
-    )
+    state = {
+        "since": before["since"] if before else now,
+        "code": code,
+        "retry_at": now + REST,
+        "answered_at": None,
+    }
+    if connection.in_atomic_block:
+        _here["state"] = state
+    _save(state)
     if before is None:
         logger.warning("email_backup.in_use", extra={"code": code})
 
@@ -133,13 +144,21 @@ def probe() -> str:
     from comms import ses
 
     state = current()
-    if state is None or state["code"] not in EmailApiError.UNCLEAR:
+    if state is None:
         return "off"
-    now = timezone.now()
+    if not ready():  # another method, or no backup: nothing to come back from
+        clear()
+        return "off"
+    if state["code"] not in EmailApiError.UNCLEAR:
+        return "off"
     try:
-        answers = ses.account()["sending"]
-    except EmailApiError:
-        answers = False
+        ses.account()
+        answers = True
+    except EmailApiError as exc:
+        answers = exc.code not in EmailApiError.UNCLEAR  # a refusal is an answer
+    if current() != state:  # an email found out more meanwhile
+        return "changed"
+    now = timezone.now()
     if not answers:
         _save({**state, "retry_at": now + REST, "answered_at": None})
         return "down"
@@ -147,6 +166,7 @@ def probe() -> str:
     if now - answered >= SETTLED:
         clear()
         return "recovered"
+    _here.clear()
     _save({**state, "retry_at": now, "answered_at": answered})
     return "answering"
 
@@ -164,12 +184,11 @@ def used(now=None) -> dict:
     from core.scoping import system_access
 
     now = now or timezone.now()
+    today = Q(sent_at__gte=now - DAY)
     with system_access("email usage counts"):
         found = OutgoingEmail.objects.filter(
             provider=smtp2go.PROVIDER, sent_at__gte=now - MONTH
-        ).aggregate(
-            month=Sum("recipients"), day=Sum("recipients", filter=Q(sent_at__gte=now - DAY))
-        )
+        ).aggregate(month=Sum("recipients"), day=Sum("recipients", filter=today))
     return {"day": int(found["day"] or 0), "month": int(found["month"] or 0)}
 
 
@@ -183,21 +202,11 @@ def cannot_wait(message) -> bool:
     return is_signin_mail() or getattr(message, "portal_kind", "") == ACCOUNT
 
 
-class _Room:
-    """What is left on the backup for email that can wait, read once a batch."""
-
-    def __init__(self):
-        self.left: int | None = None
-
-    def allows(self, message) -> bool:
-        if self.left is None:
-            count = used()
-            self.left = min(OTHER_DAY - count["day"], OTHER_MONTH - count["month"])
-        return len(message.recipients()) <= self.left
-
-    def take(self, message) -> None:
-        if self.left is not None:
-            self.left -= len(message.recipients())
+def _has_room(message) -> bool:
+    """Whether email that can wait still has a share of the allowance for it."""
+    count = used()
+    left = min(OTHER_DAY - count["day"], OTHER_MONTH - count["month"])
+    return len(message.recipients()) <= left
 
 
 # --- Sending --------------------------------------------------------------------------------
@@ -212,18 +221,21 @@ def _pass_on(exc: EmailApiError, *, from_ses: bool, urgent: bool) -> bool:
     return urgent or exc.nothing_went
 
 
-def _send_one(message, room: _Room) -> None:
+def _send_one(message) -> None:
     from comms import ses, smtp2go
 
     urgent = cannot_wait(message)
     state = current()
-    order = [ses]
-    if not _chosen_only.get() and (urgent or room.allows(message)):
-        resting = state is not None and timezone.now() < state["retry_at"]
-        order = [smtp2go, ses] if resting else [ses, smtp2go]
+    order = [ses, smtp2go]
+    if _chosen_only.get():
+        order = [ses]
+    elif state is not None and timezone.now() < state["retry_at"]:
+        order = [smtp2go, ses]
     problem = None
     for service in order:
         from_ses = service is ses
+        if not from_ses and not urgent and not _has_room(message):
+            continue
         try:
             message.provider_message_id = service.send(message)
         except EmailApiError as exc:
@@ -231,15 +243,16 @@ def _send_one(message, room: _Room) -> None:
                 _failed(exc.code)
             if problem is None or from_ses:  # the chosen service's reason is the one shown
                 problem = exc
+                message.refused_by = service.PROVIDER
             if _pass_on(exc, from_ses=from_ses, urgent=urgent):
                 continue
             break
         message.provider = service.PROVIDER
-        if not from_ses:
-            room.take(message)
-        elif state is not None:
+        if from_ses and state is not None:
             clear()
             logger.warning("email_backup.no_longer_needed")
+        # At once, not after the batch: the next one counts what is left.
+        _record_sent(message)
         return
     raise problem
 
@@ -247,40 +260,40 @@ def _send_one(message, room: _Room) -> None:
 def send(messages, *, fail_silently: bool = False) -> int:
     """Send each message with SES, or the backup, and record who took it.
     Raises the first failure, as the services' own backends do."""
-    room, sent = _Room(), 0
+    sent = 0
     messages = [m for m in messages if m.recipients()]
-    try:
-        for message in messages:
-            try:
-                _send_one(message, room)
-            except EmailApiError as exc:
-                if not fail_silently:
-                    raise
-                message.send_refused = exc.code or "refused"
+    for at, message in enumerate(messages):
+        try:
+            _send_one(message)
+        except Exception as exc:
+            code = getattr(exc, "code", "") or type(exc).__name__
+            if fail_silently and isinstance(exc, EmailApiError):
+                _record_failed([message], code)
                 continue
-            sent += 1
-    except Exception as exc:
-        _record(messages, failure=getattr(exc, "code", "") or type(exc).__name__)
-        raise
-    _record(messages)
+            _record_failed(messages[at:], code)  # the rest of the batch is not tried
+            raise
+        sent += 1
     return sent
 
 
-def _record(messages, failure: str = "") -> None:
-    """Which service took each message, and the ones neither took. Never
-    fails a send: the email went, only its record would be missing."""
-    from comms import delivery, ses, smtp2go
+def _record_sent(message) -> None:
+    """Which service took it. Never fails a send: the email went."""
+    from comms import delivery
 
     try:
-        for service in (ses, smtp2go):
-            took = [m for m in messages if getattr(m, "provider", "") == service.PROVIDER]
-            if took:
-                delivery.record_sent(took, all_sent=True, provider=service.PROVIDER)
-        for message in messages:
-            if not getattr(message, "provider", ""):
-                reason = getattr(message, "send_refused", "") or failure
-                delivery.record_failed([message], provider=ses.PROVIDER, reason=reason)
+        delivery.record_sent([message], all_sent=True, provider=message.provider)
     except Exception as exc:
+        logger.warning("email_backup.not_recorded", extra={"exc_type": type(exc).__name__})
+
+
+def _record_failed(messages, reason: str) -> None:
+    from comms import delivery, ses
+
+    try:
+        for message in messages:
+            by = getattr(message, "refused_by", "") or ses.PROVIDER
+            delivery.record_failed([message], provider=by, reason=reason)
+    except Exception as exc:  # the record is missing; the failure is still raised
         logger.warning("email_backup.not_recorded", extra={"exc_type": type(exc).__name__})
 
 

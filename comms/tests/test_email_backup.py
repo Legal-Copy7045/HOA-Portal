@@ -21,9 +21,10 @@ from comms import delivery, email_backup, ses, smtp2go
 from comms.models import EmailSendFailure, OutgoingEmail
 from comms.tests.test_ses import KEY_ID, OWNER_EMAIL, QUEUE, REGION, SECRET, SMTP2GO_KEY, FakeAws
 from community.models import Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LotFactory, PersonFactory, make_member
 from core import health, provider_checks
 from core.email import ACCOUNT, KIND_HEADER, EmailUnavailable, signin_mail
+from core.scoping import system_access
 from core.tests.ops_pages import ops_page
 
 pytestmark = pytest.mark.django_db
@@ -64,12 +65,12 @@ def aws(settings, monkeypatch):
     settings.SES_QUEUE_URL = QUEUE
     settings.SMTP2GO_API_KEY = SMTP2GO_KEY
     settings.EMAIL_REDIRECT_ALL_TO = ""
-    cache.delete(email_backup.KEY)
+    email_backup.clear()
     fake = FakeAws()
     monkeypatch.setattr(ses, "transport", fake)
     mail.outbox = []
     yield fake
-    cache.delete(email_backup.KEY)
+    email_backup.clear()
 
 
 @pytest.fixture
@@ -88,6 +89,12 @@ def _raise(monkeypatch, exc):
         raise exc
 
     monkeypatch.setattr(ses, "transport", transport)
+
+
+@pytest.fixture(autouse=True)
+def _read_the_records():
+    with system_access("test: the send records"):
+        yield
 
 
 def _code(to=OWNER_EMAIL):
@@ -170,6 +177,17 @@ def test_a_refusal_of_the_message_itself_is_not_passed_on(aws, relay):
     assert relay.sent == [] and email_backup.current() is None
 
 
+def test_the_used_up_daily_quota_is_not_a_request_to_slow_down(aws, relay):
+    # AWS sends both as ThrottlingException; only the message tells them apart.
+    kind = {"x-amzn-errortype": "ThrottlingException"}
+    _refuse(aws, (400, kind, {"message": "Maximum sending rate exceeded"}))
+    with pytest.raises(EmailUnavailable):
+        _notice()
+    _refuse(aws, (400, kind, {"message": "Daily message quota exceeded"}))
+    assert _notice() == 1 and len(relay.sent) == 1
+    assert email_backup.current()["code"] == "quota"
+
+
 def test_asked_to_slow_down_only_sign_in_mail_changes_service(aws, relay):
     _refuse(aws, SLOW_DOWN)
     with pytest.raises(EmailUnavailable):
@@ -208,7 +226,7 @@ def test_while_ses_rests_a_backup_that_refuses_hands_the_email_to_ses(aws, relay
     _code()
     del aws.status["outbound-emails"]
     relay.answer = (401, {})
-    assert _notice() == 1
+    assert _notice("another@example.com") == 1
     assert OutgoingEmail.objects.filter(provider="ses").count() == 1
 
 
@@ -258,9 +276,8 @@ def test_email_sent_through_ses_does_not_use_the_allowance(aws, relay):
 
 def test_account_mail_cannot_wait_and_invitations_can(aws, relay):
     from accounts.invite_email import message
-    from community.models import Person
 
-    person = Person.objects.create(first_name="Casey", last_name="Example")
+    person = PersonFactory()
     invitation = message(
         person=person, to=OWNER_EMAIL, link="https://example.org/i", expires_at=timezone.now()
     )
@@ -271,6 +288,25 @@ def test_account_mail_cannot_wait_and_invitations_can(aws, relay):
     assert relay.sent == []
     headers = {KIND_HEADER: ACCOUNT}
     assert EmailMessage("Reset", "Text", None, [OWNER_EMAIL], headers=headers).send() == 1
+
+
+def test_a_failure_undone_with_its_transaction_is_remembered(relay, monkeypatch):
+    from django.db import transaction
+
+    _raise(monkeypatch, TimeoutError())
+    with pytest.raises(EmailUnavailable), transaction.atomic():
+        _notice()
+    assert cache.get(email_backup.KEY) is None  # rolled back
+    assert _notice() == 1 and len(relay.sent) == 1
+
+
+def test_a_failure_of_the_backup_is_recorded_as_its_own(aws, relay):
+    _refuse(aws)
+    _notice()
+    relay.answer = (500, {})
+    with pytest.raises(EmailUnavailable):
+        _notice()
+    assert EmailSendFailure.objects.get().provider == "smtp2go"
 
 
 # --- Going back to SES --------------------------------------------------------------------------
@@ -308,6 +344,32 @@ def test_the_worker_asks_ses_and_ends_an_outage(aws, relay):
     _state(answered_at=timezone.now() - email_backup.SETTLED)
     assert email_backup.probe() == "recovered"
     assert email_backup.current() is None and email_backup.probe() == "off"
+
+
+def test_a_refused_account_question_is_an_answer(aws, relay):
+    _refuse(aws, SERVER)
+    _code()
+    aws.status["account"] = REFUSED  # the policy may lack ses:GetAccount
+    assert email_backup.probe() == "answering"
+
+
+def test_an_email_during_the_question_wins(aws, relay, monkeypatch):
+    _refuse(aws, SERVER)
+    _code()
+
+    def account():
+        email_backup.clear()  # an email went through SES meanwhile
+        return {}
+
+    monkeypatch.setattr(ses, "account", account)
+    assert email_backup.probe() == "changed" and email_backup.current() is None
+
+
+def test_another_sending_method_ends_the_problem(aws, relay, settings):
+    _refuse(aws, SERVER)
+    _code()
+    settings.EMAIL_PROVIDER = "smtp2go"
+    assert email_backup.probe() == "off" and email_backup.current() is None
 
 
 def test_an_answering_ses_that_refuses_email_stays_a_problem(aws, relay):
@@ -376,6 +438,15 @@ def test_the_test_email_never_passes_on_the_backup(aws, relay, client):
     _refuse(aws)
     page = client.post(reverse("system_status"), {"action": "test_email"}, follow=True)
     assert "The test email was not sent" in page.content.decode()
+    assert relay.sent == []
+
+
+def test_the_scripts_test_email_never_passes_on_the_backup(aws, relay):
+    from django.core.management import call_command
+
+    _refuse(aws)
+    with pytest.raises(EmailUnavailable):
+        call_command("sendtestemail", OWNER_EMAIL)
     assert relay.sent == []
 
 

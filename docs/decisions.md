@@ -4205,7 +4205,7 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **How**: `comms/email_backup.py`. On whenever Amazon SES is the sending method and an SMTP2Go key is saved; no new setting. It works per message, so the first refused email already goes out, and the portal returns to SES by itself.
 
-**Never twice, with one exception**: after a refusal, or when no connection was made, nothing went and the backup sends. After a timeout or a server error SES may have taken the email, so an ordinary email is not handed to the backup. Its own task may try it again later, as before this change. A sign-in email is handed over even then: a second copy of the same code does no harm, while a missing one locks a person out.
+**A second copy only for sign-in mail**: after a refusal, or when no connection was made, nothing went and the backup sends. After a timeout or a server error SES may have taken the email, so an ordinary email is not handed to the backup. Its own task may try it again later, as before this change. A sign-in email is handed over even then: a second copy of the same code does no harm, while a missing one locks a person out.
 
 **The allowance**: SMTP2Go's free plan is 200 emails a day and 1,000 a month. Half the day and 300 of the month are kept for sign-in mail. Invitations count as email that can wait, since a roll-out sends many at once. The figures are fixed in the code; a paid SMTP2Go plan would need them raised.
 
