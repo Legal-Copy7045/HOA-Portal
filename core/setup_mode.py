@@ -510,8 +510,7 @@ def _apply_reopen(action) -> str:
         f"{_name(approver)} agreed, so it is on again for at most {REOPEN_HOURS} hours. Until "
         "it ends, either of them, with a fresh passkey or app check, can approve anything that "
         "needs a second person, and notice periods take effect at once. Disbursement checks "
-        "are refused, and so are new live payment keys while live payments are on; owners' "
-        "payments keep working. It ends after "
+        "and new live payment keys are refused; owners' payments keep working. It ends after "
         f"{REOPEN_HOURS} hours, when the new Setup guide run is complete, or when a board "
         "member ends it.",
     )
@@ -586,24 +585,22 @@ def _name(user) -> str:
 def refuse_live_keys(service_key: str, values: dict) -> None:
     """Keys and connections, in setup mode: live payments can't be switched
     on, no live Stripe financial account key and no bank feed but
-    SimpleFIN's demo bridge. A live payments key is accepted while live
-    payments are off, because nothing can be charged with it
-    (D-LIVE-KEY-EARLY); with them on (a reopened setup mode, D-SETUPREOPEN)
-    it is refused, or one person could change where owners' payments go."""
+    SimpleFIN's demo bridge. In the first setup a live payments key is
+    accepted, because nothing can be charged with it (D-LIVE-KEY-EARLY); in
+    one two board members reopened (D-SETUPREOPEN) owners may already be
+    paying, so it is refused, live payments on or off: one person could
+    otherwise change where owners' payments go."""
     from core.credentials import CredentialError
 
     if not on():
         return
     if service_key == "stripe":
-        from payments.providers import live_allowed
-
         key = str(values.get("STRIPE_SECRET_KEY") or "").strip()
-        if key.startswith(LIVE_STRIPE_PREFIXES) and live_allowed():
+        if key.startswith(LIVE_STRIPE_PREFIXES) and reopened():
             _audit("setup_mode.refused", what="stripe_live_key")
             raise CredentialError(
-                "Setup mode is on and live payments are on, so a new live Stripe key is "
-                "refused: one person could change where owners' payments go. Enter it after "
-                "setup mode ends, or switch Allow live payments off first."
+                "Setup mode was reopened, so a new live Stripe key is refused: one person could "
+                "change where owners' payments go. Enter it after setup mode ends."
             )
     live = str(values.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
     if service_key == "payments_live" and live:
@@ -654,7 +651,7 @@ def refuse_live_simplefin(value: str) -> None:
 # Owner 2026-12-13 (decision card): while setup mode is REOPENED on a live
 # portal, owners' payments keep working (Pay online, saved-bank payments,
 # automatic payments, and the payment sync that records them). Disbursement
-# checks stay refused, and new live keys while live payments are on.
+# checks and new live keys stay refused.
 OWNER_PAYMENTS = ("one_time_checkout", "autopay_charge")
 
 
@@ -710,6 +707,7 @@ def banner(request) -> dict | None:
 
         data = {
             "text": BANNER,
+            "reopened": reopened(),
             "fresh": fresh_mfa.is_fresh(request),
             "board": _board(user),
         }

@@ -511,7 +511,8 @@ board members can sign in to each, with MFA):
       Trust / Access (remove or replace the POC hostname's Access rule).
 - [ ] Stripe: the HOA's own account, verified, with the restricted key made
       as in "Online payments (Stripe)" (live keys need
-      `DEPLOYMENT_STAGE=production` and `PAYMENTS_LIVE_ALLOWED=true`).
+      `DEPLOYMENT_STAGE=production` and Allow live payments switched on in the
+      portal).
 - [ ] SimpleFIN Bridge (bank feed, if used): the HOA's own account and Setup
       Token, entered on Keys and connections and approved.
 - [ ] Twilio (urgent texts, if used): the HOA's account and number, with its
@@ -1121,9 +1122,11 @@ Built and tested in test mode; live use needs the HOA's own Stripe account
    the receipt, and the board records the surcharge rule with its citation.
 4. A restore-and-migrate drill (CLAUDE.md) and one real end-to-end payment
    of each kind in test mode on the production server's settings.
-5. Live restricted key with the same rights, entered with the same hidden
-   prompt, and `DEPLOYMENT_STAGE=production` plus `PAYMENTS_LIVE_ALLOWED=true`
-   in the production `.env`. The portal takes no payment with a live key without both, and
+5. Live restricted key with the same rights, saved on Keys and connections (any
+   time), `DEPLOYMENT_STAGE=production`, and **Allow live payments** switched on
+   there once setup mode has ended. The portal takes no payment with a live key
+   without both (`PAYMENTS_LIVE_ALLOWED=false` in the `.env` holds payments back
+   whatever the portal says; `true` there allows nothing by itself), and
    refuses test keys in production.
 
 ## Disbursements and checks (D52)

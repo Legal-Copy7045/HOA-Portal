@@ -1,5 +1,5 @@
 # A live Stripe key saved before live payments are allowed (D-LIVE-KEY-EARLY), owner 2026-12-22. `match` runs over "<stage>:<check>".
-- feature: "On the production portal a live restricted Stripe key can be tested and saved while Allow live payments is off, in initial setup mode too; no payment of any kind can be taken with it and only the key's own two reads reach Stripe; the board is told it is saved but not in use; switching live payments on puts it in use, off holds it again; still refused off production and, with live payments on, in a reopened setup mode"
+- feature: "On the production portal a live restricted Stripe key can be tested and saved while Allow live payments is off, in initial setup mode too; no payment of any kind can be taken with it and only the key's own two reads reach Stripe; the board is told it is saved but not in use; switching live payments on puts it in use, off holds it again; still refused off production and in a reopened setup mode"
   since: "0.163"
   docs: docs/decisions.md
   match: ["^unit:payments/tests/test_live_key_early.py::", "^unit:core/tests/test_setup_mode.py::test_a_(live_stripe_key_is_saved|full_live_secret_key)", "^unit:core/tests/test_setup_mode_reopen.py::test_owner_payments_keep_working_when_reopened"]

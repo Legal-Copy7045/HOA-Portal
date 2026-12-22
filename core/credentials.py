@@ -814,7 +814,9 @@ SERVICES: tuple[Service, ...] = (
         "Allow live payments",
         "The brake on real money: a live Stripe key can be saved, but no payment can be taken "
         "until this is on. One sysadmin turns it on with a fresh second factor and the board is "
-        "told; production only, never in setup mode.",
+        "told; production only, never in setup mode. Switching it off stops new payments at "
+        "once, but a Stripe payment page an owner already opened can still be paid for up to 24 "
+        "hours, and the portal records nothing from Stripe until it is on again.",
         (
             Field(
                 "PAYMENTS_LIVE_ALLOWED",
@@ -2193,7 +2195,7 @@ def stripe_step(values: dict | None = None) -> str:
     return STRIPE_CHANGE
 
 
-def _live_key_held() -> bool:
+def live_key_held() -> bool:
     """The Stripe key in use is live and waits for Allow live payments."""
     from payments import providers
 
@@ -2678,6 +2680,13 @@ def _alone_in_setup(actor, change, request) -> bool:
     as a board member with a fresh second factor (D112)."""
     from core import approval_rules
 
+    if change.service == "stripe" and settings.DEPLOYMENT_STAGE == "production":
+        from core import setup_mode
+
+        if setup_mode.reopened():
+            # As setup_mode.refuse_live_keys: never one person's, for a
+            # change saved before setup mode was reopened too.
+            return False
     return getattr(actor, "pk", None) == change.requested_by_id and bool(
         approval_rules.fallback(_change_rule(change), actor, request)
     )
@@ -2812,7 +2821,11 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
         f"{_name(change.requested_by)} on {_when(change.requested_at)}."
     )
     if after.state == ACTIVE:
-        body += " It is now in use."
+        body += (
+            " It is saved, but no payment can be taken with it while live payments are off."
+            if service.key == "stripe" and live_key_held()
+            else " It is now in use."
+        )
     elif after.state == WAITING:
         body += f" It takes effect on {_when(after.active_at)} (the waiting period)."
     elif after.state == PENDING and decision == "approve":
@@ -2874,6 +2887,8 @@ def _tell_board_saved(
     sole: bool = False,
     inbox_first: bool = False,
 ) -> None:
+    from payments import providers
+
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     what = "setting" if service.audit_values else "key"
@@ -2919,14 +2934,15 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
-    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and _live_key_held():
+        if providers.live_payments_wait():
+            body += " Live payments are off, so no payment is taken until they are switched on."
+    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and live_key_held():
         # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
         subject = f"Live key saved, not in use yet: {service.label}"
         body += (
             f" It is a live Stripe key for the account ending {change.account_ref[-4:]}, which is "
-            "now pinned. No payment can be taken with it until a sysadmin switches on Allow live "
-            "payments; the board is told when that happens. If you did not expect this, contact "
-            "the sysadmin and the board."
+            f"now pinned. {providers.waits_words()} The board is told when live payments are "
+            "switched on. If you did not expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_LIVE_ON:
         subject = f"Live payments switched on: {service.label}"
@@ -2947,6 +2963,14 @@ def _tell_board_saved(
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )
+    elif service.key == "payments_live":
+        subject = f"Live payments switched off: {service.label}"
+        body += (
+            " No new online or automatic payment can start. A Stripe payment page an owner "
+            "already opened can still be paid for up to 24 hours, and the portal records nothing "
+            "from Stripe until live payments are on again. If you did not expect this, contact "
+            "the sysadmin and the board."
+        )
     elif inbox_first:
         subject = f"Connected: {service.label} (first connection)"
         body += (
@@ -2958,6 +2982,10 @@ def _tell_board_saved(
             "expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:
+        cfg = providers.config()
+        if cfg.available and cfg.livemode:
+            subject = f"Live payments switched on: {service.label}"
+            body += " It is a live key and live payments are allowed: owners' payments are real."
         body += (
             " These are the association's first Stripe keys, so one sysadmin set them up and "
             f"they are in use at once; the Stripe account ending {change.account_ref[-4:]} is "
