@@ -454,7 +454,8 @@
    "title": "A board member marked \"Not present\" is still listed as Present in the draft minutes and \"Who's here\"",
    "file": "governance/live_meeting.py",
    "line": 1486,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "9d8350f0"
   },
   {
    "id": "SIR-551",
@@ -462,7 +463,8 @@
    "title": "\"Present by phone\" now offers a member marked \"Not present\" who had used their own device, and the action always refuses them",
    "file": "governance/live_meeting.py",
    "line": 1736,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "9d8350f0"
   },
   {
    "id": "SIR-552",
@@ -470,7 +472,8 @@
    "title": "\"Not present\" now takes the meeting row before the attendance lock: it can deadlock with \"I'm leaving\" or the page's own join/leave line (SIR-531 fix moves the deadlock)",
    "file": "governance/live_meeting.py",
    "line": 1033,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "9d8350f0"
   }
  ]
 }
