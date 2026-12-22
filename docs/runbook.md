@@ -432,7 +432,12 @@ The result is on Updates and restarts → Server software; the Server updates
 health check fails while the last run had to go back or failed, the weekly
 run has not run for 15 days, or Ubuntu's automatic updates have not run for
 3 days. By hand: `sudo bash infra/poc/host-updates.sh run`; state in
-`/var/lib/hoa-portal/host-updates/`.
+`/var/lib/hoa-portal/host-updates/`. To pause the weekly run (for example
+while Docker has a known fault): `sudo touch /etc/hoa-portal/host-updates-paused`;
+System administration shows it as paused until the file is removed. When
+the tunnel does not come back after an update and the server itself can't reach
+Cloudflare either, it is an outage: the update stays (the result says the tunnel could
+not be checked), and `image-guard.sh` looks after the connection. When the server can reach Cloudflare, the update is undone.
 
 Planned upgrades, not weekly ones: Django 6.2 LTS (by April 2028), Postgres
 17 (16 ends November 2028, a dump and restore), the Ubuntu release, Python

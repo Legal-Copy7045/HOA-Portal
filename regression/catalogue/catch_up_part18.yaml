@@ -1,0 +1,3 @@
+- feature: "Vote record PDF: an answer to a vote recorded by phone and the making of the record wait for each other, so a dispute is in the file or noted after it (#470)"
+  since: "0.167"
+  match: ["^unit:governance/tests/test_vote_record\\.py::(test_an_answer_and_the_record_wait_for_each_other)$"]

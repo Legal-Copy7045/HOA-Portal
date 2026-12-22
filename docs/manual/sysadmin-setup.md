@@ -263,7 +263,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
    | MAIL FROM, SPF | TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
    | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
 
-   Wait for "Verified". Leave open and click tracking off.
+   Wait for "Verified". Leave open and click tracking off. That includes **Virtual Deliverability Manager → Settings → Engagement tracking**, for the account and for the configuration set below: with it on, Amazon rewrites every link in the portal's email to an `awstrack.me` address. The portal also asks Amazon on every send to track nothing, which needs the `ses:ApplyTrackingConfigurationOverrides` line in the policy in step 4.
 3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic. Keep both access policies narrow: the SQS queue's access policy allows `sqs:SendMessage` only from that topic (principal `sns.amazonaws.com`, condition `aws:SourceArn` = the topic's ARN), and the topic's access policy allows `SNS:Publish` only to SES (principal `ses.amazonaws.com`, condition `aws:SourceAccount` = your account). Nothing else may write reports into the queue.
 4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
 
@@ -273,11 +273,15 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
       "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
                    "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
      {"Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*"},
+     {"Effect": "Allow", "Action": "ses:ApplyTrackingConfigurationOverrides", "Resource": "*",
+      "Condition": {"StringEquals": {"ses:OpenTrackingEnabled": "DISABLED", "ses:ClickTrackingEnabled": "DISABLED"}}},
      {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
       "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
    ```
 
    Store the secret access key in the password manager.
+
+   The third line lets the portal switch link and open tracking off, never on. A policy made before that line existed keeps working: email still goes out, and System administration → Email says the permission is missing until you add the line and press **Test** on Keys and connections (or a day has passed).
 5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System administration shows the sandbox state and SES's own daily quota until then and after.
 6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
 

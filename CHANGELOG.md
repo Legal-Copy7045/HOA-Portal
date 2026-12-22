@@ -11,6 +11,49 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.167.0 — 2026-12-22
+
+Email sent through Amazon no longer has its links rewritten to follow clicks. Fixes to sign-in methods, phone alerts, scanned documents, online meetings and the weekly server updates.
+
+- Action needed: After installing, a sysadmin adds the permission `ses:ApplyTrackingConfigurationOverrides` to the portal's mail user in Amazon (the policy is in the system administrator's guide, Amazon SES, step 4), then presses Test for Amazon SES on Keys and connections. Until then email goes out as before, Amazon may still rewrite its links, and System administration, Email names the missing permission.
+
+### Added
+
+- The weekly update of the server's own software can be paused on the server. System administration shows it as paused until it is started again.
+
+### Changed
+
+- Every email sent through Amazon SES asks Amazon not to rewrite its links and not to track whether it was opened.
+- The email, text, page and My items entry about a new sign-in method say the wait the board set, or that it works at once when there is none. My items gives the time the first one starts to work.
+- The setting for remembered devices says that a device is forgotten once it has not been used to sign in with an emailed code for that many days.
+- When the tunnel connector is out of date, System administration says what brings the newer one: a restart, the release on offer, or a release still to come. Restarting the portal starts a newer connector that is already installed.
+- When a line check is refused by the phone code service as a whole, it is not asked again that way for a few minutes, so sending a code takes less time.
+
+### Fixed
+
+- Joining an online meeting in a browser that blocks pop-ups keeps the page open and shows the link to press.
+- Phone and browser alerts: a browser that two people share shows each person their own setting, an alert queued before the board switched alerts off is not sent, and alerts can be turned on again after the portal's alert key changes.
+- Scanned documents: a later reading finds the searchable copy already filed, Read again never uses up the automatic tries, a line checked while a new reading is being saved is not lost, and a reading that is not kept leaves no files behind.
+- A board letter that is refused for signing leaves no file behind. When the malware scanner does not answer, the page says that nothing was sent.
+- Finish setting up counts only the steps that are not optional.
+- A Docker update is no longer undone because Cloudflare has an outage; the result says that the tunnel could not be checked. A weekly update that has never run is reported as late.
+- A dispute of a vote recorded by phone is either in the PDF record of the decision or noted after it.
+- Figures in a board letter's facts are no longer taken for phone numbers.
+- A wrong clock on the server no longer stops the page Updates and restarts from opening.
+
+### Security
+
+- Removing passwords while the message hold is on keeps the password of anyone whose only other way in is an emailed code that the hold keeps back.
+- Reports of canceled passkey sign-ins have a daily limit for everyone together, besides the one for each address.
+- Opening the check page of a scanned document is recorded in the audit log.
+- An approval by a sole board member on their own matter is recorded only when the step goes ahead, for payout checks and for matching an owner's deposit.
+
+### Maintenance
+
+- The prepared test database is built apart from pull requests' files, and one made on GitHub's machines is never used on the project's own build machine, nor the other way round.
+- A review that ends after a newer change was pushed no longer cancels that change's checks.
+- Tests that start in the last half hour of the day, and very large changed test files, run in the right order.
+
 ## 0.166.0 — 2026-12-22
 
 Fixes needed before the first monthly charge through the portal: what is held until then, yearly automatic payments, refunds of payments that moved to another account, and homes with a sale recorded ahead. Board votes are described as a majority of the directors present and voting.

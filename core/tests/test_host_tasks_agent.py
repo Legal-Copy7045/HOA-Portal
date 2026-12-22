@@ -529,8 +529,9 @@ def test_restart_case_entry_and_script_use_both_compose_files():
     positions = [RESTART.index(step) for step in order]
     assert positions == sorted(positions)
     # Nothing rebuilt, pulled or migrated; nothing else restarted.
+    does = RESTART.split("set -euo pipefail", 1)[1].replace("--pull never", "")
     for word in ("build", "pull", "migrate", "down", "postgres", "eval ", "bash -c"):
-        assert word not in RESTART.split("set -euo pipefail", 1)[1], word
+        assert word not in does, word
     assert "set -euo pipefail" in RESTART and '"$(id -u)" -eq 0' in RESTART
 
 

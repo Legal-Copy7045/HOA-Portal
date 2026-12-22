@@ -512,3 +512,23 @@ def test_an_invoice_approval_needs_the_rules_fresh_check_when_it_is_on(w, monkey
     ops.approve(inv, actor=w["board2"], request=request(w["board2"], 0))
     inv.refresh_from_db()
     assert inv.state == "approved"
+
+
+def test_a_refused_check_step_records_no_solo_approval(w, monkeypatch):
+    """#456: with a sole board member the own-matter step is recorded, so it
+    comes after every other check of the step."""
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="5001", issued_on=TODAY, actor=w["manager"])
+    asked = []
+    monkeypatch.setattr(vc, "_claim_refusal", lambda *args, **kwargs: asked.append(args[2]))
+    with pytest.raises(vc.VendorCheckError, match="reason"):
+        vc.void_check(check, reason=" ", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="future"):
+        vc.mark_cleared(check, on=TODAY + D(days=1), actor=w["manager"])
+    assert asked == []
+    vc.void_check(check, reason="Lost in the mail", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="cleared can be voided"):
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError, match="marked cleared"):
+        vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    assert asked == ["void"]

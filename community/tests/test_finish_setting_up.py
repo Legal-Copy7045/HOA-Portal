@@ -125,6 +125,11 @@ def test_the_summary_names_a_backup_when_the_owner_has_a_passkey():
     )
     count, line = checklist.summary(found)
     assert count == 2 and "a backup sign-in" in line and "a passkey" not in line
+    # An optional step is never counted: it would not keep the item either (#431 BUG-004).
+    found.steps.append(
+        checklist.Step("sms", "Text alerts", "", "/", False, "Set up", optional=True)
+    )
+    assert checklist.summary(found) == (count, line)
 
 
 # --- Owner 2026-12-21: "There needs to be an ability to pay, that's the most important

@@ -9,8 +9,10 @@
 # (`docker compose restart`): nothing is rebuilt, migrated or pulled. Only a
 # web container that lost the tunnel's edge network (recreated by hand with
 # one compose file) is recreated from both files. Afterwards cloudflared is
-# put back on the edge network only (security review E3/E9). Postgres, the
-# file store, the scanner and the tunnel keep running.
+# put back on the edge network only (security review E3/E9). A tunnel connector
+# whose installed version is newer than the running one is started again from it
+# (stand-in SIR-6051); otherwise the tunnel keeps running, as do Postgres, the
+# file store and the scanner.
 set -euo pipefail
 trap 'echo "ERROR: restart-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
@@ -49,6 +51,7 @@ for _ in $(seq 1 36); do
   sleep 5
 done
 
+"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null 2>&1 || true
 cloudflared_edge_only
 egress_firewall_refresh   # web may have been recreated (D101)
 

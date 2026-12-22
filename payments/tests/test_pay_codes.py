@@ -1223,11 +1223,11 @@ def test_a_start_that_finds_a_newer_one_closes_its_own_page(on, monkeypatch):
     real = pay_codes._only_the_newest
     calls = []
 
-    def later(mine, *, livemode):
+    def later(mine, **kwargs):
         if not calls:
             calls.append(mine.pk)
             pay_codes.start(row, "debit")  # a second start lands before the first's sweep
-        return real(mine, livemode=livemode)
+        return real(mine, **kwargs)
 
     monkeypatch.setattr(pay_codes, "_only_the_newest", later)
     with pytest.raises(pay_codes.PayCodeError, match="Another payment for this home"):

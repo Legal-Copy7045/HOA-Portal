@@ -58,20 +58,20 @@ DASHBOARD_BUDGET = 760
 
 @pytest.fixture(scope="module")
 def _seeded(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock(), seeded_copy.demo_module() as began:
+    with django_db_blocker.unblock(), seeded_copy.demo_module() as ready:
         from community.tests.test_demo_coverage import _persona_users
 
         with system_access("board page speed"):
             users = _persona_users()
         for user in users.values():
             enroll_totp(user)
-        yield users, began
+        yield users, ready
 
 
 @pytest.fixture
 def seeded(_seeded):
-    users, began = _seeded
-    with clock.at(began):
+    users, ready = _seeded
+    with clock.at(ready):
         yield users
 
 

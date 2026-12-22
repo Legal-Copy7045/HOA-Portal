@@ -679,3 +679,74 @@ def test_a_file_that_cannot_be_split_keeps_the_first_reading(board, ai_key):
     assert reading.state == ScanReading.State.DONE  # SIR-507
     assert reading.readers == ScanReading.Readers.TESSERACT
     assert "couldn't be split" in reading.second_note
+
+
+# --- Catch-up #433 ---------------------------------------------------------------------------
+
+
+def test_a_later_reading_finds_the_copy_an_earlier_one_filed(board, ai_key):
+    """SIR-002: two readings ran together, and the newer one knew no searchable copy."""
+    document = _upload(board)
+    first = _run(document, reader=_reader())
+    second = _run(document, reader=_reader())
+    ScanReading.objects.filter(pk=second.pk).update(output_version=None)
+    # The library's file is the copy; its reading is the newest one of the scan behind it.
+    assert document.current_version_id == first.output_version_id
+    assert scantext.reading_for(document.current_version) == second
+    third = _run(document, reader=_reader())
+    assert third.output_version_id == first.output_version_id
+
+
+def test_the_boards_read_again_never_uses_up_the_sweeps_tries(board, ai_key):
+    """SIR-506."""
+    document = _upload(board)
+    source = document.current_version
+    ScanReading.objects.filter(document=document).delete()
+    old = timezone.now() - datetime.timedelta(hours=9)
+    for by in [board] * scantext.MAX_ATTEMPTS:
+        ScanReading.objects.create(
+            document=document,
+            version=source,
+            requested_by=by,
+            state=ScanReading.State.FAILED,
+            created_at=old,
+        )
+    assert scantext._due(source)
+    ScanReading.objects.filter(document=document).update(requested_by=None)
+    assert not scantext._due(source)
+
+
+def _stored_pictures() -> set[str]:
+    from community.models import ScanPage
+
+    try:
+        return set(ScanPage.image.field.storage.listdir("scantext")[1])
+    except FileNotFoundError:
+        return set()
+
+
+def test_a_reading_that_is_not_kept_leaves_no_files(board, ai_key):
+    """SIR-508: the page pictures already stored go when the rows roll back; those of a
+    reading that is kept stay, also when a step after the commit fails."""
+    document = _upload(board)
+    before = _stored_pictures()
+    with mock.patch.object(scantext, "_file_searchable_copy", side_effect=RuntimeError("away")):
+        reading = _run(document, reader=_reader())
+    assert reading.state == ScanReading.State.FAILED
+    assert _stored_pictures() == before
+    with mock.patch.object(scantext, "_refresh_library", side_effect=RuntimeError("away")):
+        kept = _run(document, reader=_reader())
+    assert kept.state == ScanReading.State.DONE
+    assert len(_stored_pictures() - before) == 1
+
+
+def test_opening_the_check_page_is_on_record_with_ids_only(client, board, ai_key):
+    """SEC-001."""
+    from audit.models import AuditEvent
+
+    document = _upload(board)
+    reading = _run(document, reader=_reader())
+    client.force_login(board)
+    assert client.get(reverse("setup_scan_check", args=[reading.pk])).status_code == 200
+    event = AuditEvent.objects.get(action="setup.scan_pages_viewed")
+    assert event.metadata == {"reading": reading.pk} and event.actor_id == board.pk

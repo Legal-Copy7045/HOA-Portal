@@ -183,7 +183,8 @@ The portal image itself is still built from reviewed code.
 - `RequireMFAMiddleware`: a signed-in account without TOTP or a passkey can
   reach only the enrollment pages and sign-out. Recovery codes alone do not
   count. Applies to every account, checked on every request.
-- Lockout: django-axes, 5 failures per email+IP, 30 minutes, kept in the
+- Lockout: django-axes, 5 failures per email+IP, 30 minutes (since D-SIGNIN-EASY 10 failures,
+  15 minutes), kept in the
   shared database cache (no per-attempt rows holding emails or user agents).
   The per-email ceiling (20 per hour, any IP) is allauth's rate limit; its
   block lasts until the hour window passes rather than exactly 15 minutes.

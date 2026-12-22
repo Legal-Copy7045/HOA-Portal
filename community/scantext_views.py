@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from audit.services import record_event
 from community import docread, scantext
 from community.models import ScanLine, ScanPage, ScanReading
 from core import policy
@@ -37,6 +38,14 @@ def scan_check(request, pk):
     policy.require(request.user, scantext.PERMISSION)
     reading = _listed_reading(pk)
     current = scantext.reading_for(reading.document.current_version)
+    # The page shows pictures of a board document: on record like a view of it (#433 SEC-001).
+    record_event(
+        "setup.scan_pages_viewed",
+        actor=request.user,
+        request=request,
+        target=reading.document,
+        metadata={"reading": reading.pk},
+    )
     return render(
         request,
         "community/setup/scan_check.html",

@@ -27,11 +27,14 @@ not_persona:
   catch_up_part17.yaml: tooling  # catch-up batch 2 part 17: one count on the Invitations page, tested in accounts, no new page or role flow
   catch_up_20261221.yaml: layout_or_wording  # Catch-up part 4: volunteering race and done-turn fixes (the volunteer.run/take_part scenarios cover the roles), inspection reminder marks and records PDF wording, weather and rain watch reads, voting window waits, system administration links (background work and wording, nothing a role does differently)
   nightly_walk_20261220.yaml: tooling  # Nightly walk 2026-12-20 fixes: the walk's covered-heading rule skips headings nobody sees; System administration links skip the old redirecting address (walk tooling and links, the same for every role)
+  catch_up_part18.yaml: tooling  # catch-up batch 2 part 18 (0.160 review leftovers): a lock and two CI cache rules, tested in their own areas
   cr_sweep_part1.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 1 (security, catch-up batch 2): review-fix bundle, each fix tested in its own area (cross-owner, recusal and audit checks there), no new page or role flow
   catch_up_part10.yaml: tooling  # catch-up batch 2 parts 10 and 11 (account closing dates, yearly payments, fresh checks, pay codes in statement emails and canceling them): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part12.yaml: tooling  # catch-up batch 2 part 12 (board letter sends, signing, 0.158 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part13.yaml: tooling  # catch-up batch 2 part 13 (0.159 review leftovers, go-live leftovers, Cloudflare rules): review-fix bundle, each fix tested in its own area, no new page or role flow
   catch_up_part16.yaml: tooling  # catch-up batch 2 part 16 (0.160 and 0.161 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part14.yaml: tooling  # catch-up batch 2 part 14 (0.151 to 0.154 review leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
+  catch_up_part15.yaml: tooling  # catch-up batch 2 part 15 (sign-in, push and CI leftovers): review-fix bundle, each fix tested in its own area, no new page or role flow
   cr_sweep_part2.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 2 (infra and backup, money, reports; catch-up batch 2): review-fix bundle, each fix tested in its own area, no new page or role flow
   cr_sweep_part8.yaml: tooling  # CodeRabbit whole-repo sweep fixes part 8 (owner notices, digests, print and mail, the inbox): review-fix bundle, each fix tested in its own area, no new page or role flow
   actions_first_1218.yaml: layout_or_wording  # actions-first page order and Recent online transactions (0.140.0): sections moved up, presentation only, no permission changes; the list stays board and staff only (payments tests)

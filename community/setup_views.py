@@ -53,6 +53,7 @@ def _citation_help(spec) -> str:
 
     kind = citation_kind(spec)
     if kind == "board_call":
+        # Typed by a person; the step's page escapes it (templates/community/setup/step.html).
         return (
             f"Optional: the board's call under {_general_powers_words().removeprefix('the ')}. "
             "Add a resolution only if the board made one."

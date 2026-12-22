@@ -46,6 +46,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from core.outbound import http_request
@@ -291,9 +292,20 @@ class TwilioVerify(Provider):
         skipped because another one is not approved). Any other answer to a
         check asked alone (unreachable, another refusal) is returned as is,
         so it refuses."""
-        status, data = self._lookup(number, fields, params)
-        if not _package_refused(status, data):
-            return status, data, ()
+        from django.core.cache import cache
+
+        # Twilio refused such a request a moment ago: it isn't asked again (one
+        # call fewer while the person's row is locked, #444). Each check is
+        # still asked on its own, so one approved since then is used at once.
+        if not cache.get(WHOLE_REFUSED_KEY):
+            status, data = self._lookup(number, fields, params)
+            if not _package_refused(status, data):
+                return status, data, ()
+            # After the caller's transaction: the cache is a database table, and its
+            # row would stay locked for everyone during the calls below (SIR-5102).
+            transaction.on_commit(
+                lambda key=WHOLE_REFUSED_KEY: cache.set(key, True, WHOLE_REFUSED_SECONDS)
+            )
         optional = [key for key in fields if key in OPTIONAL_PACKAGES]
         merged: dict = {}
         off: list[str] = []
@@ -401,6 +413,11 @@ def _state(field, key: str) -> str:
 
 def _given(data: dict) -> dict:
     return {name: value for name, value in data.items() if value is not None}
+
+
+# Remembered for a few minutes: Twilio refuses a Lookup of every check together.
+WHOLE_REFUSED_KEY = "twilio_lookup_whole_refused"
+WHOLE_REFUSED_SECONDS = 300
 
 
 def _package_refused(status, data) -> bool:

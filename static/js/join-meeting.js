@@ -29,11 +29,20 @@
           window.location.reload(); // the page shows why
           return;
         }
-        if (win) {
-          win.location.replace(url);
-        } else {
-          window.open(url, "_blank", "noopener,noreferrer");
+        if (!win) {
+          // The pop-up was blocked: stay here and show the link to press (catch-up #433).
+          var link = document.createElement("a");
+          link.className = "btn join-big";
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.setAttribute("data-testid", "join-open-video");
+          link.textContent = "Open the online meeting";
+          form.replaceWith(link);
+          link.focus();
+          return;
         }
+        win.location.replace(url);
         // Only a path on this site: never "//host" or "/\\host" (CodeQL js/xss-through-dom).
         if (then.charAt(0) === "/" && then.charAt(1) !== "/" && then.charAt(1) !== "\\") window.location.assign(then);
       }).catch(function () {

@@ -319,8 +319,9 @@ ACCOUNT_RATE_LIMITS = {
     # 0.117 (Aikido scan): the passkey or app step after an emailed reset link,
     # per login and per client, so a stolen mailbox cannot guess app codes.
     "password_reset_verify": "20/h/ip,5/h/key",  # nosec B105 - a rate, not a password
-    # D-SIGNIN-EASY: the sign-in page's "passkey canceled" count, per client.
-    "passkey_canceled": "20/h/ip",
+    # D-SIGNIN-EASY: the sign-in page's "passkey canceled" count, per client and for everyone
+    # together (each one is kept in the audit log; #431 EXP-001).
+    "passkey_canceled": "20/h/ip,1000/d/key",
 }
 # D58: emailed password reset links work once (the token changes with the
 # password) and only for an hour. The link still needs the passkey or app.
@@ -339,7 +340,7 @@ MFA_TOTP_TOLERANCE = 1
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = False
 MFA_RECOVERY_CODE_COUNT = 10
 
-# django-axes: 5 failures for one email from one IP -> 30-minute lockout (D6).
+# django-axes: failures for one email from one IP -> a lockout (D6, eased by D-SIGNIN-EASY).
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"  # no per-attempt DB rows
 # Owner 2026-12-21: 10 wrong passwords, then 15 minutes (a password never signs in alone).
 AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=10)

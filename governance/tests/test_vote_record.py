@@ -224,6 +224,34 @@ def test_a_vote_disputed_after_the_record_was_made_is_not_named_publicly(client,
     assert "disputed the vote" in vote_record.facts(decision.result).disputes
 
 
+def test_an_answer_and_the_record_wait_for_each_other(client, board, monkeypatch):
+    """#470: an answer timed before the record but saved after its disputes were read was
+    in neither the PDF nor the page's note. Both take the result's lock, the answer before
+    its time is set."""
+    from core import locks
+    from governance import live_meeting
+    from governance.models import BoardDecisionResult, PhoneVoteAnswer
+
+    item, decision, vote = _phone_decision(board)
+    result = BoardDecisionResult.objects.get(decision=decision)
+    taken = []
+    real = locks.lock
+
+    def lock(model, *keys, **kwargs):
+        answers = PhoneVoteAnswer.objects.unscoped("t").filter(vote=vote).count()
+        taken.append((getattr(model, "__name__", ""), keys, answers))
+        return real(model, *keys, **kwargs)
+
+    monkeypatch.setattr(live_meeting.locks, "lock", lock)
+    monkeypatch.setattr(vote_record, "lock", lock)
+    voter = next(u for u in board if agenda._person(u) == vote.person)
+    live_meeting.answer_phone_vote(vote.pk, confirmed=True, actor=voter)
+    assert ("BoardDecisionResult", (result.pk,), 0) in taken
+    taken.clear()
+    _download(client, board[0], item)
+    assert ("BoardDecisionResult", (result.pk,), 1) in taken
+
+
 def test_the_record_is_append_only(client, board):
     item, _ = _consent(board)
     _download(client, board[0], item)

@@ -48,12 +48,15 @@ HOST_RESULTS = {"updated", "rolled-back", "failed"}
 RUN_RESULTS = {
     "current",
     "updated",
+    "updated-unchecked",
     "rolled-back",
     "failed",
     "busy",
     "skipped-unhealthy",
     "failed-download",
     "not-managed",
+    "waiting",
+    "paused",
 }
 # The weekly run is late after this long (a week plus a margin).
 WEEKLY_LATE_DAYS = 15
@@ -263,9 +266,14 @@ def panel(now: datetime.datetime | None = None, states: dict | None = None) -> d
     weekly_late = bool(run_at and now - run_at > datetime.timedelta(days=WEEKLY_LATE_DAYS))
     # Docker is managed here but the weekly timer is missing (the agent puts it
     # back within a minute, so this lasting means it cannot).
-    timer_missing = any(r["key"] == "engine" for r in rows) and timer not in ("enabled", "")
+    timer_missing = any(r["key"] == "engine" for r in rows) and timer not in (
+        "enabled",
+        "paused",
+        "",
+    )
     return {
         "timer_missing": timer_missing,
+        "paused": timer == "paused",
         "rows": rows,
         "run": run,
         "run_at": run_at,
@@ -275,8 +283,11 @@ def panel(now: datetime.datetime | None = None, states: dict | None = None) -> d
 
 
 RUN_WORDS = {
+    "waiting": "waiting for the first Sunday night",
+    "paused": "paused on the server",
     "current": "everything was current",
     "updated": "updated and checked",
+    "updated-unchecked": "updated; the tunnel could not be checked during an outage at Cloudflare",
     "rolled-back": "an update did not work and was undone",
     "failed": "an update failed and could not be undone",
     "busy": "the server was busy; trying next week",
@@ -314,6 +325,12 @@ def check():
             "The weekly update of the container engine and intrusion monitoring is not set up on "
             "the server, and the server could not set it up again by itself. Use Repair "
             "(System administration), or ask whoever manages the server."
+        )
+    if info["paused"]:
+        return False, (
+            "The weekly update of the container engine and intrusion monitoring is paused on the "
+            "server (the file /etc/hoa-portal/host-updates-paused). Whoever paused it removes "
+            "that file to go on."
         )
     if info["weekly_late"]:
         return False, (

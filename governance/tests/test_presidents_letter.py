@@ -710,7 +710,7 @@ def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
         "+1 610 555 1234",
     ):
         assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
-    for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44"):
+    for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44", "125 000 1234"):
         assert letter_facts.find_personal(text, terms) == [], text
 
 

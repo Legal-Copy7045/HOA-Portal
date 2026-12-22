@@ -2175,8 +2175,9 @@ REGISTRY.update(
                 "90",
                 "Security",
                 "After an owner signs in with an emailed code and their app or text code, that "
-                "browser is remembered for this many days, so next time the emailed code is "
-                "enough. Changing a passkey, app or password forgets every device. Board and "
+                "browser is remembered, so next time the emailed code is enough. It is "
+                "forgotten once it has not been used to sign in with an emailed code for this "
+                "many days. Changing a passkey, app or password forgets every device. Board and "
                 "staff are always asked. 0 turns it off; at most 365.",
                 maximum=365,
                 minimum=0,

@@ -703,7 +703,14 @@ class Store:
 
     def prune(self, keep: Path) -> None:
         """Keep the newest few dumps (other branches' fingerprints too)."""
-        dumps = sorted(keep.parent.glob("*.dump"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+        def saved_at(path: Path) -> float:
+            try:
+                return path.stat().st_mtime
+            except FileNotFoundError:  # the PC's other runner pruned it just now (#419 SIR-509)
+                return 0.0
+
+        dumps = sorted(keep.parent.glob("*.dump"), key=saved_at, reverse=True)
         for old in [d for d in dumps if d != keep][STORE_KEEP - 1 :]:
             old.unlink(missing_ok=True)
             self.manifest_path(old).unlink(missing_ok=True)
