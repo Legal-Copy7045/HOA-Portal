@@ -1,7 +1,7 @@
 {# Where owners stop on the way to a finished account (D-SETUP-FUNNEL). Totals only. #}
 {% load portal %}
 <section class="card" id="setup" data-testid="setup-funnel"><h2>{% icon "check" %} Owner setup: who finishes, who leaves</h2>
-  <p class="small muted">Every owner so far, whatever dates are chosen below. An owner has left once a day passes without another step; one who comes back is counted again where they are then. "–" hides a number that would give a small one away.</p>
+  <p class="small muted">Every owner so far, whatever dates are chosen below. An owner has left once a day passes without another step; one who comes back is counted again where they are then. "–" hides a number that would tell too much about one owner.</p>
   {% if funnel.any %}
   <ul class="list" data-testid="setup-overall">
     <li><div class="grow">Started the setup steps</div><strong>{{ funnel.setup.started }}</strong></li>
@@ -49,14 +49,14 @@
 
 <div class="grid grid-2">
   <section class="card" data-testid="setup-never"><h2>{% icon "home" %} Homes that never started</h2>
-    <p class="small muted">Invited, but nobody in the home has opened the invitation. <a href="{% url 'rollout' %}">Roll-out</a> lists who.</p>
+    <p class="small muted">Invited, but nobody in the home has opened the invitation. A letter to two owners counts as opened once one picks their name. <a href="{% url 'rollout' %}">Roll-out</a> lists who.</p>
     <ul class="list">
       <li><div class="grow">Invited by letter</div><strong>{{ funnel.never.letter }}</strong></li>
       <li><div class="grow">Invited by email</div><strong>{{ funnel.never.email }}</strong></li>
     </ul>
   </section>
   <section class="card" data-testid="setup-problems"><h2>{% icon "alert" %} Hit a problem</h2>
-    <p class="small muted">How many times, not how many people: one person may try more than once.</p>
+    <p class="small muted">How many times in the last {{ keep_months }} months, not how many people: one person may try more than once.</p>
     <ul class="list">{% for p in funnel.problems %}<li><div class="grow">{{ p.label }}</div><strong>{{ p.n }}</strong></li>{% endfor %}</ul>
     <p class="small muted">Failed card and bank set-ups are under Automatic payments, once an owner has reached that step.</p>
   </section>

@@ -12,8 +12,8 @@ The page's date and role filters do not apply. The board sees on Roll-out, by na
 which steps each owner has passed but "never what they chose": totals for a chosen
 day would tell it what the one owner who started that day did. For the same
 reason the outcomes of a step (finished, went on without) hide each other when
-one is small (``_outcomes``). Who stopped where is on Roll-out already, so those
-numbers are only rounded to "fewer than 3".
+one is small, and none shows until three owners have one (``_outcomes``). Who
+stopped where is on Roll-out already, so those numbers only read "fewer than 3".
 
 Visits by phone or computer are the anonymous daily counts of
 ``analytics.recorder`` (``setup_opened``, ``setup_passed``) and do follow the dates.
@@ -25,6 +25,7 @@ import datetime
 from collections import defaultdict
 from dataclasses import dataclass
 
+from dateutil.relativedelta import relativedelta
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -32,6 +33,7 @@ from analytics.models import DailyCount
 from analytics.recorder import DEVICES
 from analytics.services import (
     HIDDEN,
+    KEEP_MONTHS,
     PERMISSION,
     _masked,
     _rows,
@@ -90,16 +92,12 @@ def report(*, actor, filters, request=None) -> dict:
 # --- Small numbers ---------------------------------------------------------------------------
 
 
-def _outcomes(group: list[int], rest: list[int]) -> tuple[list[str], list[str]]:
-    """``group``: outcomes nobody else can see by name; ``rest``: who left or is
-    still on the step (on Roll-out by name). One small outcome hides the next
-    smallest; outcomes that are few altogether hide the rest too, so none can be
-    worked out from the step's total."""
-    total = sum(group)
-    outs = [x or "0" for x in shown_parts(total, group)]
-    if _masked(total):
-        return outs, [HIDDEN if n else "0" for n in rest]
-    return outs, [shown(n) for n in rest]
+def _outcomes(counts: list[int]) -> list[str]:
+    """A step's outcomes, which nobody may read off for one owner: none shows
+    until three owners have one, and one small outcome hides the next smallest."""
+    if _masked(sum(counts)):
+        return [HIDDEN] * len(counts)
+    return [x or "0" for x in shown_parts(sum(counts), counts)]
 
 
 # --- The setup steps -------------------------------------------------------------------------
@@ -115,8 +113,9 @@ def _owners(steps: list[str]) -> list[_Owner]:
     out = []
     for row in rows:
         finished = row.finished_at is not None
-        passed = {s for s in steps if finished or getattr(row, FIELDS[s]) is not None}
-        at = next((s for s in steps if s not in passed), "")
+        # Only steps they were shown: one added after they finished is not theirs.
+        passed = {s for s in steps if getattr(row, FIELDS[s]) is not None}
+        at = "" if finished else next((s for s in steps if s not in passed), "")
         out.append(
             _Owner(
                 person_id=row.person_id,
@@ -162,25 +161,31 @@ def _card(owners, step: str, outcomes: list[tuple[str, set]]) -> dict:
     opened = [o for o in owners if step in o.opened]
     counts = [0] * len(outcomes)
     skipped = left = now = 0
+    # Stopped here with an outcome (a set-up that failed, say): the step table
+    # counts them as left, so a small number of them hides this card's own.
+    left_with = now_with = 0
     for o in opened:
         i = next((i for i, (_label, who) in enumerate(outcomes) if o.person_id in who), None)
         if i is not None:
             counts[i] += 1
+            if o.at == step:
+                now_with += o.active
+                left_with += not o.active
         elif step in o.passed:
             skipped += 1
         elif o.active:
             now += 1
         else:
             left += 1
-    group, rest = _outcomes([*counts, skipped], [left, now])
+    group = _outcomes([*counts, skipped])
     return {
         "opened": shown(len(opened)),
         "outcomes": [
             {"label": label, "n": n} for (label, _who), n in zip(outcomes, group, strict=False)
         ],
         "skipped": group[-1],
-        "left": rest[0],
-        "now": rest[1],
+        "left": HIDDEN if _masked(left_with) else shown(left),
+        "now": HIDDEN if _masked(now_with) else shown(now),
     }
 
 
@@ -190,7 +195,9 @@ def _reach(owners) -> dict:
     with system_access("site use: delivery choice made"):
         chose = set(
             ContactProfile.objects.filter(
-                person_id__in=[o.person_id for o in owners], consent_changed_at__isnull=False
+                person_id__in=[o.person_id for o in owners],
+                consent_changed_at__isnull=False,
+                delivery_reset_at__isnull=True,  # asked again on becoming an owner
             ).values_list("person_id", flat=True)
         )
     return _card(owners, "reach", [("Chose email or mail", chose)])
@@ -200,7 +207,10 @@ def _pay(owners) -> dict:
     from payments.models import AutopaySetup, SetupState
 
     ids = [o.person_id for o in owners]
-    states: dict[int, str] = {}  # each person's latest set-up; done once is done
+    # Each person's latest set-up; one that worked, or that a bank is still
+    # confirming, outlasts a later try.
+    states: dict[int, str] = {}
+    keeps = {SetupState.DONE: (), SetupState.WAITING: (SetupState.DONE,)}
     with system_access("site use: automatic payment set-ups"):
         rows = list(
             AutopaySetup.objects.filter(person_id__in=ids)
@@ -208,13 +218,16 @@ def _pay(owners) -> dict:
             .values_list("person_id", "state")
         )
     for person_id, state in rows:
-        if states.get(person_id) != SetupState.DONE:
+        before = states.get(person_id)
+        if before not in keeps or state in keeps[before]:
             states[person_id] = state
 
     def among(*wanted) -> set:
         return {p for p, s in states.items() if s in wanted}
 
     done = among(SetupState.DONE)
+    # On the payment page now, or back from it within the day: still on the step.
+    on_it = {o.person_id for o in owners if o.at == "pay" and o.active}
     return _card(
         owners,
         "pay",
@@ -225,25 +238,30 @@ def _pay(owners) -> dict:
             ("Card or bank set-up failed", among(SetupState.FAILED, SetupState.MISMATCH)),
             (
                 "Opened the payment page, didn't finish",
-                among(SetupState.OPEN, SetupState.EXPIRED),
+                among(SetupState.OPEN, SetupState.EXPIRED) - on_it,
             ),
         ],
     )
 
 
 def _covered(person_ids: set[int]) -> set[int]:
-    """Owners whose home is paid automatically by someone else in it."""
+    """Owners whose home is paid automatically by someone else in it (the
+    home the paying step shows: their first, ``owner_setup.homes``)."""
     from community.models import Account, Ownership
     from payments import autopay
     from payments.models import AutopaySetup, SetupState
 
     with system_access("site use: homes paid automatically"):
-        lots = defaultdict(set)
+        first: dict[int, int] = {}
         for person_id, lot_id in (
             Ownership.objects.active()
             .filter(person_id__in=person_ids)
+            .order_by("start_date", "pk")
             .values_list("person_id", "lot_id")
         ):
+            first.setdefault(person_id, lot_id)
+        lots = defaultdict(set)
+        for person_id, lot_id in first.items():
             lots[lot_id].add(person_id)
         paid = set(
             AutopaySetup.objects.filter(lot_id__in=lots, state=SetupState.DONE).values_list(
@@ -298,23 +316,23 @@ def _signups() -> dict:
         )
         login = {person_id: user_id for _lot, person_id, user_id in owned}
         invites = list(
-            Invitation.objects.filter(
-                person_id__in=login, sent_at__isnull=False, revoked_at__isnull=True
-            )
+            Invitation.objects.filter(person_id__in=login, sent_at__isnull=False)
             .order_by("created_at", "pk")
-            .values_list("person_id", "channel", "opened_at", "accepted_at")
+            .values_list("person_id", "channel", "opened_at", "accepted_at", "revoked_at")
         )
         started = set(OwnerSetupProgress.objects.values_list("person_id", flat=True))
     channel: dict[int, str] = {}
     opened: set[int] = set()
-    for person_id, how, opened_at, accepted_at in invites:
-        channel[person_id] = how  # the latest one
+    for person_id, how, opened_at, accepted_at, revoked_at in invites:
+        if revoked_at is None:
+            channel[person_id] = how  # the latest one
+        # Opened stays opened when a newer invitation replaces it.
         if opened_at or accepted_at:
             opened.add(person_id)
     ready_users = rollout.signed_up_user_ids(login[p] for p in channel if login[p])
     ready = {p for p in channel if p in started or (login[p] and login[p] in ready_users)}
     has_login = {p for p in channel if login[p]} | ready
-    opened |= has_login
+    opened = (opened & set(channel)) | has_login
 
     rows, before = [], None
     for label, who in (
@@ -357,7 +375,8 @@ def _problems() -> list[dict]:
     people (nobody is known yet at that point)."""
     from audit.models import AuditEvent
 
-    refused = AuditEvent.objects.filter(action="invite.code_refused")
+    since = timezone.now() - relativedelta(months=KEEP_MONTHS)  # as long as the counts are kept
+    refused = AuditEvent.objects.filter(action="invite.code_refused", occurred_at__gte=since)
     links = (
         DailyCount.objects.filter(kind="not_found", name="invite_landing").aggregate(
             n=Sum("count")
@@ -373,7 +392,7 @@ def _problems() -> list[dict]:
             "label": "Emailed check code was wrong too many times",
             "n": shown(refused.filter(metadata__reason="email_code").count()),
         },
-        {"label": "Opened an invitation link that no longer works", "n": shown(links)},
+        {"label": "Opened a link or scanned a letter that no longer works", "n": shown(links)},
     ]
 
 

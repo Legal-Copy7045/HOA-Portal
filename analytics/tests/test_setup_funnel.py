@@ -177,6 +177,43 @@ def test_a_co_owner_of_a_home_that_pays_automatically_is_covered(board, monkeypa
     assert pay["skipped"] == "3"
 
 
+def test_a_bank_still_confirming_outlasts_a_later_try(board):
+    for _ in range(3):
+        person = _at("home", "reach", "pay")
+        _setup(person, SetupState.WAITING, 1)
+        _setup(person, SetupState.EXPIRED, 2)
+    assert _outcomes(_report(board)["pay"])["Waiting for their bank to confirm"] == "3"
+
+
+def test_an_owner_on_the_payment_page_now_has_not_left(board):
+    for _ in range(3):
+        _setup(_at("home", "reach", active=True), SetupState.OPEN)
+    pay = _report(board)["pay"]
+    assert (pay["now"], pay["left"]) == ("3", "0")
+    assert _outcomes(pay)["Opened the payment page, didn't finish"] == "0"
+
+
+def test_a_choice_made_before_becoming_an_owner_is_asked_again(board):
+    for _ in range(3):
+        person = _at("home", "reach")
+        _chose(person)
+        with system_access("t"):
+            ContactProfile.objects.filter(person=person).update(delivery_reset_at=NOW())
+    reach = _report(board)["reach"]
+    assert (_outcomes(reach)["Chose email or mail"], reach["skipped"]) == ("0", "3")
+
+
+def test_a_step_added_later_is_not_counted_for_those_who_finished(board, monkeypatch):
+    from community import owner_setup
+
+    for _ in range(3):
+        _at("home", "reach", "pay", finished=True)
+    monkeypatch.setattr(owner_setup, "steps", lambda _r=None: ["home", "reach", "pay", "helper"])
+    data = _report(board)
+    assert data["setup"]["finished"] == "3"
+    assert data["steps"][-1]["opened"] == "0"
+
+
 # --- Reminder, problems, never started, signing up -------------------------------------------
 
 
@@ -241,6 +278,18 @@ def test_homes_that_never_started_are_split_by_letter_and_email(board):
     _invited(lot=lot)
     lot = _invited()
     _invited(lot=lot, opened_at=NOW())
+    # Opened, then replaced by a new invitation: still opened.
+    _invited(opened_at=NOW())
+    with system_access("t"):
+        old = Invitation.objects.latest("pk")
+        Invitation.objects.filter(pk=old.pk).update(revoked_at=NOW())
+        Invitation.objects.create(
+            person_id=old.person_id,
+            email="x@example.com",
+            channel=InvitationChannel.PAPER,
+            expires_at=NOW() + LONG,
+            sent_at=NOW(),
+        )
     assert _report(board)["never"] == {"letter": "3", "email": "5"}
 
 
@@ -264,11 +313,23 @@ def test_signing_up_shows_how_far_invited_owners_got(board):
 
 def test_small_outcomes_cannot_be_worked_out_from_the_rest():
     few, dash = services.FEWER, services.HIDDEN
-    # One small outcome hides the next smallest, never the people who left.
-    assert setup_funnel._outcomes([20, 1], [4, 0]) == ([dash, few], ["4", "0"])
-    assert setup_funnel._outcomes([20, 5], [1, 0]) == (["20", "5"], [few, "0"])
-    # Few outcomes altogether: the step's total less those who left would tell.
-    assert setup_funnel._outcomes([2, 0], [8, 0]) == ([few, "0"], [dash, "0"])
+    assert setup_funnel._outcomes([20, 1, 0]) == [dash, few, "0"]
+    assert setup_funnel._outcomes([20, 5]) == ["20", "5"]
+    # Fewer than three in all: not even which outcome it was.
+    assert setup_funnel._outcomes([2, 0]) == [dash, dash]
+    assert setup_funnel._outcomes([0, 0]) == ["0", "0"]
+
+
+def test_the_step_table_never_gives_away_a_hidden_outcome(board):
+    """The table counts who stopped on the step; the card, those of them with no
+    outcome: a difference of one would be that one owner's failed set-up."""
+    for _ in range(3):
+        _at("home", "reach")
+    _setup(_at("home", "reach"), SetupState.FAILED)
+    data = _report(board)
+    assert {r["key"]: r["left"] for r in data["steps"]}["pay"] == "4"
+    assert data["pay"]["left"] == services.HIDDEN
+    assert set(_outcomes(data["pay"]).values()) == {services.HIDDEN}
 
 
 def test_the_dates_and_role_never_narrow_what_owners_chose(board):

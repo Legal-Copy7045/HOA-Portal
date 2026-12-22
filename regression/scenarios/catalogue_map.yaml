@@ -74,6 +74,7 @@ not_persona:
   advsim_060.yaml: tooling
   agent_key_pin_063.yaml: server_or_deployment
   analytics_077.yaml: server_or_deployment
+  setup_funnel.yaml: server_or_deployment
   backup_now_0520.yaml: server_or_deployment
   backup_signin_060.yaml: server_or_deployment
   browser_ops_136.yaml: server_or_deployment

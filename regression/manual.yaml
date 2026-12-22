@@ -2584,5 +2584,5 @@
   last: "not done yet"
 - key: "owner setup totals on site use"
   check: "Site use opens with Owner setup: started, finished, left partway and where they leave; Email or mail and Automatic payments side by side; then homes that never started, the reminder, problems and signing up. At 390 px every table scrolls inside its card and nothing is cut off. Changing the dates changes only the phone and computer table. After a new owner skips Automatic payments, Went on without goes up; after they set it up on My account, it moves to Set up automatic payments (MAN-1495)."
-  steps: "Test site with at least four owners through the setup steps; a board login; Settings, Site use; desktop and phone; the payment company in test mode."
+  steps: "Test site with at least four owners past Automatic payments who skipped it and four who set it up (fewer stay hidden); a board login; Settings, Site use; desktop and phone; the payment company in test mode."
   last: "not done yet"

@@ -22121,3 +22121,8 @@ UNIT-40616: "analytics/tests/test_setup_funnel.py::test_the_page_says_so_before_
 UNIT-40617: "analytics/tests/test_setup_funnel.py::test_a_visit_counts_each_step_once_opened_and_passed"
 UNIT-40618: "analytics/tests/test_setup_funnel.py::test_a_practice_run_is_never_counted"
 UNIT-40619: "analytics/tests/test_setup_funnel.py::test_visits_are_split_by_device_and_follow_the_dates"
+UNIT-40620: "analytics/tests/test_setup_funnel.py::test_a_bank_still_confirming_outlasts_a_later_try"
+UNIT-40621: "analytics/tests/test_setup_funnel.py::test_an_owner_on_the_payment_page_now_has_not_left"
+UNIT-40622: "analytics/tests/test_setup_funnel.py::test_a_choice_made_before_becoming_an_owner_is_asked_again"
+UNIT-40623: "analytics/tests/test_setup_funnel.py::test_a_step_added_later_is_not_counted_for_those_who_finished"
+UNIT-40624: "analytics/tests/test_setup_funnel.py::test_the_step_table_never_gives_away_a_hidden_outcome"
