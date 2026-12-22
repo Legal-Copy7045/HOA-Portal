@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "5303a834d0b8de895424130323512954ad428b86",
- "reviewed_at": "2026-12-22 01:10 UTC",
+ "reviewed_commit": "4a8092c1a13a6c613f3164d4e1b818b9ba28e781",
+ "reviewed_at": "2026-12-22 02:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -186,6 +186,38 @@
    "title": "Rule help, board manual, feature index and MAN-1422 still describe the old banner and a refused Pay",
    "file": "regression/manual.yaml",
    "line": 2520,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "Two unrelated page-width tests were deleted along with the rewrite of test_page_width.py",
+   "file": "core/tests/test_page_width.py",
+   "line": 55,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1051",
+   "severity": "low",
+   "title": "Two unrelated page-width guard tests were deleted in this change",
+   "file": "core/tests/test_page_width.py",
+   "line": 63,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1052",
+   "severity": "low",
+   "title": "Phone-code pages opened from Sign-in and security still use the narrow layout and still show the passkey question",
+   "file": "templates/accounts/phone_setup.html",
+   "line": 2,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1053",
+   "severity": "low",
+   "title": "Owner manual, security reference and manual check describe only the old passkey question",
+   "file": "docs/manual/security.md",
+   "line": 18,
    "outcome": "fixed"
   }
  ]
