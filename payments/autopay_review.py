@@ -302,7 +302,7 @@ def close_waiting(account, *, code: str) -> int:
 
 def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
     from comms.notify import send_now
-    from payments.autopay import payer_emails
+    from payments.autopay import _text_payers, payer_emails, state
 
     lot = review.lot
     amount = format_cents(review.total_cents)
@@ -334,6 +334,10 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
+    method = state(review.account_id).method
+    _text_payers(
+        review.lot_id, method.user_id if method else None, f"review:{review.pk}", "autopay_not_made"
+    )
     send_now(
         payer_emails(review.lot_id, account_id=review.account_id),
         subject=subject,

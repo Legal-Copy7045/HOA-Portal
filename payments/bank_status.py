@@ -140,8 +140,10 @@ def email_failed(checkout: PendingCheckout) -> bool:
     user = _payer(checkout)
     if user is None:
         return False
+    from comms import texts
     from comms.notify import send_now
 
+    texts.payment_event("bank_failed", user_ids=[user.pk], key=f"checkout:{checkout.pk}:failed")
     lot = checkout.lot
     body = "\n".join(
         [
@@ -210,8 +212,10 @@ def email_returned(payment, *, reversed_: bool) -> bool:
     user = _payer(checkout)
     if user is None:
         return False
+    from comms import texts
     from comms.notify import send_now
 
+    texts.payment_event("bank_returned", user_ids=[user.pk], key=f"payment:{payment.pk}:returned")
     lot = payment.lot
     what = (
         "The payment was reversed on your account, so the amount it paid is due again."

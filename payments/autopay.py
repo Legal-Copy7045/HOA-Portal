@@ -1745,11 +1745,20 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
             f"-- \n{settings.SITE_NAME}",
         ]
     )
+    _text_payers(attempt.lot_id, attempt.checkout.user_id, f"attempt:{attempt.pk}:failed")
     send_now(
         _payer_emails(attempt),
         subject=f"[{short_name()}] Your automatic payment didn't go through",
         body=body,
     )
+
+
+def _text_payers(lot_id: int, user_id, key: str, about: str = "autopay_failed") -> None:
+    """The same people as ``payer_emails``, by text, if they chose payment
+    texts (D-TEXT-CHOICES)."""
+    from comms import texts
+
+    texts.payment_event(about, user_ids={user_id, *texts.owner_logins(lot_id)}, key=key)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:

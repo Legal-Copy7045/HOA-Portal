@@ -118,6 +118,8 @@ def _has_details(profile: ContactProfile) -> bool:
         or profile.directory_show_phone
         or profile.sms_number
         or profile.sms_opt_in
+        or profile.sms_dues
+        or profile.sms_payments
     )
 
 
@@ -151,6 +153,8 @@ def run(*, actor, request=None, on: datetime.date | None = None) -> RetentionRun
                     profile.sms_number = ""
                     profile.sms_verified_at = None
                     profile.sms_opt_in = False
+                    profile.sms_dues = False
+                    profile.sms_payments = False
                     profile.save()
                     profiles_cleared += 1
                 if c.methods:

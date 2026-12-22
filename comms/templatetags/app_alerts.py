@@ -45,3 +45,22 @@ def text_alerts_panel(context):
         out["sms_ready"] = sms.can_send()
         out["stop_note"] = sms.STOP_NOTE
     return out
+
+
+@register.simple_tag(takes_context=True)
+def text_choices_panel(context):
+    """The switches in My profile's Email and text updates card: one per kind
+    of text, only for the signed-in owner and only while texts are on."""
+    from comms import sms, texts
+    from community.services import sms_settings, text_choices
+    from core import policy
+
+    user = context["request"].user
+    if not (sms.available(context["request"]) and policy.can(user, "sms.opt_in")):
+        return {"show_text_choices": False}
+    chosen = text_choices(user)
+    return {
+        "show_text_choices": True,
+        "sms_number": sms.masked(sms_settings(user)[0]),
+        "text_choices": texts.switches(chosen) if chosen is not None else None,
+    }

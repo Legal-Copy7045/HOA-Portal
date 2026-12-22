@@ -219,7 +219,7 @@
 
     {# 4. Email updates: the weekly digest, board emails for board members, and alerts on this device #}
     <section class="card" id="choices" data-testid="notifications-card">
-      <h2>Email updates</h2>
+      {% text_choices_panel as texts %}<h2>{% if texts.show_text_choices %}Email and text updates{% else %}Email updates{% endif %}</h2>
       {% with form=forms.updates %}
       {# 0.108 (owner 2026-12-14): the choices show open, the saved one picked; each saves as it is picked (forms.js data-autosubmit; the Save button stays without JavaScript). #}
       {% if has_account %}<p class="small muted" data-testid="statement-follows-choice">Your monthly statement comes the way you chose under <a href="#notices">Notices, statements and letters</a>.</p>{% endif %}
@@ -235,7 +235,9 @@
         <div class="form-actions" data-autosubmit-button><button type="submit">Save email updates</button></div>
       </form>
       {% endwith %}
+      {% include "comms/partials/text_choices.html" with show_text_choices=texts.show_text_choices text_choices=texts.text_choices sms_number=texts.sms_number %}
       {% app_alerts_panel %}
+      {% if texts.show_text_choices %}<p class="small muted" data-testid="always-sent"><strong>Always sent, whatever you choose here:</strong> official notices and collection letters, payment receipts and payment problems by email, and sign-in security messages.</p>{% endif %}
     </section>
   {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>
   <div class="profile-grid">{% endif %}

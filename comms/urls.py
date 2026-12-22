@@ -215,6 +215,7 @@ urlpatterns = [
     path("account/push/unsubscribe/", pwa_views.push_unsubscribe, name="push_unsubscribe"),
     path("account/texts/start/", pwa_views.sms_start, name="sms_start"),
     path("account/texts/verify/", pwa_views.sms_verify, name="sms_verify"),
+    path("account/texts/choices/", pwa_views.sms_choices, name="sms_choices"),
     path("account/texts/stop/", pwa_views.sms_stop, name="sms_stop"),
     path("board/urgent-text/", pwa_views.urgent_notice, name="urgent_notice"),
     path("calendar/<int:pk>/cancel/", views.event_cancel, name="event_cancel"),

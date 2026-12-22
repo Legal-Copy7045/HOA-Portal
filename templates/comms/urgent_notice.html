@@ -10,12 +10,22 @@
       {% if not can_send %}
         <p class="notice tone-warning" role="alert">Text messages aren't set up: the server has no SMS provider yet (SMS_PROVIDER in its settings).</p>
       {% endif %}
+      {% if night %}<p class="notice tone-warning" data-testid="night-note">It's outside 9 AM to 8 PM. An urgent text goes out at once and may wake people.</p>{% endif %}
       <p class="small muted">{{ opted_in }} owner{{ opted_in|pluralize }} opted in. Each text reads "{{ SITE_NAME }} urgent:", your message, a link to sign in, and "{{ stop_note }}"</p>
       <form method="post" data-confirm="Text this to every owner who opted in?">{% csrf_token %}{{ form }}
         <div class="form-actions"><button type="submit"{% if not can_send or not opted_in %} disabled{% endif %}>Send text</button></div>
       </form>
     </section>
-    <aside><section class="card"><h3>Sent</h3>
+    <aside><section class="card" data-testid="text-counts"><h3>Texts this month: {{ sent.total }}</h3>
+      <ul class="facts-list">
+        <li><span>Urgent notices</span><span class="small muted">{{ sent.urgent }} sent · {{ chosen.urgent }} owner{{ chosen.urgent|pluralize }} on</span></li>
+        <li><span>Dues reminders</span><span class="small muted">{{ sent.dues }} sent · {{ chosen.dues }} owner{{ chosen.dues|pluralize }} on</span></li>
+        <li><span>Payment messages</span><span class="small muted">{{ sent.payments }} sent · {{ chosen.payments }} owner{{ chosen.payments|pluralize }} on</span></li>
+        <li><span>Codes to confirm a number</span><span class="small muted">{{ sent.codes }} sent</span></li>
+      </ul>
+      <p class="small muted">Each text costs a little; a long one counts as two or more. Owners choose their own texts on My profile. Security texts and sign-in codes aren't counted here.</p>
+    </section>
+    <section class="card"><h3>Sent</h3>
       {% if notices %}<ul class="list">{% for n in notices %}<li><div class="grow"><div>{{ n.message }}</div>
         <div class="small muted">{{ n.created_at|date:"M j, Y g:i A" }} · {{ n.recipients }} opted in{% if n.finished_at %} · {{ n.sent_count }} sent{% if n.failed_count %}, {{ n.failed_count }} failed{% endif %}{% else %} · sending{% endif %}</div></div></li>{% endfor %}</ul>
       {% else %}{% include "partials/empty.html" with icon="megaphone" title="No urgent texts yet" %}{% endif %}

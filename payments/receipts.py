@@ -92,6 +92,11 @@ def email_receipt(payment) -> None:
     user = payment.checkout.user
     if user is not None:
         to = [user.email]
+        from comms import texts  # D-TEXT-CHOICES: only if they chose payment texts
+
+        texts.payment_event(
+            "payment_received", user_ids=[user.pk], key=f"payment:{payment.pk}:received"
+        )
     else:
         # A statement pay-code payment (D-PAY-CODE): nobody signed in, so the
         # receipt goes to the home's owners who chose email (none: the next

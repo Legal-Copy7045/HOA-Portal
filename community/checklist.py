@@ -330,7 +330,7 @@ def steps(user, request=None) -> list[Step]:
                 "A text when something urgent happens, such as a water shut-off. Only if "
                 "you sign up.",
                 reverse("my_profile") + "#phone",
-                bool(profile and profile.sms_opt_in) or (K.DISMISSED, "texts") in marks,
+                bool(profile and profile.wants_texts) or (K.DISMISSED, "texts") in marks,
                 "Sign up on My profile",
                 dismissible=True,
                 optional=True,
