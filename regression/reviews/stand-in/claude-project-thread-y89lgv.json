@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-y89lgv",
- "reviewed_commit": "da64f5e63dc3dd162d1815e2e1d47fcc82ff6e35",
- "reviewed_at": "2026-12-22 14:28 UTC",
+ "reviewed_commit": "8c7669347b1779a552849eafee470e5feaa29220",
+ "reviewed_at": "2026-12-22 15:34 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -218,6 +218,16 @@
    "file": "templates/accounts/phone_reconfirm.html",
    "line": 37,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "The manual says board members can check a private vote record signed in, without saying that needs Electronic signatures on",
+   "file": "docs/manual/board.md",
+   "line": 60,
+   "outcome": "catch-up",
+   "note": "Info, one manual sentence: queued",
+   "issue": "#470"
   }
  ]
 }
