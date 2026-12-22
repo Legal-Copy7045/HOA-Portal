@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "a1d16eb004ea20fde8658089441be1a7f2cb62e6",
- "reviewed_at": "2026-12-22 05:38 UTC",
+ "reviewed_commit": "d04dc1c15528e9347ff1b8b12180285b59470f0c",
+ "reviewed_at": "2026-12-22 05:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -279,12 +279,14 @@
   },
   {
    "id": "SIR-1155",
-   "severity": "low",
+   "severity": "info",
    "title": "Two line checks that both answer when asked alone: the second answer's null erases the first, so the code is refused",
    "file": "accounts/twilio_verify.py",
-   "line": 308,
-   "outcome": "fixed",
-   "note": "fixed in 79aefb1"
+   "line": 315,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed in 79aefb1"
+   ]
   },
   {
    "id": "SIR-1156",
@@ -303,6 +305,46 @@
    "line": 2287,
    "outcome": "fixed",
    "note": "fixed in 79aefb1"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "medium",
+   "title": "With sign-ups open, owners can now set up phone codes, but the security notices about it are still held",
+   "file": "accounts/phone_signin.py",
+   "line": 920,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
+   "file": "docs/claude/comms.md",
+   "line": 28,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1251",
+   "severity": "medium",
+   "title": "With sign-ups open, owners can now set up or change phone codes but the 'if this wasn't you' notices are held",
+   "file": "accounts/phone_signin.py",
+   "line": 920,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1253",
+   "severity": "low",
+   "title": "Manual check MAN-695, the hold page and the manuals still say phone codes wait for go-live whenever the hold is on",
+   "file": "regression/manual.yaml",
+   "line": 1697,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1255",
+   "severity": "info",
+   "title": "The new sign-ups-open phone code test is claimed by no catalogue feature",
+   "file": "regression/catalogue/golive_signup.yaml",
+   "line": 10,
+   "outcome": "open"
   }
  ]
 }

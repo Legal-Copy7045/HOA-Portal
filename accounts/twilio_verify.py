@@ -307,12 +307,12 @@ class TwilioVerify(Provider):
                 return status, data, tuple(off)
             # Twilio lists the packages not asked for as null: take only the
             # answers given, so one check's nulls never erase another's.
-            merged.update({name: value for name, value in data.items() if value is not None})
+            merged.update(_given(data))
         if "line_type_intelligence" not in merged:
             status, data = self._lookup(number, ["line_type_intelligence"], {})
             if status is None or not 200 <= status < 300:
                 return status, data, tuple(off)
-            merged.update(data)
+            merged.update(_given(data))
         return 200, merged, tuple(off)
 
     def _lookup(self, number: str, fields: list[str], params: dict):
@@ -388,6 +388,10 @@ def _state(field, key: str) -> str:
     if _answered(field, key):
         return ANSWERS
     return OFF if _not_enabled(field, key) else NO_ANSWER
+
+
+def _given(data: dict) -> dict:
+    return {name: value for name, value in data.items() if value is not None}
 
 
 def _package_refused(status, data) -> bool:

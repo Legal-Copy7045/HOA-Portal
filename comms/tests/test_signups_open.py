@@ -193,6 +193,31 @@ def test_phone_codes_are_offered_only_with_sign_ups_open(production, people, mon
     assert phone_signin.enrol_refusal(owner) == "golive"
 
 
+def test_a_changed_sign_in_phone_is_told_at_once_only_with_sign_ups_open(
+    production, people, monkeypatch, django_capture_on_commit_callbacks
+):
+    """The "if it wasn't you" notice follows the codes it warns about."""
+    from types import SimpleNamespace
+
+    from accounts import phone_signin
+
+    owner = people["owner"]
+    row = SimpleNamespace(usable_number=lambda: "")
+    monkeypatch.setattr(phone_signin, "method_of", lambda user: row)
+
+    def told():
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            phone_signin.notify_change(owner, "phone_added")
+        return [m for m in mail.outbox if "Your account details changed" in m.subject]
+
+    assert told() == []
+    _open(people)
+    assert "owner.a@example.com" in {to for m in told() for to in m.to}
+    signups.close(actor=people["a"])
+    assert told() == []
+
+
 def test_a_number_confirmation_passes_but_other_texts_stay_held(production, people):
     from comms.sms import SendResult, SmsProvider
 

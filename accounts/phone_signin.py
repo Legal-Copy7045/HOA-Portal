@@ -916,22 +916,23 @@ def notify_change(
     emails = sorted(set(emails) | {e.strip().lower() for e in also_emails if e and "@" in e})
     words = what_words or CHANGE_WORDS.get(what, "your details were changed")
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
-    if emails:
-        send_now(
-            emails,
-            subject=f"[{short_name()}] Your account details changed",
-            body=(
-                f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
-                f"{extra_text}"
-                "If this was you, there is nothing to do.\n\n"
-                "If it wasn't you, contact the board right away, then check your sign-in "
-                "settings here:\n"
-                f"{link}\n\n-- \n{settings.SITE_NAME}"
-            ),
-        )
     texted = False
-    for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
-        texted = _text_old_number(number, words) or texted
+    with _passes_the_hold():
+        if emails:
+            send_now(
+                emails,
+                subject=f"[{short_name()}] Your account details changed",
+                body=(
+                    f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
+                    f"{extra_text}"
+                    "If this was you, there is nothing to do.\n\n"
+                    "If it wasn't you, contact the board right away, then check your sign-in "
+                    "settings here:\n"
+                    f"{link}\n\n-- \n{settings.SITE_NAME}"
+                ),
+            )
+        for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
+            texted = _text_old_number(number, words) or texted
     record_event(
         "phone_signin.change_notice",
         actor=None,
@@ -939,6 +940,16 @@ def notify_change(
         metadata={"what": what, "emails": len(emails), "text": texted},
     )
     return bool(emails) or texted
+
+
+def _passes_the_hold():
+    """Security notices go out while owner sign-ups are open under the
+    pre-launch message hold (D-GOLIVE-SIGNUP), like the codes they warn
+    about. Otherwise they are held and kept as before."""
+    from comms import mailhold
+    from core.email import is_signin_mail, signin_mail
+
+    return signin_mail(is_signin_mail() or (mailhold.active() and mailhold.signups_open()))
 
 
 def _text_old_number(number: str, words: str) -> bool:
@@ -949,7 +960,7 @@ def _text_old_number(number: str, words: str) -> bool:
     body = f"{settings.SITE_NAME}: {words}. If this wasn't you, contact the board now."
 
     def go():
-        with contextlib.suppress(sms.SmsError):
+        with _passes_the_hold(), contextlib.suppress(sms.SmsError):
             sms.provider().send(number, body)
 
     transaction.on_commit(go)
