@@ -22,6 +22,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import delayed
+from core.scoping import system_access
 from ledger import opening_import, services
 from ledger.accounts import ALL
 from ledger.models import EntryKind, LedgerEntry
@@ -262,6 +263,37 @@ def test_the_agree_card_lists_each_home_and_marks_the_viewer_s_own(client, owner
     assert 'data-testid="opening-import-waiting-lines"' in page
     assert w["alpha"].label in page and w["bravo"].label in page
     assert "Your home: left out when you agree" in page
+
+
+def test_a_home_sold_after_the_as_of_day_is_still_the_seller_s_own(w):
+    """The balance lands on the account of whoever owned the home on the
+    as-of day, so a board member who sold it since neither sends nor agrees it."""
+    from community.models import Ownership
+    from ledger.accounts import account_on
+
+    seller = make_member(board=True, lots=[w["alpha"]], since=datetime.date(2024, 1, 1))
+    with system_access("t"):
+        Ownership.objects.filter(lot=w["alpha"], person=seller.person).update(
+            end_date=AS_OF + datetime.timedelta(days=1)
+        )
+    ids = [w["alpha"].pk, w["bravo"].pk]
+    # A co-owner taken off the deed before the day is still tied to the account.
+    left = make_member(board=True, lots=[w["bravo"]], since=datetime.date(2024, 1, 1))
+    with system_access("t"):
+        Ownership.objects.filter(lot=w["bravo"], person=left.person).update(
+            end_date=AS_OF - datetime.timedelta(days=30),
+            account_id=account_on(w["bravo"].pk, AS_OF),
+        )
+    left = type(left).objects.get(pk=left.pk)
+    assert opening_import.own_lot_ids(left, ids, AS_OF) == {w["bravo"].pk}
+    seller = type(seller).objects.get(pk=seller.pk)
+    assert opening_import.own_lot_ids(seller, ids) == set()
+    assert opening_import.own_lot_ids(seller, ids, AS_OF) == {w["alpha"].pk}
+    action = _send(w, actor=w["a"])
+    marked = {x["label"]: x["yours"] for x in opening_import.waiting_lines(action, seller)}
+    assert marked[w["alpha"].label] and not marked[w["bravo"].label]
+    delayed.agree(action, actor=seller, request=fresh(seller))
+    assert _entries(w["alpha"]) == [] and len(_entries(w["bravo"])) == 1
 
 
 # --- The page ------------------------------------------------------------------------------

@@ -224,7 +224,11 @@ def _own_left_out(user, checked) -> list[str]:
 
     if not checked:
         return []
-    ids = opening_import.own_lot_ids(user, [line[0] for line in checked.get("lines", [])])
+    ids = opening_import.own_lot_ids(
+        user,
+        [line[0] for line in checked.get("lines", [])],
+        datetime.date.fromisoformat(checked["as_of"]),
+    )
     if not ids:
         return []
     with system_access("opening balances: own homes"):

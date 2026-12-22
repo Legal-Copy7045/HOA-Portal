@@ -287,13 +287,22 @@ def _clean_lines(lines) -> list[tuple[int, int, int]]:
     return out
 
 
-def own_lot_ids(actor, lot_ids) -> set[int]:
+def own_lot_ids(actor, lot_ids, as_of: datetime.date | None = None) -> set[int]:
     """The homes in ``lot_ids`` that are the actor's own (D65): a board member
-    never posts their own home's balance, neither sending nor agreeing."""
+    never posts their own home's balance, neither sending nor agreeing. A home
+    they owned on ``as_of`` and have sold since is theirs too, as is one whose
+    account that day they were ever on the deed of: the balance lands there."""
     from core import conflicts
+    from ledger.accounts import account_on
 
     roles = policy.roles_for(actor)
-    return {lot_id for lot_id in lot_ids if conflicts.party_to_lots(actor, [lot_id], roles=roles)}
+    deeds = conflicts.deed_account_ids(actor) if as_of is not None else frozenset()
+    return {
+        lot_id
+        for lot_id in lot_ids
+        if conflicts.party_to_lots(actor, [lot_id], as_of, roles=roles)
+        or (deeds and account_on(lot_id, as_of) in deeds)
+    }
 
 
 def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
@@ -319,7 +328,7 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         rows = _clean_lines(lines)
         if pending() is not None:
             raise ImportError_("Opening balances are already waiting for a second board member.")
-        mine = own_lot_ids(actor, [r[0] for r in rows])
+        mine = own_lot_ids(actor, [r[0] for r in rows], as_of)
         rows = [r for r in rows if r[0] not in mine]
         if not rows:
             raise ImportError_(
@@ -382,7 +391,7 @@ def _apply(action) -> str:
     # out, for another board member to load.
     agreed_by = [e.by for e in action.events.all() if e.kind == "approved" and e.by is not None]
     if agreed_by:
-        mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines])
+        mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines], as_of)
         lines = [x for x in lines if x[0] not in mine]
         if not lines:
             return (
@@ -490,11 +499,12 @@ def waiting_lines(action, viewer) -> list[dict]:
 
     try:
         lines = [(int(a), int(b), int(c)) for a, b, c in (action.payload or {}).get("lines", [])]
+        as_of = datetime.date.fromisoformat((action.payload or {}).get("as_of", ""))
     except (TypeError, ValueError):
         return []
     with system_access("opening balances: waiting"):
         labels = {lot.pk: lot.label for lot in Lot.objects.filter(pk__in=[x[0] for x in lines])}
-    mine = own_lot_ids(viewer, [x[0] for x in lines])
+    mine = own_lot_ids(viewer, [x[0] for x in lines], as_of)
     return [
         {
             "label": labels.get(lot_id, "A home no longer on record"),
