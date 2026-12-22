@@ -118,9 +118,13 @@ def _days_text(days: int) -> str:
     return f"{word} ({days})" if word else str(days)
 
 
-def _recipients(lot: Lot):
+def _recipients(lot: Lot, account_id: int | None = None):
     """Owners' names and the mailing address (an owner's own mailing address
-    if they gave one, else the lot)."""
+    if they gave one, else the lot), and the number of the account the letter
+    is about: ``account_id``, else the one open today (with a sale recorded
+    ahead that is still the seller's)."""
+    from ledger.accounts import current_account_id
+
     with system_access("letter recipients"):
         owners = list(
             Ownership.objects.active()
@@ -141,7 +145,7 @@ def _recipients(lot: Lot):
                 mailing = address
                 break
         # The account open today, also once a later sale is on record (0.161 review SEC-003).
-        account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
+        account = Account.objects.filter(pk=account_id or current_account_id(lot.pk)).first()
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"
     address = mailing or home_mailing_address(lot)
@@ -396,7 +400,7 @@ def statement_paragraphs(
     if mode not in (OWNER_STATEMENT, FOR_RESALE_CERTIFICATE):
         raise ValueError("Unknown statement mode.")
     certificate = mode == FOR_RESALE_CERTIFICATE
-    names, _salutation, address, account_number = _recipients(lot)
+    names, _salutation, address, account_number = _recipients(lot, account)
     if recipient is not None:
         # A paper statement (0.55) names the owners on that letter and the
         # address it is mailed to.

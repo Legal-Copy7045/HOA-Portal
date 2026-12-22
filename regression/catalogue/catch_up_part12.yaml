@@ -1,0 +1,6 @@
+- feature: "Board letters: a live send PostGrid may have taken is remembered and never sent again until a board member checked its dashboard; signing and public Verify fixes from the 0.154 reviews (#443, #436, #437, #457)"
+  since: "0.164"
+  match: ["^unit:documents/tests/test_letter_sends_part12\\.py::"]
+- feature: "Fixes from the 0.158 reviews: canceling special assessment installments, file import keeps what is there, the backup lock test, the log cleaner on escaped JSON and long lines, the privacy guard on files marked binary (#457, #461)"
+  since: "0.164"
+  match: ["^unit:ledger/tests/test_finance_gaps\\.py::test_(equal_shares_stay|a_cancel_that_is_out_of_date)", "^unit:core/tests/test_backups\\.py::test_a_file_stored_while", "^unit:core/tests/test_offsite_lock_probe\\.py::test_(a_key_that_may_not|a_plain_refusal_only|object_lock_counts_only|a_key_for_the_backups)", "^unit:core/tests/test_update_log_task\\.py::test_(what_follows_a_hidden|a_very_long_line)", "^unit:core/tests/test_privacy_guard\\.py::test_(an_attribute_never|the_bytes_of_a_picture)"]

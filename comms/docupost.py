@@ -45,6 +45,7 @@ network.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import logging
 import re
@@ -257,7 +258,7 @@ def request(
     timeout = float(getattr(settings, "DOCUPOST_TIMEOUT", 30) or 30)
     try:
         status, raw = transport(method, url, body, headers, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSErrors
         logger.warning(
             "docupost.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},

@@ -342,7 +342,7 @@ def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     settings.POSTGRID_API_KEY = LIVE_KEY
     fake_postgrid.live = True
     line = ops.save_category(code="5390", name="Legal notices", actor=board)
-    event = bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS, category=line)
+    event = bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
     assert event.live is True and event.estimated_cents > 0 and event.invoice is not None
     assert trueup.estimated_cents(month) == event.estimated_cents
     # A lower bill credits the line the letter's invoice used.
@@ -449,8 +449,8 @@ def test_a_piece_taken_in_the_other_mode_sends_the_board_to_postgrid(board, sign
     """The key says test, PostGrid answers live: that piece would be mailed, and
     its number is not kept, so the page says where to look before another send."""
     fake_postgrid.live = True
-    with pytest.raises(bl.LetterError, match="look at PostGrid's dashboard before"):
-        bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS)
+    with pytest.raises(bl.LetterError, match="may have taken the letter"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED)
     assert bl.state(signed).status == bl.SIGNED
 
 
@@ -475,9 +475,12 @@ def test_a_letter_postgrid_may_still_mail_is_not_put_aside(
 
 @pytest.mark.parametrize("how", ["unreadable answer", "no answer, then refused"])
 def test_a_letter_postgrid_may_have_taken_says_to_look_first(
-    board, signed, fake_postgrid, monkeypatch, how
+    board, signed, fake_postgrid, settings, monkeypatch, how
 ):
     """Stand-in SIR-525: nothing here has its number, so the board looks."""
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
     real, posts = fake_postgrid.__call__, []
 
     def transport(method, url, data, headers, timeout):
@@ -489,8 +492,8 @@ def test_a_letter_postgrid_may_have_taken_says_to_look_first(
         return (503, b"{}") if len(posts) == 1 else (400, b"{}")
 
     monkeypatch.setattr(postgrid, "transport", transport)
-    with pytest.raises(bl.LetterError, match="look at PostGrid's dashboard before"):
-        bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS)
+    with pytest.raises(bl.LetterError, match="may have taken the letter"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
 
 
 def test_a_test_piece_left_at_postgrid_is_not_called_mailable(
@@ -515,7 +518,7 @@ def test_an_unreadable_address_is_refused_before_anything_is_sent(
     envelope = bl.send_for_signing(letter, actor=board)
     sign_all(client, envelope, [board2])
     with pytest.raises(bl.LetterError, match="US address"):
-        bl.mail_by_service(letter, actor=board, mail_class=bl.FIRST_CLASS)
+        bl.mail_by_service(letter, actor=board, mail_class=bl.CERTIFIED)
     assert fake_postgrid.letters() == []
 
 

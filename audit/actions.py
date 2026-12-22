@@ -3780,6 +3780,13 @@ _SPECS = [
         "live",
     ),
     _spec(
+        "board_letter.dashboard_checked",
+        "PostGrid's dashboard checked after a failed send of a board letter",
+        "letter_id",
+        "count",
+        "lost",
+    ),
+    _spec(
         "board_letter.cancel_failed",
         "PostGrid did not confirm canceling a board letter",
         "letter_id",

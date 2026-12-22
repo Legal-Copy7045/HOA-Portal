@@ -942,6 +942,7 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
         try:
             return postgrid.create_letter(**kwargs)
         except postgrid.PostGridError as again:
+            # Whatever the second answer says, the first may have been lost.
             again.maybe_taken = again.maybe_taken or exc.maybe_taken
             again.after_no_answer = True  # the first try may have been taken
             raise

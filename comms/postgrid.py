@@ -44,6 +44,7 @@ the network.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import logging
 import re
@@ -111,6 +112,9 @@ FAILURE_WORDS = {
     ),
 }
 TRANSIENT = {"rate_limited", "server", "network"}
+KEY_GONE = {"not_configured", "bad_key", "live_refused", "auth"}
+# After these PostGrid may have the letter; "too many requests" is a plain refusal.
+LOST_ANSWER = {"server", "network", "protocol", "mode"}
 
 
 class PostGridError(Exception):
@@ -123,8 +127,7 @@ class PostGridError(Exception):
         self.status = status
         # PostGrid may have accepted the letter although nothing here has its
         # number: no answer, an answer that can't be read, or the other mode's.
-        # "Too many requests" is a plain refusal.
-        self.maybe_taken = code in ("server", "network", "protocol", "mode")
+        self.maybe_taken = code in LOST_ANSWER
 
     @property
     def transient(self) -> bool:
@@ -234,7 +237,7 @@ def request(
     timeout = float(getattr(settings, "POSTGRID_TIMEOUT", 30) or 30)
     try:
         status, raw = transport(method, url, body, headers, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSErrors
         logger.warning(
             "postgrid.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
@@ -482,6 +485,29 @@ def create_letter(
         idempotency_key=idempotency_key,
     )
     return _order(answer)
+
+
+def cancel_confirmed(order_id: str) -> bool:
+    """Cancel the letter; True only once PostGrid says it is canceled."""
+    for ask in (cancel_letter, get_letter):
+        try:
+            if ask(order_id).status == "cancelled":
+                return True
+        except PostGridError:
+            continue
+    return False
+
+
+def still_there(order_id: str) -> bool:
+    """PostGrid answers that it has the letter and has not canceled it. False
+    when it does not know the letter (another key) or the key can't be used any
+    more; every other answer says neither and is raised."""
+    try:
+        return get_letter(order_id).status != "cancelled"
+    except PostGridError as exc:
+        if exc.status == 404 or exc.code in KEY_GONE:
+            return False
+        raise
 
 
 def get_letter(order_id: str) -> Order:

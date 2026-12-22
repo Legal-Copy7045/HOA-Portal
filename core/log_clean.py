@@ -20,20 +20,29 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # scheme://user:password@host or scheme://token@host: the part before @ goes.
 _URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+@", re.I)
 _SECRET_NAME = r"(?:key|token|passw(?:or)?d|pass|pwd?|secret|credential|auth|passphrase|access)"  # noqa: S105  # nosec B105 - a pattern
+# A value: quoted to its closing quote (one escaped inside it does not end
+# it), quoted inside escaped JSON (to the quote with as many backslashes as the
+# opening one), or the next word; a quote that never closes hides the rest of the line.
+_VALUE = (
+    r"((?P<esc>\\+)\"(?:(?!(?<!\\)(?P=esc)\").)*(?:(?P=esc)\"|$)"
+    r"|\"(?:[^\"\\]|\\.)*(?:\"|\\?$)|'(?:[^'\\]|\\.)*(?:'|\\?$)|\S+)"
+)
 # NAME=value / NAME: value where the name says key, token, password, pass,
 # pw, secret, credential, auth, access or passphrase (DJANGO_SECRET_KEY=...,
 # api_key: ..., SMTP_PASS=..., token=...), quoted names too ("smtp_pass": ...,
 # CodeRabbit sweep).
 _NAMED_SECRET = re.compile(
-    r"(?<![A-Za-z0-9])([A-Za-z0-9_.-]*" + _SECRET_NAME + r"[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*)"
-    r"(\"[^\"]*\"|'[^']*'|\S+)",
+    r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]*"
+    + _SECRET_NAME
+    + r"[A-Za-z0-9_.-]*\\*[\"']?\s*[=:]\s*)"
+    + _VALUE,
     re.I,
 )
 # NAME value with only a space between, for names in capitals
 # (POSTGRES_PASSWORD hunter2, export DB_APP_PASSWORD hunter2) (0.80.0 R-2).
 _NAMED_SECRET_SPACED = re.compile(
-    r"(?<![A-Za-z0-9])([A-Z0-9_]*(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|PWD|PW|SECRET|CREDENTIALS?"
-    r"|AUTH|PASSPHRASE|ACCESS)[A-Z0-9_]*\s+)(\"[^\"]*\"|'[^']*'|\S+)"
+    r"(?<![A-Za-z0-9])([A-Z0-9_]{0,60}(?:KEY|TOKEN|PASSWORD|PASSWD|PASS|PWD|PW|SECRET|CREDENTIALS?"
+    r"|AUTH|PASSPHRASE|ACCESS)[A-Z0-9_]{0,60}\s+)" + _VALUE
 )
 # Keys recognised by their prefix, whatever their body is made of.
 _KNOWN_KEY = re.compile(
@@ -63,6 +72,9 @@ _HEX_RUN = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 _B64_RUN = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")
 
 
+LINE_READ = 4000  # what is read of a very long line; far more than is kept
+
+
 def _b64(match: re.Match) -> str:
     text = match.group(0)
     has_digit = any(c.isdigit() for c in text)
@@ -85,7 +97,7 @@ def _b64(match: re.Match) -> str:
 
 def clean_line(line: str) -> str:
     """One line as it may leave the server."""
-    line = _ANSI.sub("", line)
+    line = _ANSI.sub("", line[:LINE_READ])
     line = line.replace("\t", " ")
     line = _NOT_PRINTABLE.sub("", line)
     line = _URL_CREDENTIALS.sub(lambda m: f"{m.group(1)}{HIDDEN}@", line)

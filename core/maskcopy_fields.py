@@ -1482,7 +1482,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "subject": TEXT,
         "salutation": TEXT,
         "body": TEXT,
-        "closing": K,
+        "closing": TEXT,
         "signers": K,
         "sha256": K,
     },

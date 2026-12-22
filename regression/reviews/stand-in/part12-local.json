@@ -1,0 +1,213 @@
+{
+ "branch": "part12-local",
+ "reviewed_commit": "f7d6313f7d7d714ba3e838aff0bc9dd452ccc604",
+ "reviewed_at": "2026-12-22 14:53 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-3001",
+   "severity": "medium",
+   "title": "Uploading an encrypted or damaged PDF with a signature place chosen crashes the send page",
+   "file": "documents/esign.py",
+   "line": 712,
+   "outcome": "fixed",
+   "note": "Type, size and page checks run before the place is worked out; unreadable files are refused in words"
+  },
+  {
+   "id": "SIR-3002",
+   "severity": "low",
+   "title": "A crop box larger than the page puts the footer and signature pictures off the page",
+   "file": "documents/esign_pdf.py",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3003",
+   "severity": "low",
+   "title": "The lock check passes when object lock is enabled with no retention rule and the key may not delete",
+   "file": "core/offsite.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3004",
+   "severity": "low",
+   "title": "Part of a quoted secret still shows when the line ends in a backslash or the value holds an escaped quote inside escaped JSON",
+   "file": "core/log_clean.py",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3005",
+   "severity": "low",
+   "title": "Put aside after a lost PostGrid answer gives instructions that can never work",
+   "file": "documents/board_letters.py",
+   "line": 725,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3501",
+   "severity": "medium",
+   "title": "\"I checked PostGrid's dashboard\" settles whatever is unknown now, not the failed send the person saw",
+   "file": "documents/board_letters.py",
+   "line": 918,
+   "outcome": "fixed",
+   "note": "The check names the step the page showed; a lost answer is its own step; a send under way shows as such"
+  },
+  {
+   "id": "SIR-3502",
+   "severity": "medium",
+   "title": "The lock check still says Locked for a key that may not delete, when object lock is enabled without a default retention",
+   "file": "core/offsite.py",
+   "line": 287,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3503",
+   "severity": "medium",
+   "title": "An unreadable or password-protected upload with a signature place now ends in a 500 page",
+   "file": "documents/esign.py",
+   "line": 712,
+   "outcome": "fixed",
+   "note": "Same as SIR-3001"
+  },
+  {
+   "id": "SIR-3504",
+   "severity": "low",
+   "title": "The dashboard check takes PostGrid being unreachable for 'the piece is not there'",
+   "file": "comms/postgrid.py",
+   "line": 508,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the round 1 fixes, with a test"
+   ]
+  },
+  {
+   "id": "SIR-3505",
+   "severity": "low",
+   "title": "Put aside after a lost answer tells the person to do something that can never work",
+   "file": "documents/board_letters.py",
+   "line": 725,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3506",
+   "severity": "low",
+   "title": "A send whose second piece was lost says 'try again' although the next send is refused",
+   "file": "documents/board_letters.py",
+   "line": 1032,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the round 1 fixes, with a test"
+   ]
+  },
+  {
+   "id": "SIR-3507",
+   "severity": "low",
+   "title": "A key limited to backups/ fails the lock check although the lock works",
+   "file": "core/offsite.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3508",
+   "severity": "low",
+   "title": "A quote escaped inside a value in escaped JSON still ends the hiding early",
+   "file": "core/log_clean.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3509",
+   "severity": "low",
+   "title": "The commit check now matches private terms against the bytes of real binary files",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3510",
+   "severity": "low",
+   "title": "A 'not within' about something else now forces a capital improvement vote for one under the limit",
+   "file": "governance/vote_types.py",
+   "line": 75,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the round 1 fixes, with a test"
+   ]
+  },
+  {
+   "id": "SIR-3511",
+   "severity": "info",
+   "title": "The /64 counting was added to one of the anonymous pages' limits only",
+   "file": "accounts/views.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "Fixed in the round 1 fixes, with a test"
+  },
+  {
+   "id": "SIR-3102",
+   "severity": "low",
+   "title": "A credential inside a binary file no longer fails the commit check",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 419,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  },
+  {
+   "id": "SIR-3103",
+   "severity": "low",
+   "title": "A valid PDF with an indirect /Rotate is refused as unreadable, and one with a reversed page box silently loses the chosen signature place",
+   "file": "documents/esign_pdf.py",
+   "line": 98,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  },
+  {
+   "id": "SIR-3104",
+   "severity": "low",
+   "title": "Any failure of the second test upload is reported as 'this key only reaches the backups folder'",
+   "file": "core/offsite.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  },
+  {
+   "id": "SIR-3105",
+   "severity": "low",
+   "title": "The /64 counting was added to one of the anonymous pages' limits only",
+   "file": "accounts/adapter.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  },
+  {
+   "id": "SIR-3604",
+   "severity": "low",
+   "title": "Any failure of the second lock probe's upload is reported as a key limited to the backups folder",
+   "file": "core/offsite.py",
+   "line": 293,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  },
+  {
+   "id": "SIR-3605",
+   "severity": "info",
+   "title": "The board letters reference does not name the new 'lost' step",
+   "file": "docs/claude/governance.md",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Fixed in the round 2 fixes, tests added or extended"
+  }
+ ]
+}
