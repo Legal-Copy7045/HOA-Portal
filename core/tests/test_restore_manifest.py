@@ -20,6 +20,14 @@ def _script(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
+def _sign(server: Path) -> None:
+    backup, key = server / "backups" / STAMP, server / "backup.key"
+    subprocess.run(  # noqa: S603  # nosec B603
+        [sys.executable, "infra/poc/backup_mac.py", "sign", str(backup), str(key), STAMP],
+        check=True,
+    )
+
+
 @pytest.fixture
 def server(tmp_path):
     """A server's folder with one signed backup, on it and off-site."""
@@ -37,10 +45,7 @@ def server(tmp_path):
         (backup / name).write_bytes(b"x" * 64)
     (backup / "MANIFEST.json").write_text('{"format": "test"}')
     (backup / "APP_VERSION").write_text("0.150.0-abc1234\n")
-    subprocess.run(  # noqa: S603  # nosec B603
-        [sys.executable, "infra/poc/backup_mac.py", "sign", str(backup), str(key), STAMP],
-        check=True,
-    )
+    _sign(tmp_path)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _script(bin_dir / "id", "echo 0\n")
@@ -49,16 +54,22 @@ def server(tmp_path):
         '[[ "$*" == *"/root/"* ]] || exec /usr/bin/mktemp "$@"\n'
         f'exec /usr/bin/mktemp -d "{tmp_path}/work.XXXXXX"\n',
     )
-    # Off-site: the same files under their names in the bucket. Else: refused.
+    _docker(tmp_path)
+    return tmp_path
+
+
+def _docker(server: Path, *cases: str) -> None:
+    """The fake docker: off-site, the same files under their names in the
+    bucket; then ``cases``; anything else is refused."""
+    backup = server / "backups" / STAMP
     _script(
-        bin_dir / "docker",
+        server / "bin/docker",
         'all="$*"\ncase "$all" in\n'
         f"  *'pull_backup --list'*) echo {STAMP} ;;\n"
         f"  *'pull_backup --name'*) cat \"{backup}/${{all##*{STAMP}-}}\" ;;\n"
-        "  *) exit 1 ;;\n"
-        "esac\n",
+        + "".join(f"  {case} ;;\n" for case in cases)
+        + "  *) exit 1 ;;\nesac\n",
     )
-    return tmp_path
 
 
 def _run(server: Path, script: str, *args: str):
@@ -89,6 +100,37 @@ def test_a_live_restore_brings_the_signed_manifest(server, where):
 def test_the_offsite_drill_brings_the_signed_manifest(server):
     result = _run(server, "restore-drill.sh", "--from-offsite")
     assert f"Backup made at: {STAMP}" in result.stdout, result.stderr
+
+
+@needs_bash
+def test_a_large_backup_is_read_to_its_end(server):
+    """SIR-611: pg_restore -l stops after the table of contents. A dump bigger
+    than the pipe still passes, and one it cannot read is still refused."""
+    folder = server / "backups" / STAMP
+    openssl = "openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass"
+    subprocess.run(  # noqa: S603  # nosec B603
+        [*openssl.split(), f"file:{server / 'backup.key'}", "-out", str(folder / "db.dump.enc")],
+        input=b"PGDMP" + b"x" * 4_000_000,
+        check=True,
+    )
+    _sign(server)
+    inside = '*\'exec -T postgres\'*) while [ "$1" != postgres ]; do shift; done; shift; "$@"'
+    _docker(server, inside)
+    _script(server / "bin/pg_restore", 'exec head -c 5 >"$0.read"\n')
+    result = _run(server, "restore-portal.sh", "--local", STAMP)
+    assert (server / "bin/pg_restore.read").read_text() == "PGDMP"
+    assert "the database in the backup does not decrypt" not in result.stderr
+    assert "the files in the backup do not decrypt" in result.stderr  # the next check
+    _script(server / "bin/pg_restore", "exit 1\n")
+    result = _run(server, "restore-portal.sh", "--local", STAMP)
+    assert "the database in the backup does not decrypt" in result.stderr
+
+
+@needs_bash
+def test_the_drill_says_when_there_is_no_backup(server):
+    shutil.rmtree(server / "backups" / STAMP)
+    result = _run(server, "restore-drill.sh")
+    assert result.returncode and "No backup found" in result.stderr
 
 
 @needs_bash

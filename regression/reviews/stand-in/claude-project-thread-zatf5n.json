@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zatf5n",
- "reviewed_commit": "f2a5362f7b332f084df5283c0f160baca1129f26",
- "reviewed_at": "2026-12-22 09:34 UTC",
+ "reviewed_commit": "7f11d4c4c6d8b4f413c877d9608a7f14cc2b484f",
+ "reviewed_at": "2026-12-22 09:48 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -521,6 +521,42 @@
    "outcome": "catch-up",
    "note": "needs a one-approval rule with the fresh check on; the vote is recorded and Apply works",
    "issue": "#446"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "medium",
+   "title": "If the portal does not answer after a restore, the safety backup is not put back, though the page says it is",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 221,
+   "outcome": "catch-up",
+   "note": "older than this release; the restored data and the kept safety backup both remain, the server's own terminal message says so; needs a choice",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "medium",
+   "title": "The 'Checking it decrypts' step can refuse a good backup once the dump is larger than the pipe buffers",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "the whole dump is read; UNIT-37350"
+  },
+  {
+   "id": "SIR-612",
+   "severity": "low",
+   "title": "The restore drill fails at its last line for a backup without APP_VERSION, after every check passed",
+   "file": "infra/poc/restore-drill.sh",
+   "line": 171,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-613",
+   "severity": "low",
+   "title": "With no local backups the drill stops with a bare line-number error, not 'No backup found'",
+   "file": "infra/poc/restore-drill.sh",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "UNIT-37351"
   }
  ]
 }

@@ -64,7 +64,7 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   done
 fi
 if [ -z "$SRC" ]; then
-  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)"
+  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
 fi
 SRC="${SRC%/}"
 [ -n "$SRC" ] && [ -f "$SRC/db.dump.enc" ] || { echo "No backup found (looked in $BACKUP_ROOT)." >&2; exit 1; }
@@ -168,7 +168,7 @@ echo
 # The version label is not covered by the keyed checksum: show letters,
 # digits, dots and dashes only, so a tampered label cannot send anything to
 # the terminal.
-VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)"
+VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)" || VERSION=""
 echo "Restore drill passed for $SRC (made at ${STAMP:-unknown}, version ${VERSION:-unknown})."
 # The live portal's Backups health check needs a passed drill at least every
 # 90 days in production (D57). A legacy backup without the stamped keyed
