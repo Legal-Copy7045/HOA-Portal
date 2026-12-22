@@ -83,10 +83,12 @@
    "title": "A plain 'too many requests' refusal is reported as an unanswered letter that may still print",
    "file": "comms/service_send.py",
    "line": 409,
-   "outcome": "open",
+   "outcome": "catch-up",
    "history": [
     "fixed: Fixed in the review-fix commit, with a test where behavior changed"
-   ]
+   ],
+   "note": "Fixed for a single try; repeated across the worker's tries it errs on the safe side (SIR-5812)",
+   "issue": "#461"
   },
   {
    "id": "SIR-5811",
