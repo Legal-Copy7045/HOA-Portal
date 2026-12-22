@@ -1,0 +1,9 @@
+- feature: "Board letters: a live send PostGrid may have taken is remembered and never sent again until a board member checked its dashboard; signing and public Verify fixes from the 0.154 reviews (#443, #436, #437, #457)"
+  since: "0.164"
+  match: ["^unit:documents/tests/test_letter_sends_part12\\.py::"]
+- feature: "Fixes from the 0.158 reviews: canceling special assessment installments (#457)"
+  since: "0.164"
+  match: ["^unit:ledger/tests/test_finance_gaps\\.py::test_(equal_shares_stay|a_cancel_that_is_out_of_date)"]
+- feature: "Sign-up and welcome letters, payment slips and Help say the day online payment starts (catch-up #468)"
+  since: "0.164"
+  match: ["^unit:ledger/tests/test_first_charge\\.py::test_paper_and_help_say_the_day_online_payment_starts"]

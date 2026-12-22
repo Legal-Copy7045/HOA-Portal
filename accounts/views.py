@@ -35,11 +35,10 @@ def _limited(kind: str, request) -> bool:
 
     from django.conf import settings
 
-    from core.net import client_ip
+    from core.net import client_ip, network_of
 
-    key = hmac.new(
-        settings.SECRET_KEY.encode(), (client_ip(request) or "-").encode(), hashlib.sha256
-    ).hexdigest()[:40]
+    client = network_of(client_ip(request) or "-")
+    key = hmac.new(settings.SECRET_KEY.encode(), client.encode(), hashlib.sha256).hexdigest()[:40]
     from core import rate_limit
 
     # One fixed hour from the first hit (catch-up #295 SEC-002: incr reset it every 5 min).

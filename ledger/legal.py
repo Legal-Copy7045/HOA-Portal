@@ -185,6 +185,10 @@ def post_cost(cost: LegalEvent, *, actor, request=None) -> LedgerEntry:
         )
     if cost.kind != LegalKind.COST or not cost.chargeable or not cost.amount_cents:
         raise LegalError("Only a cost marked chargeable to the owner can be charged.")
+    from comms import papermail
+
+    if papermail.case_costs_misplaced(case):  # the buyers never pay it
+        raise LegalError(papermail.CASE_ACCOUNT_CLOSED)
     # The account whose arrears the case is about, even after a sale (BUG-004).
     account_id = accounts.case_account_id(case)
     from ledger.services import LedgerError, _refuse_own_account

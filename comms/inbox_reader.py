@@ -28,7 +28,7 @@ import ssl
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db import transaction
+from django.db import InterfaceError, OperationalError, transaction
 from django.utils import timezone
 
 from comms import inbox, inbox_match, inbox_parse, inbox_receive
@@ -294,6 +294,7 @@ def _spam(raw: bytes) -> bool:
 
 def poll(*, factory=None, now=None) -> dict:
     """One read of the mailbox (the periodic task). Returns counts only."""
+    from comms.inbox_receive import StorageDown
     from comms.models import InboxPollState
 
     cfg = config()
@@ -311,6 +312,7 @@ def poll(*, factory=None, now=None) -> dict:
                 state.uid_validity, state.last_uid = box.uidvalidity, 0
             topics = None
             to_move: list[int] = []
+            stopped = ""
             for uid in box.new_uids(state.last_uid):
                 counts["read"] += 1
                 size = box.size(uid)
@@ -318,6 +320,13 @@ def poll(*, factory=None, now=None) -> dict:
                 raw = box.fetch(uid, headers_only=large)
                 try:
                     outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                except (StorageDown, OperationalError, InterfaceError) as exc:
+                    # The portal's own storage or database, not the message:
+                    # stop here, so the next read starts with this one.
+                    logger.warning("inbox.store_failed", extra={"exc_type": type(exc).__name__})
+                    stopped = "storage"
+                    counts["read"] -= 1
+                    break
                 except Exception as exc:
                     # One bad message never stops the inbox: it is left in the
                     # mailbox (never moved, never deleted), the read goes on
@@ -342,6 +351,10 @@ def poll(*, factory=None, now=None) -> dict:
         state.save()
         logger.warning("inbox.poll_failed", extra={"code": exc.code})
         return {"state": "failed", "code": exc.code, **counts}
+    if stopped:
+        state.last_failure_at, state.last_failure = now, stopped
+        state.save()
+        return {"state": "failed", "code": stopped, **counts}
     state.last_success_at = now
     state.last_failure = ""
     state.last_read = counts["read"]

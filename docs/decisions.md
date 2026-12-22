@@ -4241,6 +4241,17 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
 
+## D-SWEEP-MAIL. Mail that must arrive: corrections from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+CodeRabbit's whole-repository review found places where an email or letter could be counted as sent when no service took it, be printed twice, or go to the wrong owner's address. The corrections follow rules already decided (D44, D74, D133, D173, D178). Six choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **An owner notice nothing took is tried again for about five hours, then goes on paper.** Paper at once would print a letter for every owner each time the email service is down for ten minutes; never would leave an owner without a legal notice.
+2. **An owner who withdrew consent after the board approved the notice, but before the email went, gets it on paper.** The rule is email with consent and paper without it, and consent is read when the email goes.
+3. **A held DocuPost letter is not sent when mail opens.** DocuPost needs a price a person has confirmed; the release says so and the mailing waits on Paper mail.
+4. **A print-and-mail letter with no answer for more than a day is looked up by a person.** The services remember a letter's key for a day, so sending again after that could print it twice. The same goes for an accepted letter whose cancel the service did not confirm after a failed send: the mailing waits until someone presses "I checked the dashboard" (`mail.print`, audited; refused while PostGrid itself says it still has the letter, and on one's own matter). A mailing with a letter that was never answered for is not marked "not sent" before that either: prepared again, it would be a new letter to the service.
+5. **A notice DocuPost could not send to every owner stays open** until someone marks each failed letter as dealt with; its cost is recorded at once.
+6. **An owner whose sign-up letter went to Paper mail in the last 30 days gets no second one** from the Invitations page, unless that letter was marked not sent: a second letter costs a second time and stops the code in the first.
+
 ## D-CLARITY-SIGNUP. Microsoft Clarity on the pages where owners set up their account (owner, 2026-12-22)
 
 **Asked**: "Does clarity cover the onboarding wizard?", then "Can we have clarity pick up the onboarding pages?"

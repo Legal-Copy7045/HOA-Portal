@@ -17,6 +17,7 @@
     <details data-testid="combined-envelopes"><summary>Envelope by home: show</summary>
       <table class="stack-sm"><thead><tr><th>Home</th><th>To</th><th>In the envelope</th></tr></thead><tbody>{% for e in combined.envelopes %}<tr><td class="cell-title" data-label="Home">{{ e.lot.label }}</td><td data-label="To">{{ e.names }}</td><td data-label="In the envelope">{% for d in e.documents %}{{ d }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table></details>
   </section>{% endif %}
+  {% if left_behind and not service.send %}<section class="card" id="left-behind">{% include "comms/_service_send.html" with send=left_behind %}</section>{% endif %}
   <h2 class="sr-only">How to send it</h2>
   {% if service.configured %}{% include "comms/_paper_service.html" %}{% endif %}
   <details class="panel" id="print-yourself" data-testid="print-yourself"{% if not service or not service.configured %} open{% endif %}><summary><span>{% if service and service.configured %}Or print and mail it yourself{% else %}Print and mail it yourself{% endif %}</span></summary><div class="panel-body">
@@ -42,7 +43,8 @@
         {% if closing.kind == "mailed" %}<p>{% icon "check" %} Mailed {{ closing.mailed_on|date:"M j, Y" }}.</p>
         {% elif closing %}<p class="muted">Marked as not sent.</p>
         {% elif carried_by %}<p class="small">Marked with <a href="{% url 'paper_mail_detail' carried_by.pk %}">the combined mailing</a>.</p>
-        {% else %}<form method="post" action="{% url 'paper_mail_mark' m.pk %}" class="stack" data-confirm="Record that these letters were mailed on this date? This is recorded permanently.">{% csrf_token %}<p><label for="mailed-on">Mailed on</label><input id="mailed-on" type="date" name="mailed_on" value="{{ today }}" max="{{ today }}" required></p><div><button type="submit">Mark as mailed</button></div></form>
+        {% elif service.sent and not service.none_sent %}<p class="small">Sent through the mail service: it is marked when the service has taken every letter, or once each letter it did not send is marked as mailed by hand.</p>
+        {% else %}{% if service.none_sent %}<p class="small" data-testid="none-sent">The mail service sent none of these letters: print and mail them, then mark them mailed here.</p>{% endif %}<form method="post" action="{% url 'paper_mail_mark' m.pk %}" class="stack" data-confirm="Record that these letters were mailed on this date? This is recorded permanently.">{% csrf_token %}<p><label for="mailed-on">Mailed on</label><input id="mailed-on" type="date" name="mailed_on" value="{{ today }}" max="{{ today }}" required></p><div><button type="submit">Mark as mailed</button></div></form>
           <form method="post" action="{% url 'paper_mail_mark' m.pk %}" data-confirm="Record that this mailing will not be sent? It leaves My items; prepare a new one if needed.">{% csrf_token %}<input type="hidden" name="discard" value="1"><button type="submit" class="secondary small">Not sending this</button></form>{% endif %}
       </section>
     </aside>

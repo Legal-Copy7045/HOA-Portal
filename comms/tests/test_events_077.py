@@ -20,6 +20,7 @@ import datetime
 import html
 import re
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -760,3 +761,51 @@ def test_a_former_owners_answer_is_their_own_line_on_the_head_count(h):
     home = [p for p in parts if p["lot_id"] == h["lot_a"].pk and not p["tenant"]]
     assert all("Jamie Fictional" not in p["names"] for p in home)
     assert any(p["lot_id"] is None and "Jamie Fictional" in p["names"] for p in parts)
+
+
+def test_a_new_household_saves_its_own_counts_over_the_last_ones(h):
+    """The home's one row is used again, from zero (D-SWEEP-MAIL)."""
+    e = h["event"]
+    _answer = {h["pat"].person.pk: "going"}
+    rsvp.save_household(
+        e, household=_key(h["lot_a"]), answers=_answer, adults=2, kids=1, actor=h["pat"]
+    )
+    with system_access("t"):
+        Account.objects.filter(lot=h["lot_a"], closed_on__isnull=True).update(
+            opened_on=timezone.localdate()
+        )
+        EventRsvpHousehold.objects.filter(event=e, lot_id=h["lot_a"].pk, tenant=False).update(
+            updated_at=timezone.now() - datetime.timedelta(days=2)
+        )
+    rsvp.save_household(
+        e,
+        household=_key(h["lot_a"]),
+        answers={h["jamie"].person.pk: "going"},
+        kids=3,
+        actor=h["jamie"],
+    )
+    row = EventRsvpHousehold.objects.unscoped("t").get(event=e, tenant=False)
+    assert (row.adults, row.kids, row.under5) == (0, 3, 0)
+
+
+def test_a_committee_only_event_from_before_can_be_canceled(h):
+    committee = gov.create_committee(name="Garden", actor=h["board"])
+    cs.update_settings(committee, kind=CommitteeKind.SOCIAL, actor=h["board"])
+    committee.refresh_from_db()
+    gov.appoint_committee_member(committee, person=h["pat"].person, actor=h["board"])
+    private = comms.create_event(
+        title="Garden plan",
+        starts_at=timezone.now() + datetime.timedelta(days=3),
+        committee=committee,
+        actor=h["pat"],
+    )
+    rsvp.save_settings(private, enabled=True, actor=h["board"])
+    (home,) = rsvp.households_for(h["pat"], private)
+    rsvp.save_household(
+        private, household=home.key, answers={h["pat"].person.pk: "going"}, actor=h["pat"]
+    )
+    assert private.hosted_by_id is None
+    with mock.patch.object(social, "_send_from_committee") as send:
+        social.cancel_event(private, actor=h["pat"])
+    assert send.call_args.args[0] == committee
+    assert "The Garden committee has canceled Garden plan" in send.call_args.args[3]

@@ -198,7 +198,8 @@ def rollout_letters_mail(request):
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")
-    messages.success(request, "Invitation letters: " + _mail_counts(out) + ".")
+    recent = "already have a letter in Paper mail or on its way"
+    messages.success(request, "Invitation letters: " + _mail_counts(out, recent) + ".")
     return redirect("rollout")
 
 
@@ -222,7 +223,7 @@ def rollout_email_requests_mail(request):
     return redirect("rollout")
 
 
-def _mail_counts(out: dict) -> str:
+def _mail_counts(out: dict, recent: str = "already mailed in the last 30 days") -> str:
     parts = []
     if out["sent"]:
         parts.append(f"{out['sent']} sent through the print-and-mail service")
@@ -231,11 +232,11 @@ def _mail_counts(out: dict) -> str:
     if out["waiting"]:
         parts.append(f"{out['waiting']} waiting in Paper mail to print")
     if out["failed"]:
-        parts.append(f"{out['failed']} could not go through the service: print from Paper mail")
+        parts.append(f"{out['failed']} could not go through the service: Paper mail says why")
     if out["skipped"]:
         parts.append(f"{out['skipped']} skipped (no letter possible now)")
     if out.get("recent"):
-        parts.append(f"{out['recent']} already mailed in the last 30 days")
+        parts.append(f"{out['recent']} {recent}")
     return "; ".join(parts) or "nothing to send"
 
 

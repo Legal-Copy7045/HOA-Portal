@@ -68,6 +68,20 @@ class TrustedProxyMiddleware:
         return self.get_response(request)
 
 
+def network_of(address: str) -> str:
+    """What a per-client limit counts: an IPv4 address, or an IPv6 address's
+    /64 (one connection has a whole /64 to pick addresses from)."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped is not None:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network((ip, 64), strict=False))
+
+
 def client_ip(request: HttpRequest) -> str | None:
     """The client's IP as established by TrustedProxyMiddleware."""
     if hasattr(request, "client_ip"):

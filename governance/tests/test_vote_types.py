@@ -205,6 +205,10 @@ def test_the_vote_page_names_the_type(client, w):
         ("Remove director Pat Example", "director_removal"),
         ("Reject the 2027 budget", "budget_rejection"),
         ("Clubhouse roof: capital improvement", "capital_improvement"),
+        # Release 0.158 review (#457 BUG-006): over the limit, however it is said.
+        ("Pool capital improvement, which isn't under the limit", "capital_improvement"),
+        ("Pool capital improvement no longer within our limit", "capital_improvement"),
+        ("Pool capital improvement: cannot stay below the cap", "capital_improvement"),
         ("Terminate the planned community", "termination"),
     ],
 )
@@ -244,6 +248,10 @@ def test_the_wording_in_the_description_counts_too(w):
         # 0.104.0 review BUG-002: ordinary wordings near the typed words.
         "Terminate the association's landscaping contract",
         "Approve the 2027 pool capital improvement (under the Declaration limit)",
+        "Pool capital improvement within the annual limit",
+        "Pool capital improvement not within the budget but under the Declaration limit",
+        "Pool capital improvement, not budgeted but under the Declaration limit",
+        "Pool capital improvement of approx. $4,000, under the $5,000 annual limit",
         "Should we reject the late bid and keep the budget as adopted?",
         "Remove the playground; directors recommend it",
         "Amend the parking rules adopted under the Declaration",

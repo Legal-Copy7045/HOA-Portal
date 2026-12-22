@@ -65,6 +65,17 @@ def needed(percent: int, base: int) -> int:
 # 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
 # near each other, so "the special assessment vote under the Declaration" or
 # "amend the pool rules" stay General.
+# "not under", "no longer within", "isn't below" the limit: over it (#457 BUG-006).
+_LIMIT = (
+    r"\b(?:under|below|within)\s+(?:the\s+|our\s+)?"
+    r"(?:(?:(?:declaration|association|board)(?:['\u2019]s)?|annual|yearly|spending"
+    r"|approx\.?|\$[\d,]+(?:\.\d{2})?)\s+)*"
+    r"(?:limit|threshold|cap)\b"
+)
+_NOT_UNDER = (
+    r"\b(?:not|never|cannot|no\s+longer|\w+n['\u2019]t)\s+"
+    r"(?:(?:quite|even|yet|be|been|is|kept|keep|stay|staying|fall|at|all)\s+){0,2}" + _LIMIT
+)
 _WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
 WORDING: tuple[tuple[str, re.Pattern], ...] = (
     (
@@ -106,9 +117,9 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
         # names one (CodeRabbit sweep: any later "under" let it through).
         re.compile(
             r"\bcapital\s+improvements?\b"
-            r"(?!(?:[^.;]|\.(?=\d))*(?<!\bnot )\b(?:under|below|within)\s+(?:the\s+)?"
-            r"(?:(?:declaration(?:['\u2019]s)?|spending|\$[\d,]+(?:\.\d{2})?)\s+)*"
-            r"(?:limit|threshold|cap)\b)",
+            # A full stop ends the sentence, but not in "$4,500.00" or "approx.".
+            rf"(?!(?:(?!{_NOT_UNDER})(?:[^.;]|\.(?=\d)|(?<=\bapprox)\.))*"
+            rf"{_LIMIT})",
             re.I,
         ),
     ),
