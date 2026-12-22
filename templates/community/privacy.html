@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load portal %}
 {% block title %}Privacy policy · {{ SHORT_NAME }}{% endblock %}
+{% block auth_card_class %} wide-card{% endblock %}
 {% block content %}
   <h1>Privacy policy</h1>
   <p>{{ SITE_NAME }}. Last updated <span data-testid="privacy-updated">{{ updated_on|date:"F j, Y" }}</span>.</p>

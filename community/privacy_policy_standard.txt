@@ -46,7 +46,7 @@ We use only the cookies the portal needs: to keep you signed in, to remember a d
 - **Backups**: encrypted copies are kept for a limited time, then replaced.
 
 ## How we protect it
-Everyone signs in with more than a password. Connections are encrypted, files are private, each person sees only what they are allowed to, and important actions are recorded. No system is perfect. If your information is ever exposed, we will tell you as the law requires.
+Nobody signs in with only a password. Connections are encrypted, files are private, each person sees only what they are allowed to, and important actions are recorded. No system is perfect. If your information is ever exposed, we will tell you as the law requires.
 
 ## Your choices
 On My profile, after you sign in, you can:

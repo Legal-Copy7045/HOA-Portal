@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rd22pc",
- "reviewed_commit": "3a5a1ead74d702f069e7bb28802d938a3379302d",
- "reviewed_at": "2026-12-22 14:35 UTC",
+ "reviewed_commit": "3219010cf1847313d09d679a72f4691bb680dec2",
+ "reviewed_at": "2026-12-22 14:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -328,6 +328,60 @@
    "line": 50,
    "outcome": "fixed",
    "note": "Tells former owners to ask the board"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "After a sale, the buyers are texted about the seller's failed or undecided automatic payment",
+   "file": "payments/autopay_review.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "The login that set it up is told, even after the sale"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "Clear now deletes photos the Contact retention page never mentions",
+   "file": "templates/community/retention.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "Photo and all listing choices shown on the page"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "Terms and privacy policy still understate the texts sent to people who turned none on",
+   "file": "templates/comms/text_terms.html",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "All safety texts named in both places"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "'Contact details after you leave' does not say the email address and sign-in phone are kept",
+   "file": "community/privacy_policy.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "Row says the name, sign-in email and phone stay"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "Importing a configuration can fail with a server error on the privacy policy",
+   "file": "community/config_transfer.py",
+   "line": 1127,
+   "outcome": "fixed",
+   "note": "Skipped when it is the standard wording; error class added"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "low",
+   "title": "Text messages answers still name the wrong switches when urgent or every type is off",
+   "file": "comms/pwa_views.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "Words cover no switch on, and all texts off"
   }
  ]
 }
