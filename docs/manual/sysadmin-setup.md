@@ -32,7 +32,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 8. On **System administration**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System administration** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
-11. Go through the go-live checklist; only then allow live payments and save the live Stripe key ([11](#11-go-live-checklist), [5.3](#53-stripe-online-payments-and-automatic-payments)).
+11. Go through the go-live checklist; only then allow live payments (the live Stripe key can be saved earlier; it takes no payment until then) ([11](#11-go-live-checklist), [5.3](#53-stripe-online-payments-and-automatic-payments)).
 12. From then on, install each new release from System administration ([8.8](#88-updates-and-release-notes-d25-d38-d141)).
 
 ---
@@ -139,7 +139,7 @@ While it is on:
 - **One board member with a fresh passkey or authenticator check can complete any step that normally needs a second person**: granting sysadmin, a board seat, a key change, a server secret, a second approval. Each is recorded as "approved alone in setup mode" (append-only, audited).
 - A change that would normally wait for a notice period takes effect at once.
 - **System administration that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is fresh (the security level's window); the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
-- **No real money can move**: Keys and connections refuses live Stripe keys (`sk_live_`, `rk_live_`) and accepts the bank feed only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`); one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete"); **Allow live payments** cannot be saved.
+- **No real money can move**: **Allow live payments** cannot be switched on, so a live Stripe payments key (`rk_live_`) can be saved and tested on the production portal but takes no payment; the bank feed is accepted only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) or, off the production portal, with a Stripe test key; one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete").
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
 
@@ -163,7 +163,7 @@ While it is on:
 
 **Where to see it:** Board Mode → Settings → **Pre-launch message hold** (the banner links there), the "Pre-launch message hold" box on System administration, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11). A letter that was held on its way to DocuPost is not sent by opening mail, because its price must be confirmed: open the mailing on Paper mail, get the price and send it.
 
 ### 4.2 The security level (D111)
 
@@ -200,7 +200,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 **Where:** Board Mode → Server → **Keys and connections** (System administration also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
 
-**A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. Live Stripe keys and **Allow live payments** (5.14) come last, after setup mode has ended.
+**A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. On the production portal the **live** Stripe key can be saved now too: nothing can be charged with it until **Allow live payments** (5.14) is on, which comes last, after setup mode has ended.
 
 ### 5.1 How every service page works (D93)
 
@@ -332,13 +332,13 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 **6. Securing the association's Stripe account.** Passkey or hardware-key sign-in for every Stripe user; at most two Administrators (the treasurer and one other board member), everyone else View only, no management-company admin; Stripe email alerts for payout bank changes and new team members; daily payouts; Radar's default rules on.
 
-**7. Going live** (only after initial setup mode has ended, on the production portal):
+**7. Going live** (on the production portal; step 5 can be done at any time, step 4 only after initial setup mode has ended):
 
 1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
 2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
 3. A restore drill and one real end-to-end payment of each type in test mode on a test portal with the production settings.
-4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
-5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
+4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED=false`, live payments stay off whatever is chosen here, and this page says so. Set to true there, it allows nothing by itself: this step is always needed, and **Not allowed** here always stops live payments.
+5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). It can be saved before step 4, in initial setup mode too: the test reads the account and balance, the account is pinned, the board is told ("Live key saved, not in use yet"), and **no payment can be taken with it until Allow live payments is on**. Saved after step 4, it is in use at once and the board is told ("Live payments switched on"). Switching from test to live is one sysadmin's.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
@@ -453,7 +453,7 @@ Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). Af
 
 ### 5.14 Allow live payments
 
-See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. (Online payments (Stripe) explains a refused live key as "a sysadmin proposes, another board member approves": that wording is older than this rule.)
+See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. While it is off, a saved live key is kept but never used: one-time payments, automatic payments and statement pay codes are all unavailable, and Finance → Online payments says why. Before switching it off again, note that a Stripe payment page an owner opened earlier stays payable for up to 24 hours, and the portal records nothing from Stripe while it is off.
 
 ### 5.15 Outside heartbeat (Checkly)
 
@@ -975,7 +975,7 @@ Work through it with the board before real owners, real data or live payments.
 **Before live payments:**
 
 - [ ] The association's own Stripe account, secured; card-network surcharge notice given 30 days before; counsel approved the disclosure; surcharge rule recorded with its citation.
-- [ ] Allow live payments, then the live restricted key.
+- [ ] The live restricted key saved, and Allow live payments switched on last.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
 **Before the first real vote:** the deployed version is current (System administration → Version) and the board has tested a secret ballot on a test portal.

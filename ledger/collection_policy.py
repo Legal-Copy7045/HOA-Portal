@@ -174,10 +174,9 @@ STATE_WORDS = {
 
 def _sellers_case(case) -> bool:
     """Is this open case on an account other than today's owners' (a sale)?"""
-    from ledger.accounts import case_account_id, current_account_id
+    from comms import papermail
 
-    with system_access("collection timeline"):
-        return case_account_id(case) != current_account_id(case.lot_id)
+    return papermail.case_account_closed(case)
 
 
 _UNSET = object()
@@ -380,7 +379,9 @@ def _letter(lot, t, *, actor, request, paper):
         try:
             result.mailing = comms.paper_copy_of_case_letter(letter, actor=actor, request=request)
         except ValueError:
-            result.mailing = None  # the letter stands; the case page offers the copy again
+            result.mailing = (
+                None  # the letter stands; the case page offers the copy again (never after a sale)
+            )
     return result
 
 

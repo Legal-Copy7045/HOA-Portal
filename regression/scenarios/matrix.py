@@ -6082,6 +6082,12 @@ DECISIONS["volunteer.run"] = D(
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
     ("volunteer.run", "volunteer.view_all"),
+    equivalent=(
+        (
+            "grant:volunteer.run:sole_owner",
+            "Assigning also needs membership of the activity's committee (volunteering.runs) or a board seat, and the runner pages need volunteer.view_all: the owner is refused either way, and the sole_owner scenario asserts it (catch-up #309)",
+        ),
+    ),
 )
 DECISIONS["volunteer.shift_and_call"] = D(
     ("manager", "auditor", "sysadmin", "view_only", "former_owner", "anonymous"),

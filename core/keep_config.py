@@ -246,7 +246,7 @@ _RESET = {
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
         VolunteerWorkRecord VolunteerWorkHelper
         InspectionPlan Inspection InspectionRecord InspectionNote InspectionPhoto Finding
-        RainReading
+        RainReading InspectionReminderMark
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

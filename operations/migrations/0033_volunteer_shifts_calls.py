@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
         ("comms", "0060_signups_open"),
         ("community", "0063_scanned_text"),
         ("governance", "0059_vote_records"),
-        ("operations", "0031_rain_location"),
+        ("operations", "0032_inspection_reminder_mark"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

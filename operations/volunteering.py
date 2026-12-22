@@ -34,6 +34,7 @@ auditor see full names.
 from __future__ import annotations
 
 import datetime
+import logging
 import re
 
 from django.conf import settings
@@ -65,6 +66,7 @@ from operations.volunteering_models import (
     VolunteerTurnChange,
 )
 
+logger = logging.getLogger(__name__)
 FEATURE = "volunteering"
 MAX_TURNS = 120  # a season of at most 120 turns (two years of weeks)
 MAX_PHOTOS = 4
@@ -511,6 +513,7 @@ def set_state(activity, *, state: str, actor, request=None) -> VolunteerActivity
         raise VolunteerError("Choose open or closed.")
     with transaction.atomic():
         activity = VolunteerActivity.objects.select_for_update().get(pk=activity.pk)
+        require_runs(actor, activity)  # again on the locked row (catch-up #309)
         if activity.state == state:
             return activity
         made = 0
@@ -794,13 +797,28 @@ def _ready_volunteer(actor) -> int:
 
 
 def _fair_share_ok(activity, pid, today) -> bool:
+    """Whether ``pid`` may hold one more turn. Called inside the change's
+    transaction: one volunteer's takes of one activity are counted one at a
+    time (an advisory lock per activity and person, taken after the turn's row
+    lock), so two takes at once can't pass the limit (catch-up #305 SIR-003, #309)."""
     if not activity.fair_share_max:
         return True
     if activity.fair_share_until and today > activity.fair_share_until:
         return True
+    from core.locks import lock
+
+    lock("volunteer_fair_share", f"{activity.pk}:{pid}")
     with system_access("volunteering: how many turns this volunteer holds"):
         held = VolunteerTurn.objects.filter(activity=activity, holder_id=pid).count()
     return held < activity.fair_share_max
+
+
+def _refuse_if_done(turn) -> None:
+    """A turn marked done keeps its holder (catch-up #309)."""
+    with system_access("volunteering: is the turn marked done"):
+        done = VolunteerDone.objects.filter(turn=turn).exists()
+    if done:
+        raise VolunteerError("This turn is marked done, so it can't change hands.")
 
 
 def take(turn, *, actor, request=None) -> VolunteerTurn:
@@ -812,6 +830,7 @@ def take(turn, *, actor, request=None) -> VolunteerTurn:
         activity = turn.activity
         if activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
+        _refuse_if_done(turn)
         if turn.holder_id is not None:
             raise VolunteerError("Someone took this turn a moment ago. Choose another.")
         if turn.ends_on < today:
@@ -843,6 +862,7 @@ def back_out(turn, *, actor, request=None) -> VolunteerTurn:
         turn = _locked_turn(turn)
         if pid is None or turn.holder_id != pid:
             raise PermissionDenied("volunteer.back_out")
+        _refuse_if_done(turn)
         if not can_back_out(turn):
             raise VolunteerError(
                 f"Your turn starts within {turn.activity.back_out_hours} hours. Offer a swap "
@@ -873,6 +893,16 @@ def assign(turn, *, person, actor, note="", request=None) -> VolunteerTurn:
                 raise VolunteerError("Only owners, household members and tenants volunteer.")
         if (person.pk if person else None) == turn.holder_id:
             return turn
+        _refuse_if_done(turn)
+        if person is not None and person.pk == person_id(actor):
+            # A runner putting themselves on a turn is a volunteer like any other:
+            # an open turn only, within the fair share (catch-up #305 SIR-007).
+            if turn.holder_id is not None:
+                raise VolunteerError(
+                    "Someone holds this turn. Ask them to swap, or ask another runner."
+                )
+            if not _fair_share_ok(turn.activity, person.pk, timezone.localdate()):
+                raise VolunteerError("You hold your fair share of turns already.")
         action = TurnAction.ASSIGNED if person is not None else TurnAction.CLEARED
         _change(
             turn, action=action, holder_id=person.pk if person else None, actor=actor, note=note
@@ -925,10 +955,17 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
     pid = person_id(actor)
     note = _text(note, NOTE_MAX, "the note")
     with transaction.atomic():
-        turn = _locked_turn(turn)
+        # Both turns in id order, as answer_swap has it: two holders asking for each
+        # other's turn never wait on one another (0.163 review SIR-5751).
+        locked = {
+            pk: _locked_turn(VolunteerTurn(pk=pk))
+            for pk in sorted({turn.pk} | ({target_turn.pk} if target_turn is not None else set()))
+        }
+        turn = locked[turn.pk]
         activity = turn.activity
         if pid is None or turn.holder_id != pid:
             raise PermissionDenied("volunteer.swap")
+        _refuse_if_done(turn)
         if activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
         ends = swap_until(turn, activity)
@@ -939,8 +976,7 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
             )
         target_person = None
         if target_turn is not None:
-            with system_access("volunteering: the turn asked for in a trade"):
-                target_turn = VolunteerTurn.objects.get(pk=target_turn.pk)
+            target_turn = locked[target_turn.pk]
             if target_turn.activity_id != activity.pk or target_turn.pk == turn.pk:
                 raise VolunteerError("Choose another turn of the same activity.")
             if target_turn.holder_id is None:
@@ -949,7 +985,9 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
                 raise VolunteerError("That turn is already yours.")
             if timezone.now() >= swap_until(target_turn, activity):
                 raise VolunteerError("That turn starts too soon to swap.")
-            target_person = target_turn.holder
+            _refuse_if_done(target_turn)  # stand-in SIR-502
+            with system_access("volunteering: who holds the turn asked for in a trade"):
+                target_person = target_turn.holder
         with system_access("volunteering: one waiting request per turn"):
             if VolunteerSwap.objects.filter(turn=turn, state=SwapState.WAITING).exists():
                 raise VolunteerError("You already asked. Withdraw that request first.")
@@ -1007,37 +1045,67 @@ def answer_swap(swap, *, accept: bool, actor, request=None) -> VolunteerSwap:
     pid = _ready_volunteer(actor) if accept else person_id(actor)
     policy.require(actor, "volunteer.take_part")
     _refuse_read_only(actor)
+    ended = ""
     with transaction.atomic():
-        with system_access("volunteering: lock the swap being answered"):
-            swap = VolunteerSwap.objects.select_for_update().get(pk=swap.pk)
+        with system_access("volunteering: the swap being answered"):
+            swap = VolunteerSwap.objects.get(pk=swap.pk)
         if swap.target_turn_id is None or pid is None or swap.target_person_id != pid:
             raise PermissionDenied("volunteer.swap_answer")
-        if swap.state != SwapState.WAITING or timezone.now() >= swap.ends_at:
-            raise VolunteerError("This request has ended.")
-        # Lock the two turns in id order, so two crossed trades answered at once
-        # wait for each other instead of deadlocking.
+        # One lock order everywhere (catch-up #309): the turns in id order, then the
+        # swap, as assign and back_out lock the turn before ending its swaps.
         if swap.turn_id < swap.target_turn_id:
             turn = _locked_turn(swap.turn)
             theirs = _locked_turn(swap.target_turn)
         else:
             theirs = _locked_turn(swap.target_turn)
             turn = _locked_turn(swap.turn)
+        swap = _locked_swap(swap)
+        # Checked after the locks, so a deadline that passed while waiting counts.
+        if swap.state != SwapState.WAITING or timezone.now() >= swap.ends_at:
+            raise VolunteerError("This request has ended.")
+        if accept:
+            _refuse_if_done(turn)
+            _refuse_if_done(theirs)
         if accept and turn.activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
         if not accept:
             _close_swap(swap, SwapState.DECLINED, actor)
         else:
+            from community.models import Person
+
+            with system_access("volunteering: does the asker still take part"):
+                asker = Person.objects.select_related("user").get(pk=swap.asker_id)
             if turn.holder_id != swap.asker_id or theirs.holder_id != pid:
+                ended = "One of the turns changed hands since. Nothing was swapped."
+            elif not _person_takes_part(asker):
+                # Sold, moved out or lost their login since asking (stand-in SIR-506).
+                ended = "Your neighbor can no longer volunteer, so the swap can't go ahead."
+            if ended:
+                # The request can never go ahead: it ends here, and the refusal is
+                # raised after the commit so the close is kept (stand-in SIR-508).
                 _close_swap(swap, SwapState.WITHDRAWN, actor)
-                raise VolunteerError("One of the turns changed hands since. Nothing was swapped.")
-            if timezone.now() >= swap_until(theirs, theirs.activity):
-                raise VolunteerError("Your turn starts too soon to swap.")
-            _close_swap(swap, SwapState.ACCEPTED, actor)
-            _change(turn, action=TurnAction.SWAPPED, holder_id=pid, actor=actor, swap=swap)
-            _change(
-                theirs, action=TurnAction.SWAPPED, holder_id=swap.asker_id, actor=actor, swap=swap
-            )
-            _end_other_swaps(swap, actor)
+            else:
+                if timezone.now() >= swap_until(theirs, theirs.activity):
+                    raise VolunteerError("Your turn starts too soon to swap.")
+                if not _person_accepted(swap.asker_id):
+                    # Newer terms since the ask: the asker takes no turn until they
+                    # accept them (CodeRabbit, PR 306; catch-up #309).
+                    raise VolunteerError(
+                        "Your neighbor hasn't accepted the latest volunteer terms yet, so the "
+                        "swap can't go ahead. Try again once they have."
+                    )
+                _close_swap(swap, SwapState.ACCEPTED, actor)
+                _change(turn, action=TurnAction.SWAPPED, holder_id=pid, actor=actor, swap=swap)
+                _change(
+                    theirs,
+                    action=TurnAction.SWAPPED,
+                    holder_id=swap.asker_id,
+                    actor=actor,
+                    swap=swap,
+                )
+                _end_other_swaps(swap, actor)
+    if ended:
+        raise VolunteerError(ended)
     record_event(
         "volunteer.swap_answered",
         actor=actor,
@@ -1053,26 +1121,34 @@ def take_offer(swap, *, actor, request=None) -> VolunteerSwap:
     """Anyone (not the asker) takes a turn offered to anyone: it becomes theirs."""
     pid = _ready_volunteer(actor)
     today = timezone.localdate()
+    ended = False
     with transaction.atomic():
-        with system_access("volunteering: lock the offer being taken"):
-            swap = VolunteerSwap.objects.select_for_update().get(pk=swap.pk)
+        with system_access("volunteering: the offer being taken"):
+            swap = VolunteerSwap.objects.get(pk=swap.pk)
         if swap.target_turn_id is not None:
             raise PermissionDenied("volunteer.offer_take")
+        # The turn first, then the swap (one lock order, catch-up #309).
+        turn = _locked_turn(swap.turn)
+        swap = _locked_swap(swap)
         if swap.state != SwapState.WAITING or timezone.now() >= swap.ends_at:
             raise VolunteerError("Someone took it already, or the offer has ended.")
         if swap.asker_id == pid:
             raise VolunteerError("This is your own offer.")
-        turn = _locked_turn(swap.turn)
+        _refuse_if_done(turn)
         if turn.activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
         if turn.holder_id != swap.asker_id:
+            # Refused after the commit, so the close is kept (as answer_swap, SIR-5753).
             _close_swap(swap, SwapState.WITHDRAWN, actor)
-            raise VolunteerError("The turn changed hands since. Nothing was changed.")
-        if not _fair_share_ok(turn.activity, pid, today):
+            ended = True
+        elif not _fair_share_ok(turn.activity, pid, today):
             raise VolunteerError("You hold your fair share of turns already.")
-        _close_swap(swap, SwapState.ACCEPTED, actor)
-        _change(turn, action=TurnAction.OFFER_TAKEN, holder_id=pid, actor=actor, swap=swap)
-        _end_other_swaps(swap, actor)
+        else:
+            _close_swap(swap, SwapState.ACCEPTED, actor)
+            _change(turn, action=TurnAction.OFFER_TAKEN, holder_id=pid, actor=actor, swap=swap)
+            _end_other_swaps(swap, actor)
+    if ended:
+        raise VolunteerError("The turn changed hands since. Nothing was changed.")
     record_event(
         "volunteer.offer_taken",
         actor=actor,
@@ -1089,8 +1165,10 @@ def withdraw_swap(swap, *, actor, request=None) -> VolunteerSwap:
     _refuse_read_only(actor)
     pid = person_id(actor)
     with transaction.atomic():
-        with system_access("volunteering: lock the swap being withdrawn"):
-            swap = VolunteerSwap.objects.select_for_update().get(pk=swap.pk)
+        with system_access("volunteering: the swap being withdrawn"):
+            swap = VolunteerSwap.objects.get(pk=swap.pk)
+        _locked_turn(swap.turn)  # one lock order: the turn, then the swap (#309)
+        swap = _locked_swap(swap)
         if pid is None or swap.asker_id != pid:
             raise PermissionDenied("volunteer.swap_withdraw")
         if swap.state != SwapState.WAITING:
@@ -1104,6 +1182,11 @@ def withdraw_swap(swap, *, actor, request=None) -> VolunteerSwap:
         metadata={"swap_id": swap.pk},
     )
     return swap
+
+
+def _locked_swap(swap) -> VolunteerSwap:
+    with system_access("volunteering: lock the swap"):
+        return VolunteerSwap.objects.select_for_update().get(pk=swap.pk)
 
 
 def _close_swap(swap, state, actor) -> None:
@@ -1220,51 +1303,74 @@ def mark_done(
     if not (pid is not None and holder_id == pid) and not runs(actor, turn.activity):
         raise PermissionDenied("volunteer.done")
     prepared = [_photo(p) for p in photos]  # checked, scanned, location removed
-    with transaction.atomic():
-        turn = _locked_turn(turn)
-        activity = turn.activity
-        mine = pid is not None and turn.holder_id == pid
-        if not mine and not runs(actor, activity):
-            raise PermissionDenied("volunteer.done")
-        if pid is None:
-            raise VolunteerError("Only a person in the community register can mark a turn done.")
-        today = timezone.localdate()
-        if done_on is None or done_on > today:
-            raise VolunteerError("Choose the day it was done (not a future day).")
-        if done_on < turn.starts_on - datetime.timedelta(days=3):
-            raise VolunteerError("That day is before this turn.")
-        if activity.photo_required and not photos:
-            raise VolunteerError("Add at least one photo of the finished job.")
-        places = activity.places_list()
-        covered = [c for c in covered if c in places]
-        if places and not covered:
-            raise VolunteerError("Check what you covered.")
-        with system_access("volunteering: is this turn marked done already"):
-            already = VolunteerDone.objects.filter(turn=turn).exists()
-        if already:
-            raise VolunteerError("This turn is already marked done.")
-        try:
-            done = VolunteerDone.objects.create(
-                turn=turn,
-                person_id=pid,
-                done_on=done_on,
-                covered=", ".join(covered)[:300],
-                height=height,
-                minutes=minutes,
-                note=note,
-                recorded_by=actor,
-            )
-        except IntegrityError as exc:  # pragma: no cover - the check above runs under the lock
-            raise VolunteerError("This turn is already marked done.") from exc
-        for made in prepared:
+    # Files stored before a failure later in the transaction are removed, so a
+    # failed mark leaves no photo behind (catch-up #309).
+    stored: list = []
+    try:
+        with transaction.atomic():
+            # Once committed the photos belong to the record: an error in a later
+            # on-commit step never removes them (stand-in SIR-002/SIR-501).
+            transaction.on_commit(stored.clear)
+            turn = _locked_turn(turn)
+            activity = turn.activity
+            mine = pid is not None and turn.holder_id == pid
+            if not mine and not runs(actor, activity):
+                raise PermissionDenied("volunteer.done")
+            if pid is None:
+                raise VolunteerError(
+                    "Only a person in the community register can mark a turn done."
+                )
+            today = timezone.localdate()
+            if done_on is None or done_on > today:
+                raise VolunteerError("Choose the day it was done (not a future day).")
+            if done_on < turn.starts_on - datetime.timedelta(days=3):
+                raise VolunteerError("That day is before this turn.")
+            if activity.photo_required and not photos:
+                raise VolunteerError("Add at least one photo of the finished job.")
+            places = activity.places_list()
+            covered = [c for c in covered if c in places]
+            if places and not covered:
+                raise VolunteerError("Check what you covered.")
+            with system_access("volunteering: is this turn marked done already"):
+                already = VolunteerDone.objects.filter(turn=turn).exists()
+            if already:
+                raise VolunteerError("This turn is already marked done.")
             try:
-                for label in ("full", "thumb"):
-                    file = SimpleUploadedFile(
-                        f"photo-{label}.jpg", made[label], content_type="image/jpeg"
-                    )
-                    attachments.attach(done, file, actor=actor, label=label, allowed={"jpg"})
-            except DocumentError as exc:
-                raise VolunteerError(str(exc)) from exc
+                done = VolunteerDone.objects.create(
+                    turn=turn,
+                    person_id=pid,
+                    done_on=done_on,
+                    covered=", ".join(covered)[:300],
+                    height=height,
+                    minutes=minutes,
+                    note=note,
+                    recorded_by=actor,
+                )
+            except IntegrityError as exc:  # pragma: no cover - the check above runs under the lock
+                raise VolunteerError("This turn is already marked done.") from exc
+            # A done turn keeps its holder: its waiting swaps and offers end now
+            # (stand-in SIR-501).
+            _end_swaps_for(turn, SwapState.WITHDRAWN, actor)
+            for made in prepared:
+                try:
+                    for label in ("full", "thumb"):
+                        file = SimpleUploadedFile(
+                            f"photo-{label}.jpg", made[label], content_type="image/jpeg"
+                        )
+                        stored.append(
+                            attachments.attach(
+                                done, file, actor=actor, label=label, allowed={"jpg"}
+                            )
+                        )
+                except DocumentError as exc:
+                    raise VolunteerError(str(exc)) from exc
+    except BaseException:
+        for attachment in stored:
+            try:
+                attachment.file.storage.delete(attachment.file.name)
+            except Exception:  # cleanup only; the error that matters is re-raised
+                logger.warning("volunteer.photo_cleanup_failed")
+        raise
     record_event(
         "volunteer.turn_done",
         actor=actor,

@@ -146,6 +146,10 @@ def test_the_committee_and_the_board_assign_a_turn(world, as_, effects, activity
         assert turn.holder_id is None and not effects.audit("volunteer.turn_assigned")
         if who in ("other_committee", "sole_owner"):
             assert page.status_code in (403, 404), who
+            if who == "sole_owner":
+                # An owner has no committee side at all: the volunteering board page is
+                # refused too, not just empty (catch-up #309 mutation check).
+                assert client.get(reverse("volunteer_board")).status_code == 403
         else:  # the manager and the auditor read the board side, change nothing
             assert page.status_code == 200, who
 

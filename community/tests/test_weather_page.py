@@ -301,7 +301,7 @@ def test_a_dry_hour_says_so(client):
 def test_rain_only_after_the_hour_is_a_dry_hour():
     """Release review SIR-509: the chart draws 60 minutes, so rain in the 61st alone is dry."""
     rows = [{"in_hr": 0.0} for _ in range(60)] + [{"in_hr": 0.3}]
-    assert wp._minutes(rows) == {"bars": [], "dry": True}
+    assert wp._minutes(rows)["dry"] is True
 
 
 @pytest.mark.parametrize("field", ["flags", "hourly"])
@@ -387,3 +387,221 @@ def test_the_charts_use_no_inline_styles(client):
     page = _page(client, _owner())
     main = page[page.index('data-testid="weather-now"') :]
     assert 'style="' not in main
+
+
+def test_the_chart_shades_night_from_each_days_sunrise_and_sunset():
+    """Catch-up #332 (SIR-504): not a fixed 5 PM to 7 AM window."""
+    tz = timezone.get_current_timezone()
+    day = timezone.localdate()
+    start = _dt.datetime.combine(day, _dt.time(0), tzinfo=tz)
+    rows = [
+        {"at": start + _dt.timedelta(hours=h), "temp_f": 40.0, "chance": 0.0, "icon": "cloudy"}
+        for h in range(24)
+    ]
+    sunrise = _dt.datetime.combine(day, _dt.time(5, 0), tzinfo=tz)
+    sunset = _dt.datetime.combine(day, _dt.time(20, 0), tzinfo=tz)
+    days = [{"at": start, "sunrise": sunrise, "sunset": sunset}]
+    chart = wp._hours(rows, "f", days)
+    step = (wp.CHART_W - 40) / 23
+    # Dark midnight to 5 AM and from 8 PM: two stretches, five and four hours long.
+    assert [round(n["w"] / step) for n in chart["night"]] == [5, 4]
+    # Without the day's sun times, the old 7 AM to 5 PM day.
+    assert [round(n["w"] / step) for n in wp._hours(rows, "f")["night"]] == [7, 7]
+
+
+# --- Catch-up #337 and #338 -------------------------------------------------------------------
+
+
+def test_a_tiny_amount_is_a_trace_never_zero():
+    """#337 SIR-514: never "0 mm", "0.0 cm" or "0.00 in" for rain or snow that fell."""
+    assert wp.length(0.001, False) == "a trace"
+    assert wp.length(0.01, True) == "a trace"  # 0.25 mm
+    assert wp.length(0.01, True, small=False) == "a trace"  # 0.03 cm
+    assert wp.length(0.42, False) == "0.42 in"
+    assert wp.length(0.42, True) == "11 mm"
+    assert wp.length(0.0, False) == "0.00 in"  # measured dry stays a number
+
+
+def test_a_measured_zero_percent_is_shown():
+    """#338: 0% humidity or cloud cover is a measurement, not a gap."""
+    assert wp.percent(0.0) == "0%"
+    assert wp.percent(None) == ""
+    facts = wp._facts({"humidity": 0.0, "cloud": 0.0}, None, "f", "mph", "")
+    shown = {f["label"]: f["value"] for f in facts}
+    assert shown["Humidity"] == "0%" and shown["Cloud cover"] == "0%"
+
+
+def test_the_next_hour_starts_now_and_a_missing_minute_hides_it():
+    """#338: the minutes past since the read are dropped; a gap is never read as dry."""
+    read_at = timezone.now() - _dt.timedelta(minutes=20)
+    rows = [{"in_hr": 0.2 if i < 20 else 0.0} for i in range(61)]
+    assert wp._minutes(rows, read_at)["dry"] is True  # the rain is over
+    assert wp._minutes(rows)["dry"] is False  # from the read, it was raining
+    stale = timezone.now() - _dt.timedelta(minutes=40)
+    assert wp._minutes(rows, stale) is None  # too little of the hour is left
+    gap = [{"in_hr": 0.0} for _ in range(61)]
+    gap[10] = {"in_hr": None}
+    assert wp._minutes(gap) is None
+
+
+def test_the_service_leaves_a_missing_minute_missing():
+    data = _payload()
+    del data["minutely"]["data"][3]["precipIntensity"]
+    out = weather._forecast(data)
+    assert out["minutes"][3]["in_hr"] is None
+
+
+def test_the_48_hour_chart_places_hours_by_their_time():
+    """#338: a missing hour leaves a gap instead of squeezing the hours after it."""
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime.combine(timezone.localdate(), _dt.time(1), tzinfo=tz)
+    rows = [
+        {"at": start + _dt.timedelta(hours=h), "temp_f": 40.0, "chance": 0.0, "icon": "cloudy"}
+        for h in (0, 1, 2, 6)
+    ]
+    chart = wp._hours(rows, "f")
+    xs = [float(p.split(",")[0]) for p in chart["points"].split()]
+    hour = (wp.CHART_W - 40) / 6
+    assert xs == [20.0, round(20 + hour, 1), round(20 + 2 * hour, 1), wp.CHART_W - 20]
+
+
+def test_an_hour_the_service_calls_day_is_never_shaded():
+    """#338: an explicit "-day" icon wins over the 7 AM to 5 PM fallback."""
+    tz = timezone.get_current_timezone()
+    start = _dt.datetime.combine(timezone.localdate(), _dt.time(18), tzinfo=tz)
+    rows = [
+        {"at": start + _dt.timedelta(hours=h), "temp_f": 40.0, "chance": 0.0, "icon": icon}
+        for h, icon in enumerate(["partly-cloudy-day", "clear-day", "cloudy"])
+    ]
+    night = wp._hours(rows, "f")["night"]
+    assert len(night) == 1 and night[0]["x"] > 20 + (wp.CHART_W - 40) / 2  # only the last
+
+
+def test_passed_today_uses_the_rain_watchs_rounding():
+    """#337 SIR-510: 1.004 in on a 1.00 in plan has not passed, as the rain watch counts it."""
+    from operations import rain_watch
+
+    assert rain_watch.hundredths(1.004) == 100
+    assert rain_watch.hundredths(1.1) == 110  # 1.1 * 100 is 110.00000000000001
+
+
+def test_after_midnight_yesterdays_day_and_rain_are_left_out():
+    """#337 SIR-513: a read at 11:55 PM still shows at 12:05 AM, but not as today."""
+    import time_machine
+
+    tz = timezone.get_current_timezone()
+    today = timezone.localdate()
+    before = _dt.datetime.combine(today, _dt.time(23, 55), tzinfo=tz)
+    with time_machine.travel(before, tick=False):
+        _read(_payload(alerts=[]))
+    with time_machine.travel(before + _dt.timedelta(minutes=10), tick=False):
+        got = wp.page(_owner())
+    assert got["reading"] is True
+    labels = [f["label"] for f in got["facts"]]
+    assert not any("today" in label for label in labels)
+    assert len(got["days"]) == 7  # yesterday's row is gone
+    with time_machine.travel(before + _dt.timedelta(minutes=1), tick=False):
+        same_day = wp.page(_owner())
+    assert any("today" in f["label"] for f in same_day["facts"])
+    assert len(same_day["days"]) == 8
+
+
+def test_without_a_location_the_page_says_it_isnt_set_up(client, settings):
+    """#337 SIR-515: no promise to try again when nothing is set up."""
+    page = _page(client, _owner())
+    assert "isn't set up yet" in page and "tries again" not in page
+
+
+def test_with_a_location_and_a_key_the_page_says_it_tries_again(client):
+    _set("weather.location", LOC)
+    with mock.patch.object(weather, "configured", return_value=True):
+        page = _page(client, _owner())
+    assert "tries again every" in page
+
+
+def test_a_dropped_connection_or_a_deep_body_is_a_weather_error():
+    """#337 SIR-511 and #338: never an exception the callers don't catch."""
+    import http.client
+
+    _set("weather.location", LOC)
+
+    class Dropped:
+        def open(self, request, timeout):
+            raise http.client.RemoteDisconnected("gone")
+
+    with (
+        mock.patch.object(weather, "_opener", return_value=Dropped()),
+        pytest.raises(weather.WeatherError),
+    ):
+        weather.reading(fresh=True)
+
+    class Deep:
+        def open(self, request, timeout):
+            return _Answer(b"[" * 20_000 + b"]" * 20_000)
+
+    with (
+        mock.patch.object(weather, "_opener", return_value=Deep()),
+        pytest.raises(weather.WeatherError, match="could not be read"),
+    ):
+        weather.reading(fresh=True)
+
+
+@pytest.mark.parametrize(
+    "currently", [None, {}, ["not a block"], "snow"], ids=["missing", "empty", "a_list", "a_word"]
+)
+def test_a_missing_or_wrongly_shaped_now_is_no_reading(currently):
+    """#338: never an empty reading that looks like calm weather."""
+    _set("weather.location", LOC)
+    data = _payload()
+    if currently is None:
+        del data["currently"]
+    else:
+        data["currently"] = currently
+    patch, _asked = _service(data)
+    with patch, pytest.raises(weather.WeatherError):
+        weather.reading(fresh=True)
+
+
+def test_a_reading_read_in_the_same_place_it_is_kept_for():
+    """Stand-in SIR-537, SIR-539: the reading is labeled with the place it was read for, even if the
+    board moves the location while the service answers."""
+    _set("weather.location", LOC)
+    patch, _asked = _service(_payload())
+
+    def moved(*args, **kwargs):
+        _set("weather.location", "41.00, -80.00")
+        return real(*args, **kwargs)
+
+    real = weather.reading
+    with patch, mock.patch.object(weather, "reading", side_effect=moved):
+        got = weather_now.refresh()
+    assert got["place"] == "40.70,-79.80"
+    assert weather_now.current() is None  # not shown at the new place
+
+
+def test_the_next_hour_says_how_much_of_it_is_known():
+    """Stand-in SIR-538: once minutes have passed, the unknown end is shaded, never dry."""
+    read_at = timezone.now() - _dt.timedelta(minutes=20)
+    dry = wp._minutes([{"in_hr": 0.0} for _ in range(61)], read_at)
+    assert dry["left"] == 41 and dry["dry"]
+    wet = wp._minutes([{"in_hr": 0.2} for _ in range(61)], read_at)
+    assert wet["w"] == 410 and wet["unknown_w"] == 190
+
+
+def test_a_trace_in_the_days_reads_as_words():
+    """Stand-in SIR-540: "A trace of snow", not "Snow a trace"."""
+    rows = [{"at": timezone.now(), "snow_in": 0.001}, {"at": timezone.now(), "rain_in": 0.01}]
+    amounts = [d["amount"] for d in wp._days(rows, "f", "mph")]
+    assert amounts == ["A trace of snow", "Rain 0.01 in"]
+    metric = [d["amount"] for d in wp._days(rows, "c", "kmh")]
+    assert metric == ["A trace of snow", "A trace of rain"]  # 0.25 mm
+
+
+def test_a_later_look_shades_the_unknown_minutes_and_drops_the_old_summary(client):
+    import time_machine
+
+    _read()  # snow for the first 40 minutes
+    with time_machine.travel(timezone.now() + _dt.timedelta(minutes=10), tick=False):
+        page = _page(client, _owner())
+    assert 'class="wp-min-unknown"' in page
+    assert "Light snow stopping in 40 min." not in page

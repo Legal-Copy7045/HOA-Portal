@@ -665,6 +665,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "operations.InspectionNote": {"text": TEXT},
     "operations.RainReading": {"station": K},
+    "operations.InspectionReminderMark": {"reason": K, "kind": K},
     "operations.InspectionPhoto": {"item_key": K, "caption": TEXT},
     "operations.Finding": {
         "item_key": K,
@@ -1496,7 +1497,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "subject": TEXT,
         "salutation": TEXT,
         "body": TEXT,
-        "closing": K,
+        "closing": TEXT,
         "signers": K,
         "sha256": K,
     },

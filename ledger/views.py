@@ -1370,11 +1370,12 @@ def _carried_context(request) -> dict:
 
 
 def _next_letter(case):
+    from comms import papermail
     from ledger import accounting as acc
     from ledger.models import LetterKind
 
     kind = acc.next_letter(case)
-    if kind is None or case.state in ("closed", "referred"):
+    if kind is None or case.state in ("closed", "referred") or papermail.case_account_closed(case):
         return None
     return {"label": LetterKind(kind).label, "due_on": acc.letter_due_on(case)}
 
@@ -1392,6 +1393,8 @@ def collection_detail(request, pk):
     ]
     # Own matters (D65): one's own home's collection case is read-only here.
     own = conflicts.page_context(request.user, case, services.COLLECTION)
+    from comms import papermail
+
     return render(
         request,
         "ledger/collection_detail.html",
@@ -1409,7 +1412,8 @@ def collection_detail(request, pk):
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
-            and policy.can(request.user, "mail.print"),
+            and policy.can(request.user, "mail.print")
+            and not papermail.case_account_closed(case),
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
@@ -2547,6 +2551,11 @@ def collection_notice_pdf(request, pk, kind):
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
     if kind not in ("statement", "first", "second", "final"):
         raise Http404
+    from comms import papermail
+
+    if papermail.case_account_closed(case):  # it would be addressed to today's owners
+        messages.error(request, papermail.CASE_ACCOUNT_CLOSED)
+        return redirect("collection_detail", pk=case.pk)
     data = services.generate_notice(case.lot, kind, actor=request.user, request=request)
     return pdf_response(data, f"{kind}-lot-{case.lot.number}.pdf")
 
@@ -2871,6 +2880,7 @@ def _double_payment_count(request) -> int:
 def _mailing_costs(request, case, own_matter: bool) -> dict:
     """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
+    from comms import papermail
     from ledger import collection_costs
     from ledger.models_collect import CollectionMailingCost
 
@@ -2885,7 +2895,8 @@ def _mailing_costs(request, case, own_matter: bool) -> dict:
         and not own_matter
         and case.state != "closed"
         and policy.can(request.user, "ledger.manage")
-        and policy.can(request.user, "collections.manage"),
+        and policy.can(request.user, "collections.manage")
+        and not papermail.case_costs_misplaced(case),
     }
 
 

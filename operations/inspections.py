@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as _dt
+import itertools
 import re
 import secrets
 from dataclasses import dataclass
@@ -41,6 +42,7 @@ from operations.inspection_models import (
     InspectionPhoto,
     InspectionPlan,
     InspectionRecord,
+    InspectionReminderMark,
     InspectionState,
     PlanKind,
     Rating,
@@ -173,6 +175,27 @@ def parse_dates(text: str) -> list[str]:
 def date_words(mmdd: str) -> str:
     month, day = (int(x) for x in mmdd.split("-"))
     return f"{calendar.month_abbr[month]} {day}"
+
+
+SCHEDULE_FIELDS = ("schedule", "dates", "every_months", "starts_on")
+
+
+def schedule_changes(plan: InspectionPlan, start, end=None) -> list:
+    """The days from ``start`` to today on which the plan's schedule (its
+    kind, dates, months or first due day) changed, from the plan's history,
+    oldest first (catch-up #267: the records package's "Not done" rows follow
+    the schedule as it is now, so a change after the period counts too;
+    stand-in SIR-505). ``end`` is accepted and ignored."""
+    rows = list(plan.history.order_by("history_date", "history_id"))
+    days = []
+    for before, after in itertools.pairwise(rows):
+        day = timezone.localdate(after.history_date)
+        if day < start:
+            continue
+        moved = any(getattr(before, f) != getattr(after, f) for f in SCHEDULE_FIELDS)
+        if moved and day not in days:
+            days.append(day)
+    return days
 
 
 def schedule_words(plan: InspectionPlan) -> str:
@@ -1256,10 +1279,10 @@ def send_reminders(on=None) -> int:
     """Email once when a round enters its reminder window and again on the
     due day: to the plan's assignee, else the board."""
     from django.conf import settings
-    from django.core.cache import cache
+    from django.db import IntegrityError
     from django.urls import reverse
 
-    from comms.notify import hold_for_board_digest, mail_board
+    from comms.notify import board_digest_modes, hold_for_board_digest, mail_board
     from community.services import board_emails
 
     on = on or timezone.localdate()
@@ -1268,9 +1291,9 @@ def send_reminders(on=None) -> int:
         start = due.when - _dt.timedelta(days=due.plan.remind_days)
         if on not in (start, due.when) and not (due.when < on and (on - due.when).days % 7 == 0):
             continue
-        key = f"inspection-reminder:{due.plan.pk}:{due.reason}:{due.when}:{on}"
-        if cache.get(key):  # already sent today (the task's lock keeps runs apart)
-            continue
+        mark = {"plan": due.plan, "reason": due.reason, "due_on": due.when, "sent_on": on}
+        if InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.DONE).exists():
+            continue  # already sent today (the task's lock keeps runs apart)
         to = set()
         if reminder_email(due.plan):
             to.add(reminder_email(due.plan))
@@ -1287,26 +1310,46 @@ def send_reminders(on=None) -> int:
             f"-- \n{settings.SITE_NAME}"
         )
         # Members who chose a digest get it collected; the rest are mailed now.
-        # The day is marked done only after the send succeeded (a mail went, or
-        # all were held for the digest), so a failure, an error or a worker that
-        # stops midway leaves it to be tried again on the next run (Aikido PR 236).
-        # The digest hold is recorded once per reminder (its own mark, kept with
-        # the addresses held), so a retry after a failed direct send never adds
-        # a second digest entry (Aikido PR 236).
-        held_key = f"{key}:held"
-        held = cache.get(held_key)
-        if held is None:
-            held = hold_for_board_digest(
-                to, subject=subject, body=body, area="Inspections", due=due.when
+        # Durable marks (catch-up #265): each member's digest hold is recorded in
+        # the same transaction as the hold, so a retry never holds it twice, and
+        # the day is marked done only after the send succeeded (a mail went, or
+        # all were held), so a failure leaves it to be tried again (Aikido PR 236).
+        # A retry reads each member's delivery choice again: a member who moved
+        # from the digest to email at once since the hold is mailed now.
+        with transaction.atomic():
+            held_before = _reminder_holds(mark)
+            new = hold_for_board_digest(
+                to - held_before, subject=subject, body=body, area="Inspections", due=due.when
             )
-            cache.set(held_key, sorted(held), timeout=2 * 86400)
-        held = set(held)
+            if new:
+                _mark_held(mark, new)
+        held = (held_before | set(new)) & set(board_digest_modes(held_before | set(new)))
         direct = {e for e in to - held if e}
         went = mail_board(direct, subject=subject, body=body, area="Inspections", due=due.when)
         if went or not direct:
-            cache.set(key, 1, timeout=2 * 86400)
+            try:
+                with transaction.atomic():
+                    InspectionReminderMark.objects.create(**mark, kind=InspectionReminderMark.DONE)
+            except IntegrityError:
+                pass
         sent += went
     return sent
+
+
+def _reminder_holds(mark) -> set[str]:
+    """The addresses a reminder was already held for (catch-up #265)."""
+    return set(
+        InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.HELD)
+        .exclude(user__email="")
+        .values_list("user__email", flat=True)
+    )
+
+
+def _mark_held(mark, emails) -> None:
+    from accounts.models import User
+
+    for user in User.objects.filter(email__in=list(emails), is_active=True):
+        InspectionReminderMark.objects.create(**mark, kind=InspectionReminderMark.HELD, user=user)
 
 
 def counts_for_nav(user) -> int:

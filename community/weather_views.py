@@ -41,8 +41,13 @@ def weather_page(request):
 
     if not weather_now.dashboard_on():
         raise Http404
+    from core import weather
+
     context = wp.page(request.user)
     context["every"] = weather_now.effective_minutes()
+    # Without a key or a location the portal isn't trying at all: the page says it isn't set
+    # up yet, not that it tries again (catch-up #337, SIR-515).
+    context["set_up"] = weather.location() is not None and weather.configured()
     return render(request, "community/weather_page.html", context)
 
 

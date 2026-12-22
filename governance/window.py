@@ -311,7 +311,13 @@ def deliver_extension(send) -> None:
     # Aikido PR 233: a home whose opening notice went on paper (its email
     # failed) is not emailed now either; release 0.140.0 BUG-005: nor a home
     # whose opening notice email is still being tried.
-    skip = paper_voting.lots_sent_letters(target)
+    # Homes whose letters are still being tried wait like an unsent notice (catch-up #325):
+    # skipped for good only once their Paper mail batch is made; if the letters are given
+    # up, the home gets this email after all.
+    # Read before the batches: letters finished between the two reads are then in both,
+    # never in neither (stand-in SIR-506).
+    trying = paper_voting.lots_notice_pending(target) | paper_voting.lots_letters_trying(target)
+    skip = paper_voting.lots_sent_letters(target, trying=False)
     only = set(send.lot_ids or [])  # a later send for the homes an earlier one missed
     homes = {
         lot_id: sorted({a for a in found if a not in login_emails})
@@ -323,9 +329,12 @@ def deliver_extension(send) -> None:
     # (catch-up #311): that notice may already be on its way with the old deadline, or
     # be given up. The main send holds those homes back in a send of their own; that
     # send is tried again later while any of its homes' notice is still being tried.
-    pending = paper_voting.lots_notice_pending(target) & set(homes)
+    pending = trying & set(homes)
     if pending and only:
-        raise RuntimeError("the voting extension waits for the opening notice")
+        from comms.after_commit import NotYet
+
+        # A wait, not a failed try (catch-up #325): the send has only MAX_TRIES tries.
+        raise NotYet("the voting extension waits for the opening notice")
     if not only:
         # A retried main send never emails, nor holds again, a home it already
         # handed to a send of its own (stand-in review SIR-007).
@@ -354,22 +363,33 @@ def deliver_extension(send) -> None:
     # others. A home none of whose addresses took it is tried again in a send of its own, so
     # the homes reached are never emailed twice; when no home was reached, this send is tried
     # again (the mail service itself is failing).
-    sent, missed = 0, []
+    # One email per address, even for an owner of two homes; its result counts for every
+    # home it serves (catch-up #325). A send accepted for no one is not delivered, unless
+    # the pre-launch hold kept it on purpose (then the home counts as told, not as sent).
+    from comms import mailhold
+
+    sent, missed, results = 0, [], {}
     with mail_kind(NOTICE):
         for lot_id, addresses in sorted(homes.items()):
-            reached = False
             for address in addresses:
+                if address in results:
+                    continue
                 try:
-                    send_mail(subject, body, None, [address], fail_silently=False)
+                    accepted = send_mail(subject, body, None, [address], fail_silently=False)
                 except Exception as exc:
                     logger.warning(
                         "vote.extension_email_failed", extra={"exc_type": type(exc).__name__}
                     )
+                    results[address] = False
                     continue
-                reached, sent = True, sent + 1
-            if not reached:
+                if accepted:
+                    sent += 1
+                    results[address] = True
+                else:
+                    results[address] = mailhold.held_on_purpose(address)
+            if not any(results.get(a) for a in addresses):
                 missed.append(lot_id)
-    if not sent:
+    if len(missed) == len(homes):
         raise RuntimeError("the voting extension email reached no home")
     if missed:
         from comms import after_commit

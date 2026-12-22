@@ -14,7 +14,7 @@
     {% if not can_sign %}<p>Your board or committee role has ended, so you can no longer sign this. The board can replace you as signer.</p>
     {% else %}
     <p class="small">{{ consent_text }}</p>
-    <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ envelope.original_sha256 }}">
+    <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ envelope.original_sha256 }}"><input type="hidden" name="consent_version" value="{{ consent_version }}">
       <label class="checkbox"><input type="checkbox" name="consent" required> {{ consent_label }}</label>
       <div class="field"><label for="id_typed_name">Your full name</label><input id="id_typed_name" name="typed_name" maxlength="150" required placeholder="{{ slot.person.display_name }}"><p class="hint">As the portal has it: {{ slot.person.display_name }}.</p></div>
       {% include "documents/esign/_picture_choice.html" with with_none=True with_save=True %}

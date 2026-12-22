@@ -53,14 +53,22 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
     with system_access("public verify: the signers of a completed signing"):
         st = esign.state(envelope)
         signers = [
-            (s.slot.person.display_name, s.signature.office_label or "")
+            # The name signed under, whatever the person is called now.
+            (s.signature.typed_name or s.slot.person.display_name, s.signature.office_label or "")
             for s in st.slots
             if s.status == esign.SIGNED and getattr(s, "signature", None) is not None
         ]
     return Answer(True, by, title=envelope.title, completed_on=signed.created_at, signers=signers)
 
 
+NO_MATCH_RECORDS = 60  # an hour, for everyone together: wrong guesses never fill the log
+
+
 def _record(outcome: str, envelope, request, *, vote_record=None) -> None:
+    from core import rate_limit
+
+    if outcome == "public_no_match" and rate_limit.over("verify-no-match", NO_MATCH_RECORDS):
+        return
     # No request: the audit keeps no address and no signed-in name for an
     # anonymous page's check (only the outcome and the signing's id).
     metadata = {"outcome": outcome, "envelope_id": envelope.pk if envelope else None}

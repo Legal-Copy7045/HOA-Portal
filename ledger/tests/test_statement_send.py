@@ -488,3 +488,9 @@ def test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date(w):
 
     full = letters.statement_paragraphs(w["lot"], as_of=TODAY(), recipient=("", ""))[0]
     assert kinds == [p[0] for p in full if p[0] != "address"]
+    # With the seller's own account number, never the buyer's (#461).
+    page = str(statement_send.enclosure_paragraphs(spec)[0])
+    with system_access("t"):
+        buyers = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+    assert w["account"].number in page
+    assert buyers.number not in page

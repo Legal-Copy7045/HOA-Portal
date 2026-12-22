@@ -37,8 +37,9 @@ def rain_by_day(
     loc: tuple[float, float], today: _dt.date, now: _dt.datetime | None = None
 ) -> dict[_dt.date, int]:
     """Yesterday's and today's rain in hundredths of an inch: yesterday from
-    its hours, today so far from a fresh current reading (which also leaves
-    the current weather in the shared cache for the helper). A day left out
+    its hours, today so far from a fresh current reading (which also renews
+    ``core.weather``'s own 30-minute ``weather:<place>`` entry; the helper and
+    the weather page keep their own copy, ``community.weather_now``). A day left out
     was not read in full: its kept total stays and nothing opens for it
     (stand-in review SIR-001/501). One host failing still reads the other
     (SIR-502); both failing is an error."""
@@ -49,7 +50,7 @@ def rain_by_day(
         hours = weather.past_hours(yesterday, loc, now)
     except weather.WeatherError as exc:
         failed, hours = exc, None
-    if hours is not None and len(hours) >= _hours_in(yesterday):
+    if hours is not None and _whole_day(hours, yesterday):
         out[yesterday] = daily_hundredths(hours, now).get(yesterday, 0)
     elif hours is not None:
         log.warning("Rain watch: the historic read covered %s of yesterday's hours", len(hours))
@@ -63,8 +64,27 @@ def rain_by_day(
     if failed is not None:
         log.warning("Rain watch: the historic read failed; today read alone")
     if current.get("today_in") is not None:
-        out[today] = round(current["today_in"] * 100)
+        out[today] = hundredths(current["today_in"])
     return out
+
+
+def hundredths(inches: float) -> int:
+    """Inches as the whole hundredths the rain watch keeps and compares: the weather page's
+    "Passed today" uses the same number (catch-up #337/#338: 1.004 in is 1.00 in)."""
+    return round(inches * 100)
+
+
+def _whole_day(hours: list[tuple[_dt.datetime, float]], day: _dt.date) -> bool:
+    """The historic read covers ``day``: its last hour (ending at the next midnight) is there,
+    and as many hours as the day has, but at most 24: on the autumn clock change the service
+    may answer 24 rows for the 25-hour day, and the hours that did end in the day count
+    (catch-up #332, SIR-001/SIR-506)."""
+    tz = timezone.get_current_timezone()
+    day_end = _dt.datetime.combine(day + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz)
+    ends = {end.astimezone(_dt.UTC) for end, _inches in hours}
+    if day_end.astimezone(_dt.UTC) not in ends:
+        return False
+    return len(ends) >= min(_hours_in(day), 24)
 
 
 def _hours_in(day: _dt.date) -> int:
@@ -89,7 +109,7 @@ def daily_hundredths(
             continue  # a forecast, not rain that fell
         day = timezone.localtime(end - _dt.timedelta(minutes=1)).date()
         days[day] = days.get(day, 0.0) + inches
-    return {day: round(total * 100) for day, total in days.items()}
+    return {day: hundredths(total) for day, total in days.items()}
 
 
 def check(today: _dt.date | None = None) -> int:

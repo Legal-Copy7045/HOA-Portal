@@ -200,14 +200,9 @@ def send_update(
             return
     from comms.models import DigestItem
 
-    digest = {} if time_bound else _wants_digest(emails)
-    if board and digest:
-        # D164: board mail for someone the elevation guard holds back goes
-        # to the backend (which swaps it for the notice), never into the
-        # weekly summary's subject lines.
-        from core import elevation
-
-        digest = {e: u for e, u in digest.items() if not elevation.mail_held(u)}
+    # Board and staff mail has its own digest and urgency rules (D133), checked
+    # above: a weekly summary of updates never delays it.
+    digest = {} if board or time_bound else _wants_digest(emails)
     for user in digest.values():
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]

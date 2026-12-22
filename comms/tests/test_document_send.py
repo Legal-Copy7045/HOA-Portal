@@ -618,6 +618,114 @@ def test_invitation_letters_go_through_the_service_with_one_code(w, letters_on, 
     assert inv.token_hash and inv.send_count == 1
 
 
+@pytest.fixture
+def live(settings, service):
+    settings.POSTGRID_API_KEY = "live_sk_" + "TESTONLY0123456789"
+    service.live = True
+    return service
+
+
+def _invitations(person):
+    from accounts.models import Invitation
+
+    with system_access("t"):
+        return list(Invitation.objects.filter(person=person).order_by("pk"))
+
+
+def test_sending_the_invitation_letters_twice_mails_one(w, letters_on, live, client):
+    """A second letter would cost a second time and stop the code in the first."""
+    client.force_login(w["board"])
+    url = reverse("rollout_letters_mail")
+    client.post(url, {"person": [w["nora"].pk]})
+    assert len(live.letters()) == 1
+    page = client.post(url, {"person": [w["nora"].pk]}, follow=True).content.decode()
+    assert "already have an invitation letter" in page
+    (inv,) = _invitations(w["nora"])
+    assert len(live.letters()) == 1 and inv.status == "pending" and inv.mailed_at
+    # With an owner who has none, only theirs goes.
+    newcomer = PersonFactory(display_name="Noel Newcomer", email="")
+    community.record_ownership(
+        person=newcomer, lot=w["other_lot"], start_date=days_ago(30), actor=SYSTEM
+    )
+    people = [w["nora"].pk, newcomer.pk]
+    page = client.post(url, {"person": people}, follow=True).content.decode()
+    assert "1 already have a letter in Paper mail or on its way" in page
+    assert len(live.letters()) == 2 and len(_invitations(w["nora"])) == 1
+
+
+def test_a_waiting_invitation_letter_is_not_made_twice_until_it_is_closed(w, letters_on):
+    from accounts import rollout
+
+    out = rollout.mail_letters([w["nora"].pk], actor=w["board"])
+    assert out["waiting"] == 1
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([w["nora"].pk], actor=w["board"])
+    papermail.record_mailed(_mailing(), actor=w["board"], discard=True)
+    assert rollout.mail_letters([w["nora"].pk], actor=w["board"])["waiting"] == 1
+
+
+def test_a_home_letter_counts_for_every_owner_it_covers(w, letters_on):
+    from accounts import rollout
+    from accounts.models import Invitation
+
+    niko = PersonFactory(display_name="Niko Nologin", email="")
+    community.record_ownership(person=niko, lot=w["lot"], start_date=days_ago(300), actor=SYSTEM)
+    rollout.mail_letters([w["nora"].pk, niko.pk], actor=w["board"])
+    for person in (w["nora"], niko):
+        with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+            rollout.mail_letters([person.pk], actor=w["board"])
+    # The mailing names one of them: replaced, that invitation still counts for the other.
+    named = int(_mailing().shared_values["document"]["key"])
+    with system_access("t"):
+        inv = Invitation.objects.get(pk=named)
+        other = niko if inv.person_id == w["nora"].pk else w["nora"]
+        Invitation.objects.filter(pk=named).update(revoked_at=timezone.now())
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([other.pk], actor=w["board"])
+    with system_access("t"):
+        Invitation.objects.filter(pk=named).update(revoked_at=None)
+    papermail.letters_pdf(_mailing(), duplex=False)
+    papermail.record_mailed(_mailing(), actor=w["board"], mailed_on=timezone.localdate())
+    for person in (w["nora"], niko):  # marked on Paper mail: the Invitations page knows
+        (inv,) = _invitations(person)
+        assert inv.mailed_at and inv.mailed_by == w["board"]
+    assert not rollout.letters_to_mail()
+    event = AuditEvent.objects.get(action="invite.letters_mailed")
+    assert event.actor == w["board"] and event.metadata["count"] == 2
+
+
+def test_only_one_batch_of_invitation_letters_goes_at_a_time(w, letters_on):
+    import threading
+
+    from django.db import connection
+
+    from accounts import rollout
+    from core import locks
+
+    held, done = threading.Event(), threading.Event()
+
+    def other():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_lock(%s, 0)", [locks.table_key("rollout_mail_letters")]
+            )
+        held.set()
+        done.wait(20)
+        connection.close()
+
+    batch = threading.Thread(target=other)
+    batch.start()
+    try:
+        assert held.wait(20)
+        with pytest.raises(rollout.RolloutError, match="being sent right now"):
+            rollout.mail_letters([w["nora"].pk], actor=w["board"])
+        assert not _any_mailing()
+    finally:
+        done.set()
+        batch.join()
+    assert rollout.mail_letters([w["nora"].pk], actor=w["board"])["waiting"] == 1
+
+
 def test_invitation_letters_need_paper_mail_and_the_board(w, letters_on, client):
     client.force_login(w["manager"])
     assert client.post(reverse("rollout_letters_mail"), {"person": [w["nora"].pk]}).status_code in (
@@ -813,3 +921,17 @@ def test_a_reviewers_check_and_send_run_under_one_lock(w, service, monkeypatch):
     )
     document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
     assert seen == [True] and held == [True, False]
+
+
+def test_nobody_marks_a_letter_about_their_own_matter_mailed(w):
+    """CodeRabbit mail-notices-2 F007: marking it starts what follows the letter, so it
+    follows the same own-matter rule as sending it. Also for "not sent"."""
+    document_send.send("violation_notice", str(w["v"].pk), channel="mail", actor=w["board"])
+    mailing = _mailing()
+    member = make_member(board=True, lots=[w["lot"]], email="member@example.test")
+    today = timezone.localdate()
+    for how in ({"mailed_on": today}, {"discard": True}):
+        with pytest.raises(papermail.PaperMailError, match="another board member"):
+            papermail.record_mailed(mailing, actor=member, **how)
+    assert AuditEvent.objects.filter(outcome="denied", actor=member).count() == 2
+    papermail.record_mailed(mailing, actor=w["board"], mailed_on=today)
