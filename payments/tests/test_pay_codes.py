@@ -978,6 +978,7 @@ def test_a_service_page_count_makes_no_code_and_its_sent_copy_records_the_mailin
     and pay_code.issued names the mailing and its maker."""
     from comms import paper_statements
 
+    _no_login(on)
     monkeypatch.setattr(paper_statements, "letter_account", lambda m, x: None)
     monkeypatch.setattr(paper_statements, "_opening_on", lambda m: None)
     monkeypatch.setattr("comms.paper_fee.letter_words", lambda m, x: ())
