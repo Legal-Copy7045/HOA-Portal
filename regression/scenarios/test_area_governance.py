@@ -2034,7 +2034,7 @@ def test_b_only_the_board_and_manager_draft_a_motion_with_the_ai(world, as_, eff
 
     item = _b_item(world)
     effects.mark()
-    clauses = {"whereas": [], "resolved": ["the Board of Directors adopts the policy"]}
+    clauses = {"background": [], "decisions": ["the Board of Directors adopts the policy"]}
     with (
         mock.patch("core.ai_usage.usable", return_value=True),
         mock.patch("core.ai.draft_resolution", return_value=clauses) as ai,

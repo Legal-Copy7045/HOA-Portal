@@ -9,7 +9,6 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
   <input type="checkbox" name="needs_decision"><input type="checkbox" name="private" checked>
   <textarea id="box" name="motion_text" rows="3">my notes</textarea>
   <div data-draft-motion="box" data-url="/board/agenda/draft-motion/" data-item="7" data-no-blanks>
-    <select data-draft-wording><option value="plain">Plain</option><option value="traditional">Traditional</option></select>
     <button type="button" data-draft-style="motion">Draft a motion</button>
     <button type="button" data-draft-style="resolution">Draft a full resolution</button>
     <button type="button" data-draft-undo hidden>Undo</button>
@@ -21,7 +20,7 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
   await page.setContent(PAGE);
   await page.evaluate(() => {
     window.sent = [];
-    window.answer = { ok: true, motion: 'WHEREAS, a;\n\nBE IT RESOLVED, that b.', blanks: 2, left_out: ['$5'] };
+    window.answer = { ok: true, motion: 'Background. A.\n\nThe Board resolves to b.', blanks: 2, left_out: ['$5'] };
     window.fetch = (url, init) => {
       window.sent.push({ url, token: init.headers['X-CSRFToken'], ...Object.fromEntries(init.body) });
       return Promise.resolve({ json: () => Promise.resolve(window.answer) });
@@ -34,10 +33,10 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
   await page.click('[data-draft-style=resolution]');
   await undo.waitFor({ state: 'visible' });
   assert.deepEqual(await page.evaluate(() => window.sent), [{
-    url: '/board/agenda/draft-motion/', token: 'tok', style: 'resolution', wording: 'plain', notes: 'my notes',
+    url: '/board/agenda/draft-motion/', token: 'tok', style: 'resolution', notes: 'my notes',
     item: '7', title: 'Plowing', description: 'Snow.', private: 'on',
   }]);
-  assert.match(await page.inputValue('#box'), /^WHEREAS, a;\n\nBE IT RESOLVED/);
+  assert.match(await page.inputValue('#box'), /^Background\. A\.\n\nThe Board resolves/);
   assert.match(await status.textContent(), /2 blanks.*Not in the draft: \$5\./);
   assert.equal(await page.isChecked('[name=needs_decision]'), true);
 
@@ -53,15 +52,9 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
     await page.evaluate(() => { window.answer.motion += ' again'; });
   }
   await undo.click();
-  assert.match(await page.inputValue('#box'), /that b\.$/);
+  assert.match(await page.inputValue('#box'), /to b\.$/);
   await undo.click();
   assert.equal(await page.inputValue('#box'), 'my notes');
-
-  await page.selectOption('[data-draft-wording]', 'traditional');
-  await page.click('[data-draft-style=motion]');
-  await undo.waitFor({ state: 'visible' });
-  assert.equal(await page.evaluate(() => window.sent.at(-1).wording), 'traditional');
-  await undo.click();
 
   // A blank stops the form before it is sent.
   await page.evaluate(() => {

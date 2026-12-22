@@ -87,8 +87,6 @@
     var form = box.form;
     var body = new FormData();
     body.append("style", button.getAttribute("data-draft-style"));
-    var wording = area.querySelector("[data-draft-wording]");
-    if (wording) body.append("wording", wording.value);
     body.append("notes", box.value);
     if (area.hasAttribute("data-item")) body.append("item", area.getAttribute("data-item"));
     var title = form && form.querySelector("[name=title]");

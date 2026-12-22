@@ -420,7 +420,6 @@ def agenda_draft_motion(request):
     try:
         result = motion_draft.draft(
             post.get("style", ""),
-            wording=post.get("wording") or motion_draft.PLAIN,
             title=item.title if saved else post.get("title", ""),
             description=item.description if saved else post.get("description", ""),
             notes=post.get("notes", ""),

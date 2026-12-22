@@ -435,8 +435,6 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
    resolution, 2026-12-22), and a list of checkboxes laid out in columns instead of one tall strip. */
 .form-grid > .span-row { grid-column: 1 / -1; min-width: 0; }
 .form-grid > .span-row > .field > textarea { max-width: none; }
-.actions-row > .inline-choice { margin: 0; }
-.actions-row > .inline-choice + select { width: auto; min-width: 0; max-width: 100%; }
 .actions-row + [role=status]:not(:empty) { margin-top: .5rem; }
 .check-columns > .field > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); gap: 0 1rem; }
 .check-columns > .field > div label { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; }

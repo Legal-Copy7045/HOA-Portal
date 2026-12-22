@@ -59,7 +59,6 @@ Decisions are never done this way: approvals, votes, write-offs, fines, refunds,
 
 - **Draft a motion** writes one sentence: "The Board approves ...".
 - **Draft a full resolution** writes a short "Background." paragraph with the reasons you gave, then "The Board resolves to:" and the numbered actions.
-- **Style** is Plain English unless you pick **Traditional (WHEREAS)**, the formal form: "WHEREAS, ..." for each reason, then "NOW, THEREFORE, BE IT RESOLVED, that the Board of Directors ...". Pick it before you press a draft button.
 
 The draft comes from the item's title, its description and whatever is in the box, so put the reasons, amounts, dates and any Bylaws section in the description first. It replaces the text in the box; **Undo** puts yours back. Nothing is saved or sent until you do it. The AI adds no facts: a detail it needs and you did not give appears as a blank, for example "[fill in: name of the contractor]", and an amount or date it left out is listed under the buttons. A motion with a blank still in it can't be sent for approval or voted on. Names and addresses on the register are taken out before anything goes to the AI and come back as blanks. For a private (executive session) item only the words in the box are sent, never its title or description. Read every reason before you use it: the board is stating it as fact.
 

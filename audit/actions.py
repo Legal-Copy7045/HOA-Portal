@@ -1028,7 +1028,6 @@ _SPECS = [
         "agenda.motion_drafted",
         "Motion or resolution drafted by the AI",
         "style",
-        "wording",
         "source_chars",
         "motion_chars",
     ),

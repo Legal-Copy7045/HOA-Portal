@@ -21,10 +21,10 @@ pytestmark = pytest.mark.django_db
 URL = "agenda_draft_motion"
 
 
-def _ai(whereas=(), resolved=("the Board of Directors approves the work",)):
+def _ai(background=(), decisions=("the Board of Directors approves the work",)):
     return mock.patch(
         "core.ai.draft_resolution",
-        return_value={"whereas": list(whereas), "resolved": list(resolved)},
+        return_value={"background": list(background), "decisions": list(decisions)},
     )
 
 
@@ -36,63 +36,34 @@ def usable():
 
 def _draft(live_w, **kw):  # noqa: F811
     kw.setdefault("title", "Snow removal")
-    kw.setdefault("wording", "traditional")
     return motion_draft.draft(kw.pop("style", "resolution"), actor=live_w["board"][0], **kw)
 
 
 # --- What it writes ------------------------------------------------------------------------------
 
 
-def test_a_full_resolution_is_laid_out_by_the_portal(live_w, usable):  # noqa: F811
-    with _ai(
-        ["WHEREAS, the entrance sign was damaged in a storm;", "The repair can't wait."],
-        [
-            "Be it resolved, that the Board of Directors approves the repair for KEPT1.",
-            "RESOLVED that the President is authorized to sign the contract; and",
-        ],
-    ):
-        out = _draft(
-            live_w,
-            title="Repair the entrance sign",
-            description="Storm damage. The repair can't wait. The President signs. Up to $2,400.",
-        )
-    assert out["motion"] == (
-        "WHEREAS, the entrance sign was damaged in a storm; and\n\n"
-        "WHEREAS, the repair can't wait;\n\n"
-        "NOW, THEREFORE, BE IT RESOLVED, that the Board of Directors approves the repair for "
-        "$2,400; and\n\n"
-        "BE IT FURTHER RESOLVED, that the President is authorized to sign the contract."
-    )
-    assert out["blanks"] == 0 and out["left_out"] == []
-
-
 def test_a_motion_is_one_sentence_without_reasons(live_w, usable):  # noqa: F811
     with _ai(["the sign is broken"], ["the Board of Directors approves the repair"]) as sent:
         out = _draft(live_w, style="motion", title="Sign", description="By March 3, 2027")
-    assert out["motion"] == "Resolved, that the Board of Directors approves the repair."
+    assert out["motion"] == "The Board of Directors approves the repair."
     assert out["left_out"] == ["March 3, 2027"]  # said, so a limit never goes missing quietly
-    assert sent.call_args.kwargs == {"full": False, "traditional": True}
-
-
-def test_a_resolution_with_no_reasons_has_no_therefore(live_w, usable):  # noqa: F811
-    with _ai():
-        text = _draft(live_w)["motion"]
-    assert text == "BE IT RESOLVED, that the Board of Directors approves the work."
-
-
-# --- Plain English, unless the traditional form is picked ----------------------------------------
+    assert sent.call_args.kwargs == {"full": False}
 
 
 def test_a_plain_resolution_is_background_and_numbered_actions(live_w, usable):  # noqa: F811
     with _ai(
-        ["The entrance sign was damaged in a storm.", "that sign is unsafe", "nine bids came in"],
+        [
+            "WHEREAS, the entrance sign was damaged in a storm;",
+            "that sign is unsafe",
+            "nine bids came in",
+        ],
         [
             "Approve the repair for KEPT1.",
             "The Board of Directors authorizes the President to sign the contract",
             "Resolved, that the Board ratifies the emergency work",
         ],
     ) as sent:
-        out = _draft(live_w, wording="plain", description="Storm. Up to $2,400.")
+        out = _draft(live_w, description="Storm. Up to $2,400.")
     assert out["motion"] == (
         "Background. The entrance sign was damaged in a storm. Sign is unsafe.\n\n"
         "The Board resolves to:\n"
@@ -100,7 +71,7 @@ def test_a_plain_resolution_is_background_and_numbered_actions(live_w, usable): 
         "2. Authorize the President to sign the contract.\n"
         "3. Ratify the emergency work."
     )
-    assert sent.call_args.kwargs == {"full": True, "traditional": False}
+    assert sent.call_args.kwargs == {"full": True}
 
 
 @pytest.mark.parametrize(
@@ -116,18 +87,18 @@ def test_a_plain_resolution_is_background_and_numbered_actions(live_w, usable): 
     ],
 )
 def test_one_plain_decision_is_a_sentence_not_a_list(live_w, usable, decision, text):  # noqa: F811
-    with _ai(resolved=[decision]):
-        assert _draft(live_w, wording="plain", description="$900")["motion"] == text
+    with _ai(decisions=[decision]):
+        assert _draft(live_w, description="$900")["motion"] == text
 
 
 def test_a_list_with_a_statement_in_it_is_not_worded_as_actions(live_w, usable):  # noqa: F811
-    with _ai(resolved=["The Board approves the work", "The work is to start now"]):
-        text = _draft(live_w, wording="plain")["motion"]
+    with _ai(decisions=["The Board approves the work", "The work is to start now"]):
+        text = _draft(live_w)["motion"]
     assert text == (
         "The Board resolves:\n1. The Board approves the work.\n2. The work is to start now."
     )
-    with _ai(resolved=["The Board approves the work and authorizes the President", "Pay for it"]):
-        text = _draft(live_w, wording="plain")["motion"]
+    with _ai(decisions=["The Board approves the work and authorizes the President", "Pay for it"]):
+        text = _draft(live_w)["motion"]
     assert "to:\n1. Approve the work and authorize the President.\n2. Pay for it." in text
 
 
@@ -144,48 +115,35 @@ def test_a_lead_is_taken_off_and_a_sentence_kept():
     assert motion_draft._clause("That contract ended.") == "That contract ended"
 
 
-def test_plain_is_what_you_get_without_choosing(live_w, usable):  # noqa: F811
-    c = _client(live_w["board"][0])
-    with _ai(resolved=["The Board approves the work."]):
-        data = {"style": "motion", "title": "Snow removal"}
-        assert c.post(reverse(URL), data).json()["motion"] == "The Board approves the work."
-        data["wording"] = "traditional"
-        r = c.post(reverse(URL), data)
-    assert r.json()["motion"] == "Resolved, that the Board approves the work."
-
-
 def test_the_plain_form_blanks_what_the_board_did_not_give(live_w, usable):  # noqa: F811
-    with _ai(resolved=["Approve the work under the Bylaws", "Finish within 90 days"]):
-        out = _draft(live_w, wording="plain")
+    with _ai(decisions=["Approve the work under the Bylaws", "Finish within 90 days"]):
+        out = _draft(live_w)
     assert "1. Approve the work under the [fill in: authority]." in out["motion"]
     assert "2. Finish within [fill in: number] days." in out["motion"] and out["blanks"] == 2
 
 
 def test_an_earlier_drafts_list_numbers_are_no_facts(live_w, usable):  # noqa: F811
     notes = "The Board resolves to:\n1. Approve the work.\n2. Pay for it."
-    with _ai(resolved=["Approve the work for 2 years", "Pay"]) as sent:
-        out = _draft(live_w, wording="plain", notes=notes)
+    with _ai(decisions=["Approve the work for 2 years", "Pay"]) as sent:
+        out = _draft(live_w, notes=notes)
     assert "1." not in sent.call_args.args[0] and "[fill in: number] years" in out["motion"]
 
 
 def test_an_amount_given_twice_is_not_called_left_out(live_w, usable):  # noqa: F811
-    with _ai(resolved=["Approve the work for KEPT1"]):
-        out = _draft(live_w, wording="plain", description="Up to $900", notes="Pay $900, $9 or 5%")
+    with _ai(decisions=["Approve the work for KEPT1"]):
+        out = _draft(live_w, description="Up to $900", notes="Pay $900, $9 or 5%")
     assert out["motion"].endswith("for $900.") and out["left_out"] == ["$9", "5%"]
 
 
-def test_each_wording_has_its_own_instructions():
+def test_the_ai_is_told_to_write_plain_english():
     with mock.patch("core.ai._generate_json") as call:
-        call.return_value = {"whereas": [], "resolved": ["x"]}
-        said = {}
+        call.return_value = {"background": [], "decisions": ["x"]}
+        said = []
         for full in (True, False):
-            for traditional in (True, False):
-                ai.draft_resolution("x", full=full, traditional=traditional)
-                said[full, traditional] = call.call_args.kwargs["system"]
-    assert len(set(said.values())) == 4
-    for (_full, traditional), system in said.items():
-        assert ("minute book" in system) is traditional
-        assert ("everyday" in system) is not traditional
+            ai.draft_resolution("x", full=full)
+            said.append(call.call_args.kwargs["system"])
+    assert said[0] != said[1]
+    assert all('Never use "whereas"' in system for system in said)
 
 
 # --- What the AI may not add ---------------------------------------------------------------------
@@ -214,12 +172,12 @@ def test_a_reason_with_an_invented_number_or_law_is_dropped(live_w, usable, inve
         text = _draft(
             live_w, description="Snow blocks the road; the board should act on the contract."
         )["motion"]
-    assert text.count("WHEREAS") == 1 and "snow blocks the road" in text
+    assert text.startswith("Background. Snow blocks the road.\n\nThe Board")
 
 
 def test_an_invented_detail_in_the_decision_becomes_a_blank(live_w, usable):  # noqa: F811
     with _ai(
-        resolved=[
+        decisions=[
             "the Board of Directors, under the Nonprofit Corporation Act and Section 4.2, hires "
             "[fill in: name of the contractor] for thirty-six months at KEPT4"
         ]
@@ -237,12 +195,12 @@ def test_what_the_board_gave_is_kept(live_w, usable):  # noqa: F811
         "the Board of Directors, under Section 4.2 of the Bylaws and the Planned Community Act, "
         "approves a 36 month contract with twelve visits"
     )
-    with _ai(resolved=[clause]):
+    with _ai(decisions=[clause]):
         out = _draft(
             live_w,
             description="Bylaws Section 4.2, Planned Community Act. thirty-six months, 12 visits",
         )
-    assert clause in out["motion"] and out["blanks"] == 0
+    assert out["motion"] == f"T{clause[1:]}." and out["blanks"] == 0
 
 
 @pytest.mark.parametrize(
@@ -275,11 +233,11 @@ def test_amounts_and_dates_are_held_back_whole(given, kept):
 
 
 def test_periods_and_brackets_come_out_right(live_w, usable):  # noqa: F811
-    with _ai(resolved=["the Board of Directors hires Plowco Inc. for [KEPT1] and [KEPT8]"]):
+    with _ai(decisions=["the Board of Directors hires Plowco Inc. for [KEPT1] and [KEPT8]"]):
         out = _draft(live_w, description="Plowco Inc., $900")
     assert out["motion"].endswith("[fill in: $900] and [fill in: amount or date].")
     assert out["left_out"] == []
-    with _ai(resolved=["the Board of Directors hires Plowco Inc."]):
+    with _ai(decisions=["the Board of Directors hires Plowco Inc."]):
         assert _draft(live_w, style="motion")["motion"].endswith("hires Plowco Inc.")
 
 
@@ -292,7 +250,7 @@ def test_names_and_amounts_are_held_back(live_w, usable):  # noqa: F811
 
     with system_access("test"):
         Person.objects.filter(user=live_w["board"][1]).update(display_name="Quill Bramblewood")
-    with _ai(resolved=["the Board of Directors pays [removed] KEPT1"]) as sent:
+    with _ai(decisions=["the Board of Directors pays [removed] KEPT1"]) as sent:
         out = _draft(
             live_w, description="Pay Quill Bramblewood $310.55, quill@example.com, 555-123-4567"
         )
@@ -366,7 +324,7 @@ def test_the_saved_item_is_used_when_the_form_has_no_title(live_w, usable):  # n
     item.refresh_from_db()
     assert item.motion_text == ""  # nothing is saved
     event = AuditEvent.objects.get(action="agenda.motion_drafted")
-    assert set(event.metadata) == {"style", "wording", "source_chars", "motion_chars"}
+    assert set(event.metadata) == {"style", "source_chars", "motion_chars"}
 
 
 # --- Who, and when it can't ----------------------------------------------------------------------
@@ -413,7 +371,6 @@ def test_refusals_say_why(live_w):  # noqa: F811
     with mock.patch("core.ai_usage.usable", return_value=True):
         assert "Give the item a title" in error(style="motion")
         assert "Choose a motion" in error(style="poem", title="x")
-        assert "Choose plain" in error(style="motion", wording="latin", title="x")
         assert "5000" in error(style="motion", title="x", description="y" * 5001)
         with mock.patch("core.ai.draft_resolution", side_effect=ai.AIError("Busy.")):
             assert error(style="motion", title="x") == "Busy."
@@ -422,17 +379,17 @@ def test_refusals_say_why(live_w):  # noqa: F811
 
 def test_the_ai_reply_is_checked_for_its_shape():
     with mock.patch("core.ai._generate_json") as call:
-        for bad in (None, [], {"resolved": ["x"]}, {"whereas": [], "resolved": [1]}):
+        for bad in (None, [], {"decisions": ["x"]}, {"background": [], "decisions": [1]}):
             call.return_value = bad
             with pytest.raises(ai.AIError):
                 ai.draft_resolution("x", full=True)
-        call.return_value = {"whereas": [], "resolved": [" "]}
+        call.return_value = {"background": [], "decisions": [" "]}
         with pytest.raises(ai.AIError):
             ai.draft_resolution("x", full=True)
-        call.return_value = {"whereas": ["a"] * 9, "resolved": ["b"] * 9}
+        call.return_value = {"background": ["a"] * 9, "decisions": ["b"] * 9}
         full = ai.draft_resolution("x", full=True)
-        assert len(full["whereas"]) == len(full["resolved"]) == ai.DRAFT_MAX_CLAUSES
-        assert ai.draft_resolution("x", full=False) == {"whereas": [], "resolved": ["b"]}
+        assert len(full["background"]) == len(full["decisions"]) == ai.DRAFT_MAX_CLAUSES
+        assert ai.draft_resolution("x", full=False) == {"background": [], "decisions": ["b"]}
 
 
 # --- A blank never goes out ----------------------------------------------------------------------
@@ -501,7 +458,6 @@ def test_the_buttons_are_beside_every_motion_box_while_the_ai_is_on(live_w):  # 
                 for box in boxes:
                     assert f'id="{box}"' in html
                     assert (f'data-testid="draft-motion-{box}"' in html) is on, (url, box)
-                    assert (f'id="draft-wording-{box}"' in html) is on, (url, box)
                 assert "js/draft-motion" in html
     assert AgendaItem.objects.unscoped("test").filter(pk=item.pk).exists()
 

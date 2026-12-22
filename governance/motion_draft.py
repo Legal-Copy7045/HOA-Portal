@@ -10,9 +10,9 @@ item for approval as before. Nothing is saved, sent or decided here.
   (``governance.motion_words``). For a private item only the box is sent.
 - **What the AI may not add** (:func:`_check`): the AI returns the clauses and the portal builds
   the text. A number, or an Act, code, Bylaws or Declaration, that the board did not give drops
-  the reason ("Whereas") it is in, and becomes a blank in the resolution itself.
-- **Wording** (owner 2026-12-22, "Is that way too formal?"): plain English unless the person
-  picks the traditional "WHEREAS" and "RESOLVED" form for that draft.
+  the reason it is in, and becomes a blank in the resolution itself.
+- **Wording** (owner 2026-12-22: "we don't need WHEREAS and all the confusion surrounding
+  that"): always plain English, "The Board approves ..." or "Background." and numbered actions.
 - **Blanks** ("[fill in: ...]"): a motion that still has one can't be sent for approval or voted
   on (``agenda.refuse_blanks``).
 
@@ -28,12 +28,10 @@ from audit.services import record_event
 from core.policy import require
 from governance.motion_words import MotionWordsError, _protect, _restore, available
 
-__all__ = ["STYLES", "WORDINGS", "MotionWordsError", "available", "draft"]
+__all__ = ["STYLES", "MotionWordsError", "available", "draft"]
 
 MOTION, RESOLUTION = "motion", "resolution"
 STYLES = (MOTION, RESOLUTION)
-PLAIN, TRADITIONAL = "plain", "traditional"
-WORDINGS = (PLAIN, TRADITIONAL)
 TITLE_LIMIT, TEXT_LIMIT = 200, 5000  # as the agenda item stores them
 DRAFT_LIMIT = 4500  # under the motion box's 5,000
 
@@ -100,7 +98,7 @@ NAMED_DOCUMENT = re.compile(
     re.I,
 )
 ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
-# "WHEREAS," and "BE IT FURTHER RESOLVED, that" are the portal's to write, not the AI's. A "That"
+# "Whereas," and "Be it resolved, that" are taken off if the AI writes them anyway. A "That"
 # with its capital and no lead before it starts a sentence ("That contract ended"), and stays.
 LEAD = re.compile(
     r"^\s*(?:whereas\b[\s,:]*(?:that\s+)?|(?:now\b[\s,]*)?(?:therefore\b[\s,]*)?(?:be\s+it\s+)?"
@@ -305,7 +303,7 @@ def _action(decision: str) -> str:
     return verb + AND_DOES.sub(lambda a: a.group(1) + VERBS[a.group(2)], decision[m.end() :])
 
 
-def _build_plain(style: str, reasons: list[str], decisions: list[str]) -> str:
+def _build(reasons: list[str], decisions: list[str]) -> str:
     parts = [f"Background. {' '.join(map(_sentence, reasons))}"] if reasons else []
     if len(decisions) == 1:
         only = decisions[0]
@@ -321,22 +319,6 @@ def _build_plain(style: str, reasons: list[str], decisions: list[str]) -> str:
         rows = actions if all(actions) else decisions
         parts.append("\n".join([lead, *(f"{n}. {_sentence(r)}" for n, r in enumerate(rows, 1))]))
     return "\n\n".join(parts)
-
-
-def _build(style: str, whereas: list[str], resolved: list[str]) -> str:
-    """The traditional form."""
-    if style == MOTION:
-        return f"Resolved, that {resolved[0].removesuffix('.')}."
-    lines = [
-        f"WHEREAS, {c}{'; and' if n < len(whereas) else ';'}" for n, c in enumerate(whereas, 1)
-    ]
-    for n, c in enumerate(resolved, 1):
-        lead = "BE IT FURTHER RESOLVED" if n > 1 else "BE IT RESOLVED"
-        if n == 1 and whereas:
-            lead = "NOW, THEREFORE, BE IT RESOLVED"
-        end = "; and" if n < len(resolved) else "."
-        lines.append(f"{lead}, that {c.removesuffix('.') if end == '.' else c}{end}")
-    return "\n\n".join(lines)
 
 
 def _source(title: str, description: str, notes: str, private: bool, saved: str = "") -> str:
@@ -370,7 +352,6 @@ def _source(title: str, description: str, notes: str, private: bool, saved: str 
 def draft(
     style: str,
     *,
-    wording: str = PLAIN,
     title: str = "",
     description: str = "",
     notes: str = "",
@@ -389,8 +370,6 @@ def draft(
     require(actor, "agenda.prepare", request=request)
     if style not in STYLES:
         raise MotionWordsError("Choose a motion or a full resolution.")
-    if wording not in WORDINGS:
-        raise MotionWordsError("Choose plain English or the traditional style.")
     if item is not None:
         try:
             agenda._refuse_own(actor, item, "draft_motion", request)
@@ -406,21 +385,18 @@ def draft(
     protected, kept = _protect(source)
     given = assistant.scrub(protected)
     try:
-        answer = ai.draft_resolution(
-            given, full=style == RESOLUTION, traditional=wording == TRADITIONAL
-        )
+        answer = ai.draft_resolution(given, full=style == RESOLUTION)
     except ai.AIError as exc:
         raise MotionWordsError(str(exc)) from exc
-    whereas = []
-    for clause in answer["whereas"] if style == RESOLUTION else ():
+    reasons = []
+    for clause in answer["background"] if style == RESOLUTION else ():
         checked, added = _check(_clause(clause), given, kept)
         if checked and not added:
-            whereas.append(checked)
-    resolved = [c for c in (_check(_clause(r), given, kept)[0] for r in answer["resolved"]) if c]
-    if not resolved:
+            reasons.append(checked)
+    decisions = [c for c in (_check(_clause(r), given, kept)[0] for r in answer["decisions"]) if c]
+    if not decisions:
         raise MotionWordsError("The draft came back empty. Try again, or write it yourself.")
-    build = _build if wording == TRADITIONAL else _build_plain
-    text = build(style, whereas, resolved)
+    text = _build(reasons, decisions)
     used = set(KEPT_KEY.findall(text))
     # An amount in both the description and the box is used once and still in the draft.
     said = {v for k, v in kept.items() if k in used}
@@ -437,7 +413,6 @@ def draft(
         target=item,
         metadata={
             "style": style,
-            "wording": wording,
             "source_chars": len(source),
             "motion_chars": len(text),
         },
