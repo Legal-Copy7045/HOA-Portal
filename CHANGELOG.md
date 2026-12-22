@@ -27,6 +27,7 @@ A PDF record of an adopted board decision that can be checked against the portal
 
 ### Fixed
 
+- While mail is held before go-live, the first invitation to a board member or sysadmin who has no login yet goes out.
 - No page says a code was sent when it was held, dropped or refused by the phone company; it says why instead.
 - A board or staff login with an older sign-in number no longer gets a Change number button that leads nowhere.
 

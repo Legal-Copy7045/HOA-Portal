@@ -85,7 +85,7 @@ def _vote_record(record, by: str, request) -> Answer:
         _record("public_no_match", None, request)
         return Answer(False, by)
     _record("public_record_genuine", None, request, vote_record=record)
-    f = vote_record.facts(record.result)
+    f = vote_record.facts(record.result, made_at=record.made_at)
     title = f"Record of board action: {f.number + ', ' if f.number else ''}{f.title}"
     return Answer(
         True,
@@ -95,6 +95,11 @@ def _vote_record(record, by: str, request) -> Answer:
         kind="record",
         outcome=f"{f.outcome}. {f.how_words}. Votes: {f.count}."
         + (f" {f.disputes}" if f.disputes else "")
+        + (
+            " A vote was questioned after this record was made: ask the board."
+            if f.questioned
+            else ""
+        )
         + (f" Replaced since by {f.superseded_by}." if f.superseded_by else ""),
         votes=[(v.name, v.office, v.vote) for v in f.votes],
     )

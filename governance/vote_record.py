@@ -96,6 +96,7 @@ class Facts:
     documents: list[tuple[str, str]] = field(default_factory=list)  # (title, sha256)
     superseded_by: str = ""
     disputes: str = ""  # phone votes the member says were recorded wrongly
+    questioned: bool = False  # one was disputed after the record was made (facts(made_at=))
 
 
 def _new_ref() -> str:
@@ -216,8 +217,10 @@ def eligible(result: BoardDecisionResult) -> bool:
     return result.outcome == DecisionOutcome.ADOPTED
 
 
-def facts(result: BoardDecisionResult) -> Facts:
-    """The decision as its append-only records state it."""
+def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
+    """The decision as its append-only records state it. With ``made_at`` (the
+    public page), a phone vote disputed after the record was made is only
+    ``questioned``: the page never names what the file does not say."""
     from community.models import Person
     from documents.models import Document
     from governance import agenda, live_chair
@@ -264,7 +267,7 @@ def facts(result: BoardDecisionResult) -> Facts:
         if decision.path == DecisionPath.MEETING and decision.meeting_id and not ballots:
             moment = min(moment, decision.meeting.starts_at)
         decided_on = _local(moment).date()
-        lines, disputes = [], []
+        lines, disputes, questioned = [], [], False
         for v in votes:
             person = people.get(v.person_id)
             ballot = ballots.get(v.person_id)
@@ -272,7 +275,9 @@ def facts(result: BoardDecisionResult) -> Facts:
             how = _how(v, ballot, recorders)
             # A vote typed in later was cast on the day of the meeting.
             day = moment if v.how == "recorded" and ballot is None else at
-            if v.pk in disputed:
+            if v.pk in disputed and made_at and disputed[v.pk].answered_at > made_at:
+                questioned = True
+            elif v.pk in disputed:
                 vote_word = VOTE_WORDS.get(v.choice, v.get_choice_display())
                 disputes.append(
                     f"{_name_at(person, day)} disputed the vote recorded for them by phone "
@@ -340,6 +345,10 @@ def facts(result: BoardDecisionResult) -> Facts:
     note = agenda.setup_note(decision)
     if note:
         how_words += f", {note}"
+    # Votes typed in later: the Resolutions page gives the day they were entered.
+    entered_on = _local(result.decided_at).date()
+    if entered_on != decided_on:
+        how_words += f"; entered in the portal on {_day_words(entered_on)}"
     # Owner 2026-12-17: a vote to ask the owners is never shown as the
     # matter "Adopted".
     outcome = (
@@ -384,6 +393,7 @@ def facts(result: BoardDecisionResult) -> Facts:
         documents=docs,
         superseded_by=superseded,
         disputes=" ".join(disputes),
+        questioned=questioned,
     )
 
 
@@ -402,7 +412,7 @@ def render(f: Facts, ref: str, *, made_at=None) -> bytes:
             f" To check that this copy is genuine and unchanged, upload it at {verify}. "
             f"Entering the code {ref} there shows what the portal recorded."
         )
-    elif f.private:
+    elif f.private and verify_on():
         check = " Board members check a copy signed in, on Verify a signed document."
     else:
         check = ""
@@ -542,6 +552,23 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
             metadata={"decision_id": result.decision_id, "record_id": record.pk},
         )
     return record
+
+
+def disputed_since(record: BoardDecisionRecord) -> bool:
+    """A phone vote was disputed after the kept record was made: the file
+    does not say so (it is never changed), so the item page does."""
+    from governance.models import PhoneVoteAnswer
+
+    with system_access("board vote record: disputed since"):
+        return (
+            PhoneVoteAnswer.objects.unscoped("vote record: disputed since")
+            .filter(
+                vote__decision=record.result.decision_id,
+                confirmed=False,
+                answered_at__gt=record.made_at,
+            )
+            .exists()
+        )
 
 
 def by_hash(digest: str) -> BoardDecisionRecord | None:

@@ -6,4 +6,4 @@
 - feature: "Board vote record access and Verify: board and manager only; matched by file or code on the public Verify page; an executive-session record never confirmed publicly nor read by the auditor"
   since: "0.160"
   docs: docs/decisions.md
-  match: ["^unit:governance/tests/test_vote_record\\.py::test_(owners_and|the_manager|public_verify|an_executive|signed_in|no_verify_address)"]
+  match: ["^unit:governance/tests/test_vote_record\\.py::test_(owners_and|the_manager|public_verify|an_executive|signed_in|no_verify_address|a_private_record|a_vote_disputed)"]

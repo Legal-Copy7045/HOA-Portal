@@ -347,7 +347,12 @@ def _vote_record_context(decision) -> dict | None:
     result = getattr(decision, "result", None) if decision is not None else None
     if result is None or not vote_record.eligible(result):
         return None
-    return {"record": vote_record.record_for(result), "verify_on": vote_record.verify_on()}
+    record = vote_record.record_for(result)
+    return {
+        "record": record,
+        "verify_on": vote_record.verify_on(),
+        "disputed_since": record is not None and vote_record.disputed_since(record),
+    }
 
 
 @login_required

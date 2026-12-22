@@ -189,6 +189,41 @@ def test_no_verify_address_while_the_page_is_closed(client, board):
     assert "/verify/" not in pdf_text(_bytes(_download(client, board[0], item)))
 
 
+def test_a_private_record_names_no_closed_page(client, board):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": False})
+    f = vote_record.facts(BoardDecisionResult.objects.get(decision=_consent(board)[1]))
+    f.private = True
+    assert "Verify" not in pdf_text(vote_record.render(f, "R-ABCDEFGHJK"))
+    FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": True})
+    assert "Verify a signed document" in pdf_text(vote_record.render(f, "R-ABCDEFGHJK"))
+
+
+def test_a_vote_disputed_after_the_record_was_made_is_not_named_publicly(client, board):
+    from governance.models import PhoneVoteAnswer
+
+    item, decision, vote = _phone_decision(board)
+    data = _bytes(_download(client, board[0], item))
+    page = reverse("agenda_item", args=[item.pk])
+    assert "vote-record-disputed" not in client.get(page).content.decode()
+    with system_access("t"):
+        PhoneVoteAnswer.objects.create(
+            vote=vote,
+            meeting=decision.meeting,
+            person=vote.person,
+            confirmed=False,
+            note="Zebra",
+            answered_by=board[1],
+        )
+    outcome = pv.check_file(data).outcome
+    assert "questioned after this record was made" in outcome
+    assert "disputed" not in outcome and vote.person.display_name not in outcome
+    # The board sees it beside the kept file, and in full signed in.
+    assert "vote-record-disputed" in client.get(page).content.decode()
+    assert "disputed the vote" in vote_record.facts(decision.result).disputes
+
+
 def test_the_record_is_append_only(client, board):
     item, _ = _consent(board)
     _download(client, board[0], item)
@@ -390,6 +425,8 @@ def test_votes_entered_days_later_keep_the_meetings_date_and_offices(client, boa
         result = BoardDecisionResult.objects.get(decision=agenda.latest_decision(item))
         f = vote_record.facts(result)
     assert f.decided_on == day
+    entered = vote_record._day_words(timezone.localdate(result.decided_at))
+    assert f"entered in the portal on {entered}" in f.how_words
     assert {v.office for v in f.votes} == {"Director"}
 
 
