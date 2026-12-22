@@ -204,6 +204,9 @@ def test_ci_samples_only_a_builders_pull_request_and_never_the_weekly_run():
     assert "github.event_name == 'pull_request'" in sample
     assert "needs.changes.outputs.release_pr != 'true'" in sample  # release PRs: every page
     assert "needs.changes.outputs.sweeps != 'true'" in sample
+    # No failure list on GitHub's runners: one salt a pull request, so a failing case stays in.
+    assert "contains(needs.changes.outputs.test_runner, 'hoa-local') && " in sample
+    assert "|| format('pr-{0}', github.event.pull_request.number)" in sample
     demo = env["HOA_TEST_DEMO_UNCHANGED"]
     assert "github.event_name == 'pull_request'" in demo
     assert "needs.changes.outputs.demo != 'true'" in demo

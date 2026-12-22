@@ -20,7 +20,9 @@ test (the owner's standing rule).
   the mode switch and lot-number wording), every case whose page's view belongs to
   an app the change touches (``HOA_TEST_SAMPLE_APPS``, comma-separated app folders);
   the waiting strip's cases are personas, sampled by the hash alone. A case that failed
-  on the last run is always kept. A sweep's own guard
+  on the last run is always kept (on the owner's PC by the failure list; GitHub's runners
+  keep none, so there the salt is the pull request's number and the sample never changes).
+  A sweep's own guard
   (an unparametrized test, e.g. ``test_the_sweep_has_its_pages``) always runs.
 
 Access, money, append-only and audit tests are never marked: they always run.

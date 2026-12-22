@@ -14,6 +14,8 @@ The review ran on 2026-12-22: one independent read-only reviewer on the merged c
 - **SIR-002 / SIR-502 / BUG-002 (low):** changes to the sweeps' own templates and views run every case.
 - **SIR-506 (low):** a rerun that fell back to the whole suite is recorded and summarized as a full run.
 
+- **SIR-101 (low, round 2 on the fixes):** GitHub runners keep no failure list, so there a pull request samples the same cases on every push.
+
 ## Not fixed here
 
 - Issue #448: **SIR-505 (low)** slow-test order beside an oversized affected module; **SEC-001 (low)** the full-run record is unauthenticated state on the PC.

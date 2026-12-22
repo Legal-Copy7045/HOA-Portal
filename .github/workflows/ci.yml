@@ -217,7 +217,9 @@ jobs:
       HOA_TEST_DEMO_UNCHANGED: ${{ github.event_name == 'pull_request' && needs.changes.outputs.demo != 'true' && '1' || '' }}
       # A quarter of the page sweeps' cases (plus the changed apps' pages) on a builder's pull
       # request that touches none of the sweeps' code; every case on a release pull request.
-      HOA_TEST_SAMPLE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr != 'true' && needs.changes.outputs.sweeps != 'true' && github.event.pull_request.head.sha || '' }}
+      # GitHub's runners keep no list of the last failures, so there every push of one pull
+      # request samples the same cases: a failing one is never swapped out (0.156.0 review).
+      HOA_TEST_SAMPLE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr != 'true' && needs.changes.outputs.sweeps != 'true' && (contains(needs.changes.outputs.test_runner, 'hoa-local') && github.event.pull_request.head.sha || format('pr-{0}', github.event.pull_request.number)) || '' }}
       HOA_TEST_SAMPLE_APPS: ${{ needs.changes.outputs.apps }}
       # The longest tests start first on each worker (after the last failures and the affected
       # tests), so none of them sets the end of the run (D-CI-HALF; order only, every test runs).

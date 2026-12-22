@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-w7wh64",
  "reviewed_commit": "671e582b2cf2341d5445f7647c16d5b6bb583bc2",
- "reviewed_at": "2026-12-22 05:05 UTC",
- "reviewer": "release-security-review",
+ "reviewed_at": "2026-12-22 05:23 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -114,6 +114,15 @@
    "line": 217,
    "outcome": "not-real",
    "note": "accepted by the owner in D-CI-HALF: demo rebuild tests run weekly and when demo code changes"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "SIR-504 is closed only on the owner's PC: on GitHub's runners no failure list exists, so a sweep case that just failed can still be sampled away",
+   "file": "core/tests/ci_select.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "one salt per pull request on GitHub's runners, so a failing case stays in the sample"
   }
  ]
 }
