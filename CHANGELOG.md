@@ -17,6 +17,7 @@ Security and privacy fixes across sign-in, account recovery, suspensions, meetin
 
 ### Fixed
 
+- Restoring the portal from a backup, and the restore drill from the off-site copy, work again: they were refused for every backup made since 0.101.0 because a signed file was left behind. No backup was changed or lost.
 - A sale recorded ahead of its date keeps the home's contacts and their access until that date; a removed co-owner keeps their end date after the others sell.
 - Bounce polling records each failure, and the bounce check turns red once polling has been failing for a while.
 - Emailed replies to the inbox have quoted text and signatures trimmed, and automatic replies are filed without adding a message to the thread.

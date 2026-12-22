@@ -93,3 +93,6 @@
 - feature: "Autopay: a payer who loses access mid-setup does not replace the home's automatic payment (CodeRabbit sweep)"
   since: "0.157.0"
   match: ["^unit:payments/tests/test_autopay\\.py::(test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay)"]
+- feature: "Every way of restoring a backup brings its signed row-count file, and a backup whose signed file did not arrive is refused (CodeRabbit sweep)"
+  since: "0.157.0"
+  match: ["^unit:core/tests/test_restore_manifest\\.py::"]
