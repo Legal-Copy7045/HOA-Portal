@@ -113,6 +113,11 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "core/report_pdf.py:_cover": (NOT_MAILED, "a report"),
     "core/report_pdf.py:render": (NOT_MAILED, "a report"),
     "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),
+    "documents/board_letters.py:render": (
+        NOT_MAILED,
+        "a board letter to an outside recipient: after signing, its own page sends the "
+        "signed copy through PostGrid or marks it mailed by hand (D-LETTERS)",
+    ),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
     "governance/amendment_copies.py:paragraphs": (
         NOT_MAILED,

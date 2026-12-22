@@ -189,7 +189,11 @@ def _violations(v: View) -> list[HomeDocument]:
         # photos are not listed among the buyer's documents.
         from core.scoping import owner_era_q
 
-        items = items.filter(owner_era_q(policy.roles_for(v.user)), noticed_at__isnull=False)
+        # The era is the notice's, as in Violation.scope_for_owner.
+        items = items.filter(
+            owner_era_q(policy.roles_for(v.user), created_field="noticed_at"),
+            noticed_at__isnull=False,
+        )
     items = list(items)
     out = []
     for x in items:

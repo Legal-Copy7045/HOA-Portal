@@ -40,7 +40,11 @@ def _task(user, attach=True):
     )
 
 
-@pytest.mark.parametrize("dataset", ["fresh_start", "oak_creek"])
+# The oak_creek case re-runs the whole demo seed (D-CI-HALF): on a pull request only
+# when demo code changes; fresh_start is quick and always runs.
+@pytest.mark.parametrize(
+    "dataset", ["fresh_start", pytest.param("oak_creek", marks=pytest.mark.demo_rebuild)]
+)
 def test_requester_becomes_board_member_and_joint_owner_of_a_demo_home(poc, dataset):
     _seed(dataset)
     admin = make_member(roles=[Role.SYSADMIN], email="real.admin@portal-test.invalid")

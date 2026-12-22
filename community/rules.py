@@ -2140,6 +2140,36 @@ REGISTRY.update(
                 maximum=30,
                 minimum=1,
             ),
+            # Owner 2026-12-21 ("frictionless ... it's an HOA portal, not a nuclear
+            # facility"; owners sign in about once a month to pay): owners stay signed
+            # in, and a device that did the second step is remembered, for this many
+            # days from last use. Board and staff keep the server's 12 hours and are
+            # always asked (accounts.owner_session).
+            RuleSpec(
+                "security.owner_session_days",
+                "Days an owner stays signed in on their own device",
+                INT,
+                "90",
+                "Security",
+                "Owners only (no board seat, office or staff role now or in the last 30 days): "
+                "counted from the last time they used the portal. Board and staff are signed "
+                "out after 12 hours. Between 1 and 365.",
+                maximum=365,
+                minimum=1,
+            ),
+            RuleSpec(
+                "security.owner_device_days",
+                "Days an owner's device skips the second sign-in step",
+                INT,
+                "90",
+                "Security",
+                "After an owner signs in with an emailed code and their app or text code, that "
+                "browser is remembered for this many days, so next time the emailed code is "
+                "enough. Changing a passkey, app or password forgets every device. Board and "
+                "staff are always asked. 0 turns it off; at most 365.",
+                maximum=365,
+                minimum=0,
+            ),
             RuleSpec(
                 "insurance.second_approval_cents",
                 "Insurance settlement needing two board approvals to accept",
@@ -2289,6 +2319,24 @@ REGISTRY.update(
                     "Hold every balance, including new charges",
                     "Hold only balances owed before the first day",
                 ),
+            ),
+            # G3 (go-live plan, owner 2026-12-21): owners sign up early and
+            # nothing is charged until the first portal charge (ledger/go_live.py).
+            RuleSpec(
+                "golive.first_charge_on",
+                "Go-live: first portal charge (nothing is due through the portal before it)",
+                DATE,
+                None,
+                GO_LIVE_GROUP,
+                "The day the portal starts taking payments, usually the first {term} it posts "
+                "(e.g. April 1). Before it: no {term} for an earlier month is posted, automatic "
+                "payments charge nothing, no one-time payment is taken, and owners read that "
+                "nothing is due yet, with the first month the portal collects; they pay earlier "
+                "months the way they do today. Owners can still "
+                "make their accounts and save a payment method or set up automatic payments. "
+                "Blank: the portal takes payments as soon as a charge is posted.",
+                citation_required=True,
+                optional=True,
             ),
         ]
     }

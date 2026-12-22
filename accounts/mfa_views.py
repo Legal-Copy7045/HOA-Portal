@@ -70,6 +70,21 @@ class RemovePasskeyView(RemoveWebAuthnView):
             return self._refuse_last() or super().form_valid(form)
 
 
+class DeactivateAppView(totp_views.DeactivateTOTPView):
+    def post(self, request, *args, **kwargs):
+        # The same lock as removing a passkey: allauth's form checks that
+        # another method is left, so check and removal happen under it.
+        from django.db import transaction
+
+        from accounts.models import User
+
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if not Authenticator.objects.filter(pk=self.authenticator.pk).exists():
+                return redirect("mfa_index")  # a second click: already off
+            return super().post(request, *args, **kwargs)
+
+
 UNCONFIRMED_ONLY = (
     "Your new passkey or authenticator app is waiting for a second board member to confirm "
     "it, so you can't add another sign-in method or make new recovery codes yet. You can "
@@ -118,6 +133,6 @@ list_passkeys = ListPasskeysView.as_view()
 remove_passkey = _guarded(RemovePasskeyView.as_view(), adding=False)
 add_passkey = _guarded(webauthn_views.add_webauthn, adding=True)
 activate_app = _guarded(totp_views.activate_totp, adding=True)
-deactivate_app = _guarded(totp_views.deactivate_totp, adding=False)
+deactivate_app = _guarded(DeactivateAppView.as_view(), adding=False)
 # Release 0.132.0 review SEC-001: a new set of recovery codes is a new way to sign in.
 new_recovery_codes = _guarded(recovery_views.generate_recovery_codes, adding=True)

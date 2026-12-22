@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{# Signed-in account pages (Sign-in and security and the pages opened from it) use the normal page width (one page width, owner 2026-12-12; fixed 2026-12-22). While the account is being set up (signin_setup) the same pages are first-time setup steps and stay narrow, like the sign-in steps (allauth/layouts/base.html). #}
+{% block title %}{% block head_title %}{% endblock head_title %} · {{ SITE_NAME }}{% endblock title %}
+{% block content_class %}{% if signin_setup %}narrow{% endif %}{% endblock %}

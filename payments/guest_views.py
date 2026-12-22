@@ -105,8 +105,17 @@ def pay_guest(request):
             "due_cents": base,
             "options": pay_codes.options(row),
             "can_sign_up": bool(pay_codes.signup_owners(row)),
+            # Release 0.155 stand-in SIR-505: before the first portal charge
+            # the page says so, never "nothing is due, thank you".
+            "first_charge_words": _first_charge_words(),
         },
     )
+
+
+def _first_charge_words() -> str:
+    from ledger import go_live
+
+    return go_live.nothing_due_words()
 
 
 @never_cache

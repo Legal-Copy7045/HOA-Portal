@@ -478,3 +478,13 @@ def test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date(w):
     plan = _plan(w, "mail")
     assert plan.account.pk == w["account"].pk
     assert "Fay Future" not in _letter_names(plan)
+    # The mailed page is the full account statement, not the period statement
+    # of a home already sold (release 0.158 review BUG-004).
+    spec = statement_send.enclosure_spec(w["account"], "current", TODAY())
+    w["account"].refresh_from_db()
+    assert w["account"].closed_on is not None
+    kinds = [p[0] for p in statement_send.enclosure_paragraphs(spec)[0]]
+    from ledger import letters
+
+    full = letters.statement_paragraphs(w["lot"], as_of=TODAY(), recipient=("", ""))[0]
+    assert kinds == [p[0] for p in full if p[0] != "address"]

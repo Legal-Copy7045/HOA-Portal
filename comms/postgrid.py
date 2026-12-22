@@ -121,6 +121,9 @@ class PostGridError(Exception):
         super().__init__(f"PostGrid request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        # PostGrid may have accepted the letter although nothing here has its
+        # number: no answer, an answer that can't be read, or the other mode's.
+        self.maybe_taken = self.transient or code in ("protocol", "mode")
 
     @property
     def transient(self) -> bool:

@@ -123,6 +123,15 @@ def _handlers() -> dict[str, Handler]:
         from core import features
 
         features.register_delayed()
+        from comms import signups
+
+        signups.register_delayed()
+        from payments import autopay_pause
+
+        autopay_pause.register_delayed()
+        from ledger import opening_import
+
+        opening_import.register_delayed()
     return HANDLERS
 
 

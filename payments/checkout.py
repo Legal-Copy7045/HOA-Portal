@@ -162,6 +162,13 @@ def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
 
     require_can_pay(user, lot)
     due = payable_cents(lot.pk)
+    # G3 (owner 2026-12-21): before the portal's first charge it takes no
+    # money at all: owners keep paying the previous way until then (release
+    # stand-in SIR-002: not even a charge that is open).
+    from ledger import go_live
+
+    if go_live.before_first_charge():
+        raise PaymentError(go_live.nothing_due_words())
     if amount_cents:
         year = year_ahead_cents()
         credit = credit_cents(lot.pk)

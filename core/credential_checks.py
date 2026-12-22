@@ -1294,27 +1294,54 @@ def _twilio_verify() -> TestResult:
     if not ok:
         return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
     # Aikido #1 (owner 2026-12-16): a code is refused unless every line check
-    # answers, so say which ones this Twilio account has.
+    # answers, except a SIM change or reassigned number check Twilio has not
+    # approved for this account, which codes skip (D164 addendum, owner
+    # 2026-12-22). Say which checks answer, which are off and which fail.
     checks = client.lookup_checks()
     if checks is None:
         return passed(
             "Twilio accepted the keys and found the Verify Service; nothing was sent. The "
             "line checks were not tried (no test phone is set): a code is refused whenever "
-            "one of them gives no answer."
+            "the line type check gives no answer, or another check Twilio has turned on "
+            "gives none."
         )
+    labels = {
+        twilio_verify.ANSWERS: "answers",
+        twilio_verify.OFF: "off (not approved for this Twilio account yet)",
+        twilio_verify.NO_ANSWER: "NO ANSWER",
+    }
     words = "; ".join(
-        f"{twilio_verify.PACKAGES[key]}: {'answers' if on else 'NO ANSWER'}"
-        for key, on in checks.items()
+        f"{twilio_verify.PACKAGES[key]}: {labels.get(state, 'NO ANSWER')}"
+        for key, state in checks.items()
     )
-    if all(checks.values()):
+    if all(state in (twilio_verify.ANSWERS, twilio_verify.OFF) for state in checks.values()) and (
+        checks.get("line_type_intelligence") == twilio_verify.ANSWERS
+    ):
+        uncaught = " or ".join(
+            risk
+            for key, risk in (
+                ("sim_swap", "a SIM swap"),
+                ("reassigned_number", "a number given to someone else"),
+            )
+            if checks.get(key) == twilio_verify.OFF
+        )
+        if uncaught:
+            return passed(
+                "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
+                f"checks on the test phone: {words}. Codes work without the checks that are "
+                f"off, so {uncaught} is not caught; internet "
+                "phone numbers are still refused. Once Twilio approves a check, the portal "
+                "uses it by itself."
+            )
         return passed(
             "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
             f"checks on the test phone: {words}."
         )
     return failed(
         "lookup_checks",
-        f"Line checks on the test phone: {words}. Codes are refused until every check "
-        "answers: ask Twilio to turn on Lookup's missing packages for this account.",
+        f"Line checks on the test phone: {words}. Codes are refused while the line type "
+        "check, or a check Twilio has turned on, gives no answer: try again later, or ask "
+        "Twilio about Lookup for this account.",
     )
 
 

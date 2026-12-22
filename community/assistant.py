@@ -750,17 +750,23 @@ def _document_passages(kind: str, document) -> list[dict] | None:
     """None when the document has no text the portal can read. The text is kept word for
     word: quotes show it as written (owner 2026-12-18, a "[removed]" inside a Declaration
     quote). Names and addresses are taken out only on the way to the AI (``ask``)."""
-    from community import docread
+    from community import docread, scantext
 
-    ok, _why = docread.readable(document)
-    if not ok:
-        return None
+    pages = None
     version = document.current_version
-    with version.file.open("rb") as fh:
-        data = fh.read(docread.FILE_LIMIT + 1)
-    if len(data) > docread.FILE_LIMIT:
-        return None
-    pages = docread.extract_pages(data, version.content_type)
+    # A scan read by the worker (D-SCAN-TEXT): its agreed and checked text, also when
+    # the scan is larger than the reader's own limit.
+    if version is not None and docread.downloadable_now(version):
+        pages = scantext.pages_for(version)
+    if pages is None:
+        ok, _why = docread.readable(document)
+        if not ok:
+            return None
+        with version.file.open("rb") as fh:
+            data = fh.read(docread.FILE_LIMIT + 1)
+        if len(data) > docread.FILE_LIMIT:
+            return None
+        pages = docread.extract_pages(data, version.content_type)
     if not pages:
         return None
     name = KIND_NAMES.get(kind, "Document") if kind != "amendment" else document.title
@@ -900,7 +906,7 @@ def fingerprint(
     """Changes when a guide, a document, a setting or the register changes (the
     register is kept in it so the library is rebuilt when a person is renamed, Aikido
     2026-12-17, PR 211; passages are scrubbed with it on the way to the AI)."""
-    from community import docread, guides
+    from community import docread, guides, scantext
 
     h = hashlib.sha256(f"split:{SPLIT_VERSION}".encode())
     for slug in guides.SLUGS:
@@ -910,7 +916,7 @@ def fingerprint(
         ok, _why = docread.readable(document)
         h.update(
             f"|{kind}:{document.pk}:{document.current_version_id}:{document.title}:"
-            f"{document.dated_on}:{ok}".encode()
+            f"{document.dated_on}:{ok}:{scantext.marker(document)}".encode()
         )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())

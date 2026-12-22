@@ -1,6 +1,6 @@
 {# Local override of allauth's MFA page (UX review #2): the guided setup's step 2 while #}
 {# the account has no passkey or app, otherwise the "Sign-in and security" page. #}
-{% extends "allauth/layouts/base.html" %}
+{% extends "allauth/layouts/manage.html" %}
 {% load portal phone_signin signin %}
 {% block head_title %}{% if signin_setup %}Set up your sign-in{% else %}Sign-in and security{% endif %}{% endblock head_title %}
 {% block content %}

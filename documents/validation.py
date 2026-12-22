@@ -113,8 +113,11 @@ def _office_problem(archive: zipfile.ZipFile, kind: FileType) -> str | None:
             return "macros or embedded objects"
     for info in archive.infolist():
         name = info.filename
-        if not name.lower().endswith((".rels", ".xml")) or info.file_size > _MAX_PART:
+        if not name.lower().endswith((".rels", ".xml")):
             continue
+        if info.file_size > _MAX_PART:
+            # Never let one through unread: padding would hide an outside link.
+            return "a part too large to check"
         data = archive.read(name)
         if name.lower().endswith(".rels"):
             # Any relationship to something outside the file, except a plain
@@ -137,7 +140,7 @@ def _external_relationship(data: bytes) -> str | None:
 
     try:
         root = fromstring(data)
-    except (ParseError, DefusedXmlException, ValueError):
+    except (ParseError, DefusedXmlException, ValueError, LookupError):  # LookupError: encoding
         return "damaged"
     for element in root.iter():
         if str(element.tag).rsplit("}", 1)[-1].lower() != "relationship":
@@ -200,7 +203,7 @@ def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
         if problem:
             raise UploadRejected(
                 "Office files with macros, embedded objects, outside links, or damaged "
-                "files are not accepted."
+                "files are not accepted, nor ones too large to check once unpacked."
             )
     return kind
 

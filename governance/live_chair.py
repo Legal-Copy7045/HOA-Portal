@@ -260,6 +260,13 @@ def _current(meeting, actor, request, action):
 def table(meeting, *, actor, request=None) -> LiveItemWork:
     """Table the current item to the next meeting: it moves there when the
     meeting ends (or back to the agenda inbox when none is scheduled)."""
+    if not live.board_decides(meeting):
+        # Tabled items move to the next board meeting, so an owners' or
+        # committee meeting doesn't table (review SIR-503, 2026-12-21).
+        raise LiveMeetingError(
+            "Only a board meeting tables an item to its next meeting. Here, choose No action "
+            "needed and put the item on the next meeting's agenda."
+        )
     with transaction.atomic():
         live_row, item = _current(meeting, actor, request, "live_table")
         if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
@@ -298,6 +305,7 @@ def make_motion(meeting, motion, *, actor, request=None):
     "added at the meeting"), so the minutes still say so. Only a board
     meeting or executive session runs live; 68 Pa.C.S. § 5308(a) (a notice
     lists the agenda) covers owners' meetings (agenda.FORWARD_NOTE)."""
+    live.refuse_board_vote(meeting)
     text = (motion or "").strip()[:5000]
     if not text:
         raise LiveMeetingError("Write the motion.")
@@ -328,6 +336,8 @@ def make_motion(meeting, motion, *, actor, request=None):
 def add_from_floor(meeting, *, title, motion="", actor, request=None):
     """An item raised at the meeting: on the agenda now ("added at the
     meeting"); private in the executive session, public in the open one."""
+    if (motion or "").strip():
+        live.refuse_board_vote(meeting)
     with transaction.atomic():
         live_row = _chair_running(meeting, actor, request)
         private = bool(live_row.executive)
@@ -399,6 +409,26 @@ def bring_forward(meeting, choice, *, actor, request=None):
             from_meeting_id=item.brought_forward_from_id,
         )
     return item
+
+
+FORWARD_MAX = 20  # items brought forward in one go
+
+
+def bring_forward_many(meeting, choices, *, actor, request=None) -> list:
+    """Several items brought forward at once (owner 2026-12-20: the chair multi-selects).
+    Each goes through ``bring_forward``, the same checks and audit as one at a time, all in
+    one transaction: one refusal brings none of them forward."""
+    picked = []
+    for choice in choices or ():
+        choice = str(choice or "").strip()
+        if choice and choice not in picked:
+            picked.append(choice)
+    if not picked:
+        raise LiveMeetingError("Choose at least one item to bring forward.")
+    if len(picked) > FORWARD_MAX:
+        raise LiveMeetingError(f"Bring forward at most {FORWARD_MAX} items at a time.")
+    with transaction.atomic():
+        return [bring_forward(meeting, c, actor=actor, request=request) for c in picked]
 
 
 # --- Put to an owner vote -----------------------------------------------------------------------
@@ -854,9 +884,47 @@ def _item_rows(meeting, live_row, *, board: bool) -> list[dict]:
     return rows
 
 
+def meeting_votes(meeting) -> list[dict]:
+    """An owners' or committee meeting's own votes, elections and amendment ballots, for the
+    live page (owner 2026-12-20: owners' meetings run live; owners decide through these)."""
+    from django.urls import reverse
+
+    from governance.models import Election, Vote
+    from governance.models_amendments import AmendmentBallot
+
+    rows = [
+        {
+            "title": v.title,
+            "state": v.get_status_display(),
+            "url": reverse("vote_detail", args=[v.pk]),
+        }
+        # An amendment question shows as its ballot below (review SIR-509).
+        for v in Vote.objects.filter(meeting=meeting, amendment__isnull=True).order_by("pk")
+    ]
+    rows += [
+        {
+            "title": e.title,
+            "state": e.get_state_display(),
+            "url": reverse("election_detail", args=[e.pk]),
+        }
+        for e in Election.objects.filter(meeting=meeting).order_by("pk")
+    ]
+    rows += [
+        {
+            "title": b.title,
+            "state": b.get_status_display(),
+            "url": reverse("amendment_ballot", args=[b.pk]),
+        }
+        for b in AmendmentBallot.objects.filter(meeting=meeting).order_by("pk")
+    ]
+    return rows
+
+
 def extend_board(out: dict, meeting, user, request) -> dict:
     """The chair's and members' extra panels on the live page (0.90.0)."""
     from governance import checkin
+
+    out["meeting_votes"] = [] if live.board_decides(meeting) else meeting_votes(meeting)
 
     live_row = out.get("live")
     out["items"] = _item_rows(meeting, live_row, board=True)

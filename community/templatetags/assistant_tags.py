@@ -160,8 +160,9 @@ def acorn_thinking_lines():
 def acorn_newcomer(context):
     """{% acorn_newcomer as n %}: Acorn's welcome card for someone new to the portal
     (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template),
-    ``n.places`` (words, link) they may open and ``n.pay``, the Set up payments link while
-    their payments aren't set up."""
+    ``n.places`` (words, link) they may open, ``n.pay``, the Set up payments link while their
+    payments aren't set up (owner 2026-12-21: never held back), and ``n.finish``, the Finish
+    setting up link while that dashboard item shows."""
     from community import newcomer
     from core.people import NO_NAME, display_name
     from core.templatetags.portal import first_name
@@ -178,6 +179,7 @@ def acorn_newcomer(context):
         "name": "" if full == NO_NAME else first_name(full),
         "places": places,
         "pay": newcomer.payment_link(user, request),
+        "finish": newcomer.finish_link(user, request),
     }
 
 

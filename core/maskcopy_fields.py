@@ -921,6 +921,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "moves_to_section": K,
         "reason": TEXT,
         "impact": TEXT,
+        "summary": TEXT,
         "also_vote_type": K,
         "also_basis": K,
         "also_citation": K,
@@ -1322,6 +1323,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "method": K,
     },
     "payments.AutopayReviewDecision": {"outcome": K, "reason": TEXT},
+    # G6 (go-live plan): the board's reason for pausing every automatic payment.
+    "payments.AutopayPauseAll": {"reason": TEXT},
     # --- Added at the 0.55.0 integration (models since the masker was first built) --------
     # The "signing as" snapshot (D142): the home's street line keeps its
     # number; the whole line ("Owner of 12 ...") becomes placeholder text.
@@ -1344,6 +1347,11 @@ FIELDS: dict[str, dict[str, str]] = {
         "website": CLEAR,
     },
     "community.DocumentReading": {"documents": JSON_TEXT, "error": K, "state": K},
+    # D-SCAN-TEXT: the text read from a scan can hold names from a signature page.
+    "community.ScanReading": {"error": K, "readers": K, "second_note": K, "state": K},
+    "community.ScanPage": {"gemini": TEXT, "image": FILE, "tesseract": TEXT},
+    "community.ScanLine": {"gemini": TEXT, "tesseract": TEXT},
+    "community.ScanLineCheck": {"choice": K, "text": TEXT},
     "community.GoverningSource": {"action": K, "kind": K},
     "community.PhotoDecision": {"outcome": K, "reason": TEXT},
     "community.ReportDecision": {"outcome": K, "reason": TEXT},
@@ -1462,6 +1470,28 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "documents.SignedDocument": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignerSlot": {"chosen_as": K, "office": K, "reason": TEXT},
+    # D-ESIGN-ART: a signature picture is personal data: the picture is
+    # cleared in the copy (the signing page then offers the styles again).
+    "documents.AdoptedSignature": {"style": K, "name_text": NAME, "png": CLEAR, "sha256": HASH},
+    # D-LETTERS: letters to people outside the owner list.
+    "documents.BoardLetter": {"ref": K},
+    "documents.BoardLetterVersion": {
+        "recipient_name": ORG,
+        "recipient_address": ADDRESS,
+        "subject": TEXT,
+        "salutation": TEXT,
+        "body": TEXT,
+        "closing": K,
+        "signers": K,
+        "sha256": K,
+    },
+    "documents.BoardLetterEvent": {
+        "kind": K,
+        "text": TEXT,
+        "alone": K,
+        "mail_class": K,
+        "provider_orders": REF,
+    },
     "documents.StandingAcknowledgement": {"kind": K},
     "governance.AgendaComment": {"body": TEXT},
     "governance.AgendaItem": {

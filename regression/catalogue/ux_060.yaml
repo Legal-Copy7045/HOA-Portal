@@ -18,7 +18,7 @@
 - feature: "Every count of waiting items (sidebar badge, Board/Owner switch, My items part headings, dashboard) equals the rows My items lists, set-up warnings included as the Setup group; a short My items page opens every group (demo board member and a fresh setup-mode community)"
   since: "0.60"
   docs: docs/claude/ui-navigation.md
-  match: ["^unit:core/tests/test_ux_060\\.py::test_(counts_match_rows|setup_warnings_are_rows)"]
+  match: ["^unit:core/tests/test_ux_060\\.py::test_(counts_match_rows|setup_warnings_are_rows)", "^unit:core/tests/test_ux_060_demo\\.py::test_counts_match_rows"]
 - feature: "The approved dashboard: a tag per step, one solid button per list (the most urgent row; money owed first), an overdue step's tag red never its button; Your home with Pay $X when payable online; Coming up with date chips; Money at a glance with operating cash, reserve fund, owners owe and the year's surplus as sibling cards, the basis line once and the surplus worked out; This week beside Since your last visit"
   since: "0.60"
   docs: docs/claude/ui-navigation.md

@@ -1,0 +1,551 @@
+{
+ "branch": "claude/project-thread-9ijvx3",
+ "reviewed_commit": "5aa6ce8561f53ef6dcde08084be0aaaaa59fee79",
+ "reviewed_at": "2026-12-22 10:24 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Privacy guard still skips a quoted patch path that also contains a space",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An unanswered autopay charge dropped after a method change leaves the month uncharged and the payer untold",
+   "file": "payments/autopay.py",
+   "line": 2047,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A contact who becomes an owner in a continuing transfer keeps the contact row, and with it access after leaving the deed",
+   "file": "community/services.py",
+   "line": 553,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "No emailed pay code for the present owner once a future-dated sale is recorded",
+   "file": "payments/pay_codes.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Open invoices as of a past date lists a fully paid invoice with nothing remaining when its check was voided later",
+   "file": "reports/registry.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An unanswered automatic payment is dropped for the month after the payer replaces the payment method, and the payer is never told",
+   "file": "payments/autopay.py",
+   "line": 2039,
+   "outcome": "fixed",
+   "note": "autopay-new-method-retried"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "No pay code is emailed (or printed) once a sale is recorded ahead of its date",
+   "file": "payments/pay_codes.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "account-open-today"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A login that never finished setting up sign-in gets neither a pay code nor a usable pay link by email",
+   "file": "ledger/statement_email.py",
+   "line": 256,
+   "outcome": "catch-up",
+   "note": "low, edge case",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The same email offers paying with no sign-in and then says to ask for an invitation in order to pay online",
+   "file": "ledger/statement_email.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "wording"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Open invoices as of a past date lists invoices that were already fully paid then, with $0.00 remaining",
+   "file": "reports/registry.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "paid-by-the-date-skipped"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Budget lines that share a name are still merged and cannot be told apart in the report",
+   "file": "reports/registry.py",
+   "line": 778,
+   "outcome": "fixed",
+   "history": [
+    "fixed: kind-named"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A contact who becomes an owner in a continuing transfer keeps an open contact record as well",
+   "file": "community/services.py",
+   "line": 554,
+   "outcome": "fixed",
+   "note": "new-owner-not-kept-as-contact"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A board meeting can still adopt a full approval without the permit, and the refusal then suggests a choice that is no longer possible",
+   "file": "arc/services.py",
+   "line": 2249,
+   "outcome": "catch-up",
+   "note": "low, edge case",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The Cancel installments form is shown to a board member the service now always refuses",
+   "file": "ledger/finance_gaps_views.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "form-hidden"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A restore that stops part way is recorded as 0 files",
+   "file": "core/management/commands/import_files.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "count-recorded"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "An added line starting with '++ ' is still read as a file header, so the rest of that file's added lines go unchecked",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 309,
+   "outcome": "fixed",
+   "history": [
+    "fixed: header-state"
+   ],
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A second automatic try that was never sent pauses autopay on the payer's new, untried method",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The sole board member without a fresh check no longer sees Cancel future installments, nor why",
+   "file": "ledger/finance_gaps_views.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An automatic payment that was never sent is counted as declined by the payer's bank",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "An unanswered second try pauses automatic payments on the payer's new, never-tried method",
+   "file": "payments/autopay.py",
+   "line": 2049,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A charge from before the payer turned autopay off is retried on their new enrollment",
+   "file": "payments/autopay.py",
+   "line": 1898,
+   "outcome": "fixed",
+   "history": [
+    "fixed: fixed with test"
+   ],
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The new 'not_sent' failure is reported to operators as a decline by the payer's bank",
+   "file": "payments/failure_alerts.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A form feed or lone carriage return in an added line still hides the rest of that line from the privacy guard",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 309,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Turning autopay off and on again on the due day drops that month without telling the payer",
+   "file": "payments/autopay.py",
+   "line": 2045,
+   "outcome": "fixed",
+   "note": "One rule (_still_owns) for the retry and the unanswered charge, same as charge_due; tests added"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "A yearly payment that failed is no longer retried once the payer moves the yearly month earlier, while its twelve months stay held and uncharged",
+   "file": "payments/autopay.py",
+   "line": 1889,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A board-approved charge from before a cancelled enrolment is still charged to the new one, and its retry is now refused",
+   "file": "payments/autopay.py",
+   "line": 1953,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "info",
+   "title": "The review record puts the autopay fix's note on the privacy guard finding and leaves SIR-516 open",
+   "file": "regression/reviews/stand-in/part2-local.json",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "In the go-live month, a failed or held first automatic payment is dropped when autopay was set up after the due day but before the first charge day",
+   "file": "payments/autopay.py",
+   "line": 1922,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "In the portal's first charge month, an owner who set up autopay after the due day is charged but never retried, and an approved or unanswered charge is dropped",
+   "file": "payments/autopay.py",
+   "line": 1922,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A signed letter can be put aside while PostGrid may still mail an uncanceled piece, and the warning then disappears",
+   "file": "documents/board_letters.py",
+   "line": 658,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A PostGrid answer the portal cannot read is reported as nothing sent, without the warning to check the dashboard",
+   "file": "documents/board_letters.py",
+   "line": 801,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A statement email offers 'Pay online, no sign-in needed' before the portal's first charge day, when the pay page refuses every payment",
+   "file": "payments/pay_codes.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "A vote that says a capital improvement is under the Declaration's spending limit is now refused as over the limit",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "info",
+   "title": "A failed test-mode send says the letter may still be mailed",
+   "file": "documents/board_letters.py",
+   "line": 843,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "medium",
+   "title": "The capital contribution in months is again computed from the starting assessment, not the amount in effect after a budget is adopted",
+   "file": "ledger/capital_contribution.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "note": "The association uses a fixed amount, which is not affected, and no sale is recorded before go-live; part 3 (next release) fixes every page together.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "A co-owner whose old contact row is still open keeps access after leaving the deed when only their ownership is ended",
+   "file": "community/services.py",
+   "line": 453,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "info",
+   "title": "A failed test-mode send says every piece was canceled when PostGrid did not cancel it",
+   "file": "documents/board_letters.py",
+   "line": 869,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "medium",
+   "title": "A co-owner taken off the deed any other way than a transfer still keeps access through their old contact row",
+   "file": "community/services.py",
+   "line": 453,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A piece PostGrid did not cancel is reported as canceled when it is, or is taken for, a test piece",
+   "file": "documents/board_letters.py",
+   "line": 872,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "An amount with cents, or any abbreviation, before 'under the limit' still makes the vote refused as over it",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "Wording that says the improvement is NOT under the Declaration's spending limit now passes as under it",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "Paper statements still offer 'Pay online: no sign-in needed' with a live code before the portal's first charge day",
+   "file": "ledger/letters.py",
+   "line": 303,
+   "outcome": "catch-up",
+   "note": "Paper codes: feature off by default; before the first portal charge the pay page refuses payment, so nothing goes wrong but the wording.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "medium",
+   "title": "The capital contribution in months uses the assessment on the day the sale is recorded, not on the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 143,
+   "outcome": "catch-up",
+   "note": "The association uses a fixed amount, which is not affected, and no sale is recorded before go-live; part 3 (next release) fixes every page together.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-538",
+   "severity": "low",
+   "title": "A co-owner's old contact row keeps their access when a planned end of ownership is brought forward",
+   "file": "community/services.py",
+   "line": 459,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-539",
+   "severity": "low",
+   "title": "Wording that says the improvement is NOT under the Declaration's spending limit still passes as under it, in most phrasings",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "low",
+   "title": "An abbreviation before 'under the limit' still makes the vote refused as over it",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "catch-up",
+   "note": "Only the wording check that suggests another vote type; the board can still pick the type.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "With a live key, a piece whose answer leaves out 'live' is called a test piece that is never mailed",
+   "file": "documents/board_letters.py",
+   "line": 872,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "medium",
+   "title": "A capital contribution in months uses today's assessment, not the one in effect on the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 143,
+   "outcome": "catch-up",
+   "note": "The association uses a fixed amount, which is not affected, and no sale is recorded before go-live; part 3 (next release) fixes every page together.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "Moving a recorded-ahead ownership end to an earlier date leaves the old contact row, and access, until the later date",
+   "file": "community/services.py",
+   "line": 459,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "info",
+   "title": "The reference and the module text still say the contribution is months of the starting rule, and the release notes leave the fix out",
+   "file": "docs/claude/finance.md",
+   "line": 99,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "medium",
+   "title": "The transfer form and review show today's capital contribution, but Confirm charges the amount of the transfer date",
+   "file": "ledger/capital_contribution.py",
+   "line": 256,
+   "outcome": "catch-up",
+   "note": "The association uses a fixed amount, which is not affected, and no sale is recorded before go-live; part 3 (next release) fixes every page together.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-546",
+   "severity": "medium",
+   "title": "Bringing forward the end of a home's last ownership leaves the account open until the later date: contacts keep access, and a buyer recorded meanwhile joins the seller's account",
+   "file": "community/services.py",
+   "line": 652,
+   "outcome": "catch-up",
+   "history": [
+    "fixed:"
+   ],
+   "note": "Older code, reached only when the board changes ownership dates; needs its own change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-547",
+   "severity": "medium",
+   "title": "With co-owners ended on different dates the account never closes, or closes on the wrong date",
+   "file": "community/services.py",
+   "line": 647,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-548",
+   "severity": "medium",
+   "title": "A person recorded on an account whose closing is planned keeps ownership, but the account still closes under them",
+   "file": "community/services.py",
+   "line": 623,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-549",
+   "severity": "low",
+   "title": "Re-recording a household after a planned end now cuts off its contacts and tenants at once",
+   "file": "community/services.py",
+   "line": 550,
+   "outcome": "fixed",
+   "note": "The change that caused it was taken back out."
+  },
+  {
+   "id": "SIR-550",
+   "severity": "low",
+   "title": "A backdated end of ownership fails with a server error when a contact was added after that date",
+   "file": "community/services.py",
+   "line": 657,
+   "outcome": "catch-up",
+   "note": "Older code, with SIR-546: one change to how the closing date is worked out.",
+   "issue": "#458"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Removing a contact while a sale is planned does nothing, but is recorded as done",
+   "file": "community/services.py",
+   "line": 746,
+   "outcome": "catch-up",
+   "note": "Older code.",
+   "issue": "#458"
+  }
+ ]
+}

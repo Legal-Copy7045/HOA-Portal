@@ -635,12 +635,16 @@ FEATURES: list[Feature] = [
         "yet included, who find passkeys and authenticator apps hard may instead get a "
         "one-time code by text or phone call after their password (Twilio Verify, set up "
         "on Keys and connections). Board members and staff always use a passkey or an app. "
-        "On the production portal, while the pre-launch message hold is on, the option shows "
-        "as available after go-live. Trade-off: a phone number can be taken over by someone "
-        "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
+        "On the production portal, while the pre-launch message hold is on and owner "
+        "sign-ups are closed, the option shows as available after go-live. "
+        "Trade-off: a phone number can be taken over by someone who tricks "
+        "the phone company (a SIM swap) or reused after it is given up, so it "
         "is weaker than a passkey or an app; each text or call costs a few cents. The "
         "portal limits codes per person and per address, checks the number with the phone "
-        "company first, waits 24 hours before a new number works and emails the owner when "
+        "company first (internet phone numbers are always refused; the SIM swap and "
+        "reassigned number checks are skipped while Twilio has not approved them for the "
+        "account, which leaves those two risks uncaught, and used once it does), waits 24 "
+        "hours before a new number works and emails the owner when "
         "their phone, email or payment details change. Switching it off stops these "
         "sign-ins: owners who use only codes by phone then need account recovery.",
         set(),
@@ -763,19 +767,36 @@ FEATURES: list[Feature] = [
         "esign",
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
-        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
+        "minutes sign-off...); signers type their full name while signed in, and the "
         "signed PDF with its certificate page is filed in the library. Anyone signed in can "
-        "check a copy on Verify a signed document.",
+        "check a copy on Verify a signed document, and anyone holding a signed PDF can "
+        "check it at /verify/ without signing in. Signers add a signature picture (their name "
+        "in a handwriting style, or drawn). Board letters to outside people and companies are "
+        "written, agreed, signed and mailed here too.",
         {
             "signatures",
             "signature_new",
             "signature_standing",
             "signature_verify",
+            # D-VERIFY-PUBLIC: the no-sign-in Verify page.
+            "public_verify",
             "signature_sign",
             "signature_detail",
             "signature_action",
             "signature_original",
             "signature_signed",
+            # D-ESIGN-ART: the signer's own signature picture.
+            "my_signature",
+            "signature_style_preview",
+            "signature_picture",
+            # D-LETTERS: board letters, agreed, signed here and mailed.
+            "board_letters",
+            "board_letter_new",
+            "board_letter",
+            "board_letter_edit",
+            "board_letter_action",
+            "board_letter_preview",
+            "board_letter_signed",
         },
     ),
 ]

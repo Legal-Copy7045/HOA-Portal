@@ -21,6 +21,20 @@ groups:
          '^regression/flows/', '^regression/baselines/', '^regression/package(-lock)?\.json$', '^requirements/',
          '(urls|views|_views|navigation|features|policy|forms|dashboard|my_items)\.py$', '/templatetags/', '/migrations/',
          '(^|/)seed[^/]*\.py$', '/demo[^/]*\.py$']
+  # The tests that re-run the whole demo seed (marked demo_rebuild, core/tests/ci_select.py,
+  # D-CI-HALF): on a pull request only when this group is hit (the demo, seeds, migrations,
+  # the shared seed's machinery, those tests themselves); weekly always.
+  demo: ['(^|/)demo/', '/demo[^/]*\.py$', '(^|/)seed[^/]*\.py$', '/management/commands/[^/]*(seed|demo|bootstrap)[^/]*\.py$',
+         '/migrations/', '(^|/)conftest\.py$', '^core/settings/', '^requirements/', '^core/tests/(seeded_copy|template_db|ci_select)\.py$',
+         '^operations/(vendor_onboarding|vendor_crypto)\.py$', '^community/tests/test_(demo_[a-z_]+|commands)\.py$',
+         '^core/tests/test_seeded_copy\.py$', '^operations/tests/test_vendor_onboarding_demo\.py$']
+  # What the page sweeps (marked page_sweep: the mode switch, lot-number wording, the waiting
+  # strip) are built on: a builder's pull request hitting none of it runs a sample of their
+  # pages (D-CI-HALF); one that hits it runs them all, as release pull requests and the weekly run do.
+  sweeps: ['^core/(navigation|waiting_strip|my_items|mode_views|appearance|policy|scoping|middleware|context_processors|urls)\.py$',
+           '^core/tests/test_(waiting_strip|mode_switch|addresses|url_matrix)[a-z_0-9]*\.py$', '^core/tests/(ci_select|seeded_copy)\.py$',
+           '/templatetags/', '^templates/[^/]+$', '(^|/)templates/partials/', '(^|/)conftest\.py$', '^core/settings/',
+           '(^|/)demo/', '/demo[^/]*\.py$', '^requirements/', '^static/']
   # Dependency audit (pip-audit).
   lockfiles: ['^requirements/.*\.(txt|in)$']
   # Pinned dependencies (EXP-001, 0.57.0 review): a pull request that changes them runs its test job on

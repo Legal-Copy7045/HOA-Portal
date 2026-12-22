@@ -402,7 +402,10 @@ def enclosure_paragraphs(spec: dict):
         return letters.yearly_summary_paragraphs(
             _summary(account, key, today=as_of), name=names
         ), letters.STATEMENT_MARGIN
-    if key == CURRENT and account.closed_on is None:
+    # The account open today, also while a sale recorded ahead already gives it
+    # an end date (release 0.158 review BUG-004).
+    current = current_account(account.lot)
+    if key == CURRENT and current is not None and current.pk == account.pk:
         paras, _amount = letters.statement_paragraphs(
             account.lot, as_of=as_of, recipient=(names, "")
         )
@@ -724,10 +727,13 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
         lines.append(grace)
     if owed > 0:
         # Online first (owner 2026-12-04).
+        from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines
 
         pay = email_pay_lines(
-            pay_link=base + reverse("my_account"), online=None if has_login else False
+            pay_link=base + reverse("my_account"),
+            online=None if has_login else False,
+            has_autopay=autopay_line(p.account) is not None,
         )
         if pay:
             lines += ["", *pay]

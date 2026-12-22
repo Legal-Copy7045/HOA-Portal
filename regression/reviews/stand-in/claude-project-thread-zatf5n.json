@@ -1,0 +1,562 @@
+{
+ "branch": "claude/project-thread-zatf5n",
+ "reviewed_commit": "a677cc1fe3d76b8ad4c20e93253917493f55add9",
+ "reviewed_at": "2026-12-22 09:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The new era filter on violation threads only protects buyers: a former owner still reads the buyer's later messages",
+   "file": "comms/threads.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "Former owners read only messages from their own ownership period (sale day split at the recorded moment); test extended"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A tenant who made a booking can no longer see the purpose they wrote on it",
+   "file": "community/reservation_views.py",
+   "line": 234,
+   "outcome": "fixed",
+   "note": "The person who made the booking sees its purpose"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A held staff reply from an unconfirmed sender is still linked to the staff member",
+   "file": "comms/inbox_receive.py",
+   "line": 225,
+   "outcome": "fixed",
+   "note": "Reply-code owner linked only when the email is not held"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The as-of open invoices report shows the current status and leaves out invoices voided or rejected after the date",
+   "file": "reports/registry.py",
+   "line": 320,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Paid-later invoices show Paid after this date; voided-later part queued in #411"
+   ],
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Violation thread era filter has no upper bound: a seller still reads the buyer's messages on a carried notice",
+   "file": "comms/threads.py",
+   "line": 232,
+   "outcome": "fixed",
+   "note": "Same as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The new fresh check on switching the assistant on alone raises FreshCheckNeeded that no caller catches: a 403 page with no prompt",
+   "file": "core/features.py",
+   "line": 1253,
+   "outcome": "fixed",
+   "note": "Setup step asks for the fresh check before saving when a two-person feature is switched on (features.needs_fresh_to_turn_on); config import already requires a fresh check"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The 'link the reply code's owner only when they sent it' fix covers UNKNOWN_SENDER only: CANNOT_POST and STAFF_CONFIRM holds still link a stranger's email to that person",
+   "file": "comms/inbox_receive.py",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "Same as SIR-003"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The letter page and My items ask starter_could_finish without started_at, so the sender never sees Approve once the rule escalates, though the service would allow it",
+   "file": "governance/letter_views.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Approve-button check passes the sent time so the escalation days count"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "'Publish to owners' and its preview still show for a meeting whose live minutes aren't published, and the service now refuses it",
+   "file": "governance/agenda.py",
+   "line": 2849,
+   "outcome": "fixed",
+   "note": "Publish to owners hidden while live minutes wait (agenda.live_minutes_waiting)"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The 'as of' open-invoices report leaves out invoices voided after the date and shows today's status for paid ones",
+   "file": "reports/registry.py",
+   "line": 357,
+   "outcome": "catch-up",
+   "note": "Status label fixed; invoices voided after the date need the void date",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The booking form still promises 'only the board and manager see this', but the purpose is now shown to the home's tenants and view-only contacts too",
+   "file": "community/reservation_views.py",
+   "line": 234,
+   "outcome": "fixed",
+   "note": "Form wording: only your home, the board and the manager see this"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The passkey list still offers Remove based on a count that includes methods in their 24-hour wait, and the refusal then says 'your only passkey'",
+   "file": "accounts/mfa_views.py",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "Passkey list counts only working methods; a waiting one keeps Remove; refusal wording explains the wait"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A copy made by a co-owner is now recorded and emailed as theirs, so the owner who voted isn't emailed and loses their own-copy access after a sale",
+   "file": "governance/amendment_copies.py",
+   "line": 280,
+   "outcome": "catch-up",
+   "note": "Who owns a recovered copy is a product choice; queued",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The new fresh check on switching the assistant on alone raises FreshCheckNeeded that no caller catches: a 403 page with no prompt",
+   "file": "core/views.py",
+   "line": 1125,
+   "outcome": "fixed",
+   "note": "Features address prompts for the rule's fresh check before switching on; test added"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A former owner's period does not split their purchase day: on a notice carried through two sales they read the earlier owner's messages from that morning",
+   "file": "comms/threads.py",
+   "line": 254,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: Former period's purchase day split at its recorded moment"
+   ],
+   "note": "Needs a start moment for former periods in core.policy; dead split code removed; queued",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Passkey list note still says 'Your only passkey cannot be removed' while a waiting passkey is listed with Remove",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Note says the only passkey you can sign in with now"
+   ],
+   "note": "The note shows only when no listed passkey is in its wait"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A former owner the board adds to a carried notice's conversation can post on it but never reads the replies after the sale",
+   "file": "comms/threads.py",
+   "line": 248,
+   "outcome": "catch-up",
+   "note": "Whether a former owner added to the conversation reads post-sale messages is a product choice; queued",
+   "issue": "411"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "The SIR-001 test assertion is conditional and passes without checking anything if the seller cannot open the notice",
+   "file": "compliance/tests/test_violations.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "Test asserts the seller opens the notice"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Passkey list note is hidden when an authenticator app (not a passkey) is in its wait, leaving the only working passkey with no Remove and no explanation",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "The note shows when a listed passkey has no Remove (view's locked_passkey)"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The SIR-512 fix hides the passkey-list note whenever any sign-in method is waiting, so a working passkey with no Remove button gets no explanation",
+   "file": "templates/mfa/webauthn/authenticator_list.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "The note shows when a listed passkey has no Remove (view's locked_passkey)"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "medium",
+   "title": "Budget vs actual by month again merges same-name income and expense lines and leaves out actual activity with no budget line",
+   "file": "reports/registry.py",
+   "line": 174,
+   "outcome": "catch-up",
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "Unit IDs UNIT-35102 to UNIT-35108 are deleted from regression/ids/unit.yaml",
+   "file": "regression/ids/unit.yaml",
+   "line": 20841,
+   "outcome": "fixed",
+   "note": "Part 2 reuses UNIT-35102..35108 (noted in issue #411)"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Budget vs actual by month: the summary sorts lines by name, so an income line and an expense line with the same name are summed under one kind, and activity with no budget line is left out",
+   "file": "reports/registry.py",
+   "line": 174,
+   "outcome": "catch-up",
+   "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The lock against removing the last sign-in method covers passkey removal only: removing the app at the same moment can still leave none",
+   "file": "accounts/mfa_views.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "dd6dda91 DeactivateAppView"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "Shorter-recovery decide page offers the proposer Approve only when the rule itself lets one person approve, never under setup mode, the sole board member or escalation, though the service allows it",
+   "file": "accounts/recovery_shorten.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "dd6dda91 starter_could_finish"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "The new phone-number check misses the common '(610)555-1234' form, with no space after the area code",
+   "file": "governance/letter_facts.py",
+   "line": 1221,
+   "outcome": "fixed",
+   "note": "dd6dda91 _PHONE"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "Home documents still date a violation by when it was reported, so a buyer's own notice sent after the sale is missing from their documents list",
+   "file": "documents/home_documents.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "dd6dda91 noticed_at era"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "After a sale the seller's open topic requests are hidden from the buyer but still count against the buyer's limit of three per home",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "fixed",
+   "note": "dd6dda91 this household's own count"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "The minutes' 'this meeting's own decision' filter also takes any written consent on the item, including one that failed before the meeting",
+   "file": "governance/agenda.py",
+   "line": 2486,
+   "outcome": "fixed",
+   "note": "dd6dda91 adopted by the meeting's day"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A director marked \"Not present\" is dropped from the quorum but their device ballot still counts",
+   "file": "governance/live_meeting.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "dd6dda91 a vote makes its member present; not present refused while they have voted"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The last-method race fix (F008) locks only passkey removal; switching off the authenticator app is still unlocked",
+   "file": "accounts/mfa_views.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "same as SIR-520"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The new phone pattern misses \"(610)555-1234\" and flags money written with spaces",
+   "file": "governance/letter_facts.py",
+   "line": 1221,
+   "outcome": "fixed",
+   "note": "dd6dda91 bracketed form; the false alarm on spaced figures is in #446"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Two-person claims for recovery shortening, MFA reset, bank and Stripe keys and the pin move do not hold at the default security level",
+   "file": "core/approval_rules.py",
+   "line": 290,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "CLM-001 does not list the anonymous pages the code and security.md allow (pay codes and newer sign-in steps)",
+   "file": "core/tests/test_url_matrix.py",
+   "line": 39,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "pip-audit --strict fails: pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), no fixed version yet",
+   "file": "requirements/base.txt",
+   "line": 918,
+   "outcome": "not-real",
+   "note": "ImageMath is never called; no fixed Pillow version yet"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "CF-IPCountry is read without the trusted-proxy check",
+   "file": "accounts/signals.py",
+   "line": 123,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "Board-seat second approval and the production-only checks depend on DEPLOYMENT_STAGE=production",
+   "file": "core/settings/production.py",
+   "line": 124,
+   "outcome": "not-real",
+   "note": "known: the production switch is part of go-live"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Office check skips any .rels or .xml part over 20 MB, so a padded external-template link passes the hardened relationship parser",
+   "file": "documents/validation.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "dd6dda91 oversized parts refused"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "low",
+   "title": "The chair can record a phone vote for a member they marked \"Not present\", and that now puts the member back into the quorum",
+   "file": "governance/live_meeting.py",
+   "line": 1119,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "\"Not present\" takes the vote's lock before the meeting row: a ballot cast at the same moment can deadlock with it",
+   "file": "governance/checkin.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "The limit of three open topics per home is now counted per person's own era: a co-owner added later gets three more",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "medium",
+   "title": "The chair can still record a phone vote for a member they marked \"Not present\", and the vote now puts that member back in the quorum",
+   "file": "governance/live_meeting.py",
+   "line": 1119,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "A member marked \"Not present\" who votes is counted present from then on, and the chair can never mark them not present again",
+   "file": "governance/live_meeting.py",
+   "line": 1071,
+   "outcome": "not-real",
+   "note": "intended: a vote cast on one's own device shows the member was there"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "The limit of three waiting topic requests per home no longer holds when a co-owner joined later: their count skips the home's earlier requests",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "The proposer who may approve their own shorter wait is told \"Another board member confirmed who it is\", and the recovery page offers them only \"Withdraw it\"",
+   "file": "core/my_items.py",
+   "line": 2285,
+   "outcome": "catch-up",
+   "note": "wording on two pages; the decide page is right",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "When the proposer approves alone, the person is still emailed that \"Two board members confirmed\" the recovery",
+   "file": "accounts/recovery_shorten.py",
+   "line": 410,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-545",
+   "severity": "low",
+   "title": "Turning off the authenticator app twice at once records and emails the removal twice: the app is not looked up again under the new lock",
+   "file": "accounts/mfa_views.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "57e0f1ed"
+  },
+  {
+   "id": "SIR-550",
+   "severity": "medium",
+   "title": "A board member marked \"Not present\" is still listed as Present in the draft minutes and \"Who's here\"",
+   "file": "governance/live_meeting.py",
+   "line": 1486,
+   "outcome": "fixed",
+   "note": "9d8350f0"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "low",
+   "title": "\"Present by phone\" now offers a member marked \"Not present\" who had used their own device, and the action always refuses them",
+   "file": "governance/live_meeting.py",
+   "line": 1736,
+   "outcome": "fixed",
+   "note": "9d8350f0"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "\"Not present\" now takes the meeting row before the attendance lock: it can deadlock with \"I'm leaving\" or the page's own join/leave line (SIR-531 fix moves the deadlock)",
+   "file": "governance/live_meeting.py",
+   "line": 1033,
+   "outcome": "fixed",
+   "note": "9d8350f0"
+  },
+  {
+   "id": "SIR-560",
+   "severity": "low",
+   "title": "A member marked \"Not present\" after a vote has closed is now \"Absent (board)\" in the minutes that also list their vote by name",
+   "file": "governance/live_meeting.py",
+   "line": 1489,
+   "outcome": "catch-up",
+   "note": "only when the chair marks a voter Not present after the vote closed",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-570",
+   "severity": "low",
+   "title": "The Keys and connections test says the reassigned number check \"answers\" when its answer now refuses every code",
+   "file": "accounts/twilio_verify.py",
+   "line": 438,
+   "outcome": "fixed",
+   "note": "the keys test and the sign-in check read the answer by one rule"
+  },
+  {
+   "id": "SIR-590",
+   "severity": "low",
+   "title": "An office file whose relationships part names an unknown encoding makes the upload check crash: a 500 on upload, and an emailed one is never imported into the Inbox",
+   "file": "documents/validation.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "an unknown encoding is refused as damaged"
+  },
+  {
+   "id": "SIR-591",
+   "severity": "low",
+   "title": "Keys and connections says the reassigned number check \"answers\" for an answer that now refuses every code, and the person is told to try again later",
+   "file": "accounts/twilio_verify.py",
+   "line": 387,
+   "outcome": "fixed",
+   "note": "no_data_available is a documented Twilio answer and passes, as on main; blank or unknown answers refuse and show as no answer"
+  },
+  {
+   "id": "SIR-592",
+   "severity": "low",
+   "title": "With the invoice rule's fresh check on, closing the board vote that adopts an invoice sends the chair to the passkey prompt and then posts the closed vote again",
+   "file": "operations/services.py",
+   "line": 776,
+   "outcome": "catch-up",
+   "note": "needs a one-approval rule with the fresh check on; the vote is recorded and Apply works",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "medium",
+   "title": "If the portal does not answer after a restore, the safety backup is not put back, though the page says it is",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 221,
+   "outcome": "catch-up",
+   "note": "older than this release; the restored data and the kept safety backup both remain, the server's own terminal message says so; needs a choice",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "medium",
+   "title": "The 'Checking it decrypts' step can refuse a good backup once the dump is larger than the pipe buffers",
+   "file": "infra/poc/restore-portal.sh",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "the whole dump is read; UNIT-37350"
+  },
+  {
+   "id": "SIR-612",
+   "severity": "low",
+   "title": "The restore drill fails at its last line for a backup without APP_VERSION, after every check passed",
+   "file": "infra/poc/restore-drill.sh",
+   "line": 171,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-613",
+   "severity": "low",
+   "title": "With no local backups the drill stops with a bare line-number error, not 'No backup found'",
+   "file": "infra/poc/restore-drill.sh",
+   "line": 67,
+   "outcome": "fixed",
+   "note": "UNIT-37351"
+  }
+ ]
+}

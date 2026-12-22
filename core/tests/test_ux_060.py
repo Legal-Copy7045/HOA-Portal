@@ -68,11 +68,12 @@ def test_the_getting_started_step_is_a_row_with_its_count(client, monkeypatch):
     card = _section(html, "what-you-need")
     assert 'data-testid="caught-up"' not in card
     assert 'data-testid="what-you-need-count"' in card
-    # Owner 2026-12-03: the only step is For you to do's top step, with its
-    # See all steps and Dismiss links.
+    # Owner 2026-12-03: the only step is For you to do's top step; owner 2026-12-21:
+    # "Finish setting up · N left" with Open, Not now and Don't show again.
     assert card.count('data-testid="owner-banner"') == 1
     assert card.count('data-testid="home-step"') == 0
-    assert "Continue" in card and 'data-testid="checklist-links"' in card
+    assert "Finish setting up · " in card and ">Open<" in card
+    assert 'data-testid="checklist-links"' in card and 'data-testid="checklist-snooze"' in card
     # The separate Finish setting up card is not drawn beside it.
     assert 'id="getting-started"' not in html
     # Owner 2026-12-03: the card sits above the task buttons; More has no count.
@@ -241,22 +242,8 @@ def _seed(settings, dataset):
     call_command("seed_demo", dataset=dataset, stdout=io.StringIO())
 
 
-def test_counts_match_rows_for_the_demo_board_member(client, settings):
-    from community.models import Ownership, Person
-    from core.scoping import system_access
-
-    _seed(settings, "oak_creek")
-    with system_access("t"):
-        owners = Ownership.objects.active().values("person_id")
-        person = (
-            Person.objects.filter(board_seats__isnull=False, user__isnull=False, pk__in=owners)
-            .select_related("user")
-            .first()
-        )
-    from community.tests.factories import enroll_totp
-
-    enroll_totp(person.user)  # a demo login has no second factor until set up
-    _assert_counts_match(client, person.user)
+# test_counts_match_rows_for_the_demo_board_member: core/tests/test_ux_060_demo.py, on the
+# run's shared demo seed (D-CI-HALF) instead of a seed of its own.
 
 
 def test_counts_match_rows_in_a_fresh_setup_mode_community(client, settings):

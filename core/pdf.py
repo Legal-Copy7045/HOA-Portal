@@ -304,6 +304,141 @@ class LogoBlock:
         return min(self.height_pt * self.width_px / self.height_px, 260.0)
 
 
+@dataclass(frozen=True)
+class SignatureBox:
+    """A place for a signature in flowing text (D-ESIGN-ART): ``height`` points
+    high and ``width`` wide at the left margin, a hairline at its foot. With
+    ``logo`` (a ``LogoBlock`` from ``documents.signature_art``) the picture is
+    drawn in it, fitted and resting on the line (the certificate page);
+    without, the box is left empty and ``render_with_spots`` says where it
+    landed, so the signature is stamped there later (a letter sent for
+    signature). ``key`` names the spot; ``line`` False leaves out the rule."""
+
+    key: int = 0
+    logo: LogoBlock | None = None
+    width: float = 200.0
+    height: float = 40.0
+    line: bool = True
+
+    def __post_init__(self):
+        if type(self.key) is not int or not 0 <= self.key <= 999:
+            raise ValueError("A signature spot's key is a small whole number.")
+        if self.logo is not None and not isinstance(self.logo, LogoBlock):
+            raise TypeError("A signature picture is a LogoBlock.")
+        for name, low, high in (("width", 40, 400), ("height", 16, 120)):
+            v = getattr(self, name)
+            if type(v) not in (int, float) or not low <= v <= high:
+                raise ValueError(f"A signature box's {name} is {low} to {high} points.")
+
+
+def signature_picture(width_px: int, height_px: int, rgb: bytes, alpha: bytes, height_pt: float):
+    """A signature picture (D-ESIGN-ART) in the same pixel block as the logo,
+    so the one picture path draws both; made only by
+    ``documents.signature_art.logo_block`` from a PNG Pillow decoded."""
+    return LogoBlock(width_px, height_px, rgb, alpha, height_pt)
+
+
+@dataclass(frozen=True)
+class SignatureCell:
+    """One signer's block for a ``signatures`` paragraph: the empty box for
+    the signature, then the name (bold) and a smaller line under it (the
+    office). Owner 2026-12-21: signatures run across the page."""
+
+    box: SignatureBox
+    name: str
+    line: str = ""
+
+    def __post_init__(self):
+        if not isinstance(self.box, SignatureBox):
+            raise TypeError("A signature cell takes a SignatureBox.")
+
+
+@dataclass(frozen=True)
+class SignatureRow:
+    """One row of signature blocks, laid out by ``_lines``: each cell
+    ``width`` points wide with ``gutter`` between, the names and lines
+    already wrapped to the cell."""
+
+    cells: tuple
+    width: float
+    gutter: float
+    names: tuple
+    lines: tuple
+
+    @property
+    def box_height(self) -> float:
+        return max(c.box.height for c in self.cells)
+
+    @property
+    def height(self) -> float:
+        text = max(
+            len(n) * LEADING + len(t) * _SIG_SMALL_LEAD
+            for n, t in zip(self.names, self.lines, strict=True)
+        )
+        return self.box_height + 4 + text + _SIG_ROW_SPACE
+
+
+_SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
+
+
+def _signature_rows(cells: list, width: float) -> list:
+    """Signature blocks as many to a row as fit (at least one), wrapping to
+    the next row in order; a lone signer stays at the left margin."""
+    if not cells:
+        return []
+    cell_w = max(c.box.width for c in cells)
+    per_row = max(1, int((width + _SIG_GUTTER) // (cell_w + _SIG_GUTTER)))
+    rows = []
+    for i in range(0, len(cells), per_row):
+        chunk = tuple(cells[i : i + per_row])
+        rows.append(
+            SignatureRow(
+                cells=chunk,
+                width=cell_w,
+                gutter=_SIG_GUTTER,
+                names=tuple(tuple(wrap_text(c.name, SIZE, cell_w, bold=True)) for c in chunk),
+                lines=tuple(
+                    tuple(wrap_text(c.line, SIZE - 2, cell_w)) if c.line else () for c in chunk
+                ),
+            )
+        )
+    return rows
+
+
+def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
+    ops: list[str] = []
+    for i, cell in enumerate(row.cells):
+        x = margin + i * (row.width + row.gutter)
+        bottom = top - row.box_height - 2
+        ops += _signature_box_ops(cell.box, x, bottom, None)
+        y = bottom - 2
+        for text in row.names[i]:
+            y -= LEADING
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F2 {_num(SIZE)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+        for text in row.lines[i]:
+            y -= _SIG_SMALL_LEAD
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F1 {_num(SIZE - 2)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+    return ops
+
+
+def fit_box(logo: LogoBlock, width: float, height: float) -> tuple[float, float]:
+    """The picture's printed size inside width x height, keeping its shape."""
+    scale = min(width / logo.width_px, height / logo.height_px)
+    return logo.width_px * scale, logo.height_px * scale
+
+
 _VECTOR_OPS = {
     "q": 0, "Q": 0, "cm": 6, "rg": 3, "RG": 3, "w": 1, "J": 1, "j": 1, "M": 1,
     "m": 2, "l": 2, "c": 6, "h": 0, "f": 0, "f*": 0, "S": 0, "B": 0, "B*": 0, "gs": 2,
@@ -1360,7 +1495,7 @@ def _wrap_measured(
     return out
 
 
-def _resources(blocks: list[Letterhead]) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
+def _resources(blocks: list) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
     """The pictures and opacities the letterheads need, each once."""
     images: list[LogoBlock] = []
     alphas: set[tuple[float, float]] = set()
@@ -1417,6 +1552,17 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
             if not isinstance(text, Letterhead):
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
             out.append((style, text))
+            continue
+        if style == "signature":
+            if not isinstance(text, SignatureBox):
+                raise TypeError("A signature paragraph takes a SignatureBox.")
+            out.append((style, text))
+            continue
+        if style == "signatures":
+            cells = list(text)
+            if not all(isinstance(c, SignatureCell) for c in cells):
+                raise TypeError("A signatures paragraph takes SignatureCells.")
+            out += [("signature_row", row) for row in _signature_rows(cells, width)]
             continue
         if style == "address":
             if not isinstance(text, AddressBlock):
@@ -1483,6 +1629,10 @@ def _height(style: str, payload, width: float) -> float:
         return 0 if payload.place is not None else payload.height + 4
     if style == "address":
         return payload.box_height
+    if style == "signature":
+        return payload.height + 4
+    if style == "signature_row":
+        return payload.height
     if style == "prefer_email":
         return payload.height + PREFER_EMAIL_GAP
     if style == "qr":
@@ -1625,6 +1775,10 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
                 ops += _letterhead_ops(payload, margin, y + 2, width, image)
         elif style == "address":
             ops += _address_ops(payload, y + payload.box_height, margin)
+        elif style == "signature":
+            ops += _signature_box_ops(payload, margin, y + 2, images.get(id(payload.logo)))
+        elif style == "signature_row":
+            ops += _signature_row_ops(payload, margin, y + payload.height)
         elif style == "prefer_email":
             ops += _prefer_email_ops(payload, margin, y + payload.height, width)
         elif style in ("gap", "space"):
@@ -1642,7 +1796,9 @@ def page_count(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> int:
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
 
 
-def _image_names(images: list[LogoBlock], blocks: list[Letterhead]) -> dict:
+def _image_names(images: list[LogoBlock], blocks: list) -> dict:
+    """Each picture's resource name, keyed by the picture (a letterhead's logo,
+    a signature box's or a placed image's picture)."""
     names = {}
     for block in blocks:
         if isinstance(block.logo, LogoBlock):
@@ -1670,7 +1826,7 @@ def render(
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0)."""
     items = _lines(list(paragraphs), PAGE_W - 2 * margin)
-    blocks = [p for s, p in items if s == "letterhead"]
+    blocks = [p for s, p in items if s in ("letterhead", "signature")]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)
     pages = _layout(items, margin)
@@ -1680,6 +1836,61 @@ def render(
         ops, open_box = _page_ops(page_lines, margin, open_box, names)
         streams.append(ops + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
+
+
+@dataclass(frozen=True)
+class Spot:
+    """Where a ``SignatureBox`` landed: page (1-based) and its box in points
+    from the page's bottom-left corner."""
+
+    key: int
+    page: int
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+def render_with_spots(
+    paragraphs: list, *, title: str = "Letter", margin: float = HOUSE_MARGIN
+) -> tuple[bytes, list[Spot]]:
+    """``render``, and where each empty ``SignatureBox`` landed (the same
+    layout: the spots are read from the pages that were drawn)."""
+    items = _lines(list(paragraphs), PAGE_W - 2 * margin)
+    pages = _layout(items, margin)
+    spots = [
+        Spot(p.key, n, float(margin), float(y + 2), float(p.width), float(p.height))
+        for n, page in enumerate(pages, start=1)
+        for style, p, y in page
+        if style == "signature" and p.logo is None
+    ]
+    spots += [
+        Spot(
+            cell.box.key,
+            n,
+            float(margin + i * (p.width + p.gutter)),
+            float(y + p.height - p.box_height - 2),
+            float(cell.box.width),
+            float(cell.box.height),
+        )
+        for n, page in enumerate(pages, start=1)
+        for style, p, y in page
+        if style == "signature_row"
+        for i, cell in enumerate(p.cells)
+    ]
+    spots.sort(key=lambda s: s.key)
+    return render(paragraphs, title=title, margin=margin), spots
+
+
+def _signature_box_ops(box: SignatureBox, x: float, bottom: float, image: str | None) -> list:
+    ops: list[str] = []
+    if box.logo is not None and image:
+        w, h = fit_box(box.logo, box.width, box.height - 2)
+        ops += ["q", f"{_num(w)} 0 0 {_num(h)} {_num(x)} {_num(bottom + 1)} cm", f"{image} Do", "Q"]
+    if box.line:
+        ops += ["q", "0.5 G", "0.5 w", f"{_num(x)} {_num(bottom)} m"]
+        ops += [f"{_num(x + box.width)} {_num(bottom)} l", "S", "Q"]
+    return ops
 
 
 def fit_one_page(
@@ -2009,7 +2220,9 @@ def wrap_text(text: str, size: float, width: float, bold: bool = False) -> list[
             continue
         if current:
             lines.append(current)
-        current = word if text_width(word, size, bold) <= width else fit_text(word, size, width)
+        current = (
+            word if text_width(word, size, bold) <= width else fit_text(word, size, width, bold)
+        )
     if current or not lines:
         lines.append(current)
     return lines
@@ -2074,6 +2287,27 @@ class Rect:
     def __post_init__(self):
         for name in ("x", "y", "w", "h"):
             _real(getattr(self, name), name)
+
+
+@dataclass(frozen=True)
+class PlacedImage:
+    """A picture (``LogoBlock`` pixels) fitted into a w x h box whose
+    bottom-left corner is at (x, y), keeping its shape, resting on the box's
+    foot at its left (D-ESIGN-ART: a signature stamped on a page)."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    logo: LogoBlock
+
+    def __post_init__(self):
+        for name in ("x", "y", "w", "h"):
+            _real(getattr(self, name), name)
+        if not (4 <= self.w <= 1224 and 4 <= self.h <= 1224):
+            raise ValueError("A picture's box is 4 to 1224 points each way.")
+        if not isinstance(self.logo, LogoBlock):
+            raise TypeError("A placed picture is a LogoBlock.")
 
 
 @dataclass(frozen=True)
@@ -2164,6 +2398,13 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += _prefer_email_ops(item.box, item.x, item.top, item.width)
         elif isinstance(item, PlacedQr):
             ops += _qr_symbol_ops(item.block.modules, item.block.module_pt, item.x, item.top)
+        elif isinstance(item, PlacedImage):
+            w, h = fit_box(item.logo, item.w, item.h)
+            if not (item.x >= -1 and item.x + w <= width + 1 and -1 <= item.y <= height + 1):
+                raise ValueError("A picture is outside the page.")
+            name = (images or {}).get(id(item.logo), "/Im1")
+            ops += ["q", f"{_num(w)} 0 0 {_num(h)} {_num(item.x)} {_num(item.y)} cm"]
+            ops += [f"{name} Do", "Q"]
         elif isinstance(item, Stroke):
             ops += ["q", f"{_num(item.gray)} G", f"{_num(item.width)} w"]
             ops += [f"{_num(item.x1)} {_num(height - item.y1)} m"]
@@ -2176,7 +2417,7 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
         else:
             raise TypeError(
                 "A placed page holds Text, Line, Rect, Bars, Placed, Stroke, PlacedQr, "
-                "PlacedLetterhead and PlacedPreferEmail items only."
+                "PlacedLetterhead, PlacedPreferEmail and PlacedImage items only."
             )
     return ops
 
@@ -2192,6 +2433,7 @@ def render_placed(
     if not (72 <= width <= 1224 and 72 <= height <= 1224):
         raise ValueError("Unsupported page size.")
     blocks = [i.block for page in pages or [] for i in page if isinstance(i, PlacedLetterhead)]
+    blocks += [i for page in pages or [] for i in page if isinstance(i, PlacedImage)]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)
     streams = [_placed_ops(items, width, height, names) for items in (pages or [[]])]
@@ -2200,15 +2442,17 @@ def render_placed(
 
 def _part_blocks(part) -> list:
     kind, payload = part[0], part[1]
+    if kind == "ops":
+        return []
     if kind == "placed":
         return [i.block for page in payload for i in page if isinstance(i, PlacedLetterhead)]
     margin = part[2]
-    return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s == "letterhead"]
+    return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s in ("letterhead", "signature")]
 
 
 def part_pages(part) -> int:
     """Pages one part of ``render_parts`` takes."""
-    if part[0] == "placed":
+    if part[0] in ("placed", "ops"):
         return len(part[1])
     return page_count(part[1], margin=part[2])
 
@@ -2217,8 +2461,10 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
     """One US Letter PDF made of parts in order (owner 2026-12-02: a mailed
     letter with its enclosure in one envelope): ("placed", pages) as
     ``render_placed`` takes them, ("flow", paragraphs, margin) as ``render``
-    takes them. Each part keeps its own letterhead, footer and page numbers;
-    an empty placed page is a blank page (duplex padding)."""
+    takes them, ("ops", pages) pages already drawn as content-stream
+    operators (``flow_pages``, ``governance.amendment_booklet``). Each part
+    keeps its own letterhead, footer and page numbers; an empty placed page
+    is a blank page (duplex padding)."""
     if not parts:
         raise ValueError("A document needs at least one part.")
     blocks = [b for part in parts for b in _part_blocks(part)]
@@ -2228,6 +2474,9 @@ def render_parts(parts: list, *, title: str = "Letter") -> bytes:
     for part in parts:
         if part[0] == "placed":
             streams += [_placed_ops(items, PAGE_W, PAGE_H, names) for items in part[1]]
+            continue
+        if part[0] == "ops":
+            streams += [list(page) for page in part[1]]
             continue
         if part[0] != "flow":
             raise ValueError("Unknown part.")
@@ -2250,3 +2499,38 @@ def render_positioned(pages: list, *, title: str = "Document") -> bytes:
             raise TypeError("A page holds Placed text and Stroke lines only.")
     streams = [_placed_ops(page, PAGE_W, PAGE_H) for page in pages]
     return _document(streams, PAGE_W, PAGE_H, title)
+
+
+# --- Pages drawn by their caller (the amendment booklet, owner 2026-12-21) -----------------
+
+
+def flow_pages(paragraphs: list, *, margin: float = HOUSE_MARGIN) -> list[list[str]]:
+    """``render``'s pages as content-stream operators, with their footers, to
+    join pages a caller draws itself in one ("ops", pages) part. Letterheads
+    are not allowed here (they need the document's pictures)."""
+    if any(style == "letterhead" for style, _ in paragraphs):
+        raise ValueError("flow_pages takes no letterhead.")
+    pages = _layout(_lines(list(paragraphs), PAGE_W - 2 * margin), margin)
+    out, open_box = [], None
+    for page_lines, footer in zip(pages, _footers(pages), strict=True):
+        ops, open_box = _page_ops(page_lines, margin, open_box, {})
+        out.append(ops + _footer_ops(footer, margin))
+    return out
+
+
+def render_pages(pages: list[list[str]], *, title: str = "Document") -> bytes:
+    """US Letter PDF bytes from pages already drawn as operators (fonts /F1
+    Helvetica, /F2 Helvetica-Bold, /F3 Courier, /F4 Courier-Bold)."""
+    if not pages:
+        raise ValueError("A document needs at least one page.")
+    return _document([list(p) for p in pages], PAGE_W, PAGE_H, title)
+
+
+def escape(text: str) -> str:
+    """``text`` made safe for a PDF string literal (as it will print)."""
+    return _escape(safe_text(text))
+
+
+def qr_ops(block: QrBlock, x: float, top: float) -> list[str]:
+    """A QR code's operators, its quiet zone's top-left at (x, top) from the bottom."""
+    return _qr_symbol_ops(block.modules, block.module_pt, x, top)

@@ -370,6 +370,9 @@ REGISTRY: dict[str, str] = {
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",
+    # D-GOLIVE-SIGNUP (G6, owner 2026-12-21): one board member stops every
+    # automatic payment at once (release 0.155 review SEC-001).
+    "payments.autopay_pause:pause": "Pause every automatic payment",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",
@@ -378,6 +381,11 @@ REGISTRY: dict[str, str] = {
     "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
     "accounts.mfa_views:_fresh_for_elevated": "Add or remove a passkey or authenticator app, "
     "or make new recovery codes (board, staff and sysadmin logins that already have one)",
+    # D-SIGNIN-EASY (owner 2026-12-21): removing passwords from System administration.
+    "accounts.insights_views:password_remove": "Remove a person's password, or every "
+    "password that can go (Sign-in insights)",
+    "accounts.password_purge:remove": "Remove a person's password, or every password that "
+    "can go (Sign-in insights)",
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",

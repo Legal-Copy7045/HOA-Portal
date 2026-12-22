@@ -56,6 +56,7 @@ from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
 from governance.models import (
+    OWNER_MEETING_KINDS,
     AgendaItem,
     AgendaState,
     BoardDecision,
@@ -373,7 +374,8 @@ def _serving_person(actor):
 
 
 def _meeting_locked(meeting) -> Meeting:
-    return Meeting.objects.select_for_update().get(pk=meeting.pk)
+    # NO KEY: a new attendance line's foreign key check never waits for it (no deadlock).
+    return Meeting.objects.select_for_update(no_key=True).get(pk=meeting.pk)
 
 
 def _running(meeting) -> LiveMeeting:
@@ -432,6 +434,50 @@ def _executive_meeting(meeting) -> bool:
     return meeting.kind == MeetingKind.EXECUTIVE
 
 
+# Owner 2026-12-20: "Any type of meeting should be able to be run online as well." Board
+# meetings and executive sessions run with board votes on motions; an owners' meeting (annual,
+# special) or a committee meeting runs its agenda, attendance, notes and minutes live, and
+# decides nothing by board vote: owners vote through the meeting's own votes and elections.
+BOARD_DECIDES = (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+NO_BOARD_VOTES = (
+    "At an owners' or committee meeting the board doesn't vote on motions here: owners vote "
+    "through the meeting's votes and elections."
+)
+
+
+def board_decides(meeting) -> bool:
+    return meeting.kind in BOARD_DECIDES
+
+
+def refuse_board_vote(meeting) -> None:
+    if not board_decides(meeting):
+        raise LiveMeetingError(NO_BOARD_VOTES)
+
+
+def _typed_items(meeting, actor, request) -> int:
+    """An owners' or committee meeting's typed agenda becomes its items when it starts, so the
+    chair takes them one by one (a board meeting's typed lines become items when it is
+    scheduled, minutes_item.add_standard_items). Not "added at the meeting": they were in the
+    notice. Returns how many were added."""
+    if agenda.meeting_items(meeting):
+        return 0
+    intro, lines = agenda.text_agenda(meeting.agenda)
+    if not lines:
+        return 0
+    for line in lines:
+        item = agenda.add_item(
+            title=line[:200],
+            kind=agenda.PROCEDURAL_KIND,
+            meeting=meeting,
+            needs_decision=False,
+            actor=actor,
+            request=request,
+        )
+        agenda._items().filter(pk=item.pk).update(added_at_meeting=False)
+    Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
+    return len(lines)
+
+
 # --- The chair's steps --------------------------------------------------------------------------
 
 
@@ -441,8 +487,6 @@ def start(meeting, *, actor, request=None) -> LiveMeeting:
     _serving_person(actor)
     with transaction.atomic():
         m = _meeting_locked(meeting)
-        if m.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
-            raise LiveMeetingError("Only a board meeting or executive session is run here.")
         if m.status != MeetingStatus.SCHEDULED:
             raise LiveMeetingError("Only a scheduled meeting can be started.")
         if timezone.now() < m.starts_at - datetime.timedelta(minutes=START_EARLY_MINUTES):
@@ -457,6 +501,8 @@ def start(meeting, *, actor, request=None) -> LiveMeeting:
             chair=actor,
             executive=_executive_meeting(m),
         )
+        if not board_decides(m):
+            _typed_items(m, actor, request)
         _audit("meeting.live_started", actor, request, m, executive=live.executive)
     return live
 
@@ -730,6 +776,8 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
 def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingCheckIn:
     """The chair marks a serving member present by phone (on the call, not
     able to use the portal). Never oneself."""
+    from governance import attendance_log
+
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -737,8 +785,10 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             raise LiveMeetingError("Only a serving board member can be marked present.")
         if person.user_id == actor.pk:
             raise LiveMeetingError("Check yourself in on your own device.")
+        # After "Not present" the chair may mark them again.
         if (
-            MeetingCheckIn.objects.unscoped("mark present by phone: check-ins")
+            person.pk not in attendance_log.not_present_ids(meeting)
+            and MeetingCheckIn.objects.unscoped("mark present by phone: check-ins")
             .filter(
                 meeting=meeting,
                 person=person,
@@ -754,8 +804,6 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
         )
         _touch(live)
-        from governance import attendance_log
-
         attendance_log.log_join(
             meeting,
             person.pk,
@@ -854,6 +902,8 @@ def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
         _require_chair(live, actor, request)
         if _executive_meeting(meeting):
             raise LiveMeetingError("This whole meeting is an executive session.")
+        if not board_decides(meeting) and executive:
+            raise LiveMeetingError("Only a board meeting has an executive session.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("Close the open vote first.")
         if bool(executive) == live.executive:
@@ -893,6 +943,7 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
     stands ("Ask the board to approve"). Needs the quorum of the members who
     may vote on it. ``text_prefix``: "Put to an owner vote" asks the board to
     approve sending the question (0.90.0, live_chair.ask_owner_vote)."""
+    refuse_board_vote(meeting)
     _refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
     with transaction.atomic():
         live = _running(meeting)
@@ -963,6 +1014,32 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
     return decision
 
 
+def _voting_is_present(meeting, me, *, actor, request) -> None:
+    """A member who votes on their own device is present, even if marked "Not
+    present" before: otherwise the vote would count without them in the quorum."""
+    from governance import attendance_log
+
+    if me.pk in attendance_log.not_present_ids(meeting):
+        attendance_log.log_join(
+            meeting, me.pk, attendance_log.AttendanceHow.PAGE, actor=actor, request=request
+        )
+
+
+def refuse_not_present_after_voting(meeting, person_id) -> None:
+    """ "Not present" would drop a member whose vote is already in the open
+    vote from the quorum it is counted with: close or withdraw it first."""
+    if not is_running(live_of(meeting)):
+        return
+    _running(meeting)  # the lock every vote step takes first
+    decision = open_decision(meeting)
+    if decision is None:
+        return
+    if person_id in latest_ballots(decision):
+        raise LiveMeetingError(
+            "This member has voted in the open vote. Close or withdraw the vote first."
+        )
+
+
 def _decision_open_for(meeting, decision_id) -> BoardDecision:
     decision = open_decision(meeting)
     if decision is None or (decision_id is not None and decision.pk != _as_id(decision_id)):
@@ -995,6 +1072,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
                 "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
                 "page): your sign-in is too old to cover the meeting."
             )
+        _voting_is_present(meeting, me, actor=actor, request=request)
         ballot = LiveBallot.objects.unscoped("cast: live ballots").create(
             decision=decision,
             person=me,
@@ -1020,6 +1098,8 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
 def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, request=None):
     """The chair records the vote a member present by phone says aloud.
     Never for a member who is not present by phone (not proxy voting)."""
+    from governance import attendance_log
+
     if choice not in CHOICES:
         raise LiveMeetingError("Choose For, Against or Abstain.")
     _refuse_own_first(meeting, actor, request, "live_phone_vote")
@@ -1036,7 +1116,7 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
             raise LiveMeetingError("Only the board members asked can vote.")
         if _on_own_device(meeting, person, live) or _uses_portal(meeting, person, live):
             raise LiveMeetingError("This member checked in on their own device: they vote there.")
-        if person.pk not in phone_ids(meeting):
+        if person.pk not in phone_ids(meeting) - attendance_log.not_present_ids(meeting):
             raise LiveMeetingError(
                 "Only for a member marked present by phone: a member who is not present "
                 "cannot vote (this is not a proxy)."
@@ -1405,6 +1485,10 @@ def attendance(meeting) -> list[dict]:
     from governance import attendance_log
 
     logged = attendance_log.present_ids(meeting) & serving_ids
+    # The chair's "Not present" wins here too, as in the quorum.
+    for pk in attendance_log.not_present_ids(meeting):
+        rows.pop(pk, None)
+        arrived.pop(pk, None)
     ids = serving_ids | set(rows) | (set(arrived) & serving_ids)
     names = _names(ids)
     out = []
@@ -1613,12 +1697,19 @@ def board_view(meeting, user, request) -> dict:
         "chair_name": "",
         "needs_confirm": False,
         "votes_until": votes_until(meeting),
+        "board_votes": board_decides(meeting),
+        "owners_quorum": None,
     }
+    if meeting.kind in OWNER_MEETING_KINDS:
+        from governance import elections
+
+        out["owners_quorum"] = elections.quorum_status(meeting)
     # Open page = can vote (owner 2026-12-17): a serving member is covered
     # while their sign-in lasts the meeting; else the page asks them to
     # confirm it's them now, before the meeting starts or as they open it.
     may_vote_here = (
-        out["serving"]
+        out["board_votes"]
+        and out["serving"]
         and out["can_decide"]
         and meeting.status == MeetingStatus.SCHEDULED
         and (live is None or is_running(live))
@@ -1646,7 +1737,9 @@ def board_view(meeting, user, request) -> dict:
     from governance import attendance_log
 
     present = _checkin_ids(meeting) | _qr_ids(meeting) | attendance_log.present_ids(meeting)
-    phone = phone_ids(meeting)
+    not_present = attendance_log.not_present_ids(meeting)
+    present -= not_present
+    phone = phone_ids(meeting) - not_present
     names = _names(serving_ids)
     out["phone_people"] = [
         {"pk": pk, "name": names.get(pk, "")} for pk in sorted(phone & serving_ids)
@@ -1654,7 +1747,10 @@ def board_view(meeting, user, request) -> dict:
     out["absent_people"] = [
         {"pk": p.pk, "name": names.get(p.pk, "")}
         for p in serving
-        if p.pk not in present and p.user_id != getattr(user, "pk", None)
+        if p.pk not in present
+        and p.user_id != getattr(user, "pk", None)
+        # Marked "Not present" but on their own device: they vote there.
+        and not (p.pk in not_present and _uses_portal(meeting, p, live))
     ]
     decision = open_decision(meeting)
     if decision is not None:

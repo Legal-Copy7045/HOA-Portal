@@ -7,10 +7,10 @@
   <ul class="wizard-summary" data-testid="wizard-summary">
     <li>{% if row.home_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} Your home</li>
     <li>{% if row.reach_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% if reach.chosen == "post" %}Statements and notices by mail{% elif reach.chosen == "email" %}Statements and notices by email{% else %}How we reach you: not chosen yet{% endif %}{% if reach.texts_on %}, urgent texts on{% endif %}</li>
-    <li>{% if row.pay_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% with_term "Paying your {term}" %}</li>
+    <li data-testid="wizard-done-pay">{% if pay_set %}{% icon "check" %} {% with_term "Paying your {term}" %}{% else %}{% icon "info" %} {% with_term "Paying your {term}" %}: {% if pay_url %}not set up yet{% else %}set it up any time on My account{% endif %}{% endif %}</li>
     {% if helper %}<li>{% icon "check" %} {{ helper.name }} will help you</li>{% endif %}
   </ul>
   <p class="small muted">Anything you skipped is on My profile and My account whenever you want it.</p>
   {% if practice %}<form method="post" action="{% url 'owner_setup_try' %}" class="form-actions">{% csrf_token %}<button type="submit" name="action" value="end" class="block" data-testid="wizard-practice-end">End the practice run</button></form>
-  {% else %}<div class="form-actions"><a class="btn block" href="{% url 'home' %}" data-testid="wizard-home-link">Go to my dashboard</a></div>{% endif %}
+  {% else %}<div class="form-actions">{% if pay_url %}<a class="btn block" href="{{ pay_url }}" data-testid="wizard-done-setup-pay">Set up payments</a><a class="btn block secondary" href="{% url 'home' %}" data-testid="wizard-home-link">Go to my dashboard</a>{% else %}<a class="btn block" href="{% url 'home' %}" data-testid="wizard-home-link">Go to my dashboard</a>{% endif %}</div>{% endif %}
 {% endblock %}

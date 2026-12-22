@@ -55,12 +55,16 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
   done
-  # The version label (older off-site backups don't have one).
-  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
-    > "$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
+  # The version label and the row-count manifest (older off-site backups have
+  # neither). The manifest is signed when there is one (D137): the keyed
+  # checksum below refuses the backup if it did not arrive.
+  for f in APP_VERSION MANIFEST.json; do
+    "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" \
+      > "$SRC/$f" 2>/dev/null || rm -f "$SRC/$f"
+  done
 fi
 if [ -z "$SRC" ]; then
-  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)"
+  SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)" || SRC=""
 fi
 SRC="${SRC%/}"
 [ -n "$SRC" ] && [ -f "$SRC/db.dump.enc" ] || { echo "No backup found (looked in $BACKUP_ROOT)." >&2; exit 1; }
@@ -164,7 +168,7 @@ echo
 # The version label is not covered by the keyed checksum: show letters,
 # digits, dots and dashes only, so a tampered label cannot send anything to
 # the terminal.
-VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)"
+VERSION="$(head -c 40 "$SRC/APP_VERSION" 2>/dev/null | tr -cd 'a-z0-9.-' | cut -c1-32)" || VERSION=""
 echo "Restore drill passed for $SRC (made at ${STAMP:-unknown}, version ${VERSION:-unknown})."
 # The live portal's Backups health check needs a passed drill at least every
 # 90 days in production (D57). A legacy backup without the stamped keyed

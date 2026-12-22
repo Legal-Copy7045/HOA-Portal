@@ -5,22 +5,12 @@
   <h1>Create your account</h1>
   <ol class="steps setup-steps" aria-label="Setting up your sign-in"><li class="current" aria-current="step">Create your account</li><li>Choose how you sign in</li><li>Save recovery codes</li></ol>
   <p>You're setting up the login for <strong>{{ email }}</strong>.</p>
-  {% if form.non_field_errors or error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {# Passwordless by default (D-OWNER-SETUP, owner 2026-12-19). #}
   <p>No password to remember: next you choose a passkey, an authenticator app{% if phone_codes %} or a code by text{% endif %}, and sign in with that.</p>
   <form method="post" data-testid="passwordless-continue">{% csrf_token %}<input type="hidden" name="step" value="passwordless">
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>
-  {# Owners: passwordless only (owner 2026-12-20: "as people create accounts, they #}
-  {# shouldn't be encouraged to set a password"); a password can be set on My profile. #}
-  {# Board, office and staff logins may still choose one (stand-in SIR-506). #}
-  {% if form %}<details class="setup-password"{% if show_password %} open{% endif %} data-testid="board-password">
-    <summary>Rather use a password?</summary>
-    <p class="muted small">For board and staff logins, in case email isn't working. You'll still choose a passkey or app next.</p>
-    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="password">
-      {% include "accounts/_password_field.html" with field=form.password1 minlength=form.min_length %}
-      {% include "accounts/_password_field.html" with field=form.password2 %}
-      <div class="form-actions"><button type="submit" class="secondary block">Save password and continue</button></div>
-    </form>
-  </details>{% endif %}
+  {# Passwordless for everyone (owners 2026-12-20; board, staff and the first sysadmin #}
+  {# 2026-12-21): a password can be set later on My profile. #}
 {% endblock %}

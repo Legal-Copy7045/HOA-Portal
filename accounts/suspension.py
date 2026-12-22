@@ -508,15 +508,17 @@ def _tell_staff(subject_line: str, body: str, *, subject: User, urgent: bool = F
 
 
 def _tell_person(subject: User, subject_line: str, body: str) -> None:
+    from comms import mailhold
     from comms.notify import send_now
 
     if not subject.email:
         return
-    send_now(
-        [subject.email],
-        subject=f"[{_site()}] {subject_line}",
-        body=f"{body}\n\n-- \n{settings.SITE_NAME}",
-    )
+    with mailhold.security_notice():
+        send_now(
+            [subject.email],
+            subject=f"[{_site()}] {subject_line}",
+            body=f"{body}\n\n-- \n{settings.SITE_NAME}",
+        )
 
 
 def _notify_suspended(event: LoginStatusEvent, actor) -> None:

@@ -551,9 +551,7 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
     rows = amendments.amendments(ballot)
     meeting = ballot.meeting
     listing = "\n".join(
-        f"{a.position}. {a.label}"
-        + (f" ({a.heading})" if a.heading else "")
-        + f": {a.get_kind_display()}"
+        f"{a.position}. {a.label}" + (f" ({a.heading})" if a.heading else "") + f": {a.kind_title}"
         for a in rows
     )
     lines = [
@@ -576,9 +574,14 @@ def amendment_letter_text(ballot, *, by_email: bool = False) -> tuple[str, str]:
             else "Your home has no portal login with an email address yet, so this letter "
             "comes by mail, with a booklet of the amendments and your home's paper ballot."
         ),
-        "The booklet shows each amendment's document and section, today's text, the text as "
-        "it would read, the changes marked (words in [square brackets] are taken out, words in "
-        "bold are added), the reason and the impact.",
+        "The booklet starts with the amendments at a glance, then gives each one a page: its "
+        "document and section, the change marked, why the board proposes it, what it means "
+        "for you, and today's text beside the text as it would read. "
+        + (
+            "Red, crossed-out words are taken out and green, underlined words are added."
+            if by_email
+            else "Words in [square brackets] are taken out and bold, underlined words are added."
+        ),
         "To vote on paper, mark For or Against each amendment, sign the ballot, and send it "
         "back: scan the QR code on the ballot and send a photo of it, or email a scan of it, or "
         "mail it, as the ballot says. The first ballot received for your home counts; a later "

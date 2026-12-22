@@ -40,6 +40,19 @@ around it; ``comms/tests/test_mailhold.py`` checks each one):
 * paper mail: each service's ``create_letter`` (``refuse_paper``), and
   ``comms.print_mail`` says so before a mailing is sent.
 
+Sign-ups open (G1/G2, go-live plan, owner 2026-12-21: "open up the
+production environment for people to be able to create their accounts and
+setup their payments"): while the hold is on, a board member may open
+sign-ups with a second board member's agreement (approval rule
+``mail_hold.signups_open``, ``comms/signups.py``). Then account mail passes
+the hold to anyone it is addressed to: the sign-in mail ``core.email``
+marks (``signin_mail``: sign-in and email codes, invitations and co-owner
+invites, "your account was set up", "this wasn't me", recovery links),
+phone sign-in codes and number confirmations, and the home sign-up letters
+(the invitation letters of ``accounts.rollout.mail_letters``) through the
+print-and-mail service. Statements, notices, announcements and everything
+else stay held. One board member or a sysadmin closes sign-ups at once.
+
 The hold applies only on the production stage of the live portal
 (``DEPLOYMENT_STAGE=production``, ``ENVIRONMENT=production``, not a test
 system). Elsewhere it is a no-op: the POC and local development follow D163
@@ -131,6 +144,31 @@ def active() -> bool:
     """The hold is on here: messages to anyone but the board and the
     sysadmins are held."""
     return applies() and setting_on()
+
+
+def signups_open() -> bool:
+    """Sign-ups are open (G1): account mail and home letters pass the hold."""
+    try:
+        return bool(state().signups_open)
+    except Exception as exc:  # unreadable: closed (hold everything)
+        logger.warning("mailhold.signups_unreadable", extra={"exc_type": type(exc).__name__})
+        return False
+
+
+def security_notice():
+    """Wrap a security notice ("if this wasn't you") about a login: it goes out
+    while owner sign-ups are open under the hold (D-GOLIVE-SIGNUP), like the
+    sign-in mail it warns about. Otherwise it is held and kept as before."""
+    from core.email import is_signin_mail, signin_mail
+
+    return signin_mail(is_signin_mail() or (active() and signups_open()))
+
+
+def _account_mail() -> bool:
+    """The message being sent is account mail while sign-ups are open."""
+    from core.email import is_signin_mail
+
+    return is_signin_mail() and signups_open()
 
 
 # --- Who still gets messages ---------------------------------------------------------------
@@ -337,6 +375,10 @@ def hold_emails(messages) -> list:
     delivery record. Messages are already tagged (``core.email.tag``)."""
     if not active():
         return list(messages)
+    if _account_mail():
+        # G1: sign-ups are open and this is account mail (codes, invitations,
+        # account notices): it reaches whoever it is addressed to.
+        return list(messages)
     out, held = [], []
     for message in messages:
         if _inbox_test(message):  # the association's own inbox, one address
@@ -450,8 +492,13 @@ def wrap_sms(inner):
             self.available = inner.available
 
         def send(self, to: str, body: str) -> SendResult:
-            if active() and not number_allowed(to):
-                from core.email import _about, is_signin_mail
+            # G1: with sign-ups open, a code to confirm a login's number and
+            # sign-in texts pass the hold.
+            from core.email import is_signin_mail
+
+            account = signups_open() and (_for_login.get() is not None or is_signin_mail())
+            if active() and not account and not number_allowed(to):
+                from core.email import _about
 
                 about = _about.get()
                 rows = note_held(TEXT, kind="text", area=_area(about) if about else "text")
@@ -486,8 +533,8 @@ def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
 
 def holds_code(user) -> bool:
     """A sign-in code by phone for this login is held (counted)."""
-    if not active() or user_allowed(user):
-        return False
+    if not active() or user_allowed(user) or signups_open():
+        return False  # G1: sign-ups open, phone sign-in codes pass
     rows = note_held(CODE, kind="signin_code", area="phone_signin")
     _keep("keep_none", rows, reason="signin")  # a code expires: never kept
     return True
@@ -497,7 +544,7 @@ def refuse_paper(*, live: bool, service: str, error=None) -> None:
     """Live paper mail is refused while the hold is on (test mode mails
     nothing and still works). Counted. ``error()`` makes the exception
     raised (default MailHoldError with the plain words)."""
-    if live and active() and not _prelaunch_paper():
+    if live and active() and not _prelaunch_paper() and not _home_letter_paper():
         rows = note_held(PAPER, kind="paper", area=service)
         # The mailing being sent (print_mail.send's paper_context), to send it
         # again through the service if the board chooses to (D178).
@@ -529,7 +576,58 @@ def paper_context(mailing_id: int, *, category_id=None, receipt=True, double_sid
 def paper_refused(live: bool = True, mailing_id=None) -> bool:
     """``mailing_id``: the mailing about to be sent (a released pre-launch
     send's mailing passes, D-PRELAUNCH)."""
-    return bool(live) and active() and not (mailing_id and _prelaunch_paper(mailing_id))
+    if not (bool(live) and active()):
+        return False
+    if mailing_id and _prelaunch_paper(mailing_id):
+        return False
+    return not _home_letter_paper(mailing_id)
+
+
+# G2: the home sign-up letters while sign-ups are open.
+_home_letters: ContextVar[bool] = ContextVar("mailhold_home_letters", default=False)
+
+
+@contextlib.contextmanager
+def home_letters():
+    """Home sign-up letters are being sent inside the block
+    (``accounts.rollout.mail_letters``): the service may be used for them
+    while sign-ups are open. The send itself is checked again by its
+    mailing (``_home_letter_paper``)."""
+    token = _home_letters.set(True)
+    try:
+        yield
+    finally:
+        _home_letters.reset(token)
+
+
+HOME_LETTER_KIND = "invitation"  # comms.document_send's kind for a home letter
+
+
+def _home_letter_paper(mailing_id=None) -> bool:
+    """A home sign-up letter while sign-ups are open (G2): read from the
+    mailing being sent (its document is an invitation letter), or, before
+    any mailing exists, from ``home_letters``."""
+    if not signups_open():
+        return False
+    if mailing_id is None:
+        found = _paper.get()
+        mailing_id = found["mailing_id"] if found else None
+    if not mailing_id:
+        return _home_letters.get()
+    try:
+        from comms.models import Mailing
+
+        with system_access("mail hold: home letter"):
+            values = (
+                Mailing.objects.filter(pk=mailing_id)
+                .values_list("shared_values", flat=True)
+                .first()
+            )
+    except Exception as exc:  # unreadable: refuse
+        logger.warning("mailhold.home_letter_unreadable", extra={"exc_type": type(exc).__name__})
+        return False
+    spec = (values or {}).get("document") or {}
+    return isinstance(spec, dict) and spec.get("kind") == HOME_LETTER_KIND
 
 
 # --- The banner, System status, the Setup guide --------------------------------------------
@@ -568,6 +666,8 @@ def status() -> dict:
         "count": held_count() if on else 0,
         "by_channel": held_by_channel() if on else {},
         "allowed": len(allowed_user_ids()),
+        "signups_open": signups_open(),
+        "signups_changed_at": row.signups_changed_at,
     }
 
 
@@ -646,6 +746,10 @@ def switch_on(*, actor, request=None) -> None:
         row.save(update_fields=["on", "since", "changed_at", "changed_by"])
         request_cache.forget("mailhold.")
         _audit(actor, request, on=True, held=0, alone=False)
+        # G1: holding mail again closes sign-ups too (the board is told once).
+        from comms import signups
+
+        signups.close(actor=actor, request=request, quiet=True)
         _tell_board("mail_hold_on")
 
 

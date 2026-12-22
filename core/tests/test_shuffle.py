@@ -23,7 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def _item(nodeid, cls=None):
     path, _, _rest = nodeid.partition("::")
     module = SimpleNamespace(__name__=path[:-3].replace("/", "."))
-    return SimpleNamespace(nodeid=nodeid, path=path, module=module, cls=cls)
+    return SimpleNamespace(
+        nodeid=nodeid, path=path, module=module, cls=cls, get_closest_marker=lambda name: None
+    )
 
 
 class _A:

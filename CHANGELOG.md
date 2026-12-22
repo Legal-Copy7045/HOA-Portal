@@ -11,6 +11,230 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.158.0 — 2026-12-22
+
+The second set of fixes from the review of the whole code base: automatic payments, the books, backups, letters sent through the print-and-mail service, and security notices while owner sign-ups are open.
+
+### Changed
+
+- The confirmation shown before recording a violation notice says that the owner gets nothing until the letter is sent.
+- A reservation's purpose is shown only to the home, the board and the manager, and the form says so.
+
+### Fixed
+
+- An automatic payment that never reached the payment service is told to the payer and tried again on their new payment method; one from before an owner turned automatic payments off is never charged to a later set-up.
+- Automatic payments set up between the due day and the first portal charge day keep their second try.
+- A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
+- Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
+- A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
+- A credit proposed for an empty home never goes to a later owner.
+- The books export uses the association's official basis and keeps both files when two vendors use the same invoice number; a bank account can sit only on an asset account; amount fields refuse a misplaced comma.
+- A failed or refused backup no longer stands in for the day's scheduled one, and a cut-off archive never replaces a stored file.
+- A recovery kit made before a key change shows as out of date, and a restore drill that leaves out a check counts as failed.
+- The sender of the annual board letter is offered Approve when the approval rules let one member finish it alone.
+- A vote described as a capital improvement under the spending limit is no longer refused as one over it.
+- An empty setting for strict secure connections gets the one-year default instead of stopping the portal from starting.
+
+### Security
+
+- Security notices about a changed sign-in, password, suspension or contact detail reach owners at once while sign-ups are open during the pre-launch message hold.
+- Someone who leaves the deed keeps no access through an earlier record as an authorized contact, also when a planned end is brought forward.
+- A full architectural approval given at a board meeting needs the township permit on file, as every other approval does.
+- A board member never cancels the installments of a special assessment levied on their own home and only some others, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
+- A second approver of a charge-back passes a fresh sign-in check when the approval rules ask for it.
+- The database role check also refuses a role that owns a schema, may run programs on the server or was switched to from another role; the role's rights are set in one step.
+- File exports can be read only by the account that made them, and a file import that stops part way is recorded.
+- The off-site lock test no longer takes a network failure for a lock, and update logs hide secrets whose names are in quotes.
+
+### Maintenance
+
+- The privacy check on code changes reads quoted file names and unusual line endings.
+- Tests for every fix above, and their catalogue entries.
+
+## 0.157.0 — 2026-12-22
+
+Security and privacy fixes across sign-in, account recovery, suspensions, meetings, documents, payments and payouts, from a review of the whole code base.
+
+### Fixed
+
+- Restoring the portal from a backup, and the restore drill from the off-site copy, work again: they were refused for every backup made since 0.101.0 because a signed file was left behind. A large backup is also read to its end before it is accepted. No backup was changed or lost.
+- A sale recorded ahead of its date keeps the home's contacts and their access until that date; a removed co-owner keeps their end date after the others sell.
+- Bounce polling records each failure, and the bounce check turns red once polling has been failing for a while.
+- Emailed replies to the inbox have quoted text and signatures trimmed, and automatic replies are filed without adding a message to the thread.
+- The inbox page says why an email was not checked.
+- A meeting's published decision is its own, never a later meeting's, and approved executive-session minutes go into the minutes document already attached instead of a second copy.
+- A malformed "I'm here" code is refused as a bad request instead of an error page.
+- A capped activity log export says that rows are missing.
+- The walk and the System administration guide follow the System administration page's current names.
+
+### Security
+
+- Home sign-up never makes a login that holds a role or is another home's contact from a typed address, never offers an owner who holds a role, and checks a co-owner link again when it is accepted.
+- Phone sign-in: board and staff can never enroll, the line check refuses before any code is sent, every privileged role is held back, and a removed passkey no longer lifts the guard.
+- Account recovery resets and shortened recoveries are proposed and approved only by board members, never for their own household, with the check and reason required; a used replacement code never brings back an older locked one.
+- Suspensions: only the board and the sysadmin suspend, only the board confirms, lifts and removes, and a board member whose only sign-in method is still waiting does not count.
+- The keep-logins export carries scheduled role ends and holds only the owners' file; the break-glass enrollment counts only board members who can sign in now.
+- Activity logs withhold private items from the auditor and the sysadmin log, and a topic request follows its agenda item's privacy.
+- Executive-session actions on a public agenda item stay in the board-only part of the minutes, live minutes cannot be published around the board's approval, and the chair's "Not present" wins over a device check-in until the member votes on their own device.
+- A buyer never reads the seller's topic requests, earlier violation notice messages or late account entries; a notice sent after a sale is the buyer's.
+- Amendment ballot copies: a co-owner who joins later never sees how the home voted, and a recovered copy belongs to the owner who made it.
+- The president's letter pages are closed to owners and the manager, and phone numbers written with spaces or brackets are caught.
+- A signed copy keeps its source document's per-member restrictions; a new version of a listed document open to owners cannot be uploaded as board only.
+- Uploads refuse office files that can run or fetch code, encoded relationships and parts too large to check; stored file names always end in the checked extension; CSV cells never start a formula.
+- Invoice approvals ask for the approval rules' fresh check when it is on; switching the help assistant on asks for it too.
+- A board member never confirms a deposit match on their own account, and a board member a vendor names never prints, clears or voids that vendor's checks; claim receipt downloads are audited.
+- A payer who loses access to a home during automatic payment set-up does not replace the home's automatic payment.
+- A saved worker-only secret is never sent to a new host; the test phone number is set only by a sysadmin, and a key export refuses when saved keys cannot be read.
+- The help assistant keeps no unknown name for the board and never puts board-only text into an owner-visible document.
+- Inbox: another owner's code links only the real sender, and the generic agree checks the address approval permission; bounce headers are read in linear time.
+- Masked copies mask board-written FAQ answers and event titles; approval rules are changed only by those allowed, and a sysadmin's amount change applies.
+
+### Maintenance
+
+- Tests for every fix above, and their catalogue entries.
+
+## 0.156.0 — 2026-12-22
+
+A maintenance release: the automatic checks before each release take less time, with every test still run in full every week. Nothing changes on the portal's pages.
+
+### Maintenance
+
+- The tests a change affects run first inside the one full test run, and the longest tests start first, so the test suite is no longer collected twice.
+- A release's correction, after a full run on the same release, reruns the earlier failures, the tests it affects and the guards; a change to anything shared, or any doubt, runs every test.
+- A pull request that is not a release checks a sample of pages for menu mode, lot-number wording and the waiting strip, always with the pages of the areas it changes and any that failed last time; releases and the weekly run check every page.
+- The tests that rebuild the whole demo community run on a pull request only when demo code changes, and always in the weekly run.
+
+## 0.155.0 — 2026-12-22
+
+Owners can sign up and set up their payments before the portal takes any money: the board can open sign-ups while other mail is still held, nothing is due or charged before the first portal charge day, opening balances can be loaded, and every automatic payment can be paused at once.
+
+### Added
+
+- The Pre-launch message hold page has Open sign-ups: one board member asks with a fresh check and a different board member agrees; sign-in codes, invitations, account set-up messages, recovery links and phone codes then reach owners while statements, notices and announcements stay held.
+- With sign-ups open, home sign-up letters go out through the print-and-mail service; no other letter passes the hold.
+- A board member or a sysadmin can close sign-ups at once; holding mail again closes them too, and the board is emailed when sign-ups open or close.
+- A new cited rule sets the first portal charge day; before it no monthly charge is posted for an earlier month, automatic payments charge nothing and no payment of any kind is taken.
+- Owners read that nothing is due yet, with the date of their first payment through the portal, on My account, on the dashboard and on the setup wizard's payment step.
+- Finance has Opening balances: a spreadsheet file is checked in a dry run, sent by one board member with a citation and posted by a different board member as charges and credits dated the as-of day; a home is never loaded twice and neither board member posts their own home.
+- Online payments has Pause all automatic payments: one board member pauses with a reason and a fresh check, a different board member resumes, and owners on automatic payments see a line on My account.
+
+### Fixed
+
+- Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
+- The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
+- The month's comparison with the print-and-mail service's bill now counts board letters mailed through the service, so their postage is never entered twice.
+
+### Security
+
+- Sign-in codes by phone work while the phone company service has not yet approved the SIM swap and reassigned number checks for the account: those two checks are skipped, named in the audit log and on Keys and connections, and used by themselves once approved; internet phone numbers are always refused.
+
+## 0.154.0 — 2026-12-22
+
+Signers can add a picture of their signature, the board writes, agrees, signs and mails letters to outside people and companies in the portal, and anyone holding a signed PDF can check it on a Verify page without signing in.
+
+### Added
+
+- My profile has a My signature page where a signer saves a signature picture: their name in one of four handwriting styles, or a signature drawn with a finger or the mouse.
+- The signing page offers the saved signature, a handwriting style, a drawing for this document only, or the typed name only; the picture goes on the certificate page and in the signer's spot on the document.
+- For an uploaded document, the sender chooses whether signatures go on the certificate page only or also at the bottom left or right of the last page.
+- Association, Board letters lets the board write a letter with a recipient, address, subject, body and up to six signers, named by office or by board member.
+- Board members comment on a letter, and another board member agrees the newest version; a change makes a new version that needs agreeing again, and only agreed wording goes for signing.
+- A signed board letter is mailed First-Class, certified, or certified with return receipt through the mail service, or downloaded to print and marked mailed by hand.
+- A public Verify page checks a signed PDF or the code printed on its certificate page without signing in, and answers only whether it is genuine; for a genuine file it shows the title, the signers' names and offices and the date.
+
+### Changed
+
+- The consent to sign electronically now says the signer types their full name while signed in to their own account, which is what happens; signatures already given keep the wording they agreed to, and the certificate page prints each wording its signers agreed to.
+- Signature pictures are drawn at the size of a pen signature on letters, documents and the certificate page completed from now on.
+- Board letters place the signature blocks side by side, as many to a row as fit, in signer order; a block never splits across a page.
+
+### Security
+
+- The Verify page reads an uploaded file in memory only, checks its size and the visitor's rate before reading it, and shows no personal details beyond the signers' names and offices.
+- A drawn signature is sent as numbers only and redrawn by the server, so no image from the browser is opened.
+
+### Maintenance
+
+- The dependency audit ignores one image-library advisory that has no fixed version and does not affect the portal, until January 15, 2027.
+
+## 0.153.0 — 2026-12-22
+
+Scanned governing documents are now read by the portal and checked by the board, any meeting can be run live, amendment ballots are easier to draft and to read, and joining an online meeting opens the video link.
+
+### Added
+
+- Scanned governing documents are read twice in the background, once by text recognition and once by the AI service, and compared word by word; the board checks each line where the two readings disagree against a picture of the page, and only agreed or checked text is used by the help assistant, search and the amendment tools.
+- A scanned document gets a searchable copy as its next version, with the text added over the unchanged page pictures.
+- The Governing documents step shows each scan's reading, the lines left to check, and Read the scanned pages again when a reading was incomplete.
+- Owners' (annual and special) and committee meetings can be run on the live page, with their typed agenda, attendance, notes, the owners' quorum of homes and the meeting's votes, elections and amendment ballots; the board takes no motions and holds no executive session there.
+- Word it as a motion asks the AI service to phrase a typed topic as a formal motion in the box for the board to edit, with names and addresses left out and amounts and dates kept.
+- Download the booklet on an amendment ballot gives a color booklet with a cover, At a glance and one amendment per page; mailed ballots carry a black-and-white edition.
+- Each amendment may carry a one-line summary, used on the booklet, the ballot page and the voting page.
+- The chair can bring forward several agenda items at once, up to 20; either all are brought forward or none.
+
+### Changed
+
+- The amendment form asks first what the change does (change, rewrite, strike, add or move) and then shows only the boxes that kind of change needs; a move goes to the other document and may also reword the section.
+- A section moved and reworded says so plainly on the owners' page, the booklet, the paper ballot, the cover letter and the signed copy; a section moved without changes says it moves word for word.
+- The voting page follows the booklet's layout, with At a glance links and large For and Against buttons.
+- When the portal has no sections of a governing document, the amendment ballot says exactly why, with a link to fix it, and for a scan says where the portal's reading of it stands.
+- Before the meeting's notice is sent, and while there is still time, opening an amendment ballot shows the date the notice must go out as a step to do rather than an error.
+- The vote form no longer has a separate box for amending the Bylaws; the vote type Amend the Bylaws carries those rules.
+- Minutes of an owners' or committee meeting are titled with the meeting's kind, and only board meetings table items.
+
+### Fixed
+
+- Join online opens the meeting's video link in a new tab instead of a blank page.
+- Marked changes in an amendment keep the spaces between words.
+- The booklet keeps paragraph and clause breaks and wraps long headings.
+
+### Security
+
+- The text recognition tools run only on board-uploaded files that passed the malware scan, in the background worker, with fixed arguments, time limits and no shell; page pictures are served privately to the board only.
+
+### Maintenance
+
+- The server image adds the text recognition tools.
+- Tests for scanned documents, live owners' and committee meetings, the amendment form, the booklet and motion wording, and person-only checks for each.
+
+## 0.152.0 — 2026-12-21
+
+Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
+
+### Added
+
+- System administration has a Sign-in insights page for sysadmins: failed sign-ins by reason, per day, by network and country, with a verdict of likely friction or likely attack, and counts only for homeowners.
+- Sign-in insights lists board and staff who still have a password, with their other ways in, and homeowners as a count; Remove password and Remove all passwords remove a password only where another way in remains, after a fresh check, emailing each person and recording it in the audit log.
+- After signing in without a passkey on a device that can make one, the page asks once whether to add a passkey on this device; Not now is remembered on that browser.
+- My profile, Sign-in and security, has Add a passkey as its first button; board members and staff with only one passkey or app see Add a backup way to sign in.
+- Owners may tick Remember this device for 90 days after an emailed code and their app or text code; on that browser the emailed code alone then signs them in.
+- Two new board rules set how long owners stay signed in and how long a device is remembered, each 90 days by default.
+- Whoever runs the server can make a one-time sign-in link from the server console for a sysadmin who has lost every sign-in method; the person and the board are emailed and it is recorded in the audit log.
+- Every kind of failed sign-in step is recorded with the country, including unknown email addresses, wrong emailed codes, wrong app codes and refused or canceled passkeys.
+
+### Changed
+
+- Nobody is offered a password at sign-up, the first sysadmin included; sign-up adds a passkey, an authenticator app or, for owners where the board allows it, text codes, and the first sysadmin's setup asks for a second method as a backup. Passwords set earlier keep working.
+- Owners stay signed in for 90 days from their last visit; board members and staff are unchanged.
+- An emailed sign-in code lasts 15 minutes and allows 5 tries; 10 wrong passwords for one email from one connection lock it out for 15 minutes.
+- Set up payments is a dashboard to-do from the start and on every visit while automatic payments can be set up for an owner's home and are not on; it cannot be snoozed or hidden, it leads the helper's welcome, and the last owner setup screen has a Set up payments button when the step was skipped.
+- New owners see no other setup reminder right after the owner setup steps; from a visit about eight hours later the dashboard shows one item, Finish setting up with the number of steps left, naming up to three of them, with Not now (30 days) and Don't show again.
+- Owners get no separate to-do about a backup sign-in; a passkey or authenticator app stays an optional setup step.
+- The helper's welcome points to Finish setting up after Set up payments.
+- The statement email's automatic payment line goes only to homes without automatic payments.
+- A skipped payment step shows no check mark on the owner setup done page.
+- The helper's welcome card is full width, and Other sign-in options on the sign-in page is lighter, with the site's chevron.
+
+### Security
+
+- Any change to a login's passkeys, apps, recovery codes, password or phone codes forgets every remembered device, and a passkey or app added from a remembered or phone-code session starts working after 24 hours, with an email.
+- Board members and staff are never remembered on a device and never get the longer owner session; a new board or staff role shortens a long session to the usual 12 hours within 15 minutes.
+
+### Maintenance
+
+- Tests for passwordless sign-up, remembered devices, sign-in insights, password removal, the console sign-in link and the Finish setting up item, with person-only checks for the passkey prompt and the console link.
+- The administrator guide, server runbook and installer say to press Continue without a password and add a second sign-in method.
+
 ## 0.151.0 — 2026-12-21
 
 The weather page gains a radar map and the dashboard weather card flags weather alerts, each statement carries one QR code with an email note worded for the home, and the server keeps its tunnel connector and other software up to date with automatic recovery.

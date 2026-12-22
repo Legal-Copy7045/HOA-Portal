@@ -31,6 +31,34 @@ from community.terms import term_text
 from core import policy
 
 ALL = "all"  # the HelpMark key that hides the whole checklist
+# "Not now" on the dashboard's Finish setting up item (owner 2026-12-21, "as frictionless as
+# possible"): a mark keyed by the day hides it for SNOOZE_DAYS, then it comes back.
+SNOOZE = "snooze:"
+SNOOZE_DAYS = 30
+# Owner 2026-12-21 ("delay some of the messages to a later sign-in"): no Finish setting up
+# item in the visit where the owner setup wizard was finished (no sign-in since); it waits
+# for their next sign-in.
+
+
+HOLD_HOURS = 8
+
+
+def first_visit(user, now=None) -> bool:
+    """Owner 2026-12-21 ("delay some of the messages to a later sign-in"): Finish setting up
+    waits while the owner setup steps were finished less than HOLD_HOURS ago, so the visit
+    that ran them ends without one more ask. Timed, not by sign-in (stand-in SIR-1101): an
+    owner stays signed in for 90 days, so a later visit rarely starts with a sign-in."""
+    from community import owner_setup
+
+    if not getattr(user, "is_authenticated", False):
+        return False
+    finished = owner_setup.finished_at(user)
+    if finished is None:
+        return False
+    now = now or timezone.now()
+    return now - finished < datetime.timedelta(hours=HOLD_HOURS)
+
+
 DISMISSIBLE = frozenset({"texts", "autopay"})
 # Pages opened from the checklist that count as the step done.
 OPENABLE = {"board": "board_and_committees"}
@@ -144,15 +172,29 @@ def _signin_step(user) -> Step:
 
     strong = _strong_methods(user)
     skipped = strong == 1 and reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    # Owner 2026-12-21: homeowners are never nagged about sign-in, so for them it is an
+    # optional step here (no to-do of its own); board and staff keep the My items reminder.
+    owner_side = reminders.may_dismiss(user)
+    if strong == 0:
+        title, detail = (
+            "Add a passkey or authenticator app",
+            "Safer and quicker than a code by text: your fingerprint, face or screen lock.",
+        )
+    else:
+        title, detail = (
+            "Add a backup sign-in method",
+            "A second passkey (on another phone or computer) or an authenticator app, so "
+            "losing one device never locks you out.",
+        )
     return Step(
         "signin",
-        "Add a backup sign-in method",
-        "A second passkey (on another phone or computer) or an authenticator app, so "
-        "losing one device never locks you out.",
+        title,
+        detail,
         reverse("mfa_index"),
         strong >= 2 or skipped,
         "Sign-in and security",
-        in_my_items=strong == 1,
+        in_my_items=strong == 1 and not owner_side,
+        optional=owner_side,
         skipped=skipped,
     )
 
@@ -496,8 +538,9 @@ def _has_asked(user) -> bool:
     )
 
 
-def _autopay_step(user, roles, marks, request) -> Step | None:
-    from community.models import HelpMark
+def _autopay_offer(user, roles, request) -> tuple[list, bool] | None:
+    """(this owner's payable homes, automatic payments on for one of them), or None where
+    the step is not offered."""
     from payments.autopay import OFF, autopay_enabled, state
     from payments.checkout import payable_lot_ids
 
@@ -508,10 +551,27 @@ def _autopay_step(user, roles, marks, request) -> Step | None:
         return None
     from community.models import Account
     from core.scoping import system_access
+    from payments.models import AutopaySetup, SetupState
 
     with system_access("own checklist autopay"):
         accounts = list(Account.objects.filter(lot_id__in=lots, closed_on__isnull=True))
-    on = any(state(a.pk).status != OFF for a in accounts)
+        # A bank account waiting for its verification counts as set up (stand-in SIR-501:
+        # "Autopay: Being set up" elsewhere; asking again would start a second set-up).
+        waiting = AutopaySetup.objects.filter(
+            account__in=accounts, state=SetupState.WAITING
+        ).exists()
+    # Link a home that has an open account (stand-in SIR-503: the autopay page 404s without).
+    with_account = sorted({a.lot_id for a in accounts}) or lots
+    return with_account, waiting or any(state(a.pk).status != OFF for a in accounts)
+
+
+def _autopay_step(user, roles, marks, request) -> Step | None:
+    from community.models import HelpMark
+
+    offer = _autopay_offer(user, roles, request)
+    if offer is None:
+        return None
+    lots, on = offer
     return Step(
         "autopay",
         term_text("Pay {terms} automatically"),
@@ -590,11 +650,11 @@ def for_dashboard(user, request=None) -> Checklist | None:
 
 
 def _for_dashboard(user, request=None) -> Checklist | None:
-    if not enabled_for(user, request) or not in_window(user):
+    if not enabled_for(user, request) or not in_window(user) or first_visit(user):
         return None
     from community.models import HelpMark
 
-    if (HelpMark.Kind.DISMISSED, ALL) in _marks(user):
+    if (HelpMark.Kind.DISMISSED, ALL) in _marks(user) or snoozed(user):
         return None
     found = for_user(user, request)
     if found is None or found.complete:
@@ -602,28 +662,138 @@ def _for_dashboard(user, request=None) -> Checklist | None:
     return found
 
 
-def my_items(user, request=None) -> list:
-    """One My items entry while the dashboard card shows, counting only the
-    steps My items does not already ask for."""
+def snoozed(user, today: datetime.date | None = None) -> bool:
+    """ "Not now" was pressed within the last SNOOZE_DAYS days."""
+    from community.models import HelpMark
+
+    today = today or timezone.localdate()
+    for kind, key in _marks(user):
+        if kind == HelpMark.Kind.DISMISSED and key.startswith(SNOOZE):
+            try:
+                day = datetime.date.fromisoformat(key[len(SNOOZE) :])
+            except ValueError:
+                continue
+            if 0 <= (today - day).days < SNOOZE_DAYS:
+                return True
+    return False
+
+
+SHORT = {  # in the order the summary names them
+    "contact": "your contact details",
+    "notices": "how you get notices",
+    "autopay": "automatic payments",
+    "signin": "a passkey",
+    "home": "your home's details",
+}
+
+
+def autopay_on(user, request) -> bool | None:
+    """Automatic payments on for one of this owner's homes (a skipped step does not count),
+    or None where the step is not offered (stand-in SIR-1105: the wizard's done page)."""
+    from core import policy
+
+    offer = _autopay_offer(user, policy.roles_for(user), request)
+    return None if offer is None else offer[1]
+
+
+PAY_KEY = "autopay"
+
+
+def payment_url(user, request=None) -> str:
+    """Owner 2026-12-21 ("There needs to be an ability to pay, that's the most important
+    piece"; "setup payment and not surpress it to future activities"): the Set up payments
+    link while automatic payments can be set up for one of this owner's homes and are on for
+    none, else "". Never held back: not by the Finish setting up wait (HOLD_HOURS), Not now,
+    Don't show again, or a skipped Paying step or getting-started step."""
+    offer = _autopay_offer(user, policy.roles_for(user), request)
+    if offer is None:
+        return ""
+    lots, on = offer
+    return "" if on else reverse("autopay", args=[lots[0]])
+
+
+def payment_item(user, request=None):
+    """My items' Set up payments entry (a dashboard to-do on every visit, no Not now or
+    Don't show again), or None."""
     from core.my_items import HOME, Item
 
+    url = payment_url(user, request)
+    if not url:
+        return None
+    return Item(
+        "My home",
+        "Set up payments",
+        term_text("Each month's {term} paid automatically from a saved bank account or card."),
+        url,
+        "warning",
+        nav="",
+        side=HOME,
+        action_label="Set up",
+        action_url=url,
+    )
+
+
+def _finish_left(found: Checklist) -> list[Step]:
+    """The steps the Finish setting up item counts: payments have an item of their own."""
+    return [s for s in found.waiting if not s.in_my_items and s.key != PAY_KEY]
+
+
+def finish_shows(found: Checklist | None) -> bool:
+    """The Finish setting up item shows: a step that is not optional waits (payments
+    aside)."""
+    return found is not None and any(not s.optional for s in _finish_left(found))
+
+
+def summary(found: Checklist) -> tuple[int, str]:
+    """(steps left, a short "contact details, automatic payments and a passkey" line) for
+    the one Finish setting up item: the steps that set something up first, the reading
+    ones after (owner 2026-12-21: one combined, dismissible item)."""
+    left = _finish_left(found)
+    keys = {s.key for s in left}
+    backup = any(s.key == "signin" and s.title.startswith("Add a backup") for s in left)
+    named = [
+        "a backup sign-in" if key == "signin" and backup else words
+        for key, words in SHORT.items()
+        if key in keys
+    ][:3]
+    if not named:
+        named = [s.title[0].lower() + s.title[1:] for s in left[:2]]
+    if len(named) > 1:
+        line = ", ".join(named[:-1]) + " and " + named[-1]
+    else:
+        line = named[0] if named else ""
+    return len(left), (line[0].upper() + line[1:]) if line else ""
+
+
+def my_items(user, request=None) -> list:
+    """Set up payments while automatic payments can be set up and aren't (never held back
+    or hidden, owner 2026-12-21), then one Finish setting up entry while the dashboard card
+    shows, counting only the steps My items does not already ask for, payments aside."""
+    from core.my_items import HOME, Item
+
+    out = []
+    try:
+        pay = payment_item(user, request)
+    except Exception:  # payments unavailable: the rest of the list still shows
+        pay = None
+    if pay is not None:
+        out.append(pay)
     found = for_dashboard(user, request)
-    if found is None:
-        return []
-    left = [s for s in found.waiting if not s.in_my_items and not s.optional]
-    if not left:
-        return []
+    if not finish_shows(found):
+        return out
+    count, line = summary(found)
     return [
+        *out,
         Item(
             "My home",
-            "Finish getting started",
-            f"{found.done} of {found.total} steps done. Next: {left[0].title.lower()}",
+            f"Finish setting up · {count} left",
+            line,
             reverse("getting_started"),
             "info",
             icon="check-circle",
             nav="",
             side=HOME,
-        )
+        ),
     ]
 
 
@@ -654,6 +824,9 @@ def act(user, action: str, request=None) -> str | None:
         mark(user, K.DISMISSED, action[len("dismiss_") :])
     elif action == "hide_all":
         mark(user, K.DISMISSED, ALL)
+        return reverse("home")
+    elif action == "snooze":
+        mark(user, K.DISMISSED, SNOOZE + timezone.localdate().isoformat())
         return reverse("home")
     else:
         raise ValueError("Unknown step.")

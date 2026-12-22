@@ -144,6 +144,8 @@ def _files_readable() -> list[str]:
     return missing
 
 
+# Re-runs the whole demo seed (D-CI-HALF): on a pull request only when demo code changes.
+@pytest.mark.demo_rebuild
 def test_a_module_copy_holds_what_its_own_seed_would(django_db_setup, django_db_blocker):
     """The copy against a module's own seed, both from the run's migrated template:
     the same row count in every table, the same summary, every file readable."""

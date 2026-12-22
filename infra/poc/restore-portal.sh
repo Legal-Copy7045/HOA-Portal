@@ -163,7 +163,9 @@ if [ "$WHERE" = local ]; then
     exit 1
   fi
   # A copy, so the safety backup's clean-up of old backups cannot remove it.
-  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION; do
+  # MANIFEST.json (D137) is signed when the backup has one: without it the
+  # keyed checksum below refuses the backup.
+  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
     if [ -f "$DIR/$f" ]; then cp -- "$DIR/$f" "$SRC/$f"; fi
   done
 else
@@ -174,8 +176,12 @@ else
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --name "$STAMP-$f" >"$SRC/$f"
   done
-  "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --name "$STAMP-APP_VERSION" \
-    >"$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
+  # Older backups have neither; the keyed checksum refuses a backup whose
+  # signed manifest did not arrive.
+  for f in APP_VERSION MANIFEST.json; do
+    "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --name "$STAMP-$f" \
+      >"$SRC/$f" 2>/dev/null || rm -f "$SRC/$f"
+  done
 fi
 
 echo "==> Checking it was made with this server's key, at the time it says, and not altered"
@@ -190,7 +196,11 @@ echo "    Made by release ${LABEL:-unknown}; installed release ${INSTALLED:-unkn
 backup_release_ok "$LABEL" "$INSTALLED" || exit 1
 
 echo "==> Checking it decrypts"
-decrypt <"$SRC/db.dump.enc" | "${COMPOSE[@]}" exec -T postgres pg_restore -l >/dev/null \
+# pg_restore -l stops after the table of contents; the rest is read too, or a
+# large backup's openssl fails on the closed pipe and a good backup is refused.
+# shellcheck disable=SC2016 # $? and $rc are the container shell's
+decrypt <"$SRC/db.dump.enc" | "${COMPOSE[@]}" exec -T postgres \
+  sh -c 'pg_restore -l; rc=$?; cat; exit "$rc"' >/dev/null \
   || { echo "Refusing: the database in the backup does not decrypt or read." >&2; exit 1; }
 decrypt <"$SRC/files.tar.enc" | tar -tf - >/dev/null \
   || { echo "Refusing: the files in the backup do not decrypt or read." >&2; exit 1; }

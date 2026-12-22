@@ -43,6 +43,10 @@ def missed(now=None) -> dict | None:
     from ledger.models import AssessmentPostingCheck, PostingFailure
 
     status = services.auto_post_status(now)
+    from ledger import go_live
+
+    if go_live.period_before_first_charge(status["month"].year, status["month"].month):
+        return None  # G3: nothing is posted before the portal's first charge
     row = AssessmentPostingCheck.objects.filter(period=status["period"]).first()
     # A recorded failure counts at once; otherwise only after the 1st's run.
     failed = bool(row and row.failed_at and not status["complete"])

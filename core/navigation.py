@@ -345,6 +345,10 @@ SUBPAGES = {
     "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
+    # D-LETTERS: a letter's page and its writing pages open from Board letters.
+    "board_letters": ["board_letter", "board_letter_new", "board_letter_edit"],
+    # D-ESIGN-ART: My signature opens from My profile.
+    "my_profile": ["my_signature"],
     # The Annual Board Letter (D128): a year's letter and its sign-off page.
     "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
@@ -393,6 +397,8 @@ SUBPAGES = {
     "sysadmin_home": [
         "sysadmin_area",
         "helper_insights",
+        "signin_insights",
+        "password_purge",
         "system_status",
         "server_tasks",
         "ops_timeline",
@@ -487,6 +493,8 @@ SUBPAGES = {
         "investment_detail",
         # Go-live (D169): opening statements and possible double payments.
         "opening_statements",
+        # G4 (go-live plan): opening balances.
+        "ledger_opening_import",
         "double_payments",
     ],
 }
@@ -662,6 +670,15 @@ SECTION_HUBS = {
                 "signature",
                 "esign.view",
                 "Documents to sign and standing acknowledgments.",
+                False,
+            ),
+            # D-LETTERS: letters to people and companies outside the owner list.
+            (
+                "Board letters",
+                "board_letters",
+                "email",
+                "letters.view",
+                "Write a letter, agree the wording, sign it here and mail it.",
                 False,
             ),
         ],

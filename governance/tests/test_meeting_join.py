@@ -183,7 +183,7 @@ def test_the_join_page_shows_only_the_ways_the_meeting_has(w):
     online = _create(b, attend_mode="online", join_url=LINK)
     html = owner.get(reverse("meeting_join", args=[online.pk])).content.decode()
     assert "Join the online meeting" in html and 'data-testid="join-room"' not in html
-    assert LINK not in html  # opened only by the button's redirect
+    assert LINK not in html  # given only once the join is logged (owner 2026-12-20)
     both = _create(
         b,
         attend_mode="both",
@@ -203,24 +203,46 @@ def test_the_join_page_shows_only_the_ways_the_meeting_has(w):
 def test_joining_online_logs_the_person_then_opens_the_video_link(w):
     m = _started(_create(w["board"][0], attend_mode="online", join_url=LINK))
     owner = _client(w["owner"])
-    r = owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
-    assert r.status_code == 302 and r["Location"] == LINK
+    page = reverse("meeting_join", args=[m.pk])
+    r = owner.post(page, {"where": "online"})
+    # Owner 2026-12-20: never a redirect to the video link after a post (the site's
+    # form-action policy blocks it: an untitled blank page). The join page comes back with
+    # the link to open, now that the join is logged.
+    assert r.status_code == 302 and r["Location"] == page
+    html = owner.get(page).content.decode()
+    assert 'data-testid="join-open-video"' in html and f'href="{LINK}"' in html
+    assert 'target="_blank" rel="noopener noreferrer"' in html
+    # The page's script posts in the background and gets the link to open.
+    r = owner.post(page, {"where": "online"}, HTTP_X_REQUESTED_WITH="fetch")
+    assert r.status_code == 200 and r.json() == {"ok": True, "url": LINK}
     e = _events(m, w["owner"].person)[0]
     assert (e.kind, e.how, e.where) == ("joined", "join", "online")
     # Asking for the room at an online-only meeting is refused.
     r = owner.post(reverse("meeting_join", args=[m.pk]), {"where": "room"})
     assert r["Location"] == reverse("meeting_join", args=[m.pk])
-    assert len(_events(m, w["owner"].person)) == 1
+    assert len(_events(m, w["owner"].person)) == 1  # joining again while in logs nothing
+    # After I'm leaving, the page no longer offers the link (review SIR-504).
+    owner.post(reverse("meeting_leave", args=[m.pk]))
+    assert 'data-testid="join-open-video"' not in owner.get(page).content.decode()
 
 
 def test_joining_early_logs_nothing_and_an_ended_meeting_is_refused(w):
     m = _create(w["board"][0], attend_mode="online", join_url=LINK)  # five days ahead
     owner = _client(w["owner"])
-    r = owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
-    assert r["Location"] == LINK and not _events(m, w["owner"].person)
+    page = reverse("meeting_join", args=[m.pk])
+    r = owner.post(page, {"where": "online"}, HTTP_X_REQUESTED_WITH="fetch")
+    # Too early: nothing logged, so no link yet (review SIR-504, 2026-12-21).
+    assert r.status_code == 409 and r.json() == {"ok": False}
+    assert not _events(m, w["owner"].person)
+    r = owner.post(page, {"where": "online"})
+    assert r["Location"] == page
+    assert 'data-testid="join-open-video"' not in owner.get(page).content.decode()
     Meeting.objects.filter(pk=m.pk).update(status="cancelled")
-    r = owner.post(reverse("meeting_join", args=[m.pk]), {"where": "online"})
-    assert r["Location"] == reverse("meeting_join", args=[m.pk])
+    r = owner.post(page, {"where": "online"})
+    assert r["Location"] == page
+    r = owner.post(page, {"where": "online"}, HTTP_X_REQUESTED_WITH="fetch")
+    assert r.status_code == 400 and r.json() == {"ok": False}
+    assert LINK not in owner.get(page).content.decode()  # a canceled meeting offers no link
 
 
 def test_an_executive_sessions_join_page_is_the_boards_only(w):
@@ -415,3 +437,51 @@ def test_every_meeting_form_field_and_refusal_shows_on_the_board_agenda(client, 
     assert response.status_code == 400
     assert 'data-testid="meeting-form-errors"' in response.content.decode()
     assert "still ahead" in response.content.decode()
+
+
+def test_someone_in_the_room_who_opens_the_link_stays_in_the_room(w):
+    # Review SIR-515 (2026-12-21): the page never says "joining online" for a room check-in.
+    m = _started(
+        _create(
+            w["board"][0],
+            attend_mode="both",
+            join_url=LINK,
+            place="new",
+            street="1 Road",
+            town="Exampletown",
+            zip_code="19000",
+        )
+    )
+    owner = _client(w["owner"])
+    page = reverse("meeting_join", args=[m.pk])
+    owner.post(page, {"where": "room"})
+    r = owner.post(page, {"where": "online"}, HTTP_X_REQUESTED_WITH="fetch")
+    assert r.json() == {"ok": True, "url": LINK}
+    owner.post(page, {"where": "online"})
+    html = owner.get(page).content.decode()
+    assert "checked in in the room" in html and "counted as joining online" not in html
+    (e,) = _events(m, w["owner"].person)
+    assert e.where == "room"
+
+
+def test_someone_logged_by_phone_who_opens_the_link_is_told_phone(w):
+    # Review SIR-517 (2026-12-21): a phone attendance is never called joining online.
+    from governance import attendance_log
+    from governance.models_live import AttendanceHow, AttendanceWhere
+
+    m = _started(_create(w["board"][0], attend_mode="online", join_url=LINK))
+    attendance_log.log_join(
+        m,
+        w["owner"].person.pk,
+        AttendanceHow.PHONE,
+        where=AttendanceWhere.PHONE,
+        actor=w["board"][0],
+        own=False,
+    )
+    owner = _client(w["owner"])
+    page = reverse("meeting_join", args=[m.pk])
+    owner.post(page, {"where": "online"})
+    html = owner.get(page).content.decode()
+    assert "attending by phone" in html and "counted as joining online" not in html
+    (e,) = _events(m, w["owner"].person)
+    assert e.where == "phone"

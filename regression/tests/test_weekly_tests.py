@@ -34,7 +34,7 @@ def test_the_whole_suite_runs_weekly_and_posts_its_notice():
     notice = steps[names.index("Weekly tests notice")]
     assert names.index("pytest") < names.index("Weekly tests notice") < names.index("Test summary")
     assert notice["if"] == "always() && github.event_name == 'schedule'"
-    assert "regression/weekly_tests.py pytest-output.txt affected-output.txt" in notice["run"]
+    assert "regression/weekly_tests.py pytest-output.txt" in notice["run"]  # one run (D-CI-HALF)
 
 
 def test_the_list_names_failing_tests_by_id_only():

@@ -45,6 +45,13 @@ NOTICES = {
     "mail_hold_on": "The pre-launch message hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch message hold under Settings to see it.",
+    "signups_opened": "Sign-ups were opened while the pre-launch message hold is on: owners "
+    "now get their sign-in codes, invitations and account emails, and home sign-up letters may "
+    "go through the print-and-mail service. Statements, notices and everything else stay held. "
+    "Open Pre-launch message hold under Settings to see it.",
+    "signups_closed": "Sign-ups were closed: account emails and home sign-up letters to owners "
+    "are held again with everything else while the pre-launch message hold is on. Open "
+    "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
     "two board members approved one announcement, which is now emailed to the owners with an "
     "email address on file and queued on paper for the rest. Everything else stays held. Open "
@@ -128,6 +135,11 @@ NEXT = {
         "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "signups_opened": (
+        "mail_hold",
+        "nothing, if you expected it; if not, close sign-ups and talk to the board.",
+    ),
+    "signups_closed": ("mail_hold", "nothing, if you expected it."),
     "prelaunch_sent": (
         "owner_communications",
         "nothing, if you expected it; if not, talk to the board right away.",
@@ -157,6 +169,9 @@ URGENT_KINDS = frozenset(
         "mail_hold_on",
         # D-PRELAUNCH: an announcement went past the hold.
         "prelaunch_sent",
+        # G1: account mail passes the hold, or is held again.
+        "signups_opened",
+        "signups_closed",
     }
 )
 
@@ -183,6 +198,8 @@ SUBJECTS = {
     "mail_hold_off": "Mail to the community opened (pre-launch message hold off)",
     "mail_hold_on": "Pre-launch message hold switched back on",
     "prelaunch_sent": "Pre-launch announcement sent to owners",
+    "signups_opened": "Owner sign-ups opened",
+    "signups_closed": "Owner sign-ups closed",
 }
 
 
@@ -217,6 +234,38 @@ def read_governing_documents(reading_id: int) -> int:
     from community.docread import run_reading
 
     return run_reading(reading_id)
+
+
+@app.task(queue="maintenance")
+def read_scanned_document(reading_id: int) -> int:
+    """Read a scanned governing document twice (Tesseract through OCRmyPDF,
+    then Gemini), compare the readings and file the searchable copy
+    (D-SCAN-TEXT). Claimed once (queued to running), so a second run of the
+    same job does nothing."""
+    from community.scantext import run
+
+    return run(reading_id)
+
+
+@app.task(queue="maintenance", queueing_lock="refresh_assistant_library")
+def refresh_assistant_library() -> None:
+    """Rebuild the help assistant's library after a scanned document was read
+    or a line checked (D-SCAN-TEXT), so search and the amendment tools see it
+    without waiting for someone to ask the assistant. Cheap when unchanged."""
+    from community.assistant import ensure_library
+
+    ensure_library()
+
+
+@app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="scan_text_sweep")
+def scan_text_sweep(timestamp: int) -> int:
+    """Queue a reading of each listed governing document that is a scan and
+    has none yet (its malware scan just passed), or is due a retry
+    (D-SCAN-TEXT). Nothing to do is a few quick reads."""
+    from community.scantext import sweep
+
+    return sweep()
 
 
 @app.task(queue="email", retry=0)

@@ -68,8 +68,10 @@ _SPECS = [
     # sign-in (step 5)
     # D164: which second factor too (totp, webauthn, recovery_codes,
     # phone_sms, phone_call), never a number.
-    _spec("auth.login", "Signed in", "method", "factor"),
-    _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
+    _spec("auth.login", "Signed in", "method", "factor", "remembered_device"),
+    _spec(
+        "phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose", "checks_off"
+    ),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
     _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
@@ -83,8 +85,15 @@ _SPECS = [
         "text",
     ),
     _spec("auth.logout", "Signed out"),
-    _spec("auth.login_failed", "Failed sign-in"),
-    _spec("auth.lockout", "Sign-in locked out after repeated failures"),
+    _spec("auth.login_failed", "Failed sign-in", "country"),
+    _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),
+    # Owner 2026-12-21 (Sign-in insights): the other ways a sign-in fails.
+    _spec("auth.code_rejected", "Wrong or expired emailed sign-in code", "country", "last_attempt"),
+    _spec("auth.passkey_canceled", "Passkey canceled or timed out on the device", "country"),
+    _spec("auth.code_unknown_email", "Sign-in code asked for an email with no account", "country"),
+    _spec(
+        "auth.mfa_failed", "Wrong app code, recovery code or passkey at sign-in", "country", "type"
+    ),
     # D59: a login with no passkey or app was signed out (no setup window here).
     _spec(
         "auth.setup_window_closed", "Signed out: no passkey or app and no setup window", "reason"
@@ -126,6 +135,8 @@ _SPECS = [
     _spec("mfa.authenticator_removed", "Authenticator removed", "type"),
     _spec("mfa.recovery_codes_regenerated", "Recovery codes regenerated", "type"),
     _spec("password.changed", "Password changed or set"),
+    # D-SIGNIN-EASY (owner 2026-12-21): a sysadmin removed a login's password.
+    _spec("password.removed", "Password removed (another way in remains)", "bulk"),
     _spec("password.reset", "Password reset by email link"),
     # D58: the emailed reset link still needs the passkey, app or a recovery code.
     _spec(
@@ -436,6 +447,14 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    # Owner 2026-12-21: the break-glass one-time sign-in link (accounts.console_link).
+    _spec(
+        "signin.console_link_issued",
+        "One-time sign-in link made on the server",
+        "user_id",
+        "removed",
+    ),
+    _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
@@ -1853,6 +1872,13 @@ _SPECS = [
         "item_id",
         "from_meeting_id",
     ),
+    # Owner 2026-12-20: a topic worded as a motion by the AI (lengths only, never the text).
+    _spec(
+        "meeting.motion_worded",
+        "Motion worded by the AI",
+        "topic_chars",
+        "motion_chars",
+    ),
     # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item made a motion.
     _spec(
         "meeting.item_made_motion",
@@ -3056,6 +3082,15 @@ _SPECS = [
         "code",
     ),
     _spec(
+        "payments.autopay_not_sent",
+        "Automatic payment closed without being sent",
+        "lot_id",
+        "account_id",
+        "checkout_id",
+        "period",
+        "amount_cents",
+    ),
+    _spec(
         "payments.autopay_held",
         "Automatic payment held back: more than the board approved",
         "lot_id",
@@ -3403,6 +3438,24 @@ _SPECS = [
         "setup.governing_document_removed", "Governing document taken off the setup list", "kind"
     ),
     _spec("setup.document_reading_requested", "Governing documents sent for reading", "documents"),
+    # D-SCAN-TEXT: a scanned governing document read twice and checked (ids and counts only).
+    _spec(
+        "setup.scan_text_requested",
+        "Scanned governing document queued for reading",
+        "reading",
+        "version",
+        "again",
+    ),
+    _spec(
+        "setup.scan_text_done",
+        "Scanned governing document read",
+        "reading",
+        "outcome",
+        "readers",
+        "pages",
+        "to_check",
+    ),
+    _spec("setup.scan_line_checked", "Scanned text line checked", "reading", "line", "choice"),
     _spec(
         "setup.document_reading_done",
         "Governing documents read",
@@ -3671,8 +3724,9 @@ _SPECS = [
         "signers",
         "warnings",
         "standing",
+        "spots",
     ),
-    _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method"),
+    _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method", "picture"),
     _spec("esign.declined", "Signature declined", "envelope_id", "slot_id"),
     _spec("esign.signer_replaced", "Signer replaced", "envelope_id", "slot_id", "replaced_slot_id"),
     _spec("esign.cancelled", "Signature request canceled", "envelope_id"),
@@ -3686,6 +3740,42 @@ _SPECS = [
         "sealed",
     ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
+    # D-ESIGN-ART: a signature picture adopted (style code, never the picture).
+    _spec("esign.signature_adopted", "Signature picture saved", "adopted_id", "style", "saved"),
+    # D-LETTERS: board letters (ids and version numbers, never the recipient,
+    # the address or the text).
+    _spec("board_letter.created", "Board letter started", "letter_id", "version"),
+    _spec("board_letter.revised", "Board letter wording changed", "letter_id", "version"),
+    _spec("board_letter.commented", "Board letter commented on", "letter_id", "version"),
+    _spec("board_letter.agreed", "Board letter wording agreed", "letter_id", "version", "alone"),
+    _spec(
+        "board_letter.sent_for_signing",
+        "Board letter sent for signing",
+        "letter_id",
+        "version",
+        "envelope_id",
+        "signers",
+    ),
+    _spec(
+        "board_letter.closed",
+        "Board letter mailed or put aside",
+        "letter_id",
+        "how",
+        "mail_class",
+        "live",
+    ),
+    _spec(
+        "board_letter.cancel_failed",
+        "PostGrid did not confirm canceling a board letter",
+        "letter_id",
+        "count",
+    ),
+    _spec(
+        "board_letter.cancel_settled",
+        "Board letter confirmed canceled at PostGrid",
+        "letter_id",
+        "count",
+    ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
@@ -3703,6 +3793,37 @@ _SPECS = [
     # The test phone on Testers (b085): the setting's name only, never the number.
     _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
     _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
+    # Go-live early sign-up (D-GOLIVE-SIGNUP): settings and counts only.
+    _spec(
+        "comms.signups_changed",
+        "Owner sign-ups opened or closed during the pre-launch message hold",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "payments.autopay_pause_changed",
+        "Every automatic payment paused or resumed",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "ledger.opening_import_sent",
+        "Opening balances sent for a second board member",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
+    _spec(
+        "ledger.opening_import_posted",
+        "Opening balances posted",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
     # D173: the pre-launch message hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(

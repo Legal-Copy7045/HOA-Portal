@@ -89,6 +89,16 @@ def progress(user, *, create: bool = False):
     return row
 
 
+def finished_at(user):
+    """When this login's person finished the owner setup steps, or None (one query)."""
+    with system_access("owner setup: progress"):
+        return (
+            OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
+            .values_list("finished_at", flat=True)
+            .first()
+        )
+
+
 def due(user) -> bool:
     """Send this login to the wizard after sign-in setup: an owner on the
     deed who has not finished (or skipped through) it."""
