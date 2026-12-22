@@ -15,6 +15,8 @@ is described in `docs/claude/development.md` (Release notes).
 
 Live Stripe keys can be saved before live payments are allowed, clearer counts on the Invitations page, and fixes to volunteering, inspections, the weather page and voting emails.
 
+- Action needed: If the server's own settings hold `PAYMENTS_LIVE_ALLOWED=true`, that no longer allows live payments. After installing, a sysadmin switches on Allow live payments once on Keys and connections, when payments should start.
+
 ### Added
 
 - A live Stripe key can be tested and saved on Keys and connections at any time on the production portal, during setup mode too. No payment can be taken with it until Allow live payments is on, which still needs setup mode to have ended. The board is emailed when the key is saved and again when live payments are switched on.
@@ -22,6 +24,9 @@ Live Stripe keys can be saved before live payments are allowed, clearer counts o
 
 ### Changed
 
+- Only Allow live payments on Keys and connections lets live payments run. The server's own setting can hold them back but no longer allows them.
+- The switch page and an email to the board say what still happens after live payments are switched off: a payment page an owner already opened can be paid for up to 24 hours.
+- During a setup mode that two board members reopened, a new live Stripe key is refused.
 - The weather page shades night from each day's sunrise and sunset, calls a tiny amount a trace, starts the next hour from now, and says when the weather is not set up.
 - System administration area pages load only what they show, and a long two-person warning is folded.
 

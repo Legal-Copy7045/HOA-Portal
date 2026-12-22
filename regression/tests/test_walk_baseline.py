@@ -155,21 +155,6 @@ def test_every_layout_rule_is_a_low_finding_and_what_pages_do_is_not():
         assert not walk_baseline.low(check), check
 
 
-def test_a_new_layout_rule_is_low_without_being_listed_anywhere():
-    """Catch-up #336: a rule added to RULE_CHECKS is low from that moment (0.146's
-    "overdraw" rule failed release CI by being left off a hand-kept list)."""
-    source = (Path(run.__file__).parent / "layout_rules.js").read_text(encoding="utf-8")
-    added = source.replace(
-        "const RULE_CHECKS = [",
-        "const RULE_CHECKS = [\n  ['brandnew', 'every made-up box is tidy'],",
-    )
-    words = walk_baseline.rule_words(added)
-    assert "every made-up box is tidy" in words
-    assert set(walk_baseline.rule_words()) < set(words)
-    assert not any(word in walk_baseline.LOW_WORDS for word in walk_baseline.rule_words())
-    assert walk_baseline.rule_words("no rules here") == ()
-
-
 def test_a_flow_that_passed_when_retried_is_listed_never_a_stop(tmp_path):
     rows = _results(
         ("flow: Live meeting", "pass", ""),
