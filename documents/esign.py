@@ -395,7 +395,7 @@ def _actor_user(actor):
 
 # --- Signature pictures (D-ESIGN-ART) ------------------------------------------------------
 
-SPOT_W, SPOT_H = 150.0, 32.0  # a stamped signature's box, in points (a pen signature's size)
+SPOT_W, SPOT_H = 150.0, 24.0  # a stamped signature's box, in points (a pen signature's size)
 SPOT_EDGE, SPOT_FOOT = 54.0, 96.0  # side margin, and the box's foot above the page's edge
 SPOT_PRESETS = (
     ("", "On the certificate page only"),
@@ -575,7 +575,7 @@ def style_preview(actor, style: str) -> bytes:
     return signature_art.from_style(style, _signer_person(actor).display_name).png
 
 
-def _picture(event, height: float = 28.0):
+def _picture(event, height: float = 24.0):
     """The signature picture of a signature event as a certificate block."""
     from core.pdf import SignatureBox
     from documents import signature_art
@@ -587,7 +587,9 @@ def _picture(event, height: float = 28.0):
     except Exception:
         logger.exception("esign.picture_unreadable", extra={"event_id": event.pk})
         return None
-    return SignatureBox(logo=logo, width=180, height=height, line=False)
+    # The same printed scale as on the signed pages (signature_art.printed_size).
+    w, h = signature_art.printed_size(logo, 180, height - 2)
+    return SignatureBox(logo=logo, width=max(w, 40), height=max(h + 2, 16), line=False)
 
 
 def _stamps(st) -> list:
@@ -605,7 +607,10 @@ def _stamps(st) -> list:
         except Exception:
             logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
             continue
-        out.append((*s.slot.spot, logo))
+        page, x, y, w, h = s.slot.spot
+        # Printed at the pen scale, resting on the spot's foot at its left.
+        pw, ph = signature_art.printed_size(logo, w, h)
+        out.append((page, x, y, pw, ph, logo))
     return out
 
 

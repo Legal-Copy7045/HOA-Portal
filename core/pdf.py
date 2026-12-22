@@ -331,6 +331,108 @@ class SignatureBox:
                 raise ValueError(f"A signature box's {name} is {low} to {high} points.")
 
 
+def signature_picture(width_px: int, height_px: int, rgb: bytes, alpha: bytes, height_pt: float):
+    """A signature picture (D-ESIGN-ART) in the same pixel block as the logo,
+    so the one picture path draws both; made only by
+    ``documents.signature_art.logo_block`` from a PNG Pillow decoded."""
+    return LogoBlock(width_px, height_px, rgb, alpha, height_pt)
+
+
+@dataclass(frozen=True)
+class SignatureCell:
+    """One signer's block for a ``signatures`` paragraph: the empty box for
+    the signature, then the name (bold) and a smaller line under it (the
+    office). Owner 2026-12-21: signatures run across the page."""
+
+    box: SignatureBox
+    name: str
+    line: str = ""
+
+    def __post_init__(self):
+        if not isinstance(self.box, SignatureBox):
+            raise TypeError("A signature cell takes a SignatureBox.")
+
+
+@dataclass(frozen=True)
+class SignatureRow:
+    """One row of signature blocks, laid out by ``_lines``: each cell
+    ``width`` points wide with ``gutter`` between, the names and lines
+    already wrapped to the cell."""
+
+    cells: tuple
+    width: float
+    gutter: float
+    names: tuple
+    lines: tuple
+
+    @property
+    def box_height(self) -> float:
+        return max(c.box.height for c in self.cells)
+
+    @property
+    def height(self) -> float:
+        text = max(
+            len(n) * LEADING + len(t) * _SIG_SMALL_LEAD
+            for n, t in zip(self.names, self.lines, strict=True)
+        )
+        return self.box_height + 4 + text + _SIG_ROW_SPACE
+
+
+_SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
+
+
+def _signature_rows(cells: list, width: float) -> list:
+    """Signature blocks as many to a row as fit (at least one), wrapping to
+    the next row in order; a lone signer stays at the left margin."""
+    if not cells:
+        return []
+    cell_w = max(c.box.width for c in cells)
+    per_row = max(1, int((width + _SIG_GUTTER) // (cell_w + _SIG_GUTTER)))
+    rows = []
+    for i in range(0, len(cells), per_row):
+        chunk = tuple(cells[i : i + per_row])
+        rows.append(
+            SignatureRow(
+                cells=chunk,
+                width=cell_w,
+                gutter=_SIG_GUTTER,
+                names=tuple(tuple(wrap_text(c.name, SIZE, cell_w, bold=True)) for c in chunk),
+                lines=tuple(
+                    tuple(wrap_text(c.line, SIZE - 2, cell_w)) if c.line else () for c in chunk
+                ),
+            )
+        )
+    return rows
+
+
+def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
+    ops: list[str] = []
+    for i, cell in enumerate(row.cells):
+        x = margin + i * (row.width + row.gutter)
+        bottom = top - row.box_height - 2
+        ops += _signature_box_ops(cell.box, x, bottom, None)
+        y = bottom - 2
+        for text in row.names[i]:
+            y -= LEADING
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F2 {_num(SIZE)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+        for text in row.lines[i]:
+            y -= _SIG_SMALL_LEAD
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(y)} Td",
+                f"/F1 {_num(SIZE - 2)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
+    return ops
+
+
 def fit_box(logo: LogoBlock, width: float, height: float) -> tuple[float, float]:
     """The picture's printed size inside width x height, keeping its shape."""
     scale = min(width / logo.width_px, height / logo.height_px)
@@ -1456,6 +1558,12 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A signature paragraph takes a SignatureBox.")
             out.append((style, text))
             continue
+        if style == "signatures":
+            cells = list(text)
+            if not all(isinstance(c, SignatureCell) for c in cells):
+                raise TypeError("A signatures paragraph takes SignatureCells.")
+            out += [("signature_row", row) for row in _signature_rows(cells, width)]
+            continue
         if style == "address":
             if not isinstance(text, AddressBlock):
                 raise TypeError("An address paragraph takes an AddressBlock (pdf.address_block).")
@@ -1523,6 +1631,8 @@ def _height(style: str, payload, width: float) -> float:
         return payload.box_height
     if style == "signature":
         return payload.height + 4
+    if style == "signature_row":
+        return payload.height
     if style == "prefer_email":
         return payload.height + PREFER_EMAIL_GAP
     if style == "qr":
@@ -1667,6 +1777,8 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
             ops += _address_ops(payload, y + payload.box_height, margin)
         elif style == "signature":
             ops += _signature_box_ops(payload, margin, y + 2, images.get(id(payload.logo)))
+        elif style == "signature_row":
+            ops += _signature_row_ops(payload, margin, y + payload.height)
         elif style == "prefer_email":
             ops += _prefer_email_ops(payload, margin, y + payload.height, width)
         elif style in ("gap", "space"):
@@ -1752,6 +1864,21 @@ def render_with_spots(
         for style, p, y in page
         if style == "signature" and p.logo is None
     ]
+    spots += [
+        Spot(
+            cell.box.key,
+            n,
+            float(margin + i * (p.width + p.gutter)),
+            float(y + p.height - p.box_height - 2),
+            float(cell.box.width),
+            float(cell.box.height),
+        )
+        for n, page in enumerate(pages, start=1)
+        for style, p, y in page
+        if style == "signature_row"
+        for i, cell in enumerate(p.cells)
+    ]
+    spots.sort(key=lambda s: s.key)
     return render(paragraphs, title=title, margin=margin), spots
 
 

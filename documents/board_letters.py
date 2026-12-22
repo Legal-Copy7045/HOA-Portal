@@ -454,15 +454,19 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
         name=profile.legal_name or None,
     )
     p += pdf.paragraphs(pdf.plain(version.body))
-    p += [("normal", pdf.plain(version.closing)), ("gap", "")]
+    p += [("normal", pdf.plain(version.closing)), ("gap", ""), ("gap", "")]
     if signers:
-        for n, s in enumerate(signers, start=1):
-            p += [
-                ("signature", pdf.SignatureBox(key=n, width=170, height=30)),
-                ("normal", f"**{pdf.plain(s.person.display_name)}**"),
-                ("small", pdf.plain(_signer_line(s))),
-                ("gap", ""),
-            ]
+        # Across the page, as many to a row as fit, in signer order (owner
+        # 2026-12-21); each block stays whole on one page.
+        cells = [
+            pdf.SignatureCell(
+                box=pdf.SignatureBox(key=n, width=150, height=24),
+                name=pdf.plain(s.person.display_name),
+                line=pdf.plain(_signer_line(s)),
+            )
+            for n, s in enumerate(signers, start=1)
+        ]
+        p += [("signatures", cells)]
     else:  # a preview before anyone is named
         p += [("signature", pdf.SignatureBox(key=1)), ("normal", "Board of Directors")]
     return pdf.render_with_spots(p, title=pdf.plain(version.subject))

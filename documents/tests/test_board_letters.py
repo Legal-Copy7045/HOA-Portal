@@ -8,6 +8,7 @@ only."""
 from __future__ import annotations
 
 import io
+import itertools
 
 import pytest
 from django.urls import reverse
@@ -169,7 +170,8 @@ def test_the_agreed_letter_is_signed_with_pictures_on_its_lines(client, board, b
     envelope = bl.send_for_signing(letter, actor=board)
     slots = list(SignerSlot.objects.unscoped("test").filter(envelope=envelope))
     assert len(slots) == 2 and all(s.spot and s.spot[0] == 1 for s in slots)
-    assert slots[0].spot_y > slots[1].spot_y  # the second line is below the first
+    # Side by side on one row, in signer order (owner 2026-12-21).
+    assert slots[0].spot_y == slots[1].spot_y and slots[0].spot_x < slots[1].spot_x
     assert bl.state(letter).status == bl.SIGNING
     with pytest.raises(bl.LetterError):
         bl.revise(letter, actor=board, **WORDING, signers=["board"])
@@ -417,3 +419,88 @@ def test_the_feature_switch_hides_the_pages(client, board):
     features.set_feature("esign", False, actor=SYSTEM)
     client.force_login(board)
     assert client.get(reverse("board_letters")).status_code == 404
+
+
+# Signature blocks run across the page (owner 2026-12-21) -------------------
+
+
+def _rows(signers: list[tuple[str, str]]):
+    from core import pdf
+
+    cells = [
+        pdf.SignatureCell(box=pdf.SignatureBox(key=n, width=150, height=24), name=name, line=line)
+        for n, (name, line) in enumerate(signers, start=1)
+    ]
+    paragraphs = [("normal", "Sincerely,"), ("gap", ""), ("signatures", cells)]
+    return pdf, pdf.render_with_spots(paragraphs, title="Rows")
+
+
+def test_signature_blocks_run_across_the_page_in_signer_order():
+    board = [("Morgan Lakeview", "President"), ("Casey Hillcrest", "Vice President")]
+    board += [("Riley Oakhaven", "Secretary"), ("Taylor Fernwood", "Treasurer")]
+    board += [("Jordan Brightwater", "Director")]
+    pdf, (data, spots) = _rows(board)
+    assert [s.key for s in spots] == [1, 2, 3, 4, 5]
+    assert {s.page for s in spots} == {1}
+    first, second = spots[:3], spots[3:]
+    assert len({s.y for s in first}) == 1 and len({s.y for s in second}) == 1
+    assert second[0].y < first[0].y - 30  # the second row sits below the first
+    assert [s.x for s in first] == sorted(s.x for s in first)
+    assert second[0].x == first[0].x == pdf.HOUSE_MARGIN  # wraps back to the left
+    for a, b in itertools.pairwise(first):
+        assert a.x + a.w < b.x  # never touching
+    assert first[-1].x + first[-1].w <= pdf.PAGE_W - pdf.HOUSE_MARGIN
+    text = PdfReader(io.BytesIO(data)).pages[0].extract_text()
+    assert all(name in text for name, _ in board)
+
+
+def test_a_lone_signer_stays_at_the_left():
+    pdf, (_data, spots) = _rows([("Morgan Lakeview", "President")])
+    assert len(spots) == 1 and spots[0].x == pdf.HOUSE_MARGIN
+
+
+def test_long_names_and_offices_wrap_inside_their_block():
+    from core import pdf
+
+    long = (
+        "Jordan Alexandra Brightwater-Montgomery",
+        "Secretary and Treasurer, Board of Directors",
+    )
+    cells = [
+        pdf.SignatureCell(
+            box=pdf.SignatureBox(key=n, width=150, height=24), name=long[0], line=long[1]
+        )
+        for n in (1, 2, 3)
+    ]
+    rows = [p for s, p in pdf._lines([("signatures", cells)], pdf.PAGE_W - 2 * pdf.HOUSE_MARGIN)]
+    assert len(rows) == 1
+    row = rows[0]
+    for names, lines in zip(row.names, row.lines, strict=True):
+        assert len(names) > 1 and len(lines) > 1  # wrapped, not overlapping the next block
+        assert all(pdf.text_width(t, pdf.SIZE, bold=True) <= row.width for t in names)
+        assert all(pdf.text_width(t, pdf.SIZE - 2) <= row.width for t in lines)
+    assert row.height > row.box_height + 4 + 2 * pdf.LEADING
+
+
+def test_a_signature_block_is_never_split_across_pages():
+    from core import pdf
+
+    filler = [("normal", "Line")] * 46
+    cells = [
+        pdf.SignatureCell(
+            box=pdf.SignatureBox(key=n, width=150, height=24), name=f"Signer {n}", line="Director"
+        )
+        for n in (1, 2, 3, 4, 5)
+    ]
+    _data, spots = pdf.render_with_spots([*filler, ("signatures", cells)], title="Long")
+    pages = pdf._layout(
+        pdf._lines([*filler, ("signatures", cells)], pdf.PAGE_W - 2 * pdf.HOUSE_MARGIN),
+        pdf.HOUSE_MARGIN,
+    )
+    for page in pages:
+        for style, _payload, y in page:
+            if style == "signature_row":
+                assert y >= pdf.BOTTOM_FLOOR  # the whole block, name and office, on this page
+    assert [s.key for s in spots] == [1, 2, 3, 4, 5]
+    rows_by_page = {s.page for s in spots[:3]}, {s.page for s in spots[3:]}
+    assert all(len(p) == 1 for p in rows_by_page)
