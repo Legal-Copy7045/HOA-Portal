@@ -100,16 +100,86 @@ NAMED_DOCUMENT = re.compile(
     re.I,
 )
 ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
-# "WHEREAS," and "BE IT FURTHER RESOLVED, that" are the portal's to write, not the AI's.
+# "WHEREAS," and "BE IT FURTHER RESOLVED, that" are the portal's to write, not the AI's. A "That"
+# with its capital and no lead before it starts a sentence ("That contract ended"), and stays.
 LEAD = re.compile(
-    r"^\s*(?:whereas\b[\s,:]*|(?:now\b[\s,]*)?(?:therefore\b[\s,]*)?(?:be\s+it\s+)?(?:further\s+)?"
-    r"resolved\b[\s,:]*)?(?-i:that\s+|THAT\s+)?",  # "That contract ended" keeps its "That"
+    r"^\s*(?:whereas\b[\s,:]*(?:that\s+)?|(?:now\b[\s,]*)?(?:therefore\b[\s,]*)?(?:be\s+it\s+)?"
+    r"(?:further\s+)?resolved\b[\s,:]*(?:that\s+)?)?(?-i:that\s+)?",
     re.I,
 )
-# "The Board approves" at the start of a numbered action, and a number the portal put there.
-BOARD_DOES = re.compile(r"^the\s+board(?:\s+of\s+directors)?\s+(?:resolves\s+to\s+)?(\w+)", re.I)
-# An action the AI wrote as a statement ("the work is to end by ...").
-NOT_A_VERB = re.compile(r"(?:the|a|an|all|any|each|every|no|this|these|it)\b|\[", re.I)
+# What a board does, as "The Board approves" and as the action "Approve". Only these are ever
+# reworded from the one to the other, or joined to "resolves to"; anything else stays as written.
+VERBS = {
+    **{
+        f"{v}s": v
+        for v in [
+            "accept",
+            "adopt",
+            "agree",
+            "allow",
+            "amend",
+            "appoint",
+            "approve",
+            "ask",
+            "authorize",
+            "award",
+            "cancel",
+            "change",
+            "close",
+            "confirm",
+            "continue",
+            "create",
+            "decline",
+            "delegate",
+            "designate",
+            "direct",
+            "end",
+            "enforce",
+            "engage",
+            "extend",
+            "hire",
+            "increase",
+            "instruct",
+            "limit",
+            "pay",
+            "postpone",
+            "reduce",
+            "reject",
+            "release",
+            "remove",
+            "renew",
+            "repair",
+            "repeal",
+            "replace",
+            "require",
+            "rescind",
+            "retain",
+            "schedule",
+            "select",
+            "set",
+            "spend",
+            "start",
+            "terminate",
+            "transfer",
+            "update",
+            "use",
+            "waive",
+        ]
+    },
+    "applies": "apply",
+    "denies": "deny",
+    "establishes": "establish",
+    "passes": "pass",
+    "publishes": "publish",
+    "ratifies": "ratify",
+}
+ACTIONS = frozenset(VERBS.values())
+THE_BOARD = re.compile(r"the\s+board(?:\s+of\s+directors)?\s+(\w+)", re.I)
+# A second thing the board does in one sentence: words that are not also everyday nouns.
+AND_DOES = re.compile(
+    r"\b(and\s+)(approves|adopts|authorizes|directs|requires|instructs|appoints)\b"
+)
+# A number the portal put before an action in an earlier draft.
 LIST_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,2}\.[ \t]+")
 TAIL = re.compile(r"(?:[\s.;,]|[;,]\s*and\s*$)+$", re.I)
 
@@ -162,8 +232,12 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
 
     def authority(m):
         name = m.group(0)
-        article = ARTICLE.match(name)
-        lead = article.group(0) if article else ""
+        lead = ""
+        first = name.split(None, 1)
+        if not out and m.start() == 0 and len(first) == 2 and first[0].lower() in ACTIONS:
+            lead = name[: -len(first[1])]  # "Adopt Parking Regulations": the verb is no name
+        article = ARTICLE.match(name[len(lead) :])
+        lead += article.group(0) if article else ""
         if _named(_same(name[len(lead) :]), plain):
             return name
         return blank(lead + AUTHORITY_BLANK)
@@ -215,40 +289,37 @@ def _clause(text) -> str:
     return re.sub(r"^(The|A|An|It|This)\b", lambda m: m.group(0).lower(), text)
 
 
-def _capital(text: str) -> str:
-    return text[:1].upper() + text[1:]
+def _sentence(text: str) -> str:
+    return f"{text[:1].upper()}{text[1:].removesuffix('.')}."
 
 
-def _action(clause: str) -> str:
-    """A decision as an action that starts with its verb: "Approve ...", not "The Board
-    approves ..."."""
-
-    def verb(m):
-        word = m.group(1)
-        if word.endswith("ies"):
-            return word[:-3] + "y"
-        if re.search(r"(?:ss|sh|ch|x)es$", word):
-            return word[:-2]
-        return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
-
-    return BOARD_DOES.sub(verb, clause, count=1)
+def _action(decision: str) -> str:
+    """The decision as an action, "Approve ..." (also when written "The Board approves ..."), or
+    "" when it is a statement."""
+    if decision.split(" ", 1)[0].lower() in ACTIONS:
+        return decision
+    m = THE_BOARD.match(decision)
+    verb = VERBS.get(m.group(1).lower()) if m else None
+    if not verb:
+        return ""
+    return verb + AND_DOES.sub(lambda a: a.group(1) + VERBS[a.group(2)], decision[m.end() :])
 
 
 def _build_plain(style: str, reasons: list[str], decisions: list[str]) -> str:
-    def sentence(text):
-        return f"{_capital(text.removesuffix('.'))}."
-
-    if style == MOTION:
-        return sentence(decisions[0])
-    parts = [f"Background. {' '.join(sentence(r) for r in reasons)}"] if reasons else []
-    actions = [_action(d) for d in decisions]
-    if len(actions) == 1:
-        only = actions[0].removesuffix(".")
-        link = "that" if NOT_A_VERB.match(only) else "to"
-        parts.append(f"The Board resolves {link} {only[:1].lower()}{only[1:]}.")
+    parts = [f"Background. {' '.join(map(_sentence, reasons))}"] if reasons else []
+    if len(decisions) == 1:
+        only = decisions[0]
+        if THE_BOARD.match(only):
+            parts.append(_sentence(only))
+        elif _action(only):
+            parts.append(_sentence(f"The Board resolves to {only[:1].lower()}{only[1:]}"))
+        else:
+            parts.append(f"The Board resolves: {_sentence(only)}")
     else:
-        rows = [f"{n}. {sentence(a)}" for n, a in enumerate(actions, 1)]
-        parts.append("\n".join(["The Board resolves to:", *rows]))
+        actions = [_action(d) for d in decisions]
+        lead = "The Board resolves to:" if all(actions) else "The Board resolves:"
+        rows = actions if all(actions) else decisions
+        parts.append("\n".join([lead, *(f"{n}. {_sentence(r)}" for n, r in enumerate(rows, 1))]))
     return "\n\n".join(parts)
 
 
@@ -351,12 +422,10 @@ def draft(
     build = _build if wording == TRADITIONAL else _build_plain
     text = build(style, whereas, resolved)
     used = set(KEPT_KEY.findall(text))
-    left_out = list(dict.fromkeys(v for k, v in kept.items() if k not in used))
-    text = _restore(text, kept)
     # An amount in both the description and the box is used once and still in the draft.
-    left_out = [
-        v for v in left_out if not re.search(rf"(?<!\w){re.escape(v)}(?![\w%]|[.,]\d)", text)
-    ]
+    said = {v for k, v in kept.items() if k in used}
+    left_out = list(dict.fromkeys(v for v in kept.values() if v not in said))
+    text = _restore(text, kept)
     if len(text) > DRAFT_LIMIT:
         raise MotionWordsError(
             "The draft came back too long. Shorten the description and try again."

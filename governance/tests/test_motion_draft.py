@@ -107,14 +107,41 @@ def test_a_plain_resolution_is_background_and_numbered_actions(live_w, usable): 
     ("decision", "text"),
     [
         ("Approve the work", "The Board resolves to approve the work."),
-        ("The Board passes the policy", "The Board resolves to pass the policy."),
-        ("The work is to start now", "The Board resolves that the work is to start now."),
+        ("The Board passes the policy", "The Board passes the policy."),
+        ("The Board does not renew the contract", "The Board does not renew the contract."),
+        ("The work is to start now", "The Board resolves: The work is to start now."),
+        ("KEPT1 is approved for the sign", "The Board resolves: $900 is approved for the sign."),
+        ("HOA dues stay the same", "The Board resolves: HOA dues stay the same."),
         ("Hire Plowco Inc.", "The Board resolves to hire Plowco Inc."),
     ],
 )
 def test_one_plain_decision_is_a_sentence_not_a_list(live_w, usable, decision, text):  # noqa: F811
     with _ai(resolved=[decision]):
-        assert _draft(live_w, wording="plain")["motion"] == text
+        assert _draft(live_w, wording="plain", description="$900")["motion"] == text
+
+
+def test_a_list_with_a_statement_in_it_is_not_worded_as_actions(live_w, usable):  # noqa: F811
+    with _ai(resolved=["The Board approves the work", "The work is to start now"]):
+        text = _draft(live_w, wording="plain")["motion"]
+    assert text == (
+        "The Board resolves:\n1. The Board approves the work.\n2. The work is to start now."
+    )
+    with _ai(resolved=["The Board approves the work and authorizes the President", "Pay for it"]):
+        text = _draft(live_w, wording="plain")["motion"]
+    assert "to:\n1. Approve the work and authorize the President.\n2. Pay for it." in text
+
+
+def test_the_verb_before_a_name_is_not_part_of_it():
+    given = "Parking Regulations"
+    check = motion_draft._check
+    assert check("Adopt Parking Regulations", given, {}) == ("Adopt Parking Regulations", False)
+    assert check("Enforce the Vehicle Code", given, {})[0] == "Enforce the [fill in: authority]"
+    assert check("Enforce Vehicle Code", given, {})[0] == "Enforce [fill in: authority]"
+
+
+def test_a_lead_is_taken_off_and_a_sentence_kept():
+    assert motion_draft._clause("RESOLVED, That the Board pays.") == "the Board pays"
+    assert motion_draft._clause("That contract ended.") == "That contract ended"
 
 
 def test_plain_is_what_you_get_without_choosing(live_w, usable):  # noqa: F811
@@ -143,8 +170,8 @@ def test_an_earlier_drafts_list_numbers_are_no_facts(live_w, usable):  # noqa: F
 
 def test_an_amount_given_twice_is_not_called_left_out(live_w, usable):  # noqa: F811
     with _ai(resolved=["Approve the work for KEPT1"]):
-        out = _draft(live_w, wording="plain", description="Up to $900", notes="Pay $900 or $9")
-    assert out["motion"].endswith("for $900.") and out["left_out"] == ["$9"]
+        out = _draft(live_w, wording="plain", description="Up to $900", notes="Pay $900, $9 or 5%")
+    assert out["motion"].endswith("for $900.") and out["left_out"] == ["$9", "5%"]
 
 
 def test_each_wording_has_its_own_instructions():

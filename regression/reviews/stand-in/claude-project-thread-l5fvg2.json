@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-l5fvg2",
- "reviewed_commit": "d0b9bdc017d0a5c7270e695d1896241bd585c004",
- "reviewed_at": "2026-12-22 17:30 UTC",
+ "reviewed_commit": "eadab5a5907007c0a81ed1853e99e6992b0f7a0f",
+ "reviewed_at": "2026-12-22 18:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -148,6 +148,87 @@
    "line": 2578,
    "outcome": "fixed",
    "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "An amount or date that starts a single plain decision is lost and 'kEPT1' is written into the motion",
+   "file": "governance/motion_draft.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Plain wording garbles decisions that do not start with a simple verb after 'The Board'",
+   "file": "governance/motion_draft.py",
+   "line": 234,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "An amount left out of the draft is not reported when it is the tail of another number",
+   "file": "governance/motion_draft.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "medium",
+   "title": "A one-action plain resolution that starts with an amount or date prints 'kEPT1' instead of it",
+   "file": "governance/motion_draft.py",
+   "line": 248,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "medium",
+   "title": "In the plain style the action's own verb is taken as part of a law's name, so a law the board gave is blanked with the verb",
+   "file": "governance/motion_draft.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "_action garbles 'The Board ...' decisions whose next word is not a plain verb, or that have a second verb",
+   "file": "governance/motion_draft.py",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Statements in a plain resolution are laid out as 'The Board resolves to: The work is ...'",
+   "file": "governance/motion_draft.py",
+   "line": 250,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A decision that begins with a capital 'That' now keeps it: 'BE IT RESOLVED, that That the Board ...'",
+   "file": "governance/motion_draft.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "An amount or year the draft dropped is not listed when it is the end or start of another one in the draft",
+   "file": "governance/motion_draft.py",
+   "line": 358,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
   }
  ]
 }
