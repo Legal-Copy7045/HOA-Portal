@@ -131,6 +131,7 @@
   "invitation_letter_pdf": {uses: 2, reason: "printed invitation"}
   "letter_siblings": {uses: 1, reason: "printed invitation: the other owners on the same home letter (board, invite.send)"}
   "letters_to_mail": {uses: 1, reason: "letters to mail"}
+  "others_waiting": {uses: 1, reason: "waiting invitations of people who are not owners"}
   "overview": {uses: 1, reason: "roll-out"}
   "record_mailed": {uses: 1, reason: "record letters mailed"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}

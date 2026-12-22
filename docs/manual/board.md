@@ -316,6 +316,8 @@ The one rule that cannot change: nobody approves their own matter, payment or re
 
 **Where:** Board Mode → Association → **Invitations** (or the link in the Setup guide, People and access). Board only: the manager, auditor and sysadmin never see it, and an owner never sees anyone's status.
 
+The four numbers at the top count **homeowners** only: owners linked to a home. Invitations waiting for board members and others who are not owners on record (household members, for example) are counted on their own line above them, and **Every invitation** at the bottom lists everyone.
+
 While the pre-launch message hold is on (Communications, above), invitations to owners are held and never sent (they are sign-in messages), unless **Owner sign-ups** are open: open sign-ups (Settings → Letters and mail → Pre-launch message hold) or mail to the community first, then invite.
 
 - **Every home with its owners** and one status each: Not invited, Invited, Opened the invitation, Invitation expired, Email bounces, No email on record (a link to the person's Email on record box), Password set (no passkey or app yet), Signed up, Signed up with a backup sign-in set. The last action and its date are beside it (invitation queued or emailed, reminder, letter printed or mailed, opened, login created, email bounced). The headline reads "31 of 58 owners signed up"; filters narrow the list.
