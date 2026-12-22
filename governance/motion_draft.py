@@ -10,7 +10,9 @@ item for approval as before. Nothing is saved, sent or decided here.
   (``governance.motion_words``). For a private item only the box is sent.
 - **What the AI may not add** (:func:`_check`): the AI returns the clauses and the portal builds
   the text. A number, or an Act, code, Bylaws or Declaration, that the board did not give drops
-  the "Whereas" clause it is in, and becomes a blank in the resolution itself.
+  the reason ("Whereas") it is in, and becomes a blank in the resolution itself.
+- **Wording** (owner 2026-12-22, "Is that way too formal?"): plain English unless the person
+  picks the traditional "WHEREAS" and "RESOLVED" form for that draft.
 - **Blanks** ("[fill in: ...]"): a motion that still has one can't be sent for approval or voted
   on (``agenda.refuse_blanks``).
 
@@ -26,10 +28,12 @@ from audit.services import record_event
 from core.policy import require
 from governance.motion_words import MotionWordsError, _protect, _restore, available
 
-__all__ = ["STYLES", "MotionWordsError", "available", "draft"]
+__all__ = ["STYLES", "WORDINGS", "MotionWordsError", "available", "draft"]
 
 MOTION, RESOLUTION = "motion", "resolution"
 STYLES = (MOTION, RESOLUTION)
+PLAIN, TRADITIONAL = "plain", "traditional"
+WORDINGS = (PLAIN, TRADITIONAL)
 TITLE_LIMIT, TEXT_LIMIT = 200, 5000  # as the agenda item stores them
 DRAFT_LIMIT = 4500  # under the motion box's 5,000
 
@@ -99,9 +103,14 @@ ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
 # "WHEREAS," and "BE IT FURTHER RESOLVED, that" are the portal's to write, not the AI's.
 LEAD = re.compile(
     r"^\s*(?:whereas\b[\s,:]*|(?:now\b[\s,]*)?(?:therefore\b[\s,]*)?(?:be\s+it\s+)?(?:further\s+)?"
-    r"resolved\b[\s,:]*)?(?:that\s+)?",
+    r"resolved\b[\s,:]*)?(?-i:that\s+|THAT\s+)?",  # "That contract ended" keeps its "That"
     re.I,
 )
+# "The Board approves" at the start of a numbered action, and a number the portal put there.
+BOARD_DOES = re.compile(r"^the\s+board(?:\s+of\s+directors)?\s+(?:resolves\s+to\s+)?(\w+)", re.I)
+# An action the AI wrote as a statement ("the work is to end by ...").
+NOT_A_VERB = re.compile(r"(?:the|a|an|all|any|each|every|no|this|these|it)\b|\[", re.I)
+LIST_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,2}\.[ \t]+")
 TAIL = re.compile(r"(?:[\s.;,]|[;,]\s*and\s*$)+$", re.I)
 
 
@@ -206,7 +215,45 @@ def _clause(text) -> str:
     return re.sub(r"^(The|A|An|It|This)\b", lambda m: m.group(0).lower(), text)
 
 
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _action(clause: str) -> str:
+    """A decision as an action that starts with its verb: "Approve ...", not "The Board
+    approves ..."."""
+
+    def verb(m):
+        word = m.group(1)
+        if word.endswith("ies"):
+            return word[:-3] + "y"
+        if re.search(r"(?:ss|sh|ch|x)es$", word):
+            return word[:-2]
+        return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+
+    return BOARD_DOES.sub(verb, clause, count=1)
+
+
+def _build_plain(style: str, reasons: list[str], decisions: list[str]) -> str:
+    def sentence(text):
+        return f"{_capital(text.removesuffix('.'))}."
+
+    if style == MOTION:
+        return sentence(decisions[0])
+    parts = [f"Background. {' '.join(sentence(r) for r in reasons)}"] if reasons else []
+    actions = [_action(d) for d in decisions]
+    if len(actions) == 1:
+        only = actions[0].removesuffix(".")
+        link = "that" if NOT_A_VERB.match(only) else "to"
+        parts.append(f"The Board resolves {link} {only[:1].lower()}{only[1:]}.")
+    else:
+        rows = [f"{n}. {sentence(a)}" for n, a in enumerate(actions, 1)]
+        parts.append("\n".join(["The Board resolves to:", *rows]))
+    return "\n\n".join(parts)
+
+
 def _build(style: str, whereas: list[str], resolved: list[str]) -> str:
+    """The traditional form."""
     if style == MOTION:
         return f"Resolved, that {resolved[0].removesuffix('.')}."
     lines = [
@@ -230,6 +277,8 @@ def _source(title: str, description: str, notes: str, private: bool, saved: str 
         raise MotionWordsError(
             f"Keep the description and the motion under {TEXT_LIMIT} characters."
         )
+    # The numbers of an earlier draft's list are no facts of the board's.
+    notes = LIST_NUMBER.sub("- ", notes)
     # The portal's own words are nobody's notes, and carry a private item's title.
     for known in (title, saved):
         if known:
@@ -250,6 +299,7 @@ def _source(title: str, description: str, notes: str, private: bool, saved: str 
 def draft(
     style: str,
     *,
+    wording: str = PLAIN,
     title: str = "",
     description: str = "",
     notes: str = "",
@@ -268,6 +318,8 @@ def draft(
     require(actor, "agenda.prepare", request=request)
     if style not in STYLES:
         raise MotionWordsError("Choose a motion or a full resolution.")
+    if wording not in WORDINGS:
+        raise MotionWordsError("Choose plain English or the traditional style.")
     if item is not None:
         try:
             agenda._refuse_own(actor, item, "draft_motion", request)
@@ -283,7 +335,9 @@ def draft(
     protected, kept = _protect(source)
     given = assistant.scrub(protected)
     try:
-        answer = ai.draft_resolution(given, full=style == RESOLUTION)
+        answer = ai.draft_resolution(
+            given, full=style == RESOLUTION, traditional=wording == TRADITIONAL
+        )
     except ai.AIError as exc:
         raise MotionWordsError(str(exc)) from exc
     whereas = []
@@ -294,10 +348,15 @@ def draft(
     resolved = [c for c in (_check(_clause(r), given, kept)[0] for r in answer["resolved"]) if c]
     if not resolved:
         raise MotionWordsError("The draft came back empty. Try again, or write it yourself.")
-    text = _build(style, whereas, resolved)
+    build = _build if wording == TRADITIONAL else _build_plain
+    text = build(style, whereas, resolved)
     used = set(KEPT_KEY.findall(text))
     left_out = list(dict.fromkeys(v for k, v in kept.items() if k not in used))
     text = _restore(text, kept)
+    # An amount in both the description and the box is used once and still in the draft.
+    left_out = [
+        v for v in left_out if not re.search(rf"(?<!\w){re.escape(v)}(?![\w%]|[.,]\d)", text)
+    ]
     if len(text) > DRAFT_LIMIT:
         raise MotionWordsError(
             "The draft came back too long. Shorten the description and try again."
@@ -307,6 +366,11 @@ def draft(
         actor=actor,
         request=request,
         target=item,
-        metadata={"style": style, "source_chars": len(source), "motion_chars": len(text)},
+        metadata={
+            "style": style,
+            "wording": wording,
+            "source_chars": len(source),
+            "motion_chars": len(text),
+        },
     )
     return {"motion": text, "blanks": len(agenda.UNFINISHED.findall(text)), "left_out": left_out}

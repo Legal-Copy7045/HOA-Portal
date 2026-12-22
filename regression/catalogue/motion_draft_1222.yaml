@@ -1,5 +1,5 @@
 # The AI drafts an agenda item's motion or resolution (D-MOTION-DRAFT), owner 2026-12-22. `match` runs over "<stage>:<check>".
-- feature: "Draft a motion / Draft a full resolution under every agenda-item motion box (board and manager): written from the title, description and box, laid out by the portal; names out, amounts and dates exact; a number or law the board did not give is dropped or left blank; a private item sends only the box"
+- feature: "Draft a motion / Draft a full resolution under every agenda-item motion box (board and manager): written from the title, description and box, laid out by the portal in plain English or, by the Style choice, the traditional WHEREAS / RESOLVED form; names out, amounts and dates exact; a number or law the board did not give is dropped or left blank; a private item sends only the box"
   since: "0.163"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_motion_draft\\.py::", "^unit:core/tests/test_url_matrix\\.py::test_.*agenda_draft_motion", "^manual:motion drafts read well"]

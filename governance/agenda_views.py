@@ -89,7 +89,7 @@ class ItemForm(forms.Form):
     motion_text = forms.CharField(
         required=False,
         label="Motion (the resolution the board is asked to approve)",
-        widget=forms.Textarea(attrs={"rows": 3}),
+        widget=forms.Textarea(attrs={"rows": 10}),
     )
     private = forms.BooleanField(required=False, label="Private: executive session")
     private_topic = forms.ChoiceField(required=False, label="Why it is private")
@@ -420,6 +420,7 @@ def agenda_draft_motion(request):
     try:
         result = motion_draft.draft(
             post.get("style", ""),
+            wording=post.get("wording") or motion_draft.PLAIN,
             title=item.title if saved else post.get("title", ""),
             description=item.description if saved else post.get("description", ""),
             notes=post.get("notes", ""),

@@ -36,6 +36,7 @@ def usable():
 
 def _draft(live_w, **kw):  # noqa: F811
     kw.setdefault("title", "Snow removal")
+    kw.setdefault("wording", "traditional")
     return motion_draft.draft(kw.pop("style", "resolution"), actor=live_w["board"][0], **kw)
 
 
@@ -70,13 +71,94 @@ def test_a_motion_is_one_sentence_without_reasons(live_w, usable):  # noqa: F811
         out = _draft(live_w, style="motion", title="Sign", description="By March 3, 2027")
     assert out["motion"] == "Resolved, that the Board of Directors approves the repair."
     assert out["left_out"] == ["March 3, 2027"]  # said, so a limit never goes missing quietly
-    assert sent.call_args.kwargs == {"full": False}
+    assert sent.call_args.kwargs == {"full": False, "traditional": True}
 
 
 def test_a_resolution_with_no_reasons_has_no_therefore(live_w, usable):  # noqa: F811
     with _ai():
         text = _draft(live_w)["motion"]
     assert text == "BE IT RESOLVED, that the Board of Directors approves the work."
+
+
+# --- Plain English, unless the traditional form is picked ----------------------------------------
+
+
+def test_a_plain_resolution_is_background_and_numbered_actions(live_w, usable):  # noqa: F811
+    with _ai(
+        ["The entrance sign was damaged in a storm.", "that sign is unsafe", "nine bids came in"],
+        [
+            "Approve the repair for KEPT1.",
+            "The Board of Directors authorizes the President to sign the contract",
+            "Resolved, that the Board ratifies the emergency work",
+        ],
+    ) as sent:
+        out = _draft(live_w, wording="plain", description="Storm. Up to $2,400.")
+    assert out["motion"] == (
+        "Background. The entrance sign was damaged in a storm. Sign is unsafe.\n\n"
+        "The Board resolves to:\n"
+        "1. Approve the repair for $2,400.\n"
+        "2. Authorize the President to sign the contract.\n"
+        "3. Ratify the emergency work."
+    )
+    assert sent.call_args.kwargs == {"full": True, "traditional": False}
+
+
+@pytest.mark.parametrize(
+    ("decision", "text"),
+    [
+        ("Approve the work", "The Board resolves to approve the work."),
+        ("The Board passes the policy", "The Board resolves to pass the policy."),
+        ("The work is to start now", "The Board resolves that the work is to start now."),
+        ("Hire Plowco Inc.", "The Board resolves to hire Plowco Inc."),
+    ],
+)
+def test_one_plain_decision_is_a_sentence_not_a_list(live_w, usable, decision, text):  # noqa: F811
+    with _ai(resolved=[decision]):
+        assert _draft(live_w, wording="plain")["motion"] == text
+
+
+def test_plain_is_what_you_get_without_choosing(live_w, usable):  # noqa: F811
+    c = _client(live_w["board"][0])
+    with _ai(resolved=["The Board approves the work."]):
+        data = {"style": "motion", "title": "Snow removal"}
+        assert c.post(reverse(URL), data).json()["motion"] == "The Board approves the work."
+        data["wording"] = "traditional"
+        r = c.post(reverse(URL), data)
+    assert r.json()["motion"] == "Resolved, that the Board approves the work."
+
+
+def test_the_plain_form_blanks_what_the_board_did_not_give(live_w, usable):  # noqa: F811
+    with _ai(resolved=["Approve the work under the Bylaws", "Finish within 90 days"]):
+        out = _draft(live_w, wording="plain")
+    assert "1. Approve the work under the [fill in: authority]." in out["motion"]
+    assert "2. Finish within [fill in: number] days." in out["motion"] and out["blanks"] == 2
+
+
+def test_an_earlier_drafts_list_numbers_are_no_facts(live_w, usable):  # noqa: F811
+    notes = "The Board resolves to:\n1. Approve the work.\n2. Pay for it."
+    with _ai(resolved=["Approve the work for 2 years", "Pay"]) as sent:
+        out = _draft(live_w, wording="plain", notes=notes)
+    assert "1." not in sent.call_args.args[0] and "[fill in: number] years" in out["motion"]
+
+
+def test_an_amount_given_twice_is_not_called_left_out(live_w, usable):  # noqa: F811
+    with _ai(resolved=["Approve the work for KEPT1"]):
+        out = _draft(live_w, wording="plain", description="Up to $900", notes="Pay $900 or $9")
+    assert out["motion"].endswith("for $900.") and out["left_out"] == ["$9"]
+
+
+def test_each_wording_has_its_own_instructions():
+    with mock.patch("core.ai._generate_json") as call:
+        call.return_value = {"whereas": [], "resolved": ["x"]}
+        said = {}
+        for full in (True, False):
+            for traditional in (True, False):
+                ai.draft_resolution("x", full=full, traditional=traditional)
+                said[full, traditional] = call.call_args.kwargs["system"]
+    assert len(set(said.values())) == 4
+    for (_full, traditional), system in said.items():
+        assert ("minute book" in system) is traditional
+        assert ("everyday" in system) is not traditional
 
 
 # --- What the AI may not add ---------------------------------------------------------------------
@@ -257,7 +339,7 @@ def test_the_saved_item_is_used_when_the_form_has_no_title(live_w, usable):  # n
     item.refresh_from_db()
     assert item.motion_text == ""  # nothing is saved
     event = AuditEvent.objects.get(action="agenda.motion_drafted")
-    assert set(event.metadata) == {"style", "source_chars", "motion_chars"}
+    assert set(event.metadata) == {"style", "wording", "source_chars", "motion_chars"}
 
 
 # --- Who, and when it can't ----------------------------------------------------------------------
@@ -304,6 +386,7 @@ def test_refusals_say_why(live_w):  # noqa: F811
     with mock.patch("core.ai_usage.usable", return_value=True):
         assert "Give the item a title" in error(style="motion")
         assert "Choose a motion" in error(style="poem", title="x")
+        assert "Choose plain" in error(style="motion", wording="latin", title="x")
         assert "5000" in error(style="motion", title="x", description="y" * 5001)
         with mock.patch("core.ai.draft_resolution", side_effect=ai.AIError("Busy.")):
             assert error(style="motion", title="x") == "Busy."
@@ -391,8 +474,26 @@ def test_the_buttons_are_beside_every_motion_box_while_the_ai_is_on(live_w):  # 
                 for box in boxes:
                     assert f'id="{box}"' in html
                     assert (f'data-testid="draft-motion-{box}"' in html) is on, (url, box)
+                    assert (f'id="draft-wording-{box}"' in html) is on, (url, box)
                 assert "js/draft-motion" in html
     assert AgendaItem.objects.unscoped("test").filter(pk=item.pk).exists()
+
+
+def test_every_field_of_the_item_form_is_on_the_page(live_w):  # noqa: F811
+    # The fields are placed by hand (_item_fields.html), so a new one can't be left out unseen.
+    from governance.agenda_views import ItemForm
+
+    b = live_w["board"][0]
+    m = _meeting(b, ago=-60 * 24)
+    item = agenda.add_item(title="Snow removal", actor=b)
+    for url in (
+        reverse("board_agenda"),
+        reverse("agenda_item", args=[item.pk]),
+        reverse("meeting_detail", args=[m.pk]) + "?step=agenda",
+    ):
+        html = _client(b).get(url).content.decode()
+        for name in ItemForm.base_fields:
+            assert f'id="id_{name}"' in html, (url, name)
 
 
 @pytest.mark.skipif(not _node_has_playwright(), reason="Playwright is not installed for node")

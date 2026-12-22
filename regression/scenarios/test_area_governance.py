@@ -2044,9 +2044,7 @@ def test_b_only_the_board_and_manager_draft_a_motion_with_the_ai(world, as_, eff
         )
     if who in (*P.BOARD, "manager"):
         assert response.status_code == 200
-        assert response.json()["motion"] == (
-            "Resolved, that the Board of Directors adopts the policy."
-        )
+        assert response.json()["motion"] == "The Board of Directors adopts the policy."
         assert len(effects.audit("agenda.motion_drafted")) == 1
     else:
         assert response.status_code == 403
