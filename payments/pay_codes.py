@@ -158,9 +158,12 @@ def email_lines(lot, account_id) -> list[str]:
     account). Empty while the feature or online payments are off, when an
     owner has a sign-in, or when no code could be issued."""
     from accounts.rollout import format_code
+    from ledger import go_live
     from ledger.accounts import current_account_id
 
     if not enabled() or home_has_login(lot.pk):
+        return []
+    if go_live.before_first_charge():  # the pay page takes nothing yet (SIR-526)
         return []
     if account_id is None or int(account_id) != current_account_id(lot.pk):
         return []

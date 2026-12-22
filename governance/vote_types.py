@@ -106,7 +106,8 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
         # names one (CodeRabbit sweep: any later "under" let it through).
         re.compile(
             r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\s+(?:the\s+)?"
-            r"(?:declaration(?:'s)?\s+|spending\s+|\$[\d,]+\s+)?(?:limit|threshold|cap)\b)",
+            r"(?:(?:declaration(?:'s)?|spending|\$[\d,]+(?:\.\d{2})?)\s+)*"
+            r"(?:limit|threshold|cap)\b)",
             re.I,
         ),
     ),

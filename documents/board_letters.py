@@ -665,15 +665,22 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
         st = state(letter)
         if st.status == SIGNING:
             raise LetterError("Cancel its signing on the signing's page first.")
-        return _close(
-            letter,
-            actor=actor,
-            kind=BoardLetterEventKind.SET_ASIDE,
-            request=request,
-            metadata={"mail_class": "", "live": False},
-            version=st.version,
-            text=reason,
-        )
+        # A piece PostGrid may still mail is settled first (SIR-524); what it
+        # did confirm is kept, so the refusal is raised after the commit.
+        problem = None
+        if st.status == SIGNED and st.uncanceled:
+            problem = _settle_uncanceled(letter, st, actor=actor, request=request)
+        if problem is None:
+            return _close(
+                letter,
+                actor=actor,
+                kind=BoardLetterEventKind.SET_ASIDE,
+                request=request,
+                metadata={"mail_class": "", "live": False},
+                version=st.version,
+                text=reason,
+            )
+    raise problem
 
 
 def service_status(request=None) -> tuple[bool, str]:
@@ -798,8 +805,7 @@ def mail_by_service(
             except postgrid.PostGridError as exc:
                 cause = exc
                 start = f"PostGrid: {exc.words}."
-                if exc.transient or exc.code == "mode":
-                    # Answered in the other mode: the piece's number was not kept.
+                if exc.maybe_taken:  # the piece's number was not kept
                     start += (
                         " It may still have taken the letter: look at PostGrid's dashboard "
                         "before sending it again."
@@ -821,7 +827,7 @@ def mail_by_service(
 def _cancel_pieces(letter, st, orders, *, actor, request) -> list[str]:
     """Cancel the pieces PostGrid took. A live one it does not confirm
     canceling is remembered (append-only), and blocks another send until it
-    is settled. Returns the pieces left."""
+    is settled. Returns the live pieces left."""
     left = [order for order in orders if not _is_canceled(order.id)]
     live = [order.id for order in left if order.live]  # a test piece mails nothing
     if live:
@@ -840,7 +846,7 @@ def _cancel_pieces(letter, st, orders, *, actor, request) -> list[str]:
             target=letter,
             metadata={"letter_id": letter.pk, "count": len(live)},
         )
-    return [order.id for order in left]
+    return live
 
 
 def _is_canceled(order_id: str) -> bool:

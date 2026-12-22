@@ -454,6 +454,57 @@ def test_a_piece_taken_in_the_other_mode_sends_the_board_to_postgrid(board, sign
     assert bl.state(signed).status == bl.SIGNED
 
 
+def test_a_letter_postgrid_may_still_mail_is_not_put_aside(
+    board, signed, fake_postgrid, settings, monkeypatch
+):
+    """Stand-in SIR-524: "it won't be sent" is said only once it is true."""
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
+    allow = _refuse_cancel(fake_postgrid, monkeypatch)
+    fake_postgrid.fail_letter_after = 1
+    with pytest.raises(bl.LetterError):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
+    with pytest.raises(bl.LetterError, match="may still be mailed"):
+        bl.set_aside(signed, actor=board, reason="Changed our minds")
+    assert bl.state(signed).status == bl.SIGNED and bl.state(signed).uncanceled
+    allow["on"] = True
+    bl.set_aside(signed, actor=board, reason="Changed our minds")
+    assert bl.state(signed).uncanceled == [] and bl.state(signed).end is not None
+
+
+@pytest.mark.parametrize("how", ["unreadable answer", "no answer, then refused"])
+def test_a_letter_postgrid_may_have_taken_says_to_look_first(
+    board, signed, fake_postgrid, monkeypatch, how
+):
+    """Stand-in SIR-525: nothing here has its number, so the board looks."""
+    real, posts = fake_postgrid.__call__, []
+
+    def transport(method, url, data, headers, timeout):
+        if method != "POST":
+            return real(method, url, data, headers, timeout)
+        posts.append(url)
+        if how == "unreadable answer":
+            return 200, b"cut off"
+        return (503, b"{}") if len(posts) == 1 else (400, b"{}")
+
+    monkeypatch.setattr(postgrid, "transport", transport)
+    with pytest.raises(bl.LetterError, match="look at PostGrid's dashboard before"):
+        bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS)
+
+
+def test_a_test_piece_left_at_postgrid_is_not_called_mailable(
+    board, signed, fake_postgrid, monkeypatch
+):
+    """Stand-in SIR-528: test mode mails nothing."""
+    _refuse_cancel(fake_postgrid, monkeypatch)
+    fake_postgrid.fail_letter_after = 1
+    with pytest.raises(bl.LetterError) as refused:
+        bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED)
+    assert "may still be mailed" not in str(refused.value)
+    assert bl.state(signed).uncanceled == []
+
+
 def test_an_unreadable_address_is_refused_before_anything_is_sent(
     client, board, board2, fake_postgrid
 ):

@@ -1919,7 +1919,8 @@ def _still_owns(st: State, row) -> bool:
         due_on = timezone.localdate(row.created_at)
     else:
         year, month = (int(x) for x in row.period.split("-"))
-        due_on = datetime.date(year, month, _due_day())
+        # The first portal charge month opens on its first charge day (SIR-523).
+        due_on = _window_opens(datetime.date(year, month, _due_day()))
     return not (st.since and timezone.localdate(st.since) > due_on)
 
 

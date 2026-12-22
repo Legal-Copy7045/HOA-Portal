@@ -927,7 +927,11 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
     except postgrid.PostGridError as exc:
         if not exc.transient:
             raise
-        return postgrid.create_letter(**kwargs)
+        try:
+            return postgrid.create_letter(**kwargs)
+        except postgrid.PostGridError as again:
+            again.maybe_taken = True  # the first try got no answer
+            raise
 
 
 def _cancel_all(order_ids: list[str]) -> int:

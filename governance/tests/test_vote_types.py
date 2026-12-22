@@ -411,4 +411,10 @@ def test_a_capital_improvement_over_the_limit_is_named_whatever_follows():
 
     title = "Capital improvement over the Declaration's limit under section 7"
     assert vote_types.named_type(title) == "capital_improvement"
-    assert vote_types.named_type("Capital improvement below the spending limit") is None
+    for under in (
+        "Capital improvement below the spending limit",
+        "Pool fence: capital improvement under the Declaration's spending limit",
+        "Capital improvement within the $5,000.00 limit",
+        "Capital improvement under the $5,000 spending limit",
+    ):
+        assert vote_types.named_type(under) is None, under

@@ -746,6 +746,19 @@ def test_email_lines_never_pay_a_former_owners_account(on):
         assert not StatementPayCode.objects.exists()
 
 
+def test_no_code_in_the_email_before_the_first_portal_charge(on, monkeypatch):
+    """SIR-526: the pay page takes nothing before that day."""
+    from ledger import go_live
+
+    _no_login(on)
+    day = timezone.localdate() + datetime.timedelta(days=9)
+    monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: day)
+    for message in _email_send(on, monkeypatch):
+        assert "no sign-in needed" not in message.body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
 def test_someone_who_may_only_view_the_account_is_never_emailed_a_code(on, monkeypatch):
     _no_login(on)
     payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)

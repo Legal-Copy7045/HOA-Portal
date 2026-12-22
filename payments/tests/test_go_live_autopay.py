@@ -89,6 +89,26 @@ def test_a_first_charge_day_after_the_due_day_still_charges_its_month(client, aw
     assert len(_intent_posts(aw["fake"])) == 1
 
 
+def test_set_up_between_the_due_day_and_the_first_charge_day_keeps_its_retry(aw):
+    """Stand-in SIR-523: the enrollment charge_due charges also owns the second
+    try, a board-approved charge and one sent again."""
+    from types import SimpleNamespace
+
+    due = aw["due"].replace(day=1)
+    first = due + datetime.timedelta(days=14)
+    row = SimpleNamespace(schedule=autopay.MONTHLY, period=due.strftime("%Y-%m"))
+
+    def owns(day):
+        since = timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+        return autopay._still_owns(autopay.State(autopay.ON, since=since), row)
+
+    between = first - datetime.timedelta(days=1)
+    assert not owns(between)  # a normal month: the next one is its first
+    _first_charge(aw, first)
+    assert owns(between) and owns(first)
+    assert not owns(first + datetime.timedelta(days=1))
+
+
 def test_a_yearly_payer_s_first_month_window_opens_on_the_first_charge_day(client, aw):
     # Release stand-in SIR-601: the yearly charge too.
     import dataclasses
