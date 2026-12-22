@@ -1,0 +1,37 @@
+{
+ "branch": "claude/project-thread-u340y6",
+ "reviewed_commit": "5d7c9d07b835707bd069aea5035a1c6672575a96",
+ "reviewed_at": "2026-12-22 04:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A whole Lookup refused with 60606 marks both optional checks off, including one Twilio has approved",
+   "file": "accounts/twilio_verify.py",
+   "line": 274,
+   "outcome": "fixed",
+   "note": "same fix as SIR-501, also in lookup_checks"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A whole-Lookup refusal for one unapproved package turns off BOTH optional checks, including an approved SIM-swap check",
+   "file": "accounts/twilio_verify.py",
+   "line": 278,
+   "outcome": "fixed",
+   "note": "each optional check asked alone beside the line type; only one whose own request says 60606 is off; tests added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The Lookup retry doubles the time the person's row lock is held across network calls",
+   "file": "accounts/phone_signin.py",
+   "line": 424,
+   "outcome": "catch-up",
+   "note": "rare path (whole Lookup refused with 60606); queued for catch-up",
+   "issue": "444"
+  }
+ ]
+}

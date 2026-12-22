@@ -269,14 +269,7 @@ class TwilioVerify(Provider):
         if last_verified is not None:
             fields.append("reassigned_number")
             params["LastVerifiedDate"] = last_verified.strftime("%Y%m%d")
-        status, data = self._lookup(real, fields, params)
-        off: tuple[str, ...] = ()
-        if _package_refused(status, data):
-            # Twilio refused the whole request because a package is not
-            # approved for this account: ask again for the line type alone,
-            # and count the other checks as off (D164 addendum).
-            off = tuple(key for key in fields if key in OPTIONAL_PACKAGES)
-            status, data = self._lookup(real, ["line_type_intelligence"], {})
+        status, data, off = self._lookup_each(real, fields, params)
         if status is None:  # BUG-003: unreachable is a refusal, not a 500
             return LineCheck(False, data or "unreachable")
         if 200 <= status < 300:
@@ -286,6 +279,39 @@ class TwilioVerify(Provider):
             return check
         # Any other refusal of the whole request: no code (Aikido #1).
         return LineCheck(False, "checks_missing" if status in (400, 403) else "unavailable")
+
+    def _lookup_each(self, number: str, fields: list[str], params: dict):
+        """(HTTP status, answer, checks off) for a Lookup of ``fields``.
+
+        Twilio may refuse the whole request with error 60606 when one package
+        is not approved for the account, without saying which. Then each
+        optional check is asked again on its own beside the line type, and
+        only one whose own request still says 60606 is counted as off (D164
+        addendum; stand-in review SIR-501: an approved check is never
+        skipped because another one is not approved). Any other answer to a
+        check asked alone (unreachable, another refusal) is returned as is,
+        so it refuses."""
+        status, data = self._lookup(number, fields, params)
+        if not _package_refused(status, data):
+            return status, data, ()
+        optional = [key for key in fields if key in OPTIONAL_PACKAGES]
+        merged: dict = {}
+        off: list[str] = []
+        for key in optional:
+            extra = params if key == "reassigned_number" else {}
+            status, data = self._lookup(number, ["line_type_intelligence", key], extra)
+            if _package_refused(status, data):
+                off.append(key)
+                continue
+            if status is None or not 200 <= status < 300:
+                return status, data, tuple(off)
+            merged.update(data)
+        if "line_type_intelligence" not in merged:
+            status, data = self._lookup(number, ["line_type_intelligence"], {})
+            if status is None or not 200 <= status < 300:
+                return status, data, tuple(off)
+            merged.update(data)
+        return 200, merged, tuple(off)
 
     def _lookup(self, number: str, fields: list[str], params: dict):
         """(HTTP status, answer) for one Lookup; (None, error code) when
@@ -310,16 +336,10 @@ class TwilioVerify(Provider):
         if not self.available or not number:
             return None
         params = {"LastVerifiedDate": timezone.localdate().strftime("%Y%m%d")}
-        status, data = self._lookup(number, list(PACKAGES), params)
-        if _package_refused(status, data):
-            status, data = self._lookup(number, ["line_type_intelligence"], {})
-            if status is None or not 200 <= status < 300:
-                return dict.fromkeys(PACKAGES, NO_ANSWER)
-            line = _state(data.get("line_type_intelligence"), "line_type_intelligence")
-            return {"line_type_intelligence": line, **dict.fromkeys(OPTIONAL_PACKAGES, OFF)}
+        status, data, off = self._lookup_each(number, list(PACKAGES), params)
         if status is None or not 200 <= status < 300:
             return dict.fromkeys(PACKAGES, NO_ANSWER)
-        return {key: _state(data.get(key), key) for key in PACKAGES}
+        return {key: OFF if key in off else _state(data.get(key), key) for key in PACKAGES}
 
     def check_service(self) -> bool:
         """The Keys and connections test: Twilio accepts the keys and knows

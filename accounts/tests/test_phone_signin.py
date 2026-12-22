@@ -589,14 +589,37 @@ def test_a_whole_lookup_refused_for_an_unapproved_package_asks_for_the_line_type
     monkeypatch, settings
 ):
     mobile = {"line_type_intelligence": {"type": "mobile", "error_code": None}}
-    client, asked = _lookup_client(monkeypatch, settings, [(403, {"code": 60606}), (200, mobile)])
+    refused = (403, {"code": 60606})
+    client, asked = _lookup_client(
+        monkeypatch, settings, [refused, refused, refused, (200, mobile)]
+    )
     check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
     assert check.ok and check.off == ("sim_swap", "reassigned_number")
-    assert "sim_swap" in asked[0] and "Fields=line_type_intelligence" in asked[1]
-    assert "sim_swap" not in asked[1]
-    # The second answer still decides: an internet number is refused.
+    assert "sim_swap" in asked[0] and "reassigned_number" in asked[0]
+    assert "sim_swap" in asked[1] and "reassigned_number" not in asked[1]
+    assert "reassigned_number" in asked[2] and "LastVerifiedDate" in asked[2]
+    assert asked[3].endswith("Fields=line_type_intelligence")
+    # SIR-501: an approved SIM check is still used when only the reassigned
+    # number check is not approved: a swapped SIM is refused.
+    swapped = {
+        **mobile,
+        "sim_swap": {"last_sim_swap": {"swapped_in_period": True}, "error_code": None},
+    }
+    client, asked = _lookup_client(monkeypatch, settings, [refused, (200, swapped), refused])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.code == "sim_swap" and len(asked) == 3
+    calm = {**swapped, "sim_swap": {"last_sim_swap": {"swapped_in_period": False}}}
+    client, asked = _lookup_client(monkeypatch, settings, [refused, (200, calm), refused])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.ok and check.off == ("reassigned_number",)
+    # A check asked alone that fails for another reason still refuses.
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (503, {"code": 60607})])
+    assert client.lookup(NUMBER).code == "unavailable"
+    # The line type still decides: an internet number is refused.
     voip = {"line_type_intelligence": {"type": "nonFixedVoip", "error_code": None}}
-    client, _ = _lookup_client(monkeypatch, settings, [(400, {"code": 60606}), (200, voip)])
+    client, _ = _lookup_client(
+        monkeypatch, settings, [(400, {"code": 60606}), (400, {"code": 60606}), (200, voip)]
+    )
     assert client.lookup(NUMBER).code == "voip"
     # Any other refusal of the whole request still refuses, with no retry.
     client, asked = _lookup_client(monkeypatch, settings, [(403, {"code": 20003})])
@@ -619,7 +642,15 @@ def test_the_keys_test_reads_each_check_from_twilio(monkeypatch, settings):
         "reassigned_number": twilio_verify.NO_ANSWER,
     }
     mobile = {"line_type_intelligence": {"type": "mobile", "error_code": None}}
-    client, _ = _lookup_client(monkeypatch, settings, [(403, {"code": 60606}), (200, mobile)])
+    refused = (403, {"code": 60606})
+    sim = {**mobile, "sim_swap": {"last_sim_swap": {"swapped_in_period": False}}}
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (200, sim), refused])
+    assert client.lookup_checks() == {
+        "line_type_intelligence": twilio_verify.ANSWERS,
+        "sim_swap": twilio_verify.ANSWERS,
+        "reassigned_number": twilio_verify.OFF,
+    }
+    client, _ = _lookup_client(monkeypatch, settings, [refused, refused, refused, (200, mobile)])
     assert client.lookup_checks() == {
         "line_type_intelligence": twilio_verify.ANSWERS,
         "sim_swap": twilio_verify.OFF,
