@@ -1,0 +1,64 @@
+{
+ "branch": "stack-local",
+ "reviewed_commit": "31fe20490656368c62acdf251f9c19cecdf882fd",
+ "reviewed_at": "2026-12-22 17:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-5701",
+   "severity": "info",
+   "title": "A failure in attach() after its own save still leaves a photo file with no record",
+   "file": "operations/volunteering.py",
+   "line": 1261,
+   "outcome": "fixed",
+   "note": "The audit line is written inside attach()'s own clean-up."
+  },
+  {
+   "id": "SIR-5751",
+   "severity": "low",
+   "title": "ask_swap never locks the turn asked for: crossed asks deadlock, and a change to that turn slips past the new done check",
+   "file": "operations/volunteering.py",
+   "line": 886,
+   "outcome": "fixed",
+   "note": "Both turns are locked in id order."
+  },
+  {
+   "id": "SIR-5752",
+   "severity": "low",
+   "title": "The swap page still shows Accept the swap when sign-up is closed",
+   "file": "operations/volunteering_views.py",
+   "line": 446,
+   "outcome": "fixed",
+   "note": "No Accept button once closed; the page says why."
+  },
+  {
+   "id": "SIR-5753",
+   "severity": "info",
+   "title": "take_offer closes a dead offer and then raises inside the transaction, so the close is undone",
+   "file": "operations/volunteering.py",
+   "line": 1046,
+   "outcome": "fixed",
+   "note": "Refused after the commit."
+  },
+  {
+   "id": "SIR-5754",
+   "severity": "low",
+   "title": "The 24-row allowance on the 25-hour day fails if the 24 rows start at local midnight",
+   "file": "operations/rain_watch.py",
+   "line": 84,
+   "outcome": "catch-up",
+   "note": "Needs a real answer from the weather service for a clock-change day (next: March 14, 2027).",
+   "issue": "#329"
+  },
+  {
+   "id": "SIR-5755",
+   "severity": "low",
+   "title": "A failure in attach() after its own transaction leaves the stored file behind",
+   "file": "documents/attachments.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "Same fix."
+  }
+ ]
+}

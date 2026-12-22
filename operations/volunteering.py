@@ -867,7 +867,13 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
     pid = person_id(actor)
     note = _text(note, NOTE_MAX, "the note")
     with transaction.atomic():
-        turn = _locked_turn(turn)
+        # Both turns in id order, as answer_swap has it: two holders asking for each
+        # other's turn never wait on one another (0.163 review SIR-5751).
+        locked = {
+            pk: _locked_turn(VolunteerTurn(pk=pk))
+            for pk in sorted({turn.pk} | ({target_turn.pk} if target_turn is not None else set()))
+        }
+        turn = locked[turn.pk]
         activity = turn.activity
         if pid is None or turn.holder_id != pid:
             raise PermissionDenied("volunteer.swap")
@@ -882,8 +888,7 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
             )
         target_person = None
         if target_turn is not None:
-            with system_access("volunteering: the turn asked for in a trade"):
-                target_turn = VolunteerTurn.objects.get(pk=target_turn.pk)
+            target_turn = locked[target_turn.pk]
             if target_turn.activity_id != activity.pk or target_turn.pk == turn.pk:
                 raise VolunteerError("Choose another turn of the same activity.")
             if target_turn.holder_id is None:
@@ -893,7 +898,8 @@ def ask_swap(turn, *, target_turn=None, note="", actor, request=None) -> Volunte
             if timezone.now() >= swap_until(target_turn, activity):
                 raise VolunteerError("That turn starts too soon to swap.")
             _refuse_if_done(target_turn)  # stand-in SIR-502
-            target_person = target_turn.holder
+            with system_access("volunteering: who holds the turn asked for in a trade"):
+                target_person = target_turn.holder
         with system_access("volunteering: one waiting request per turn"):
             if VolunteerSwap.objects.filter(turn=turn, state=SwapState.WAITING).exists():
                 raise VolunteerError("You already asked. Withdraw that request first.")
@@ -1027,6 +1033,7 @@ def take_offer(swap, *, actor, request=None) -> VolunteerSwap:
     """Anyone (not the asker) takes a turn offered to anyone: it becomes theirs."""
     pid = _ready_volunteer(actor)
     today = timezone.localdate()
+    ended = False
     with transaction.atomic():
         with system_access("volunteering: the offer being taken"):
             swap = VolunteerSwap.objects.get(pk=swap.pk)
@@ -1043,13 +1050,17 @@ def take_offer(swap, *, actor, request=None) -> VolunteerSwap:
         if turn.activity.state != ActivityState.OPEN:
             raise VolunteerError("Sign-up is closed for this activity.")
         if turn.holder_id != swap.asker_id:
+            # Refused after the commit, so the close is kept (as answer_swap, SIR-5753).
             _close_swap(swap, SwapState.WITHDRAWN, actor)
-            raise VolunteerError("The turn changed hands since. Nothing was changed.")
-        if not _fair_share_ok(turn.activity, pid, today):
+            ended = True
+        elif not _fair_share_ok(turn.activity, pid, today):
             raise VolunteerError("You hold your fair share of turns already.")
-        _close_swap(swap, SwapState.ACCEPTED, actor)
-        _change(turn, action=TurnAction.OFFER_TAKEN, holder_id=pid, actor=actor, swap=swap)
-        _end_other_swaps(swap, actor)
+        else:
+            _close_swap(swap, SwapState.ACCEPTED, actor)
+            _change(turn, action=TurnAction.OFFER_TAKEN, holder_id=pid, actor=actor, swap=swap)
+            _end_other_swaps(swap, actor)
+    if ended:
+        raise VolunteerError("The turn changed hands since. Nothing was changed.")
     record_event(
         "volunteer.offer_taken",
         actor=actor,
