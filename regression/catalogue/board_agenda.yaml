@@ -37,7 +37,7 @@
 - feature: "Owner 2026-12-08: the auditor never sees an executive session: meeting.view_executive (board, manager) opens its meeting pages, minutes and packets; the auditor gets 404 on its pages, its minutes and packets are left out of the auditor's library, and the auditor keeps board documents (books, statements, ordinary board records); owners as before"
   since: "0.85.0"
   match: ["^unit:governance/tests/test_executive_auditor.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_an_executive_session"]
-- feature: "A written consent's progress first (owner 2026-12-22): the item opens with \"1 of 5 approved\", how many more are needed by when, who has signed and who has not (never what another member chose while it is open) and the Approve and Object buttons; the motion is shown once; the count is on the Board agenda list and Decisions waiting for you"
+- feature: "A written consent's progress first (owner 2026-12-22): the item opens with \"1 of 5 approved\", how many more are needed by when, who has signed and who has not, and the Approve and Object buttons for those who can still sign; the motion is shown once; the count is on the Board agenda list and Decisions waiting for you"
   since: "0.161"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_consent_count_shown.py::"]

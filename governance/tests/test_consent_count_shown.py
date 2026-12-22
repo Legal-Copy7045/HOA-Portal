@@ -2,10 +2,14 @@
 list (owner 2026-12-22: "1 approved · 0 objected" was one small line beside a second copy of
 the motion). Fictional data only."""
 
+import datetime
+
 import pytest
+import time_machine
 
 from community.models import BoardSeat
 from governance import agenda
+from governance.models import AgendaItem
 from governance.tests.test_board_agenda import (  # noqa: F401  (fixtures)
     _rule,
     _rules_before_0870,
@@ -57,7 +61,7 @@ def test_the_count_and_who_has_signed_come_before_the_motion_shown_once(client, 
     assert "You approved" in own and 'value="approve"' not in own
 
 
-def test_an_open_majority_consent_never_says_who_objected(client, board):  # noqa: F811
+def test_an_open_majority_consent_counts_objections_and_what_is_still_needed(client, board):  # noqa: F811
     _rule("board.action_without_meeting", "majority", "Bylaws § 4.9")
     item, decision = _sent(board)
     agenda.sign(decision, approve=False, fresh=True, actor=board[0])
@@ -71,19 +75,38 @@ def test_an_open_majority_consent_never_says_who_objected(client, board):  # noq
 
 def test_a_signer_who_left_the_board_is_not_shown_as_still_to_sign(client, board):  # noqa: F811
     item, _decision = _sent(board)
-    BoardSeat.objects.filter(person=board[2].person).delete()
+    BoardSeat.objects.unscoped("t").filter(person=board[2].person).delete()
     signers = _part(_page(client, board[0], item), "consent-signers", "</ul>")
     assert signers.count("Can no longer sign") == 1 and signers.count("Not signed yet") == 2
 
 
+def test_nobody_is_asked_to_sign_their_own_matter_or_after_the_deadline(
+    client,
+    board,  # noqa: F811
+    monkeypatch,
+):
+    item, decision = _sent(board)
+    real = agenda._is_own
+    with monkeypatch.context() as m:
+        m.setattr(agenda, "_is_own", lambda p, i: p.pk == board[1].person.pk or real(p, i))
+        page = _page(client, board[1], item)
+        assert "Can no longer sign" in page and 'value="approve"' not in page
+        assert 'value="approve"' in _page(client, board[2], item)
+    with time_machine.travel(decision.closes_at + datetime.timedelta(minutes=2), tick=False):
+        page = _page(client, board[1], item)
+    assert "The deadline has passed" in page and 'value="approve"' not in page
+
+
 def test_the_agenda_list_and_the_decisions_page_show_the_count(client, board):  # noqa: F811
-    _item, decision = _sent(board)
+    item, decision = _sent(board)
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(due_on=datetime.date(2030, 1, 31))
     agenda.add_item(title="Not sent yet", kind="policy", needs_decision=True, actor=board[0])
     agenda.sign(decision, approve=True, fresh=True, actor=board[0])
     client.force_login(board[1])
     page = client.get("/board/agenda/").content.decode()
     assert page.count('data-testid="row-consent-count"') == 1
     assert "1 of 3 approved" in _part(page, "row-consent-count", "</div>")
+    assert "Open until" in page and "Due by Jan 31" in page
     waiting = client.get("/board/decisions/").content.decode()
     assert "1 of 3 approved" in _part(waiting, "decision-consent-count", "</strong>")
 

@@ -415,11 +415,17 @@ def agenda_item(request, pk):
     me = agenda._person(user)
     tally = agenda.tally(open_consent) if open_consent else None
     own = conflicts.page_context(user, agenda._subject(item)) if agenda._subject(item) else {}
+    # Signers who can no longer sign (now a party, or off the board, catch-up #304), and a
+    # consent past its deadline that the job has not closed yet: neither is asked to sign.
+    gone = agenda.unreachable_signers(open_consent) if open_consent else []
+    past_deadline = bool(open_consent and open_consent.closes_at <= timezone.now())
     can_sign = bool(
         open_consent
+        and not past_deadline
         and me is not None
         and me.pk in open_consent.eligible
         and policy.can(user, "agenda.decide")
+        and me.pk not in {p.pk for p in gone}
         and not any(v.person_id == me.pk for v in tally["votes"])
     )
     eligible, excluded = agenda.voters(item)
@@ -496,15 +502,15 @@ def agenda_item(request, pk):
             "vote_record": _vote_record_context(decision),
             "open_consent": open_consent,
             "tally": tally,
-            "signers": agenda.consent_signers(open_consent, tally["votes"], me)
+            "signers": agenda.consent_signers(open_consent, tally["votes"], me, gone)
             if open_consent
             else [],
             "still_needed": agenda.approvals_needed(open_consent, tally["approvals"])
             if open_consent
             else 0,
             "can_sign": can_sign,
-            # Catch-up #304: a signer who can no longer sign (now a party, or off the board).
-            "consent_stuck": agenda.unreachable_signers(open_consent)
+            "past_deadline": past_deadline,
+            "consent_stuck": gone
             if open_consent is not None and agenda.consent_unreachable(open_consent)
             else [],
             "can_prepare": policy.can(user, "agenda.prepare"),

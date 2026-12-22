@@ -1673,12 +1673,13 @@ def approvals_needed(decision, approvals: int) -> int:
     return max((n // 2 + 1 if decision.rule == MAJORITY else n) - approvals, 0)
 
 
-def consent_signers(decision, votes, me=None) -> list[dict]:
-    """Who was asked to sign an open written consent and who has. Never what
-    another member chose while it is open, as in the live meeting's vote; the
-    reader's own choice is theirs to see."""
+def consent_signers(decision, votes, me=None, gone=None) -> list[dict]:
+    """Who was asked to sign an open written consent and who has. Another
+    member's row says only "Signed"; it is not a secret (the counts beside it
+    can show it, and an open unanimous consent has only approvals). ``gone``:
+    ``unreachable_signers``, when the caller has it already."""
     answered = {v.person_id: v for v in votes}
-    gone = {p.pk for p in unreachable_signers(decision)}
+    gone = {p.pk for p in (unreachable_signers(decision) if gone is None else gone)}
     asked = list(decision.eligible) + list(decision.excluded)
     with system_access("agenda: names of consent signers"):
         names = {p.pk: p.display_name for p in Person.objects.filter(pk__in=asked)}
