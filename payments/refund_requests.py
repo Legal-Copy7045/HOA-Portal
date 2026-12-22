@@ -703,10 +703,12 @@ def tell_owners(req, payment, *, refund_cents: int) -> int:
     else:
         # The payment moved to another account (stand-in SIR-4004, SIR-4506): its people
         # hear of the refund on their account, never the payer's payment or receipt; the
-        # payer isn't promised a line on an account that isn't theirs.
+        # payer isn't promised a line on an account that isn't theirs. The amount is the
+        # one on their account, without the payer's card surcharge (SIR-513).
         mine = {payer.email.strip().lower()} if payer is not None and payer.email else set()
         moved = (
-            f"The association refunded {refunded} of an online payment on the account of {home}. "
+            f"The association refunded {format_cents(req.account_cents)} of an online payment "
+            f"on the account of {home}. "
             "It goes back to the card or bank account that payment was made with."
         )
         letters = [(mine, [whole, "", back]), (to - mine, [moved, "", shows])]

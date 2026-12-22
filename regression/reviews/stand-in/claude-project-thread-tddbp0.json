@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-tddbp0",
- "reviewed_commit": "ec2d3be914b90e3784f05ab3215c6b9635b173a5",
- "reviewed_at": "2026-12-22 21:54 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "b430bc1dbec181acff943e23affb619cd3a2347b",
+ "reviewed_at": "2026-12-22 22:10 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -202,6 +202,46 @@
    "line": 1385,
    "outcome": "fixed",
    "note": "552f0ca1"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The refund receipt still shows the people now on the account the earlier owner's payment total, method and date: the refund email still gives the card surcharge",
+   "file": "payments/refund_requests.py",
+   "line": 709,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The failed-payment email still promises a second try for a month a yearly payment now holds",
+   "file": "payments/autopay.py",
+   "line": 2025,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A retry date is promised up to an amount the board never approved",
+   "file": "payments/autopay.py",
+   "line": 3026,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The email about a moved payment's refund still gives the new account's people the amount with the payer's surcharge",
+   "file": "payments/refund_requests.py",
+   "line": 709,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The referral packet for counsel pairs the whole past-due amount, held balance included, with the age of the part not held",
+   "file": "ledger/collection_policy.py",
+   "line": 530,
+   "outcome": "open"
   }
  ]
 }

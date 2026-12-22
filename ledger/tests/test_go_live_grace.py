@@ -265,6 +265,18 @@ def test_letters_and_reminders_ask_only_for_what_is_not_held(
     assert "$50.00" in pdf_text(data)
 
 
+def test_the_referral_packet_names_the_held_balance_apart(held_today):
+    """Release 0.166 review SIR-514: the amount beside the notices is the one they ask for."""
+    from core.tests.pdftext import pdf_text
+
+    w = held_today
+    _charge(w["held"], 5000, TODAY - datetime.timedelta(days=5), "Gate repair share")
+    case = services.open_case(lot=w["held"], actor=w["board"])
+    text = " ".join(pdf_text(collection_policy.referral_packet_pdf(case)).split())
+    assert "Amount past due: $50.00" in text
+    assert "not in the amount past due: $300.00" in text
+
+
 def test_the_courtesy_reminder_asks_only_for_what_is_not_held(held_today):
     """Release 0.166 review SIR-501."""
     w = held_today

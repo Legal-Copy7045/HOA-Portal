@@ -521,13 +521,16 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     from community.models import CommunityProfile
     from core import pdf
     from ledger import letters
+    from ledger.go_live import amount_to_ask
     from ledger.models import LedgerEntry
     from ledger.services import balance, past_due
 
     profile = CommunityProfile.get()
     lot = case.lot
     names, _salutation, address, account_number = letters._recipients(lot)
-    owed = past_due(lot.pk, account=CURRENT)
+    # What the notices asked for; a balance held at go-live is named apart (SIR-514).
+    owed = amount_to_ask(lot.pk, account=CURRENT)
+    held = past_due(lot.pk, account=CURRENT) - owed
     t = timeline(lot, case=case)
     paras: list = [*letters._statement_letterhead(profile), ("gap", "")]
     paras += [
@@ -543,6 +546,14 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
             f"**{format_cents(balance(lot.pk, account=CURRENT))}**",
         ),
     ]
+    if held > 0:
+        paras.append(
+            (
+                "normal",
+                f"Not asked for yet, and not in the amount past due: **{format_cents(held)}** "
+                "carried over from before the portal took payments.",
+            )
+        )
     if t.since:
         paras.append(
             ("normal", f"Oldest unpaid charge due {t.since:%B %-d, %Y} ({t.days_past_due} days).")

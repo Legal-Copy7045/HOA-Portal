@@ -768,3 +768,10 @@ def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_comm
     assert number in sent[r["owner"].email] and "portal shows" not in sent[r["owner"].email]
     assert number not in sent[buyer.email] and "$100.00" not in sent[buyer.email]
     assert "$50.00" in sent[buyer.email] and "portal shows" in sent[buyer.email]
+    # Release 0.166 review SIR-513: never the payer's card surcharge.
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        refund_requests.tell_owners(req, r["payment"], refund_cents=5_150)
+    sent = {m.to[0]: m.body for m in mail.outbox}
+    assert "$51.50" in sent[r["owner"].email]
+    assert "$50.00" in sent[buyer.email] and "$51.50" not in sent[buyer.email]

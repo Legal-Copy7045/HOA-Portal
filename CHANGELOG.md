@@ -20,7 +20,7 @@ Fixes needed before the first monthly charge through the portal: what is held un
 - The help text on board decisions says that at a meeting the board acts by a majority of the directors present and voting, once a quorum is present.
 - Until the first portal charge day, balances carried over from before are held: no reminder, collection notice, late fee or interest. Collections says until which day, and why.
 - No late fee is charged for an amount that fell late before the portal took payments.
-- Reminders and collection notices, to owners and former owners, ask only for the part of the balance that is not held.
+- Reminders and collection notices, to owners and former owners, ask only for the part of the balance that is not held. The referral packet for counsel names the held part apart.
 - When a monthly amount of nothing is followed by a later scheduled amount, the resale certificate says from which transfer date the capital contribution is due again, and how much it is.
 
 ### Fixed

@@ -1977,8 +1977,17 @@ def _year_goes_on(attempt: AutopayAttempt, st: State) -> bool:
 
 
 def _tried_again(attempt: AutopayAttempt, st: State) -> bool:
-    """Whether a first soft decline gets its second try (as ``retry_due``)."""
-    return st.status == ON and _still_owns(st, attempt) and _year_goes_on(attempt, st)
+    """Whether a first soft decline gets its second try (as ``retry_due``): not a month
+    a yearly payment has by now either (SIR-502, SIR-511)."""
+    return (
+        st.status == ON
+        and _still_owns(st, attempt)
+        and _year_goes_on(attempt, st)
+        and not (
+            attempt.schedule == MONTHLY
+            and covered_by_annual(attempt.account_id, attempt.period, st)
+        )
+    )
 
 
 def _is_soft(code: str) -> bool:
@@ -3009,21 +3018,21 @@ def _retry_on(st: State) -> datetime.date | None:
         account_id=failure.account_id, period=failure.attempt.period, try_number=2
     ).exists():
         return None
-    if failure.attempt.schedule == MONTHLY and covered_by_annual(
-        failure.account_id, failure.attempt.period, st
-    ):
-        return None  # a yearly payment has the month now, as in retry_due (SIR-502)
     base = _still_to_pay(failure.attempt, st)
     if base < flow.MIN_CENTS:
         return None  # paid by hand since: nothing is tried again (SIR-5953)
+    from payments import autopay_review
+
     review = AutopayReview.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period
     ).first()
     if review is not None and review.created_at > failure.created_at:
         return None  # the board's review says what happens next (SIR-5403)
     # As ``_charge``: more than the board approved, or than needs no review, goes to it
-    # first, so no day is promised (SIR-5954, SIR-503).
-    most = max(review_cents(), review.total_cents if review is not None else 0)
+    # first, so no day is promised (SIR-5954, SIR-503). A review declined, closed or
+    # still waiting approves nothing (SIR-512).
+    approved = autopay_review.status(review) == autopay_review.APPROVED
+    most = max(review_cents(), review.total_cents if approved else 0)
     if st.method and base + fees.surcharge(base, _surcharge_method(st.method)) > most:
         return None
     due = timezone.localdate(failure.created_at) + datetime.timedelta(days=RETRY_DAYS)

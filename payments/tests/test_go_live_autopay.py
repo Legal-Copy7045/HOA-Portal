@@ -1007,6 +1007,48 @@ def test_no_retry_is_promised_for_a_month_a_yearly_payment_holds(client, aw, mon
         assert autopay._retry_on(st) is None
 
 
+def test_the_decline_email_promises_no_try_for_a_month_a_year_holds(client, aw, monkeypatch):
+    """Release 0.166 review SIR-511: the email said "We will try once more on" a day."""
+    from django.core import mail
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    monkeypatch.setattr(autopay, "covered_by_annual", lambda *_args: True)
+    mail.outbox.clear()
+    autopay._failed(attempt, "insufficient_funds")
+    assert mail.outbox and not any("try once more" in m.body for m in mail.outbox)
+
+
+@pytest.mark.parametrize(("outcome", "promised"), [("approved", True), ("declined", False)])
+def test_only_an_approved_amount_counts_as_approved(client, aw, monkeypatch, outcome, promised):
+    """Release 0.166 review SIR-512: a declined review promised a date."""
+    from core.scoping import system_access
+    from payments import autopay_review
+    from payments.models import AutopayReview
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    with system_access("t"):
+        AutopayReview.objects.create(
+            lot_id=attempt.lot_id,
+            account_id=attempt.account_id,
+            period=attempt.period,
+            schedule=attempt.schedule,
+            method="card",
+            base_cents=10_000_000,
+            total_cents=10_000_000,
+            limit_cents=0,
+            expires_at=timezone.now() + datetime.timedelta(days=14),
+        )
+    autopay._failed(attempt, "insufficient_funds")
+    monkeypatch.setattr(autopay, "review_cents", lambda: 0)
+    monkeypatch.setattr(autopay_review, "status", lambda _review: outcome)
+    with system_access("t"):
+        assert (autopay._retry_on(autopay.state(attempt.account_id)) is not None) is promised
+
+
 def test_no_retry_is_promised_when_its_fee_takes_it_to_the_board(client, aw, monkeypatch):
     """Release 0.166 review SIR-503: over the limit on the new method, with no review yet."""
     from core.scoping import system_access
