@@ -184,7 +184,7 @@ BUDGETS = {
     (
         "board",
         "finance_overview",
-    ): 245,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ): 247,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.155.0 +2
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
     ("board", "people"): 209,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1

@@ -126,7 +126,20 @@ def test_the_dashboard_tells_owners_to_keep_paying_as_today(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("home")).content.decode()
     assert 'data-testid="first-charge-banner"' in page
-    assert "through March 31, 2027" in page
+    assert "beginning with the April 2027 payment" in page
+    assert "Pay earlier months the way you do today." in page
+
+
+def test_a_mid_month_first_charge_day_names_the_month_the_portal_collects(w):
+    # Release 0.155 stand-in SIR-801: with dues due on the 1st and the first
+    # charge on the 15th, the portal collects April itself, so owners are told
+    # April is the first payment here and only earlier months go the old way.
+    _rule("golive.first_charge_on", "2027-04-15")
+    banner = go_live.owner_banner(w["owner"])
+    assert "beginning with the April 2027 payment" in banner
+    assert "through April 14" not in banner
+    assert "the April 2027 payment, due April 15, 2027" in go_live.nothing_due_words()
+    assert "for April 2027" in go_live.autopay_words()
 
 
 def test_a_board_member_who_owns_no_home_sees_no_owner_banner(client, w):
@@ -165,3 +178,25 @@ def test_on_the_day_everything_is_normal(w):
     with time_machine.travel(datetime.datetime(2027, 4, 1, 17, 0), tick=False):
         assert go_live.before_first_charge() is None
         assert go_live.owner_banner(w["owner"]) == ""
+
+
+def test_make_a_payment_offers_no_one_time_pay_before_the_day(rf, w):
+    # Release 0.155 stand-in SIR-506: checkout would refuse every amount.
+    from payments import hub
+
+    request = rf.get("/")
+    request.user = w["owner"]
+    panel = hub.panel(request, w["lot"], option=hub.PAY)
+    assert hub.PAY not in [b["option"] for b in panel["buttons"]]
+    assert panel["option"] == "" and "quote" not in panel
+
+
+def test_the_pay_code_page_gives_the_first_payment_day_before_it(w):
+    # Release 0.155 stand-in SIR-505: never "nothing is due, thank you".
+    from payments import guest_views
+
+    assert "April 1, 2027" in guest_views._first_charge_words()
+    from pathlib import Path
+
+    page = (Path(__file__).resolve().parents[2] / "templates/payments/guest/pay.html").read_text()
+    assert 'data-testid="guest-first-charge"' in page

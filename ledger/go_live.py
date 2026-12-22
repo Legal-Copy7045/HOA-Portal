@@ -190,9 +190,10 @@ def owner_line(lot_id: int, today: datetime.date | None = None) -> str:
 #   skips those months quietly, never as a missed posting);
 # - autopay charges nothing (``payments.autopay.charge_due``) and no
 #   one-time payment or prepayment is taken (``payments.checkout.quote``);
-# - owners read "Nothing is due yet" with the date, and that they keep
-#   paying as they do today until then (``owner_banner``, My account, the
-#   setup wizard's Paying step and the autopay page).
+# - owners read "Nothing is due yet" with the date and the first month the
+#   portal collects, and that they pay earlier months as they do today
+#   (``owner_banner``, My account, the setup wizard's Paying step and the
+#   autopay page).
 #
 # It never names the payment supplier, and changes no amount: the amount
 # stays the one the board's resolution set (``dues.amount``).
@@ -239,8 +240,8 @@ def nothing_due_words(first: datetime.date | None = None) -> str:
     if first is None:
         return ""
     return (
-        f"Nothing is due here yet. Your first payment through the portal is due {_day(first)}. "
-        "Until then, keep paying the way you do today."
+        f"Nothing is due here yet. Your first payment through the portal is the {first:%B %Y} "
+        f"payment, due {_day(first)}. Pay earlier months the way you do today."
     )
 
 
@@ -249,7 +250,10 @@ def autopay_words(first: datetime.date | None = None) -> str:
     first = first or before_first_charge()
     if first is None:
         return ""
-    return f"First automatic payment: {_day(first)}. Nothing is charged before then."
+    return (
+        f"First automatic payment: {_day(first)}, for {first:%B %Y}. "
+        "Nothing is charged before then."
+    )
 
 
 def owner_banner(user) -> str:
@@ -263,9 +267,11 @@ def owner_banner(user) -> str:
     roles = policy.roles_for(user)
     if not (roles.owned_lot_ids or roles.account_lot_ids):
         return ""
-    last = first - datetime.timedelta(days=1)
+    # Release 0.155 stand-in SIR-801: name the first month the portal
+    # collects, so an owner never pays that month the old way too (a first
+    # charge day after the due day still collects its own month).
     return (
-        f"The portal starts taking payments on {_day(first)}. Keep paying the way you do today "
-        f"through {_day(last)}. You can save a payment method or set up automatic payments now: "
-        "nothing is charged before then."
+        f"The portal starts taking payments on {_day(first)}, beginning with the "
+        f"{first:%B %Y} payment. Pay earlier months the way you do today. You can save a "
+        "payment method or set up automatic payments now: nothing is charged before then."
     )

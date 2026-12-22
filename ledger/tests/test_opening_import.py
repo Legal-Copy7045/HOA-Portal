@@ -311,3 +311,39 @@ def test_a_send_without_a_clean_check_is_refused(client, w):
 def test_the_page_is_the_boards(client, w, who):
     client.force_login(w[who])
     assert client.get(reverse("ledger_opening_import")).status_code == 403
+
+
+# --- Release 0.155 stand-in fixes ------------------------------------------------------------
+
+
+def test_a_closed_as_of_month_is_refused_in_the_dry_run_and_when_sent(w, monkeypatch):
+    # SIR-502: refused before a second board member agrees, never after.
+    monkeypatch.setattr(opening_import, "closed_month", lambda day: True)
+    result = opening_import.check(_csv(w), as_of=AS_OF)
+    assert not result.ok
+    assert any("closed month (March 2027)" in p for p in result.problems)
+    with pytest.raises(opening_import.ImportError_, match="closed month"):
+        opening_import.send(
+            actor=w["a"],
+            request=fresh(w["a"]),
+            lines=[[w["alpha"].pk, 12000, 0]],
+            as_of=AS_OF,
+            citation="Resolution 2027-01 (test)",
+        )
+
+
+def test_a_file_with_nothing_left_to_post_says_so(w):
+    # SIR-508: only $0 rows: no Send, and the reason is named.
+    rows = [("Home", "Owed", "Paid ahead"), (str(w["alpha"].number), "0", "")]
+    result = opening_import.check(_csv(w, rows), as_of=AS_OF)
+    assert not result.ok
+    assert any(p.startswith("Nothing to post") for p in result.problems)
+
+
+def test_the_finance_overview_counts_only_balances_not_reversed(w, monkeypatch):
+    # SIR-507: the card counts what the import page treats as loaded.
+    from ledger import finance_overview
+
+    monkeypatch.setattr(opening_import, "loaded_lot_ids", lambda: {w["alpha"].pk})
+    monkeypatch.setattr(opening_import, "pending", lambda: None)
+    assert finance_overview._opening_import(None) == "Loaded for 1 home."

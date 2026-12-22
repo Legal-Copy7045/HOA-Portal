@@ -327,6 +327,7 @@ _RESET = {
         AutopayAttempt AutopayEvent AutopayReview AutopayReviewDecision
         StripeDifferenceClosure StripeDifferenceClosureDecision StripeTestReset
         SavedBankEvent RefundRequest RefundStep StatementPayCode StripeRefundStatus
+        AutopayPauseAll
     """,
 }
 RESET_MODELS = frozenset(f"{app}.{name}" for app, names in _RESET.items() for name in names.split())
@@ -353,6 +354,10 @@ DATA_DELAYED_KINDS = frozenset(
         "inbox_save_address",
         "inbox_purge",
         "thread_anonymous_off",
+        # D-GOLIVE-SIGNUP: about this community's mail, money and homes.
+        "mail_hold.signups_open",
+        "payments.autopay_resume",
+        "ledger.opening_import",
     }
 )
 

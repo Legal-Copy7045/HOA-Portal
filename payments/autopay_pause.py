@@ -33,9 +33,14 @@ RULE = "payments.autopay_resume"
 KIND = "payments.autopay_resume"
 SETTING = "autopay.pause_all"
 
+# Release 0.155 stand-in SIR-503 / review BUG-001: never promise that owners
+# need do nothing. A month whose charge window (the due day plus
+# ``autopay.CHARGE_WINDOW_DAYS``) closes during the pause is not charged on
+# resume, so the line says so.
 OWNER_LINE = (
     "Automatic payments are paused by the board for now: nothing is charged automatically "
-    "until they resume. You don't need to do anything."
+    "until they resume. A payment that comes due while they are paused is charged when they "
+    "resume if that is within a week of its due day; if it is later, pay it here on My account."
 )
 
 

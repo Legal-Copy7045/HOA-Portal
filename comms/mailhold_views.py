@@ -90,12 +90,20 @@ def _signups_post(request, action):
                     "has been told.",
                 )
         else:
+            # Release 0.155 stand-in SIR-509: canceling a waiting ask says so.
+            was_waiting = signups.pending() is not None
             signups.close(actor=request.user, request=request)
-            messages.success(
-                request,
-                "Sign-ups are closed: account mail and home letters are held again. The board "
-                "has been told.",
-            )
+            if was_waiting:
+                messages.success(
+                    request,
+                    "Canceled: sign-ups stay closed. The board has been told.",
+                )
+            else:
+                messages.success(
+                    request,
+                    "Sign-ups are closed: account mail and home letters are held again. The "
+                    "board has been told.",
+                )
     except signups.SignupsError as exc:
         messages.error(request, str(exc))
     return redirect("mail_hold")

@@ -466,7 +466,7 @@ def _first_charge_words(*, autopay: bool = True) -> str:
         return ""
     if not autopay:  # no automatic payments offered here (release stand-in SIR-508)
         return go_live.nothing_due_words()
-    return f"{go_live.autopay_words()} Until then, keep paying the way you do today."
+    return f"{go_live.autopay_words()} Pay earlier months the way you do today."
 
 
 def _act_pay(request, action):

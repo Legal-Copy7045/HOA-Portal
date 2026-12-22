@@ -335,3 +335,15 @@ def test_the_page_shows_no_ask_to_the_manager(client, production, people):
 
 def test_the_system_may_close_quietly():
     assert signups.close(actor=SYSTEM, quiet=True) is False
+
+
+def test_canceling_a_waiting_ask_says_sign_ups_stay_closed(client, production, people):
+    # Release 0.155 stand-in SIR-509: a cancel never reads "held again".
+    _fresh_client(client, people["a"])
+    client.post(reverse("mail_hold"), {"action": "signups_open"})
+    assert signups.pending() is not None
+    response = client.post(reverse("mail_hold"), {"action": "signups_close"}, follow=True)
+    page = response.content.decode()
+    assert "Canceled: sign-ups stay closed." in page
+    assert "held again" not in page
+    assert signups.pending() is None and not mailhold.signups_open()

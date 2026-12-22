@@ -59,7 +59,7 @@ def _opening_import(ctx) -> str:
 
     if opening_import.pending() is not None:
         return "Waiting for a second board member to post them."
-    homes = len({e.lot_id for e in opening_import.posted(limit=500)})
+    homes = len(opening_import.loaded_lot_ids())  # not reversed (release stand-in SIR-507)
     if not homes:
         return "Not loaded yet: check the opening balances file, then send it."
     return f"Loaded for {homes} home{'s' if homes != 1 else ''}."

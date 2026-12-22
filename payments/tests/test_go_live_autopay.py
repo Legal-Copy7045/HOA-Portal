@@ -239,3 +239,10 @@ def test_no_pay_now_shortfall_box_before_the_first_charge(client, aw):
     assert 'data-testid="autopay-short"' in client.get(reverse("my_account")).content.decode()
     _first_charge(aw, aw["due"] + datetime.timedelta(days=40))
     assert 'data-testid="autopay-short"' not in client.get(reverse("my_account")).content.decode()
+
+
+def test_the_owner_line_never_promises_nothing_is_needed():
+    # Release 0.155 stand-in SIR-503 / review BUG-001: a month whose window
+    # closes while paused is the owner's to pay.
+    assert "don't need to do anything" not in autopay_pause.OWNER_LINE
+    assert "within a week of its due day" in autopay_pause.OWNER_LINE

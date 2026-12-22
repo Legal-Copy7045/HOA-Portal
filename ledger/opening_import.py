@@ -83,7 +83,7 @@ class Check:
 
     @property
     def ok(self) -> bool:
-        return bool(self.good) and not self.problems and all(not r.problem for r in self.rows)
+        return bool(self.homes) and not self.problems and all(not r.problem for r in self.rows)
 
     @property
     def owed_cents(self) -> int:
@@ -113,6 +113,20 @@ def _lots() -> dict:
 
 def _norm(text: str) -> str:
     return " ".join((text or "").lower().replace(".", " ").replace(",", " ").split())
+
+
+# Release 0.155 stand-in SIR-502: a closed month refuses the posting, so the
+# dry run and the send say so before a second board member agrees.
+CLOSED_WORDS = (
+    "The as-of day is in a closed month ({month}): choose a day in an open month, or reopen "
+    "that month first."
+)
+
+
+def closed_month(day: datetime.date) -> bool:
+    from ledger.books.periods import is_closed
+
+    return is_closed(day)
 
 
 def loaded_lot_ids() -> set[int]:
@@ -145,6 +159,8 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
         out.problems.append("Enter the as-of day: the day the balances are true at the end of.")
     elif as_of > timezone.localdate():
         out.problems.append("The as-of day can't be in the future.")
+    elif closed_month(as_of):
+        out.problems.append(CLOSED_WORDS.format(month=f"{as_of:%B %Y}"))
     if not data:
         out.problems.append("Choose the opening balances CSV file.")
         return out
@@ -205,6 +221,11 @@ def check(data: bytes, *, as_of: datetime.date | None) -> Check:
         out.rows.append(row)
     if not out.rows:
         out.problems.append("The file has no rows.")
+    elif not out.problems and not any(r.problem for r in out.rows) and not out.homes:
+        # Release 0.155 stand-in SIR-508: say why there is nothing to send.
+        out.problems.append(
+            "Nothing to post: every home in the file is already loaded or has no balance."
+        )
     out.missing = sorted(
         {lot.label for lot in lots.values() if lot.pk not in seen and lot.pk not in loaded}
     )
@@ -290,6 +311,8 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         raise ImportError_("Enter the citation: the board resolution that loads these balances.")
     if as_of is None or as_of > timezone.localdate():
         raise ImportError_("Check the file again.")
+    if closed_month(as_of):
+        raise ImportError_(CLOSED_WORDS.format(month=f"{as_of:%B %Y}"))
     approval_rules.require_fresh(RULE, request, error=ImportError_)
     with transaction.atomic():
         lock("ledger.opening_import", 1)
