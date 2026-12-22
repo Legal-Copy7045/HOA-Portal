@@ -246,3 +246,12 @@ def test_the_owner_line_never_promises_nothing_is_needed():
     # closes while paused is the owner's to pay.
     assert "don't need to do anything" not in autopay_pause.OWNER_LINE
     assert "within a week of its due day" in autopay_pause.OWNER_LINE
+
+
+def test_the_board_card_never_says_owners_need_do_nothing():
+    # Release 0.155 stand-in SIR-952.
+    from pathlib import Path
+
+    card = (Path(__file__).resolve().parents[2] / "templates/payments/board.html").read_text()
+    assert "don't need to do anything" not in card
+    assert "within a week of its due day" in card

@@ -115,6 +115,10 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         # Owner 2026-12-10: "include special assessments" opened from a notice.
         "include": request.GET.get("include") == "1",
     }
+    if first:
+        # Release 0.155 stand-in SIR-951: a Pay link from elsewhere (dashboard,
+        # My items, the sidebar) lands here and reads why there is no Pay.
+        out["first_charge_words"] = go_live.nothing_due_words(first)
     if option == PAY and not first:
         out.update(_one_time(request, lot, due, **state))
         out.update(_pay_options(out.get("quote"), out["saved_bank"]))

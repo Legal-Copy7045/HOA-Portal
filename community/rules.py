@@ -2331,7 +2331,8 @@ REGISTRY.update(
                 "The day the portal starts taking payments, usually the first {term} it posts "
                 "(e.g. April 1). Before it: no {term} for an earlier month is posted, automatic "
                 "payments charge nothing, no one-time payment is taken, and owners read that "
-                "nothing is due yet and to keep paying the way they do today. Owners can still "
+                "nothing is due yet, with the first month the portal collects; they pay earlier "
+                "months the way they do today. Owners can still "
                 "make their accounts and save a payment method or set up automatic payments. "
                 "Blank: the portal takes payments as soon as a charge is posted.",
                 citation_required=True,

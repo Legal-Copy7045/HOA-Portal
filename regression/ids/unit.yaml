@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37083
+# highest issued: UNIT-37084
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21108,3 +21108,4 @@ UNIT-37080: "ledger/tests/test_first_charge.py::test_a_mid_month_first_charge_da
 UNIT-37081: "ledger/tests/test_first_charge.py::test_make_a_payment_offers_no_one_time_pay_before_the_day"
 UNIT-37082: "ledger/tests/test_first_charge.py::test_the_pay_code_page_gives_the_first_payment_day_before_it"
 UNIT-37083: "payments/tests/test_go_live_autopay.py::test_the_owner_line_never_promises_nothing_is_needed"
+UNIT-37084: "payments/tests/test_go_live_autopay.py::test_the_board_card_never_says_owners_need_do_nothing"

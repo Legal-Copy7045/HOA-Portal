@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "5ed3fbce01cf76ef0bcb36e7d7d73fa765d9a43f",
- "reviewed_at": "2026-12-22 01:03 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "5303a834d0b8de895424130323512954ad428b86",
+ "reviewed_at": "2026-12-22 01:10 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -162,6 +162,31 @@
    "file": "requirements/base.txt",
    "line": 918,
    "outcome": "open"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "low",
+   "title": "Pay links elsewhere (dashboard, My items, sidebar, help, autopay Pay now) still lead to Make a payment before the first charge, which now shows no option and no reason",
+   "file": "payments/hub.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "the panel shows the nothing-due words; hiding every other Pay entry point -> #440"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "The board's Pause all card still says owners don't need to do anything",
+   "file": "templates/payments/board.html",
+   "line": 22,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "Rule help, board manual, feature index and MAN-1422 still describe the old banner and a refused Pay",
+   "file": "regression/manual.yaml",
+   "line": 2520,
+   "outcome": "fixed"
   }
  ]
 }

@@ -189,6 +189,7 @@ def test_make_a_payment_offers_no_one_time_pay_before_the_day(rf, w):
     panel = hub.panel(request, w["lot"], option=hub.PAY)
     assert hub.PAY not in [b["option"] for b in panel["buttons"]]
     assert panel["option"] == "" and "quote" not in panel
+    assert "Nothing is due here yet" in panel["first_charge_words"]
 
 
 def test_the_pay_code_page_gives_the_first_payment_day_before_it(w):

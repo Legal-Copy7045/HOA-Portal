@@ -2517,7 +2517,7 @@
   steps: "A production-stage test copy with fictional owners, two board logins, a test mailbox and the print-and-mail service in test mode."
   last: "not done yet"
 - key: "nothing due before the first portal charge"
-  check: "On the POC as a board member, record Go-live: first portal charge as a day next month, with a citation. As an owner (desktop and phone): the dashboard says the portal starts taking payments on that day and to keep paying the way you do today; My account says nothing is due yet with the date and shows no check address; setting up autopay shows the first automatic payment on that day; Make a payment refuses any amount. As the board, Post the monthly charge for this month is refused with the first month named. No screen names the payment supplier (MAN-1422, D-GOLIVE-SIGNUP)."
+  check: "On the POC as a board member, record Go-live: first portal charge as a day next month, with a citation. As an owner (desktop and phone): the dashboard says the portal starts taking payments on that day, beginning with that month's payment, and to pay earlier months the way you do today; My account says nothing is due yet with the date and shows no check address; setting up autopay shows the first automatic payment on that day; Make a payment offers no one-time Pay (only automatic payment set-up); a statement pay code page gives the first payment day. As the board, Post the monthly charge for this month is refused with the first month named. No screen names the payment supplier (MAN-1422, D-GOLIVE-SIGNUP)."
   steps: "POC demo data, an owner login and a board login; desktop and phone."
   last: "not done yet"
 - key: "opening balances"
