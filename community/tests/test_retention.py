@@ -236,3 +236,15 @@ def test_the_photo_and_every_directory_choice_are_cleared_too(
     profile = _profile(person)
     assert not profile.photo and gone == ["profile-photos/x.jpg"]
     assert not profile.directory_show_photo and not profile.resident_in_directory
+
+
+def test_the_preview_names_a_text_number_left_on_its_own(client):
+    """SIR-542: the board sees what Clear now will take."""
+    person = _former_owner(800)
+    ContactProfile.objects.unscoped("t").filter(person=person).update(
+        phone="", mailing_address="", directory_show_phone=False, sms_number="+12155550123"
+    )
+    client.force_login(make_member(board=True))
+    html = client.get(reverse("retention")).content.decode()
+    row = html.split('data-label="Will clear"', 1)[1].split("</td>", 1)[0]
+    assert "text-message number" in row and "phone;" not in row

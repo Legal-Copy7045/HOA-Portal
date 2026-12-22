@@ -143,3 +143,20 @@ def test_the_buyers_hear_nothing_about_the_sellers_payment(
         autopay_review._email(waiting, declined_reason="Check the amount")
     assert [a for m in mail.outbox for a in m.recipients()] == [seller.email]
     assert set(_abouts()) == {("autopay_failed", seller.pk), ("autopay_not_made", seller.pk)}
+
+
+def test_a_replaced_payment_method_is_the_one_told_about(client, aw):
+    """SIR-538: an approval charges the method on now, so its owner is told."""
+    from payments import autopay_review
+    from payments.models import AutopayEvent, AutopayEventKind
+
+    _enrol(client, aw)
+    waiting = _review(aw, _account(aw["lot"]).pk)
+    other = make_member()
+    with system_access("t"):
+        first = AutopayEvent.objects.filter(kind=AutopayEventKind.ENROLLED).get()
+        assert autopay_review._payer(waiting) == aw["owner"]
+        first.pk, first.kind, first.user = None, AutopayEventKind.REPLACED, other
+        first._state.adding = True
+        first.save()
+    assert autopay_review._payer(waiting) == other

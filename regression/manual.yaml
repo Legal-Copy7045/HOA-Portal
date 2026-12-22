@@ -2575,7 +2575,7 @@
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
 - key: "text messages by choice with real texts"
-  check: "An owner confirms a real cell number, turns on Dues reminders and Payment messages, and pays online: one text arrives saying the payment was received, with no amount. The dues reminder arrives the set number of days before the due day, between 9 AM and 8 PM. Reply STOP: one confirming text comes, no more texts arrive, and after the next text the portal tries every switch is off. Reply HELP to a text: an answer comes back."
+  check: "An owner confirms a real cell number, turns on Dues reminders (the switch carries the community's word for the charge, so it may say Assessment reminders) and Payment messages, and pays online: one text arrives saying the payment was received, with no amount. The dues reminder arrives the set number of days before the due day, between 9 AM and 8 PM. Reply STOP: one confirming text comes, no more texts arrive, and after the next text the portal tries every switch is off. Reply HELP to a text: an answer comes back."
   steps: "Production or the test site with a registered sending number; an owner login with an open payment; a phone."
   last: "not done yet"
 - key: "the texts contact card on real phones"

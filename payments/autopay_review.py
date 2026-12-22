@@ -304,8 +304,14 @@ def close_waiting(account, *, code: str) -> int:
 
 @internal("the review's own payer")
 def _payer(review: AutopayReview):
-    """Who set up the automatic payment the review was made for: still the one
-    to tell after a sale has since cancelled it."""
+    """Whose payment method an approval would have charged: the one on now,
+    or, once a sale or a stop has ended it, the one there when the review
+    was made."""
+    from payments.autopay import state
+
+    method = state(review.account_id).method
+    if method:
+        return method.user
     event = (
         AutopayEvent.objects.filter(
             account_id=review.account_id,

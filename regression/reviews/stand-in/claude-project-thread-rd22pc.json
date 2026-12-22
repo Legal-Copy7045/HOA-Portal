@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rd22pc",
- "reviewed_commit": "3219010cf1847313d09d679a72f4691bb680dec2",
- "reviewed_at": "2026-12-22 14:52 UTC",
+ "reviewed_commit": "c9344953adcf4ae5e4d7ba501124e44c40ec67b3",
+ "reviewed_at": "2026-12-22 16:19 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -343,9 +343,12 @@
    "severity": "low",
    "title": "Clear now deletes photos the Contact retention page never mentions",
    "file": "templates/community/retention.html",
-   "line": 7,
+   "line": 15,
    "outcome": "fixed",
-   "note": "Photo and all listing choices shown on the page"
+   "history": [
+    "fixed: Photo and all listing choices shown on the page"
+   ],
+   "note": "The Will clear cell names the text-message number; tested"
   },
   {
    "id": "SIR-534",
@@ -382,6 +385,60 @@
    "line": 232,
    "outcome": "fixed",
    "note": "Words cover no switch on, and all texts off"
+  },
+  {
+   "id": "SIR-538",
+   "severity": "low",
+   "title": "After the payment method is replaced, the person whose method would have been charged is not told the payment was not made",
+   "file": "payments/autopay_review.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "The payer is the method on now, else the one at the time of the review; tested"
+  },
+  {
+   "id": "SIR-539",
+   "severity": "low",
+   "title": "The help assistant shows the board a raw {term} in the reminder setting",
+   "file": "community/rules.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "Setting passages use shown_label and shown_help, for every rule; tested"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "low",
+   "title": "After the payment method is replaced, the old payer is told and the new one may not be",
+   "file": "payments/autopay_review.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "The payer is the method on now, else the one at the time of the review; tested"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "The help assistant shows the dues reminder setting with raw {term} placeholders",
+   "file": "community/rules.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "Setting passages use shown_label and shown_help, for every rule; tested"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "Contact retention's 'Will clear' column leaves out the text-message number",
+   "file": "templates/community/retention.html",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "The Will clear cell names the text-message number; tested"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "The manual and the manual check still say 'Dues reminders', which the pages no longer show under the default term",
+   "file": "docs/manual/board.md",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "The manuals and the manual check say the name follows the community's word for the charge"
   }
  ]
 }
