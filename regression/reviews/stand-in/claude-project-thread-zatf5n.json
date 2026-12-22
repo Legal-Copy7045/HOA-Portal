@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zatf5n",
- "reviewed_commit": "619f439805cc25d05b884c6b6fc78fcd182c05ec",
- "reviewed_at": "2026-12-22 05:07 UTC",
+ "reviewed_commit": "0f84a7f821d527ee04d722d62f9f25cdcc11195a",
+ "reviewed_at": "2026-12-22 09:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -483,6 +483,43 @@
    "line": 1489,
    "outcome": "catch-up",
    "note": "only when the chair marks a voter Not present after the vote closed",
+   "issue": "#446"
+  },
+  {
+   "id": "SIR-570",
+   "severity": "low",
+   "title": "The Keys and connections test says the reassigned number check \"answers\" when its answer now refuses every code",
+   "file": "accounts/twilio_verify.py",
+   "line": 438,
+   "outcome": "fixed",
+   "note": "the keys test and the sign-in check read the answer by one rule"
+  },
+  {
+   "id": "SIR-590",
+   "severity": "low",
+   "title": "An office file whose relationships part names an unknown encoding makes the upload check crash: a 500 on upload, and an emailed one is never imported into the Inbox",
+   "file": "documents/validation.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "an unknown encoding is refused as damaged"
+  },
+  {
+   "id": "SIR-591",
+   "severity": "low",
+   "title": "Keys and connections says the reassigned number check \"answers\" for an answer that now refuses every code, and the person is told to try again later",
+   "file": "accounts/twilio_verify.py",
+   "line": 387,
+   "outcome": "fixed",
+   "note": "no_data_available is a documented Twilio answer and passes, as on main; blank or unknown answers refuse and show as no answer"
+  },
+  {
+   "id": "SIR-592",
+   "severity": "low",
+   "title": "With the invoice rule's fresh check on, closing the board vote that adopts an invoice sends the chair to the passkey prompt and then posts the closed vote again",
+   "file": "operations/services.py",
+   "line": 776,
+   "outcome": "catch-up",
+   "note": "needs a one-approval rule with the fresh check on; the vote is recorded and Apply works",
    "issue": "#446"
   }
  ]
