@@ -228,6 +228,10 @@ def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBac
     if cb.proposed_by_id == getattr(actor, "pk", None):
         raise ChargeBackError("A different board member must approve a charge-back you proposed.")
     _refuse_own(actor, cb, "chargeback_approve", request)
+    # The row's fresh check, when the board switched it on (CodeRabbit sweep).
+    from core import approval_rules
+
+    approval_rules.require_fresh(RULE, request, error=ChargeBackError)
     return _approve(cb, note, actor, request)
 
 

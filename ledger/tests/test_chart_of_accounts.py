@@ -854,3 +854,20 @@ def test_the_demo_and_simulation_expense_lines_need_no_number():
         ExpenseCategory.objects.get_or_create(code=code, defaults={"name": name})
     chart.sync()
     assert chart.needs_number() == []
+
+
+def test_a_bank_account_must_sit_on_an_asset_account(w):
+    """CodeRabbit sweep (ledger-money-1): naming an existing income account
+    for a bank is refused, so its opening balance is never read as income."""
+    board = w["board"]
+    chart.sync()
+    income = chart.add(number="4790", name="Sundry income", kind="income", actor=board)
+    conn = BankConnection.objects.create(provider="file", display_name="Third", created_by=board)
+    with pytest.raises(funds.BooksError, match="not an asset account"):
+        funds.save_account(
+            conn,
+            fund=Fund.OPERATING,
+            gl_account=income.label,
+            opening_balance_cents=0,
+            actor=board,
+        )

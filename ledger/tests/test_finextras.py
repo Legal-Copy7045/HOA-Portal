@@ -728,3 +728,14 @@ def test_reserve_import_pages_by_role(client, w):
         client.force_login(w[who])
         assert client.get(reverse("reserve_import")).status_code == 403
         assert client.get(reverse("reserve_import_detail", args=[study.pk])).status_code == 403
+
+
+def test_amount_fields_refuse_a_misplaced_comma():
+    """CodeRabbit sweep (ledger-money-2): "12,50" is refused, never read as
+    $1,250.00; real thousands separators and a leading "$" still work."""
+    from ledger.views_finextras import _cents
+
+    with pytest.raises(ValueError):
+        _cents("12,50")
+    assert _cents("$1,250.00") == 125000
+    assert _cents(" 75 ") == 7500

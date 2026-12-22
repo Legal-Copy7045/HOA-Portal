@@ -1,0 +1,7 @@
+# CodeQL config (owner 2026-12-21): test assertions and regression tooling are not scanned, so the
+# Security tab lists only product code. Passed as `config-file` once the standard's reusable codeql.yml
+# (project-standards next, PR 26) is released and the pin in .github/workflows/codeql.yml moves.
+name: HOA-Portal CodeQL
+paths-ignore:
+  - "**/tests/**"
+  - "regression/**"

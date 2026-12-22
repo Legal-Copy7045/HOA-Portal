@@ -654,3 +654,168 @@ def test_the_wording_never_says_the_code_pays(client, on):
     paras, _ = letters.statement_paragraphs(on["lot"], mailed=True, pay_code=True)
     # Owner 2026-12-20: fewer words; the statement only says to keep it private.
     assert "Keep this code private" in str(paras) and "code pays" not in str(paras)
+
+
+# --- Emailed statements of a home with no sign-in (catch-up #419 BUG-003) -------------------
+
+
+def _email_send(on, monkeypatch, *, has_login=False, second_may_pay=True, codes=True):
+    """Send this month's statement email to two of the home's people (both
+    stand-ins for the owners on record) and return the messages."""
+    from community.models import Account
+    from ledger import statement_email
+
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", codes)
+    monkeypatch.setattr(
+        statement_email,
+        "recipients",
+        lambda account, on=None: [
+            statement_email.Recipient("a@example.test", True, has_login),
+            statement_email.Recipient("b@example.test", second_may_pay, has_login),
+        ],
+    )
+    with system_access("t"):
+        account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+    today = timezone.localdate()
+    statement_email.send_for_account(account, year=today.year, month=today.month)
+    return mail.outbox
+
+
+def test_an_emailed_statement_of_a_home_with_no_sign_in_carries_one_working_code(
+    client, on, monkeypatch
+):
+    """BUG-003: the email carries a /pay link holding a new code (one per
+    send, not per address) and the code to type; the link opens the pay page."""
+    _no_login(on)
+    sent = _email_send(on, monkeypatch)
+    assert len(sent) == 2
+    with system_access("t"):
+        assert StatementPayCode.objects.filter(lot=on["lot"]).count() == 1
+    body = sent[0].body
+    assert "Pay online, no sign-in needed:" in body
+    link = re.search(r"https?://\S+/pay/code/(\S+?)/?$", body, re.M)
+    assert link, body
+    assert sent[1].body == body  # the same code for every address of the send
+    raw = link.group(1)
+    response = _open(client, raw)
+    assert response.status_code in (200, 302)
+    assert "Keep this email private" in body
+    # The code itself never reaches the audit log.
+    assert raw not in str(list(AuditEvent.objects.values_list("metadata", flat=True)))
+
+
+def test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code(on, monkeypatch):
+    sent = _email_send(on, monkeypatch, has_login=True)
+    assert sent and "no sign-in needed" not in sent[0].body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_no_code_in_any_email_until_the_owner_agrees(on, monkeypatch):
+    """0.158.0: built, but switched off; a mailed statement's code is not affected."""
+    assert pay_codes.EMAIL_CODES is False
+    _no_login(on)
+    sent = _email_send(on, monkeypatch, codes=False)
+    assert sent and "no sign-in needed" not in sent[0].body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_no_code_in_the_email_while_the_feature_is_off(w, monkeypatch):  # noqa: F811
+    _no_login(w)
+    sent = _email_send(w, monkeypatch)
+    assert sent and "no sign-in needed" not in sent[0].body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_no_code_in_the_email_when_nothing_is_due(on, monkeypatch):
+    _no_login(on)
+    with system_access("t"):
+        from community.models import Account
+
+        account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+    owed = ledger.balance(on["lot"].pk, account=account.pk)
+    ledger.record_payment(
+        lot=on["lot"], amount_cents=owed, received_on=timezone.localdate(), actor=on["board"]
+    )
+    sent = _email_send(on, monkeypatch)
+    assert sent and "no sign-in needed" not in sent[0].body
+
+
+def test_email_lines_never_pay_a_former_owners_account(on, monkeypatch):
+    """SIR-501 holds for emails too: only the account open today."""
+    from community.models import Account
+
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
+    _no_login(on)
+    with system_access("t"):
+        old = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+        Account.objects.filter(pk=old.pk).update(closed_on=timezone.localdate())
+        Account.objects.create(lot=on["lot"], number="NEW-3", opened_on=timezone.localdate())
+    assert pay_codes.email_lines(on["lot"], old.pk) == []
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_no_code_in_the_email_before_the_first_portal_charge(on, monkeypatch):
+    """SIR-526: the pay page takes nothing before that day."""
+    from ledger import go_live
+
+    _no_login(on)
+    day = timezone.localdate() + datetime.timedelta(days=9)
+    monkeypatch.setattr(go_live, "before_first_charge", lambda on=None: day)
+    for message in _email_send(on, monkeypatch):
+        assert "no sign-in needed" not in message.body
+    with system_access("t"):
+        assert not StatementPayCode.objects.exists()
+
+
+def test_someone_who_may_only_view_the_account_is_never_emailed_a_code(on, monkeypatch):
+    _no_login(on)
+    payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)
+    assert "no sign-in needed" in payer.body
+    assert "no sign-in needed" not in viewer.body
+
+
+def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on, monkeypatch):
+    """The "send now" statement: one code for today's statement, none for a
+    past period (it is not the amount due now)."""
+    from types import SimpleNamespace
+
+    from community.models import Account
+    from ledger import statement_send
+
+    monkeypatch.setattr(pay_codes, "EMAIL_CODES", True)
+    _no_login(on)
+    with system_access("t"):
+        account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+    past = SimpleNamespace(lot=on["lot"], account=account, period="2026-01")
+    assert statement_send._code_lines(past) == []
+    now = SimpleNamespace(lot=on["lot"], account=account, period=statement_send.CURRENT)
+    assert "Pay online, no sign-in needed:" in statement_send._code_lines(now)
+    assert not statement_send._gets_code({"has_login": True, "may_pay": True})
+    assert not statement_send._gets_code({"has_login": False, "may_pay": False})
+    assert statement_send._gets_code({"has_login": False, "may_pay": True})
+
+
+def test_a_sale_recorded_ahead_leaves_the_seller_their_code(on):
+    """Stand-in SIR-502: the seller's account is still the one open today."""
+    from community.models import Account
+
+    _no_login(on)
+    with system_access("t"):
+        account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+        Account.objects.filter(pk=account.pk).update(
+            closed_on=timezone.localdate() + datetime.timedelta(days=20)
+        )
+    raw = pay_codes.issue(on["lot"], account=account.pk)
+    assert raw and pay_codes.find(raw) is not None
+
+
+def test_the_email_with_a_code_never_says_paying_needs_an_invitation(on, monkeypatch):
+    """Stand-in SIR-504."""
+    _no_login(on)
+    payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)
+    assert "see your account or pay online" not in payer.body
+    assert "see your account or pay online" in viewer.body

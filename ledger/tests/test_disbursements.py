@@ -1341,3 +1341,20 @@ def test_surplus_is_measured_above_the_larger_of_plan_and_minimum(w):
     surplus = disb.reserve_surplus()
     assert surplus["target_cents"] == 200000 and surplus["above_cents"] == 100000
     assert surplus["plan_target_cents"] == 100000 and surplus["minimum_cents"] == 200000
+
+
+def test_a_buyer_on_the_board_is_a_recipient_of_a_credit_that_stays_with_the_home(w):
+    """CodeRabbit sweep (ledger-money-1): a home sold after the surplus was
+    proposed sends its credit to the buyer's account; a buyer on the board
+    approving it is a recipient, so a second approval is still needed."""
+    batch = _surplus(w)
+    buyer = make_member(board=True)
+    with mock.patch("community.tasks.notify_board.defer"):
+        community.transfer_lot(
+            w["lots"][1], new_owners=[buyer.person], transfer_date=TODAY, actor=SYSTEM
+        )
+    state = disb.approve(batch, actor=buyer)
+    assert state.status == "awaiting" and state.needed == 2
+    assert state.approvals[0].is_recipient is True
+    assert not LedgerEntry.objects.unscoped("t").filter(kind="credit").exists()
+    assert disb.approve(batch, actor=w["board"]).status == "approved"

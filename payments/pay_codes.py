@@ -42,6 +42,9 @@ from core.scoping import system_access
 from payments.models import CheckoutState, Method, PendingCheckout, StatementPayCode
 
 FEATURE = "statement_pay_codes"
+# Codes in emailed statements wait for the owner's answer (release 0.158.0,
+# #419 BUG-003): paper statements only until this is True.
+EMAIL_CODES = False
 DAYS_RULE = "statements.pay_code_days"
 SESSION_KEY = "pay_code"
 SESSION_SECONDS = 30 * 60
@@ -111,10 +114,12 @@ def issue(lot, *, account=None, actor=None) -> str:
     from accounts.rollout import new_code
     from community.models import Account
     from community.rules import rule
+    from ledger.accounts import current_account_id
 
     days = int(rule(DAYS_RULE) or 60)
     with system_access("statement pay code"):
-        open_account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, also once a later sale is on record (SIR-502).
+        open_account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
         if open_account is None or (account is not None and int(account) != open_account.pk):
             return ""
         account = open_account
@@ -143,6 +148,38 @@ def open_url(raw: str) -> str:
 
 def entry_url() -> str:
     return settings.PORTAL_BASE_URL + reverse("pay_code")
+
+
+def email_lines(lot, account_id) -> list[str]:
+    """How to pay without signing in, for an emailed statement of a home
+    where no owner has signed up (catch-up #419 BUG-003, built on
+    our recommendation: the email carries the same kind of code a
+    mailed statement prints, as a /pay link holding it and the code to
+    type). One new code for each send (the caller issues it once for every
+    address of the send, never per click or preview), for the account open
+    today only (SIR-501: a former owner's statement never pays the buyer's
+    account). Empty while the feature or online payments are off, when an
+    owner has a sign-in, when no code could be issued, or while
+    ``EMAIL_CODES`` is off."""
+    from accounts.rollout import format_code
+    from ledger import go_live
+    from ledger.accounts import current_account_id
+
+    if not EMAIL_CODES or not enabled() or home_has_login(lot.pk):
+        return []
+    if go_live.before_first_charge():  # the pay page takes nothing yet (SIR-526)
+        return []
+    if account_id is None or int(account_id) != current_account_id(lot.pk):
+        return []
+    raw = issue(lot, account=account_id)
+    if not raw:
+        return []
+    return [
+        "Pay online, no sign-in needed:",
+        open_url(raw),
+        f"Or go to {entry_url()} and type {format_code(raw)}.",
+        "Keep this email private: the code pays this home's amount due.",
+    ]
 
 
 def _usable(row: StatementPayCode | None) -> StatementPayCode | None:

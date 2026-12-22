@@ -34,7 +34,8 @@
         } else {
           window.open(url, "_blank", "noopener,noreferrer");
         }
-        if (then.charAt(0) === "/" && then.charAt(1) !== "/") window.location.assign(then);
+        // Only a path on this site: never "//host" or "/\\host" (CodeQL js/xss-through-dom).
+        if (then.charAt(0) === "/" && then.charAt(1) !== "/" && then.charAt(1) !== "\\") window.location.assign(then);
       }).catch(function () {
         if (win) win.close();
         window.location.reload();

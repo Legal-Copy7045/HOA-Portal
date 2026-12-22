@@ -519,7 +519,10 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
                 continue
             n += 1
             ext = (att.original_filename.rsplit(".", 1)[-1] or "bin").lower()[:8]
-            name = f"documents/invoice-{safe_filename(inv.number, 'x')[:-2]}-{n}-" + safe_filename(
+            # The invoice's own id first (CodeRabbit sweep): two vendors can
+            # both have an invoice 1001 with a file called invoice.pdf.
+            number = safe_filename(inv.number, "x")[:-2]
+            name = f"documents/invoice-{inv.pk}-{number}-{n}-" + safe_filename(
                 att.original_filename, ext
             )
             if not scan_allows_download(current_scan(att)):

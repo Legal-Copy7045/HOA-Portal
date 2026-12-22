@@ -1669,7 +1669,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
-  "recipient_person_ids": {uses: 1, reason: "check payees and the current owners of a credit that stays with the home"}
+  "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
   "reserved_cents": {uses: 1, reason: "disbursement credit"}
@@ -1878,6 +1878,7 @@
   "_notice_title": {uses: 1, reason: "special assessment notice"}
   "_on_release": {uses: 1, reason: "special assessment notice"}
   "_posted_numbers": {uses: 1, reason: "special assessment posted"}
+  "_refuse_own_homes": {uses: 1, reason: "reads the lots one assessment is levied on to compare them with the acting board member's own (nothing is returned); the caller requires special_assessment.levy"}
   "due_by_month": {uses: 1, reason: "special assessment installments by month"}
   "for_lot": {uses: 1, reason: "special assessments for an owner"}
   "homes": {uses: 1, reason: "special assessment homes"}
@@ -1885,6 +1886,7 @@
   "late_fee_candidates": {uses: 1, reason: "special assessment late fees"}
   "letter_matter_lots": {uses: 1, reason: "special assessment notice"}
   "notice_wording": {uses: 1, reason: "special assessment notice"}
+  "on_own_home": {uses: 1, reason: "reads the lots one assessment is levied on for a yes or no: is one of them the viewer's own (the page itself needs the board or staff)"}
   "post_due": {uses: 1, reason: "post special assessment installments"}
   "post_late_fees": {uses: 1, reason: "special assessment late fees"}
   "shares": {uses: 1, reason: "special assessment shares"}

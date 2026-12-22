@@ -651,7 +651,11 @@ SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 # Reverse proxy trust (decision D6). Empty = trust no proxy headers.
 TRUSTED_PROXY_CIDRS = env.list("TRUSTED_PROXY_CIDRS", default=[])
 CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", default="CF-Connecting-IP")
-SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+# An empty value (the tunnel overlay passes one when .env leaves it out)
+# means the default here, never a start-up error (CodeRabbit sweep);
+# production then applies its one-year default.
+_hsts_base = env("SECURE_HSTS_SECONDS", default="").strip()
+SECURE_HSTS_SECONDS = int(_hsts_base) if _hsts_base else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
 SECURE_HSTS_PRELOAD = False
 

@@ -123,6 +123,8 @@ SOFT_DECLINES = frozenset(
         "reenter_transaction",
         "do_not_honor",
         "call_issuer",
+        # Never reached the provider, and the payer has a new method since.
+        "not_sent",
     }
 )
 
@@ -1660,7 +1662,8 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         )
         retry = _is_soft(code) and attempt.try_number == 1 and code != "returned"
         paused = False
-        if not retry and st.status == ON:
+        # "not_sent": the method on file now was never tried, so it stays on.
+        if not retry and code != "not_sent" and st.status == ON:
             AutopayEvent.objects.create(
                 lot_id=attempt.lot_id,
                 account_id=attempt.account_id,
@@ -1905,6 +1908,22 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     return None
 
 
+def _still_owns(st: State, row) -> bool:
+    """Whether the enrolment on now is the one ``row`` (an attempt or a board
+    review) was made under. Set up again after the month's due date, automatic
+    payments start with the next one, as ``charge_due`` has it (stand-in
+    SIR-516, SIR-519). A yearly row counts from the day it was made: moving the
+    payer's month later or earlier never drops a year they were told about
+    (SIR-520)."""
+    if row.schedule == ANNUAL:
+        due_on = timezone.localdate(row.created_at)
+    else:
+        year, month = (int(x) for x in row.period.split("-"))
+        # The first portal charge month opens on its first charge day (SIR-523).
+        due_on = _window_opens(datetime.date(year, month, _due_day()))
+    return not (st.since and timezone.localdate(st.since) > due_on)
+
+
 def _before_first_charge(now) -> bool:
     """G3: no automatic payment is sent before the first portal charge, not a
     retry, an approved one or a resend either."""
@@ -1933,6 +1952,8 @@ def retry_due(now=None) -> int:
         attempt = failure.attempt
         st = state(failure.account_id)
         if st.status != ON or st.method is None:
+            continue
+        if not _still_owns(st, attempt):
             continue
         if attempt.schedule == ANNUAL and st.schedule != ANNUAL:
             continue
@@ -1972,6 +1993,8 @@ def charge_approved(now=None) -> int:
         st = state(account.pk)
         if st.status != ON or st.method is None:
             continue
+        if not _still_owns(st, review):
+            continue  # approved for an enrolment since cancelled (SIR-521)
         if review.schedule == ANNUAL and st.schedule != ANNUAL:
             continue
         if review.schedule == MONTHLY and covered_by_annual(account.pk, review.period, st):
@@ -2080,6 +2103,12 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
         return
     if _before_first_charge(now):
         return  # G3: looked for above, but nothing new is sent before the day
+    if state(attempt.account_id).method.payment_method_id != attempt.payment_method_id:
+        # The payer changed the method since. The month is still owed: a failed
+        # try, so they are told and the retry charges the new method (stand-in
+        # SIR-501).
+        _failed(attempt, "not_sent")
+        return
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)
     _submit(attempt, late=late)
 
@@ -2088,8 +2117,10 @@ def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
     """(whether a charge Stripe never received may still be sent, what its
     months still owe). A pause or
     the first charge day can hold it for days, and by then the owner may have
-    paid it themselves, changed or stopped automatic payments, or sold; after
-    the charge window they are told to pay it (stand-in SIR-1401)."""
+    paid it themselves, stopped automatic payments (set up again since counts
+    as stopped, ``_still_owns``) or sold; after the charge window they are
+    told to pay it (stand-in SIR-1401). A changed method is still due: the
+    caller charges the new one."""
     from community.models import Account
 
     st = state(attempt.account_id)
@@ -2108,7 +2139,7 @@ def _still_due(attempt: AutopayAttempt, now) -> tuple[bool, int]:
         attempt.created_at >= now - datetime.timedelta(days=CHARGE_WINDOW_DAYS)
         and st.status == ON
         and st.method is not None
-        and st.method.payment_method_id == attempt.payment_method_id
+        and _still_owns(st, attempt)
         and not (attempt.schedule == ANNUAL and st.schedule != ANNUAL)
         and st.method.user is not None
         and attempt.lot_id in flow.payable_lot_ids(st.method.user)

@@ -11,6 +11,47 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.158.0 — 2026-12-22
+
+The second set of fixes from the review of the whole code base: automatic payments, the books, backups, letters sent through the print-and-mail service, and security notices while owner sign-ups are open.
+
+### Changed
+
+- The confirmation shown before recording a violation notice says that the owner gets nothing until the letter is sent.
+- A reservation's purpose is shown only to the home, the board and the manager, and the form says so.
+
+### Fixed
+
+- An automatic payment that never reached the payment service is told to the payer and tried again on their new payment method; one from before an owner turned automatic payments off is never charged to a later set-up.
+- Automatic payments set up between the due day and the first portal charge day keep their second try.
+- A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
+- When the print-and-mail service gives no clear answer to a send, the page says that it may have taken the letter and to check its dashboard before sending again.
+- Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
+- A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
+- A credit proposed for an empty home never goes to a later owner.
+- The books export uses the association's official basis and keeps both files when two vendors use the same invoice number; a bank account can sit only on an asset account; amount fields refuse a misplaced comma.
+- A failed or refused backup no longer stands in for the day's scheduled one, and a cut-off archive never replaces a stored file.
+- A recovery kit made before a key change shows as out of date, and a restore drill that leaves out a check counts as failed.
+- The sender of the annual board letter is offered Approve when the approval rules let one member finish it alone.
+- A vote described as a capital improvement under the spending limit is no longer refused as one over it.
+- An empty setting for strict secure connections gets the one-year default instead of stopping the portal from starting.
+
+### Security
+
+- Security notices about a changed sign-in, password, suspension or contact detail reach owners at once while sign-ups are open during the pre-launch message hold.
+- Someone who leaves the deed keeps no access through an earlier record as an authorized contact, also when a planned end is brought forward.
+- A full architectural approval given at a board meeting needs the township permit on file, as every other approval does.
+- A board member never cancels the installments of a special assessment levied on their own home and only some others, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
+- A second approver of a charge-back passes a fresh sign-in check when the approval rules ask for it.
+- The database role check also refuses a role that owns a schema, may run programs on the server or was switched to from another role; the role's rights are set in one step.
+- File exports can be read only by the account that made them, and a file import that stops part way is recorded.
+- The off-site lock test no longer takes a network failure for a lock, and update logs hide secrets whose names are in quotes.
+
+### Maintenance
+
+- The privacy check on code changes reads quoted file names and unusual line endings.
+- Tests for every fix above, and their catalogue entries.
+
 ## 0.157.0 — 2026-12-22
 
 Security and privacy fixes across sign-in, account recovery, suspensions, meetings, documents, payments and payouts, from a review of the whole code base.

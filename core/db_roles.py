@@ -164,7 +164,11 @@ def apply_runtime_grants(using: str = "default") -> bool:
                     role_id,
                 )
             )
-    with connection.cursor() as cursor:
+    # One transaction (CodeRabbit sweep): an interrupted run never leaves
+    # the broad GRANT in place without the append-only REVOKEs after it.
+    from django.db import transaction
+
+    with transaction.atomic(using=using), connection.cursor() as cursor:
         for statement in statements:
             cursor.execute(statement.as_string(cursor.connection))
     logger.info(

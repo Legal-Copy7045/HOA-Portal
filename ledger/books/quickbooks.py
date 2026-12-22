@@ -73,11 +73,21 @@ def export(start, end, *, actor, request=None) -> bytes:
     require(actor, "finance.view")
     if end < start:
         raise AccountingError("The end date is before the start.")
-    lines = journal_lines(start, end)
+    from ledger.books.basis import official_for
+
+    # The association's official basis for the period, as its statements
+    # (CodeRabbit sweep: the journal's own default is modified cash).
+    basis = official_for(end)
+    lines = journal_lines(start, end, basis)
     record_event(
         "accounting.quickbooks_exported",
         actor=None if actor is SYSTEM else actor,
         request=request,
-        metadata={"start": start.isoformat(), "end": end.isoformat(), "rows": len(lines)},
+        metadata={
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "rows": len(lines),
+            "basis": basis,
+        },
     )
     return csv_bytes(lines)

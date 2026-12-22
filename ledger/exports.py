@@ -11,14 +11,23 @@ def _ledger(user):
     out = []
     for lot_id in sorted(roles_for(user).owned_lot_ids):
         with system_access("export: own ownership start"):
-            start = (
+            row = (
                 Ownership.objects.filter(person__user=user, lot_id=lot_id)
                 .active()
                 .order_by("start_date")
-                .values_list("start_date", flat=True)
+                .values_list("start_date", "account_id")
                 .first()
             )
-        st = owner_statement(lot_id, start)
+        if row is None:
+            # Sold while the export ran (CodeRabbit sweep): never the
+            # buyer's account in its place.
+            continue
+        start, account_id = row
+        st = (
+            owner_statement(lot_id, start, account=account_id)
+            if account_id
+            else owner_statement(lot_id, start)
+        )
         out.append(
             {
                 "lot_id": lot_id,
