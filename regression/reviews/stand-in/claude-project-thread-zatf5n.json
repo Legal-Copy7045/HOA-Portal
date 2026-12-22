@@ -372,7 +372,8 @@
    "title": "The chair can record a phone vote for a member they marked \"Not present\", and that now puts the member back into the quorum",
    "file": "governance/live_meeting.py",
    "line": 1119,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-531",
@@ -380,7 +381,8 @@
    "title": "\"Not present\" takes the vote's lock before the meeting row: a ballot cast at the same moment can deadlock with it",
    "file": "governance/checkin.py",
    "line": 431,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-532",
@@ -388,7 +390,8 @@
    "title": "The limit of three open topics per home is now counted per person's own era: a co-owner added later gets three more",
    "file": "governance/agenda.py",
    "line": 3090,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-540",
@@ -396,7 +399,8 @@
    "title": "The chair can still record a phone vote for a member they marked \"Not present\", and the vote now puts that member back in the quorum",
    "file": "governance/live_meeting.py",
    "line": 1119,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-541",
@@ -404,7 +408,8 @@
    "title": "A member marked \"Not present\" who votes is counted present from then on, and the chair can never mark them not present again",
    "file": "governance/live_meeting.py",
    "line": 1071,
-   "outcome": "open"
+   "outcome": "not-real",
+   "note": "intended: a vote cast on one's own device shows the member was there"
   },
   {
    "id": "SIR-542",
@@ -412,7 +417,8 @@
    "title": "The limit of three waiting topic requests per home no longer holds when a co-owner joined later: their count skips the home's earlier requests",
    "file": "governance/agenda.py",
    "line": 3090,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-543",
@@ -420,7 +426,9 @@
    "title": "The proposer who may approve their own shorter wait is told \"Another board member confirmed who it is\", and the recovery page offers them only \"Withdraw it\"",
    "file": "core/my_items.py",
    "line": 2285,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "wording on two pages; the decide page is right",
+   "issue": "#446"
   },
   {
    "id": "SIR-544",
@@ -428,7 +436,8 @@
    "title": "When the proposer approves alone, the person is still emailed that \"Two board members confirmed\" the recovery",
    "file": "accounts/recovery_shorten.py",
    "line": 410,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   },
   {
    "id": "SIR-545",
@@ -436,7 +445,8 @@
    "title": "Turning off the authenticator app twice at once records and emails the removal twice: the app is not looked up again under the new lock",
    "file": "accounts/mfa_views.py",
    "line": 83,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "57e0f1ed"
   }
  ]
 }
