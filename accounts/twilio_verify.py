@@ -362,10 +362,19 @@ PACKAGES = {
 
 ANSWERS, OFF, NO_ANSWER = "answers", "off", "no_answer"
 
+# Twilio's documented answers. "no_data_available": it holds no disconnect
+# data for the number, so it can never say more; the number is not refused
+# for it, or its owner could never get a code.
+# https://www.twilio.com/docs/lookup/v2-api/reassigned-number
+REASSIGNED_ANSWERS = ("yes", "no", "no_data_available")
+
 
 def _answered(field, key: str = "") -> bool:
     if not (isinstance(field, dict) and field and not field.get("error_code")):
         return False
+    if key == "reassigned_number":
+        # A blank or unknown answer is no answer (CodeRabbit sweep).
+        return field.get("is_number_reassigned") in REASSIGNED_ANSWERS
     return key != "line_type_intelligence" or field.get("type") in LINE_TYPES
 
 
@@ -433,14 +442,9 @@ def read_lookup(data: dict, *, reassigned_asked: bool = False, off=()) -> LineCh
             return LineCheck(False, "checks_missing")
     if reassigned_asked and "reassigned_number" not in skipped:
         reassigned = data.get("reassigned_number")
-        if _answered(reassigned):
-            answer = reassigned.get("is_number_reassigned")
-            if answer == "yes":
+        if _answered(reassigned, "reassigned_number"):
+            if reassigned.get("is_number_reassigned") == "yes":
                 return LineCheck(False, "reassigned")
-            if answer != "no":
-                # Only an explicit "no" passes (CodeRabbit sweep): an unknown or
-                # missing answer refuses, like any check that did not answer.
-                return LineCheck(False, "checks_missing")
         elif _not_enabled(reassigned, "reassigned_number"):
             skipped.append("reassigned_number")
         else:

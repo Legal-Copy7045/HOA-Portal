@@ -454,7 +454,7 @@ def test_lookup_answers_are_read():
         == "reassigned"
     )
     assert read({"valid": False}).code == "invalid"
-    assert read({"line_type_intelligence": mobile, "sim_swap": ok_swap})
+    assert read({"line_type_intelligence": mobile, "sim_swap": ok_swap}).ok
     # Aikido #1 (owner 2026-12-16): a check that gives no answer refuses.
     for data in (
         {"sim_swap": {"error_code": 60607}, "line_type_intelligence": mobile},
@@ -478,11 +478,17 @@ def test_lookup_answers_are_read():
     assert read(
         {**asked, "reassigned_number": {"is_number_reassigned": "no", "error_code": None}},
         reassigned_asked=True,
-    )
-    # CodeRabbit sweep: only an explicit "no" passes the reassigned check.
+    ).ok
+    # Twilio holds no disconnect data for the number: a documented answer.
+    no_data = {"is_number_reassigned": "no_data_available", "error_code": None}
+    assert read({**asked, "reassigned_number": no_data}, reassigned_asked=True).ok
+    # CodeRabbit sweep: a blank or unknown answer refuses.
     for unknown in (None, "", "unknown"):
         data = {**asked, "reassigned_number": {"is_number_reassigned": unknown, "carrier": "X"}}
         assert read(data, reassigned_asked=True).code == "checks_missing", unknown
+        # The Keys and connections test says the same.
+        state = twilio_verify._state(data["reassigned_number"], "reassigned_number")
+        assert state == twilio_verify.NO_ANSWER, unknown
 
 
 def test_the_keys_test_names_each_line_check(monkeypatch, settings):

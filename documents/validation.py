@@ -140,7 +140,7 @@ def _external_relationship(data: bytes) -> str | None:
 
     try:
         root = fromstring(data)
-    except (ParseError, DefusedXmlException, ValueError):
+    except (ParseError, DefusedXmlException, ValueError, LookupError):  # LookupError: encoding
         return "damaged"
     for element in root.iter():
         if str(element.tag).rsplit("}", 1)[-1].lower() != "relationship":

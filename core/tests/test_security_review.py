@@ -95,8 +95,11 @@ def test_plain_docx_is_accepted():
         ),
         lambda: _docx({"word/embeddings/oleObject1.bin": b"x"}),
         lambda: _docx({"word/activeX/activeX1.xml": b"x"}),
+        lambda: _docx(
+            {"word/_rels/x.xml.rels": b'<?xml version="1.0" encoding="x-none"?><Relationships/>'}
+        ),
     ],
-    ids=["remote-template", "ole-embedding", "activex"],
+    ids=["remote-template", "ole-embedding", "activex", "unknown-encoding"],
 )
 def test_office_files_that_can_run_or_fetch_code_are_refused(upload):
     """C3."""
