@@ -1,0 +1,161 @@
+"""D-TEXT-CHOICES (owner 2026-12-22): the number our texts come from, its
+contact card, and the texting terms and privacy page that opens without
+signing in. Fictional data only."""
+
+# ruff: noqa: F811 - pytest fixtures imported by name
+
+import base64
+import re
+
+import pytest
+from django.urls import reverse
+
+from comms import text_info
+from comms.tests.test_sms import (  # noqa: F401 - fixtures
+    _opt_in,
+    _profile,
+    fake,
+    sms_on,
+    w,
+)
+from community.models import CommunityProfile
+from core.models import FeatureSetting
+
+pytestmark = pytest.mark.django_db
+FROM, SHOWN = "+12155550100", "(215) 555-0100"
+
+
+@pytest.fixture
+def number(settings):
+    settings.SMS_FROM = FROM
+
+
+def _unfold(body: str) -> list[str]:
+    return body.replace("\r\n ", "").split("\r\n")
+
+
+def _contact(**fields):
+    profile = CommunityProfile.get()
+    for name, value in fields.items():
+        setattr(profile, name, value)
+    profile.save()
+
+
+def test_my_profile_names_the_number_and_offers_the_contact_card(client, w, sms_on, fake, number):
+    _opt_in(w["owner"], "215-555-0123", fake)
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_profile")).content.decode()
+    assert SHOWN in page and reverse("text_contact") in page
+    card = page[page.index('data-testid="text-choices"') :]
+    assert card.index('data-testid="text-sender"') < card.index('data-testid="text-choices-form"')
+
+
+def test_without_a_sending_number_nothing_is_offered(client, w, sms_on, fake, settings):
+    settings.SMS_FROM = ""
+    _opt_in(w["owner"], "215-555-0123", fake)
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Our texts come from" not in page and reverse("text_contact") not in page
+    assert client.get(reverse("text_contact")).status_code == 404
+
+
+def test_the_contact_card_opens_on_a_phone(client, w, sms_on, fake, number, settings):
+    _contact(signin_help_contact="Board: board@example.org or (555) 010-0142")
+    client.force_login(w["owner"])
+    response = client.get(reverse("text_contact"))
+    assert response["Content-Type"].startswith("text/vcard")
+    assert response["Cache-Control"] == "private, no-store"
+    body = response.content.decode()
+    assert all(len(line.encode()) <= 75 for line in body.split("\r\n"))
+    lines = _unfold(body)
+    assert lines[:2] == ["BEGIN:VCARD", "VERSION:3.0"] and lines[-2:] == ["END:VCARD", ""]
+    assert f"FN:{settings.SITE_NAME}" in lines and f"TEL;TYPE=CELL:{FROM}" in lines
+    assert "EMAIL;TYPE=INTERNET:board@example.org" in lines
+    assert f"URL:{settings.PORTAL_BASE_URL}" in lines
+    photo = next(line for line in lines if line.startswith("PHOTO"))
+    assert base64.b64decode(photo.split(":", 1)[1]).startswith(b"\x89PNG")
+    # Nothing about the person who downloads it.
+    assert w["owner"].email not in body
+
+
+@pytest.mark.parametrize(
+    ("signin", "letters", "expected"),
+    [
+        ("", "", ""),
+        ("Call (555) 010-0142", "", ""),
+        ("Call (555) 010-0142", "accounts@example.org, (555) 010-0100", "accounts@example.org"),
+        ("board@example.org.", "accounts@example.org", "board@example.org"),
+    ],
+)
+def test_the_cards_email_is_the_boards_contact(signin, letters, expected):
+    _contact(signin_help_contact=signin, letter_contact=letters)
+    assert text_info.board_email() == expected
+
+
+def test_a_name_cannot_add_a_line_to_the_card(settings, number):
+    settings.SITE_NAME = "Lakeview, East; HOA\r\nTEL:+19995550000 \\ " + "\u00e9" * 60
+    body = text_info.vcard()
+    assert all(len(line.encode()) <= 75 for line in body.split("\r\n"))
+    lines = _unfold(body)
+    assert [line for line in lines if line.startswith("TEL")] == [f"TEL;TYPE=CELL:{FROM}"]
+    assert any(line.startswith("FN:Lakeview\\, East\\; HOA TEL:+1999") for line in lines)
+
+
+def test_the_contact_card_is_for_signed_in_people_while_texts_are_on(client, w, fake, number):
+    assert client.get(reverse("text_contact")).status_code == 302
+    client.force_login(w["owner"])
+    assert client.get(reverse("text_contact")).status_code == 404  # texts off
+    FeatureSetting.objects.create(key="sms", enabled=True)
+    assert client.get(reverse("text_contact")).status_code == 200
+
+
+def test_the_terms_open_without_signing_in_and_before_texts_are_on(client, number):
+    _contact(signin_help_contact="board@example.org", letter_contact="manager@example.org")
+    response = client.get(reverse("text_terms"))
+    page = " ".join(response.content.decode().split())
+    assert response.status_code == 200
+    # What the phone companies look for before they carry the texts.
+    for words in (
+        "Message and data rates may apply",
+        "no more than 4 a month",
+        "<strong>STOP</strong>",
+        "<strong>HELP</strong>",
+        "We never sell or share your cell number",
+        "third parties or affiliates",
+        SHOWN,
+        "board@example.org",
+    ):
+        assert words in page, words
+    assert "manager@example.org" not in page  # only the contact meant for the sign-in page
+
+
+def test_the_terms_have_no_form_and_nothing_about_an_owner(client, w, sms_on, fake):
+    _opt_in(w["owner"], "215-555-0123", fake)
+    page = client.get(reverse("text_terms")).content.decode()
+    assert "<form" not in page and "<input" not in page
+    assert w["owner"].email not in page and "0123" not in page
+    assert client.post(reverse("text_terms"), {"x": "1"}).status_code == 405
+
+
+def test_every_place_to_agree_carries_the_terms(client, w, sms_on, fake, number):
+    """The sign-up under Phone, the switches and the owner setup step: rates,
+    how often, STOP, HELP and the link to the terms, before anything is on."""
+    client.force_login(w["owner"])
+    pages = [client.get(reverse("my_profile")).content.decode()]
+    pages.append(client.get(reverse("owner_setup_step", args=["reach"])).content.decode())
+    _opt_in(w["owner"], "215-555-0123", fake)
+    page = client.get(reverse("my_profile")).content.decode()
+    pages.append(page[page.index('data-testid="text-choices"') :])
+    for page in pages:
+        text = re.sub(r"\s+", " ", page)
+        assert "Message and data rates may apply. Reply STOP" in text and "or HELP" in text
+        assert "no more than 4 texts a month" in text and reverse("text_terms") in text
+
+
+def test_the_card_says_when_texts_are_not_set_up(client, w, sms_on, settings):
+    settings.SMS_PROVIDER = "none"
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page[page.index('data-testid="text-choices"') :]
+    assert "Text messages aren't set up yet" in card[:900]
+    assert "text-choices-start" not in page

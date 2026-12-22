@@ -29,7 +29,7 @@ def text_alerts_panel(context):
     shows the number field, and the number must be proved with a texted code
     (comms.sms). Nothing about texts shows while the "sms" feature is off,
     except a number still stored, which can always be removed (R2-008)."""
-    from comms import sms
+    from comms import sms, text_info
     from community.services import sms_settings
     from core import policy
 
@@ -45,7 +45,7 @@ def text_alerts_panel(context):
         out["sms_pending"] = sms.pending(user)
         out["note"] = request.session.pop(sms.NOTE_KEY, None)
         out["sms_ready"] = sms.can_send()
-        out["stop_note"] = sms.STOP_NOTE
+        out["text_from"] = text_info.shown_number() if out["sms_ready"] else ""
     return out
 
 
@@ -53,7 +53,7 @@ def text_alerts_panel(context):
 def text_choices_panel(context):
     """The switches in My profile's Email and text updates card: one per kind
     of text, only for the signed-in owner and only while texts are on."""
-    from comms import sms, texts
+    from comms import sms, text_info, texts
     from community.services import sms_settings, text_choices
     from core import policy
 
@@ -61,8 +61,11 @@ def text_choices_panel(context):
     if not (sms.available(context["request"]) and policy.can(user, "sms.opt_in")):
         return {"show_text_choices": False}
     chosen = text_choices(user)
+    ready = sms.can_send()
     return {
         "show_text_choices": True,
+        "texts_ready": ready,
+        "text_from": text_info.shown_number() if ready else "",
         "sms_number": sms.masked(sms_settings(user)[0]),
         "text_choices": texts.switches(chosen) if chosen is not None else None,
     }

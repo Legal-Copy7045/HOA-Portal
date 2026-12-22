@@ -4174,3 +4174,19 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **G6, pause every automatic payment** (`payments/autopay_pause.py`, Online payments): one board member pauses all at once with a reason and a fresh check; resuming waits for a different board member (approval rule `payments.autopay_resume`). Choice made: pausing is one person's (it only charges less, and the April rollback needs a fast stop), resuming is two. Owners on autopay see a line on My account that says a payment due while paused is charged on resume only within a week of its due day, and otherwise is theirs to pay (release review: it never promises that nothing is needed). The opening balances check refuses an as-of day in a closed month and a file with nothing to post, before anyone is asked to agree.
 
 **Trade-offs**: sign-in mail passing the hold reaches owners before the board opens mail fully, by design; it is only mail the owner asked for (a code, a link) or the board sent (an invitation). The home letters' cost is the print-and-mail service's usual price.
+
+## D-TEXT-CHOICES. Each owner switches each kind of text on or off (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "can it do dues reminders / payment confirmations, and can people individually control what messages they will get?"; "I'm thinking an on/off switch for different types of reminders"; "Include something that shows what number text messages will come from"; "and perhaps a vcard or whatever today's equivalent is to add to their contacts?". On the decision card he chose "Yes, a plain page in the portal" for one public page with the texting terms and privacy promise. On the picture: "is there something we can do so the neighbor directory isn't all whitespace?"
+
+**What it does**: a Text messages card on My profile with three switches (urgent notices, dues reminders, payment messages). Confirming a number turns on urgent notices only, which is what that box says; owners already signed up get nothing new. STOP, or removing the number, turns every kind off. Official notices, receipts and payment problems keep coming by email or mail whatever is chosen: a text is always an extra, never the notice itself.
+
+**Dues reminders** go `texts.dues_reminder_days` days ahead (3; the board changes it, 0 turns them off), one per person and month, only when something will be left to pay by hand. **Payment messages** say a payment went through, didn't, or came back. Neither names an amount, a home or the payment supplier. Routine texts go from 9 AM to 8 PM; federal quiet hours (47 CFR 64.1200(c)(1)) cover sales messages only, so this is courtesy. Urgent notices still go at any hour, with a warning to the board at night. A text is sent at most once: a missed one is covered by the email, a doubled one is a nuisance. Under the message hold they are dropped, not kept, since a late reminder would be wrong.
+
+**The number and the contact card**: the card shows the sending number and a vCard (version 3.0, which iPhones, Android phones and computers open) with the association's name, logo, number, portal address and the board's email when the Community settings have one. Signed-in only.
+
+**The public page** (`/texting/`): phone companies refuse to carry texts from a sender without a privacy promise and terms they can open, so the page needs no sign-in and answers before texting is switched on. Fixed words, no form, nothing about an owner; it shows the association's name, the sending number and the sign-in help contact.
+
+**Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank.
+
+**Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.

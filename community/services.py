@@ -3245,6 +3245,7 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
                 "sms.choices_changed",
                 actor=user,
                 request=request,
+                target=profile,
                 metadata={**after, "version": TEXT_CHOICES_VERSION},
             )
     return after

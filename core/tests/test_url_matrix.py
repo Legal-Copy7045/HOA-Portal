@@ -68,6 +68,10 @@ PUBLIC = {
     # certificate code without signing in; genuine or no match, title, signers'
     # names and offices, date; rate limited; documents/tests/test_public_verify.py.
     "public_verify",
+    # D-TEXT-CHOICES (owner card 2026-12-22): the texting terms and privacy
+    # promise, which phone companies read before they carry the texts. Fixed
+    # words, no form, no owner data; comms/tests/test_text_info.py.
+    "text_terms",
     "account_setup_expired",
     "login_background_image",
     "login_background_rendition",

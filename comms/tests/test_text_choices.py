@@ -1,0 +1,367 @@
+"""D-TEXT-CHOICES (owner 2026-12-22): each owner switches each kind of text on
+or off; dues reminders and payment texts go only to those who chose them, once,
+in the daytime, without an amount or the payment service's name."""
+
+# ruff: noqa: F811 - pytest fixtures imported by name
+
+import datetime
+from unittest import mock
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from comms import sms, texts
+from comms.models import SmsVerification, TextMessage, TextState, UrgentNotice
+from comms.tests.test_sms import (  # noqa: F401 - fixtures
+    FakeProvider,
+    _opt_in,
+    _profile,
+    fake,
+    sms_on,
+    w,
+)
+from community import services as community
+from community.models import Ownership
+from core.policy import SYSTEM
+from core.scoping import system_access
+from ledger import services as ledger
+from ledger.models import EntryKind
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
+D = datetime.date
+# Three days before a monthly payment due on the 1st: the first reminder day.
+FIXED_DAY = datetime.date(2026, 6, 28)
+NUMBER, OTHER = "215-555-0123", "215-555-0188"
+
+
+def _at(hour, day=FIXED_DAY):
+    return timezone.make_aware(datetime.datetime.combine(day, datetime.time(hour)))
+
+
+def _choose(user, number, fake, **on):
+    _opt_in(user, number, fake)
+    community.set_text_choices(user=user, choices={"urgent": False, **on})
+    fake.sent.clear()
+
+
+def _rows(**kw):
+    return TextMessage.objects.unscoped("t").filter(**kw)
+
+
+def _rule(key, value):
+    community.set_rule(key=key, value=value, citation="Board resolution (test)", actor=SYSTEM)
+
+
+@pytest.fixture
+def dues():
+    _rule("dues.monthly_cents", "4500")
+
+
+# --- The switches ------------------------------------------------------------------------
+
+
+def test_confirming_a_number_turns_on_urgent_notices_and_nothing_else(w, fake, sms_on):
+    _opt_in(w["owner"], NUMBER, fake)
+    assert community.text_choices(w["owner"]) == {"urgent": True, "dues": False, "payments": False}
+
+
+def test_each_switch_is_saved_on_its_own_and_audited(client, w, fake, sms_on):
+    _opt_in(w["owner"], NUMBER, fake)
+    client.force_login(w["owner"])
+    response = client.post(reverse("sms_choices"), {"dues": "on"})
+    assert response["Location"].endswith("#text-choices")
+    assert community.text_choices(w["owner"]) == {"urgent": False, "dues": True, "payments": False}
+    event = AuditEvent.objects.get(action="sms.choices_changed")
+    assert event.metadata == {
+        "urgent": False,
+        "dues": True,
+        "payments": False,
+        "version": community.TEXT_CHOICES_VERSION,
+    }
+    # The same answer again changes and records nothing.
+    client.post(reverse("sms_choices"), {"dues": "on"})
+    assert AuditEvent.objects.filter(action="sms.choices_changed").count() == 1
+    assert community.sms_recipients() == []  # urgent notices are off
+
+
+def test_all_off_keeps_the_number_so_it_is_easy_to_turn_back_on(client, w, fake, sms_on):
+    _opt_in(w["owner"], NUMBER, fake)
+    client.force_login(w["owner"])
+    client.post(reverse("sms_choices"), {})
+    profile = _profile(w["owner"])
+    assert profile.sms_number == "+12155550123" and not profile.wants_texts
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Stop all texts and remove my number" in page and 'id="text-dues"' in page
+
+
+def test_the_page_shows_the_switches_in_their_own_card(client, w, fake, sms_on):
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page[page.index('data-testid="text-choices"') :]
+    assert "<h2>Text messages</h2>" in card and "Add my cell number" in card
+    assert 'id="text-dues"' not in card  # no number yet: nothing to switch on
+    _opt_in(w["owner"], NUMBER, fake)
+    page = client.get(reverse("my_profile")).content.decode()
+    for kind, _label, _help in texts.SWITCHES:
+        assert f'id="text-{kind}"' in page
+    row = page[page.index('id="text-dues" ') :]
+    assert "checked" not in row[: row.index(">")]
+    for words in ("Message and data rates may apply", "Reply STOP", "HELP", "Always sent"):
+        assert words in page
+
+
+def test_no_switches_while_texts_are_off(client, w):
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "<h2>Email updates</h2>" in page and "text-choices" not in page
+
+
+def test_choices_need_a_confirmed_number(w, sms_on):
+    with pytest.raises(community.CommunityError):
+        community.set_text_choices(user=w["owner"], choices={"dues": True})
+    assert _profile(w["owner"]) is None or not _profile(w["owner"]).sms_dues
+
+
+def test_only_an_owner_and_only_their_own_choices(client, w, fake, sms_on):
+    _opt_in(w["owner"], NUMBER, fake)
+    _opt_in(w["other"], OTHER, fake)
+    client.force_login(w["other"])
+    client.post(reverse("sms_choices"), {"payments": "on"})
+    assert community.text_choices(w["owner"]) == {"urgent": True, "dues": False, "payments": False}
+    with pytest.raises(PermissionDenied):
+        community.set_text_choices(user=w["board"], choices={"dues": True})
+    client.logout()
+    assert client.post(reverse("sms_choices"))["Location"].startswith(reverse("account_login"))
+
+
+def test_a_former_owner_cannot_change_them_and_gets_no_reminder(w, fake, sms_on, dues):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    with system_access("t"):
+        ownership = Ownership.objects.get(person__user=w["owner"])
+    community.end_ownership(ownership, actor=SYSTEM)
+    with pytest.raises(PermissionDenied):
+        community.set_text_choices(user=w["owner"], choices={"dues": True})
+    assert texts.queue_dues_reminders(FIXED_DAY) == 0
+
+
+def test_a_changed_number_keeps_the_switches(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    _opt_in(w["owner"], OTHER, fake)
+    assert community.text_choices(w["owner"]) == {"urgent": False, "dues": True, "payments": False}
+
+
+def test_removing_the_number_turns_everything_off(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, dues=True, payments=True)
+    sms.stop(user=w["owner"])
+    profile = _profile(w["owner"])
+    assert profile.sms_number == "" and not (profile.sms_dues or profile.sms_payments)
+
+
+def test_security_texts_reach_a_person_with_any_switch_on(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    assert community.recovery_contacts(w["owner"])[1] == "+12155550123"
+    community.set_text_choices(user=w["owner"], choices={})
+    assert community.recovery_contacts(w["owner"])[1] == ""
+
+
+# --- Dues reminders ----------------------------------------------------------------------
+
+
+def test_a_dues_reminder_goes_once_to_those_who_chose_it(w, fake, sms_on, dues):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    _choose(w["other"], OTHER, fake, payments=True)
+    assert texts.queue_dues_reminders(FIXED_DAY - datetime.timedelta(days=1)) == 0  # too early
+    assert texts.queue_dues_reminders(FIXED_DAY) == 1
+    assert texts.queue_dues_reminders(FIXED_DAY) == 0
+    assert texts.send_queued(_at(10))["sent"] == 1
+    assert texts.send_queued(_at(11))["sent"] == 0
+    ((number, body),) = fake.sent
+    assert number == "+12155550123"
+    assert "due July 1" in body and "/my-account/" in body and body.endswith(sms.STOP_NOTE)
+    assert "$" not in body and "Alpha" not in body
+    # The reminder still goes the day before if the first day was missed.
+    assert texts.next_due_on(D(2026, 6, 30)) == D(2026, 7, 1)
+    assert AuditEvent.objects.get(action="sms.dues_queued").metadata == {
+        "period": "2026-07",
+        "count": 1,
+    }
+
+
+@pytest.mark.parametrize("why", ["credit", "autopay", "attorney", "first_charge", "off"])
+def test_no_reminder_when_there_is_nothing_to_do(w, fake, sms_on, dues, why, monkeypatch):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    if why == "credit":
+        ledger.record_payment(
+            lot=w["lot"], amount_cents=9000, received_on=FIXED_DAY, method="check", actor=SYSTEM
+        )
+    elif why == "autopay":
+        from payments import autopay
+
+        monkeypatch.setattr(autopay, "autopay_enabled", lambda request=None: True)
+        monkeypatch.setattr(autopay, "state", lambda account_id: autopay.State(autopay.ON))
+    elif why == "attorney":
+        monkeypatch.setattr("ledger.carried_stage.with_attorney", lambda *a, **k: True)
+    elif why == "first_charge":
+        _rule("golive.first_charge_on", "2026-07-01")
+    else:
+        _rule("texts.dues_reminder_days", "0")
+    assert texts.queue_dues_reminders(FIXED_DAY) == 0
+
+
+def test_a_paused_portal_wide_autopay_still_reminds(w, fake, sms_on, dues, monkeypatch):
+    from payments import autopay
+
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda request=None: True)
+    monkeypatch.setattr(autopay, "state", lambda account_id: autopay.State(autopay.ON))
+    monkeypatch.setattr("payments.autopay_pause.paused", lambda: True)
+    assert texts.queue_dues_reminders(FIXED_DAY) == 1
+
+
+def test_paid_before_the_text_goes_means_no_text(w, fake, sms_on, dues):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    texts.queue_dues_reminders(FIXED_DAY)
+    ledger.record_payment(
+        lot=w["lot"], amount_cents=4500, received_on=FIXED_DAY, method="check", actor=SYSTEM
+    )
+    assert texts.send_queued(_at(10)) == {"sent": 0, "failed": 0, "skipped": 1}
+    assert fake.sent == []
+
+
+def test_a_charge_posted_ahead_and_still_open_is_reminded(w, fake, sms_on, dues):
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    ledger.post_charge(
+        lot=w["lot"],
+        kind=EntryKind.ASSESSMENT,
+        amount_cents=4500,
+        description="July",
+        posted_on=D(2026, 7, 1),
+        period="2026-07",
+        actor=SYSTEM,
+    )
+    assert texts.queue_dues_reminders(FIXED_DAY) == 1
+
+
+# --- Payment texts -----------------------------------------------------------------------
+
+
+def _event(user, key="payment:1:received", about="payment_received"):
+    return texts.payment_event(about, user_ids=[user.pk], key=key)
+
+
+def test_a_payment_text_only_if_chosen_and_never_twice(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _choose(w["other"], OTHER, fake, dues=True)
+    assert _event(w["owner"]) == 1
+    assert _event(w["owner"]) == 0
+    assert _event(w["other"]) == 0
+    assert texts.send_queued(_at(12))["sent"] == 1
+    assert len(fake.sent) == 1 and "we received your payment" in fake.sent[0][1]
+
+
+@pytest.mark.parametrize("about", sorted(texts.WORDS))
+def test_no_text_names_the_supplier_an_amount_or_runs_long(about):
+    body = texts.compose(about, due=D(2026, 9, 28))
+    assert "stripe" not in body.lower() and "$" not in body
+    assert body.isascii()  # one odd character halves what fits in a text
+    assert len(body) <= 306  # two segments at most
+    assert body.endswith(sms.STOP_NOTE)
+
+
+@pytest.mark.parametrize("hour,sent", [(8, 0), (9, 1), (19, 1), (20, 0), (23, 0)])
+def test_nothing_goes_at_night(w, fake, sms_on, hour, sent):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    _rows().update(expires_at=_at(23) + datetime.timedelta(days=1))
+    assert texts.send_queued(_at(hour))["sent"] == sent
+    assert _rows(state=TextState.QUEUED).count() == 1 - sent
+
+
+def test_an_out_of_date_text_is_dropped(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    late = timezone.now() + texts.PAYMENT_LIFE + datetime.timedelta(hours=1)
+    assert texts.send_queued(late)["skipped"] == 1 and fake.sent == []
+
+
+def test_a_switch_turned_off_while_waiting_stops_the_text(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    community.set_text_choices(user=w["owner"], choices={"dues": True})
+    assert texts.send_queued(_at(12)) == {"sent": 0, "failed": 0, "skipped": 1}
+
+
+def test_a_stop_reply_turns_every_switch_off(w, sms_on):
+    provider = FakeProvider()
+    with mock.patch("comms.sms.provider", return_value=provider):
+        _choose(w["owner"], NUMBER, provider, dues=True, payments=True)
+        _event(w["owner"])
+        provider.opted_out = {"+12155550123"}
+        assert texts.send_queued(_at(12))["failed"] == 1
+    assert community.text_choices(w["owner"]) is None
+    assert not _profile(w["owner"]).sms_dues
+
+
+def test_a_text_a_stopped_worker_was_sending_is_never_sent_again(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    _rows().update(state=TextState.SENDING, started_at=_at(9))
+    texts.send_queued(_at(12))
+    assert fake.sent == [] and _rows().get().state == TextState.FAILED
+
+
+def test_the_message_hold_drops_them(w, fake, sms_on, monkeypatch):
+    from comms import mailhold
+    from comms.models import HeldMessage
+
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    monkeypatch.setattr(mailhold, "active", lambda: True)
+    assert texts.send_queued(_at(12))["skipped"] == 1
+    assert fake.sent == [] and HeldMessage.objects.filter(channel="text").count() == 1
+
+
+def test_a_text_problem_never_touches_the_payment(w, fake, sms_on, monkeypatch):
+    monkeypatch.setattr(texts, "_queue", mock.Mock(side_effect=RuntimeError("no")))
+    assert _event(w["owner"]) == 0
+
+
+def test_a_row_holds_no_number_and_nobody_reads_anothers(w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, payments=True)
+    _event(w["owner"])
+    row = _rows().values().get()
+    assert not any("555" in str(v) for k, v in row.items() if k not in ("id", "user_id"))
+    assert TextMessage.objects.for_user(w["other"]).count() == 0
+    assert TextMessage.objects.for_user(w["board"]).count() == 0
+
+
+# --- The board's page --------------------------------------------------------------------
+
+
+def test_the_board_sees_counts_only(client, w, fake, sms_on):
+    _choose(w["owner"], NUMBER, fake, dues=True, payments=True)
+    _event(w["owner"])
+    texts.send_queued(_at(12))
+    _rows().update(finished_at=timezone.now())
+    UrgentNotice.objects.create(
+        message="Water off", link_path="/", sent_by=w["board"], sent_count=3
+    )
+    sent = texts.sent_this_month()
+    codes = SmsVerification.objects.unscoped("t").count()
+    assert sent == {"urgent": 3, "dues": 0, "payments": 1, "codes": codes, "total": 4 + codes}
+    assert community.text_choice_counts() == {"urgent": 0, "dues": 1, "payments": 1}
+    client.force_login(w["board"])
+    page = client.get(reverse("urgent_notice")).content.decode()
+    assert "Texts this month:" in page and "1 owner on" in page
+    assert "0123" not in page
+
+
+def test_the_board_is_told_when_a_text_would_wake_people(client, w, fake, sms_on):
+    client.force_login(w["board"])
+    for day, shown in ((True, False), (False, True)):
+        with mock.patch("comms.texts.daytime", return_value=day):
+            page = client.get(reverse("urgent_notice")).content.decode()
+        assert ('data-testid="night-note"' in page) is shown

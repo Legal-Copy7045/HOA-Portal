@@ -21,7 +21,7 @@
     {% if texts_on %}<p class="small"><span class="badge tone-success">On</span> Urgent texts are on.</p>
     {% else %}
     <label class="choice"><input type="checkbox" name="texts" value="on"> Text me about urgent things</label>
-    <p class="small muted">Only urgent community notices, like a water main break or a road closure. Never your balance or anything personal.</p>
+    <p class="small muted">Only urgent community notices, like a water main break or a road closure. Never your balance or anything personal. You can turn on dues reminders and payment messages later, on My profile. {% include "comms/partials/text_consent.html" %}</p>
     <label for="id_text_number">Cell number</label>
     <input type="tel" name="number" id="id_text_number" value="{{ text_number }}" autocomplete="tel" maxlength="20">
     {% endif %}

@@ -280,7 +280,7 @@ FEATURES: list[Feature] = [
         "sms",
         "Urgent text messages",
         "Owners can opt in to texts; the board sends urgent notices (needs an SMS provider).",
-        {"sms_start", "sms_verify", "urgent_notice"},
+        {"sms_start", "sms_verify", "sms_choices", "text_contact", "urgent_notice"},
         default=False,
     ),
     # --- Reserve plan (reserves) ---

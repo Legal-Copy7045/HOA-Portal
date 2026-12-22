@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Texting terms and privacy · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Texting terms and privacy</h1>
+  <p>{{ SITE_NAME }} sends text messages to homeowners who ask for them. This page says what we send, how to stop, and what we do with your cell number.</p>
+
+  <section class="card" id="terms" data-testid="text-terms">
+    <h2>Texting terms</h2>
+    <h3>What we send</h3>
+    <ul>
+      <li><strong>Urgent notices</strong> from the board, like a water main break or a road closure.</li>
+      <li><strong>Dues reminders</strong> a few days before a payment is due.</li>
+      <li><strong>Payment messages</strong> when an online payment goes through, and when one doesn't.</li>
+      <li><strong>Codes and account alerts</strong>: a code to confirm your number, and a message if someone changes your contact details or starts to recover your sign-in.</li>
+    </ul>
+    <p>No advertising. Texts never include amounts or account details.</p>
+    <h3>How you sign up</h3>
+    <p>Only you can sign up, on your own profile page after you sign in. Everything is off until you turn it on. You enter your cell number, we text a 6-digit code to it, and texts start only after you enter that code. Each kind of text has its own on/off switch. Texts are never a condition of owning a home, paying or using the portal.</p>
+    <h3>How many, and what they cost</h3>
+    <p>It depends on what happens in the community and which kinds you turn on: usually no more than 4 a month. We don't charge for texts. Message and data rates may apply.</p>
+    <h3>How to stop or get help</h3>
+    <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. You can also turn off each kind, or remove your number, on your profile page. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
+    {% if sending_number %}<p>Our texts come from <strong>{{ sending_number }}</strong>. Codes for signing in may come from a different number.</p>{% endif %}
+    <p class="small muted">Phone companies are not liable for delayed or undelivered messages.</p>
+  </section>
+
+  <section class="card" id="privacy" data-testid="text-privacy">
+    <h2>Privacy</h2>
+    <p><strong>We never sell or share your cell number, or your agreement to get texts, with third parties or affiliates for marketing or promotional purposes.</strong></p>
+    <ul>
+      <li><strong>What we keep</strong>: your cell number, which texts you turned on and when, and a record that a text was sent.</li>
+      <li><strong>What we use it for</strong>: only to send the texts you asked for and to protect your account.</li>
+      <li><strong>Who else handles it</strong>: only the text message service and phone companies that deliver our texts, and only to deliver them.</li>
+      <li><strong>How to remove it</strong>: remove your number on your profile page at any time. Texts stop at once.</li>
+    </ul>
+  </section>
+  {% if not user.is_authenticated %}<div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>{% endif %}
+{% endblock %}

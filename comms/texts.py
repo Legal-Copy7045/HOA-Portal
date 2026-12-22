@@ -25,6 +25,7 @@ dues reminder released weeks later would be wrong).
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import logging
 from datetime import timedelta
@@ -125,10 +126,18 @@ def _queue(user_ids, *, kind: str, about: str, key: str, expires_at, due=None) -
         )
         made += created
     if made:
-        from comms.tasks import send_texts
-
-        transaction.on_commit(lambda: send_texts.defer(), robust=True)
+        transaction.on_commit(_wake_worker, robust=True)
     return made
+
+
+def _wake_worker() -> None:
+    """Ask the worker to send what is waiting (one waiting job is enough)."""
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from comms.tasks import send_texts
+
+    with contextlib.suppress(AlreadyEnqueued):
+        send_texts.defer()
 
 
 def payment_event(about: str, *, user_ids, key: str) -> int:
@@ -287,7 +296,7 @@ def _still_wanted(row: TextMessage) -> str:
             )
             if not any(_will_owe(lot_id, row.due_on, today) for lot_id in lots):
                 return ""
-    if mailhold.applies() and mailhold.active() and not mailhold.number_allowed(number):
+    if mailhold.active() and not mailhold.number_allowed(number):
         mailhold.note_held(mailhold.TEXT, kind="text", area=row.kind)
         return ""
     return number
@@ -346,9 +355,9 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
         state=TextState.SENT, finished_at__gte=start
     )
     out = {
-        "urgent": UrgentNotice.objects.filter(created_at__gte=start).aggregate(
-            n=Sum("sent_count")
-        )["n"]
+        "urgent": UrgentNotice.objects.filter(created_at__gte=start).aggregate(n=Sum("sent_count"))[
+            "n"
+        ]
         or 0,
         "dues": sent.filter(kind=DUES).count(),
         "payments": sent.filter(kind=PAYMENTS).count(),
