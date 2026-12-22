@@ -345,7 +345,8 @@ SERVICES: tuple[Service, ...] = (
                 "STRIPE_SECRET_KEY",
                 "Stripe restricted key",
                 SECRET,
-                "rk_test_... on the POC, rk_live_... in production.",
+                "rk_test_... on the POC, rk_live_... in production. A live key takes no payment "
+                "until Allow live payments is on.",
                 max_length=255,
             ),
         ),
@@ -811,9 +812,9 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "payments_live",
         "Allow live payments",
-        "The brake on real money: live Stripe keys are refused until this is on. One "
-        "sysadmin turns it on with a fresh second factor and the board is told; production "
-        "only, never in setup mode.",
+        "The brake on real money: a live Stripe key can be saved, but no payment can be taken "
+        "until this is on. One sysadmin turns it on with a fresh second factor and the board is "
+        "told; production only, never in setup mode.",
         (
             Field(
                 "PAYMENTS_LIVE_ALLOWED",
@@ -2177,7 +2178,8 @@ def stripe_step(values: dict | None = None) -> str:
     * ``first``: no Stripe key has been in use (none in the portal or the
       server's ``.env``, no account pinned): one sysadmin, the board told;
     * ``live_on``: the key in use is a test key (or none) and the new one is
-      live, so this switches live payments on: one sysadmin, the board told;
+      live: one sysadmin, the board told. Payments start with it, or once
+      Allow live payments is on (D-LIVE-KEY-EARLY);
     * ``change``: every other change of existing keys: one other board
       member confirms it (in person, a tick and a fresh check), and it goes
       live on that confirmation; the board is emailed at once.
@@ -2189,6 +2191,13 @@ def stripe_step(values: dict | None = None) -> str:
     if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
         return STRIPE_LIVE_ON
     return STRIPE_CHANGE
+
+
+def _live_key_held() -> bool:
+    """The Stripe key in use is live and waits for Allow live payments."""
+    from payments import providers
+
+    return providers.config().held
 
 
 # --- Association inbox (D171, owner's decision 2026-12-04) ---------------------------------
@@ -2910,6 +2919,15 @@ def _tell_board_saved(
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
         )
+    elif step in (STRIPE_FIRST, STRIPE_LIVE_ON) and _live_key_held():
+        # D-LIVE-KEY-EARLY: saved ahead, with Allow live payments off.
+        subject = f"Live key saved, not in use yet: {service.label}"
+        body += (
+            f" It is a live Stripe key for the account ending {change.account_ref[-4:]}, which is "
+            "now pinned. No payment can be taken with it until a sysadmin switches on Allow live "
+            "payments; the board is told when that happens. If you did not expect this, contact "
+            "the sysadmin and the board."
+        )
     elif step == STRIPE_LIVE_ON:
         subject = f"Live payments switched on: {service.label}"
         body += (
@@ -2924,7 +2942,8 @@ def _tell_board_saved(
     ):
         subject = f"Live payments switched on: {service.label}"
         body += (
-            " Live Stripe keys are now accepted, so owners' payments can be real money. One "
+            " Owners' payments can now be real money, with the live Stripe key saved on Keys "
+            "and connections (or as soon as one is saved). One "
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )

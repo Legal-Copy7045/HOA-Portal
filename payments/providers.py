@@ -6,8 +6,12 @@ Mode safety:
 * Test keys (``sk_test_``/``rk_test_``) are refused when
   ``DEPLOYMENT_STAGE=production``: otherwise anyone could "pay" a real
   account with Stripe's test cards.
-* Live keys (``sk_live_``/``rk_live_``) are refused unless
-  ``DEPLOYMENT_STAGE=production`` and ``PAYMENTS_LIVE_ALLOWED=true``.
+* Live keys (``rk_live_``) take payments only when
+  ``DEPLOYMENT_STAGE=production`` and live payments are allowed
+  (:func:`live_allowed`). On the production portal one may be saved and
+  tested before that, in initial setup mode too (D-LIVE-KEY-EARLY): it is
+  *held*, so :func:`secret_key` refuses it and nothing can be charged; only
+  the two reads of the key's own test may use it (:func:`key_for_test`).
 * Every object fetched from Stripe must carry the same ``livemode`` (checked
   in payments.checkout).
 
@@ -38,6 +42,9 @@ class Config:
     livemode: bool
     restricted: bool
     problem: str  # why it is not available (no secrets)
+    # A live key that belongs here but waits for Allow live payments: saved,
+    # never used for a payment (D-LIVE-KEY-EARLY). Never with ``available``.
+    held: bool = False
 
     @property
     def mode_label(self) -> str:
@@ -48,6 +55,12 @@ FULL_KEY_REFUSED = (
     "STRIPE_SECRET_KEY is a full secret key (sk_...), which is refused. Only a restricted "
     'key (rk_...) with the rights in docs/runbook.md "Online payments (Stripe)" is '
     "accepted: create one in Stripe and enter it on Keys and connections."
+)
+
+
+HELD_WORDS = (
+    "A live key is saved but not used: no payment can be taken until a sysadmin switches on "
+    "Allow live payments (Keys and connections), which needs initial setup mode to have ended."
 )
 
 
@@ -73,16 +86,12 @@ def config() -> Config:
             )
         return Config(True, "stripe", False, restricted, "")
     if key.startswith(("sk_live_", "rk_live_")):
-        if stage != "production" or not live_allowed():
+        if stage != "production":
             return Config(
-                False,
-                "stripe",
-                True,
-                restricted,
-                "Live keys need the production portal and live payments allowed (Keys and "
-                "connections, Allow live payments: one sysadmin switches it on and the board "
-                "is told).",
+                False, "stripe", True, restricted, "Live keys need the production portal."
             )
+        if not live_allowed():
+            return Config(False, "stripe", True, restricted, HELD_WORDS, held=True)
         return Config(True, "stripe", True, restricted, "")
     if not key:
         return Config(False, "stripe", False, False, "STRIPE_SECRET_KEY is not set.")
@@ -99,8 +108,21 @@ def secret_key() -> str:
     return credentials.get("STRIPE_SECRET_KEY")
 
 
+def key_for_test() -> str:
+    """The key for the read-only test on Keys and connections: also a live
+    key that is held, so it can be checked and its account pinned before
+    live payments are allowed. Nothing else may call this: every other
+    request goes through :func:`secret_key`."""
+    cfg = config()
+    if not (cfg.available or cfg.held):
+        raise PaymentsNotConfigured(cfg.problem)
+    from core import credentials
+
+    return credentials.get("STRIPE_SECRET_KEY")
+
+
 def live_allowed() -> bool:
-    """Whether live Stripe keys may be used (D136). PAYMENTS_LIVE_ALLOWED in
+    """Whether live Stripe keys may take payments (D136). PAYMENTS_LIVE_ALLOWED in
     the server's .env, when it is set there at all, is a hard override (a
     brake that whoever controls the server keeps); otherwise the setting on
     Keys and connections, which one sysadmin switches on with a fresh second
@@ -111,8 +133,8 @@ def live_allowed() -> bool:
 
     if browser_ops.setup_mode() and not setup_mode.reopened():
         # Owner 2026-12-13: a setup mode two board members reopened keeps
-        # live payments (owners pay, the sync records it); new live keys
-        # stay refused (setup_mode.refuse_live_keys).
+        # live payments (owners pay, the sync records it); while they are
+        # on, new live keys are refused (setup_mode.refuse_live_keys).
         return False
     raw = str(getattr(settings, "PAYMENTS_LIVE_ALLOWED_ENV", "") or "").strip().lower()
     if raw:

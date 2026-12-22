@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38536
+# highest issued: UNIT-39207
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -6196,8 +6196,8 @@ UNIT-6207: "core/tests/test_setup_mode.py::test_a_lowering_takes_effect_at_once_
 UNIT-6208: "core/tests/test_setup_mode.py::test_an_email_key_change_takes_effect_alone"
 UNIT-6209: "core/tests/test_setup_mode.py::test_the_requester_approves_a_stripe_change_alone"
 UNIT-6210: "core/tests/test_setup_mode.py::test_a_disposal_takes_effect_at_once_alone"
-UNIT-6211: "core/tests/test_setup_mode.py::test_live_stripe_keys_are_refused[restricted]"
-UNIT-6212: "core/tests/test_setup_mode.py::test_live_stripe_keys_are_refused[secret]"
+UNIT-6211: "core/tests/test_setup_mode.py::test_a_live_stripe_key_is_saved_but_takes_no_payment"
+UNIT-6212: "core/tests/test_setup_mode.py::test_a_full_live_secret_key_is_refused_by_the_page"
 UNIT-6213: "core/tests/test_setup_mode.py::test_a_test_key_is_accepted"
 UNIT-6214: "core/tests/test_setup_mode.py::test_live_keys_are_accepted_once_it_ends"
 UNIT-6215: "core/tests/test_setup_mode.py::test_a_live_simplefin_access_url_is_refused"
@@ -21764,3 +21764,10 @@ UNIT-38533: "accounts/tests/test_phone_change.py::test_try_again_after_the_secon
 UNIT-38534: "accounts/tests/test_phone_change.py::test_an_abandoned_earlier_recheck_never_runs_instead"
 UNIT-38535: "comms/tests/test_text_alerts_optin.py::test_stopping_texts_ends_a_waiting_change_of_number"
 UNIT-38536: "comms/tests/test_text_alerts_optin.py::test_the_hourly_limit_is_counted_under_a_lock_released_before_the_send"
+UNIT-39201: "payments/tests/test_live_key_early.py::test_the_page_tests_and_saves_a_live_key_with_live_payments_off[setup-mode]"
+UNIT-39202: "payments/tests/test_live_key_early.py::test_the_page_tests_and_saves_a_live_key_with_live_payments_off[after-setup]"
+UNIT-39203: "payments/tests/test_live_key_early.py::test_no_request_but_the_keys_own_test_can_use_a_held_key"
+UNIT-39204: "payments/tests/test_live_key_early.py::test_an_owner_cannot_pay_with_a_held_key"
+UNIT-39205: "payments/tests/test_live_key_early.py::test_switching_live_payments_on_puts_the_saved_key_in_use"
+UNIT-39206: "payments/tests/test_live_key_early.py::test_a_live_key_is_still_refused_off_the_production_portal[poc-False]"
+UNIT-39207: "payments/tests/test_live_key_early.py::test_a_live_key_is_still_refused_off_the_production_portal[production-True]"
