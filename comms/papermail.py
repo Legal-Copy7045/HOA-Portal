@@ -572,10 +572,18 @@ CASE_ACCOUNT_CLOSED = (
 
 
 def case_account_closed(case) -> bool:
-    """The case is about an account that is not the home's open one."""
+    """The case is about an account that is not the home's open one. A sale recorded
+    after the case was opened counts whatever date it carries: until it was recorded,
+    the case could only be about the sellers."""
+    from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
-    return case_account_id(case) != current_account_id(case.lot_id)
+    if case_account_id(case) != current_account_id(case.lot_id):
+        return True
+    with system_access("collection case: sold since"):
+        return Account.objects.filter(
+            lot_id=case.lot_id, closed_on__isnull=False, closed_recorded_at__gte=case.opened_at
+        ).exists()
 
 
 def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
