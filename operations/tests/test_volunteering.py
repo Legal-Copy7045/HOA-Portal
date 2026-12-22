@@ -1052,3 +1052,75 @@ def test_an_attachment_whose_record_fails_leaves_no_file(activity, owner, monkey
         _done(turn, owner)
     ((storage, name),) = names
     assert name and not storage.exists(name)
+
+
+def test_an_attachment_whose_audit_line_fails_leaves_no_file(activity, owner, monkeypatch):
+    """0.163 review SIR-5701, SIR-5755."""
+    from documents import attachments
+    from documents.models import Attachment
+
+    _ready(owner)
+    turn = vol.turns(activity)[0]
+    vol.take(turn, actor=owner)
+    names = []
+    real = Attachment.save
+
+    def _saved(self, *args, **kwargs):
+        names.append((self.file.storage, self.file.name))
+        return real(self, *args, **kwargs)
+
+    def _refused(*args, **kwargs):
+        raise RuntimeError("audit went away")
+
+    monkeypatch.setattr(Attachment, "save", _saved)
+    monkeypatch.setattr(attachments, "record_event", _refused)
+    with pytest.raises(RuntimeError, match="audit"):
+        _done(turn, owner)
+    ((storage, name),) = names
+    assert name and not storage.exists(name)
+
+
+def test_asking_for_a_trade_locks_both_turns_in_one_order(activity, owner, neighbor, monkeypatch):
+    """0.163 review SIR-5751: two holders asking for each other's turn deadlocked."""
+    _ready(owner, neighbor)
+    first, second = sorted(vol.turns(activity)[1:3], key=lambda t: t.pk)
+    vol.take(first, actor=owner)
+    vol.take(second, actor=neighbor)
+    order = []
+    real = vol._locked_turn
+    monkeypatch.setattr(vol, "_locked_turn", lambda t: order.append(t.pk) or real(t))
+    vol.ask_swap(second, target_turn=first, actor=neighbor)
+    vol.ask_swap(first, target_turn=second, actor=owner)
+    assert order == [first.pk, second.pk] * 2
+
+
+def test_no_accept_button_once_sign_up_is_closed(activity, owner, neighbor, chair, client):
+    """0.163 review SIR-5752: it could only be refused."""
+    _ready(owner, neighbor)
+    mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    page = reverse("volunteer_swap", args=[vol.ask_swap(mine, target_turn=theirs, actor=owner).pk])
+    client.force_login(neighbor)
+    assert "Accept the swap" in client.get(page).content.decode()
+    vol.set_state(activity, state="closed", actor=chair)
+    response = client.get(page)
+    if response.status_code == 200:
+        html = response.content.decode()
+        assert "Accept the swap" not in html and "Sign-up is closed" in html
+
+
+def test_an_offer_whose_turn_changed_hands_ends(activity, owner, neighbor, chair):
+    """0.163 review SIR-5753: the close was undone with the refusal."""
+    from operations.models import VolunteerTurn
+
+    _ready(owner, neighbor, chair)
+    turn = vol.turns(activity)[1]
+    vol.take(turn, actor=owner)
+    offer = vol.ask_swap(turn, actor=owner)
+    with system_access("test"):
+        VolunteerTurn.objects.filter(pk=turn.pk).update(holder=_person(chair))
+    with pytest.raises(vol.VolunteerError, match="changed hands"):
+        vol.take_offer(offer, actor=neighbor)
+    offer.refresh_from_db()
+    assert offer.state == SwapState.WITHDRAWN

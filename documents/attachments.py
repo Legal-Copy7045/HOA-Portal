@@ -109,17 +109,17 @@ def attach(
                 from documents import scan_queue
 
                 scan_queue.queue_soon(scan_queue.ATTACHMENT, attachment.pk)
+            record_event(
+                "attachment.added",
+                actor=actor,
+                request=request,
+                target=obj,
+                metadata={"owner_type": owner_type, "scan": result},
+            )
         except Exception:
             # No record was kept, so no file is either (stand-in SIR-501).
             attachment.file.storage.delete(attachment.file.name)
             raise
-    record_event(
-        "attachment.added",
-        actor=actor,
-        request=request,
-        target=obj,
-        metadata={"owner_type": owner_type, "scan": result},
-    )
     return attachment
 
 

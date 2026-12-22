@@ -446,6 +446,7 @@ def volunteer_swap(request, pk):
             "is_asker": swap.asker_id == pid,
             "is_asked": swap.target_person_id is not None and swap.target_person_id == pid,
             "live": live,
+            "sign_up_open": activity.state == ActivityState.OPEN,
             "can_take_offer": live
             and activity.state == ActivityState.OPEN
             and swap.target_turn_id is None
