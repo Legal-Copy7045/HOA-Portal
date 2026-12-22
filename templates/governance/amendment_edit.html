@@ -1,14 +1,83 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load static portal %}
 {% block title %}{% if amendment %}Amendment {{ amendment.position }}{% else %}Add an amendment{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'voting_manage' %}">Votes and surveys</a> / <a href="{% url 'amendment_ballot' ballot.pk %}">{{ ballot.title|truncatechars:40 }}</a> / {% if amendment %}Amendment {{ amendment.position }}{% else %}Add an amendment{% endif %}</div>
   <div class="page-head"><div><h1>{% if amendment %}Amendment {{ amendment.position }}: {{ amendment.label }}{% else %}Add an amendment{% endif %}</h1></div></div>
-  <section class="card"><h2>Types of change</h2><ul class="small">{% for key, note in kind_notes.items %}<li>{{ note }}</li>{% endfor %}</ul></section>
   {% if preview %}<section class="card" data-testid="preview"><h2>As owners see it now</h2>{% include "governance/_amendment_text.html" with row=preview %}</section>{% endif %}
-  <section class="card">
-    <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
+  {# Guided (owner 2026-12-20): pick what the change does first; only that change's boxes show (amendment-form.js; without it every box shows and the server keeps only the ones the change uses). #}
+  <form method="post" class="amend-guided" data-amend-form data-testid="amend-form">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{% if form.non_field_errors %}<div class="alert danger" role="alert" data-testid="amend-error">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+    <section class="card">
+      <h2>1. What do you want to do?</h2>
+      <fieldset class="choices" data-testid="amend-kinds"><legend class="sr-only">Type of change</legend>
+        {% for k in kinds %}<label class="choice amend-kind-choice"><input type="radio" name="kind" value="{{ k.value }}"{% if forloop.first %} id="id_kind"{% endif %} required{% if form.kind.value == k.value %} checked{% endif %} data-testid="kind-{{ k.value }}"><span><strong>{{ k.label }}</strong><span class="small muted amend-kind-note">{{ k.note }}</span></span></label>{% endfor %}
+      </fieldset>
+      {% if form.kind.errors %}<p class="errorlist">{{ form.kind.errors|join:" " }}</p>{% endif %}
+    </section>
+
+    <section class="card" data-amend-rest>
+      <h2>2. Which section?</h2>
+      <div class="form-grid">
+        <div class="field"><label for="id_document" data-label-default="Which document?" data-label-move="Which document is it in now?">Which document?</label>
+          <select id="id_document" name="document" required>{% for value, label in documents %}<option value="{{ value }}"{% if form.document.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+          <span class="small muted" data-kinds="move" data-testid="move-note">It moves to the <strong data-move-to>other document</strong>. The vote must reach both documents' majorities.</span>
+          {% if form.document.errors %}<span class="errorlist">{{ form.document.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field"><label for="id_section" data-label-default="Section number" data-label-add="Number for the new section" data-label-move="Its section number now">Section number</label>
+          <input id="id_section" name="section" maxlength="20" required value="{{ form.section.value|default_if_none:'' }}" autocomplete="off" inputmode="decimal" list="amend-sections">
+          <datalist id="amend-sections"></datalist>
+          <span class="small muted" data-kinds="change rewrite strike move">For example 5.1. Today's text is filled in when the portal can read it.</span>
+          <span class="small muted" data-kinds="add">A number the document doesn't use yet, for example 5.7. Nothing is renumbered.</span>
+          {% if form.section.errors %}<span class="errorlist">{{ form.section.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field" data-kinds="move"><label for="id_moves_to_section">Its number in the other document</label>
+          <input id="id_moves_to_section" name="moves_to_section" maxlength="20" value="{{ form.moves_to_section.value|default_if_none:'' }}" autocomplete="off">
+          <span class="small muted">A number the other document doesn't use yet.</span>
+          {% if form.moves_to_section.errors %}<span class="errorlist">{{ form.moves_to_section.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field"><label for="id_heading">Heading (optional)</label>
+          <input id="id_heading" name="heading" maxlength="200" value="{{ form.heading.value|default_if_none:'' }}"></div>
+        <div class="field" data-testid="amend-summary"><label for="id_summary">In one line, what changes for owners (optional)</label>
+          <input id="id_summary" name="summary" maxlength="160" value="{{ form.summary.value|default_if_none:'' }}" autocomplete="off">
+          <p class="help">Owners see this first, in the booklet's At a glance list and at the top of the amendment's page. For example: The annual meeting moves from November to March.</p>
+          {% if form.summary.errors %}<span class="errorlist">{{ form.summary.errors|join:" " }}</span>{% endif %}</div>
+      </div>
+    </section>
+
+    <section class="card" data-amend-rest>
+      <h2>3. The words</h2>
+      <div class="form-grid">
+        <div class="field" data-kinds="change rewrite strike move"><label for="id_current_text">What it says today</label>
+          <textarea id="id_current_text" name="current_text" rows="6" maxlength="{{ form.current_text.field.max_length }}">{{ form.current_text.value|default_if_none:'' }}</textarea>
+          
+          {% if form.current_text.errors %}<span class="errorlist">{{ form.current_text.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field" data-kinds="change rewrite add move"><label for="id_proposed_text" data-label-default="Proposed text" data-label-change="The section with your changes" data-label-rewrite="The new text in full" data-label-add="The new section's text" data-label-move="How it reads in its new place">Proposed text</label>
+          <textarea id="id_proposed_text" name="proposed_text" rows="6" maxlength="{{ form.proposed_text.field.max_length }}">{{ form.proposed_text.value|default_if_none:'' }}</textarea>
+          <span class="small muted" data-kinds="change">Today's text is copied in: edit only the words that change. Owners see what was removed and added.</span>
+          <span class="small muted" data-kinds="rewrite">Owners see today's text and the new text side by side.</span>
+          <span class="small muted" data-kinds="move">Today's text is copied in. Leave it to move the section word for word, or change it to move and reword it in one amendment: owners see both side by side.</span>
+          {% if form.proposed_text.errors %}<span class="errorlist">{{ form.proposed_text.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field" data-kinds="strike"><label for="id_applies_instead">Once it's struck, what applies instead?</label>
+          <textarea id="id_applies_instead" name="applies_instead" rows="2" maxlength="{{ form.applies_instead.field.max_length }}">{{ form.applies_instead.value|default_if_none:'' }}</textarea>
+          <span class="small muted">The Act, another section, or nothing.</span>
+          {% if form.applies_instead.errors %}<span class="errorlist">{{ form.applies_instead.errors|join:" " }}</span>{% endif %}</div>
+      </div>
+    </section>
+
+    <section class="card" data-amend-rest>
+      <h2>4. Why, and what it means for owners</h2>
+      <div class="form-grid">
+        <div class="field"><label for="id_reason">Reason</label>
+          <textarea id="id_reason" name="reason" rows="3" required maxlength="{{ form.reason.field.max_length }}">{{ form.reason.value|default_if_none:'' }}</textarea>
+          {% if form.reason.errors %}<span class="errorlist">{{ form.reason.errors|join:" " }}</span>{% endif %}</div>
+        <div class="field"><label for="id_impact">Impact on owners</label>
+          <textarea id="id_impact" name="impact" rows="3" required maxlength="{{ form.impact.field.max_length }}">{{ form.impact.value|default_if_none:'' }}</textarea>
+          {% if form.impact.errors %}<span class="errorlist">{{ form.impact.errors|join:" " }}</span>{% endif %}</div>
+        <fieldset class="field"><legend>{{ form.special_matter.label }}</legend>
+          <div class="choice-row">{% for value, label in form.special_matter.field.choices %}<label class="choice"><input type="radio" name="special_matter" value="{{ value }}" required{% if form.special_matter.value == value %} checked{% endif %}> {{ label }}</label>{% endfor %}</div>
+          <span class="small muted">{{ form.special_matter.help_text }}</span>
+          {% if form.special_matter.errors %}<span class="errorlist">{{ form.special_matter.errors|join:" " }}</span>{% endif %}</fieldset>
+      </div>
       <div class="form-actions"><button type="submit">Save</button> <a class="btn secondary" href="{% url 'amendment_ballot' ballot.pk %}#amendments">Cancel</a></div>
-    </form>
-  </section>
+    </section>
+  </form>
+  {{ today_text|json_script:"amend-today-text" }}
 {% endblock %}
+{% block extra_body %}<script src="{% static 'js/amendment-form.js' %}"></script>{% endblock %}

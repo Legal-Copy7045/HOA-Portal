@@ -356,3 +356,25 @@ def test_lock_serialises_like_a_row_lock_and_ends_at_commit(app_role_connection)
     assert try_lock(41) is True
     with pytest.raises(RuntimeError):
         lock(LedgerEntry, 41)  # outside a transaction it would end at once
+
+
+def test_a_scanned_document_queued_and_read_as_the_app_role():
+    """Queueing locks the scan without a row lock on its append-only version, and
+    the reading stores as the runtime role (0.153.0 stand-in SIR-101)."""
+    from unittest import mock
+
+    from community import scantext
+    from community.models import ScanReading
+    from community.tests import test_scantext as t
+
+    board = make_member(board=True, lots=[LotFactory(street_address="3 Gamma Way")])
+    document = t._upload(board)
+    ScanReading.objects.filter(document=document).delete()
+    with as_app_role():
+        with mock.patch("community.tasks.read_scanned_document.defer"):
+            reading = scantext.queue(document, again=True)
+        assert reading is not None
+        with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+            scantext.run(reading.pk, ocr=t._ocr(), reader=t._reader(), image=lambda d, n: b"png")
+        reading.refresh_from_db()
+    assert reading.state == ScanReading.State.DONE

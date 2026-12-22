@@ -116,10 +116,11 @@ def test_the_cover_letter_carries_the_booklet_and_the_homes_coded_ballot(pw):
     ref = pw["ref"].text
     assert "Proposed amendments" in text and "Official paper ballot" in text
     assert ref in text
-    # Black and white: removed words in brackets, added in bold, a legend.
+    # Black and white (the print edition, owner 2026-12-21): removed words in
+    # brackets, added in bold and underlined, a key, a type tag.
     assert "[three]" in text and "five" in text
-    assert "words in [square brackets] are taken out" in text
-    assert "TYPE OF CHANGE: CHANGE THE WORDING" in text
+    assert "[Words in square brackets] are taken out" in text
+    assert "At a glance" in text and "Wording change" in text
     assert "[ ] FOR" in text and "[ ] AGAINST" in text
     assert "Signature of an owner" in text
     assert "first ballot received for your home counts" in text

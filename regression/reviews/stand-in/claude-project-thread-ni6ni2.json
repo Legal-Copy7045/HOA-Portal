@@ -1,0 +1,280 @@
+{
+  "branch": "claude/project-thread-ni6ni2",
+  "reviewed_commit": "cbc8e6cbfe31a3ce24f8e830efc209709fdb003f",
+  "reviewed_at": "2026-12-22 00:33 UTC",
+  "reviewer": "stand-in",
+  "status": "done",
+  "findings": [
+    {
+      "id": "SIR-001",
+      "severity": "medium",
+      "title": "A running reading is marked failed after 90 minutes from queueing and a duplicate reading starts",
+      "file": "community/scantext.py",
+      "line": 117,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-002",
+      "severity": "low",
+      "title": "Concurrent readings leave later readings without output_version",
+      "file": "community/scantext.py",
+      "line": 311,
+      "outcome": "catch-up",
+      "note": "queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-003",
+      "severity": "low",
+      "title": "The page cap is applied only after OCR of every page",
+      "file": "community/scantext.py",
+      "line": 315,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-501",
+      "severity": "medium",
+      "title": "refresh_assistant_library.defer() raises AlreadyEnqueued: a finished reading becomes FAILED and a line check returns 500",
+      "file": "community/scantext.py",
+      "line": 425,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-502",
+      "severity": "medium",
+      "title": "Staleness from created_at fails running readings; the late finish overwrites FAILED with DONE and breaks the output_version chain",
+      "file": "community/scantext.py",
+      "line": 118,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-503",
+      "severity": "medium",
+      "title": "Owners' meeting minutes list only QR arrivals as Also present while the quorum counts everyone who joined",
+      "file": "governance/live_minutes.py",
+      "line": 258,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-504",
+      "severity": "low",
+      "title": "With pop-ups blocked the join page never offers Open the online meeting",
+      "file": "static/js/join-meeting.js",
+      "line": 35,
+      "outcome": "catch-up",
+      "note": "queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-505",
+      "severity": "low",
+      "title": "A line checked while a re-reading runs is lost",
+      "file": "community/scantext.py",
+      "line": 367,
+      "outcome": "catch-up",
+      "note": "queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-506",
+      "severity": "low",
+      "title": "Board presses of Read again count toward MAX_ATTEMPTS",
+      "file": "community/scantext.py",
+      "line": 144,
+      "outcome": "catch-up",
+      "note": "queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-507",
+      "severity": "low",
+      "title": "A pypdf split error throws away the finished Tesseract reading",
+      "file": "community/scantext.py",
+      "line": 344,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SIR-508",
+      "severity": "low",
+      "title": "Page pictures and the searchable copy are left in storage on rollback",
+      "file": "community/scantext.py",
+      "line": 382,
+      "outcome": "catch-up",
+      "note": "queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-509",
+      "severity": "low",
+      "title": "The motion prompt names AMOUNT1 but motion_words sends KEPTn",
+      "file": "core/ai.py",
+      "line": 1021,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "BUG-001",
+      "severity": "low",
+      "title": "Year-keeping placeholder stops phone numbers being scrubbed before the topic goes to Gemini",
+      "file": "governance/motion_words.py",
+      "line": 96,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "BUG-002",
+      "severity": "low",
+      "title": "A long reading can be marked stale and run twice; the first overwrites FAILED with DONE",
+      "file": "community/scantext.py",
+      "line": 395,
+      "outcome": "fixed",
+      "note": "fixed in the 0.153.0 release branch"
+    },
+    {
+      "id": "SEC-001",
+      "severity": "info",
+      "title": "Scanned-page pictures and the scan check list are served without a document-view audit event",
+      "file": "community/scantext_views.py",
+      "line": 96,
+      "outcome": "catch-up",
+      "note": "info",
+      "issue": "#433"
+    },
+    {
+      "id": "EXP-001",
+      "severity": "medium",
+      "title": "Ghostscript and OCRmyPDF parse uploaded PDFs inside the worker, which holds CREDENTIALS_KEK and backup keys",
+      "file": "community/scantext.py",
+      "line": 600,
+      "outcome": "catch-up",
+      "note": "pre-production rule: insider-filed file plus an unpatched Ghostscript escape / unmeasured memory; cleared before 1.0.0",
+      "issue": "#432"
+    },
+    {
+      "id": "EXP-002",
+      "severity": "medium",
+      "title": "OCR work files in the worker's in-memory /tmp with a 512 MB limit can OOM-kill the worker",
+      "file": "community/scantext.py",
+      "line": 597,
+      "outcome": "catch-up",
+      "note": "pre-production rule: insider-filed file plus an unpatched Ghostscript escape / unmeasured memory; cleared before 1.0.0",
+      "issue": "#432"
+    },
+    {
+      "id": "EXP-003",
+      "severity": "info",
+      "title": "The single image ships OCR packages to web and one-shot services",
+      "file": "Dockerfile",
+      "line": 25,
+      "outcome": "not-real",
+      "note": "accepted: info, watch image scan (#432)"
+    },
+    {
+      "id": "SIR-101",
+      "severity": "high",
+      "title": "queue() row-locks an append-only DocumentVersion, refused to the runtime role",
+      "file": "community/scantext.py",
+      "line": 178,
+      "outcome": "fixed",
+      "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+    },
+    {
+      "id": "SIR-601",
+      "severity": "high",
+      "title": "queue() row-locks DocumentVersion (append-only): listing a PDF and Read again fail on the live server",
+      "file": "community/scantext.py",
+      "line": 178,
+      "outcome": "fixed",
+      "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+    },
+    {
+      "id": "SIR-602",
+      "severity": "low",
+      "title": "STALE_MINUTES 240 is not above the longest run",
+      "file": "community/scantext.py",
+      "line": 57,
+      "outcome": "fixed",
+      "note": "STALE_MINUTES 480 (OCR 45 + Gemini ~160 + pictures); started_at heartbeat queued with #433"
+    },
+    {
+      "id": "SIR-603",
+      "severity": "low",
+      "title": "A file over 300 pages is refused but retried by the sweep",
+      "file": "community/scantext.py",
+      "line": 314,
+      "outcome": "fixed",
+      "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+    },
+    {
+      "id": "SIR-604",
+      "severity": "low",
+      "title": "_finish_no_scan records has_text even when nothing changed",
+      "file": "community/scantext.py",
+      "line": 266,
+      "outcome": "fixed",
+      "note": "advisory lock (core.locks) + runtime-role test; length refusal terminal; early return"
+    },
+    {
+      "id": "SIR-201",
+      "severity": "low",
+      "title": "STALE_MINUTES 480 may still be below the longest run with many page pictures",
+      "file": "community/scantext.py",
+      "line": 57,
+      "outcome": "catch-up",
+      "note": "low, queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-701",
+      "severity": "low",
+      "title": "A length refusal still offers Read the scanned pages again",
+      "file": "community/scantext.py",
+      "line": 766,
+      "outcome": "catch-up",
+      "note": "low, queued for catch-up",
+      "issue": "#433"
+    },
+    {
+      "id": "SIR-301",
+      "severity": "low",
+      "title": "Runbook/POC README: no-password first officer enrolling only an app is locked out before email works",
+      "file": "docs/runbook.md",
+      "line": 74,
+      "outcome": "fixed",
+      "note": "fixed (docs)"
+    },
+    {
+      "id": "SIR-801",
+      "severity": "low",
+      "title": "assistant.md says Finish setting up is Acorn's first chip; the code leads with Set up payments",
+      "file": "docs/claude/assistant.md",
+      "line": 378,
+      "outcome": "fixed",
+      "note": "fixed (docs)"
+    },
+    {
+      "id": "SIR-802",
+      "severity": "info",
+      "title": "No blank line before the 0.152.0 heading",
+      "file": "CHANGELOG.md",
+      "line": 53,
+      "outcome": "fixed",
+      "note": "fixed (docs)"
+    },
+    {
+      "id": "SIR-301b",
+      "severity": "low",
+      "title": "Same as SIR-301, in the POC README (the reviewer named both files: infra/poc/README.md:70)",
+      "file": "infra/poc/README.md",
+      "line": 70,
+      "outcome": "fixed",
+      "note": "fixed (docs), passkey-first wording"
+    }
+  ]
+}

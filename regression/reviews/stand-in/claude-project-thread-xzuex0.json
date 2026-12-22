@@ -1,0 +1,259 @@
+{
+ "branch": "claude/project-thread-xzuex0",
+ "reviewed_commit": "eaf69cbc8c3d70708949e86a1b2c3e3523b46c5c",
+ "reviewed_at": "2026-12-21 19:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Amendment heading in the booklet is drawn on one unwrapped line and runs off the page",
+   "file": "governance/amendment_booklet.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "headings wrap; where and tag go under the last line"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New catalogue file meeting_fixes_1220.yaml is not mapped, so the catalogue guard fails in CI",
+   "file": "regression/catalogue/meeting_fixes_1220.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "meeting_fixes_1220.yaml mapped to board.live_meeting_090"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Live minutes of an owners' or committee meeting are titled 'board meeting' and carry the board's quorum line",
+   "file": "governance/live_minutes.py",
+   "line": 261,
+   "outcome": "fixed",
+   "history": [
+    "fixed: minutes title names the meeting kind; owners' quorum of homes for annual/special"
+   ],
+   "note": "committee minutes list who was there, no board quorum or board lines"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Tabling an item at an owners' or committee meeting moves it to the next board meeting",
+   "file": "governance/live_chair.py",
+   "line": 640,
+   "outcome": "fixed",
+   "note": "tabling refused and hidden at owners' and committee meetings"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "Without JavaScript, the join page says 'You're counted as joining online' even when nothing was logged, and keeps offering the link after the person leaves",
+   "file": "governance/live_views.py",
+   "line": 613,
+   "outcome": "fixed",
+   "note": "link only once logged as in; early join gives no link; hidden after leaving"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The booklet joins every paragraph of a section into one: (a)/(b) clauses and paragraph changes disappear",
+   "file": "governance/amendment_booklet.py",
+   "line": 224,
+   "outcome": "fixed",
+   "history": [
+    "fixed: booklet keeps paragraph and clause breaks"
+   ],
+   "note": "print edition keeps spaces and line breaks outside the brackets"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A long amendment heading (or an unbroken long word) runs off the page in the booklet",
+   "file": "governance/amendment_booklet.py",
+   "line": 507,
+   "outcome": "fixed",
+   "note": "headings wrap; long words cut to fit"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The emailed cover letter describes [square brackets] but the attached booklet is now the color edition without brackets",
+   "file": "governance/paper_voting.py",
+   "line": 578,
+   "outcome": "fixed",
+   "note": "cover letter describes the edition it sends"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A house number from 1900 to 2099 is kept as a 'year' before the scrub, so the register address rule no longer matches it",
+   "file": "governance/motion_words.py",
+   "line": 53,
+   "outcome": "fixed",
+   "history": [
+    "fixed: a 19xx/20xx number before a street word is not kept, so the scrub sees the address",
+    "fixed: year words now only in/fiscal/during/since/until/through/year; 'the' only before a plain word; tests for to/for/of/from addresses"
+   ],
+   "note": "'the' is no longer a year signal; tests for 'the 1984 Hillcrest Road fence application' and 'the 2011 Lakeview Drive owner'"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "'Owners' votes at this meeting' lists every amendment question as a separate vote as well as the ballot",
+   "file": "governance/live_chair.py",
+   "line": 880,
+   "outcome": "fixed",
+   "note": "amendment questions excluded; the ballot is listed once"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "enclosure_part's docstring still says it returns a ('flow', paragraphs, margin) part",
+   "file": "governance/amendment_paper.py",
+   "line": 304,
+   "outcome": "fixed",
+   "note": "docstring says (ops, pages)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The new year rule drops a year (and the words after it) when a street-like word follows within two words, e.g. the community's own name 'Oak Creek Farms'",
+   "file": "governance/motion_words.py",
+   "line": 44,
+   "outcome": "fixed",
+   "history": [
+    "fixed: a bare year before a street word is dropped only when no year word precedes it"
+   ],
+   "note": "a year before the community's own name (SITE_NAME / short name, association words dropped) is kept in any case; tests added"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A login with no Person record can no longer get the video link and is told the meeting 'isn't open to join yet' while it is in progress",
+   "file": "governance/live_views.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "a login with no person gets the link without a log entry, as before"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A year before an ordinary word that is in the street-word list is no longer kept, so the scrub removes the year and the words after it",
+   "file": "governance/motion_words.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "same as SIR-511"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A login with no directory person is told 'The meeting isn't open to join yet' during the meeting and never gets the video link",
+   "file": "governance/live_views.py",
+   "line": 604,
+   "outcome": "fixed",
+   "note": "same as SIR-512"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Someone already checked in the room who clicks Join online is told 'You're counted as joining online' while the log says room",
+   "file": "governance/live_views.py",
+   "line": 656,
+   "outcome": "fixed",
+   "history": [
+    "fixed: a room check-in keeps the room; the page says checked in in the room"
+   ],
+   "note": "join page worded by the stored where (online/room/phone/other); phone test added"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "The year-word exception keeps a house number as a 'year' after common prepositions (of, to, for, from), so the scrub's address rule no longer sees it",
+   "file": "governance/motion_words.py",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "everyday prepositions no longer make a house number a year; tests added"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Someone logged in by phone (or by the live page) who opens Join online is told 'You're counted as joining online'",
+   "file": "governance/live_views.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "join page and message say phone for a phone attendance; test added"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "medium",
+   "title": "A committee meeting's minutes list only QR and walk-in arrivals: everyone who joined by the join link or the live page is left out, and with the check-in code off there is no attendance at all",
+   "file": "governance/live_minutes.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "committee minutes list everyone in the attendance log (first join, where) plus walk-in marker; test joins a member by the link"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "info",
+   "title": "where_in is annotated -> str but returns None, and the room fix is labelled review SIR-513 (the year rule) in the code and test",
+   "file": "governance/attendance_log.py",
+   "line": 138,
+   "outcome": "fixed",
+   "note": "where_in annotated str | None; comments now cite SIR-515"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A year after 'the' is dropped, with the community's name, when a capitalised word follows ('the 2027 Oak Creek Farms Annual Meeting')",
+   "file": "governance/motion_words.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "same fix as SIR-511: capitalized and sentence-final cases tested"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "Someone counted in by the live page (or QR) who opens the join link sees 'You're checked in.' twice",
+   "file": "templates/governance/join.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "the duplicate 'You're checked in.' alert is gone"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "low",
+   "title": "Committee minutes say 'added by the chair' on the line of someone who joined online by the link",
+   "file": "governance/live_minutes.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "minutes say 'added by the chair' only when the first join was a walk-in"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "info",
+   "title": "The join page says 'You're checked in.' twice for someone in by another way",
+   "file": "templates/governance/join.html",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "same fix as SIR-521"
+  },
+  {
+   "id": "SIR-620",
+   "severity": "info",
+   "title": "library_status's new Need sentences are never rendered as Needs: the ballot page still prints the plain text and its own 'Fix it' link",
+   "file": "governance/amendments.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "alert renders the Need with {% need %}; the hand-written Fix it link stays only for non-Need reasons; test checks one link"
+  },
+  {
+   "id": "SIR-660",
+   "severity": "info",
+   "title": "The no-sections Needs now link with the default words 'Set it' where the sentence asks to share or upload a file",
+   "file": "governance/amendments.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "Choose it / Share it / Upload it actions"
+  }
+ ]
+}

@@ -44,6 +44,7 @@ from governance import agenda
 from governance import live_meeting as live
 from governance.minutes_withheld import withhold_from_recused
 from governance.models import (
+    OWNER_MEETING_KINDS,
     AgendaState,
     BoardDecisionResult,
     BoardVote,
@@ -218,8 +219,26 @@ def _item_block(n, item, work, meeting, live_row) -> list[str]:
 
 
 def _attendance_lines(meeting, live_row) -> list[str]:
-    from governance import checkin
+    from governance import attendance_log, checkin
+    from governance.models_live import AttendanceHow
 
+    if meeting.kind == MeetingKind.COMMITTEE:
+        # A committee meeting: who was there, never the board's quorum (review SIR-502).
+        # Everyone the attendance log has (join link, live page, phone, QR and walk-ins
+        # all log there), not only QR arrivals (review SIR-518).
+        # "Added by the chair" only when that is how they first came in (review SIR-540).
+        people = attendance_log.first_joins(meeting)
+        if not people:
+            return []
+        return [
+            "Present: "
+            + "; ".join(
+                f"{r['name']} ({_where_words(r['where'])}{_time(r['at'])}"
+                f"{', added by the chair' if r['how'] == AttendanceHow.WALK_IN else ''})"
+                for r in people
+            )
+            + "."
+        ]
     board = live.attendance(meeting)
     present = [a for a in board if a["present"]]
     absent = [a for a in board if not a["present"]]
@@ -236,7 +255,16 @@ def _attendance_lines(meeting, live_row) -> list[str]:
     if absent:
         lines.append("Absent (board): " + ", ".join(a["name"] for a in absent) + ".")
     board_ids = {a["person_id"] for a in board}
-    others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # Owners join by the join link and the live page too, not only by QR: list everyone
+        # the attendance log has, as the quorum line below counts them (release review SIR-503).
+        others = [
+            {"name": r["name"], "at": r["at"], "walk_in": r["how"] == AttendanceHow.WALK_IN}
+            for r in attendance_log.first_joins(meeting)
+            if r["person_id"] not in board_ids
+        ]
+    else:
+        others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
     if others:
         lines.append(
             "Also present: "
@@ -246,6 +274,17 @@ def _attendance_lines(meeting, live_row) -> list[str]:
             )
             + "."
         )
+    if meeting.kind in OWNER_MEETING_KINDS:
+        # An owners' meeting's quorum is of homes (review SIR-502, 2026-12-21).
+        from governance import elections
+
+        o = elections.quorum_status(meeting)
+        proxy = f" ({o['by_proxy']} by proxy)" if o.get("by_proxy") else ""
+        lines.append(
+            f"Owners' quorum: {o['represented']} of {o['eligible']} homes represented{proxy}, "
+            f"{o['needed']} needed: {'met' if o['met'] else 'not met'}."
+        )
+        return lines
     q = live.quorum(meeting)
     lines.append(
         f"Quorum: {q['present']} of {q['of']} serving board members present, {q['needed']} "
@@ -262,6 +301,13 @@ _HOW_WORDS = {
     "qr": "QR code",
     "walk_in": "added by the chair",
 }
+
+
+_WHERE_WORDS = {"online": "online, ", "room": "in the room, ", "phone": "by phone, "}
+
+
+def _where_words(where: str) -> str:
+    return _WHERE_WORDS.get(where or "", "")
 
 
 def _previous_minutes_line(meeting) -> str:
@@ -305,7 +351,9 @@ def assemble_texts(meeting) -> tuple[str, str]:
         raise MinutesError("This meeting was not run live.")
     works = live_chair.works(meeting)
     whole_executive = meeting.kind == MeetingKind.EXECUTIVE
-    kind = "executive session" if whole_executive else "board meeting"
+    # Owners' and committee meetings run live too (owner 2026-12-20): the
+    # title names the meeting's own kind (review SIR-502).
+    kind = "executive session" if whole_executive else meeting.get_kind_display().lower()
     title = f"Minutes of the {kind}, {_day(meeting.starts_at)} (draft)"
     chair = display_name(live_row.chair) or "the chair"
     open_lines = [title, ""]
@@ -316,7 +364,13 @@ def assemble_texts(meeting) -> tuple[str, str]:
     # R2 (owner 2026-12-17): when the previous minutes are an item on this
     # agenda, that item says what the board did with them.
     has_minutes_item = any(i.kind == agenda.MINUTES_KIND for i in agenda.meeting_items(meeting))
-    previous = "" if has_minutes_item else _previous_minutes_line(meeting)
+    # Only a board meeting reports on the previous board minutes (owners' and committee
+    # meetings run live too, owner 2026-12-20).
+    previous = (
+        ""
+        if has_minutes_item or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+        else _previous_minutes_line(meeting)
+    )
     if previous:
         open_lines += ["", previous]
     private_lines: list[str] = []
