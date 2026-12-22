@@ -1760,6 +1760,8 @@ def _other_notice_lines(f) -> list:
 
 
 def _capital_contribution_lines(f) -> list:
+    from ledger.capital_contribution import date_words
+
     t = f.capital_contribution
     if t is None:
         return []
@@ -1770,7 +1772,7 @@ def _capital_contribution_lines(f) -> list:
             "Capital contribution: on the transfer of title the buyer pays the Association a "
             f"capital contribution of {_rb(format_cents(t.amount_cents))} ({t.basis}) to the "
             f"{_rb(t.fund_words)}" + (f" ({_rb(t.citation)})" if t.citation else "") + ". It is "
-            "not an advance payment of assessments."
+            f"not an advance payment of assessments.{date_words(t)}"
             + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
         )
     ]

@@ -1783,7 +1783,9 @@ def test_the_contribution_shown_is_the_one_charged_for_the_transfer_date(
         )
     client.force_login(w["board"])
     url = reverse("lot_transfer_sale", args=[w["lot"].pk])
-    assert "$300.00, paid by the buyer" in client.get(url).content.decode()  # today
+    page = client.get(url).content.decode()
+    assert "$300.00, paid by the buyer" in page  # today
+    assert "access ends at the start of this day" in page
     # Sent back with something to correct, the form names the chosen day's amount.
     again = client.post(
         url,
@@ -1801,3 +1803,27 @@ def test_the_contribution_shown_is_the_one_charged_for_the_transfer_date(
     with system_access("test"):
         c = CapitalContribution.objects.get(lot=w["lot"])
     assert c.amount_cents == 36000 and "$180.00" in c.basis
+
+
+def test_a_contribution_that_changed_after_the_review_is_not_charged_unseen(client, w):
+    """Stand-in SIR-923: the charge is append-only, so Confirm asks again."""
+    from ledger.models import CapitalContribution
+
+    client.force_login(w["board"])
+    lot = w["lot"]
+    client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    owners = reverse("lot_transfer_owners", args=[lot.pk])
+    client.post(owners, {"action": "add_new", **BUYER_EMAIL})
+    client.post(owners, {"action": "continue"})
+    url = reverse("lot_transfer_review", args=[lot.pk])
+    review = client.get(url)
+    assert "$500.00" in review.content.decode()
+    _rule("resale.capital_contribution_cents", "60000")
+    post = {"action": "confirm", "confirm_token": review.context["confirm_token"]}
+    r = client.post(url, post, follow=True)
+    assert "capital contribution changed since you opened the review" in r.content.decode()
+    with system_access("test"):
+        assert not CapitalContribution.objects.filter(lot=lot).exists()

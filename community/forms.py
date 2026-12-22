@@ -214,10 +214,18 @@ class TransferForm(forms.Form):
         )
 
     def _shown_date(self):
-        """The transfer date the form shows (typed, kept from before, or today)."""
-        field = self.fields["transfer_date"]
+        """The transfer date the form shows (typed, kept from before, or today).
+        Never through ``self["transfer_date"]``: Django keeps that bound field,
+        without the label and help text a form built on this one gives it."""
+        name = "transfer_date"
+        field = self.fields[name]
+        raw = (
+            self.data.get(self.add_prefix(name))
+            if self.is_bound
+            else self.get_initial_for_field(field, name)
+        )
         try:
-            day = field.clean(self["transfer_date"].value())
+            day = field.clean(raw)
         except forms.ValidationError:
             day = None
         return day or today()

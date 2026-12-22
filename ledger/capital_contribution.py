@@ -116,6 +116,9 @@ class Terms:
     basis: str
     citation: str
     exemptions: tuple[tuple[str, str], ...]
+    # In months of the monthly amount: how many, and for a transfer on which day.
+    months: int = 0
+    on: datetime.date | None = None
 
     @property
     def fund_words(self) -> str:
@@ -135,6 +138,7 @@ def terms(on: datetime.date | None = None) -> Terms | None:
     None when the governing rules set none. In months, it follows the monthly
     amount in effect on the transfer date, so a sale recorded ahead of a
     budget's change, or after it, charges what the page showed."""
+    months = None
     fixed, fixed_cite = rule_with_citation(AMOUNT_RULE)
     if fixed:
         amount, basis, citation = fixed, "fixed amount", fixed_cite
@@ -144,7 +148,8 @@ def terms(on: datetime.date | None = None) -> Terms | None:
         # schedule, not the starting rule).
         from ledger.dues import current_amount
 
-        dues = current_amount(on)
+        # A sale dated before the first scheduled amount uses today's.
+        dues = current_amount(on) or current_amount()
         if not months or not dues:
             return None
         from community.terms import official_term
@@ -159,13 +164,48 @@ def terms(on: datetime.date | None = None) -> Terms | None:
     fund = "reserve"
     if fund not in FUND_WORDS:
         fund = "reserve"
-    return Terms(int(amount), fund, basis[:120], (citation or "")[:200], exemption_choices())
+    return Terms(
+        int(amount),
+        fund,
+        basis[:120],
+        (citation or "")[:200],
+        exemption_choices(),
+        months=int(months or 0),
+        on=on or timezone.localdate(),
+    )
 
 
-def certificate_text() -> str:
-    """The resale certificate's sentence (plain; the certificate bolds the
-    figures), or "" when there is no contribution."""
-    t = terms()
+def resale_date(expected: datetime.date | None) -> datetime.date:
+    """The transfer date a resale certificate states the contribution for:
+    the expected settlement, or today when it is not known or has passed."""
+    today = timezone.localdate()
+    return max(expected, today) if expected else today
+
+
+def date_words(t: Terms) -> str:
+    """For a contribution in months: the transfer date the stated amount is
+    for, and the amount after the next scheduled change ("" when fixed). The
+    buyer is charged the transfer date's amount, so the certificate says it."""
+    if not t.months or t.on is None:
+        return ""
+    from django.utils.formats import date_format
+
+    from ledger import dues
+
+    words = f" This is the amount for a transfer on {date_format(t.on, 'F j, Y')}"
+    change = dues.next_change(t.on)
+    if change and change["amount_cents"]:
+        words += (
+            f"; for a transfer from {date_format(change['month'], 'F j, Y')} it is "
+            f"{format_cents(t.months * change['amount_cents'])}"
+        )
+    return words + "."
+
+
+def certificate_text(on: datetime.date | None = None) -> str:
+    """The resale certificate's sentence for a transfer on that day (plain;
+    the certificate bolds the figures), or "" when there is no contribution."""
+    t = terms(on)
     if t is None:
         return ""
     cite = f" ({t.citation})" if t.citation else ""
@@ -173,7 +213,7 @@ def certificate_text() -> str:
     return (
         f"On the transfer of title the buyer pays the Association a capital contribution of "
         f"{format_cents(t.amount_cents)} ({t.basis}) to the {t.fund_words}{cite}. It is not an "
-        f"advance payment of assessments."
+        f"advance payment of assessments.{date_words(t)}"
         + (f" Transfers the board may exempt: {exempt}." if exempt else "")
     )
 

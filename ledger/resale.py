@@ -495,7 +495,9 @@ def facts(
         surplus_cents=surplus,
         other_credit_cents=max(credit - surplus, 0),
         other_fees=_explicit(obj.other_fees),
-        capital_contribution=capital_contribution.terms(),
+        capital_contribution=capital_contribution.terms(
+            capital_contribution.resale_date(obj.expected_settlement)
+        ),
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
         reserve_cents=pos.reserve if plan_typed else None,

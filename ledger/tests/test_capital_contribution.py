@@ -533,3 +533,59 @@ def test_months_of_assessments_use_the_amount_in_effect_today(w):
     t = cc.terms()
     assert t.amount_cents == 36000
     assert "$180.00" in t.basis
+
+
+def test_the_certificate_states_the_amount_for_the_expected_settlement(w, client):
+    """Stand-in SIR-921: the buyer is charged the transfer date's amount, so the
+    certificate and the resale page say which date theirs is for."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("dues.monthly_cents", "15000", "Budget 2026")
+    _rule("resale.capital_contribution_months", "2")
+    ahead = (TODAY.replace(day=1) + datetime.timedelta(days=40)).replace(day=5)
+    AssessmentRate.objects.create(
+        amount_cents=18000,
+        effective_month=ahead.replace(day=1),
+        source=RateSource.RULE,
+        citation="Resolution 2026-9 (test)",
+        created_by=w["board"],
+    )
+
+    def said(settles):
+        req = services.request_resale(
+            lot=w["lot"], requester_name="Seller", expected_settlement=settles, actor=w["seller"]
+        )
+        client.force_login(w["manager"])
+        page = client.get(reverse("resale_detail", args=[req.pk])).content.decode()
+        text = " ".join(pdf_text(services.resale_certificate(req)).split())
+        with system_access("t"):
+            req.delete()
+        return text, " ".join(page.split())
+
+    for text in said(ahead):
+        assert "capital contribution of $360.00" in text and "transfer on" in text
+        assert "$300.00" not in text
+    for text in said(None):  # not known: today's, and the change ahead
+        assert "capital contribution of $300.00" in text and "it is $360.00" in text
+
+
+def test_a_sale_dated_before_the_first_monthly_amount_still_carries_one(w):
+    """Stand-in SIR-903: the first budget's amount, not silently none."""
+    import datetime
+
+    from ledger.models_dues import AssessmentRate, RateSource
+
+    community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
+    _rule("resale.capital_contribution_months", "2")
+    AssessmentRate.objects.create(
+        amount_cents=18000,
+        effective_month=TODAY.replace(day=1),
+        source=RateSource.RULE,
+        citation="Budget (test)",
+        created_by=w["board"],
+    )
+    before = TODAY.replace(day=1) - datetime.timedelta(days=3)
+    assert cc.terms(before).amount_cents == 36000

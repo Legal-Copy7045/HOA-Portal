@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38322
+# highest issued: UNIT-38325
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21677,3 +21677,6 @@ UNIT-37409: "payments/tests/test_pay_codes.py::test_no_code_in_the_email_before_
 UNIT-37410: "payments/tests/test_pay_codes.py::test_no_code_in_any_email_until_the_owner_agrees"
 UNIT-37411: "community/tests/test_ownership.py::test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed"
 UNIT-38322: "community/tests/test_transfer_flow.py::test_the_contribution_shown_is_the_one_charged_for_the_transfer_date"
+UNIT-38323: "community/tests/test_transfer_flow.py::test_a_contribution_that_changed_after_the_review_is_not_charged_unseen"
+UNIT-38324: "ledger/tests/test_capital_contribution.py::test_the_certificate_states_the_amount_for_the_expected_settlement"
+UNIT-38325: "ledger/tests/test_capital_contribution.py::test_a_sale_dated_before_the_first_monthly_amount_still_carries_one"
