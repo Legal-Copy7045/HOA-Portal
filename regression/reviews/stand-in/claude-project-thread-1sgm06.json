@@ -265,8 +265,8 @@
    "file": "comms/signups.py",
    "line": 138,
    "outcome": "catch-up",
-   "note": "same-instant race, nothing lost; queued",
-   "issue": "440"
+   "note": "queued; before sign-ups open to owners",
+   "issue": "#440"
   },
   {
    "id": "SIR-1154",
@@ -362,7 +362,7 @@
    "line": 664,
    "outcome": "catch-up",
    "note": "queued; before sign-ups open to owners",
-   "issue": "440"
+   "issue": "#440"
   },
   {
    "id": "SIR-1351",
@@ -372,7 +372,7 @@
    "line": 277,
    "outcome": "catch-up",
    "note": "queued; before sign-ups open to owners",
-   "issue": "440"
+   "issue": "#440"
   },
   {
    "id": "SIR-1352",
@@ -382,7 +382,7 @@
    "line": 664,
    "outcome": "catch-up",
    "note": "queued; before sign-ups open to owners",
-   "issue": "440"
+   "issue": "#440"
   }
  ]
 }
