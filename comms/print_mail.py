@@ -56,8 +56,8 @@ from comms.models import (
     ProviderPieceEvent,
     ProviderSettlement,
 )
-from core import locks
-from core.policy import require
+from core import locks, policy
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -501,20 +501,24 @@ class Result:
     skipped: list = field(default_factory=list)  # skipped_letters(): print these by hand
 
 
-def _refuse_own(mailing: Mailing, actor, request) -> None:
+def refuse_own(
+    mailing: Mailing, *, actor, request=None, action: str = "service_send", error=PrintMailError
+) -> None:
+    """Refuse a step on a mailing about the actor's own matter (also marking
+    one mailed by hand, ``papermail.record_mailed``)."""
     from comms import combine
 
     # D-COMBINE: a part goes only with its combined mailing; a combined
     # mailing is refused whatever one of its parts would refuse.
-    combine.refuse_if_carried(mailing, error=PrintMailError)
+    combine.refuse_if_carried(mailing, error=error)
     if combine.is_combined(mailing):
         for part in combine.parts(mailing):
-            _refuse_own_one(part, actor, request)
+            _refuse_own_one(part, actor, request, action, error)
         return
-    _refuse_own_one(mailing, actor, request)
+    _refuse_own_one(mailing, actor, request, action, error)
 
 
-def _refuse_own_one(mailing: Mailing, actor, request) -> None:
+def _refuse_own_one(mailing: Mailing, actor, request, action: str, error) -> None:
     from core import conflicts
 
     spec = papermail.document_spec(mailing)
@@ -528,9 +532,9 @@ def _refuse_own_one(mailing: Mailing, actor, request) -> None:
                 actor,
                 matter,
                 area="paper_mail",
-                action="service_send",
+                action=action,
                 request=request,
-                error=PrintMailError,
+                error=error,
             )
     letter = case_letter(mailing)
     if letter is None:
@@ -538,9 +542,7 @@ def _refuse_own_one(mailing: Mailing, actor, request) -> None:
 
     with system_access("own matter: case of the letter"):
         case = letter.case
-    conflicts.refuse(
-        actor, case, area="collection", action="service_send", request=request, error=PrintMailError
-    )
+    conflicts.refuse(actor, case, area="collection", action=action, request=request, error=error)
 
 
 def send(
@@ -678,7 +680,7 @@ def check_send(
             raise PrintMailError(environment.DOCUPOST_REFUSED)
         if papermail.has_enclosure(mailing):
             raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
-    _refuse_own(mailing, actor, request)
+    refuse_own(mailing, actor=actor, request=request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:
@@ -716,7 +718,7 @@ def _send_postgrid(
     mailhold.refuse_paper(  # D173: the pre-launch message hold
         live=cfg.live, service="postgrid", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
     )
-    _refuse_own(mailing, actor, request)
+    refuse_own(mailing, actor=actor, request=request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:
@@ -724,8 +726,12 @@ def _send_postgrid(
     live = cfg.live
     if live and category is None:
         raise PrintMailError("Choose the expense line for the service's invoice.")
+    from accounts import rollout
+
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    if job is not None:
+        job.keep_accepted(the_plan, receipt=receipt)
     _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
@@ -740,10 +746,11 @@ def _send_postgrid(
                     sent.append(prior)
                     continue
                 job.starting(piece)
-            pdf_bytes, pages = service_pdf(mailing, letter, final=True)
+            key = job.key(piece) if job is not None else uuid.uuid4().hex
+            with rollout.code_for(key):  # the same code when this letter is asked for again
+                pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
-            key = job.key(piece) if job is not None else uuid.uuid4().hex
             order = _create_with_retry(
                 to=_recipient(letter),
                 sender=sender,
@@ -936,6 +943,7 @@ def _create_with_retry(**kwargs) -> postgrid.Order:
             return postgrid.create_letter(**kwargs)
         except postgrid.PostGridError as again:
             again.maybe_taken = again.maybe_taken or exc.maybe_taken
+            again.after_no_answer = True  # the first try may have been taken
             raise
 
 
@@ -974,7 +982,7 @@ def _send_click2mail(
     mailhold.refuse_paper(  # D173: the pre-launch message hold
         live=cfg.live, service="click2mail", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
     )
-    _refuse_own(mailing, actor, request)
+    refuse_own(mailing, actor=actor, request=request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:
@@ -984,6 +992,8 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    if job is not None:
+        job.keep_accepted(the_plan, receipt=receipt)
     _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
@@ -1266,7 +1276,7 @@ def _send_docupost(
         raise PrintMailError(environment.DOCUPOST_REFUSED)
     if papermail.carries_enclosure(mailing):
         raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
-    _refuse_own(mailing, actor, request)
+    refuse_own(mailing, actor=actor, request=request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:
@@ -1413,7 +1423,11 @@ def _docupost_create_with_retry(**kwargs) -> docupost.Piece:
     except docupost.DocuPostError as exc:
         if not exc.transient:
             raise
-        return docupost.create_letter(**kwargs)
+        try:
+            return docupost.create_letter(**kwargs)
+        except docupost.DocuPostError as again:
+            again.after_no_answer = True  # the first try may have been taken
+            raise
 
 
 def _docupost_cancel_all(letter_ids: list[str]) -> int:
@@ -1518,7 +1532,12 @@ def poll() -> dict:
     if docupost.config().configured:
         with system_access("service settlement"):
             for row in unsettled():
-                settled += settle(row) is not None
+                try:
+                    settled += settle(row) is not None
+                except Exception as exc:  # one mailing never stops the others
+                    logger.warning(
+                        "print_mail.settle_failed", extra={"exc_type": type(exc).__name__}
+                    )
         with contextlib.suppress(docupost.DocuPostError):
             refresh_balance()
     return {"checked": checked, "new": new, "failure": failure, "settled": settled}
@@ -1539,8 +1558,8 @@ def _read_docupost(piece: ProviderPiece, state: PrintMailState) -> int:
         )
         if letter.delivery_status == docupost.DELIVERED:
             new += _record(piece, ProviderPieceEvent.STATUS, docupost.DELIVERED)
-    if letter.status == "failed":
-        new += _record(piece, ProviderPieceEvent.ERROR, letter.error_code or "failed")
+    if letter.status in ("failed", "canceled"):
+        new += _record(piece, ProviderPieceEvent.ERROR, letter.error_code or letter.status)
     return new
 
 
@@ -1557,6 +1576,16 @@ def unsettled() -> list[ProviderMailing]:
     with system_access("service settlement"):
         done = ProviderSettlement.objects.values("provider_mailing_id")
         return list(ProviderMailing.objects.filter(provider=DOCUPOST).exclude(pk__in=done))
+
+
+def _settles_as(sender):
+    """Who records a settlement: the person who clicked Send, or the portal
+    once they may no longer send mail (the letters are with the service either
+    way). The records name the sender in both cases, so they still can't
+    approve the invoice they caused."""
+    if all(policy.can(sender, action) for action in ("mail.print", "invoice.enter")):
+        return sender
+    return SYSTEM
 
 
 def settle(row: ProviderMailing) -> ProviderSettlement | None:
@@ -1588,7 +1617,7 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
         live += 1
         actual += int(cost[-1])
     mailing = row.mailing
-    actor = row.sent_by
+    actor = _settles_as(row.sent_by)
     invoice = None
     charged = 0
     problem = ""
@@ -1597,12 +1626,21 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
         if ProviderSettlement.objects.filter(provider_mailing=row).exists():
             return None
         if papermail.closing_event(mailing) is None and (live or sandbox):
-            if live:
+            if not live:
                 papermail.record_mailed(
-                    mailing, actor=actor, mailed_on=timezone.localdate(), by_service=True
+                    mailing, actor=actor, discard=True, by_service=True, sender=row.sent_by
                 )
-            else:
-                papermail.record_mailed(mailing, actor=actor, discard=True, by_service=True)
+            elif not failed or partial_ok(mailing):
+                papermail.record_mailed(
+                    mailing,
+                    actor=actor,
+                    mailed_on=timezone.localdate(),
+                    by_service=True,
+                    sender=row.sent_by,
+                )
+            # Else a notice every owner must get, not sent to some: it is
+            # marked mailed once a person has dealt with each letter that
+            # failed (``mark_checked``).
         if live and actual > 0 and row.category_id:
             from operations import services as ops
 
@@ -1618,6 +1656,7 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
                 ),
                 actor=actor,
                 request=None,
+                sender=row.sent_by,
             )
         letter = case_letter(mailing)
         if letter is not None and live and row.charge_on_accept and actual > 0:
@@ -1627,7 +1666,12 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
             # closed) leaves the mailing settled and says why.
             try:
                 collection_costs.charge(
-                    letter, actual, how="service", mailing_id=mailing.pk, actor=actor
+                    letter,
+                    actual,
+                    how="service",
+                    mailing_id=mailing.pk,
+                    actor=actor,
+                    sender=row.sent_by,
                 )
                 charged = actual
             except collection_costs.MailingCostError as exc:
@@ -1642,9 +1686,11 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
             actual_cents=actual,
             invoice=invoice,
         )
+        # The letters that failed may all have been dealt with already.
+        _complete_notice(row, actor=actor, request=None, sender=row.sent_by)
     record_event(
         "mailing.service_settled",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         target=mailing,
         metadata={
             "provider": DOCUPOST,
@@ -1671,6 +1717,8 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
             )
         )
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
+    notice = not partial_ok(row.mailing)
+    waits = notice and papermail.closing_event(row.mailing) is None
     by_piece: dict[int, list] = {}
     for e in events:
         by_piece.setdefault(e.piece_id, []).append(e)
@@ -1696,6 +1744,9 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
                     "words": words,
                     "returned": False,
                     "failed": bool(errors),
+                    # Marking it is part of marking the notice mailed.
+                    "completes": bool(errors) and waits,
+                    "by_hand": bool(errors) and notice and checked,
                     "checked": checked,
                     "tracking": tracking,
                     "cost_cents": int(costs[-1]) if costs else None,
@@ -1784,8 +1835,38 @@ def returned_pieces() -> list[dict]:
     return [{"piece": p, "lot": lots.get(p.lot_id)} for p in pieces]
 
 
+def none_sent(mailing: Mailing) -> bool:
+    """The service has finished with this mailing and mailed no letter of it:
+    a person marks it, as one never sent through the service."""
+    with system_access("service settlement"):
+        return ProviderSettlement.objects.filter(
+            provider_mailing__mailing=mailing,
+            live_pieces=0,
+            sandbox_pieces=0,
+            failed_pieces__gt=0,
+        ).exists()
+
+
+def completes_notice(piece: ProviderPiece) -> bool:
+    """Whether marking this letter as dealt with is part of marking a notice
+    every owner must get as mailed: a letter the service did not send. What
+    the button and its question say."""
+    row = piece.provider_mailing
+    if row.provider != DOCUPOST or partial_ok(row.mailing):
+        return False
+    with system_access("service pieces"):
+        failed = ProviderPieceEvent.objects.filter(
+            piece=piece, field=ProviderPieceEvent.ERROR
+        ).exists()
+    return failed and papermail.closing_event(row.mailing) is None
+
+
 def mark_checked(piece: ProviderPiece, *, actor, request=None) -> None:
     require(actor, "mail.print")
+    row = piece.provider_mailing
+    if completes_notice(piece):
+        # As marking the mailing mailed by hand: it starts what follows it.
+        refuse_own(row.mailing, actor=actor, request=request, action="mark_mailed")
     with system_access("service pieces"):
         returned = ProviderPieceEvent.objects.filter(
             piece=piece, field=ProviderPieceEvent.IMB, value=postgrid.RETURNED
@@ -1795,15 +1876,49 @@ def mark_checked(piece: ProviderPiece, *, actor, request=None) -> None:
         ).exists()
         if not (returned or failed):
             raise PrintMailError("This letter was not returned.")
-        if not _record(piece, ProviderPieceEvent.CHECKED, "address_checked", recorded_by=actor):
-            raise PrintMailError("Already marked.")
+        with transaction.atomic():
+            locks.lock(Mailing, row.mailing_id)  # takes turns with ``settle``
+            if not _record(piece, ProviderPieceEvent.CHECKED, "address_checked", recorded_by=actor):
+                raise PrintMailError("Already marked.")
+            _complete_notice(row, actor=actor, request=request)
     record_event(
         "mailing.service_checked",
         actor=actor,
         request=request,
-        target=piece.provider_mailing.mailing,
+        target=row.mailing,
         metadata={"piece_id": piece.pk},
     )
+
+
+def _complete_notice(row: ProviderMailing, *, actor, request, sender=None) -> None:
+    """Every letter of a settled notice that failed is now dealt with: mark
+    the mailing mailed (``settle`` left it open), also when the service sent
+    none of them. Inside the caller's transaction, which holds the mailing's lock."""
+    settlement = ProviderSettlement.objects.filter(provider_mailing=row).first()
+    if settlement is None or not settlement.failed_pieces:
+        return
+    if partial_ok(row.mailing) and not settlement.live_pieces:
+        return  # statements, which no owner waits for: none were sent
+    if papermail.closing_event(row.mailing) is not None:
+        return
+    events = ProviderPieceEvent.objects.filter(piece__provider_mailing=row)
+    failed = set(
+        events.filter(
+            field=ProviderPieceEvent.STATUS, value__in=["failed", "canceled"]
+        ).values_list("piece_id", flat=True)
+    )
+    checked = set(
+        events.filter(field=ProviderPieceEvent.CHECKED).values_list("piece_id", flat=True)
+    )
+    if failed <= checked:
+        papermail.record_mailed(
+            row.mailing,
+            actor=actor,
+            mailed_on=timezone.localdate(),
+            request=request,
+            by_service=True,
+            sender=sender,
+        )
 
 
 def status_summary() -> dict:

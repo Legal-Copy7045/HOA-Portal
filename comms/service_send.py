@@ -125,6 +125,7 @@ def queue(
             return already, False
         if print_mail.provider_mailing(mailing) is not None:
             raise print_mail.PrintMailError("This mailing was already sent through the service.")
+        _refuse_stale_keys(mailing)
         send = ServiceSend.objects.create(
             mailing=mailing,
             provider=print_mail.provider(),
@@ -170,6 +171,55 @@ def _key(token: str, group: int, copy: str) -> str:
     return hashlib.sha256(f"{token}:{group}:{copy}".encode()).hexdigest()[:40]
 
 
+# Services that answer a letter's own key with the letter they already have
+# (Click2Mail keeps none: ``Progress.prior`` stops there instead), and for how long.
+KEEPS_KEYS = (print_mail.POSTGRID, print_mail.DOCUPOST)
+KEY_HOURS = 24
+
+
+def _last_failure(mailing: Mailing, provider: str) -> Step | None:
+    """How the mailing's newest ended send through ``provider`` failed."""
+    with system_access("service send: earlier"):
+        return (
+            Step.objects.filter(send__mailing=mailing, send__provider=provider, kind=Step.FAILED)
+            .order_by("-send_id")
+            .first()
+        )
+
+
+def _left_open(mailing: Mailing, provider: str) -> list[dict]:
+    """The letters ``provider`` was handed and never answered for."""
+    ended = _last_failure(mailing, provider)
+    return (ended.result or {}).get("unresolved", []) if ended is not None else []
+
+
+def _refuse_stale_keys(mailing: Mailing) -> None:
+    """A letter the service never answered for, first handed over too long
+    ago for it to know its key, or to a service the board no longer uses:
+    sending again could print it twice, so a person looks first."""
+    chosen = print_mail.provider()
+    cutoff = (timezone.now() - datetime.timedelta(hours=KEY_HOURS)).isoformat()
+    for provider in KEEPS_KEYS:
+        left = _left_open(mailing, provider)
+        if not left or (provider == chosen and all(r["since"] > cutoff for r in left)):
+            continue
+        name = print_mail.provider_name(provider)
+        raise print_mail.PrintMailError(
+            f"{name} never answered for {len(left)} letter(s) of an earlier send"
+            + (", more than a day ago" if provider == chosen else "")
+            + f", so sending again could print them twice. Look on {name}'s dashboard and cancel "
+            "them there if they are listed. Then mark this mailing as not sent and prepare it "
+            "again, or print it."
+        )
+
+
+def _unresolved_keys(send: ServiceSend) -> dict[tuple[int, str], dict]:
+    """(letter, copy) -> what an earlier send of the mailing kept for it (its
+    key and when it was first used) without learning whether the service took
+    it (``Progress.unresolved``)."""
+    return {(int(r["group"]), str(r["copy"])): r for r in _left_open(send.mailing, send.provider)}
+
+
 def _add(**fields) -> Step | None:
     try:
         with transaction.atomic():
@@ -189,9 +239,61 @@ class Progress:
         steps = _steps(send)
         self._accepted = {(s.group, s.copy): s for s in steps if s.kind == Step.ACCEPTED}
         self._started = {(s.group, s.copy) for s in steps if s.kind == Step.STARTED}
+        self._earlier = _unresolved_keys(send)
+        # Handed over by an earlier try of this send that never got an answer.
+        self._unknown = self._started - set(self._accepted)
+        self._sending: tuple[int, str] | None = None
+        # Letters the service answered with a refusal: never taken.
+        self._refused: set[tuple[int, str]] = set()
 
     def key(self, piece) -> str:
-        return _key(self.send.token, piece.group, piece.copy)
+        """This send's own key for the letter, or, when an earlier send never
+        learned whether the service took it, that send's key: the service then
+        answers with the first letter, never prints a second one."""
+        kept = self._earlier.get((piece.group, piece.copy))
+        return kept["key"] if kept else _key(self.send.token, piece.group, piece.copy)
+
+    def unresolved(self) -> list[dict]:
+        """The letters handed to the service with no answer kept, by this
+        send or an earlier one it did not get to: each with its key and when
+        that key was first used."""
+        if self.send.provider not in KEEPS_KEYS:
+            return []
+        own = {
+            (g, c): {
+                "group": g,
+                "copy": c,
+                "key": _key(self.send.token, g, c),
+                "since": self.send.requested_at.isoformat(),
+            }
+            for g, c in self._started - self._refused
+        }
+        left = {**own, **self._earlier}
+        return [left[k] for k in sorted(left) if k not in self._accepted]
+
+    def keep_accepted(self, the_plan, *, receipt: bool) -> None:
+        """Put back in a resumed send's plan the letters the service already
+        took whose address can no longer be read: they are being printed, so
+        they are recorded, counted and paid for."""
+        classes = dict(print_mail._copies(the_plan.certified, receipt))
+        still = []
+        for entry in the_plan.skipped:
+            rows = [r for (g, _c), r in self._accepted.items() if g == entry["index"]]
+            if {r.copy for r in rows} != set(classes):
+                still.append(entry)
+                continue
+            the_plan.pieces.extend(
+                print_mail.PlannedPiece(
+                    group=r.group,
+                    lot=entry["lot"],
+                    copy=r.copy,
+                    mailing_class=classes[r.copy],
+                    pages=r.pages or 1,
+                    cost_cents=r.cost_cents,
+                )
+                for r in rows
+            )
+        the_plan.skipped[:] = still
 
     def prior(self, piece):
         """(piece, key, order id) when the service already accepted this piece
@@ -213,6 +315,7 @@ class Progress:
         return None
 
     def starting(self, piece) -> None:
+        self._sending = (piece.group, piece.copy)
         if (piece.group, piece.copy) in self._started:
             return
         _add(send=self.send, kind=Step.STARTED, group=piece.group, copy=piece.copy)
@@ -235,7 +338,17 @@ class Progress:
     def interrupted(self, exc, *, retry_ok: bool) -> None:
         """A network or server error after the one quick retry: pause and try
         again later (raises), unless this is the last try."""
-        if not retry_ok or self.final or not getattr(exc, "transient", False):
+        transient = getattr(exc, "transient", False)
+        if (
+            not transient
+            and getattr(exc, "code", "") not in ("protocol", "mode")
+            and not getattr(exc, "after_no_answer", False)
+            and self._sending not in self._unknown
+        ):
+            # A plain refusal of a letter only ever handed over this once. (An
+            # answer that could not be read may stand for a letter taken.)
+            self._refused.add(self._sending)
+        if not retry_ok or self.final or not transient:
             return
         name = print_mail.provider_name(self.send.provider)
         _add(
@@ -305,7 +418,19 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
             )
     else:
         cancelled = 0
-    if _add(send=send, kind=Step.FAILED, message=message[:2000]) is not None:
+    # A letter the service was handed with no answer may still print. The next
+    # send asks for it with the same key; carried on until it is answered.
+    left = (job or Progress(send, final=True)).unresolved()
+    result = {}
+    if left:
+        result["unresolved"] = left
+        name = print_mail.provider_name(send.provider)
+        message += (
+            f" {name} did not answer for {len(left)} letter(s), which it may still print: "
+            "sending again asks for the same letters, not new ones. To print them yourself "
+            f"instead, look on {name}'s dashboard first."
+        )
+    if _add(send=send, kind=Step.FAILED, message=message[:2000], result=result) is not None:
         record_event(
             "mailing.service_send_failed",
             actor=send.requested_by,

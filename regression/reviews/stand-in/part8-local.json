@@ -1,0 +1,297 @@
+{
+ "branch": "part8-local",
+ "reviewed_commit": "173d8c3bc5cb8d5de05531e318b599736a899697",
+ "reviewed_at": "2026-12-22 09:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The key of an unanswered letter is lost when the next send fails before reaching it, so it can be printed twice",
+   "file": "comms/service_send.py",
+   "line": 249,
+   "outcome": "fixed",
+   "note": "unresolved letters of earlier sends are carried on with their key; tested with three sends"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A DocuPost notice stays open for good when its failed letter is marked Seen before the mailing settles",
+   "file": "comms/print_mail.py",
+   "line": 1619,
+   "outcome": "fixed",
+   "note": "the completion check also runs when the mailing settles; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "A DocuPost notice with a canceled letter can never be marked mailed",
+   "file": "comms/print_mail.py",
+   "line": 1841,
+   "outcome": "fixed",
+   "note": "a canceled letter is recorded as not sent and can be marked; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "A file store outage still skips emails: S3 errors are not OSError",
+   "file": "comms/inbox_reader.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "every failure while storing a file is StorageDown; tested with a ClientError"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The one-day key limit is measured from the newest send, not from the key's first use",
+   "file": "comms/service_send.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "each unresolved letter keeps when its key was first used"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "An unreadable success answer is treated as a refusal, so the letter's key is not kept",
+   "file": "comms/service_send.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "protocol and mode answers count as unanswered; tested"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "An owner notice's retries and paper copies stop if the approver's login is switched off while it waits",
+   "file": "core/background.py",
+   "line": 294,
+   "outcome": "fixed",
+   "note": "the kind goes on for the portal; tested"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "The finished run says 'Emailed N owner(s)' for owners who were not emailed",
+   "file": "comms/background_kinds.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "only owners who were emailed are counted; tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "One email with a corrupt Office attachment stops the whole inbox for good",
+   "file": "comms/inbox_reader.py",
+   "line": 322,
+   "outcome": "fixed",
+   "note": "a damaged archive is refused; only store and database failures stop the read; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The paper copy for an owner who withdrew consent is on nobody's My items",
+   "file": "comms/owner_comms.py",
+   "line": 1072,
+   "outcome": "fixed",
+   "note": "My items lists every such copy; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A failed letter marked Seen before the settlement leaves the notice open for good",
+   "file": "comms/print_mail.py",
+   "line": 1619,
+   "outcome": "fixed",
+   "note": "same fix as SIR-002"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A letter canceled at DocuPost can never be marked, so its notice can never be completed",
+   "file": "comms/print_mail.py",
+   "line": 1853,
+   "outcome": "fixed",
+   "note": "same fix as SIR-003"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "Pressing Seen records the whole notice as mailed, but the button only says you saw it",
+   "file": "comms/print_mail.py",
+   "line": 1831,
+   "outcome": "fixed",
+   "note": "the button, question and message say Mailed by hand; the hand form is not offered"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "The kept key of an unanswered letter is lost when the next send fails early, so the letter can print twice",
+   "file": "comms/service_send.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "same fix as SIR-001"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The 24-hour key check looks at the last send, not at the key's own age",
+   "file": "comms/service_send.py",
+   "line": 199,
+   "outcome": "fixed",
+   "note": "same fix as SIR-005"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Choosing another service forgets the letters the first one may still print",
+   "file": "comms/service_send.py",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "another service is refused while the first may still print; tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An unreadable success answer, or a refusal after a timeout, is taken as 'the letter was not taken'",
+   "file": "comms/service_send.py",
+   "line": 324,
+   "outcome": "fixed",
+   "note": "protocol, mode and a refusal after no answer keep the key; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Owners not reached by email are still counted and shown as emailed",
+   "file": "comms/background_kinds.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "same fix as SIR-008; the page says on paper instead"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The retry of missed emails ends without paper copies when the approver's login is switched off meanwhile",
+   "file": "core/background.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "same fix as SIR-007"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A restart between saving who is left and re-queuing skips all of them",
+   "file": "comms/background_kinds.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "who is left and the count are saved together; tested"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Completing a notice through Seen skips the own-matter check that marking mailed has",
+   "file": "comms/print_mail.py",
+   "line": 1831,
+   "outcome": "fixed",
+   "note": "completing a notice follows the own-matter rule; tested"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "'Also prepare a paper copy' is offered on a case that prepare_case_copy now always refuses after a sale",
+   "file": "comms/papermail.py",
+   "line": 577,
+   "outcome": "fixed",
+   "note": "the button is not offered after a sale; tested"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A delinquency letter prepared before this release still prints the buyer's balance after a sale",
+   "file": "comms/papermail.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "the account open on the letter's date; tested"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "'Make it a new item' is still offered on emails that the save now refuses",
+   "file": "comms/inbox_ui.py",
+   "line": 931,
+   "outcome": "fixed",
+   "note": "not offered, and the form refuses"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The outside address caps are counted before the new thread lock",
+   "file": "comms/thread_people.py",
+   "line": 511,
+   "outcome": "fixed",
+   "note": "counted again under the lock, also per person"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "A held DocuPost mailing that was closed meanwhile is reported as 'needs its price'",
+   "file": "comms/mailhold_release.py",
+   "line": 955,
+   "outcome": "fixed",
+   "note": "a closed or sent mailing is reported as refused; tested"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "medium",
+   "title": "\"Mailed by hand\" never marks a notice mailed when DocuPost sent none of its letters",
+   "file": "comms/print_mail.py",
+   "line": 1878,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "A former owner's paper statement made for a failed email disappears from My items",
+   "file": "comms/services.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "medium",
+   "title": "A notice whose letters all failed or were canceled is never marked mailed, though the page now says it will be",
+   "file": "comms/print_mail.py",
+   "line": 1741,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "medium",
+   "title": "A file store outage still skips emails: S3 errors are not OSError",
+   "file": "comms/inbox_receive.py",
+   "line": 821,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "An owner reached neither by email nor by letter is still shown as 'emailed' on the notice's page",
+   "file": "comms/owner_comms.py",
+   "line": 1561,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "Letters recorded as 'Mailed by hand' turn into 'Seen' once the notice is marked mailed",
+   "file": "comms/print_mail.py",
+   "line": 1741,
+   "outcome": "fixed",
+   "note": "Corrected with tests in the commit after this review"
+  }
+ ]
+}

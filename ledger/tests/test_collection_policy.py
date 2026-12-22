@@ -386,3 +386,23 @@ def test_a_sellers_open_case_never_counts_toward_the_buyers_notices(w):
     t = cp.timeline(w["lot_a"])
     assert t.next_key is None or t.next_key == ""
     assert "previous owners" in t.status
+
+
+def test_a_sellers_case_letter_never_goes_on_paper_to_the_buyers(w):
+    """Catch-up part 6, brought forward before live letters: a paper copy is addressed to
+    the owners of today."""
+    from comms import papermail
+    from community.models import Person
+    from core.scoping import system_access
+    from ledger import accounting
+
+    lot = w["lot_a"]
+    _owe(w, lot, 130)
+    case = services.open_case(lot=lot, actor=w["board"])
+    accounting.generate_case_letter(case, actor=w["board"])
+    letter = CollectionLetter.objects.unscoped("test").filter(case=case).latest("pk")
+    with system_access("test"):
+        buyer = Person.objects.get(user=w["owner_b"])
+    community.transfer_lot(lot, new_owners=[buyer], transfer_date=ago(5), actor=SYSTEM)
+    with pytest.raises(papermail.PaperMailError, match="previous owner"):
+        papermail.prepare_case_copy(letter, actor=w["board"])

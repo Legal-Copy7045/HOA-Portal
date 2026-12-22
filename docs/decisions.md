@@ -4198,3 +4198,13 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-SWEEP-MAIL. Mail that must arrive: corrections from the CodeRabbit sweep (catch-up builder, 2026-12-22)
+
+CodeRabbit's whole-repository review found places where an email or letter could be counted as sent when no service took it, be printed twice, or go to the wrong owner's address. The corrections follow rules already decided (D44, D74, D133, D173, D178). Five choices were made on recommendation (Steve, 2026-12-19: "if you have questions, take your recommendation and keep going"):
+
+1. **An owner notice nothing took is tried again for about five hours, then goes on paper.** Paper at once would print a letter for every owner each time the email service is down for ten minutes; never would leave an owner without a legal notice.
+2. **An owner who withdrew consent after the board approved the notice, but before the email went, gets it on paper.** The rule is email with consent and paper without it, and consent is read when the email goes.
+3. **A held DocuPost letter is not sent when mail opens.** DocuPost needs a price a person has confirmed; the release says so and the mailing waits on Paper mail.
+4. **A print-and-mail letter with no answer for more than a day is looked up by a person.** The services remember a letter's key for a day, so sending again after that could print it twice.
+5. **A notice DocuPost could not send to every owner stays open** until someone marks each failed letter as dealt with; its cost is recorded at once.

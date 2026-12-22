@@ -95,8 +95,9 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
         locks.lock("comms_mailing_statement_run", key)
         comm = owner_comms.latest(STATEMENT_KIND, None, key)
         if comm is None:
-            batch = None
-            if paper_statements.batch_for(key) is None and paper_statements.recipients(period):
+            # The batch staff already prepared for this period, else a new one.
+            batch = paper_statements.batch_for(key)
+            if batch is None and paper_statements.recipients(period):
                 batch = paper_statements.prepare(actor=SYSTEM, on=on)
             comm = owner_comms.draft(
                 kind=STATEMENT_KIND,
@@ -135,7 +136,9 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
                             "reason": DeliveryReason.ONE_OWNER,
                         }
                     )
-            owner_comms.release_routine(comm, mailing=batch, plan=plan)
+            # ``paper=False``: without a batch there is no letter to send, and
+            # a covering letter alone would promise a statement it lacks.
+            owner_comms.release_routine(comm, mailing=batch, paper=False, plan=plan)
         # Former owners who still owe and chose paper: their own letters,
         # once a month each (ledger.former_owners keeps that record).
         for lot_id, people, mailing_id in former_owners.mail_statements(year=year, month=month):

@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import datetime
 import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -37,6 +39,7 @@ from django.db import transaction
 from django.db.models import Min
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from accounts import services
 from accounts.models import Invitation, InvitationChannel
@@ -598,6 +601,36 @@ def weekly_board_nudge(now=None) -> int:
 # --- Printed letters (feature paper_invitations) --------------------------------
 
 
+_same_code: ContextVar[str] = ContextVar("rollout_same_code", default="")
+
+
+@contextmanager
+def code_for(key: str):
+    """Inside the block a printed letter's code follows from ``key`` (the
+    print-and-mail service's own key for that letter) and the server's secret:
+    a send that stopped after the service took the letter makes the same code
+    again, so the letter already printing still works."""
+    token = _same_code.set(key)
+    try:
+        yield
+    finally:
+        _same_code.reset(token)
+
+
+def _letter_code() -> str:
+    key = _same_code.get()
+    if not key:
+        return new_code()
+    digest = salted_hmac("accounts.rollout.letter_code", key, algorithm="sha256").digest()
+    # 31 letters and digits: 32 bytes for 16 places keeps the bias negligible.
+    number = int.from_bytes(digest, "big")
+    out = []
+    for _ in range(CODE_LENGTH):
+        number, place = divmod(number, len(CODE_ALPHABET))
+        out.append(CODE_ALPHABET[place])
+    return "".join(out)
+
+
 def new_code() -> str:
     return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
 
@@ -807,7 +840,7 @@ def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
     if final:
         if inv.status in ("accepted", "revoked", "expired"):
             raise RolloutError("This invitation can no longer be used.")
-        code = new_code()
+        code = _letter_code()
         with transaction.atomic():
             _share_code(siblings, code)
     with system_access("printed invitation: names"):

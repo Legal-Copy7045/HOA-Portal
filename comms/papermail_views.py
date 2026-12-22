@@ -667,6 +667,7 @@ def _service_context(request, mailing, closing) -> dict | None:
             settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
     out = {
         "sent": sent,
+        "none_sent": sent is not None and print_mail.none_sent(mailing),
         "settlement": settlement,
         "rows": print_mail.piece_rows(sent) if sent else [],
         # Send pressed: the worker's progress, then its result (owner 2026-12-04).
@@ -792,12 +793,18 @@ def paper_mail_service_checked(request, pk):
         ProviderPiece.objects.for_user(request.user).filter(provider_mailing=sent),
         pk=_int(request.POST.get("piece")) or 0,
     )
+    by_hand = print_mail.completes_notice(piece)
     try:
         print_mail.mark_checked(piece, actor=request.user, request=request)
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Recorded that the address was checked.")
+        messages.success(
+            request,
+            "Recorded that you mailed this letter yourself."
+            if by_hand
+            else "Recorded that the address was checked.",
+        )
     return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
 
 

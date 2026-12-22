@@ -515,7 +515,9 @@ def partial_ok(mailing: Mailing) -> bool:
     return bool(found) and all(print_mail.partial_ok(m) for m in found)
 
 
-def close_parts(mailing: Mailing, event: MailingEvent, *, actor, request, by_service: bool):
+def close_parts(
+    mailing: Mailing, event: MailingEvent, *, actor, request, by_service: bool, sender=None
+):
     """After the combined mailing is marked: its parts mailed the same day,
     or (a test-mode send) not sent; marked not sent by hand, they are let go."""
     from comms import papermail
@@ -540,4 +542,5 @@ def close_parts(mailing: Mailing, event: MailingEvent, *, actor, request, by_ser
             request=request,
             by_service=True,
             by_combined=mailing,
+            sender=sender,
         )

@@ -103,6 +103,7 @@ PIECE_ERROR_WORDS = {
     "account_suspended": "DocuPost suspended the account: contact DocuPost",
     "invalid_api_token": "the DocuPost token was changed after it was queued",  # nosec B105 - a message, not a secret
     "invalid_request": "DocuPost could not use it",
+    "canceled": "it was canceled at DocuPost",
     "mailing_rejected": "DocuPost rejected it",
     "service_unavailable": "DocuPost could not submit it",
     "delivery_uncertain": "DocuPost could not confirm whether it was sent: check DocuPost's "
