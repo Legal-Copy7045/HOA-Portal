@@ -123,6 +123,12 @@ def account_for(service_key: str) -> str:
     return ACCOUNTS[service_key]
 
 
+def _pro_attached() -> bool:
+    from core.credential_checks import livepatch_state
+
+    return livepatch_state()["pro"] == "attached"
+
+
 def _in_use(service) -> bool:
     from core import credentials
 
@@ -135,6 +141,8 @@ def _in_use(service) -> bool:
         return service.method != credentials.METHOD_SMTP or credentials.method_configured("smtp")
     if service.key in settings.WORKER_KEY_SERVICES:
         return True
+    if service.key == "livepatch" and _pro_attached():
+        return True  # attached on the server itself, with no key saved here
     named = [f for f in service.fields if f.kind != credentials.TEST_ONLY and f.required]
     needed = [f for f in named if f.secret] or named
     return bool(needed) and all(credentials.is_set(f.name) for f in needed)
@@ -318,6 +326,7 @@ def _kit_words(kit) -> str:
 def parts() -> list[Part]:
     """What the sheet says now, part by part (``status`` compares these)."""
     people = sysadmins()
+    kit = _kit()
     return [
         Part("address", "the portal's address", settings.PORTAL_BASE_URL),
         Part(
@@ -325,7 +334,7 @@ def parts() -> list[Part]:
             "the sysadmins or their sign-in emails",
             json.dumps([people, printed_actor(people)]),
         ),
-        Part("kit", "the recovery kit", _kit_words(_kit())),
+        Part("kit", "the recovery kit", _kit_words(kit) if kit is None else str(kit.pk)),
         Part("accounts", "the outside services in use", json.dumps(accounts())),
         Part("steps", "the steps or commands", steps_text()),
     ]
@@ -516,6 +525,8 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
         _print_lock()
         st = status()
         if kind == Kind.STORED:
+            if st["envelope"] and st["envelope"].pk == sheet_pk and not st["changed"]:
+                return st["checked"]  # someone else has just confirmed it
             if st["latest"] is None or st["latest"].pk != sheet_pk or not st["can_store"]:
                 if st["latest"] is not None and st["can_store"]:
                     raise SheetError(
@@ -621,7 +632,7 @@ def remind() -> int:
     asked = "Ask a sysadmin to print a new emergency sheet" if st["state"] == "stale" else title
     sent = 0
     for to, ask in ((admins, title), (set(board_emails()) - admins, asked)):
-        sent += mail_board(
+        went = mail_board(
             to,
             subject=ask,
             body=(
@@ -631,6 +642,9 @@ def remind() -> int:
             ),
             urgent=True,
         )
+        if admins and to is admins and not went:
+            return 0  # those who can print it: tried again tomorrow, with the board
+        sent += went
     if sent:
         EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
     return sent

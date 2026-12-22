@@ -491,6 +491,37 @@ def test_a_print_that_went_out_of_date_before_it_was_stored_is_refused(settings,
     assert emergency_sheet.status()["state"] == "stale"
 
 
+def test_two_people_confirming_the_same_sheet_is_fine(admin, director):
+    sheet, _ = _print(admin)
+    first = emergency_sheet.confirm(admin, sheet.pk, Kind.STORED)
+    assert emergency_sheet.confirm(director, sheet.pk, Kind.STORED).pk == first.pk
+    assert EmergencySheetEvent.objects.count() == 1
+
+
+def test_another_time_zone_alone_leaves_the_kit_right(settings, admin, monkeypatch):
+    _new_kit(settings, admin, monkeypatch)
+    _stored(admin)
+    with timezone.override("America/Denver"):
+        assert emergency_sheet.status()["state"] == "current"
+
+
+def test_a_reminder_no_sysadmin_got_is_tried_again(settings, admin, director, monkeypatch):
+    from comms import notify
+
+    _stored(admin)
+    settings.PORTAL_BASE_URL = "https://moved.example.org"
+    with monkeypatch.context() as m:
+        m.setattr(notify, "mail_board", lambda to, **kw: 0)
+        assert emergency_sheet.remind() == 0
+    assert emergency_sheet.remind() == 2
+
+
+def test_ubuntu_pro_attached_on_the_server_itself_is_listed(monkeypatch):
+    assert "Ubuntu Pro (server updates)" not in emergency_sheet.accounts()
+    monkeypatch.setattr(emergency_sheet, "_pro_attached", lambda: True)
+    assert "Ubuntu Pro (server updates)" in emergency_sheet.accounts()
+
+
 def test_an_extra_print_leaves_a_right_sheet_in_the_envelope(admin):
     kept = _stored(admin)
     _print(admin)

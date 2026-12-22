@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39037
+# highest issued: UNIT-39041
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21899,3 +21899,7 @@ UNIT-38696: "payments/tests/test_go_live_autopay.py::test_a_returned_yearly_paym
 UNIT-38697: "payments/tests/test_go_live_autopay.py::test_a_contact_whose_access_ends_with_the_sale_hears_of_it"
 UNIT-38698: "payments/tests/test_pay_codes.py::test_a_code_opens_the_pay_page_for_a_home_with_no_login"
 UNIT-38699: "payments/tests/test_go_live_autopay.py::test_a_returned_yearly_payment_the_board_approved_holds_no_months[failed-card_declined]"
+UNIT-39038: "core/tests/test_emergency_sheet.py::test_two_people_confirming_the_same_sheet_is_fine"
+UNIT-39039: "core/tests/test_emergency_sheet.py::test_another_time_zone_alone_leaves_the_kit_right"
+UNIT-39040: "core/tests/test_emergency_sheet.py::test_a_reminder_no_sysadmin_got_is_tried_again"
+UNIT-39041: "core/tests/test_emergency_sheet.py::test_ubuntu_pro_attached_on_the_server_itself_is_listed"

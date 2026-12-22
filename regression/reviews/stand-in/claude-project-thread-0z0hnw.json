@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0z0hnw",
- "reviewed_commit": "cf66d639b8c9f7bd5eab5c8cd096b4eb1a6f16a2",
- "reviewed_at": "2026-12-22 17:41 UTC",
+ "reviewed_commit": "1dcfc9397af63ab008f1069247d346d5a8123c0f",
+ "reviewed_at": "2026-12-22 18:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -137,6 +137,42 @@
    "line": 2578,
    "outcome": "fixed",
    "note": "The manual check says whose address to type and when the command refuses"
+  },
+  {
+   "id": "SIR-021",
+   "severity": "low",
+   "title": "Confirming a sheet that is already confirmed says it has changed and to print a new one",
+   "file": "core/emergency_sheet.py",
+   "line": 524,
+   "outcome": "fixed",
+   "note": "A second confirmation of the same right sheet succeeds and records nothing new; tested"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A reminder whose email to the sysadmin failed is still marked as sent for 30 days when any board member's went",
+   "file": "core/emergency_sheet.py",
+   "line": 634,
+   "outcome": "fixed",
+   "note": "No sysadmin reached: nothing is marked as sent and it is tried again the next day; tested"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Ubuntu Pro is left off the sheet when it was attached on the server instead of from Keys and connections",
+   "file": "core/emergency_sheet.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Ubuntu Pro attached on the server is listed; tested"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "info",
+   "title": "Changing the community's time zone calls the printed sheet out of date for 'the recovery kit'",
+   "file": "core/emergency_sheet.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "The kit is compared by its record, not its printed time; tested"
   }
  ]
 }
