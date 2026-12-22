@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-ojqygq",
- "reviewed_commit": "b751d350f795d2ef6b335410d187aa852be95879",
- "reviewed_at": "2026-12-22 22:42 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "2f995c5d2e228fe1e9e4271544f3b5aed244d3ab",
+ "reviewed_at": "2026-12-22 22:45 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -115,6 +115,69 @@
    "outcome": "catch-up",
    "note": "The way back is safe; the update is tried again a week later",
    "issue": "#503"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "low",
+   "title": "A restart that could not start the tunnel connector is still shown as Done, with only a warning in the folded output",
+   "file": "infra/poc/restart-portal.sh",
+   "line": 55,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "The access history shows a view of the scanned pages as \"Opened the page\"",
+   "file": "documents/views.py",
+   "line": 365,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Checking a scan's lines fills the document's access history and can push other people's views out of it",
+   "file": "documents/views.py",
+   "line": 365,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The access history calls a look at the scanned pages \"Opened the page\"",
+   "file": "documents/views.py",
+   "line": 365,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "When the tunnel connector can't be started, the restart's result still says that all is well",
+   "file": "infra/poc/restart-portal.sh",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "A page picture opened again later in the same sign-in is not on record",
+   "file": "community/scantext_views.py",
+   "line": 123,
+   "outcome": "not-real",
+   "note": "Meant so: one row for each reading in a session, else every saved line adds one (SIR-511)"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "The restart's manual check still expects a password or passkey question that the page no longer asks",
+   "file": "regression/manual.yaml",
+   "line": 401,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
   }
  ]
 }
