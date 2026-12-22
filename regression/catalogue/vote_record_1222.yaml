@@ -1,0 +1,9 @@
+# The PDF record of a board decision (D-VOTE-RECORD), owner 2026-12-22. `match` runs over "<stage>:<check>".
+- feature: "Board vote record: an adopted decision's PDF (motion, votes, offices and names on the day, times), made on the first download and kept; written-consent approvals as typed signatures, meeting votes as votes, objection reasons left out"
+  since: "0.156"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_vote_record\\.py::test_(first_download|the_pdf_states|objection_notes|a_decision_not|offices_are|names_are|the_record_is|meeting_votes|a_guided)", "^manual:board vote record downloaded and checked"]
+- feature: "Board vote record access and Verify: board and manager only; matched by file or code on the public Verify page; an executive-session record never confirmed publicly nor read by the auditor"
+  since: "0.156"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_vote_record\\.py::test_(owners_and|the_manager|public_verify|an_executive|signed_in|no_verify_address)"]

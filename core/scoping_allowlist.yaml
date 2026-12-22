@@ -1430,6 +1430,9 @@
   "render_resolutions": {uses: 1, reason: "SEC-002: meeting attendance, ballots and resolutions on board-side parts of meeting and vote pages (can_manage)"}
 "governance/vote_documents.py":
   "serve": {uses: 1, reason: "vote document upload"}
+"governance/vote_record.py":
+  "_name_at": {uses: 1, reason: "One voter's own name history, to print the name they had when they voted; the caller already required agenda.view or holds the exact file or code"}
+  "facts": {uses: 3, reason: "One adopted decision's votes with the voters' names and offices, for its PDF (get_or_make requires agenda.view) or for Verify after an exact file or code match; private decisions are refused before this on the public page"}
 "governance/window.py":
   "_amendment_done_lots": {uses: 1, reason: "amendment reminder: lot ids of homes that answered every question of the ballot (ids only), to leave them out of the reminder"}
   "_not_voted_people": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; voted homes; homes not voted"}

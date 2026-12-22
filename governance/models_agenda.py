@@ -496,3 +496,30 @@ class GovernanceTopicCycle(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Governance calendar cycles are kept.")
+
+
+class BoardDecisionRecord(AppendOnlyModel):
+    """The PDF record of a board decision (D-VOTE-RECORD, owner 2026-12-22):
+    the motion, the outcome and who voted how and when, made the first time
+    someone downloads it (never when the vote closes: owner "I don't want to
+    fill up the server with PDFs that might not be read") and then kept, so
+    every later download is the same file and Verify can match it by its
+    SHA-256 or by ``ref`` (``R-`` and 10 random letters and digits, printed
+    on every page). Filed in the board's "Board vote records" folder."""
+
+    result = models.OneToOneField(
+        BoardDecisionResult, on_delete=models.PROTECT, related_name="record"
+    )
+    ref = models.CharField(max_length=12, unique=True)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, db_index=True)
+    made_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    made_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"board decision record #{self.pk}"

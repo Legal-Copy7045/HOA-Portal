@@ -4145,3 +4145,17 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Trade-offs (accepted by the owner).** A remembered device makes the emailed code (mailbox access) enough on that browser for an owner; owners hold no board powers and money moves only through their own payments; any change to their sign-in methods forgets every device; board and staff never get it. The fresh second factor for elevated board actions is unchanged (the security level's window).
 
+
+## D-VOTE-RECORD. A PDF of a board decision that can be checked against the portal (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "I think it would be good to be able to produce an actual artefact that shows what the resolution was and who signed it and when, that can be verified against the portal." On storing it: "I don't know if I want to fill up the server with pdfs that might not be read."
+
+**How**: an adopted board item has **Download the vote record (PDF)** (board and manager, `agenda.view`; `governance/vote_record.py`). The PDF is made on the first download, never when a vote closes, then kept as an append-only `BoardDecisionRecord` with its SHA-256 and a random `R-` code, filed in the board-only "Board vote records" folder. Verify (public and signed in) matches the file; the public page also takes the code.
+
+**What it says**: exactly what each person did. Only a written consent's approvals are listed as electronic signatures (typed name, office, time). Votes at a meeting are votes, with how they were recorded. Names and offices are those of the day of the vote. Reasons for objections and saved signature pictures are left out: nobody agreed to their picture being used on a vote.
+
+**What changes from before**: D124 kept a written consent as a signed vote on the motion, "not a PDF envelope", because the unanimous or majority rule and the deadline are the agenda's. That stays. The PDF is a record made from the votes, not something members sign.
+
+**Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
+
+**Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.

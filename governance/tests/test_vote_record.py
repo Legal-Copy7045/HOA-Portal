@@ -1,0 +1,329 @@
+"""The PDF record of a board decision (D-VOTE-RECORD, owner 2026-12-22): made
+on its first download and kept, offices as held on the day of each vote,
+typed signatures only for written-consent approvals, no objection notes,
+checked on Verify (an executive-session decision's never publicly)."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+
+import pytest
+import time_machine
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community.models import Office, OfficeHolding
+from community.tests.factories import LotFactory, make_member
+from core.append_only import AppendOnlyError
+from core.scoping import system_access
+from core.tests.pdftext import pdf_text
+from documents import esign
+from documents import public_verify as pv
+from documents.models import Document
+from governance import agenda, vote_record
+from governance.models import BoardDecisionRecord, BoardDecisionResult, BoardVote
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "agenda.reply")
+
+
+@pytest.fixture
+def board():
+    lots = [LotFactory(street_address=f"{n} Hillcrest Way") for n in (1, 2, 3)]
+    return [make_member(board=True, lots=[lot]) for lot in lots]
+
+
+def _consent(board, *, private=False, title="Adopt a lawn care policy", objector=None):
+    item = agenda.add_item(
+        title=title,
+        kind="policy" if not private else "other",
+        needs_decision=True,
+        private=private,
+        private_topic="collections" if private else "",
+        actor=board[0],
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    # The objector last: an objection closes a unanimous consent at once.
+    for user in sorted(board, key=lambda u: u is objector):
+        agenda.sign(decision, approve=user is not objector, fresh=True, actor=user)
+    item.refresh_from_db()
+    return item, decision
+
+
+def _download(client, user, item):
+    client.force_login(user)
+    return client.post(reverse("agenda_vote_record", args=[item.pk]))
+
+
+def _bytes(response) -> bytes:
+    return b"".join(response.streaming_content)
+
+
+def test_first_download_makes_and_keeps_the_record(client, board):
+    item, _decision = _consent(board)
+    assert not BoardDecisionRecord.objects.exists()  # nothing made when the vote closed
+    first = _bytes(_download(client, board[1], item))
+    record = BoardDecisionRecord.objects.get()
+    assert record.sha256 == hashlib.sha256(first).hexdigest()
+    assert vote_record.REF_RE.match(record.ref)
+    second = _bytes(_download(client, board[2], item))
+    assert second == first and BoardDecisionRecord.objects.count() == 1
+    actions = list(AuditEvent.objects.values_list("action", flat=True))
+    assert actions.count("agenda.vote_record_made") == 1
+    assert actions.count("agenda.vote_record_opened") == 2
+    for e in AuditEvent.objects.filter(action__startswith="agenda.vote_record"):
+        assert "lawn" not in str(e.metadata).lower()
+    # Filed in the board's own folder, board visibility.
+    doc = Document.objects.unscoped("t").get(pk=record.document_id)
+    assert doc.folder.name == vote_record.FOLDER and doc.visibility == "board"
+
+
+def test_the_pdf_states_the_motion_votes_and_typed_signatures(client, board):
+    item, _decision = _consent(board)
+    text = pdf_text(_bytes(_download(client, board[0], item)))
+    record = BoardDecisionRecord.objects.get()
+    assert "Record of board action" in text
+    assert f"Resolution {item.resolution.number}" in text
+    assert "written consent" in text
+    for user in board:
+        name = agenda._person(user).display_name
+        assert f"/s/ {name}" in text
+    assert record.ref in text and "/verify/" in text
+    assert "Signed in the portal (written consent) after a fresh passkey" in text
+
+
+def test_objection_notes_never_print(client, board):
+    item = agenda.add_item(
+        title="Adopt a fence policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    from community import services as community_services
+    from core.policy import SYSTEM
+
+    community_services.set_rule(
+        key="board.action_without_meeting", value="majority", citation="Bylaws §3.9", actor=SYSTEM
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    agenda.sign(decision, approve=False, fresh=True, actor=board[2], note="Zebra reason")
+    agenda.sign(decision, approve=True, fresh=True, actor=board[0])
+    agenda.sign(decision, approve=True, fresh=True, actor=board[1])
+    assert BoardDecisionResult.objects.get(decision=decision).outcome == "adopted"
+    text = pdf_text(_bytes(_download(client, board[0], item)))
+    assert "Zebra" not in text
+    assert "Objected" in text
+    objector = agenda._person(board[2]).display_name
+    assert f"/s/ {objector}" not in text  # an objection is not a signature
+
+
+def test_a_decision_not_adopted_has_no_record(client, board):
+    item, decision = _consent(board, objector=board[1])
+    assert decision.result.outcome != "adopted"
+    assert _download(client, board[0], item).status_code == 404
+    assert not BoardDecisionRecord.objects.exists()
+
+
+def test_owners_and_the_auditor_cannot_download(client, board):
+    item, _ = _consent(board)
+    owner = make_member(lots=[LotFactory(street_address="7 Lakeview Lane")])
+    auditor = make_member(roles=["auditor"])
+    for user in (owner, auditor):
+        assert _download(client, user, item).status_code == 404
+    assert not BoardDecisionRecord.objects.exists()
+
+
+def test_the_manager_downloads(client, board):
+    item, _ = _consent(board)
+    manager = make_member(roles=["manager"])
+    response = _download(client, manager, item)
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+
+
+def test_offices_are_those_held_on_the_day_of_the_vote(client, board):
+    person = agenda._person(board[0])
+    with system_access("t"):
+        holding = OfficeHolding.objects.create(
+            person=person,
+            office=Office.PRESIDENT,
+            start_date=timezone.localdate() - datetime.timedelta(days=30),
+        )
+    item, _ = _consent(board)
+    later = timezone.now() + datetime.timedelta(days=10)
+    with time_machine.travel(later, tick=False), system_access("t"):
+        OfficeHolding.objects.filter(pk=holding.pk).update(end_date=timezone.localdate())
+        text = pdf_text(_bytes(_download(client, board[1], item)))
+    assert f"{person.display_name}, President" in text
+
+
+def test_names_are_those_of_the_day_of_the_vote(client, board):
+    from community.models import PersonNameChange
+
+    item, _ = _consent(board)
+    person = agenda._person(board[2])
+    old = person.display_name
+    with system_access("t"):
+        PersonNameChange.objects.create(
+            person=person,
+            old_display_name=old,
+            new_display_name="Casey Renamed",
+            reason="Marriage",
+            how="self",
+        )
+        type(person).objects.filter(pk=person.pk).update(display_name="Casey Renamed")
+    text = pdf_text(_bytes(_download(client, board[0], item)))
+    assert f"/s/ {old}" in text and "Casey Renamed" not in text
+
+
+def test_no_verify_address_while_the_page_is_closed(client, board):
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.update_or_create(key="esign", defaults={"enabled": False})
+    item, _ = _consent(board)
+    assert "/verify/" not in pdf_text(_bytes(_download(client, board[0], item)))
+
+
+def test_the_record_is_append_only(client, board):
+    item, _ = _consent(board)
+    _download(client, board[0], item)
+    record = BoardDecisionRecord.objects.get()
+    with pytest.raises(AppendOnlyError):
+        record.save()
+    with pytest.raises(AppendOnlyError):
+        BoardDecisionRecord.objects.all().delete()
+
+
+def test_public_verify_confirms_a_record_by_file_and_code(client, board):
+    item, _ = _consent(board)
+    data = _bytes(_download(client, board[0], item))
+    record = BoardDecisionRecord.objects.get()
+    by_file = pv.check_file(data)
+    assert by_file.genuine and by_file.kind == "record"
+    assert item.resolution.number in by_file.title
+    names = {name for name, _office, _vote in by_file.votes}
+    assert agenda._person(board[0]).display_name in names
+    by_code = pv.check_code(record.ref.lower())
+    assert by_code.genuine and by_code.by == "code"
+    assert not pv.check_file(data + b"\n").genuine
+    assert not pv.check_code("R-2345678923").genuine
+    client.logout()
+    page = client.post(reverse("public_verify"), {"code": record.ref})
+    assert page.status_code == 200 and b"verify-record-genuine" in page.content
+
+
+def test_an_executive_session_record_is_never_confirmed_publicly(client, board):
+    item, _ = _consent(board, private=True, title="Zebra collections matter")
+    data = _bytes(_download(client, board[0], item))
+    record = BoardDecisionRecord.objects.get()
+    text = pdf_text(data)
+    assert "CONFIDENTIAL - BOARD ONLY" in text and "EX-" in text
+    assert "/verify/" not in text
+    assert not pv.check_file(data).genuine
+    assert not pv.check_code(record.ref).genuine
+    # Signed in: the board sees it; the auditor never (not in the library either).
+    assert esign.verify_copy(data, actor=board[1]).outcome == "record"
+    auditor = make_member(roles=["auditor"])
+    assert esign.verify_copy(data, actor=auditor).outcome != "record"
+    assert not Document.objects.for_user(auditor).filter(pk=record.document_id).exists()
+    assert Document.objects.for_user(board[1]).filter(pk=record.document_id).exists()
+
+
+def test_signed_in_verify_names_a_public_record(board):
+    owner = make_member(lots=[LotFactory(street_address="9 Lakeview Lane")])
+    item, _ = _consent(board)
+    result = BoardDecisionResult.objects.get(decision=agenda.latest_decision(item))
+    record = vote_record.get_or_make(result, actor=board[0])
+    with record.version.file.open("rb") as f:
+        data = f.read()
+    found = esign.verify_copy(data, actor=owner)
+    assert found.outcome == "record" and found.record == record
+
+
+def test_meeting_votes_say_how_they_were_recorded(client, board):
+    meeting = governance_meeting(board[0])
+    item = agenda.add_item(
+        title="Paint the entrance sign", meeting=meeting, needs_decision=True, actor=board[0]
+    )
+    eligible, _ = agenda.voters(item)
+    agenda.record_meeting_votes(item, votes={p.pk: "approve" for p in eligible}, actor=board[0])
+    text = pdf_text(_bytes(_download(client, board[1], item)))
+    recorder = agenda._person(board[0]).display_name
+    assert "Decided at the board meeting of" in text
+    assert f"Recorded by {recorder}" in text
+    assert "/s/" not in text  # meeting votes are votes, not signatures
+    assert BoardVote.objects.unscoped("t").filter(decision__item=item, how="recorded").exists()
+
+
+def test_a_guided_meeting_vote_shows_when_it_was_cast(client, board):
+    """The BoardVote is written when the chair closes the vote; the record
+    gives the time of the member's own last ballot, and none for an absentee."""
+    from governance.models import BoardDecision, LiveBallot
+
+    item = agenda.add_item(title="Buy mulch", needs_decision=True, actor=board[0])
+    people = [agenda._person(u) for u in board]
+    now = timezone.now()
+    cast = now - datetime.timedelta(hours=2)
+    with system_access("t"):
+        decision = BoardDecision.objects.create(
+            item=item,
+            path="meeting",
+            text="Buy mulch.",
+            rule="meeting",
+            meeting=governance_meeting(board[0]),
+            eligible=[p.pk for p in people],
+            sent_by=board[0],
+        )
+        for person, how in ((people[0], "own"), (people[1], "recorded")):
+            LiveBallot.objects.create(
+                decision=decision,
+                person=person,
+                choice="approve",
+                how=how,
+                recorded_by=board[0],
+                cast_at=cast,
+            )
+            BoardVote.objects.create(
+                decision=decision,
+                person=person,
+                choice="approve",
+                how=how,
+                recorded_by=board[0],
+                recorded_at=now,
+            )
+        BoardVote.objects.create(
+            decision=decision,
+            person=people[2],
+            choice="absent",
+            how="recorded",
+            recorded_by=board[0],
+        )
+        result = BoardDecisionResult.objects.create(
+            decision=decision, outcome="adopted", approvals=2, absent=1, how="meeting"
+        )
+    own, phone, absent = vote_record.facts(result).votes
+    assert (own.at, own.how) == (cast, "Voted on their own device at the meeting")
+    assert (phone.at, phone.how) == (cast, "By phone, recorded by the chair")
+    assert (absent.vote, absent.at, absent.how) == ("Absent", None, "")
+
+
+def governance_meeting(by):
+    from governance import services as governance
+    from governance.models import Meeting
+
+    meeting = governance.create_meeting(
+        title="Board meeting",
+        kind="board",
+        location="Hillcrest pavilion",
+        starts_at=timezone.now() + datetime.timedelta(days=5),
+        actor=by,
+    )
+    Meeting.objects.filter(pk=meeting.pk).update(
+        starts_at=timezone.now() - datetime.timedelta(minutes=5)
+    )
+    meeting.refresh_from_db()
+    return meeting

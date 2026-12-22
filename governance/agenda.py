@@ -110,6 +110,8 @@ class AgendaError(ValueError):
 # (sign-in itself is always strong); the vote records whether the check was
 # fresh. A written consent stays a signed vote on the motion (not a PDF
 # envelope): its unanimous or majority rule and deadline are the agenda's.
+# The PDF of an adopted decision (D-VOTE-RECORD, governance/vote_record.py) is
+# a record made from these votes afterwards, never what the members sign.
 def _fresh(request) -> bool:
     from documents import esign
 

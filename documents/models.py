@@ -158,6 +158,12 @@ def executive_session_document_ids() -> list[int]:
         live_private = LiveMinutes.objects.filter(private_document__isnull=False).values_list(
             "private_document_id", flat=True
         )
+        # D-VOTE-RECORD: the PDF record of an executive-session decision.
+        from governance.models_agenda import BoardDecisionRecord
+
+        vote_records = BoardDecisionRecord.objects.filter(
+            result__decision__item__private=True
+        ).values_list("document_id", flat=True)
         return sorted(
             {
                 *minutes,
@@ -167,6 +173,7 @@ def executive_session_document_ids() -> list[int]:
                 *full_packets,
                 *recused,
                 *live_private,
+                *vote_records,
             }
         )
 
