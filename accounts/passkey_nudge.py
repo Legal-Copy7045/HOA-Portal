@@ -56,11 +56,12 @@ def on_login(request, user) -> None:
 
 
 def on_security_pages(request) -> bool:
-    """Sign-in and security and the pages opened from it (/accounts/2fa/...)."""
+    """Sign-in and security and the pages opened from it (/accounts/2fa/... and the
+    phone-code pages, release stand-in SIR-1052)."""
     from django.urls import reverse
 
     path = getattr(request, "path", "") or ""
-    return path.startswith(reverse("mfa_index"))
+    return path.startswith((reverse("mfa_index"), reverse("mfa_phone_setup")))
 
 
 def has_passkey(user) -> bool:

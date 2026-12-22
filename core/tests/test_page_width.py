@@ -60,6 +60,9 @@ def test_signed_in_security_pages_use_the_normal_width():
         "mfa/totp/activate_form.html",
         "mfa/webauthn/add_form.html",
         "mfa/recovery_codes/index.html",
+        "accounts/phone_setup.html",
+        "accounts/phone_confirm.html",
+        "accounts/phone_reconfirm.html",
     ):
         text = (ROOT / "templates" / name).read_text(encoding="utf-8")
         assert '{% extends "allauth/layouts/manage.html" %}' in text, name
@@ -77,3 +80,20 @@ def test_sign_in_and_security_renders_at_the_normal_width(client):
     assert response.status_code == 200
     main = re.search(r'<main id="main" class="([^"]*)"', response.content.decode())
     assert main and "narrow" not in main.group(1).split()
+
+
+def test_long_running_text_keeps_a_readable_line():
+    assert (
+        "> p:where(:not(.alert, .status, .actions, .form-actions)), "
+        ".page-head .subtitle { max-width: 90ch; }" in CSS
+    )
+
+
+def test_menu_section_headings_use_an_ampersand():
+    from core import navigation
+
+    src = Path(navigation.__file__).read_text(encoding="utf-8")
+    for label in ("Publish & decide", "Property & vendors", "Votes & meetings"):
+        assert f'"{label}"' in src
+    for old in ("Publish and decide", "Property and vendors", "Votes and meetings"):
+        assert f'"{old}"' not in src
