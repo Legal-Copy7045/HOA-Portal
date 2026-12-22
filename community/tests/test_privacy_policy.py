@@ -193,3 +193,21 @@ def test_a_help_contact_without_an_email_is_shown(client, db):
     profile.signin_help_contact = "Call the board at 215-555-0100"
     profile.save()
     assert "Contact us: Call the board at 215-555-0100" in _page(client)
+
+
+def test_nobody_is_sent_to_a_help_page_that_refuses_them(client, w):  # noqa: F811
+    """0.162 CI PAGE-2321: with no contact set, a former owner's link gave a 403."""
+    from core.tests.test_nav_streamline import role_users
+
+    profile = CommunityProfile.get()
+    profile.signin_help_contact = ""
+    profile.save()
+    link = f'href="{reverse("help")}"'
+    assert link not in _main(_page(client))  # nobody signed in
+    shown = {}
+    for role, user in role_users(w["board"]).items():
+        client.force_login(user)
+        shown[role] = link in _main(_page(client))
+        opens = client.get(reverse("help")).status_code == 200
+        assert shown[role] == opens, role
+    assert shown["owner"] and not shown["former_owner"]

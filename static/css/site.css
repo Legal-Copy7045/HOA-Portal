@@ -157,12 +157,11 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 /* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
 .pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* Two short cards share the left column beside one tall card (.tall), and a card can run across under them
-   (.across), so none is mostly blank (My profile, owner 2026-12-22). One column on a phone. */
+/* Two short cards share the left column beside one tall card (.tall), so none is mostly blank
+   (My profile, owner 2026-12-22). One column on a phone. */
 @media (min-width: 821px) {
   .grid-tall { grid-template-rows: auto 1fr; }
   .grid-tall > .tall { grid-column: 2; grid-row: 1 / span 2; }
-  .grid-tall > .across { grid-column: 1 / -1; }
 }
 /* On/off switches (D-TEXT-CHOICES): a checkbox drawn as a switch, its words on the left, each in its own box. */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: .65rem .8rem; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }

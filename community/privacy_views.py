@@ -33,6 +33,8 @@ def privacy_page(request):
             "periods": privacy_policy.periods(),
             "contact_email": text_info.board_email(public=True),
             "help_contact": CommunityProfile.get().signin_help_contact.strip(),
+            # Help is refused to a former owner, so the page never sends one there.
+            "can_ask": policy.can(request.user, "help.view"),
             "can_edit": policy.can(request.user, privacy_policy.PERMISSION),
         },
     )

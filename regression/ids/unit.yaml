@@ -22004,3 +22004,4 @@ UNIT-38971: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_d
 UNIT-38972: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[new_month-0]"
 UNIT-38973: "community/tests/test_privacy_policy.py::test_a_help_contact_without_an_email_is_shown"
 UNIT-38974: "comms/tests/test_text_choices.py::test_the_reminder_and_its_switch_use_the_communitys_word"
+UNIT-38975: "community/tests/test_privacy_policy.py::test_nobody_is_sent_to_a_help_page_that_refuses_them"
