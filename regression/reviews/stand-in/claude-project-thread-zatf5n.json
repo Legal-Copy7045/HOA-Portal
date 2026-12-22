@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-zatf5n",
- "reviewed_commit": "e8f8a1a4e56742838648f947d40c671ccbf528ca",
- "reviewed_at": "2026-12-22 05:05 UTC",
+ "reviewed_commit": "619f439805cc25d05b884c6b6fc78fcd182c05ec",
+ "reviewed_at": "2026-12-22 05:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -474,6 +474,16 @@
    "line": 1033,
    "outcome": "fixed",
    "note": "9d8350f0"
+  },
+  {
+   "id": "SIR-560",
+   "severity": "low",
+   "title": "A member marked \"Not present\" after a vote has closed is now \"Absent (board)\" in the minutes that also list their vote by name",
+   "file": "governance/live_meeting.py",
+   "line": 1489,
+   "outcome": "catch-up",
+   "note": "only when the chair marks a voter Not present after the vote closed",
+   "issue": "#446"
   }
  ]
 }

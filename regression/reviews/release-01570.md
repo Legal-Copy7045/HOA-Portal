@@ -20,5 +20,5 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 
 ## Catch-up (pre-production rule: edge cases, not blocking)
 
-- Issue #446: **SEC-001 (low)**, **SEC-002, SEC-004 (info)**, the rest of **BUG-003 (low)**, **SIR-543 (low)**.
+- Issue #446: **SEC-001 (low)**, **SEC-002, SEC-004 (info)**, the rest of **BUG-003 (low)**, **SIR-543, SIR-560 (low)**.
 - The fresh check for the second approver of a charge-back moves to the next part of these fixes (100-file limit).
