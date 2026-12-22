@@ -8,7 +8,7 @@
     <form method="post" action="{% url 'sms_verify' %}" data-testid="texts-code">{% csrf_token %}
       <p><label for="sms-code">Code for your number ending in {{ sms_pending.number|slice:"-4:" }} <span class="required-mark" aria-hidden="true">*</span></label>
         <input id="sms-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required aria-describedby="sms-code-help">
-        <span class="help" id="sms-code-help">6 digits, by text. The code works for 10 minutes. If it doesn't arrive in a few minutes, check the number and ask for a new code below.{% if sms_opted_in %} Until you enter it, texts keep going to your number {{ sms_number }}.{% endif %}</span></p>
+        <span class="help" id="sms-code-help">6 digits, by text. The code works for 10 minutes. If it doesn't arrive in a few minutes, check the number and ask for a new code below.{% if texts_wanted %} Until you enter it, texts keep going to your number {{ sms_number }}.{% endif %}</span></p>
       <div class="form-actions"><button type="submit">Confirm</button></div>
     </form>
   {% endif %}

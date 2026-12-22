@@ -174,3 +174,14 @@ def test_it_opens_half_way_through_setting_up_a_sign_in(client):
     client.force_login(UserFactory())  # no passkey or app yet
     for name in ("privacy_policy", "text_terms"):
         assert client.get(reverse(name)).status_code == 200, name
+
+
+def test_the_letters_contact_is_never_made_public(client, db):
+    """0.162 review EXP-002: only the sign-in help contact, already public."""
+    profile = CommunityProfile.get()
+    profile.signin_help_contact, profile.letter_contact = "", "Bookkeeper casey@example.com"
+    profile.save()
+    assert "casey@example.com" not in client.get(reverse("privacy_policy")).content.decode()
+    profile.signin_help_contact = "Email board@example.com"
+    profile.save()
+    assert "board@example.com" in client.get(reverse("privacy_policy")).content.decode()

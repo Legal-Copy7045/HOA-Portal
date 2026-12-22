@@ -423,3 +423,81 @@ def test_the_board_is_told_when_a_text_would_wake_people(client, w, fake, sms_on
         with mock.patch("comms.texts.daytime", return_value=day):
             page = client.get(reverse("urgent_notice")).content.decode()
         assert ('data-testid="night-note"' in page) is shown
+
+
+# --- Release 0.162.0 review ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("outcome,reminded", [("declined", 1), ("expired", 1), ("", 0)])
+def test_a_yearly_payment_the_board_did_not_approve_is_reminded(
+    w, fake, sms_on, dues, monkeypatch, outcome, reminded
+):
+    """BUG-001: automatic payments read as on, but nobody pays those months."""
+    from ledger.accounts import current_account_id
+    from payments import autopay
+    from payments.models import AutopayReview, AutopayReviewDecision
+
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda request=None: True)
+    on = autopay.State(autopay.ON, schedule=autopay.ANNUAL)
+    monkeypatch.setattr(autopay, "state", lambda account_id: on)
+    monkeypatch.setattr(autopay, "_still_owns", lambda st, row: True)
+    with system_access("t"):
+        review = AutopayReview.objects.create(
+            lot=w["lot"],
+            account_id=current_account_id(w["lot"].pk),
+            schedule=autopay.ANNUAL,
+            period="2026",
+            covers_from="2026-06",
+            covers_through="2027-05",
+            method="card",
+            base_cents=1,
+            surcharge_cents=0,
+            total_cents=1,
+            limit_cents=0,
+            expires_at=timezone.now() + datetime.timedelta(days=9),
+        )
+        if outcome:
+            AutopayReviewDecision.objects.create(review=review, outcome=outcome, reason="t")
+        assert autopay.covered_by_annual(review.account_id, "2026-07", on) is True
+    assert texts.queue_dues_reminders(FIXED_DAY) == reminded
+
+
+@pytest.mark.parametrize("leaves,reminded", [(D(2026, 7, 1), 0), (D(2026, 7, 2), 1)])
+def test_a_seller_is_not_reminded_of_what_the_buyers_will_owe(
+    w, fake, sms_on, dues, leaves, reminded
+):
+    """SIR-504: a sale recorded ahead."""
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    texts.queue_dues_reminders(FIXED_DAY)  # queued before the sale was recorded
+    with system_access("t"):
+        Ownership.objects.filter(person__user=w["owner"]).update(end_date=leaves)
+    assert texts.send_queued(_at(10))["sent"] == reminded
+    _rows().delete()
+    assert texts.queue_dues_reminders(FIXED_DAY) == reminded
+
+
+def test_the_reminder_days_have_a_limit():
+    """SIR-503: a month or more ahead would be the wrong month's payment."""
+    with pytest.raises(community.CommunityError, match="28"):
+        _rule("texts.dues_reminder_days", "29")
+
+
+def test_a_stop_reply_found_while_sending_is_audited(w, sms_on):
+    """SIR-506."""
+    provider = FakeProvider()
+    with mock.patch("comms.sms.provider", return_value=provider):
+        _choose(w["owner"], NUMBER, provider, payments=True)
+        _event(w["owner"])
+        provider.opted_out = {"+12155550123"}
+        texts.send_queued(_at(10))
+    event = AuditEvent.objects.get(action="sms.opted_out")
+    assert event.metadata == {"by": "phone company"}
+
+
+def test_a_new_number_waiting_says_where_texts_go_with_urgent_off(client, w, fake, sms_on):
+    """SIR-507."""
+    _choose(w["owner"], NUMBER, fake, dues=True)
+    sms.start_verification(user=w["owner"], number=OTHER)
+    client.force_login(w["owner"])
+    assert "texts keep going to your number" in client.get(reverse("my_profile")).content.decode()

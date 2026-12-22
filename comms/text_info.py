@@ -35,13 +35,16 @@ def shown_number() -> str:
     return phones.display(sending_number())
 
 
-def board_email() -> str:
+def board_email(*, public: bool = False) -> str:
     """The first email address in the board's contact lines (Community
-    settings: the sign-in help contact, else the letters' contact), or ""."""
+    settings: the sign-in help contact, else the letters' contact), or "".
+    ``public``: only the sign-in help contact, which signed-out pages already
+    show; the letters' contact may be one person's (0.162 review EXP-002)."""
     from community.models import CommunityProfile
 
     profile = CommunityProfile.get()
-    for line in (profile.signin_help_contact, profile.letter_contact):
+    lines = [profile.signin_help_contact] + ([] if public else [profile.letter_contact])
+    for line in lines:
         found = _EMAIL.search(line or "")
         if found:
             return found.group()

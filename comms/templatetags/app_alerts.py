@@ -37,9 +37,8 @@ def text_alerts_panel(context):
     user = request.user
     out = {"request": request, "csrf_token": context.get("csrf_token")}
     out["sms_on"] = sms.available(request) and policy.can(user, "sms.opt_in")
-    number, opted_in = sms_settings(user)
+    number, _urgent = sms_settings(user)
     out["sms_number"] = sms.masked(number) if number else ""
-    out["sms_opted_in"] = opted_in
     out["texts_wanted"] = any((text_choices(user) or {}).values())
     if out["sms_on"]:
         # Also while texts are on: the code for a changed number.

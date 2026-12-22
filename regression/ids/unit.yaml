@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38959
+# highest issued: UNIT-38969
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21989,3 +21989,13 @@ UNIT-38956: "payments/tests/test_payment_texts.py::test_a_replaced_payment_metho
 UNIT-38957: "community/tests/test_retention.py::test_the_preview_names_a_text_number_left_on_its_own"
 UNIT-38958: "community/tests/test_assistant_b.py::test_setting_passages_use_the_communitys_word_for_the_charge"
 UNIT-38959: "comms/tests/test_text_choices.py::test_no_text_names_the_supplier_an_amount_or_runs_long[autopay_year_off]"
+UNIT-38960: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[declined-1]"
+UNIT-38961: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[expired-1]"
+UNIT-38962: "comms/tests/test_text_choices.py::test_a_yearly_payment_the_board_did_not_approve_is_reminded[-0]"
+UNIT-38963: "comms/tests/test_text_choices.py::test_a_seller_is_not_reminded_of_what_the_buyers_will_owe[leaves0-0]"
+UNIT-38964: "comms/tests/test_text_choices.py::test_a_seller_is_not_reminded_of_what_the_buyers_will_owe[leaves1-1]"
+UNIT-38965: "comms/tests/test_text_choices.py::test_the_reminder_days_have_a_limit"
+UNIT-38966: "comms/tests/test_text_choices.py::test_a_stop_reply_found_while_sending_is_audited"
+UNIT-38967: "comms/tests/test_text_choices.py::test_a_new_number_waiting_says_where_texts_go_with_urgent_off"
+UNIT-38968: "community/tests/test_privacy_policy.py::test_the_letters_contact_is_never_made_public"
+UNIT-38969: "payments/tests/test_payment_texts.py::test_someone_removed_from_the_home_hears_nothing_of_a_declined_payment"

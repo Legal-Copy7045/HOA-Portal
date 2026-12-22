@@ -476,18 +476,18 @@ def _email(review: AutopayReview, *, declined_reason: str = "", sale: bool = Fal
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
+    # Only people who still may pay for the home, or could until its sale: someone
+    # removed from the account may have set it up (0.161 review EXP-001, 0.162 BUG-002).
     payer = _payer(review)
     autopay.text_payers(
         review.account_id,
         payer,
         key=f"review:{review.pk}",
         about="autopay_year_off" if sale else "autopay_not_made",
-        still_pays=sale,
+        still_pays=True,
     )
     send_now(
-        # The sale's news only to people who still may pay for the home (0.161
-        # review EXP-001: someone removed from the account had set it up).
-        autopay.payer_emails(review.account_id, payer, still_pays=sale),
+        autopay.payer_emails(review.account_id, payer, still_pays=True),
         subject=subject,
         body="\n".join(lines),
     )

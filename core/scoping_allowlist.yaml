@@ -2118,6 +2118,7 @@
   "start_setup_with_id": {uses: 2, reason: "the payer checked by flow.require_can_pay; counts the payer's own set-ups for the hourly limit, then stores the new set-up's Stripe session id"}
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}
+  "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
 "payments/autopay_review.py":
   "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}

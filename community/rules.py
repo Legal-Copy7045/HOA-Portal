@@ -302,6 +302,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Only owners who turned on {Term} reminders on My profile, and only when automatic "
             "payments or a credit won't cover it. Sent once a month, in the daytime. 0 means "
             "no reminder texts.",
+            maximum=28,
         ),
         RuleSpec(
             "accounting.1099_threshold_cents",

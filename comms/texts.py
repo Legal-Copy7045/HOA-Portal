@@ -78,7 +78,7 @@ WORDS = {
     "payment_received": "we received your payment, thank you. Sign in for your receipt:",
     "autopay_failed": "your automatic payment didn't go through. Sign in to see what to do:",
     "autopay_not_made": "your automatic payment was not made. Sign in to pay:",
-    "autopay_year_off": "your yearly automatic payment won't be charged. Sign in to see what's due:",
+    "autopay_year_off": "your yearly automatic payment won't be charged. Sign in for details:",
     "bank_failed": "a bank payment on your account didn't go through. Sign in to pay another way:",
     "bank_returned": "a bank payment on your account was returned. Sign in to see what to do:",
 }
@@ -177,6 +177,16 @@ def owner_logins(lot_id: int, account_id: int) -> set[int]:
 # --- Dues reminders ------------------------------------------------------------------
 
 
+def _owners_on(due_on: datetime.date):
+    """Owners now who still own on the due day: with a sale recorded ahead,
+    what comes due after it is the buyers' (0.162 review SIR-504)."""
+    from django.db.models import Q
+
+    from community.models import Ownership
+
+    return Ownership.objects.active().filter(Q(end_date__isnull=True) | Q(end_date__gt=due_on))
+
+
 def next_due_on(today: datetime.date) -> datetime.date:
     from community.rules import rule
 
@@ -200,11 +210,7 @@ def _will_owe(lot_id: int, due_on: datetime.date, today: datetime.date) -> bool:
     if carried_stage.with_attorney(lot_id, today):
         return False
     account_id = current_account_id(lot_id)
-    if (
-        autopay.autopay_enabled()
-        and not autopay_pause.paused()
-        and autopay.state(account_id).status == autopay.ON
-    ):
+    if not autopay_pause.paused() and autopay.will_pay(account_id, f"{due_on:%Y-%m}"):
         return False
     # A bank payment on its way counts as paid: never urge paying twice.
     on_the_way = bank_status.one_time_processing(lot_id)
@@ -230,7 +236,6 @@ def queue_dues_reminders(today: datetime.date | None = None) -> int:
     until the day before it, one text per person and month, however many homes
     they own. A missed day is made up while the due day is still ahead."""
     from audit.services import record_event
-    from community.models import Ownership
     from community.rules import rule
     from community.services import TEXT_CHOICES
     from ledger import go_live
@@ -248,7 +253,7 @@ def queue_dues_reminders(today: datetime.date | None = None) -> int:
     period = f"{due_on:%Y-%m}"
     with system_access("dues reminder texts"):
         homes = (
-            Ownership.objects.active()
+            _owners_on(due_on)
             .filter(
                 person__user__isnull=False,
                 **{f"person__contact__{TEXT_CHOICES[DUES]}": True},
@@ -296,12 +301,10 @@ def _still_wanted(row: TextMessage) -> str:
     if not number:
         return ""
     if row.kind == DUES:
-        from community.models import Ownership
-
         today = timezone.localdate()
         with system_access("dues reminder still due"):
             lots = list(
-                Ownership.objects.active()
+                _owners_on(row.due_on)
                 .filter(person__user_id=row.user_id)
                 .values_list("lot_id", flat=True)
             )
@@ -315,6 +318,7 @@ def _still_wanted(row: TextMessage) -> str:
 
 def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
     """Worker: send what is waiting, once each. Nothing in quiet hours."""
+    from audit.services import record_event
     from community.services import stop_sms
 
     now = now or timezone.now()
@@ -347,8 +351,8 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
             result = sms.SendResult(ok=False)
         _finish(pk, TextState.SENT if result.ok else TextState.FAILED)
         counts["sent" if result.ok else "failed"] += 1
-        if result.opted_out:  # they replied STOP: every kind goes off
-            stop_sms(number=number)
+        if result.opted_out and stop_sms(number=number):  # they replied STOP: every kind goes off
+            record_event("sms.opted_out", actor=None, metadata={"by": "phone company"})
     return counts
 
 

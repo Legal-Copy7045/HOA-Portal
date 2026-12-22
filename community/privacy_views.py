@@ -30,7 +30,7 @@ def privacy_page(request):
             "clarity_on": bool(clarity.active_project_id()),
             "clarity_wording": clarity.masking() == clarity.WORDING,
             "periods": privacy_policy.periods(),
-            "contact_email": text_info.board_email(),
+            "contact_email": text_info.board_email(public=True),
             "can_edit": policy.can(request.user, privacy_policy.PERMISSION),
         },
     )

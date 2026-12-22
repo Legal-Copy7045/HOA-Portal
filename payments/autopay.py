@@ -1202,6 +1202,33 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     """Whether ``period`` belongs to an annual charge (made, in flight, or
     for an annual payer also held for, declined or expired at review), so
     it is never charged monthly as well (D47)."""
+    return bool(_annual_holding(account_id, period, st))
+
+
+@internal("autopay will pay a month")
+def will_pay(account_id, period: str) -> bool:
+    """Whether automatic payments, on now, take care of ``period``: charged
+    monthly, or part of a yearly payment made or still to come. Not a month of
+    a yearly payment the board declined or let expire: its owner pays that by
+    hand (0.162 review BUG-001)."""
+    from payments import autopay_review
+
+    st = state(account_id)
+    if not autopay_enabled() or st.status != ON:
+        return False
+    held = _annual_holding(account_id, period, st)
+    return held in ("", PAID_YEARLY) or autopay_review.status(held) in (
+        autopay_review.WAITING,
+        autopay_review.APPROVED,
+    )
+
+
+PAID_YEARLY = "paid yearly"
+
+
+def _annual_holding(account_id, period: str, st: State | None = None):
+    """What holds ``period`` as part of a yearly payment: ``PAID_YEARLY`` (made
+    or in flight), the board's review of one, or "" (charged monthly)."""
     from payments import autopay_review
     from payments.models import AutopayReview, ReviewOutcome
 
@@ -1213,9 +1240,9 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
     since = st.method.created_at if st.method and again else None
     for a in _annual_attempts(account_id, since=since).values_list("covers_from", "covers_through"):
         if a[0] and a[0] <= period <= (a[1] or _add(a[0], ANNUAL_MONTHS - 1)):
-            return True
+            return PAID_YEARLY
     if st.schedule != ANNUAL or leaving:
-        return False
+        return ""
     for r in (
         AutopayReview.objects.filter(account_id=account_id, schedule=ANNUAL)
         .exclude(decision__outcome=ReviewOutcome.CLOSED)
@@ -1234,8 +1261,8 @@ def covered_by_annual(account_id, period: str, st: State | None = None) -> bool:
             continue  # from a set-up since cancelled: never charged, so holds nothing (SIR-1254)
         through = r.covers_through or (r.covers_from and _add(r.covers_from, ANNUAL_MONTHS - 1))
         if r.covers_from and r.covers_from <= period <= through:
-            return True
-    return False
+            return r
+    return ""
 
 
 def _sale_ahead(account_id) -> bool:
@@ -1818,9 +1845,12 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         _email_failure(attempt, checkout, retry=retry, paused=paused)
 
 
-def payers(account_id, user=None, *, still_pays: bool = False) -> dict[int, str]:
-    """Login id to email: the owners of one ownership account with a sign-in, plus ``user`` (or
-    the person who set up its automatic payments). After a sale these are the
+def payer_emails(
+    account_id, user=None, *, still_pays: bool = False, logins: bool = False
+) -> set[str] | set[int]:
+    """The emails (``logins``: the login ids, for texts) of the owners of one
+    ownership account with a sign-in, plus ``user`` (or the person who set up
+    its automatic payments). After a sale these are the
     sellers, never the buyers of the home (SIR-1601, SIR-1704); a co-owner who
     left the deed earlier is not one of them (SIR-1702). ``still_pays``: that
     person only while they may pay for the home, or could until its sale."""
@@ -1854,11 +1884,7 @@ def payers(account_id, user=None, *, still_pays: bool = False) -> dict[int, str]
                 user = None
         if user is not None and user.is_active:
             found[user.pk] = user.email
-    return found
-
-
-def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]:
-    return set(payers(account_id, user, still_pays=still_pays).values())
+    return set(found) if logins else set(found.values())
 
 
 def _payer_emails(attempt: AutopayAttempt) -> set[str]:
@@ -1933,7 +1959,8 @@ def text_payers(
     texts (D-TEXT-CHOICES)."""
     from comms import texts
 
-    texts.payment_event(about, user_ids=payers(account_id, user, still_pays=still_pays), key=key)
+    to = payer_emails(account_id, user, still_pays=still_pays, logins=True)
+    texts.payment_event(about, user_ids=to, key=key)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:

@@ -160,3 +160,17 @@ def test_a_replaced_payment_method_is_the_one_told_about(client, aw):
         first._state.adding = True
         first.save()
     assert autopay_review._payer(waiting) == other
+
+
+def test_someone_removed_from_the_home_hears_nothing_of_a_declined_payment(client, aw, monkeypatch):
+    """0.162 review BUG-002: they had set it up; automatic payments ended since."""
+    from payments import autopay_review
+
+    monkeypatch.setattr(autopay_review, "what_text", lambda *a, **k: "July")
+    former = make_member()
+    _choose(former, sms_payments=True)
+    monkeypatch.setattr(autopay_review, "_payer", lambda review: former)
+    mail.outbox.clear()
+    autopay_review._email(_review(aw, _account(aw["lot"]).pk), declined_reason="Check the amount")
+    told = {a for m in mail.outbox for a in m.recipients()}
+    assert former.email not in told and _abouts() == []
