@@ -1,7 +1,7 @@
 {
  "branch": "mail-local",
- "reviewed_commit": "009fab437cc27642e02f0dc0807b0f6bf8f4bd77",
- "reviewed_at": "2026-12-22 17:29 UTC",
+ "reviewed_commit": "ff573855b206adb10256eef14436febfcb80de18",
+ "reviewed_at": "2026-12-22 17:33 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -82,9 +82,56 @@
    "severity": "low",
    "title": "A plain 'too many requests' refusal is reported as an unanswered letter that may still print",
    "file": "comms/service_send.py",
-   "line": 396,
+   "line": 409,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed in the review-fix commit, with a test where behavior changed"
+   ]
+  },
+  {
+   "id": "SIR-5811",
+   "severity": "medium",
+   "title": "The scoping allowlist does not match the new code: _checked is missing and _not_reached is stale, so the inventory test fails",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 576,
    "outcome": "fixed",
-   "note": "Fixed in the review-fix commit, with a test where behavior changed"
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5813",
+   "severity": "low",
+   "title": "A failed send still says 'sending again asks for the same letters', which is no longer true after 'I checked the dashboard'",
+   "file": "comms/service_send.py",
+   "line": 595,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5814",
+   "severity": "low",
+   "title": "The co-owner still gets no notice when the emailed owner sold only one of their homes",
+   "file": "comms/owner_comms.py",
+   "line": 1075,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5815",
+   "severity": "low",
+   "title": "One co-owner without a postal address stops the letter for the others, and nothing records it",
+   "file": "comms/owner_comms.py",
+   "line": 1240,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-5816",
+   "severity": "low",
+   "title": "A test-mode letter with no answer keeps a mailing out of a combined mailing as one the service may still print",
+   "file": "comms/combine.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
   }
  ]
 }
