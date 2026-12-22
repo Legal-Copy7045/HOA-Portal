@@ -305,7 +305,9 @@ class TwilioVerify(Provider):
                 continue
             if status is None or not 200 <= status < 300:
                 return status, data, tuple(off)
-            merged.update(data)
+            # Twilio lists the packages not asked for as null: take only the
+            # answers given, so one check's nulls never erase another's.
+            merged.update({name: value for name, value in data.items() if value is not None})
         if "line_type_intelligence" not in merged:
             status, data = self._lookup(number, ["line_type_intelligence"], {})
             if status is None or not 200 <= status < 300:

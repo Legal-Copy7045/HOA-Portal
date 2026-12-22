@@ -1317,11 +1317,19 @@ def _twilio_verify() -> TestResult:
     if all(state in (twilio_verify.ANSWERS, twilio_verify.OFF) for state in checks.values()) and (
         checks.get("line_type_intelligence") == twilio_verify.ANSWERS
     ):
-        if any(state == twilio_verify.OFF for state in checks.values()):
+        uncaught = " or ".join(
+            risk
+            for key, risk in (
+                ("sim_swap", "a SIM swap"),
+                ("reassigned_number", "a number given to someone else"),
+            )
+            if checks.get(key) == twilio_verify.OFF
+        )
+        if uncaught:
             return passed(
                 "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
                 f"checks on the test phone: {words}. Codes work without the checks that are "
-                "off, so a SIM swap or a number given to someone else is not caught; internet "
+                f"off, so {uncaught} is not caught; internet "
                 "phone numbers are still refused. Once Twilio approves a check, the portal "
                 "uses it by itself."
             )

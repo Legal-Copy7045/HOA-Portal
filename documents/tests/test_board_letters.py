@@ -341,10 +341,12 @@ def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     assert trueup.estimated_cents(month) == 0
     settings.POSTGRID_API_KEY = LIVE_KEY
     fake_postgrid.live = True
-    postage = ops.save_category(code="5350", name="Postage and printing", actor=board)
-    event = bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS, category=postage)
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
+    event = bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS, category=line)
     assert event.live is True and event.estimated_cents > 0 and event.invoice is not None
     assert trueup.estimated_cents(month) == event.estimated_cents
+    # A lower bill credits the line the letter's invoice used.
+    assert trueup._expense_account(month) == "5390 Legal notices"
     # A bill equal to the estimates enters nothing more.
     row = trueup.record(month=month, bill_cents=event.estimated_cents, actor=board)
     assert row.difference_cents == 0 and row.invoice is None

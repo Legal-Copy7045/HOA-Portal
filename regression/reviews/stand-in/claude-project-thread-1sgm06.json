@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "b0b93e8a48f972906a8287dbc2295afabc98ea61",
- "reviewed_at": "2026-12-22 03:46 UTC",
+ "reviewed_commit": "a1d16eb004ea20fde8658089441be1a7f2cb62e6",
+ "reviewed_at": "2026-12-22 05:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -230,6 +230,70 @@
    "file": "regression/profile.yaml",
    "line": 9,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "A lower PostGrid bill credits the wrong expense line, or prepares no journal entry, when the month's estimates come from board letters",
+   "file": "comms/postgrid_trueup.py",
+   "line": 201,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Manual check MAN-1010 still expects phone codes to be refused when a Lookup package is missing",
+   "file": "regression/manual.yaml",
+   "line": 2286,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1152",
+   "severity": "medium",
+   "title": "With sign-ups open, owners still cannot set up phone codes: held_until_golive ignores signups_open",
+   "file": "accounts/phone_signin.py",
+   "line": 638,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1153",
+   "severity": "low",
+   "title": "Closing sign-ups or switching the hold back on can deadlock with a second board member agreeing, or escape as a 500",
+   "file": "comms/signups.py",
+   "line": 138,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1154",
+   "severity": "low",
+   "title": "A lower PostGrid bill credits the default postage line, not the line a board letter's invoice used",
+   "file": "comms/postgrid_trueup.py",
+   "line": 209,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1155",
+   "severity": "low",
+   "title": "Two line checks that both answer when asked alone: the second answer's null erases the first, so the code is refused",
+   "file": "accounts/twilio_verify.py",
+   "line": 308,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1156",
+   "severity": "low",
+   "title": "The key test says both SIM swaps and reassigned numbers go uncaught when only one check is off",
+   "file": "core/credential_checks.py",
+   "line": 1324,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-1157",
+   "severity": "low",
+   "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
+   "file": "regression/manual.yaml",
+   "line": 2287,
+   "outcome": "open"
   }
  ]
 }

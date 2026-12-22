@@ -2284,7 +2284,7 @@
   steps: "POC demo data; a fictional historic package; two board logins, desktop and phone."
   last: "not done yet"
 - key: "phone code line checks fail closed on a real Twilio account"
-  check: "On the test system with Twilio Verify keys and a test phone set: Keys and connections > Sign-in codes by phone > Test names Line type, Recent SIM card change and Number given to someone else, each answers or NO ANSWER; with a package missing the test fails and a homeowner asking for a code reads that the phone company's safety checks could not be completed, and no code is sent; with all three answering a code arrives (MAN-1010, Aikido #1)."
+  check: "On the test system with Twilio Verify keys and a test phone set: Keys and connections > Sign-in codes by phone > Test names Line type, Recent SIM card change and Number given to someone else, each answers, off (not approved for this Twilio account yet) or NO ANSWER; with the SIM card or reassigned number check off the test still passes, names what is not caught and a code arrives; with the line type check silent, or any check showing NO ANSWER, the test fails and a homeowner asking for a code reads that the phone company's safety checks could not be completed, and no code is sent; an internet phone number is always refused (MAN-1010, D164)."
   steps: "Test system; Twilio account with Lookup; a test phone; one homeowner login with phone codes."
   last: "not done yet"
 - key: "a recused member reads only their item's title in the live meeting and minutes review"

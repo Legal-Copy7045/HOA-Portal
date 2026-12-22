@@ -281,7 +281,7 @@ def working_user_ids(user_ids) -> set[int]:
         return set()
     elevated_users = {people[pk] for pk in _elevated_ids(list(people))}
     usable -= elevated_users
-    if usable and mailhold.active():
+    if usable and mailhold.active() and not mailhold.signups_open():
         usable &= set(mailhold.allowed_user_ids())
     return usable
 
@@ -632,10 +632,11 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
 def held_until_golive(user) -> bool:
     """D173: on the production stage while the pre-launch message hold is on, a
     code for this login (not a board seat, not a sysadmin) would be held, so
-    none is offered (nothing is counted here)."""
+    none is offered (nothing is counted here). With owner sign-ups open
+    (D-GOLIVE-SIGNUP) phone codes pass the hold, so they are offered."""
     from comms import mailhold
 
-    return mailhold.active() and not mailhold.user_allowed(user)
+    return mailhold.active() and not mailhold.signups_open() and not mailhold.user_allowed(user)
 
 
 def enrol_refusal(user) -> str:
@@ -702,7 +703,7 @@ def community_reasons() -> list[str]:
         reasons.append("off")
     if not provider().available:
         reasons.append("not_configured")
-    if mailhold.active():
+    if mailhold.active() and not mailhold.signups_open():
         reasons.append("golive")
     return reasons
 
@@ -719,7 +720,7 @@ def board_reasons_for(people) -> dict[int, list[str]]:
     if not provider().available:
         common.append("not_configured")
     elevated_ids = _elevated_ids([p.pk for p in people])
-    hold = mailhold.active()
+    hold = mailhold.active() and not mailhold.signups_open()
     allowed = mailhold.allowed_user_ids() if hold else set()
     out = {}
     for person in people:

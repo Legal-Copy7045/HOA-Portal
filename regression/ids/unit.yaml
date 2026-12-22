@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37321
+# highest issued: UNIT-37322
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21289,3 +21289,4 @@ UNIT-37079: "documents/tests/test_esign.py::test_the_consent_wording_is_versione
 UNIT-37080: "documents/tests/test_board_letters.py::test_a_hand_mailing_is_never_dated_before_the_signing"
 UNIT-37081: "core/tests/test_pip_audit_ignores.py::test_each_ignored_advisory_is_in_both_audits_with_its_reason"
 UNIT-37082: "core/tests/test_pip_audit_ignores.py::test_no_exception_outlives_its_end_date"
+UNIT-37322: "comms/tests/test_signups_open.py::test_phone_codes_are_offered_only_with_sign_ups_open"

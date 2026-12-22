@@ -534,6 +534,11 @@ def test_the_keys_test_passes_and_names_checks_twilio_has_not_turned_on(monkeypa
     assert "Number given to someone else: off (not approved" in result.words
     assert "Line type (internet phone numbers): answers" in result.words
     assert "SIM swap" in result.words and "uses it by itself" in result.words
+    # With one check off, only its own risk is named as not caught.
+    Client.checks = {**Client.checks, "sim_swap": tv.ANSWERS}
+    words = credential_checks._twilio_verify().words
+    assert "so a number given to someone else is not caught" in words
+    assert "a SIM swap" not in words
     # The line type check is never optional: off or silent, the test fails.
     for state in (tv.OFF, tv.NO_ANSWER):
         Client.checks = {**Client.checks, "line_type_intelligence": state}
@@ -612,6 +617,17 @@ def test_a_whole_lookup_refused_for_an_unapproved_package_asks_for_the_line_type
     client, asked = _lookup_client(monkeypatch, settings, [refused, (200, calm), refused])
     check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
     assert check.ok and check.off == ("reassigned_number",)
+    # Twilio's real answers list the packages not asked for as null: the
+    # second answer's null never erases the first check's answer.
+    good = {
+        "line_type_intelligence": mobile["line_type_intelligence"],
+        "sim_swap": {"last_sim_swap": {"swapped_in_period": False}},
+        "reassigned_number": None,
+    }
+    other = {**good, "sim_swap": None, "reassigned_number": {"is_number_reassigned": "no"}}
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (200, good), (200, other)])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.ok and check.off == ()
     # A check asked alone that fails for another reason still refuses.
     client, _ = _lookup_client(monkeypatch, settings, [refused, (503, {"code": 60607})])
     assert client.lookup(NUMBER).code == "unavailable"

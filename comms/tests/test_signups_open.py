@@ -170,6 +170,29 @@ def test_phone_sign_in_codes_pass_only_with_sign_ups_open(production, people):
     assert mailhold.holds_code(people["owner"]) is False
 
 
+def test_phone_codes_are_offered_only_with_sign_ups_open(production, people, monkeypatch):
+    """The set-up step follows the hold too: refused as after go-live while
+    sign-ups are closed, offered once they are open."""
+    from types import SimpleNamespace
+
+    from accounts import phone_signin
+    from core.models import FeatureSetting
+
+    FeatureSetting.objects.create(key="phone_signin", enabled=True)
+    monkeypatch.setattr(phone_signin, "provider", lambda: SimpleNamespace(available=True))
+    owner = people["owner"]
+    person = owner.person
+    assert phone_signin.enrol_refusal(owner) == "golive"
+    assert phone_signin.community_reasons() == ["golive"]
+    assert phone_signin.board_reasons(person) == ["golive"]
+    _open(people)
+    assert phone_signin.enrol_refusal(owner) == ""
+    assert phone_signin.community_reasons() == []
+    assert phone_signin.board_reasons(person) == []
+    signups.close(actor=people["a"])
+    assert phone_signin.enrol_refusal(owner) == "golive"
+
+
 def test_a_number_confirmation_passes_but_other_texts_stay_held(production, people):
     from comms.sms import SendResult, SmsProvider
 

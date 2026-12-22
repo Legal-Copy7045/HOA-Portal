@@ -200,8 +200,10 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
 
 def _expense_account(month: datetime.date) -> str:
     """The postage line the month's PostGrid invoices used (as the accrual
-    books post them, ``accrual._expense_account``), else the default one."""
+    books post them, ``accrual._expense_account``): a mailing's, else a board
+    letter's, else the default one."""
     from comms import print_mail
+    from documents import board_letters
 
     tz = timezone.get_current_timezone()
     start = datetime.datetime.combine(month, datetime.time.min, tzinfo=tz)
@@ -219,7 +221,10 @@ def _expense_account(month: datetime.date) -> str:
             .order_by("-sent_at")
             .first()
         )
-    category = sent.invoice.category if sent else print_mail.default_category()
+    if sent:
+        category = sent.invoice.category
+    else:
+        category = board_letters.live_service_category(start, end) or print_mail.default_category()
     return f"{category.code} {category.name}".strip() if category else ""
 
 
