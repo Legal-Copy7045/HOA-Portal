@@ -34,6 +34,12 @@ def officer():
     return user
 
 
+@pytest.fixture
+def mail_aside(monkeypatch):
+    """Email reaches real people on a test run's portal: not what is tested."""
+    monkeypatch.delitem(sc.WRONG_ON_TEST, ("server", "mail_goes_to"))
+
+
 def _saved(user) -> dict:
     return json.loads(sc.snapshot(actor=user))
 
@@ -49,6 +55,10 @@ def _section(result, key):
 
 def _labels(rows):
     return [d.label for d in rows]
+
+
+def _pair(*values):
+    return [{"label": "x", "raw": v, "shown": v} for v in values]
 
 
 def _change(data, section, key, raw, shown=None):
@@ -103,6 +113,8 @@ def test_a_secret_field_is_only_ever_set_or_missing(officer):
         ("postgrid", "POSTGRID_API_KEY", "test_sk_FICTIONAL0", "test"),
         ("twilio_verify", "SMS_AUTH_TOKEN", "FICTIONAL0", ""),
     ],
+    # The IDs file may hold nothing shaped like a key.
+    ids=["stripe-live", "stripe-test", "stripe-other", "postgrid-live", "postgrid-test", "twilio"],
 )
 def test_test_or_live_is_told_from_the_key_without_showing_it(service, name, value, mode):
     with credentials.candidate({name: value}):
@@ -148,7 +160,10 @@ def test_each_section_needs_the_permission_its_own_page_needs(officer):
     assert "books" in theirs and not theirs & {"server", "backups"}
     # A section the comparer may not see is not shown, though the file has it.
     result = _compare(sysadmin, _saved(officer))
-    assert {s.section.key for s in result.sections} == mine
+    left_out = {s.section.key for s in result.not_compared}
+    assert {s.section.key for s in result.sections} - left_out == mine
+    assert left_out == {s.key for s in sc.SECTIONS} - mine  # named, with no setting shown
+    assert not any(s.look or s.expected or s.same for s in result.not_compared)
     # One the file lacks is said to be left out, never counted as the same.
     result = _compare(officer, _saved(board))
     assert {"server", "backups"} == {s.section.key for s in result.not_compared}
@@ -199,10 +214,14 @@ def test_a_key_missing_on_one_side_is_one_row(officer):
 
 @pytest.mark.parametrize(
     ("section", "key", "on_live", "on_test"),
-    [(s, k, live, test) for (s, k), (live, test, _why) in sc.ONE_WAY.items()],
+    [
+        (s, k, live, test)
+        for (s, k), (live, tests, _why) in sc.ONE_WAY.items()
+        for test in ([tests] if isinstance(tests, str) else tests)
+    ],
 )
 def test_a_one_way_difference_is_expected_only_that_way_round(section, key, on_live, on_test):
-    live, test = ({"label": "x", "raw": v, "shown": v} for v in (on_live, on_test))
+    live, test = _pair(on_live, on_test)
     assert sc.why_expected(section, key, live, test, sc.HERE)
     assert sc.why_expected(section, key, test, live, sc.THERE)
     assert not sc.why_expected(section, key, test, live, sc.HERE)
@@ -210,7 +229,7 @@ def test_a_one_way_difference_is_expected_only_that_way_round(section, key, on_l
     assert not sc.why_expected(section, key, live, test, "")
 
 
-def test_what_differs_by_design_is_expected(officer, monkeypatch):
+def test_what_differs_by_design_is_expected(officer, mail_aside, monkeypatch):
     from core import env_appearance
 
     monkeypatch.setattr(env_appearance, "key", lambda: "development")
@@ -225,7 +244,7 @@ def test_what_differs_by_design_is_expected(officer, monkeypatch):
     assert server.look == []
 
 
-def test_a_newer_release_on_the_live_portal_needs_a_look(officer, settings):
+def test_a_newer_release_on_the_live_portal_needs_a_look(officer, mail_aside, settings):
     data = _saved(officer)
     settings.APP_RELEASE = "0.170.0"
     data["version"] = "0.171.0"
@@ -256,6 +275,291 @@ def test_the_live_portal_is_worked_out_or_said(officer):
     assert sc._live_side(here, {"site": "development"}, sc.HERE) == sc.HERE
 
 
+# --- The same on both, and still wrong --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value"),
+    [
+        (s, k, v)
+        for (s, k), (wrong, _why) in sc.WRONG_ON_TEST.items()
+        for v in ([wrong] if isinstance(wrong, str) else wrong)
+    ],
+)
+def test_real_money_or_mail_on_the_test_portal_is_wrong_whatever_live_has(section, key, value):
+    live, test = _pair(value, value)
+    assert sc.what_is_wrong(section, key, live, test, sc.HERE)
+    assert sc.what_is_wrong(section, key, live, test, sc.THERE)
+    assert sc.what_is_wrong(section, key, None, test, sc.HERE)  # only the test side has it
+    assert not sc.what_is_wrong(section, key, live, None, sc.HERE)
+    assert not sc.what_is_wrong(section, key, live, test, "")
+
+
+@pytest.mark.parametrize("value", [sc.TESTERS, sc.ONE_ADDRESS])
+def test_a_live_portal_whose_email_reaches_nobody_real_is_wrong(value):
+    a, b = _pair(value, value)
+    assert "does not reach" in sc.what_is_wrong("server", "mail_goes_to", a, b, sc.HERE)
+    ok, limited = _pair(sc.EVERYONE, value)
+    assert not sc.what_is_wrong("server", "mail_goes_to", ok, limited, sc.HERE)
+
+
+def test_the_same_live_setting_on_both_is_listed_with_the_reason(officer, monkeypatch, client):
+    from payments import providers
+
+    monkeypatch.setattr(providers, "live_allowed", lambda: True)
+    data = _saved(officer)
+    assert _section(_compare(officer, data), "services").look == []  # which is live isn't known
+    [row] = _section(_compare(officer, data, sc.HERE), "services").look
+    assert (row.here, row.there, row.why) == ("Allowed", "Allowed", sc.TEST_CAN_CHARGE)
+    client.force_login(officer)
+    assert sc.TEST_CAN_CHARGE in _upload(client, json.dumps(data), live="here").content.decode()
+
+
+def test_where_email_goes(settings, monkeypatch):
+    from comms import testmail
+    from core import environment
+
+    settings.EMAIL_REDIRECT_ALL_TO = ""
+    monkeypatch.setattr(testmail, "active", lambda: False)
+    assert sc._mail_goes_to() == sc.EVERYONE
+    monkeypatch.setattr(testmail, "active", lambda: True)
+    assert sc._mail_goes_to() == sc.TESTERS
+    monkeypatch.setattr(environment, "is_test", lambda: True)  # no test inbox set: no error
+    assert sc._mail_goes_to() == sc.ONE_ADDRESS
+
+
+# --- The chart of accounts ----------------------------------------------------------------
+
+
+def _accounts(*rows):
+    out = {}
+    for number, name, parent in rows:
+        out[f"account.{number}"] = {"label": f"Account {number}", "raw": name, "shown": name}
+        out[f"account.{number}.parent"] = {
+            "label": f"Account {number}: sits under",
+            "raw": parent,
+            "shown": parent or "Top",
+        }
+    return out
+
+
+def _books(officer, monkeypatch, here, there):
+    data = _saved(officer)
+    data["sections"]["books"] = there
+    real = sc._here
+
+    def mine(actor, salt):
+        about, problems = real(actor, salt)
+        about["sections"]["books"] = here
+        return about, problems
+
+    monkeypatch.setattr(sc, "_here", mine)
+    section = _section(_compare(officer, data), "books")
+    return [(d.label, d.here, d.there) for d in section.look]
+
+
+def test_an_account_on_one_side_only_or_with_another_name_is_shown(officer, monkeypatch):
+    here = _accounts(("5000", "Expenses", ""), ("5010", "Mowing", "5000"), ("5020", "Snow", "5000"))
+    there = _accounts(("5000", "Expenses", ""), ("5010", "Lawn care", "5000"))
+    assert _books(officer, monkeypatch, here, there) == [
+        ("Account 5010", "Mowing", "Lawn care"),
+        ("Account 5020", "Snow", "Not there"),
+    ]
+
+
+def test_an_account_under_another_number_is_matched_by_its_name(officer, monkeypatch):
+    """One row for the heading, and none for the account that sits under it."""
+    here = _accounts(("5000", "Upkeep", ""), ("5010", "Mowing", "5000"))
+    there = _accounts(("6000", "upkeep", ""), ("5010", "Mowing", "6000"))
+    assert _books(officer, monkeypatch, here, there) == [
+        ("Account Upkeep: number", "5000", "6000"),
+        ("Account 5000", "Upkeep", "upkeep"),
+    ]
+
+
+def test_two_accounts_of_one_name_are_never_guessed_at(officer, monkeypatch):
+    here = _accounts(("5010", "Repairs", ""))
+    there = _accounts(("6010", "Repairs", ""), ("6020", "Repairs", ""))
+    assert [r[0] for r in _books(officer, monkeypatch, here, there)] == [
+        "Account 5010",
+        "Account 6010",
+        "Account 6020",
+    ]
+
+
+def test_an_account_merged_on_one_portal_says_so(officer):
+    from ledger import chart
+    from ledger.models_chart import ChartAccount
+
+    chart.sync()
+    expense = next(
+        a.kind for a in ChartAccount.objects.filter(number__startswith="5", merged_into=None)
+    )
+    target = ChartAccount.objects.create(number="5981", name="Tree care", kind=expense)
+    source = ChartAccount.objects.create(number="5982", name="Shrub care", kind=expense)
+    data = _saved(officer)
+    assert data["sections"]["books"]["account.5982"]["shown"] == "Shrub care"
+    chart.merge(source, target, actor=officer)
+    rows = _section(_compare(officer, data), "books").look
+    assert [(d.label, d.here, d.there) for d in rows] == [
+        ("Account 5982", "Shrub care, merged into 5981 Tree care", "Shrub care")
+    ]
+
+
+# --- What is really in effect --------------------------------------------------------------
+
+
+def _read(section):
+    return sc.BY_KEY[section].collect(sc._Words("0" * 32))
+
+
+def test_the_monthly_assessment_is_the_dues_schedules(monkeypatch):
+    from ledger import services as ledger
+
+    monkeypatch.setattr(ledger, "monthly_assessment_cents", lambda month: 5200)
+    row = _read("rules")["dues.monthly_cents"]
+    assert row["raw"] == "5200" and "52" in row["shown"]
+
+
+def test_a_location_or_a_list_of_homes_is_never_readable(officer):
+    services.set_rule(key="weather.location", value="40.70, -79.80", citation="", actor=officer)
+    services.set_rule(key="tax.nonresidential_lots", value="12 40", citation="", actor=officer)
+    found = _read("rules")
+    for key in ("weather.location", "tax.nonresidential_lots"):
+        assert found[key]["raw"].startswith("w:")
+        assert found[key]["shown"].startswith("Text, ")
+
+
+def test_a_limit_the_board_cleared_is_not_its_default(officer):
+    from payments import costs
+
+    key = costs.cap_key(costs.BANK)
+    before = _read("rules")[key]
+    services.set_rule(key=key, value="", citation="", actor=officer)
+    after = _read("rules")[key]
+    assert after["shown"] == "No limit" and after["raw"] != before["raw"]
+
+
+def test_a_removed_picture_reads_none(officer):
+    from community.models import BrandLogo, LoginBackground
+
+    BrandLogo.objects.create(file="branding/a.png", uploaded_by=officer)
+    LoginBackground.objects.create(variant="phone", file="branding/b.jpg", uploaded_by=officer)
+    found = _read("community")
+    assert found["logo"]["shown"] == found["login_picture.phone"]["shown"] == "Set"
+    assert found["login_picture.desktop"]["shown"] == "None"
+    BrandLogo.objects.create(uploaded_by=officer)
+    LoginBackground.objects.create(variant="phone", uploaded_by=officer)
+    found = _read("community")
+    assert found["logo"]["shown"] == found["login_picture.phone"]["shown"] == "None"
+
+
+def test_an_unedited_letter_is_the_portals_own_wording(officer):
+    from community import welcome_letter
+    from ledger.models import LetterKind
+
+    found = _read("wording")
+    for key in (*(f"letter.{k}" for k in LetterKind.values), "welcome.owner", "welcome.household"):
+        assert found[key]["shown"].startswith("Text, "), key
+    subject, body, _row = welcome_letter.current(welcome_letter.HOUSEHOLD)
+    welcome_letter.save(
+        subject=subject, body=f"{body}\n\nMore.", actor=officer, kind=welcome_letter.HOUSEHOLD
+    )
+    after = _read("wording")
+    assert [k for k in found if found[k]["raw"] != after[k]["raw"]] == ["welcome.household"]
+
+
+def test_two_areas_of_one_name_are_both_compared_with_their_fees():
+    from community.models import CommonArea, CommonAreaKind, ReservationSettings
+
+    kind = CommonAreaKind.values[0]
+    CommonArea.objects.create(name="Pavilion", kind=kind, active=False)
+    area = CommonArea.objects.create(name="Pavilion", kind=kind, notes=NAMED)
+    ReservationSettings.objects.create(area=area, deposit_cents=10_000)
+    found = _read("places")
+    assert found["area.pavilion"]["shown"] == "Not in use"
+    assert found["area.pavilion #2"]["shown"] == "In use"
+    assert found["area.pavilion #2.deposit_cents"]["shown"] == "$100.00"
+    assert found["area.pavilion #2.fee_cents"]["shown"] == "None"
+    assert found["area.pavilion #2.notes"]["raw"].startswith("w:")
+
+
+def test_a_list_counts_and_still_tells_other_contents_apart():
+    words = sc._Words("0" * 32)
+    one = sc._listed(words, "Rules", [["Maple", 1], ["Birch", 2]], "rule", "rules")
+    same = sc._listed(words, "Rules", [["Birch", 2], ["Maple", 1]], "rule", "rules")
+    other = sc._listed(words, "Rules", [["Birch", 2], ["Cedar", 1]], "rule", "rules")
+    assert one == same and one["shown"] == other["shown"] == "2 rules"
+    assert one["raw"] != other["raw"]
+    assert sc._listed(words, "Rules", [["Maple", 1]], "rule", "rules")["shown"] == "1 rule"
+
+
+def test_an_amount_held_or_an_account_number_is_only_filled_in_or_blank(officer):
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    profile.resale_reserves_cents = 1_234_567
+    profile.resale_insurance_company = "Fictional Mutual"
+    profile.save()
+    found = _read("community")
+    assert found["resale_reserves_cents"]["raw"] == "1"
+    assert found["resale_reserves_cents"]["shown"] == "Filled in"
+    assert found["resale_insurance_cents"]["shown"] == "Blank"
+    assert found["resale_insurance_company"]["raw"].startswith("w:")
+    assert sc._filled("Last four digits", "4321")["raw"] == "1"
+    assert "4321" not in str(sc._filled("Last four digits", "4321"))
+
+
+# Fields of the models read field by field that are left out on purpose: who and
+# when, and links to this portal's own records. A new field must be compared,
+# or named here.
+WHO_AND_WHEN = {
+    "id",
+    "created_by",
+    "created_at",
+    "changed_by",
+    "changed_at",
+    "updated_by",
+    "updated_at",
+    "archived_by",
+    "archived_at",
+    "saved_by",
+    "saved_at",
+}
+
+
+@pytest.mark.parametrize(
+    ("model", "section", "left_out"),
+    [
+        ("community.CommonArea", "places", set()),
+        ("community.ReservationSettings", "places", set()),
+        ("arc.ArcProjectType", "arc", set()),
+        ("comms.InboxTopicAddress", "inbox", {"last_seen_at"}),
+        ("comms.InboxTag", "inbox", set()),
+        ("comms.InboxFilingRule", "inbox", {"item_id"}),
+        ("comms.InboxSavedReply", "inbox", {"title_key"}),
+        ("community.GuideEntry", "wording", {"checked_on", "check_months"}),
+        ("community.CommunityProfile", "community", None),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_every_field_of_a_setting_is_compared_or_left_out_on_purpose(model, section, left_out):
+    import inspect
+    import re
+
+    from django.apps import apps
+
+    names = {f.name for f in apps.get_model(model)._meta.concrete_fields} - WHO_AND_WHEN
+    if left_out is None:
+        assert names - set(_read(section)) == PROFILE_LEFT_OUT
+        return
+    read = set(re.findall(r"[a-z_]+", inspect.getsource(sc.BY_KEY[section].collect)))
+    assert names - read == left_out
+
+
+PROFILE_LEFT_OUT = set()
+
+
 # --- Hostile files --------------------------------------------------------------------------
 
 
@@ -273,6 +577,8 @@ def _broken():
         "a bad salt": {"salt": "zz"},
         "a bad date": {"made": "2026-99-99T00:00Z"},
         "a bad version": {"version": "1.0"},
+        "half a character in the address": {"address": "\ud800"},
+        "half a character in a setting": {"sections": {"x": {"a": {**item, "label": "\ud800"}}}},
         "a bad site": {"site": "elsewhere"},
         "sections not a map": {"sections": []},
         "an item with more": {"sections": {"features": {"a": {**item, "href": "x"}}}},
@@ -313,6 +619,22 @@ def test_a_broken_or_hostile_file_is_refused(good_file, what):
         assert str(refused.value) == sc.LOCKED_FILE
 
 
+def test_a_portal_with_no_known_release_still_compares(officer, mail_aside, settings, good_file):
+    assert sc._version("unknown") == sc._version("abc") == sc._version("1.2.x") == ()
+    assert sc.read_file(json.dumps({**good_file, "version": "unknown"}).encode())
+    data = _saved(officer)
+    _change(data, "server", "version", "abc")  # an edited file
+    settings.APP_RELEASE = "unknown"
+    result = _compare(officer, data, sc.HERE)
+    assert _labels(_section(result, "server").look) == ["Release"]
+
+
+def test_the_longest_chart_of_accounts_fits_the_file():
+    from ledger import books_config
+
+    assert sc.MAX_ITEMS > 5 * books_config.MAX_ACCOUNTS
+
+
 # --- The page -------------------------------------------------------------------------------
 
 
@@ -321,7 +643,9 @@ def _upload(client, text, **data):
     return client.post(reverse("config_compare"), {"step": "compare", "file": file, **data})
 
 
-def test_saving_and_comparing_through_the_page_changes_nothing_but_the_audit(client, officer):
+def test_saving_and_comparing_through_the_page_changes_nothing_but_the_audit(
+    client, officer, mail_aside
+):
     client.force_login(officer)
     assert client.get(reverse("config_compare")).status_code == 200
     saved = client.post(reverse("config_compare"), {"step": "save"})

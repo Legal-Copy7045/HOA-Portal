@@ -6,8 +6,8 @@
   <div class="page-head"><div><h1>Compare portals</h1>
     <p class="subtitle">See what is set differently on another portal, such as the test one. It changes nothing on either portal, and the two never connect to each other.</p></div></div>
   {% if result %}
-  <section class="card" data-testid="compare-result"><h2>{% if result.look %}{{ result.look }} difference{{ result.look|pluralize }} to look at{% else %}Nothing to look at{% endif %}</h2>
-    <p>{{ result.expected }} more {{ result.expected|pluralize:"is,are" }} expected, and {{ result.same }} setting{{ result.same|pluralize }} {{ result.same|pluralize:"is,are" }} the same.</p>
+  <section class="card" data-testid="compare-result"><h2>{% if result.look %}{{ result.look }} setting{{ result.look|pluralize }} to look at{% else %}Nothing to look at{% endif %}</h2>
+    <p>{{ result.expected }} difference{{ result.expected|pluralize }} {{ result.expected|pluralize:"is,are" }} expected, and {{ result.same }} setting{{ result.same|pluralize }} {{ result.same|pluralize:"is,are" }} the same.</p>
     <dl class="kv">
       <dt>This portal</dt><dd>{{ result.here.address }}, release {{ result.here.version }}{% if result.live == "here" %} (live){% endif %}</dd>
       <dt>Other portal</dt><dd>{{ result.there.address }}, release {{ result.there.version }}{% if result.live == "there" %} (live){% endif %}, saved {{ result.there.made_at|date:"M j, Y g:i A" }}</dd>
@@ -19,9 +19,9 @@
   {% for s in result.to_look_at %}
   <section class="card" data-testid="compare-look-{{ s.section.key }}"><h2>{{ s.section.title }} <span class="status tone-warning">{{ s.look|length }} to look at</span></h2>
     <div class="table-wrap"><table class="table stack-sm compare-table"><thead><tr><th>Setting</th><th>This portal</th><th>Other portal</th></tr></thead><tbody>
-    {% for d in s.look %}<tr><td>{{ d.label }}</td><td data-label="This portal">{{ d.here }}</td><td data-label="Other portal">{{ d.there }}</td></tr>{% endfor %}
+    {% for d in s.look %}<tr><td>{{ d.label }}{% if d.why %}<br><span class="small">{{ d.why }}</span>{% endif %}</td><td data-label="This portal">{{ d.here }}</td><td data-label="Other portal">{{ d.there }}</td></tr>{% endfor %}
     </tbody></table></div>
-    {% if s.section.key in links %}<p><a href="{% url s.section.page %}">Open {{ s.section.page_label }}</a> to change this portal's.</p>{% endif %}
+    {% if s.section.key in links %}<p><a href="{% url s.section.page %}">Open {{ s.section.page_label }}</a> on this portal.</p>{% endif %}
   </section>
   {% endfor %}
   {% if result.expected %}
@@ -47,6 +47,7 @@
     <p>Save it here to compare from the other portal instead.</p>
     <form method="post" data-download>{% csrf_token %}<div class="form-actions"><button class="secondary" type="submit" name="step" value="save">{% icon "download" %} Save this portal's settings</button></div></form>
     <details><summary>What the file holds</summary>
+      <p class="small">Only the settings your sign-in may see on this portal.</p>
       <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}</ul>
       <h3>Never in the file</h3>
       <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>

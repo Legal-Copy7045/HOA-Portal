@@ -252,7 +252,7 @@ class CompareForm(forms.Form):
             (settings_compare.THERE, "The other one"),
         ),
         required=False,
-        help_text="Used only to mark the differences to expect between a live and a test portal.",
+        help_text="Used to tell what is expected, and what is wrong, on a live or a test portal.",
     )
 
 

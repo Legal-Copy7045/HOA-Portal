@@ -4249,10 +4249,16 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Why not the D-CONFIG file**: it is made to fill a blank portal, so it carries the actual wording and optionally keys, needs a passphrase, and leaves out what matters most here (approval rules, board permissions, which services are connected, server settings, the release).
 
-**What the file holds**: values only of switches, numbers, dates, choices and set-up names. Free text (letters, help pages, addresses, notes, citations) can name a person, so it goes in as its length and an HMAC fingerprint under a random salt made for that one file: enough for "same" or "different". A service key is only set or missing, and test or live where its prefix or environment says so (Stripe, PostGrid, DocuPost, Click2Mail, USPS); a key is never shortened or fingerprinted. No people, homes, balances or records. With no secret in it the file needs no passphrase and no fresh check, and the board is not emailed.
+**What the file holds**: values only of switches, numbers, dates, choices and set-up names. Free text (letters, help pages, addresses, notes, citations) can name a person, so it goes in as its length and an HMAC fingerprint under a random salt made for that one file: enough for "same" or "different". A short number that a fingerprint would not hide (a bank account's last four digits, the resale certificate's amounts) is only filled in or blank. A service key is only set or missing, and test or live where its prefix or environment says so (Stripe, PostGrid, DocuPost, Click2Mail, USPS); a key is never shortened or fingerprinted. No people, homes, balances or records. With no secret in it the file needs no passphrase and no fresh check, and the board is not emailed.
 
 **Who**: `config.export` (board or sysadmin), and each section only for someone who may see it in the portal, on both sides. Saving and comparing are audited with counts only.
 
 **Expected differences** are named with a reason and folded away: address, kind of site, color, a service's own account names, a setting only the newer release has. Test or live keys, live payments, automatic installs, demo data and a newer release are expected one way round only (test on the test portal); the other way round needs a look. Before go-live both portals count as development sites, so the person can say which one is live.
+
+**The same on both can still be wrong.** Once it is known which portal is live, these are listed even when the two agree: a test portal with live payments allowed, a live Stripe, PostGrid, DocuPost or Click2Mail key, or email that reaches real people; and a live portal that allows demo data or whose email goes only to testers or one address.
+
+**Chart of accounts** (Steve, 2026-12-22: "Can it compare the COA too?"): accounts are matched by number, then by name when one with that name is left over on each side; shown are accounts only one portal has, another number, name, type and fund, parent heading, in use, expense line, and one merged into another. No balances or entries.
+
+**Amounts in effect**: the monthly assessment is the dues schedule's for the current month, not the recorded rule, and letters nobody has edited are compared by the wording the portal really sends.
 
 **Trade-offs**: for wording the page says that it differs, not how. Someone holding the file could test a guess at a short text against its fingerprint. A new kind of kept configuration must be classified (`COVERED`, `NOT_COMPARED`; tested against `core.keep_config.CONFIG_MODELS`).

@@ -16,8 +16,15 @@ Plain JSON, no passphrase, because nothing in it is a secret:
   never the words, which can name a person: only their length and a
   fingerprint salted with this file's own random salt, enough to say "same" or
   "different";
+* for a short number a fingerprint would not hide (a bank account's last four
+  digits, the resale certificate's amounts), only whether it is filled in;
 * for a service key, only whether it is set, and test or live where the
   portal can tell. A key is never shown, shortened or fingerprinted.
+
+Two sides that are the same can still be wrong: once it is known which portal
+is live, a test portal that can charge, mail or email real people, and a live
+one with test-only behavior, are listed too (``WRONG_ON_TEST``,
+``WRONG_ON_LIVE``).
 
 No people, homes, balances or records. Each section goes in only when the
 person saving the file may see it in the portal, and is compared only when the
@@ -55,7 +62,7 @@ KIND = "oak-creek-portal-settings"
 FORMAT = 1
 FILE_SUFFIX = ".portal-settings.txt"
 MAX_FILE_BYTES = 2 * 1024 * 1024
-MAX_ITEMS = 5000  # in one section
+MAX_ITEMS = 12_000  # in one section: five for each of the 2,000 accounts the books allow
 MAX_KEY, MAX_LABEL, MAX_RAW, MAX_SHOWN = 200, 300, 400, 400
 
 WRONG_FILE = "This is not a settings file saved from Compare portals."
@@ -86,6 +93,13 @@ def _yes(label: str, on: bool, yes: str = "On", no: str = "Off") -> dict:
     return _item(label, "1" if on else "0", yes if on else no)
 
 
+def _filled(label: str, value) -> dict:
+    """For a short number, which a fingerprint would not hide: only whether
+    there is one."""
+    blank = value is None or value == ""
+    return _yes(f"{label} (only whether it is filled in)", not blank, "Filled in", "Blank")
+
+
 class _Words:
     """Free text as a salted fingerprint: the same words give the same mark in
     one comparison, and the words are never in the file."""
@@ -102,7 +116,31 @@ class _Words:
         return _item(label, f"w:{mark}", f"Text, {count:,} character{'' if count == 1 else 's'}")
 
 
+def _listed(words: _Words, label: str, entries, one: str, many: str) -> dict:
+    """A list whose words can name a person: how many, and a mark for them all."""
+    lines = sorted(json.dumps(e, sort_keys=True, default=str) for e in entries)
+    count = len(lines)
+    return {**words(label, "\n".join(lines)), "shown": f"{count} {one if count == 1 else many}"}
+
+
 # --- What is read, section by section ---------------------------------------------------------
+
+
+EVERYONE, TESTERS, ONE_ADDRESS = "everyone", "testers", "one"
+MAIL_GOES_TO = {
+    EVERYONE: "The people it is for",
+    TESTERS: "Only testers",
+    ONE_ADDRESS: "One address, whoever it is for",
+}
+
+
+def _mail_goes_to() -> str:
+    from comms import testmail
+    from core import environment
+
+    if environment.is_test() or settings.EMAIL_REDIRECT_ALL_TO:
+        return ONE_ADDRESS
+    return TESTERS if testmail.active() else EVERYONE
 
 
 def _server(words: _Words) -> dict:
@@ -112,10 +150,11 @@ def _server(words: _Words) -> dict:
     status = UpdateStatus.objects.filter(pk=1).first()
     site, scheme = env_appearance.key(), env_appearance.site_default()
     seconds = settings.SESSION_COOKIE_AGE
+    mail_to = _mail_goes_to()
     return {
         "version": _item("Release", settings.APP_RELEASE),
         "address": _item("Address", settings.PORTAL_BASE_URL),
-        "site": _item("Kind of site", site, env_appearance.NAMES[site]),
+        "site": _item("Type of site", site, env_appearance.NAMES[site]),
         "stage": _item("Deployment stage", settings.DEPLOYMENT_STAGE),
         "scheme": _item("Site color scheme", scheme, palettes.BY_KEY[scheme].name),
         "auto_install": _yes("Install new releases by itself", _auto_install(status)),
@@ -126,9 +165,7 @@ def _server(words: _Words) -> dict:
             "r2" if file_store.on_r2() else "local",
             "Cloudflare R2" if file_store.on_r2() else "This server",
         ),
-        "mail_redirect": _yes(
-            "Every email sent to one address instead", bool(settings.EMAIL_REDIRECT_ALL_TO)
-        ),
+        "mail_goes_to": _item("Email goes to", mail_to, MAIL_GOES_TO[mail_to]),
         "scan": _item("Virus scanner for uploads", settings.DOCUMENT_SCANNER),
         "scan_required": _yes(
             "Uploads wait for a clean scan", settings.DOCUMENT_REQUIRE_CLEAN_SCAN
@@ -254,21 +291,35 @@ def _features(words: _Words) -> dict:
     return {f.key: _yes(f.label, bool(states.get(f.key, f.default))) for f in features.FEATURES}
 
 
-# A free-text rule whose recorded value is only digits, times and separators.
+MONTHLY_ASSESSMENT = "dues.monthly_cents"
+# A free-text rule whose recorded value is only digits, times and separators
+# goes in as it is, except where that is a place or a list of homes.
 _PLAIN_TEXT_VALUE = re.compile(r"[0-9:.,\s%\-]{1,40}")
 
 
 def _rules(words: _Words) -> dict:
     from community import rules
     from community.models import GoverningRule
+    from ledger import services as ledger
+    from payments import costs
 
+    hidden = rules.LOCATION_RULES | rules.LOT_NUMBER_RULES
+    # An empty limit the board recorded means "no limit", not the default.
+    limits = {costs.cap_key(method) for method in costs.METHODS}
     rows = {r.key: r for r in GoverningRule.objects.all()}
     out = {}
     for key, spec in rules.REGISTRY.items():
         row = rows.get(key)
         raw = row.value if row is not None and row.value != "" else rules.default_of(spec)
         label = f"{spec.group}: {spec.shown_label}"
-        if spec.kind != rules.TEXT or spec.choices or _PLAIN_TEXT_VALUE.fullmatch(raw or ""):
+        if key == MONTHLY_ASSESSMENT:
+            # The dues schedule decides the amount, not the recorded rule.
+            raw = str(ledger.monthly_assessment_cents(timezone.localdate()))
+        if key in limits and row is not None and row.value == "":
+            out[key] = _item(label, "cleared", "No limit")
+        elif spec.kind != rules.TEXT or (
+            key not in hidden and (spec.choices or _PLAIN_TEXT_VALUE.fullmatch(raw or ""))
+        ):
             out[key] = _item(label, raw, rules.value_display(spec, raw) or "Not set")
         else:
             out[key] = words(label, raw)
@@ -311,9 +362,11 @@ def _board_permissions(words: _Words) -> dict:
 
 def _community(words: _Words) -> dict:
     from community import config_transfer
+    from community.branding import VARIANTS
     from community.models import BrandLogo, CommunityProfile, LoginBackground
 
     p = CommunityProfile.get()
+    logo = BrandLogo.objects.first()  # the newest row; one with no file is "use the default"
     out = {
         "legal_name": _item("Legal name", p.legal_name),
         "short_name": _item("Short name", p.short_name),
@@ -324,43 +377,54 @@ def _community(words: _Words) -> dict:
         ),
         "clarity_enabled": _yes("Microsoft Clarity", p.clarity_enabled),
         "clarity_masking": _item("Microsoft Clarity masking", p.clarity_masking),
-        "logo": _yes("Logo", BrandLogo.objects.exclude(file="").exists(), "Set", "None"),
-        "login_picture": _yes(
-            "Sign-in page picture",
-            LoginBackground.objects.exclude(file="").exists(),
+        "logo": _yes("Logo", bool(logo and logo.file), "Set", "None"),
+    }
+    for variant in VARIANTS:
+        picture = LoginBackground.objects.filter(variant=variant).first()
+        out[f"login_picture.{variant}"] = _yes(
+            f"Sign-in page picture ({variant.label})",
+            bool(picture and picture.file),
             "Set",
             "None",
-        ),
-    }
+        )
     plain = {"legal_name", "short_name", "time_zone", "fiscal_year_start_month"}
     names = (*config_transfer.PROFILE_FIELDS, *config_transfer.LETTER_FIELDS)
     for name in (*names, "management_company_name", "clarity_project_id"):
         if name not in plain:
             title = str(CommunityProfile._meta.get_field(name).verbose_name)
             out[name] = words(title[:1].upper() + title[1:], getattr(p, name))
+    for f in CommunityProfile._meta.concrete_fields:
+        if f.name.startswith("resale_"):
+            title = f"Resale certificate: {f.verbose_name.removeprefix('resale ')}"
+            value = getattr(p, f.name)
+            # An amount of money the association holds never goes in the file.
+            out[f.name] = (
+                _filled(title, value) if f.name.endswith("_cents") else words(title, value)
+            )
     return out
 
 
 def _wording(words: _Words) -> dict:
     from arc.models import ApprovalNoticeVersion
-    from community import config_transfer
+    from community import config_transfer, welcome_letter
     from community import help as helpdocs
     from community.models_guide import GuideEntry
+    from ledger import letters
     from ledger.models import LetterKind
     from operations.volunteering_models import VolunteerTerms
 
     out = {}
-    kinds = dict(LetterKind.choices)
-    for t in config_transfer._letter_templates():
-        title = kinds[t["kind"]]
-        out[f"letter.{t['kind']}"] = words(title, f"{t['subject']}\n{t['body']}")
-        out[f"letter.{t['kind']}.certified"] = _yes(
-            f"{title}: certified mail", t["certified"], "Yes", "No"
-        )
-    welcome = config_transfer._welcome_letter()
-    out["welcome"] = words(
-        "Welcome letter", f"{welcome['subject']}\n{welcome['body']}" if welcome else ""
-    )
+    # The words the portal really sends: the board's, else its own default.
+    for kind, title in LetterKind.choices:
+        t = letters.template(kind)
+        out[f"letter.{kind}"] = words(title, f"{t.subject}\n{t.body}")
+        out[f"letter.{kind}.certified"] = _yes(f"{title}: certified mail", t.certified, "Yes", "No")
+    for kind, title in (
+        (welcome_letter.OWNER, "Welcome letter"),
+        (welcome_letter.HOUSEHOLD, "Welcome letter for household members and tenants"),
+    ):
+        subject, body, _version_row = welcome_letter.current(kind)
+        out[f"welcome.{kind}"] = words(title, f"{subject}\n{body}")
     notice = ApprovalNoticeVersion.objects.order_by("-saved_at", "-id").first()
     out["arc_approval"] = words("ARC approval wording", notice.text if notice else "")
     terms = VolunteerTerms.objects.order_by("-version").first()
@@ -375,7 +439,14 @@ def _wording(words: _Words) -> dict:
     for g in GuideEntry.objects.order_by("saved_at", "id"):
         newest[g.key] = g
     live = [g for g in newest.values() if not (g.removed or g.switched_off)]
-    out["guide"] = _item("Community guide answers", len(live))
+    names = ("key", "section", "question", "wordings", "values", "note", "runner", "link")
+    out["guide"] = _listed(
+        words,
+        "Community guide answers",
+        ([getattr(g, name) for name in names] for g in live),
+        "answer",
+        "answers",
+    )
     return out
 
 
@@ -431,18 +502,25 @@ def _mail(words: _Words) -> dict:
 
 def _places(words: _Words) -> dict:
     from community.models import CommonArea, ReservationSettings
+    from core.money import format_cents
 
     booking = {
         s.area_id: s for s in ReservationSettings.objects.select_related("area").order_by("pk")
     }
     out = {}
     for area in CommonArea.objects.order_by("name", "pk"):
-        key = f"area.{area.name.lower()}"[: MAX_KEY - 40]
-        out[key] = _yes(area.name, area.active, "In use", "Not in use")
+        name, first = area.name, f"area.{area.name.lower()}"
+        key, n = first, 1
+        while key in out:  # a retired area and a new one may share a name
+            n += 1
+            key, name = f"{first} #{n}", f"{area.name} (#{n} of this name)"
+        out[key] = _yes(name, area.active, "In use", "Not in use")
+        out[f"{key}.kind"] = _item(f"{name}: type", area.kind, area.get_kind_display())
+        out[f"{key}.notes"] = words(f"{name}: notes", area.notes)
         s = booking.get(area.pk)
         if s is None:
             continue
-        for name, item in _model_items(
+        for field_name, item in _model_items(
             s,
             (
                 "bookable",
@@ -454,8 +532,13 @@ def _places(words: _Words) -> dict:
                 "allow_tenants",
             ),
         ).items():
-            out[f"{key}.{name}"] = {**item, "label": f"{area.name}: {item['label']}"[:MAX_LABEL]}
-        out[f"{key}.terms"] = words(f"{area.name}: booking rules", s.terms)
+            out[f"{key}.{field_name}"] = {**item, "label": f"{name}: {item['label']}"[:MAX_LABEL]}
+        for field_name, title in (("fee_cents", "fee"), ("deposit_cents", "deposit")):
+            cents = getattr(s, field_name)
+            shown = "None" if cents is None else format_cents(cents)
+            out[f"{key}.{field_name}"] = _item(f"{name}: {title}", cents, shown)
+        out[f"{key}.terms"] = words(f"{name}: booking rules", s.terms)
+        out[f"{key}.citation"] = words(f"{name}: citation", s.citation)
     return out
 
 
@@ -473,7 +556,14 @@ def _arc(words: _Words) -> dict:
             f"{t.permit_rule}{size}{unit}",
             f"{t.get_permit_rule_display() if t.permit_rule else 'Not decided'}{size}{unit}",
         )
-        out[f"{key}.guidance"] = words(f"{t.name}: guidance", t.guidance)
+        out[f"{key}.sort_order"] = _item(f"{t.name}: place in the list", t.sort_order)
+        for field_name, title in (
+            ("guidance", "guidance"),
+            ("citation", "citation"),
+            ("permit_note", "permit note"),
+            ("permit_citation", "permit citation"),
+        ):
+            out[f"{key}.{field_name}"] = words(f"{t.name}: {title}", getattr(t, field_name))
     return out
 
 
@@ -490,13 +580,18 @@ def _inbox(words: _Words) -> dict:
         out[f"{key}.arc"] = _yes(
             f"Topic address {a.local_part}@: ARC reviewers see it", a.arc_reviewers_see, "Yes", "No"
         )
+        out[f"{key}.label"] = words(f"Topic address {a.local_part}@: label", a.label)
     for t in InboxTag.objects.order_by("name_key"):
         out[f"tag.{t.name_key}"] = _yes(f"Tag {t.name}", t.active, "In use", "Archived")
-    out["filing_rules"] = _item(
-        "Filing rules in use", InboxFilingRule.objects.filter(active=True).count()
+        out[f"tag.{t.name_key}.description"] = words(f"Tag {t.name}: description", t.description)
+    rules = InboxFilingRule.objects.filter(active=True)
+    names = ("name", "match", "value", "tag__name_key", "precheck", "item_kind")
+    out["filing_rules"] = _listed(
+        words, "Filing rules in use", rules.values_list(*names), "rule", "rules"
     )
-    out["saved_replies"] = _item(
-        "Saved replies in use", InboxSavedReply.objects.filter(active=True).count()
+    replies = InboxSavedReply.objects.filter(active=True)
+    out["saved_replies"] = _listed(
+        words, "Saved replies in use", replies.values_list("title", "body"), "reply", "replies"
     )
     return out
 
@@ -504,6 +599,7 @@ def _inbox(words: _Words) -> dict:
 def _books(words: _Words) -> dict:
     from ledger import services as ledger
     from ledger.books_config import BooksConfigError
+    from ledger.models_chart import ChartAccount
 
     try:
         books = ledger.books_config()
@@ -517,6 +613,14 @@ def _books(words: _Words) -> dict:
         out[f"{key}.parent"] = _item(f"{name}: sits under", a["parent"] or "", a["parent"] or "Top")
         out[f"{key}.active"] = _yes(name + ": in use", a["active"], "Yes", "No")
         out[f"{key}.line"] = _yes(name + ": expense line", a["expense_line"], "Yes", "No")
+    merged = ChartAccount.objects.exclude(merged_into=None).exclude(number=None)
+    for account in merged.select_related("merged_into"):
+        into = account.merged_into
+        out[f"account.{account.number}"] = _item(
+            f"Account {account.number}",
+            f"merged:{into.number or into.name}",
+            f"{account.name}, merged into {into.label}",
+        )
     for key, number in books["account_mapping"].items():
         out[f"mapping.{key}"] = _item(f"Posts to: {key.replace('_', ' ')}", number)
     for c in books["categories"]:
@@ -527,13 +631,12 @@ def _books(words: _Words) -> dict:
         out[f"{key}.active"] = _yes(f"{name}: in use", c["active"], "Yes", "No")
     for b in books["bank_accounts"]:
         shown = f"{b['fund']}, account {b['account']}{', main account' if b['primary'] else ''}"
-        out[f"bank.{b['name'].lower()}"[:MAX_KEY]] = _item(f"Bank account {b['name']}", shown)
+        key, name = f"bank.{b['name'].lower()}"[: MAX_KEY - 20], f"Bank account {b['name']}"
+        out[key] = _item(name, shown)
+        out[f"{key}.institution"] = words(f"{name}: bank", b["institution"])
+        out[f"{key}.last_four"] = _filled(f"{name}: last four digits", b["last_four"])
     # The rules' words can name a payer: how many, and whether they are the same.
-    rules = sorted(json.dumps(r, sort_keys=True) for r in books["coding_rules"])
-    mark = words("Coding rules", "\n".join(rules))
-    count = len(rules)
-    mark["shown"] = f"{count} rule{'' if count == 1 else 's'}"
-    out["coding_rules"] = mark
+    out["coding_rules"] = _listed(words, "Coding rules", books["coding_rules"], "rule", "rules")
     return out
 
 
@@ -606,9 +709,9 @@ SECTIONS: tuple[Section, ...] = (
         "Community details and letterhead",
         _community,
         (PERMISSION,),
-        "letters_settings",
-        "Letters and certificates",
-        "letters.manage",
+        "community_settings",
+        "Community settings",
+        "lot.view_all",
         True,
     ),
     Section(
@@ -616,9 +719,9 @@ SECTIONS: tuple[Section, ...] = (
         "Letters, help pages and other wording",
         _wording,
         (PERMISSION,),
-        "letters_settings",
-        "Letters and certificates",
-        "letters.manage",
+        "settings_hub",
+        "Settings",
+        PERMISSION,
     ),
     Section(
         "mail",
@@ -852,6 +955,10 @@ def _refuse_constant(_name):
 def _string(value, limit: int) -> str:
     if not isinstance(value, str) or len(value) > limit or "\x00" in value:
         raise CompareError(WRONG_FILE)
+    try:
+        value.encode("utf-8")  # JSON can carry half a character, which no page can show
+    except UnicodeEncodeError as exc:
+        raise CompareError(WRONG_FILE) from exc
     return value
 
 
@@ -898,7 +1005,8 @@ def read_file(raw: bytes) -> dict:
     except ValueError as exc:
         raise CompareError(WRONG_FILE) from exc
     _string(data["address"], MAX_RAW)
-    if not re.fullmatch(r"\d{1,4}\.\d{1,4}\.\d{1,4}|dev", _string(data["version"], 20)):
+    # A portal whose VERSION can't be read says "unknown".
+    if _string(data["version"], 20) != "unknown" and not _version(data["version"]):
         raise CompareError(WRONG_FILE)
     if _string(data["site"], 20) not in env_appearance.NAMES:
         raise CompareError(WRONG_FILE)
@@ -926,7 +1034,7 @@ class Difference:
     label: str
     here: str
     there: str
-    why: str = ""  # why it is expected; "" when it needs a look
+    why: str = ""  # why it is expected, or what is wrong; "" for a plain difference
 
 
 @dataclass
@@ -971,11 +1079,12 @@ class Comparison:
 
 
 OWN_ADDRESS = "Each portal has its own address."
-OWN_KIND = "The live portal and the test portal are different kinds of site."
+OWN_KIND = "The live portal and the test portal are not the same type of site."
 OWN_COLOR = "The test portal uses another color so the two are easy to tell apart."
 TEST_ONLY = "Only a test portal may do this."
 OWN_ACCOUNT = "Each portal may use its own account or address with this service."
 LIVE_ONLY = "Only the live portal takes real payments or mails real letters."
+LIVE_ONLY_USPS = "Only the live portal follows real mail."
 TEST_FIRST = "New releases go to the test portal first."
 OTHER_RELEASE = "The two portals run different releases, and only one of them has this setting."
 
@@ -990,12 +1099,14 @@ ALWAYS_EXPECTED = {
 ONE_WAY = {
     ("server", "auto_install"): ("0", "1", TEST_ONLY),
     ("server", "demo_allowed"): ("0", "1", TEST_ONLY),
-    ("server", "mail_redirect"): ("0", "1", TEST_ONLY),
+    ("server", "mail_goes_to"): (EVERYONE, (TESTERS, ONE_ADDRESS), TEST_ONLY),
+    ("server", "seat_second"): ("1", "0", "The live portal always needs it."),
     ("services", "payments_live"): ("1", "0", LIVE_ONLY),
     ("services", "stripe.mode"): (LIVE_KEY, TEST_KEY, LIVE_ONLY),
     ("services", "postgrid.mode"): (LIVE_KEY, TEST_KEY, LIVE_ONLY),
     ("services", "docupost.mode"): (LIVE_KEY, TEST_KEY, LIVE_ONLY),
     ("services", "click2mail.CLICK2MAIL_ENVIRONMENT"): ("production", "staging", LIVE_ONLY),
+    ("services", "usps.USPS_IV_ENVIRONMENT"): ("production", "cat", LIVE_ONLY_USPS),
     ("services", "test_box.TEST_BOX_PUBLIC_KEY"): ("1", "0", "Pasted on the live portal only."),
     ("services", "test_box.PRODUCTION_COPY_PUBLIC_KEY"): (
         "0",
@@ -1005,8 +1116,38 @@ ONE_WAY = {
 }
 
 
+# Wrong on that portal whatever the other one has, so listed even when both are
+# the same: real money or real mail from the test portal, and test-only
+# behavior on the live one.
+TEST_CAN_CHARGE = "The test portal could take real payments."
+TEST_CAN_MAIL = "The test portal could mail real letters."
+WRONG_ON_TEST = {
+    ("services", "payments_live"): ("1", TEST_CAN_CHARGE),
+    ("services", "stripe.mode"): (LIVE_KEY, TEST_CAN_CHARGE),
+    ("services", "postgrid.mode"): (LIVE_KEY, TEST_CAN_MAIL),
+    ("services", "docupost.mode"): (LIVE_KEY, TEST_CAN_MAIL),
+    ("services", "click2mail.CLICK2MAIL_ENVIRONMENT"): ("production", TEST_CAN_MAIL),
+    ("server", "mail_goes_to"): (EVERYONE, "The test portal could email real people."),
+}
+WRONG_ON_LIVE = {
+    ("server", "demo_allowed"): ("1", "The live portal still allows demo data."),
+    ("server", "mail_goes_to"): (
+        (TESTERS, ONE_ADDRESS),
+        "The live portal's email does not reach the people it is for.",
+    ),
+}
+
+
+def _is(item: dict | None, wanted: str | tuple[str, ...]) -> bool:
+    values = (wanted,) if isinstance(wanted, str) else wanted
+    return item is not None and item["raw"] in values
+
+
+_RELEASE = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}", re.ASCII)
+
+
 def _version(text: str) -> tuple[int, ...]:
-    return tuple(int(p) for p in text.split(".")) if text != "dev" else ()
+    return tuple(int(p) for p in text.split(".")) if _RELEASE.fullmatch(text) else ()
 
 
 HERE, THERE = "here", "there"
@@ -1027,6 +1168,19 @@ def _live_side(here: dict, there: dict, said: str = "") -> str:
     return HERE if here["site"] == live else THERE
 
 
+def what_is_wrong(section: str, key: str, a: dict | None, b: dict | None, live: str) -> str:
+    """What is wrong with a setting on the portal that has it, or "". Needs to
+    know which portal is live."""
+    if not live:
+        return ""
+    on_live, on_test = (b, a) if live == THERE else (a, b)
+    for item, table in ((on_test, WRONG_ON_TEST), (on_live, WRONG_ON_LIVE)):
+        wrong = table.get((section, key))
+        if wrong and _is(item, wrong[0]):
+            return wrong[1]
+    return ""
+
+
 def why_expected(section: str, key: str, a: dict | None, b: dict | None, live: str) -> str:
     """Why a difference is expected, or "" when it needs a look. ``a`` is this
     portal's setting and ``b`` the other's; ``live`` as :func:`_live_side`."""
@@ -1037,10 +1191,11 @@ def why_expected(section: str, key: str, a: dict | None, b: dict | None, live: s
     if (section, key) in ONE_WAY:
         on_live, on_test, why = ONE_WAY[(section, key)]
         first, second = (b, a) if live == THERE else (a, b)
-        return why if live and (first["raw"], second["raw"]) == (on_live, on_test) else ""
+        return why if live and _is(first, on_live) and _is(second, on_test) else ""
     if section == "server" and key == "version" and live:
         first, second = (b, a) if live == THERE else (a, b)
-        return TEST_FIRST if _version(second["raw"]) > _version(first["raw"]) else ""
+        old, new = _version(first["raw"]), _version(second["raw"])
+        return TEST_FIRST if old and new > old else ""
     # An account name, sender or bucket: a service's own free text.
     if section == "services" and a["raw"].startswith("w:") and b["raw"].startswith("w:"):
         return OWN_ACCOUNT
@@ -1069,6 +1224,50 @@ def _told_by_its_item(key: str, mine: dict, theirs: dict) -> bool:
     return False
 
 
+_ACCOUNT = re.compile(r"account\.[^.]+")
+SAME_NAME = "The same name on both, under another number."
+
+
+def _by_name(mine: dict, theirs: dict) -> tuple[dict, list[Difference]]:
+    """The other portal's books with its accounts under this portal's numbers
+    where only the number differs, and those renumbered accounts. Accounts are
+    matched by number first; one left over on each side with the same name (and
+    no other of that name) is the same account."""
+
+    def left_over(books: dict, other: dict) -> dict[str, list[str]]:
+        names: dict[str, list[str]] = {}
+        for key, item in books.items():
+            merged = item["raw"].startswith("merged:")
+            if _ACCOUNT.fullmatch(key) and key not in other and not merged:
+                names.setdefault(" ".join(item["raw"].lower().split()), []).append(key)
+        return names
+
+    here, there = left_over(mine, theirs), left_over(theirs, mine)
+    renamed = {
+        there[name][0]: keys[0]
+        for name, keys in here.items()
+        if len(keys) == 1 and len(there.get(name, [])) == 1
+    }
+    numbers = {a.partition(".")[2]: b.partition(".")[2] for a, b in renamed.items()}
+    out = {}
+    for key, item in theirs.items():
+        head = ".".join(key.split(".")[:2])
+        if key.startswith("mapping.") or (head != key and key.endswith(".parent")):
+            # These name an account by its number: the renumbered one is the same.
+            item = {**item, "raw": numbers.get(item["raw"], item["raw"])}
+        out[renamed.get(head, head) + key[len(head) :]] = item
+    rows = [
+        Difference(
+            f"Account {mine[b]['shown']}: number",
+            numbers[a.partition(".")[2]],
+            a.partition(".")[2],
+            SAME_NAME,
+        )
+        for a, b in renamed.items()
+    ]
+    return out, rows
+
+
 def compare(*, actor, raw: bytes, live: str = "", request=None) -> Comparison:
     """This portal's settings beside a file saved on another portal."""
     policy.require(actor, PERMISSION, request=request)
@@ -1090,8 +1289,15 @@ def compare(*, actor, raw: bytes, live: str = "", request=None) -> Comparison:
             )
             continue
         mine, theirs = here["sections"][section.key], there["sections"][section.key]
+        if section.key == "books":
+            theirs, renumbered = _by_name(mine, theirs)
+            result.look.extend(renumbered)
         for key in [*mine, *(k for k in theirs if k not in mine)]:
             a, b = mine.get(key), theirs.get(key)
+            wrong = what_is_wrong(section.key, key, a, b, live)
+            if wrong:
+                result.look.append(Difference((a or b)["label"], *_sides(a, b), wrong))
+                continue
             if a and b and a["raw"] == b["raw"]:
                 result.same += 1
                 continue
@@ -1104,6 +1310,12 @@ def compare(*, actor, raw: bytes, live: str = "", request=None) -> Comparison:
             label = (a or b)["label"]
             diff = Difference(label, *_sides(a, b), why)
             (result.expected if why else result.look).append(diff)
+    seen = {r.section.key for r in results}
+    results += [
+        SectionResult(s, problem="It is in the file, but you may not see these settings here.")
+        for s in SECTIONS
+        if s.key in there["sections"] and s.key not in seen
+    ]
     result = Comparison(here, there, results, live)
     _audit(
         "config.compared",
