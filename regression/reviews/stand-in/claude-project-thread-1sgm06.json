@@ -426,7 +426,8 @@
    "title": "A held yearly charge is still sent after the payer switched to monthly payments",
    "file": "payments/autopay.py",
    "line": 2087,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1502",
@@ -434,7 +435,8 @@
    "title": "Closing a held charge uses up the month's only try, so a month still owed is never charged and nobody is told",
    "file": "payments/autopay.py",
    "line": 2067,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1503",
@@ -442,7 +444,8 @@
    "title": "A yearly charge the board approved and that is then closed unsent leaves all twelve months uncharged",
    "file": "payments/autopay.py",
    "line": 1108,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1504",
@@ -450,7 +453,8 @@
    "title": "A held charge is still sent to the card or bank of a person who can no longer pay for the home",
    "file": "payments/autopay.py",
    "line": 2084,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1505",
@@ -458,7 +462,8 @@
    "title": "The audit action payments.autopay_not_sent is listed twice",
    "file": "audit/actions.py",
    "line": 3085,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1552",
@@ -466,7 +471,8 @@
    "title": "A held charge closed as not due can leave the month unpaid with nobody told",
    "file": "payments/autopay.py",
    "line": 2101,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1553",
@@ -474,7 +480,8 @@
    "title": "After a large yearly charge is closed unsent, its months are not charged monthly as the code says",
    "file": "payments/autopay.py",
    "line": 1108,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1554",
@@ -482,7 +489,8 @@
    "title": "A held charge is still sent after the person whose card it is can no longer pay for the home",
    "file": "payments/autopay.py",
    "line": 2074,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   },
   {
    "id": "SIR-1555",
@@ -490,7 +498,9 @@
    "title": "The week for a held charge is counted from when it was first tried, not from the due day owners are told",
    "file": "payments/autopay.py",
    "line": 2081,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "at most a few days more; still only when owed",
+   "issue": "#452"
   },
   {
    "id": "SIR-1556",
@@ -498,7 +508,8 @@
    "title": "The new audit action payments.autopay_not_sent is listed twice",
    "file": "audit/actions.py",
    "line": 3086,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "fixed in 909b4b9"
   }
  ]
 }
