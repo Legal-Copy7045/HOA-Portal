@@ -245,6 +245,9 @@ LOT_WORDS = re.compile(
     rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
+_LENGTH_AFTER = re.compile(r"\s+(?:feet|foot|yards?|miles?|acres?|inch(?:es)?)\b", re.I)
+# "lot twelve and a hundred feet from the road" still names the lot.
+_LISTED = re.compile(r"\b(?:and|or|to|through)\b|[,&]", re.I)
 _COUNT_AFTER = re.compile(rf"\s+(?:{_NOT_A_LOT_AFTER})\b", re.I)
 # A count is one plain number word ("two doors down"); a compound ("forty one"), a digit or
 # the end of a range never is (release 0.145 review SIR-010, SIR-510, SIR-511).
@@ -259,7 +262,10 @@ def _lot_words(m: re.Match) -> str:
     #308), and in a list only a last plain number word joined by "and", a comma, "&" or "or"
     is spared ("lot twelve and two other homes"). Anything else goes whole: a lot number
     never reaches the AI to keep a count readable (release 0.145 reviews SIR-001, SIR-505,
-    SIR-010, SIR-510)."""
+    SIR-010, SIR-510). A distance is no house number ("my house a hundred feet from
+    the road"; stand-in SIR-5956)."""
+    if _LENGTH_AFTER.match(m.string, m.end()) and not _LISTED.search(m.group(0)):
+        return m.group(0)
     if not _COUNT_AFTER.match(m.string, m.end()):
         return f"{m.group(1)} {REMOVED}"
     numbers = m.group(0)[len(m.group(1)) :]

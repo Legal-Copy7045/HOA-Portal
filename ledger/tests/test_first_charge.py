@@ -396,3 +396,39 @@ def test_a_former_owners_balance_is_held_too(w):
     assert "takes no payments until April 1, 2027" in s.status
     # From the day on, the policy's steps are offered.
     assert "takes no payments" not in former_owners.standing(account, FIRST).status
+
+
+def test_no_late_fee_for_a_charge_that_fell_late_before_the_portal_took_payments(w):
+    """Stand-in SIR-5951: the fee was due on the very first day it could be paid."""
+    march, april = datetime.date(2027, 3, 1), datetime.date(2027, 4, 17)
+    assert go_live.late_fee_waived(march, datetime.date(2027, 3, 17), FIRST)
+    assert go_live.late_fee_waived(march, FIRST, april)
+    assert not go_live.late_fee_waived(march, FIRST + datetime.timedelta(days=1), april)
+    assert not go_live.late_fee_waived(FIRST, april, april)
+
+
+def test_a_former_owners_notice_asks_only_for_what_is_not_held(w, monkeypatch):
+    """Stand-in SIR-5952: the letter demanded the held opening balance too."""
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger import former_owners
+
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"])
+    today = timezone.localdate()
+    held, asked = today - datetime.timedelta(days=60), today - datetime.timedelta(days=40)
+    for on, cents in ((held, 30_000), (asked, 5_000)):
+        services.post_charge(
+            lot=w["lot"],
+            kind="other_charge",
+            amount_cents=cents,
+            description="A charge",
+            posted_on=on,
+            actor=SYSTEM,
+            reference=f"held-test:{cents}",
+        )
+    monkeypatch.setattr(go_live, "is_held", lambda on, _today=None: on == held)
+    s = former_owners.standing(account)
+    assert s.past_due_cents == 35_000 and s.asked_cents == 5_000
+    _subject, body, _certified = former_owners.notice_words(s, former_owners.NOTICES[0])
+    assert "$50.00" in body and "$350.00" not in body

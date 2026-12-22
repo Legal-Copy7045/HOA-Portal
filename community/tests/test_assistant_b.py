@@ -370,6 +370,11 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
     assert "two" not in text and "hundred" not in text and "birch" not in text
     text = assistant.scrub("I bought my house twenty-two years ago", register=([], [], []))
     assert "-two" not in text and "years ago" in text
+    # A distance is no house number, but a lot named before it still goes (SIR-5956).
+    kept = "Can the fence at my house a hundred feet from the road stay?"
+    assert assistant.scrub(kept, register=([], [], [])) == kept
+    text = assistant.scrub("my lot twelve and a hundred feet of fence", register=([], [], []))
+    assert "twelve" not in text
 
 
 def test_the_manager_gets_settings_but_never_approval_rules(on):

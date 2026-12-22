@@ -756,3 +756,21 @@ def test_a_member_who_voted_in_a_closed_vote_is_not_marked_not_present(w):
     with pytest.raises(live_meeting.LiveMeetingError, match="voted at this meeting"):
         live_meeting.refuse_not_present_after_voting(m, member)
     live_meeting.refuse_not_present_after_voting(m, b[2].person.pk)
+
+
+def test_a_disputed_phone_vote_never_proves_the_member_was_there(w):
+    """Stand-in SIR-5902: the chair marked the wrong member present by phone."""
+    b = w["board"]
+    m, c = _running(w, present=2)
+    person = b[2].person
+    live_meeting.mark_present_by_phone(m, person, actor=b[0])
+    item = _item(m, b[0], title="A phone vote")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
+    _post(c[0], m, "close_vote")
+    with pytest.raises(live_meeting.LiveMeetingError, match="voted at this meeting"):
+        live_meeting.refuse_not_present_after_voting(m, person.pk)
+    (vote,) = live_meeting.phone_votes_to_answer(b[2])
+    live_meeting.answer_phone_vote(vote.pk, confirmed=False, note="I was not there", actor=b[2])
+    live_meeting.refuse_not_present_after_voting(m, person.pk)

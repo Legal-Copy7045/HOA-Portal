@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import time
+from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -964,6 +965,51 @@ def test_no_retry_date_is_promised_while_the_board_has_the_second_try(client, aw
         assert autopay._retry_on(st) == max(due, autopay._today())
         _second_try_review(yearly)
         assert autopay._retry_on(st) is None
+
+
+def test_no_retry_is_promised_once_it_is_paid_by_hand(client, aw, monkeypatch):
+    """Stand-in SIR-5953."""
+    from core.scoping import system_access
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    attempt = _unsent(aw, monkeypatch)
+    autopay._failed(attempt, "insufficient_funds")
+    with system_access("t"):
+        st = autopay.state(attempt.account_id)
+        assert autopay._retry_on(st) is not None
+        monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 0)
+        assert autopay._retry_on(st) is None
+
+
+def test_a_cheaper_method_after_the_boards_approval_keeps_the_retry_date(client, aw, monkeypatch):
+    """Stand-in SIR-5954: only more than the board approved goes back to it."""
+    import dataclasses
+
+    from core.scoping import system_access
+    from payments.models import AutopayReview
+
+    st, yearly = _declined_year(client, aw, monkeypatch)
+    failure = autopay.AutopayEvent.objects.unscoped("t").get(attempt=yearly, kind="failed")
+    st = dataclasses.replace(st, last_failure=failure)
+    monkeypatch.setattr(autopay, "review_cents", lambda: 0)
+    with system_access("t"):
+        review = _second_try_review(yearly, outcome="approved")
+        rows = AutopayReview.objects.filter(pk=review.pk)
+        assert rows.get().created_at > failure.created_at
+        monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 1_000)
+        # The decline as it stands when it came after the board's approval.
+        after = SimpleNamespace(
+            attempt=failure.attempt,
+            code=failure.code,
+            account_id=failure.account_id,
+            created_at=review.created_at + datetime.timedelta(seconds=1),
+        )
+        earlier = dataclasses.replace(st, last_failure=after)
+        assert autopay._retry_on(earlier) is None  # $10.00, and the board approved $1.03
+        monkeypatch.setattr(autopay, "_still_to_pay", lambda _attempt, _st: 100)
+        monkeypatch.setattr(autopay.fees, "surcharge", lambda base, method: 0)
+        assert autopay._retry_on(earlier) is not None
 
 
 def test_a_new_method_still_shows_the_second_try(client, aw, monkeypatch):

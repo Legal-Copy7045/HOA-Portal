@@ -1533,7 +1533,7 @@ def test_closing_the_homes_older_pages_is_audited(on):
     pay_codes.start(row, "bank")
     first, second = _checkouts()
     (event,) = _closed_pages()
-    assert event.metadata["closed_ids"] == [first.pk]
+    assert event.metadata["closed_ids"] == str(first.pk)
     assert event.metadata["checkout_id"] == second.pk and event.metadata["refused"] is False
 
 
@@ -1544,7 +1544,7 @@ def test_a_refused_start_is_audited_with_its_own_page(on, monkeypatch):
         pay_codes.start(row, "debit")
     (mine,) = _checkouts()
     (event,) = _closed_pages()
-    assert event.metadata["closed_ids"] == [mine.pk] and event.metadata["refused"] is True
+    assert event.metadata["closed_ids"] == str(mine.pk) and event.metadata["refused"] is True
 
 
 def test_a_newer_start_whose_page_fails_leaves_the_older_page_open(on, monkeypatch):

@@ -562,7 +562,7 @@ def _only_the_newest(mine: PendingCheckout, *, livemode: bool, request=None) -> 
             metadata={
                 "lot_id": mine.lot_id,
                 "checkout_id": mine.pk,
-                "closed_ids": closed,
+                "closed_ids": " ".join(str(pk) for pk in closed),
                 "refused": bool(refusal),
             },
         )

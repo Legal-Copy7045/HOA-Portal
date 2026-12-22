@@ -2939,6 +2939,16 @@ def _monthly_after_credit(account, monthly: int) -> int:
     return max(monthly - _credit_and_on_the_way(account.lot_id, account.pk), 0)
 
 
+def _still_to_pay(attempt: AutopayAttempt, st: State) -> int:
+    """What a second try of this attempt would charge, before any fee (as ``_charge``)."""
+    lot_id, account_id = attempt.lot_id, attempt.account_id
+    if attempt.schedule == ANNUAL:
+        return annual_amount(lot_id, account_id, attempt.covers_from, attempt.covers_through)[1]
+    if st.pays_installments:
+        return month_amount(lot_id, account_id, attempt.period, installments=True)[1]
+    return amount_for(lot_id, account_id, attempt.period)[1]
+
+
 def _retry_on(st: State) -> datetime.date | None:
     failure = st.last_failure or st.earlier_failure
     if failure is None or failure.attempt is None or failure.attempt.try_number != 1:
@@ -2955,12 +2965,17 @@ def _retry_on(st: State) -> datetime.date | None:
         account_id=failure.account_id, period=failure.attempt.period, try_number=2
     ).exists():
         return None
+    base = _still_to_pay(failure.attempt, st)
+    if base < flow.MIN_CENTS:
+        return None  # paid by hand since: nothing is tried again (SIR-5953)
     review = AutopayReview.objects.filter(
         account_id=failure.account_id, period=failure.attempt.period
     ).first()
+    # As ``_charge``: only more than the board approved goes back to it (SIR-5954).
+    most = max(review_cents(), review.total_cents) if review is not None else 0
     if review is not None and (
         review.created_at > failure.created_at
-        or (st.method and review.method != _surcharge_method(st.method))
+        or (st.method and base + fees.surcharge(base, _surcharge_method(st.method)) > most)
     ):
         return None  # the board's review says what happens next (SIR-5403)
     due = timezone.localdate(failure.created_at) + datetime.timedelta(days=RETRY_DAYS)

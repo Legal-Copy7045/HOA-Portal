@@ -140,6 +140,7 @@ class Standing:
     balance_cents: int
     since: datetime.date | None
     days_past_due: int
+    asked_cents: int = 0  # past due and not held at go-live: what a notice may ask for
     emailed: list = field(default_factory=list)  # [(person, [addresses])]
     posted: list = field(default_factory=list)  # [(person, address)]: every one with an address
     no_address: list = field(default_factory=list)  # neither an address nor email notices
@@ -203,6 +204,7 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     s.status = "Former owner: balance due"
     # Balances held at go-live get no notice here either (stand-in SIR-4505).
     asked = [(on, cents) for on, cents in late if not go_live.is_held(on, today)]
+    s.asked_cents = sum(cents for _on, cents in asked)
     if owed > 0 and not asked:
         s.status = go_live.paused_words(
             today, go_live.soonest_held(account.lot_id, today, account=account.pk) or since
@@ -210,7 +212,7 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
         return s
     if owed <= 0 or not collection_policy.active():
         return s
-    owed, since = sum(c for _on, c in asked), min(on for on, _c in asked)
+    owed, since = s.asked_cents, min(on for on, _c in asked)
     minimum = rule(collection_policy.MIN_RULE) or 0
     if owed < minimum:
         s.status += f" · below the policy's minimum ({format_cents(minimum)})"
@@ -299,7 +301,7 @@ def notice_words(s: Standing, kind: str) -> tuple[str, str, bool]:
     values = {
         "owner_names": s.names,
         "salutation": " and ".join(names) if len(names) <= 2 else s.names,
-        "amount": format_cents(max(s.past_due_cents, 0)),
+        "amount": format_cents(max(s.asked_cents, 0)),
         "days": letters._days_text(int(days)),
         "date": timezone.localdate().strftime("%B %-d, %Y"),
         "account_number": s.account.number,
@@ -550,7 +552,7 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
                     account=account,
                     kind=step,
                     period=period,
-                    amount_cents=s.balance_cents if step == STATEMENT else s.past_due_cents,
+                    amount_cents=s.balance_cents if step == STATEMENT else s.asked_cents,
                     emailed=len(email_to),
                     mailing_id=mailing_id,
                     created_by=None if actor is SYSTEM else actor,
@@ -745,7 +747,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
                 Item(
                     "Collections",
                     f"{s.next_label} to the former owners of {home}",
-                    f"{format_cents(s.past_due_cents)} past due {s.days_past_due} days; due "
+                    f"{format_cents(s.asked_cents)} past due {s.days_past_due} days; due "
                     f"{short_date(s.due_on)} under the collection policy",
                     url,
                     "danger" if s.due_on < today else "warning",

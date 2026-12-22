@@ -1318,7 +1318,7 @@
   "open_disputes": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
   "phone_ids": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
   "record_phone_vote": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
-  "refuse_not_present_after_voting": {uses: 1, reason: "Whether this member voted at this meeting, asked before marking them not present; the caller has checked who may run the meeting"}
+  "refuse_not_present_after_voting": {uses: 2, reason: "Whether this member voted at this meeting, asked before marking them not present; the caller has checked who may run the meeting"}
 "governance/live_minutes.py":
   "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
@@ -2182,9 +2182,9 @@
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
   "_check_refunds_reserved": {uses: 1, reason: "after payments.manage on the payment: sums check refunds waiting on that account so a refund request and a check refund never share the credit"}
+  "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
-  "_refuse_own": {uses: 1, reason: "own-matter check (D65) needs the payment's home and account even where the member cannot list them; returns no data"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}

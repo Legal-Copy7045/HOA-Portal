@@ -95,8 +95,12 @@ def late_fee_waived(posted_on: datetime.date, late_on: datetime.date, on=None) -
     """No late fee for a charge posted on ``posted_on`` that falls late on
     ``late_on``: the grace period holds it on ``on``, or it covers every
     charge and the charge fell late inside it (a penalty for paying late in
-    the grace period is never charged afterwards)."""
+    the grace period is never charged afterwards). The same for one that fell
+    late before the portal took any payment (stand-in SIR-5951)."""
     if is_held(posted_on, on):
+        return True
+    first = first_charge_on()
+    if first is not None and posted_on < first and late_on <= first:
         return True
     w = window()
     return w is not None and covers_all() and w[0] <= late_on <= w[1]

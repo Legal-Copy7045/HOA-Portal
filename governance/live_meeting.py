@@ -1036,8 +1036,14 @@ def refuse_not_present_after_voting(meeting, person_id) -> None:
     closed = BoardDecision.objects.filter(
         meeting=meeting, path=DecisionPath.MEETING, result__isnull=False
     ).exclude(result__outcome=DecisionOutcome.WITHDRAWN)
-    voted = LiveBallot.objects.unscoped("not present: live ballots").filter(
-        decision__in=closed, person_id=person_id
+    # A vote the chair recorded by phone, which the member says was not theirs, shows nothing.
+    disputed = PhoneVoteAnswer.objects.unscoped("not present: phone votes").filter(
+        vote__decision__in=closed, person_id=person_id, confirmed=False
+    )
+    voted = (
+        LiveBallot.objects.unscoped("not present: live ballots")
+        .filter(decision__in=closed, person_id=person_id)
+        .exclude(how="recorded", decision__in=disputed.values("vote__decision"))
     )
     if voted.exists():
         raise LiveMeetingError(

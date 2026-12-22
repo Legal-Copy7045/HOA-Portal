@@ -306,31 +306,39 @@ def _audit(action, req, actor=None, request=None, **metadata):
     )
 
 
-def _refuse_own(actor, req_or_payment, action, request):
-    """Own matters (D65, D87): the payment's home, the account it was paid on
-    (a seller's dormant account included), the one it is on now, and whoever
-    paid it: the money goes back to their card or bank (SIR-4601)."""
+def _matters(payment: StripePayment) -> list:
+    """What makes a payment's refund someone's own matter (D65, D87): the payment
+    itself (whoever paid it: the money goes back to their card or bank, SIR-4601), its
+    home, the account it was paid on (a seller's dormant account included) and the one
+    it is on now."""
     from community.models import Account
 
+    with system_access("refund request: own matter"):
+        accounts = list(
+            Account.objects.filter(
+                pk__in={payment.entry.account_id, _account_now(payment)} - {None}
+            )
+        )
+    return [payment, payment.lot, *accounts]
+
+
+def own_payment(user, payment: StripePayment) -> bool:
+    """Whether refunding it is ``user``'s own matter (the page says so, with no form)."""
+    return any(conflicts.own_matter(user, thing) for thing in _matters(payment))
+
+
+def _refuse_own(actor, req_or_payment, action, request):
+    """Own matters: ``_matters`` of a payment, or the request itself."""
     obj = req_or_payment
-    if isinstance(obj, StripePayment):
-        with system_access("refund request: own matter"):
-            accounts = list(
-                Account.objects.filter(pk__in={obj.entry.account_id, _account_now(obj)} - {None})
-            )
-        for thing in (obj, obj.lot, *accounts):
-            conflicts.refuse(
-                actor,
-                thing,
-                area="payments",
-                action=action,
-                request=request,
-                error=RefundRequestError,
-            )
-        return
-    conflicts.refuse(
-        actor, obj, area="payments", action=action, request=request, error=RefundRequestError
-    )
+    for thing in _matters(obj) if isinstance(obj, StripePayment) else (obj,):
+        conflicts.refuse(
+            actor,
+            thing,
+            area="payments",
+            action=action,
+            request=request,
+            error=RefundRequestError,
+        )
 
 
 def _own(user, req) -> bool:

@@ -713,6 +713,18 @@ def test_the_page_offers_the_refund_on_the_copy_a_payment_is_now(client, r):
     assert reverse("refund_request_new", args=[r["payment"].pk]) in page
 
 
+def test_the_page_offers_no_refund_form_to_whoever_paid(client, r):
+    """Stand-in SIR-5955: the form was shown, then refused."""
+    url = reverse("refund_request_new", args=[r["payment"].pk])
+    client.force_login(r["board"])
+    assert 'name="amount"' in client.get(url).content.decode()
+    with system_access("t"):
+        type(r["payment"].checkout).objects.filter(pk=r["payment"].checkout_id).update(
+            user=r["board"]
+        )
+    assert 'name="amount"' not in client.get(url).content.decode()
+
+
 def test_the_new_owners_never_read_the_sellers_payment(r, django_capture_on_commit_callbacks):
     """Stand-in SIR-4004: they hear of the refund on their account; the payer hears of
     their own payment, without a line on an account that isn't theirs."""
