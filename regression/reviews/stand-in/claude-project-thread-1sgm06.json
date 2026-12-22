@@ -283,10 +283,11 @@
    "title": "Two line checks that both answer when asked alone: the second answer's null erases the first, so the code is refused",
    "file": "accounts/twilio_verify.py",
    "line": 315,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: fixed in 79aefb1"
-   ]
+   ],
+   "note": "nulls filtered in both merges, _given"
   },
   {
    "id": "SIR-1156",
