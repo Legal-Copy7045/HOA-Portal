@@ -25,6 +25,11 @@ Owners can sign up and set up their payments before the portal takes any money: 
 - Finance has Opening balances: a spreadsheet file is checked in a dry run, sent by one board member with a citation and posted by a different board member as charges and credits dated the as-of day; a home is never loaded twice and neither board member posts their own home.
 - Online payments has Pause all automatic payments: one board member pauses with a reason and a fresh check, a different board member resumes, and owners on automatic payments see a line on My account.
 
+### Fixed
+
+- Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
+- The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
+
 ## 0.152.0 — 2026-12-21
 
 Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
