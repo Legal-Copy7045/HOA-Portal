@@ -1,9 +1,9 @@
 """Written exceptions to the dependency audit (owner 2026-12-22: "Ignore it for now").
 
-Each ignored advisory is named everywhere the audit runs (CI's pip-audit step,
-`run.py --stage ci` CI-005 and regression/profile.yaml, which briefs the reviewers), with its reason beside it, and only until its end date: after
-that this test fails, so the exception is reviewed (a fixed version installed, or the
-owner asked again) rather than forgotten."""
+Each ignored advisory is named everywhere the audit runs (CI's pip-audit step, `run.py
+--stage ci` CI-005 and regression/profile.yaml, which briefs the reviewers), with its reason
+beside it, and only until its end date: after that this test fails, so the exception is
+reviewed (a fixed version installed, or the owner asked again) rather than forgotten."""
 
 import datetime
 from pathlib import Path
