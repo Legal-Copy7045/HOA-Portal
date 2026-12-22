@@ -471,6 +471,11 @@ def test_groups_follow_the_period_and_a_second_save_adds_nothing(client, both):
     """Stand-in review SIR-002/003/504: the groups cover the chosen period, as the count above
     them; a second Save (or another board member first) never makes a second answer; the page
     comes back on the period it was on."""
+    from community.services import set_rule
+    from core.policy import SYSTEM
+
+    # Questions past their keeping time are never listed (#412), so keep them longer here.
+    set_rule(key="assistant.keep_days", value="90", actor=SYSTEM)
     _kept("Is the clubhouse open on Sundays?", 2)
     old = AssistantQuestion.objects.create(
         asked_at=timezone.now() - datetime.timedelta(days=60),
