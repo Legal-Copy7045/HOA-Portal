@@ -3,13 +3,11 @@ import hmac
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounts import enrollment, phone_signin, services
-from accounts.forms import AcceptInvitationForm
+from accounts import enrollment, services
 from accounts.models import Invitation
 from core import policy
 from core.scoping import system_access
@@ -222,61 +220,38 @@ def invite_accept(request):
         if response is not None:
             return response
 
-    # Passwordless (D-OWNER-SETUP, owner 2026-12-19; owner 2026-12-20: owners are
-    # never asked for a password at sign-up, it is set later on My profile). A
-    # board, office or staff login may still choose one here (stand-in SIR-506:
-    # the first officer signs up before email works, and an app-only login with
-    # no password needs email to get back in).
-    with system_access("invite_accept elevated"):
-        offer_password = phone_signin._elevated_person(invitation.person)
-    step = request.POST.get("step") if request.method == "POST" else None
-    wants_password = offer_password and step == "password"
-    form = None
-    if offer_password:
-        form = AcceptInvitationForm(request.POST if wants_password else None)
+    # Passwordless for everyone (D-OWNER-SETUP, owner 2026-12-19; owners 2026-12-20;
+    # board, staff and the first sysadmin 2026-12-21, "make the initial sign up of the
+    # sysadmin passwordless too"): Continue creates the login with no password; the
+    # next steps add a passkey or app and recovery codes. A password can be set later
+    # on My profile. Only Continue creates the login: any other POST (an older tab's
+    # "use a different address", a double tap) shows the page again.
     error = ""
-    # Only the two Continue buttons create the login; any other POST (an older
-    # tab's "use a different address", a double tap) shows the page again.
-    if step == "passwordless" or (wants_password and form.is_valid()):
+    if request.method == "POST" and request.POST.get("step") == "passwordless":
         try:
             user = services.accept_invitation(
                 invitation,
-                password=form.cleaned_data["password1"] if wants_password else None,
+                password=None,
                 request=request,
                 email=confirmed_email,
                 token_hash=token_hash,
             )
-        except ValidationError as exc:
-            form.add_error("password1", exc)
         except services.InvitationError as exc:
             error = str(exc)
         else:
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
             request.session.pop(SESSION_PAPER, None)
-            if wants_password:
-                # Tell allauth a password was just used, so MFA enrollment does
-                # not immediately ask for it again ("reauthenticate").
-                from allauth.account.internal.flows.login import record_authentication
-
-                record_authentication(
-                    request, user, method="password", email=user.email, reauthenticated=True
-                )
             login(request, user, backend="allauth.account.auth_backends.AuthenticationBackend")
             enrollment.grant(request, via="invite")
-            if wants_password:
-                messages.success(request, "Your password is saved.")
-            else:
-                enrollment.mark_passwordless(request)
+            enrollment.mark_passwordless(request)
             return redirect("mfa_index")
     return render(
         request,
         "accounts/invite_accept.html",
         {
-            "form": form,
             "error": error,
             "email": confirmed_email or invitation.email,
-            "show_password": wants_password,
             "phone_codes": _phone_codes_offered(),
         },
     )
@@ -523,3 +498,42 @@ def onboarding(request):
     if request.GET.get("letters") == "1":
         return redirect(reverse("invitations") + "?letters=1")
     return redirect(signups_url())
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def console_signin(request, token):
+    """The one-time link printed by ``breakglass_signin_link`` (accounts.console_link):
+    GET explains, POST signs in once with the setup window open."""
+    from accounts import console_link
+
+    if request.user.is_authenticated:
+        return render(request, INVALID, status=400)
+    try:
+        console_link.check(token)
+    except console_link.ConsoleLinkError as exc:
+        return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
+    if request.method == "POST":
+        try:
+            console_link.use(token, request=request)
+        except console_link.ConsoleLinkError as exc:
+            return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
+        return redirect("mfa_index")
+    return render(request, "accounts/console_signin.html", {})
+
+
+@login_required
+@require_POST
+def passkey_later(request):
+    """ "Not now" on "Sign in faster on this computer next time?" (accounts.passkey_nudge):
+    remembered on this browser for a year."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from accounts import passkey_nudge
+
+    back = request.POST.get("next") or ""
+    if not url_has_allowed_host_and_scheme(back, {request.get_host()}, request.is_secure()):
+        back = "/"
+    response = redirect(back)
+    passkey_nudge.later(request, response)
+    return response

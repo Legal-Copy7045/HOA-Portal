@@ -181,14 +181,21 @@ def test_setup_means_only_the_wizard():
 
 
 def test_former_owner_backup_sign_in_link_text_is_short(client):
+    # Owner 2026-12-21 (fewer nudges): homeowners, former owners included, get no
+    # backup to-do; a board member still does, with the short link text.
     former = _former_owner()
     client.force_login(former)
     html = client.get(reverse("home")).content.decode()
     links = re.findall(r'<a class="title todo-main" href="[^"]*">([^<]*)</a>', html)
+    assert "Add a backup sign-in method" not in links
+    client.force_login(make_member(board=True, lots=[LotFactory()]))
+    html = client.get(reverse("my_items") + "?side=home").content.decode()
+    links = re.findall(r'<a class="title todo-main" href="[^"]*">([^<]*)</a>', html)
     assert "Add a backup sign-in method" in links
     # The description follows, outside the link.
     assert re.search(
-        r'>Add a backup sign-in method</a> <span class="small muted todo-detail">A second passkey',
+        r'>Add a backup sign-in method</a> <span class="small muted todo-detail">'
+        r'(<span class="todo-area">[^<]*</span> · )?A second passkey',
         html,
     )
     assert '.todo-link .todo-main::after { content: ""; position: absolute; inset: 0; }' in CSS

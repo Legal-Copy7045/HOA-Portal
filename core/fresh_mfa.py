@@ -378,6 +378,11 @@ REGISTRY: dict[str, str] = {
     "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
     "accounts.mfa_views:_fresh_for_elevated": "Add or remove a passkey or authenticator app, "
     "or make new recovery codes (board, staff and sysadmin logins that already have one)",
+    # D-SIGNIN-EASY (owner 2026-12-21): removing passwords from System administration.
+    "accounts.insights_views:password_remove": "Remove a person's password, or every "
+    "password that can go (Sign-in insights)",
+    "accounts.password_purge:remove": "Remove a person's password, or every password that "
+    "can go (Sign-in insights)",
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",

@@ -38,6 +38,9 @@ pytestmark = pytest.mark.django_db
 
 PUBLIC = {
     "home",
+    # D-SIGNIN-EASY: the sign-in page reports a canceled passkey prompt (POST,
+    # rate limited, a count with the country only).
+    "passkey_canceled",
     "healthz",
     "invite_landing",
     "invite_accept",
@@ -49,6 +52,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # Owner 2026-12-21: the break-glass sign-in link printed on the server console
+    # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
+    "console_signin",
     # D-PAY-CODE (owner 2026-12-19): a statement's pay code pays that home's
     # amount due without signing in (feature statement_pay_codes, 404 while
     # off; rate limited; only the street address and the amount are shown;
@@ -112,6 +118,8 @@ OLD_EMAIL_LINKS = {"signoff_link", "signoff_link_file", "ballot_link"}
 OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
+    # D-SIGNIN-EASY: "Not now" on "Add a passkey on this device?" (a cookie, POST).
+    "passkey_later",
     "my_profile",
     # 0.88.0: Change my name and the profile photo, the signed-in person's own
     # (no id).
@@ -596,6 +604,9 @@ PROTECTED = {
     # Owner 2026-12-20: answer a group of unanswered questions there, into the
     # Community guide (sysadmin and community_guide.edit; 404 while the guide is off).
     "helper_insights_answer": ("POST", None),
+    # D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+    "signin_insights": ("GET", None),
+    "password_purge": ("POST", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2721,6 +2732,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",
@@ -2747,6 +2759,7 @@ def test_owner_sees_own_lot_detail(client, world):
             [
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_update_review",
                 "invitations",
                 "keys_connections",
@@ -2778,6 +2791,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "sysadmin_home",
                 "helper_insights",
+                "signin_insights",
                 "system_status",
                 "system_update_review",
                 "server_tasks",

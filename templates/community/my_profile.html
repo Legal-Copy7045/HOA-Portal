@@ -245,10 +245,11 @@
       <h2>Sign-in and security</h2>
       <ul class="facts-list">{% for label, on in signin_methods %}<li><span>{{ label }}</span><span class="badge {% if on %}tone-success{% else %}tone-neutral{% endif %}">{% if on %}On{% else %}Off{% endif %}</span></li>{% endfor %}</ul>
       <div class="card-foot">
-        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a>
+        {# Owner 2026-12-21: "Add a passkey" easy to find (sign in on a new computer with one touch). #}
+        <div class="form-actions"><a class="btn" href="{% url 'mfa_add_webauthn' %}" data-testid="add-passkey">{% icon "key" %} Add a passkey</a><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a>
           {# Owner 2026-12-20: a password is optional and set or changed here, never at sign-up. #}
           {% if has_password %}<a class="btn secondary" href="{% url 'account_change_password' %}" data-testid="password-link">{% icon "key" %} Change password</a>{% else %}<a class="btn secondary" href="{% url 'account_set_password' %}" data-testid="password-link">{% icon "key" %} Set a password</a>{% endif %}</div>
-        <p class="small muted">Passkeys, authenticator apps and recovery codes. {% if has_password %}Your password{% else %}A password is optional: you don't need one to sign in. If you set one, it{% endif %} needs at least 12 characters, with capital and lower-case letters, a number and a symbol.</p>
+        <p class="small muted">Add a passkey on each phone or computer you use: next time it signs you in with your fingerprint, face or screen lock. {% if has_password %}Your password{% else %}A password is optional: you don't need one to sign in. If you set one, it{% endif %} needs at least 12 characters, with capital and lower-case letters, a number and a symbol.</p>
       </div>
     </section>
 

@@ -33,7 +33,9 @@ class AuthenticateStage(AllauthAuthenticateStage):
             return False
         from accounts.auth import has_strong_authenticator
 
-        return has_strong_authenticator(self.login.user)
+        if not has_strong_authenticator(self.login.user):
+            return False
+        return not _remembered(request, self.login.user)
 
 
 class PhoneCodeStage(LoginStage):
@@ -57,6 +59,8 @@ class PhoneCodeStage(LoginStage):
             messages.error(self.request, HELD_WORDS)
             return headed_redirect_response("account_login"), False
         if user is None or has_strong_authenticator(user):
+            return None, True
+        if _remembered(self.request, user):
             return None, True
         with system_access("phone sign-in step"):
             row = phone_signin.method_of(user)
@@ -85,3 +89,26 @@ def stages_with_phone(stages: list[str]) -> list[str]:
     at = out.index(AFTER) + 1 if AFTER in out else len(out)
     out.insert(at, PATH)
     return out
+
+
+def _remembered(request, user) -> bool:
+    """An owner's remembered device skips the second step after an emailed code
+    (owner 2026-12-21, accounts.owner_session); never board or staff, never after a
+    password."""
+    from accounts import owner_session
+    from accounts.auth import has_strong_authenticator
+    from accounts.phone_signin import signin_refusal
+
+    if not owner_session.trusted(request, user):
+        return False
+    # Only while the login could still pass its second step now (stand-in SIR-807,
+    # SIR-836): a passkey or app, or phone codes the phone step would accept.
+    if not (has_strong_authenticator(user) or signin_refusal(user) == ""):
+        return False
+    request._device_trusted = True
+    # Which second step the remembered device stood in for, fixed at sign-in
+    # (stand-in SIR-881/891): "phone" when it would have been a text code.
+    request.session[owner_session.TRUSTED_KEY] = (
+        "strong" if has_strong_authenticator(user) else "phone"
+    )
+    return True
