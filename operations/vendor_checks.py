@@ -81,9 +81,16 @@ def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
     return vendor.name, vendor.address or "", f"Invoice {invoice.number}"[:60], None
 
 
-def _refusal(actor, claim) -> str:
+OWN_VENDOR = "This vendor's conflict disclosure names you: another board member pays it."
+
+
+def _refusal(actor, invoice, claim) -> str:
     if claim is None:
-        return ""
+        # A board member the vendor's conflict disclosure names takes no
+        # step on its invoices (D65; CodeRabbit sweep: also checks).
+        from core import conflicts
+
+        return OWN_VENDOR if conflicts.own_matter(actor, invoice) else ""
     from operations.reimbursements import payment_refusal
 
     return payment_refusal(actor, claim)
@@ -103,7 +110,7 @@ def payables(actor=None) -> list[Payable]:
         if remaining <= 0:
             continue
         payee, mail_to, memo, claim = payee_for(invoice)
-        refusal = _refusal(actor, claim) if actor is not None else ""
+        refusal = _refusal(actor, invoice, claim) if actor is not None else ""
         if not refusal:
             # D79: an unapproved or inactive vendor is never paid.
             from operations.services import payment_block_reason
@@ -130,11 +137,13 @@ def _selected(invoice_ids, actor) -> list[Payable]:
         raise VendorCheckError("Choose approved invoices that still have money to pay.")
     for p in rows:
         if p.refusal:
-            if p.claim is not None:
-                from core import conflicts
+            from core import conflicts
 
+            if p.claim is not None:
                 if conflicts.own_matter(actor, p.claim):
                     conflicts.audit_refusal(actor, p.claim, area="vendor_check", action="check")
+            elif p.refusal == OWN_VENDOR:
+                conflicts.audit_refusal(actor, p.invoice, area="invoice", action="check")
             raise VendorCheckError(p.refusal)
     return rows
 
@@ -279,7 +288,19 @@ def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None
     from operations.reimbursements import claim_for_invoice, refuse_payment
 
     claim = claim_for_invoice(check.invoice)
-    if claim is not None:
+    if claim is None:
+        from core import conflicts
+
+        conflicts.refuse(
+            actor,
+            check.invoice,
+            area="invoice",
+            action=action,
+            request=request,
+            error=VendorCheckError,
+            message=OWN_VENDOR,
+        )
+    else:
         try:
             refuse_payment(actor, claim, action, request)
         except ValueError as exc:

@@ -85,8 +85,6 @@ _OFFICE_FORBIDDEN_CONTENT = (
     b"oleObject",
     b"externalLink",
 )
-_RELATIONSHIP = re.compile(rb"<\s*(?:\w+:)?Relationship\b([^>]*)>", re.IGNORECASE)
-_ATTRIBUTE = re.compile(rb"""([\w:]+)\s*=\s*(["'])(.*?)\2""", re.DOTALL)
 # Field codes that pull in or run outside content (DDE, linked files).
 _FIELD_CODE = re.compile(
     rb"""(instr\s*=\s*["'][^"']*|<\s*w:instrText[^>]*>[^<]*)"""
@@ -115,22 +113,43 @@ def _office_problem(archive: zipfile.ZipFile, kind: FileType) -> str | None:
             return "macros or embedded objects"
     for info in archive.infolist():
         name = info.filename
-        if not name.lower().endswith((".rels", ".xml")) or info.file_size > _MAX_PART:
+        if not name.lower().endswith((".rels", ".xml")):
             continue
+        if info.file_size > _MAX_PART:
+            # Never let one through unread: padding would hide an outside link.
+            return "a part too large to check"
         data = archive.read(name)
         if name.lower().endswith(".rels"):
             # Any relationship to something outside the file, except a plain
             # hyperlink: remote templates, linked images on file shares, frames.
-            for match in _RELATIONSHIP.finditer(data):
-                attrs = {
-                    k.lower().split(b":")[-1]: v for k, _, v in _ATTRIBUTE.findall(match.group(1))
-                }
-                external = attrs.get(b"targetmode", b"").strip().lower() == b"external"
-                hyperlink = attrs.get(b"type", b"").rstrip(b"/").lower().endswith(b"/hyperlink")
-                if external and not hyperlink:
-                    return "links to outside content"
+            # Read with a hardened XML parser (CodeRabbit sweep): it decodes
+            # character references and any encoding as Office does, in linear
+            # time; a part it cannot read is refused.
+            refused = _external_relationship(data)
+            if refused:
+                return refused
         elif _FIELD_CODE.search(data):
             return "fields that load outside content"
+    return None
+
+
+def _external_relationship(data: bytes) -> str | None:
+    """Why a relationships part is refused, or None."""
+    from defusedxml import DefusedXmlException
+    from defusedxml.ElementTree import ParseError, fromstring
+
+    try:
+        root = fromstring(data)
+    except (ParseError, DefusedXmlException, ValueError, LookupError):  # LookupError: encoding
+        return "damaged"
+    for element in root.iter():
+        if str(element.tag).rsplit("}", 1)[-1].lower() != "relationship":
+            continue
+        attrs = {str(k).rsplit("}", 1)[-1].lower(): v for k, v in element.attrib.items()}
+        external = (attrs.get("targetmode") or "").strip().lower() == "external"
+        hyperlink = (attrs.get("type") or "").rstrip("/").lower().endswith("/hyperlink")
+        if external and not hyperlink:
+            return "links to outside content"
     return None
 
 
@@ -184,7 +203,7 @@ def check_upload(uploaded, *, allowed: set[str] | None = None) -> FileType:
         if problem:
             raise UploadRejected(
                 "Office files with macros, embedded objects, outside links, or damaged "
-                "files are not accepted."
+                "files are not accepted, nor ones too large to check once unpacked."
             )
     return kind
 

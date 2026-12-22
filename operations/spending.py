@@ -307,6 +307,9 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
         actor, estimate, area="work_order", action="approve_estimate", request=request,
         error=SpendingError,
     )  # fmt: skip
+    # The row's fresh check, when it is on, for every approver (CodeRabbit
+    # sweep), not only one completing it alone.
+    approval_rules.require_fresh(ESTIMATE_RULE, request, error=SpendingError)
     with transaction.atomic():
         lock(WorkOrder, estimate.work_order_id)
         estimate = WorkOrderEstimate.objects.select_related("work_order").get(pk=estimate.pk)

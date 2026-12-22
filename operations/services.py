@@ -769,6 +769,11 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
         request=request,
     )
     _vendor_may_be_paid(invoice, actor, request)
+    # The row's fresh check, when the board switched it on, for every
+    # approver, not only one completing it alone (CodeRabbit sweep).
+    from core import approval_rules as _rules
+
+    _rules.require_fresh(INVOICE_RULE, request, error=OperationsError)
     # 0.55 (invoice UX): the invoice file is checked before approval, and an
     # approval over budget, over the contract's total or over the work
     # order's approved estimate says why in its note.

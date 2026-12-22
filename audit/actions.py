@@ -1398,7 +1398,7 @@ _SPECS = [
     _spec("system.auto_install", "Automatic release installs switched", "on"),
     _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
-    _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
+    _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite", "failed"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
         "feature.switch_proposed",
@@ -2382,7 +2382,7 @@ _SPECS = [
     _spec("report.viewed", "Report viewed", "report", "rows"),
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
-    _spec("list.exported", "List exported (CSV)", "list", "rows"),
+    _spec("list.exported", "List exported (CSV)", "list", "rows", "cut"),
     # 0.109.0 (D-SENDS): the daily check of sends against their services.
     _spec(
         "comms.sends_reconciled",
@@ -3755,6 +3755,18 @@ _SPECS = [
         "how",
         "mail_class",
         "live",
+    ),
+    _spec(
+        "board_letter.cancel_failed",
+        "PostGrid did not confirm canceling a board letter",
+        "letter_id",
+        "count",
+    ),
+    _spec(
+        "board_letter.cancel_settled",
+        "Board letter confirmed canceled at PostGrid",
+        "letter_id",
+        "count",
     ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),

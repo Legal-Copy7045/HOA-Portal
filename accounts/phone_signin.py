@@ -661,8 +661,8 @@ BOARD_REASONS = {
         "30 days: they use a passkey or an authenticator app."
     ),
     "golive": (
-        "The pre-launch message hold is on: codes by phone are held until go-live, so the "
-        "option shows as available after go-live."
+        "The pre-launch message hold is on: codes by phone are held until the board opens "
+        "sign-ups or go-live, so the option shows as available after go-live."
     ),
 }
 
@@ -908,6 +908,7 @@ def notify_change(
         if what not in ("phone_removed",) and row is None:
             return False
         signin_number = row.usable_number() if row is not None else ""
+    from comms import mailhold
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
@@ -917,7 +918,7 @@ def notify_change(
     words = what_words or CHANGE_WORDS.get(what, "your details were changed")
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
     texted = False
-    with _passes_the_hold():
+    with mailhold.security_notice():
         if emails:
             send_now(
                 emails,
@@ -942,25 +943,15 @@ def notify_change(
     return bool(emails) or texted
 
 
-def _passes_the_hold():
-    """Security notices go out while owner sign-ups are open under the
-    pre-launch message hold (D-GOLIVE-SIGNUP), like the codes they warn
-    about. Otherwise they are held and kept as before."""
-    from comms import mailhold
-    from core.email import is_signin_mail, signin_mail
-
-    return signin_mail(is_signin_mail() or (mailhold.active() and mailhold.signups_open()))
-
-
 def _text_old_number(number: str, words: str) -> bool:
-    from comms import sms
+    from comms import mailhold, sms
 
     if not sms.available() or not sms.can_send():
         return False
     body = f"{settings.SITE_NAME}: {words}. If this wasn't you, contact the board now."
 
     def go():
-        with _passes_the_hold(), contextlib.suppress(sms.SmsError):
+        with mailhold.security_notice(), contextlib.suppress(sms.SmsError):
             sms.provider().send(number, body)
 
     transaction.on_commit(go)

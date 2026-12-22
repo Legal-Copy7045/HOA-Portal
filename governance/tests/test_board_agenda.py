@@ -1076,3 +1076,47 @@ def test_two_syncs_at_once_take_turns(monkeypatch):
     monkeypatch.setattr(agenda, "lock", spy)
     agenda.sync_sources()
     assert taken == [(AgendaItem, ("sync_sources",), True)]
+
+
+def test_a_buyer_does_not_see_the_sellers_topic_requests(client, owner):
+    """CodeRabbit sweep (templates-5): My topic requests lists only what this
+    household asked since it took the home, never the seller's requests."""
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.scoping import system_access
+
+    lot = agenda.topic_lots(owner)[0]
+    agenda.request_topic(lot=lot, title="Seller private question", about_own_home=True, actor=owner)
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community_services.transfer_lot(
+        lot=lot, new_owners=[buyer_person], transfer_date=days_ago(0), actor=SYSTEM
+    )
+    assert list(agenda.my_topic_requests(buyer)) == []
+    agenda.request_topic(lot=lot, title="Buyer question", actor=buyer)
+    assert [r.title for r in agenda.my_topic_requests(buyer)] == ["Buyer question"]
+    client.force_login(buyer)
+    page = client.get(reverse("my_topic_requests")).content.decode()
+    assert "Buyer question" in page and "Seller private question" not in page
+
+
+def test_the_sellers_open_topics_do_not_use_up_the_buyers_limit(owner):
+    """0.157.0 review: the buyer can't see them, so they never count."""
+    from community.models import Person
+    from community.tests.factories import days_ago
+    from core.scoping import system_access
+
+    lot = agenda.topic_lots(owner)[0]
+    for n in range(agenda.MAX_OPEN_TOPIC_REQUESTS):
+        agenda.request_topic(lot=lot, title=f"Seller question {n}", actor=owner)
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community_services.transfer_lot(
+        lot=lot, new_owners=[buyer_person], transfer_date=days_ago(0), actor=SYSTEM
+    )
+    for n in range(agenda.MAX_OPEN_TOPIC_REQUESTS):
+        agenda.request_topic(lot=lot, title=f"Buyer question {n}", actor=buyer)
+    with pytest.raises(agenda.AgendaError, match="already has"):
+        agenda.request_topic(lot=lot, title="One too many", actor=buyer)

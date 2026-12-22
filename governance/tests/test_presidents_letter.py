@@ -700,6 +700,20 @@ def test_person_factory_names_are_caught_by_the_guard():
     assert person.pk
 
 
+def test_a_phone_number_written_with_spaces_or_brackets_is_caught():
+    """CodeRabbit sweep (governance): formatted numbers never reach the AI."""
+    terms = {"names": set(), "addresses": set(), "emails": set()}
+    for text in (
+        "Call (610) 555-1234 for details",
+        "(610)555-1234",
+        "610.555.1234",
+        "+1 610 555 1234",
+    ):
+        assert letter_facts.find_personal(text, terms) == ["an account or phone number"], text
+    for text in ("Dues are $1,234,567.00", "Meeting on 2026-12-21", "Lot 12 of 44"):
+        assert letter_facts.find_personal(text, terms) == [], text
+
+
 def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):
     """Owner, 2026-11-29: approve, save and compute again sit in one
     .form-actions row in that order; each figure is a standard .field."""
@@ -797,3 +811,19 @@ def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):
     client.post(url, {f"v-{key}": "Closed March 3"})
     letter.refresh_from_db()
     assert _facts(letter.facts)[key] == "Closed March 3"
+
+
+def test_the_sender_sees_approve_when_the_rule_lets_them_finish_alone(w, client, monkeypatch):
+    """CodeRabbit sweep (governance): a one-person rule or setup mode offers
+    the sender the Approve button; otherwise only another board member."""
+    from core import approval_rules
+
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    client.force_login(w["pres"])
+    url = reverse("presidents_letter", args=[letter.pk])
+    assert client.get(url).context["can_approve"] is False
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda key, actor, **kw: True)
+    assert client.get(url).context["can_approve"] is True

@@ -70,7 +70,12 @@ class Violation(ScopedModel):
         )
         # Only violations a notice was actually sent for (one dismissed
         # before notice stays internal).
-        return queryset.filter(noticed_at__isnull=False).filter(owner_era_q(roles) | unresolved)
+        # The era is the notice's, not the report's (CodeRabbit sweep): a
+        # violation reported before a sale but noticed after it is the
+        # buyer's notice, never the seller's.
+        return queryset.filter(noticed_at__isnull=False).filter(
+            owner_era_q(roles, created_field="noticed_at") | unresolved
+        )
 
     class Meta:
         ordering = ["-created_at"]

@@ -201,6 +201,31 @@ def test_no_seeded_real_value_survives_anywhere(production):
     assert report.dropped["sessions.Session"] >= 1
 
 
+def test_board_written_faq_and_event_titles_are_masked(production):
+    """CodeRabbit sweep (scoping): an outside contact's name written only
+    in an FAQ answer or an event title is masked like any other text."""
+    from comms.models import Event, FaqEntry
+
+    name2 = REAL["name2"]
+    with system_access("test seed"):
+        FaqEntry.objects.create(
+            question=f"Who mows? {name2}",
+            answer=f"Call {name2} about the lawn.",
+            category=f"{name2} topics",
+            updated_by=production["user"],
+        )
+        Event.objects.create(
+            title=f"Walk with {name2}",
+            starts_at=datetime.datetime(2026, 5, 1, 10, tzinfo=datetime.UTC),
+            created_by=production["user"],
+        )
+    report = maskcopy.mask("default")
+    after = _all_text()
+    assert name2 not in after
+    assert "about the lawn" not in after  # typed text becomes placeholder text
+    assert report.residual == []
+
+
 def test_people_map_consistently_within_a_copy(production):
     from arc.models import SignoffRequest
     from operations.models import Vendor

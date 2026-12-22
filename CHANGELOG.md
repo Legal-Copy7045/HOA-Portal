@@ -11,6 +11,89 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.158.0 — 2026-12-22
+
+The second set of fixes from the review of the whole code base: automatic payments, the books, backups, letters sent through the print-and-mail service, and security notices while owner sign-ups are open.
+
+### Changed
+
+- The confirmation shown before recording a violation notice says that the owner gets nothing until the letter is sent.
+- A reservation's purpose is shown only to the home, the board and the manager, and the form says so.
+
+### Fixed
+
+- An automatic payment that never reached the payment service is told to the payer and tried again on their new payment method; one from before an owner turned automatic payments off is never charged to a later set-up.
+- Automatic payments set up between the due day and the first portal charge day keep their second try.
+- A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
+- When the print-and-mail service gives no clear answer to a send, the page says that it may have taken the letter and to check its dashboard before sending again.
+- Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
+- A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
+- A credit proposed for an empty home never goes to a later owner.
+- The books export uses the association's official basis and keeps both files when two vendors use the same invoice number; a bank account can sit only on an asset account; amount fields refuse a misplaced comma.
+- A failed or refused backup no longer stands in for the day's scheduled one, and a cut-off archive never replaces a stored file.
+- A recovery kit made before a key change shows as out of date, and a restore drill that leaves out a check counts as failed.
+- The sender of the annual board letter is offered Approve when the approval rules let one member finish it alone.
+- A vote described as a capital improvement under the spending limit is no longer refused as one over it.
+- An empty setting for strict secure connections gets the one-year default instead of stopping the portal from starting.
+
+### Security
+
+- Security notices about a changed sign-in, password, suspension or contact detail reach owners at once while sign-ups are open during the pre-launch message hold.
+- Someone who leaves the deed keeps no access through an earlier record as an authorized contact, also when a planned end is brought forward.
+- A full architectural approval given at a board meeting needs the township permit on file, as every other approval does.
+- A board member never cancels the installments of a special assessment levied on their own home and only some others, and a buyer who sits on the board counts as a recipient of a credit that stays with the home.
+- A second approver of a charge-back passes a fresh sign-in check when the approval rules ask for it.
+- The database role check also refuses a role that owns a schema, may run programs on the server or was switched to from another role; the role's rights are set in one step.
+- File exports can be read only by the account that made them, and a file import that stops part way is recorded.
+- The off-site lock test no longer takes a network failure for a lock, and update logs hide secrets whose names are in quotes.
+
+### Maintenance
+
+- The privacy check on code changes reads quoted file names and unusual line endings.
+- Tests for every fix above, and their catalogue entries.
+
+## 0.157.0 — 2026-12-22
+
+Security and privacy fixes across sign-in, account recovery, suspensions, meetings, documents, payments and payouts, from a review of the whole code base.
+
+### Fixed
+
+- Restoring the portal from a backup, and the restore drill from the off-site copy, work again: they were refused for every backup made since 0.101.0 because a signed file was left behind. A large backup is also read to its end before it is accepted. No backup was changed or lost.
+- A sale recorded ahead of its date keeps the home's contacts and their access until that date; a removed co-owner keeps their end date after the others sell.
+- Bounce polling records each failure, and the bounce check turns red once polling has been failing for a while.
+- Emailed replies to the inbox have quoted text and signatures trimmed, and automatic replies are filed without adding a message to the thread.
+- The inbox page says why an email was not checked.
+- A meeting's published decision is its own, never a later meeting's, and approved executive-session minutes go into the minutes document already attached instead of a second copy.
+- A malformed "I'm here" code is refused as a bad request instead of an error page.
+- A capped activity log export says that rows are missing.
+- The walk and the System administration guide follow the System administration page's current names.
+
+### Security
+
+- Home sign-up never makes a login that holds a role or is another home's contact from a typed address, never offers an owner who holds a role, and checks a co-owner link again when it is accepted.
+- Phone sign-in: board and staff can never enroll, the line check refuses before any code is sent, every privileged role is held back, and a removed passkey no longer lifts the guard.
+- Account recovery resets and shortened recoveries are proposed and approved only by board members, never for their own household, with the check and reason required; a used replacement code never brings back an older locked one.
+- Suspensions: only the board and the sysadmin suspend, only the board confirms, lifts and removes, and a board member whose only sign-in method is still waiting does not count.
+- The keep-logins export carries scheduled role ends and holds only the owners' file; the break-glass enrollment counts only board members who can sign in now.
+- Activity logs withhold private items from the auditor and the sysadmin log, and a topic request follows its agenda item's privacy.
+- Executive-session actions on a public agenda item stay in the board-only part of the minutes, live minutes cannot be published around the board's approval, and the chair's "Not present" wins over a device check-in until the member votes on their own device.
+- A buyer never reads the seller's topic requests, earlier violation notice messages or late account entries; a notice sent after a sale is the buyer's.
+- Amendment ballot copies: a co-owner who joins later never sees how the home voted, and a recovered copy belongs to the owner who made it.
+- The president's letter pages are closed to owners and the manager, and phone numbers written with spaces or brackets are caught.
+- A signed copy keeps its source document's per-member restrictions; a new version of a listed document open to owners cannot be uploaded as board only.
+- Uploads refuse office files that can run or fetch code, encoded relationships and parts too large to check; stored file names always end in the checked extension; CSV cells never start a formula.
+- Invoice approvals ask for the approval rules' fresh check when it is on; switching the help assistant on asks for it too.
+- A board member never confirms a deposit match on their own account, and a board member a vendor names never prints, clears or voids that vendor's checks; claim receipt downloads are audited.
+- A payer who loses access to a home during automatic payment set-up does not replace the home's automatic payment.
+- A saved worker-only secret is never sent to a new host; the test phone number is set only by a sysadmin, and a key export refuses when saved keys cannot be read.
+- The help assistant keeps no unknown name for the board and never puts board-only text into an owner-visible document.
+- Inbox: another owner's code links only the real sender, and the generic agree checks the address approval permission; bounce headers are read in linear time.
+- Masked copies mask board-written FAQ answers and event titles; approval rules are changed only by those allowed, and a sysadmin's amount change applies.
+
+### Maintenance
+
+- Tests for every fix above, and their catalogue entries.
+
 ## 0.156.0 — 2026-12-22
 
 A maintenance release: the automatic checks before each release take less time, with every test still run in full every week. Nothing changes on the portal's pages.

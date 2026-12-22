@@ -1431,7 +1431,9 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
 
     # EXP-004: a sign-in feature (codes by phone) needs a fresh passkey or
     # app check before anything on the step is saved.
-    if any(features.needs_fresh_check(k, request) for k in changes):
+    if any(features.needs_fresh_check(k, request) for k in changes) or any(
+        features.needs_fresh_to_turn_on(k, request) for k, on in changes.items() if on
+    ):
         from core import fresh_mfa
 
         messages.info(request, str(features.FreshCheckNeeded()))

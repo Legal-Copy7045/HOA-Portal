@@ -178,12 +178,29 @@ def holds_a_seat_office_or_role(person_id: int) -> bool:
         )
 
 
+def _any_home_ids(person_id: int) -> set[int]:
+    """Every home whose records this person's login could open: owned now or
+    before, or as an account contact (authorized, view-only or tenant), at any
+    time (CodeRabbit sweep signin-security F003)."""
+    from community.models import AccountContact, Ownership
+
+    with system_access("co-owners: every home tied to the person"):
+        owned = set(Ownership.objects.filter(person_id=person_id).values_list("lot_id", flat=True))
+        contact = set(
+            AccountContact.objects.filter(person_id=person_id).values_list(
+                "account__lot_id", flat=True
+            )
+        )
+    return owned | contact
+
+
 def holds_more_than_the_home(person_id: int, home_ids: set[int]) -> bool:
-    """A seat, office or role, or a home beyond ``home_ids``: an owner's typed
-    address must never make that login (release 0.142 review EXP-001)."""
+    """A seat, office or role, or a home beyond ``home_ids`` (owned now or
+    before, or as an account contact): an owner's typed address must never make
+    that login (release 0.142 review EXP-001; CodeRabbit sweep F003)."""
     if holds_a_seat_office_or_role(person_id):
         return True
-    return not _owner_lot_ids(person_id) <= set(home_ids)
+    return not _any_home_ids(person_id) <= set(home_ids)
 
 
 def _own_person(user):

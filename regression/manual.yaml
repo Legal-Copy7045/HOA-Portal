@@ -1695,7 +1695,7 @@
   last: "not done yet"
 - key: phone codes read available after go-live under the mail hold
   check: "On the production portal with the pre-launch message hold on and owner sign-ups closed, an invited owner sees 'Codes by text or phone call: available after go-live' (not a link) on the setup step and on Sign-in and security; no text arrives; after the board opens sign-ups, or opens mail to the community, the option is a link and a code arrives (MAN-695, b085)."
-  steps: "Production VM before go-live, with a fictional test owner and the board's own test phone; then Settings > Pre-launch message hold > Open mail to the community."
+  steps: "Production VM before go-live, with a fictional test owner and the board's own test phone; then Settings > Pre-launch message hold: open sign-ups (another board member agrees), or Open mail to the community."
   last: "not done yet"
 - key: test phone on Testers survives a refresh of the test box
   check: "On the test box, a sysadmin saves a test phone on Server tasks > Testers; the page and System status show only 'set (ends 1234)'; a text and a sign-in code reach that phone; after Refresh from production copy the same test phone is still set and used; removing it falls back to the server's setting (MAN-696, b085)."

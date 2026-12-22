@@ -620,7 +620,14 @@ def _former_period(roles, lot_id, start, end) -> dict:
     # Their own ownership account only (D33-acctfix-1). Once it is
     # dormant nobody else is on it, so later entries on it (a refund of
     # their credit) are theirs too; the credit still owed is shown.
-    dormant = account is not None and not account.is_active
+    # Only for someone on it when it closed (CodeRabbit sweep): a co-owner
+    # removed earlier keeps their own end date after the others sell.
+    dormant = (
+        account is not None
+        and not account.is_active
+        and account.closed_on is not None
+        and (end is None or end >= account.closed_on)
+    )
     statement = period_statement(
         lot_id,
         start,
@@ -641,6 +648,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
         "statement": statement,
         "sold_balance": sold.balance,
         "credit_owed": -statement.balance if dormant and statement.balance < 0 else 0,
+        "dormant": dormant,
     }
 
 
@@ -674,7 +682,7 @@ def my_history_statement_pdf(request, index):
 
         from ledger import period_statements
 
-        dormant = not period["account"].is_active
+        dormant = period["dormant"]
         hi = None if dormant or end is None else end - datetime.timedelta(days=1)
         return period_statements.download(
             request,
@@ -754,7 +762,7 @@ def my_history(request):
     from ledger.services import statement_rows
 
     def dormant_of(period) -> bool:
-        return period["account"] is not None and not period["account"].is_active
+        return period["dormant"]
 
     roles = policy.roles_for(request.user)
     periods = []
@@ -771,7 +779,7 @@ def my_history(request):
         # that stays open (a co-owner removed by a deed change) shows only
         # checks from before they left, like its statement (D87).
         account = period["account"]
-        dormant = account is not None and not account.is_active
+        dormant = period["dormant"]
         period["checks"] = checks_for_account(
             account.pk if account else None, before=None if dormant else end
         )

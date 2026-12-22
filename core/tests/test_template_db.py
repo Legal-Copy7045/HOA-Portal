@@ -126,6 +126,7 @@ def test_the_fingerprint_follows_a_files_content(monkeypatch, tmp_path):
 
 def test_the_store_is_off_unless_asked_and_names_dumps_by_fingerprint(monkeypatch, tmp_path):
     monkeypatch.delenv("HOA_TEST_TEMPLATE_STORE", raising=False)
+    monkeypatch.delenv("HOA_TEST_TEMPLATE_SHARED", raising=False)
     assert template_db.Store.from_environment(connection, "PostgreSQL 16.16") is None
     monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store"))
     monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
@@ -296,6 +297,65 @@ def test_only_mains_own_runs_write_the_store(monkeypatch, tmp_path):
     assert 'if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then' in script
     assert "schedule | workflow_dispatch | push) write=1 ;;" in script
     assert 'echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"' in script
+
+
+def _shared_store(monkeypatch, tmp_path, *, store=True, write="0"):
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_SHARED", "out/shared")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store") if store else "")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", write)
+    monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
+    fake = SimpleNamespace(settings_dict={"USER": "hoa_owner"})
+    return template_db.Store.from_environment(fake, "PostgreSQL 16.16")
+
+
+def test_a_pull_requests_own_copy_never_reaches_the_kept_store(monkeypatch, tmp_path):
+    """D-CI-HALF 2026-12-22: a pull request keeps its template for its own next run, in the
+    shared folder only; the store every run on the PC reads stays main's."""
+    store = _shared_store(monkeypatch, tmp_path)
+    monkeypatch.setattr(store, "_command", lambda tool, args: (["true"], {}))
+    with pytest.raises(RuntimeError):
+        store.save("t", "hoa-test-template/3:abc")
+    with pytest.raises(RuntimeError):
+        store.save("t", "hoa-test-template/3:abc", None, tmp_path / "elsewhere")
+    store.save("t", "hoa-test-template/3:abc", {"a": 1}, store.shared)
+    assert (store.shared / "abc.dump").is_file() and (store.shared / "abc.json").is_file()
+    store.share(store.shared / "abc.dump")
+    assert list(store.folder.iterdir()) == []
+    # GitHub's runners have no store: the shared copy alone, never writable as a store.
+    alone = _shared_store(monkeypatch, tmp_path, store=False, write="1")
+    assert alone.folder == alone.shared and not alone.writable
+    assert alone.folders() == [alone.shared]
+
+
+def test_the_shared_copy_is_found_beside_the_kept_store(monkeypatch, tmp_path):
+    store = _shared_store(monkeypatch, tmp_path)
+    mark = "hoa-test-template/3:abc"
+    assert store.dumps_for(mark) == []
+    (store.shared / "abc.dump").write_bytes(b"x")
+    assert store.dumps_for(mark) == [store.shared / "abc.dump"]
+    (store.folder / "abc.dump").write_bytes(b"x")
+    assert store.dumps_for(mark) == [store.folder / "abc.dump", store.shared / "abc.dump"]
+    # The newer main template to add migrations to may be in either; one without a
+    # manifest (a pull request's, migrated forward) is never built on.
+    now = _manifest(migrations={"a/migrations/0001_m.py": "1", "a/migrations/0002_m.py": "2"})
+    assert store.best_base(now) is None
+    base = _manifest(migrations={"a/migrations/0001_m.py": "1"}, imported={})
+    store.manifest_path(store.shared / "abc.dump").write_text(json.dumps(base))
+    assert store.best_base(now) == (store.shared / "abc.dump", 1)
+
+
+def test_the_shared_copy_is_marked_new_only_when_it_changed(monkeypatch, tmp_path):
+    store = _shared_store(monkeypatch, tmp_path, write="1")
+    new = store.shared / template_db.SHARED_NEW
+    dump = store.folder / "abc.dump"
+    dump.write_bytes(b"x")
+    store.manifest_path(dump).write_text("{}")
+    store.share(dump)
+    assert new.is_file() and (store.shared / "abc.json").read_text() == "{}"
+    new.unlink()
+    store.share(dump)  # already there: CI saves nothing again
+    assert not new.exists()
 
 
 class _Item:

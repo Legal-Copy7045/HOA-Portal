@@ -44,7 +44,10 @@ VIOLATION = Workflow(
             "violation.manage",
             "Send notice",
             after=_set_cure_by,
-            confirm="Send the notice? The owner gets a letter with the date to fix it by.",
+            confirm=(
+                "Record the notice? The date to fix it by starts today. Then send the "
+                "letter by email or paper mail from this page: the owner gets nothing until you do."
+            ),
         ),
         Transition(
             "respond",

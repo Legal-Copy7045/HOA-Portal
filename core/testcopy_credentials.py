@@ -69,7 +69,17 @@ def _transfer_key() -> bytes:
 
 def _gather() -> tuple[list[dict], Result]:
     """What is in effect now, grouped by the service that saved it."""
-    st = credentials.snapshot()
+    # Read straight from the database (CodeRabbit sweep): state() turns a
+    # failed read into "nothing saved", which would wipe the box's keys.
+    from django.db import DatabaseError
+
+    credentials.forget()
+    try:
+        st = credentials._load()
+    except (DatabaseError, RuntimeError) as exc:
+        raise TransferError(
+            "The saved keys could not be read: nothing was kept. Try the refresh again."
+        ) from exc
     result = Result()
     by_service: dict[str, dict] = {}
     for name, cur in st.values.items():
@@ -114,6 +124,13 @@ def export_sealed() -> tuple[bytes, Result]:
     """The test box's own credentials, sealed for transfer within this box."""
     _require_test_box()
     items, result = _gather()
+    if result.unreadable:
+        # A wrong key would lose these for good once the refresh replaces the
+        # database (CodeRabbit sweep): stop instead.
+        raise TransferError(
+            f"{result.unreadable} saved key(s) can't be opened with this server's "
+            "CREDENTIALS_KEK: nothing was kept, and the refresh should not go ahead."
+        )
     from comms import testphone
 
     # The test phone saved on Testers (b085) comes along too.

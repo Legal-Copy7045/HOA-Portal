@@ -15,6 +15,7 @@
   "issue": {uses: 1, reason: "console sign-in link: the server console (no portal actor) wipes the named login's methods"}
   "use": {uses: 1, reason: "console sign-in link: lock the token's login to use the link once"}
 "accounts/home_signup.py":
+  "_any_home_ids": {uses: 1, reason: "home sign-up: every home tied to the person, to tell co-owners apart"}
   "_board_letter_open": {uses: 1, reason: "whether the board already has an open invitation for the co-owner (a yes/no; an owner's invite must not revoke it)"}
   "_create_coowner_invitation": {uses: 1, reason: "co-owner invitation: the invitee checked to be an owner of record of the sender's own home first"}
   "_invite_co_owner_locked": {uses: 2, reason: "the co-owner the signed-in owner invites (same home checked first) and marking who sent it"}
@@ -35,6 +36,7 @@
   "_hold": {uses: 1, reason: "keep_logins"}
   "_security_holds": {uses: 3, reason: "keep_logins"}
   "export_data": {uses: 1, reason: "keep_logins export"}
+  "import_data": {uses: 1, reason: "keep logins import: a kept role's end date, written by the system"}
   "kept_users": {uses: 1, reason: "keep_logins: find demo people"}
 "accounts/management/commands/breakglass_enrollment_code.py":
   "Command.handle": {uses: 2, reason: "break-glass enrollment code"}
@@ -1052,6 +1054,7 @@
 "core/subject_timeline.py":
   "_election": {uses: 2, reason: "SEC-002: an election's candidates on the board's subject timeline; timeline: ballots cast per day, counts only"}
   "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
+  "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
 "core/views.py":
   "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
 "documents/board_letters.py":
@@ -1207,6 +1210,7 @@
   "log_leave": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "mark_not_present": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "my_status": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
+  "not_present_ids": {uses: 1, reason: "attendance log: who was not present, from the meeting's attendance events"}
   "own_ids": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "present_ids": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
   "seen": {uses: 2, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
@@ -1299,7 +1303,7 @@
   "record_phone_vote": {uses: 1, reason: "SEC-002: one live meeting's check-ins, live ballots and phone votes (meeting opened in scope; a person's own rows filter by their person)"}
 "governance/live_minutes.py":
   "_approvers": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
-  "_publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
+  "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
   "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
@@ -1490,7 +1494,7 @@
 "ledger/bankfeeds/owner_hints.py":
   "_accounts_on": {uses: 1, reason: "bank matching: owner suggestions"}
   "_deposit_for": {uses: 1, reason: "bank matching: deposit accounts"}
-  "confirm": {uses: 1, reason: "bank matching: owner payment"}
+  "confirm": {uses: 2, reason: "bank deposit hint: the payment's home and its open account, for the own-home refusal"}
 "ledger/bankfeeds/reversal.py":
   "blockers": {uses: 1, reason: "import reversal: checks cleared by its lines"}
 "ledger/batch_approvals.py":
@@ -1665,7 +1669,7 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
-  "recipient_person_ids": {uses: 1, reason: "disbursement recipients"}
+  "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
   "reserved_cents": {uses: 1, reason: "disbursement credit"}
@@ -1874,6 +1878,7 @@
   "_notice_title": {uses: 1, reason: "special assessment notice"}
   "_on_release": {uses: 1, reason: "special assessment notice"}
   "_posted_numbers": {uses: 1, reason: "special assessment posted"}
+  "_refuse_own_homes": {uses: 1, reason: "reads the lots one assessment is levied on to compare them with the acting board member's own (nothing is returned); the caller requires special_assessment.levy"}
   "due_by_month": {uses: 1, reason: "special assessment installments by month"}
   "for_lot": {uses: 1, reason: "special assessments for an owner"}
   "homes": {uses: 1, reason: "special assessment homes"}
@@ -1881,6 +1886,7 @@
   "late_fee_candidates": {uses: 1, reason: "special assessment late fees"}
   "letter_matter_lots": {uses: 1, reason: "special assessment notice"}
   "notice_wording": {uses: 1, reason: "special assessment notice"}
+  "on_own_home": {uses: 1, reason: "reads the lots one assessment is levied on for a yes or no: is one of them the viewer's own (the page itself needs the board or staff)"}
   "post_due": {uses: 1, reason: "post special assessment installments"}
   "post_late_fees": {uses: 1, reason: "special assessment late fees"}
   "shares": {uses: 1, reason: "special assessment shares"}

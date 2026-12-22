@@ -952,3 +952,31 @@ def test_an_old_unflagged_message_keeps_the_board_voice_after_its_writer_left(
             ended_on=days_ago(10), end_reason="resigned"
         )
     assert threads.is_board_message(old)
+
+
+def test_a_board_member_reading_their_own_matter_on_the_timeline_sees_another_homeowner(
+    two_homeowners,
+):
+    """CodeRabbit sweep (scoping): the unified timeline labels each message
+    as the thread does for this viewer, so Anonymous mode holds for a board
+    member reading their own home's matter (owner side, D65)."""
+    from community import services as community_services
+    from community.models import SeatType
+    from community.tests.factories import days_ago
+    from core import policy, subject_timeline
+    from core.policy import SYSTEM
+
+    w = two_homeowners
+    thread_anonymity.turn_on("request", w["req"], actor=w["board"])
+    community_services.record_board_seat(
+        person=w["owner"].person,
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=days_ago(10),
+        actor=SYSTEM,
+    )
+    policy.invalidate_roles(w["owner"])
+    timeline = subject_timeline.for_subject("request", w["req"].pk, w["owner"])
+    labels = [e.who_label for e in timeline.entries if e.source == "message"]
+    assert "Another Homeowner" in labels
+    text = repr([(e.who_label, e.who) for e in timeline.entries])
+    assert OTHER_NAME not in text

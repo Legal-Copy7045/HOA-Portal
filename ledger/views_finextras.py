@@ -34,7 +34,9 @@ def _date(value):
 
 def _cents(value, what="the amount"):
     try:
-        return parse_cents((value or "").replace("$", "").replace(",", "").strip())
+        # parse_cents takes a leading "$" and real thousands separators;
+        # "12,50" is refused, never read as 1250 (CodeRabbit sweep).
+        return parse_cents((value or "").strip())
     except ValueError as exc:
         raise ValueError(f"Check {what} (dollars, e.g. 1250.00).") from exc
 

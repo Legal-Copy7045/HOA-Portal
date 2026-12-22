@@ -761,6 +761,27 @@ def test_an_emergency_suspension_must_leave_someone_else_to_lift_it(rf):
     assert not _reload(b).is_active
 
 
+def test_a_board_member_whose_only_method_is_still_waiting_does_not_count(rf):
+    """CodeRabbit sweep (signin-security): a passkey or app in its 24-hour
+    wait can't confirm or lift a suspension, so it never keeps the floor."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts.models import AuthenticatorHold
+
+    a, b, c = (make_member(board=True) for _ in range(3))
+    with system_access("t"):
+        for method in Authenticator.objects.filter(user=c):
+            AuthenticatorHold.objects.create(
+                user=c,
+                authenticator=method,
+                kind=method.type,
+                active_from=timezone.now() + timedelta(hours=20),
+            )
+    with pytest.raises(suspension.SuspensionError, match="no board member other than you"):
+        _suspend(rf, a, b)
+    assert _reload(b).is_active
+
+
 def test_the_sysadmin_can_never_suspend_the_whole_board(rf):
     board = [make_member(board=True) for _ in range(3)]
     sysadmin = make_member(roles=[Role.SYSADMIN])

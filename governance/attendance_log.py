@@ -294,6 +294,24 @@ def present_ids(meeting) -> set[int]:
     }
 
 
+def not_present_ids(meeting) -> set[int]:
+    """People whose latest line is the chair's "Not present": left out of
+    every presence source (CodeRabbit sweep: a device check-in brought them
+    back into the quorum)."""
+    last: dict[int, AttendanceEvent] = {}
+    for e in (
+        AttendanceEvent.objects.unscoped("not present ids: attendance events")
+        .filter(meeting=meeting)
+        .order_by("at", "pk")
+    ):
+        last[e.person_id] = e
+    return {
+        pid
+        for pid, e in last.items()
+        if e.kind == AttendanceKind.LEFT and e.how == AttendanceHow.NOT_PRESENT
+    }
+
+
 def first_joins(meeting) -> list[dict]:
     """Everyone present (``present_ids``), with when and where they first
     joined, in arrival order: for a committee's minutes (review SIR-518)."""

@@ -180,8 +180,10 @@ def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     # D90: ci-result is the one required check; it needs every other job and
     # fails when any of them failed or was cancelled.
     gate = jobs["ci-result"]
-    # Except flaky-record (D-TIMING): it only records timing failures and must never hold a release.
-    assert set(gate["needs"]) == set(jobs) - {"ci-result", "flaky-record"}
+    # Except flaky-record (D-TIMING): it only records timing failures and must never hold a release;
+    # and template (D-CI-HALF): after a merge only, it checks nothing.
+    assert set(gate["needs"]) == set(jobs) - {"ci-result", "flaky-record", "template"}
+    assert jobs["template"]["if"].startswith("github.event_name == 'push' && ")
     assert gate["if"].startswith("always()")
     assert "failure|cancelled" in gate["steps"][0]["run"]
     lint = " ".join(s.get("run", "") for s in jobs["lint"]["steps"])
@@ -279,7 +281,8 @@ def test_ci_is_economical():
         if name not in ("changes", "ci-result"):
             needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
             assert "changes" in needs, name
-    # On a push to main only the private-terms check and the release run.
+    # On a push to main only the private-terms check, the release and the test template run
+    # (owner 2026-12-22: the template is one test's database, never the suite).
     for name in ("lint", "privacy", "secrets", "docker"):
         assert jobs[name]["if"] == "github.event_name != 'push'", name
     for name, group in (("test-shard", "tests"), ("image-scan", "image"), ("pages", "pages")):

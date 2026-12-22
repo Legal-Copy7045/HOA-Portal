@@ -88,6 +88,7 @@ class Entry:
     title: str
     detail: str = ""
     who: object = None  # a User, shown through {% actor_label %}
+    who_label: str = ""  # shown as written instead (a thread's byline for this viewer)
     url: str = ""
     amount_cents: int | None = None
     note: str = ""
@@ -174,19 +175,27 @@ def _files(obj, url_name: str = "") -> list[Entry]:
 def _messages(kind: str, obj, user) -> list[Entry]:
     from comms import threads
 
-    return [
-        Entry(
-            m.created_at,
-            "message",
-            "Internal note"
-            if m.internal
-            else ("Message from outside" if m.outside_code_id else "Message"),
-            "",
-            who=m.author,
-            note=m.body,
+    # Each line is labeled as the thread labels it for this viewer
+    # (CodeRabbit sweep): Anonymous mode's "Another Homeowner" stays so on
+    # the timeline, even for a board member reading their own matter.
+    acc = threads.access(kind, obj, user)
+    out = []
+    for m in threads.messages_for(kind, obj, user):
+        label = threads.byline(m, user, acc).get("who") or ""
+        out.append(
+            Entry(
+                m.created_at,
+                "message",
+                "Internal note"
+                if m.internal
+                else ("Message from outside" if m.outside_code_id else "Message"),
+                "",
+                who=None if label else m.author,
+                who_label=label,
+                note=m.body,
+            )
         )
-        for m in threads.messages_for(kind, obj, user)
-    ]
+    return out
 
 
 def _audit(targets: list[tuple[str, str]]) -> list[Entry]:
@@ -243,6 +252,27 @@ def _owner_since(user, lot_id: int) -> datetime.date | None:
     return min(starts) if starts else None
 
 
+def _own_accounts(user, lot_id: int) -> set[int]:
+    """The ownership accounts of ``lot_id`` the viewer's own time covers: the one
+    open today while they own the home or are its contact, and their former ones."""
+    from community.models import Account
+    from ledger.accounts import current_account_id
+
+    roles = policy.roles_for(user)
+    own: set[int] = set()
+    if lot_id in roles.account_lot_ids:
+        current = current_account_id(lot_id)
+        if current is not None:
+            own.add(current)
+    if roles.former_account_ids:
+        own |= set(
+            Account.objects.unscoped("own former accounts")
+            .filter(lot_id=lot_id, pk__in=roles.former_account_ids)
+            .values_list("pk", flat=True)
+        )
+    return own
+
+
 # --- Subjects -----------------------------------------------------------------------------
 
 
@@ -278,6 +308,11 @@ def _lot(pk: int, user) -> Timeline:
     else:
         since = _owner_since(user, lot.pk)
         entries = entries.none() if since is None else entries.filter(posted_on__gte=since)
+        # Only the accounts of the viewer's own time (CodeRabbit sweep, ledger-money-2
+        # F013): an entry staff post after a sale to the seller's account, or the buyer's
+        # entries for a seller looking back, carries a date in the other owner's view, so
+        # the date alone never decides.
+        entries = entries.filter(account_id__in=_own_accounts(user, lot.pk))
     out += _ledger(entries.select_related("posted_by"))
     back = reverse("lot_detail", args=[lot.pk]) if staff else reverse("my_lot")
     return Timeline("lot", lot, lot.label, staff, back, out)

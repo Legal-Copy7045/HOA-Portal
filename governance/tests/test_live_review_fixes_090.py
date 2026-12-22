@@ -183,6 +183,80 @@ def test_executive_session_notes_and_action_items_stay_out_of_the_open_minutes(w
     assert "Call the association's lawyer" in minutes.private
 
 
+def test_an_executive_session_action_on_a_public_item_stays_board_only(w):
+    """CodeRabbit sweep (governance): an action added during the executive
+    session to an open item (a stale form) goes in the board-only part."""
+    from governance import live_chair
+
+    b = w["board"]
+    m, c = _running(w)
+    public = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "phase", executive="1")
+    live_chair.add_action(
+        m,
+        item_id=public.pk,
+        text="Ask the lawyer about the fictional claim",
+        assignee_id=b[1].pk,
+        due_on=timezone.localdate() + datetime.timedelta(days=7),
+        actor=b[0],
+    )
+    _post(c[0], m, "phase", executive="0")
+    _post(c[0], m, "end_review")
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert "Pool signs" in minutes.text
+    assert "Ask the lawyer about the fictional claim" not in minutes.text
+    assert "Ask the lawyer about the fictional claim" in minutes.private
+
+
+def test_live_minutes_cannot_be_published_around_the_boards_approval(w):
+    """CodeRabbit sweep (governance): the agenda's Publish refuses a meeting
+    whose live minutes are not yet approved and published."""
+    b = w["board"]
+    m, c = _running(w)
+    _post(c[0], m, "end_review")
+    assert LiveMinutes.objects.filter(meeting=m, published_at__isnull=True).exists()
+    m.refresh_from_db()
+    assert m.status == "held"
+    with pytest.raises(agenda.AgendaError, match="taken live"):
+        agenda.publish(m, actor=b[0])
+
+
+def test_a_meetings_published_decision_is_its_own_not_a_later_one(w):
+    """CodeRabbit sweep (governance): an item decided later at another
+    meeting never shows that later decision in this meeting's record."""
+    from governance.models import BoardDecision, BoardDecisionResult
+
+    b = w["board"]
+    first = _meeting(b[0], title="First meeting", ago=20)
+    later = _meeting(b[0], title="Later meeting", ago=5)
+    item = _item(first, b[0], title="Tabled fence motion")
+    decision = BoardDecision.objects.create(
+        item=item, path="meeting", text="Moved: fence.", rule="meeting", meeting=later,
+        sent_by=b[0],
+    )  # fmt: skip
+    BoardDecisionResult.objects.create(decision=decision, outcome="adopted", how="meeting")
+    assert agenda._decision_summary(item, with_names=False, meeting=first) is None
+    assert agenda._decision_summary(item, with_names=False, meeting=later)["outcome"]
+
+
+def test_the_chairs_not_present_wins_over_a_device_check_in(w):
+    """CodeRabbit sweep (governance): a member checked in on a device and
+    then marked "Not present" by the chair leaves the quorum count."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, _c = _running(w)
+    member = b[1].person.pk
+    assert member in live_meeting.present_ids(m)
+    assert member in {r["person_id"] for r in checkin.attendance(m)}
+    attendance_log.mark_not_present(m, member, actor=b[0])
+    assert member not in live_meeting.present_ids(m)
+    # Nor in the draft minutes' attendance or "Who's here".
+    row = next(r for r in live_meeting.attendance(m) if r["person_id"] == member)
+    assert not row["present"]
+    assert member not in {r["person_id"] for r in checkin.attendance(m)}
+
+
 # --- B-4, B-6, B-7: the assembled text ------------------------------------------------------------
 
 
@@ -240,6 +314,42 @@ def test_publishing_removes_only_the_titles_draft_mark():
 
 
 # --- B-1: approve, publish, retry -----------------------------------------------------------------
+
+
+def test_an_executive_sessions_approved_minutes_go_into_its_attached_document(w):
+    """CodeRabbit sweep (governance): with minutes already attached, the
+    approved text is their new version; no second, unlinked copy is filed
+    (it would escape the executive-session exclusions)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from documents import services as documents
+    from documents.models import Category
+    from governance.tests.test_live_bring_forward import _now_running
+
+    b = w["board"]
+    m, c = _now_running(w, kind="executive")
+    _post(c[0], m, "end_review")
+    m.refresh_from_db()
+    earlier = documents.create_document(
+        title="Executive minutes (uploaded)",
+        category=Category.MINUTES,
+        visibility="board",
+        file=SimpleUploadedFile("m.pdf", b"%PDF-1.4 fictional", content_type="application/pdf"),
+        actor=b[0],
+    )
+    governance.attach_minutes(m, earlier, actor=b[0])
+    with system_access("t"):
+        before = Document.objects.count()
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "now"})
+    sha = LiveMinutes.objects.get(meeting=m).sha256
+    for client in c[:3]:
+        client.post(review, {"action": "approve", "sha": sha})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert minutes.published_at and minutes.document_id == earlier.pk
+    with system_access("t"):
+        assert Document.objects.count() == before
+        assert Document.objects.get(pk=earlier.pk).versions.count() == 2
 
 
 def test_a_refused_publish_keeps_the_approval_shows_a_message_and_publish_now_retries(w):
@@ -542,3 +652,85 @@ def test_a_reversed_arrival_is_left_out_of_the_minutes(w):
     checkin.not_present(m, arrival.pk, reason="Checked in from home", actor=b[0])
     _post(c[0], m, "end_review")
     assert w["owner"].person.display_name not in LiveMinutes.objects.get(meeting=m).text
+
+
+def test_a_member_marked_not_present_who_votes_is_present_again(w):
+    """0.157.0 review: a counted vote always has its member in the quorum."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    decision = live_meeting.open_decision(m)
+    member = b[1].person.pk
+    attendance_log.mark_not_present(m, member, actor=b[0])
+    assert member not in live_meeting.present_ids(m)
+    _post(c[1], m, "cast", choice="approve", decision=decision.pk)
+    assert member in live_meeting.latest_ballots(decision)
+    assert member in live_meeting.present_ids(m)
+
+
+def test_not_present_is_refused_once_the_member_voted_in_the_open_vote(w):
+    """0.157.0 review: the chair can't drop a voter from the quorum mid-vote."""
+    b = w["board"]
+    m, c = _running(w)
+    arrival, _new = checkin.arrive(m, checkin.current_code(m), actor=b[1])
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    decision = live_meeting.open_decision(m)
+    _post(c[1], m, "cast", choice="object", decision=decision.pk)
+    with pytest.raises(checkin.CheckInError, match="has voted"):
+        checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
+    assert not MeetingArrivalReversal.objects.exists()
+    _post(c[0], m, "close_vote")
+    checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
+    assert b[1].person.pk not in live_meeting.present_ids(m)
+
+
+def test_only_a_written_consent_adopted_by_the_meeting_shows_in_its_record(w):
+    """0.157.0 review: a failed, open or later consent is not the meeting's."""
+    from governance.models import BoardDecision, BoardDecisionResult
+
+    b = w["board"]
+    m = _meeting(b[0], ago=5)
+    day = datetime.timedelta(days=1)
+
+    def summary(outcome, at):
+        item = _item(m, b[0], title="Pool signs")
+        decision = BoardDecision.objects.create(
+            item=item, path="consent", text="Moved: signs.", rule="consent", sent_by=b[0]
+        )
+        if outcome:
+            BoardDecisionResult.objects.create(
+                decision=decision, outcome=outcome, how="signature", decided_at=at
+            )
+        return agenda._decision_summary(item, with_names=False, meeting=m)
+
+    assert summary("adopted", m.starts_at - day)["motion"] == "Moved: signs."
+    assert summary("failed", m.starts_at - day) is None
+    assert summary("adopted", m.starts_at + 2 * day) is None
+    assert summary("", None) is None
+
+
+def test_no_phone_vote_for_a_member_marked_not_present_until_marked_again(w):
+    """0.157.0 review: the chair can't record a vote for someone they said is
+    not there; marking them present by phone again allows it."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, c = _running(w, present=2)
+    person = b[2].person
+    live_meeting.mark_present_by_phone(m, person, actor=b[0])
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    attendance_log.mark_not_present(m, person.pk, actor=b[0])
+    with pytest.raises(live_meeting.LiveMeetingError, match="marked present by phone"):
+        live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
+    assert person.pk not in live_meeting.present_ids(m)
+    live_meeting.mark_present_by_phone(m, person, actor=b[0])
+    live_meeting.record_phone_vote(m, person, "approve", actor=b[0])
+    assert person.pk in live_meeting.present_ids(m)

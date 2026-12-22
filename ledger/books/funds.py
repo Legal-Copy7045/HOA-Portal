@@ -299,16 +299,24 @@ def save_account(
         from ledger import chart
 
         try:
-            gl = chart.claim(
+            claimed = chart.claim(
                 gl,
                 kind="asset",
                 fund=fund,
                 previous=existing.gl_account if existing is not None else "",
                 actor=actor,
                 request=request,
-            ).label
+            )
         except chart.ChartError as exc:
             raise BooksError(str(exc)) from exc
+        if claimed.kind != "asset":
+            # A bank account's chart account holds cash (CodeRabbit sweep):
+            # never an income, expense or equity account.
+            raise BooksError(
+                f"{claimed.label} is not an asset account: "
+                "pick or add a cash account for this bank."
+            )
+        gl = claimed.label
         if is_primary:
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
                 is_primary=True

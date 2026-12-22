@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import background, policy
+from core import approval_rules, background, policy
 from governance import letter_draft, letter_facts
 from governance import presidents_letter as service
 from governance.models_letter import (
@@ -137,8 +137,16 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         "headings": letter_draft.HEADINGS,
         "published": published,
         "verified": service.verify(published) if published else None,
+        # The sender too, when the approval rule lets them finish alone
+        # (setup mode, a one-person rule; CodeRabbit sweep). The service
+        # still checks the fallback and the fresh check.
         "can_approve": policy.can(request.user, "letter.approve")
-        and letter.sent_for_approval_by_id != request.user.pk,
+        and (
+            letter.sent_for_approval_by_id != request.user.pk
+            or approval_rules.starter_could_finish(
+                service.APPROVE_RULE, request.user, started_at=letter.sent_for_approval_at
+            )
+        ),
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),
         "skip": skip,

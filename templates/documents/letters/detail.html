@@ -36,6 +36,7 @@
   <section class="card" data-testid="letter-mail"><h2>Mail the signed letter</h2>
     <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is the letter with the signatures and its certificate page (<a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>).</p>
     {% for t in test_sends %}<p class="small muted" data-testid="letter-test-send">Tried in PostGrid's test mode on {{ t.at|date:"M j, Y" }} ({{ t.get_mail_class_display|default:t.mail_class }}, order {{ t.provider_orders }}): nothing was mailed.</p>{% endfor %}
+    {% if st.uncanceled %}<div class="alert warning" role="status" data-testid="letter-uncanceled">{% icon "alert" %}<span>A send failed and PostGrid has not confirmed canceling {{ st.uncanceled|join:", " }}, so the letter may still be mailed. Cancel it on PostGrid's dashboard, then send again: the portal checks with PostGrid first. If it was mailed, mark the letter as mailed below; don't mail it a second time.</span></div>{% endif %}
     {% if can_mail %}
     <h3>By the print-and-mail service</h3>
     {% if service_ready %}<form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}

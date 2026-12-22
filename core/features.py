@@ -1075,6 +1075,28 @@ def needs_fresh_check(key: str, request) -> bool:
     return request is None or not fresh_mfa.is_fresh(request)
 
 
+def needs_fresh_for_rule(rule: str, request) -> bool:
+    """Whether an approval rule's fresh check (``core.approval_rules``) is
+    not met by this request (``None``: trusted server code)."""
+    if request is None:
+        return False
+    from core import approval_rules, fresh_mfa
+
+    return not fresh_mfa.is_fresh(request, seconds=approval_rules.fresh_seconds(rule, request))
+
+
+def needs_fresh_to_turn_on(key: str, request) -> bool:
+    """Whether switching ``key`` on from this request must first ask for the
+    fresh check its two-person rule asks for (alone or as the proposer;
+    stand-in review SIR-502), so a page can prompt instead of refusing."""
+    if key not in SECOND_PERSON_ON:
+        return False
+    from core import approval_rules
+
+    rule = SECOND_PERSON_ON[key]
+    return approval_rules.fresh_on(rule) and needs_fresh_for_rule(rule, request)
+
+
 def security_switch_count(key: str) -> int:
     """How many people a sign-in feature affects (phone codes: their users)."""
     if key == "phone_signin":
@@ -1259,6 +1281,21 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
         proposal = _propose_turn_on(key, actor, request)
         if proposal is not None:
             return proposal
+        # Switched on alone: the rule's own fresh check still applies
+        # (CodeRabbit sweep), as it would for the proposer.
+        from core import approval_rules
+
+        if approval_rules.fresh_on(SECOND_PERSON_ON[key]) and needs_fresh_for_rule(
+            SECOND_PERSON_ON[key], request
+        ):
+            record_event(
+                "feature.switch_refused",
+                actor=actor,
+                request=request,
+                outcome="denied",
+                metadata={"feature": key, "reason": "not_fresh"},
+            )
+            raise FreshCheckNeeded()
     security = key in SECURITY_FEATURES and actor is not SYSTEM
     if security and needs_fresh_check(key, request):
         record_event(

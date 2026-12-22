@@ -90,22 +90,32 @@ class DocumentQuerySet(ScopedQuerySet):
                 # The auditor reads board documents but never an executive
                 # session's minutes or packets (owner 2026-12-08).
                 # 0.90.0 review C-1: nor a recused member's packet copy.
-                scoped = scoped.exclude(pk__in=executive_session_document_ids()).exclude(
-                    pk__in=recused_copy_document_ids(user)
-                )
+                for hidden in (executive_session_document_ids(), recused_copy_document_ids(user)):
+                    scoped = scoped.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
             else:
                 # The board and the manager read the full board packet, not
                 # the auditor's copy of it (0.85.0 review).
-                scoped = scoped.exclude(pk__in=auditor_packet_document_ids())
                 # D197: a member recused from an item reads their own copy,
                 # never the full packet of that meeting; nobody else reads
                 # a member's copy.
-                scoped = (
-                    scoped.exclude(pk__in=recused_copy_document_ids(user))
-                    .exclude(pk__in=packets_with_recused_copy_document_ids(user))
-                    .exclude(pk__in=withheld_minutes_document_ids(user))
-                )
+                for hidden in (
+                    auditor_packet_document_ids(),
+                    recused_copy_document_ids(user),
+                    packets_with_recused_copy_document_ids(user),
+                    withheld_minutes_document_ids(user),
+                ):
+                    scoped = scoped.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
         return scoped
+
+
+def signed_copies(hidden):
+    """The signed copies of documents this reader may not open, as a
+    subquery (CodeRabbit sweep): a completed signing files a new library
+    document, which keeps its source's per-member restrictions (withheld
+    minutes, a recused member's packet, an executive session's papers)."""
+    from documents.esign_models import SignedDocument
+
+    return SignedDocument.objects.filter(envelope__document_id__in=hidden).values("document_id")
 
 
 def executive_session_document_ids() -> list[int]:

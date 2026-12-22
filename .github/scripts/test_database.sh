@@ -27,7 +27,8 @@
 # packages, the server's version and this image; HOA_TEST_PG_CONTAINER, so the
 # dump and restore run with the container's own tools; and HOA_TEST_PG_IMAGE.
 # A different fingerprint, a missing or broken dump: the template is migrated
-# afresh. GitHub's runners start empty every time, so nothing is set there.
+# afresh. GitHub's runners start empty every time, so no store is set there; the copy shared
+# through GitHub's cache (HOA_TEST_TEMPLATE_SHARED, ci.yml) serves them too.
 set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
 docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
@@ -75,6 +76,10 @@ if [ -n "${GITHUB_ENV:-}" ]; then
   {
     echo "PGPORT=$PGPORT"
     echo "DATABASE_URL=postgres://${HOA_OWNER_DB_USER}:${HOA_OWNER_DB_PASSWORD}@${PGHOST}:${PGPORT}/${HOA_DB_NAME}"
+    # The kept template is dumped and restored with the container's own tools, and is made
+    # from this image (core/tests/template_db.py), on either kind of runner.
+    echo "HOA_TEST_PG_CONTAINER=$PG_NAME"
+    echo "HOA_TEST_PG_IMAGE=$PG_IMAGE"
   } >>"$GITHUB_ENV"
   echo "Test database on 127.0.0.1:$PGPORT"
 fi
@@ -109,8 +114,6 @@ if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && 
   {
     echo "HOA_TEST_TEMPLATE_STORE=$store"
     echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"
-    echo "HOA_TEST_PG_CONTAINER=$PG_NAME"
-    echo "HOA_TEST_PG_IMAGE=$PG_IMAGE"
   } >>"$GITHUB_ENV"
   echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept; write=$write)"
 fi

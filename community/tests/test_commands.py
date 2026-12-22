@@ -283,3 +283,22 @@ def test_data_status_prints_counts_without_personal_data(settings):
     text = out.getvalue()
     assert "Lots" in text and "1" in text
     assert "private-owner" not in text
+
+
+def test_check_db_role_also_refuses_owned_schemas_server_programs_and_set_role(
+    settings, app_role_connection
+):
+    """CodeRabbit sweep (core): a runtime role that owns a schema, may run
+    server programs or read/write server files, or was reached with SET ROLE
+    from another login, is refused; the shipped runtime role is none."""
+    from core.management.commands import check_db_role
+
+    for name in ("pg_execute_server_program", "pg_read_server_files", "pg_write_server_files"):
+        assert name in check_db_role.MEMBERSHIP_SQL
+    with app_role_connection.cursor() as cursor:
+        cursor.execute(check_db_role.OWNED_SCHEMAS_SQL)
+        assert cursor.fetchall() == []
+        cursor.execute("SELECT current_user = session_user")
+        assert cursor.fetchone()[0] is True
+        cursor.execute(check_db_role.MEMBERSHIP_SQL)
+        assert cursor.fetchall() == []

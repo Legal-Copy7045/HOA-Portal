@@ -443,6 +443,7 @@ def test_render_text_never_passes_html():
         "/\u202e/evil.example",
         "javascript:alert(1)",
         "http://evil.example/",
+        "https://[bad",  # CodeRabbit sweep: an unparsable address, no error page
     ],
 )
 def test_help_links_refuse_off_site_and_odd_addresses(href):
