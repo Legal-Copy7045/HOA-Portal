@@ -111,7 +111,12 @@ def _start_change(request, channel: str):
     codes goes to the phone they sign in with now, so the next page has the
     box for it (owner 2026-12-22). A login with a passkey or app confirms
     with that instead. Raises PhoneSignInError for a number that can't be."""
+    from allauth.account.internal.flows import reauthentication
+
     phone_signin.keep_change(request, request.POST.get("number", ""), channel)
+    # An earlier form that asked for the re-check and was left never runs
+    # in place of this change.
+    request.session.pop(reauthentication.STATE_SESSION_KEY, None)
     if not phone_signin._has_strong(request.user) and not phone_signin.reconfirm_sent(request):
         try:
             phone_signin.send_reconfirm_code(request.user, channel, request=request)
@@ -212,6 +217,8 @@ def phone_reconfirm(request):
             "next": next_url,
             "ends": row.usable_number()[-4:],
             "recovery_wait": recovery.wait_hours(),
+            # Board and staff logins are refused there: never sign them out to it.
+            "can_recover": recovery.eligible(user),
             "changing": next_url == reverse("mfa_phone_setup"),
             "test_phone": phone_signin.goes_to_test_phone(user, row.usable_number()),
         },
@@ -221,6 +228,7 @@ def phone_reconfirm(request):
 @login_required
 @never_cache
 def phone_setup(request):
+    from core import phones
     from core.scoping import system_access
 
     with system_access("phone sign-in page"):
@@ -232,7 +240,8 @@ def phone_setup(request):
     # sent to it, the 24-hour wait when the login could already sign in and
     # the notices protect it); changing an existing number still asks.
     error = ""
-    kept = phone_signin.kept_change(request)
+    # Also after the second code went out ("No code? Try again").
+    kept = phone_signin.kept_change(request) or phone_signin.pending(request)
     channel = request.POST.get("channel") or kept.get("channel")
     channel = CALL if channel == CALL else SMS
     if request.method == "POST" and not refusal:
@@ -255,10 +264,11 @@ def phone_setup(request):
             "waiting": bool(row and row.usable_from > timezone.now()),
             # Owner 2026-12-02: start from the number on the person's own record.
             "suggested": request.POST.get("number", "")
-            or kept.get("number", "")
+            or (phones.display(kept["number"]) if kept else "")
             or _own_phone(request.user),
             "from_record": not (request.POST.get("number") or kept),
             "channel": channel,
+            "strong": phone_signin._has_strong(request.user),
             "ends": row.usable_number()[-4:] if row is not None else "",
             "confirmed": row is not None and phone_signin.fresh(request),
         },
