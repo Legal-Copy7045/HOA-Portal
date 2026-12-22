@@ -647,15 +647,11 @@ def _close_account_if_empty(account_id: int | None, on: datetime.date) -> None:
     still_owned = Ownership.objects.filter(account_id=account_id).active(on).exists()
     if still_owned:
         return
-    # A closing still ahead moves when the end is brought forward (stand-in
-    # round 4); one already past keeps its date.
-    ahead = Q(closed_on__isnull=True) | Q(closed_on__gt=max(on, today()))
-    Account.objects.filter(ahead, pk=account_id).update(
+    Account.objects.filter(pk=account_id, closed_on__isnull=True).update(
         closed_on=on, closed_recorded_at=timezone.now()
     )
     # Contacts and tenants of a dormant account lose access with it.
-    open_rows = Q(end_date__isnull=True) | Q(end_date__gt=max(on, today()))
-    AccountContact.objects.filter(open_rows, account_id=account_id).update(end_date=on)
+    AccountContact.objects.filter(account_id=account_id, end_date__isnull=True).update(end_date=on)
     _invalidate_roles()
 
 

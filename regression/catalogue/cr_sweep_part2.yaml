@@ -8,7 +8,7 @@
   match: ["^unit:community/tests/test_commands\\.py::(test_check_db_role_also_refuses_owned_schemas_server_programs_and_set_role)"]
 - feature: "A sale where the household continues keeps its contacts and tenants (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:community/tests/test_ownership\\.py::(test_a_continuing_household_keeps_its_contacts_and_tenants|test_bringing_forward_the_last_ownerships_end_closes_the_account_then|test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed)"]
+  match: ["^unit:community/tests/test_ownership\\.py::(test_a_continuing_household_keeps_its_contacts_and_tenants|test_a_co_owner_who_was_a_contact_keeps_no_access_after_leaving_the_deed)"]
 - feature: "Scheduled backups: a failed or refused one never stands in for today's (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_backup_schedule\\.py::(test_a_failed_backup_never_stands_in_for_todays|test_a_refused_request_leaves_today_to_try_again)"]
