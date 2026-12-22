@@ -600,12 +600,13 @@ def test_turning_off_the_app_takes_the_same_lock_as_removing_a_passkey(client, d
     client.force_login(user)
     session = client.session
     session["account_authentication_methods"] = [
-        {"method": "password", "at": time.time(), "reauthenticated": True}
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
     ]
     session.save()
     url = reverse("mfa_deactivate_totp")
     app = Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP)
-    client.post(url)
+    refused = client.post(url)
+    assert refused.status_code == 200  # the page itself, not a prompt to confirm it's you
     assert app.exists()  # the only method stays
     Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={"name": "x"})
     with CaptureQueriesContext(connection) as queries:

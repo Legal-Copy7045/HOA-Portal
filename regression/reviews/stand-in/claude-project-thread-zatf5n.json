@@ -1,8 +1,8 @@
 {
- "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "4c15d267b7b72a6da811fedb5581c3e7fd78bafa",
- "reviewed_at": "2026-12-21 21:38 UTC",
- "reviewer": "stand-in",
+ "branch": "claude/project-thread-zatf5n",
+ "reviewed_commit": "8c0dfc4e535a396a35829ccd63af1cae2b3e3c92",
+ "reviewed_at": "2026-12-22 04:56 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
  "findings": [
   {
@@ -227,6 +227,144 @@
    "outcome": "catch-up",
    "note": "Pre-existing on main: the reports fix moved to catch-up part 2 to keep part 1 under 100 files",
    "issue": "#411"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "The lock against removing the last sign-in method covers passkey removal only: removing the app at the same moment can still leave none",
+   "file": "accounts/mfa_views.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "dd6dda91 DeactivateAppView"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "Shorter-recovery decide page offers the proposer Approve only when the rule itself lets one person approve, never under setup mode, the sole board member or escalation, though the service allows it",
+   "file": "accounts/recovery_shorten.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "dd6dda91 starter_could_finish"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "The new phone-number check misses the common '(610)555-1234' form, with no space after the area code",
+   "file": "governance/letter_facts.py",
+   "line": 1221,
+   "outcome": "fixed",
+   "note": "dd6dda91 _PHONE"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "Home documents still date a violation by when it was reported, so a buyer's own notice sent after the sale is missing from their documents list",
+   "file": "documents/home_documents.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "dd6dda91 noticed_at era"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "After a sale the seller's open topic requests are hidden from the buyer but still count against the buyer's limit of three per home",
+   "file": "governance/agenda.py",
+   "line": 3090,
+   "outcome": "fixed",
+   "note": "dd6dda91 this household's own count"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "The minutes' 'this meeting's own decision' filter also takes any written consent on the item, including one that failed before the meeting",
+   "file": "governance/agenda.py",
+   "line": 2486,
+   "outcome": "fixed",
+   "note": "dd6dda91 adopted by the meeting's day"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A director marked \"Not present\" is dropped from the quorum but their device ballot still counts",
+   "file": "governance/live_meeting.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "dd6dda91 a vote makes its member present; not present refused while they have voted"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The last-method race fix (F008) locks only passkey removal; switching off the authenticator app is still unlocked",
+   "file": "accounts/mfa_views.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "same as SIR-520"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The new phone pattern misses \"(610)555-1234\" and flags money written with spaces",
+   "file": "governance/letter_facts.py",
+   "line": 1221,
+   "outcome": "fixed",
+   "note": "dd6dda91 bracketed form; the false alarm on spaced figures is in #446"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Two-person claims for recovery shortening, MFA reset, bank and Stripe keys and the pin move do not hold at the default security level",
+   "file": "core/approval_rules.py",
+   "line": 290,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "CLM-001 does not list the anonymous pages the code and security.md allow (pay codes and newer sign-in steps)",
+   "file": "core/tests/test_url_matrix.py",
+   "line": 39,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "pip-audit --strict fails: pillow 13.0.0 CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), no fixed version yet",
+   "file": "requirements/base.txt",
+   "line": 918,
+   "outcome": "not-real",
+   "note": "ImageMath is never called; no fixed Pillow version yet"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "CF-IPCountry is read without the trusted-proxy check",
+   "file": "accounts/signals.py",
+   "line": 123,
+   "outcome": "catch-up",
+   "note": "wording or hardening, not reachable",
+   "issue": "#446"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "Board-seat second approval and the production-only checks depend on DEPLOYMENT_STAGE=production",
+   "file": "core/settings/production.py",
+   "line": 124,
+   "outcome": "not-real",
+   "note": "known: the production switch is part of go-live"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "Office check skips any .rels or .xml part over 20 MB, so a padded external-template link passes the hardened relationship parser",
+   "file": "documents/validation.py",
+   "line": 116,
+   "outcome": "fixed",
+   "note": "dd6dda91 oversized parts refused"
   }
  ]
 }
