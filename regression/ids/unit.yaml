@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-38819
+# highest issued: UNIT-38820
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -22052,3 +22052,4 @@ UNIT-38816: "comms/tests/test_cr_sweep_part8.py::test_a_canceled_letter_is_never
 UNIT-38817: "comms/tests/test_cr_sweep_part8.py::test_the_check_is_offered_after_choosing_to_print"
 UNIT-38818: "comms/tests/test_cr_sweep_part8.py::test_too_many_requests_is_a_plain_refusal"
 UNIT-38819: "comms/tests/test_one_owner_rule.py::test_on_the_co_owner_still_hears_when_the_emailed_owner_sold"
+UNIT-38820: "comms/tests/test_one_owner_rule.py::test_a_co_owner_with_no_address_never_stops_the_others_letter"

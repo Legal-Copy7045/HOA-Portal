@@ -587,7 +587,8 @@ def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, s
         service_send.run(send.pk, attempt=service_send.MAX_ATTEMPTS - 1)
     postgrid.transport = real
     result = service_send.end_step(send).result
-    assert result["left"] and result["unresolved"]
+    assert result["left"] and result["unresolved"] and result["lost"] == [3]
+    assert "asks for the same letters" not in service_send.status(send)["words"]
     assert "check its dashboard" in combine.why_not(mailing)
     before = {order["id"] for order in w["fake"].orders.values()}
     with mock.patch.object(postgrid, "still_there", return_value=False):
@@ -599,8 +600,12 @@ def test_after_the_dashboard_was_checked_every_letter_is_a_new_one(postgrid_w, s
     assert sent.count() == LETTERS and not {p.order_id for p in sent} & before
 
 
-def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w):  # noqa: F811
+def test_a_canceled_letter_is_never_counted_as_sent(postgrid_w, settings):  # noqa: F811
     w = postgrid_w
+    assert combine.why_not(_failed_with_one_open(w)[0]) == ""  # a test letter is never printed
+    settings.POSTGRID_API_KEY = "live_sk_test-not-a-real-key"
+    w["fake"].live = True
+    w["fake"].orders.clear()
     mailing, _left = _failed_with_one_open(w)
     assert "still print" in combine.why_not(mailing)
     for order in w["fake"].orders.values():  # canceled on the dashboard, nothing said here

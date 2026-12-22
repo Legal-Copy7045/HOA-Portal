@@ -1081,6 +1081,8 @@ def deliver_emails(
             if passed is not None:
                 passed(person_id)
             continue
+        # A home of theirs sold since: its other owners were counting on this email.
+        paper_instead(comm, [person_id], reason=DeliveryReason.NO_EMAIL, still=row["lot_ids"])
         with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
             taken = send_mail(subject, body, None, to, fail_silently=True)
         if taken or all(mailhold.held_on_purpose(a) for a in to):
@@ -1135,13 +1137,14 @@ def on_bounce(person_id: int | None, about: str) -> list[int]:
 
 
 def paper_instead(
-    comm: OwnerCommunication, person_ids, *, reason: str = DeliveryReason.BOUNCED
+    comm: OwnerCommunication, person_ids, *, reason: str = DeliveryReason.BOUNCED, still=None
 ) -> list[int]:
     """Each person's paper copy of a released communication their email did
     not carry: bounced, never taken by the email service, or no longer
     agreed to. Made by the portal on the board's approval of the notice (its
     release names who gave it), never as that board member, who may have
-    left the board since. Returns the mailing ids made."""
+    left the board since. ``still``: the homes they own now, so only for the
+    others. Returns the mailing ids made."""
     made = []
     for person_id in person_ids:
         with system_access("owner communication: paper copy"):
@@ -1151,6 +1154,8 @@ def paper_instead(
                 ).values_list("lot_id", flat=True)
             )
         for lot_id in lots:
+            if still is not None and lot_id in still:
+                continue
             mailing_id = _paper_copy(comm, person_id, lot_id, reason)
             if mailing_id is not None:
                 made.append(mailing_id)
@@ -1221,6 +1226,11 @@ def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
                 for g in papermail.who_gets_paper(everyone=True, lot_id=lot_id)
                 if wanted & set(g["people"])
             ]
+            # A co-owner with nowhere to write to never stops the others' letter.
+            blank = [g for g in groups if not (g.get("address") or "").strip()]
+            groups = [g for g in groups if g not in blank]
+            for who in sorted(covered & {p for g in blank for p in g["people"]}):
+                _no_letter(comm, who, lot_id, reason)
             named_in = {p for g in groups for p in g["people"]}
             if person_id not in named_in:  # no longer an owner of this home, or no address
                 _no_letter(comm, person_id, lot_id, reason)

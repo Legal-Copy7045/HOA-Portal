@@ -468,7 +468,6 @@
   "send_digests": {uses: 1, reason: "weekly digest"}
 "comms/owner_comms.py":
   "_bounce_copies": {uses: 1, reason: "owner communications"}
-  "_not_reached": {uses: 1, reason: "Records, for one person the notice was to email who gets no notices any more, that nothing reached them; run by the portal after the board's approval, reads only this notice's own delivery rows and shows nobody anything"}
   "_of_source": {uses: 1, reason: "owner communications"}
   "_open_for_my_items": {uses: 1, reason: "owner communications"}
   "_paper_copy": {uses: 1, reason: "The owners of the notice's own homes that an approved email missed, so the portal queues their letter; nothing shown"}
@@ -573,6 +572,7 @@
   "emails": {uses: 1, reason: "Sends and deliveries lists every email the relay took or refused, association-wide; the page and the daily reconciliation are gated by comms.view_deliveries or run by the worker"}
   "letters": {uses: 1, reason: "Sends and deliveries lists every paper mailing piece with its print service status, association-wide, behind comms.view_deliveries or for the worker's daily reconciliation"}
 "comms/service_send.py":
+  "_checked": {uses: 1, reason: "Whether someone already looked up the mailing's own failed send; yes or no only, for the send that follows it"}
   "_last_failure": {uses: 1, reason: "The mailing's own last failed send, for the send that follows it under the same permission check; nothing shown"}
   "_recorded": {uses: 1, reason: "service pieces"}
   "_steps": {uses: 1, reason: "service send steps"}

@@ -26,7 +26,9 @@ Exactly once:
   its last step: the mailing is not sent again, nor marked "not sent", until
   someone looked at the service's dashboard and says so (``unchecked``,
   ``mark_checked``). A PostGrid or DocuPost letter whose answer never came is
-  asked for again with its own key instead (``Progress.unresolved``);
+  asked for again with its own key instead (``Progress.unresolved``), unless
+  someone had to look at the dashboard anyway: then it is canceled there too
+  and the next send asks for new letters;
 * a worker that stopped mid-batch: ``resume_stalled`` (every 5 minutes) queues
   the send again.
 
@@ -229,7 +231,9 @@ def _checked(send_id: int) -> bool:
 
 def unanswered(mailing: Mailing) -> bool:
     """A service may still print a letter it never answered for."""
-    return any(_left_open(mailing, provider) for provider in KEEPS_KEYS)
+    return any(  # a test letter is never printed
+        r.get("live", True) for provider in KEEPS_KEYS for r in _left_open(mailing, provider)
+    )
 
 
 def _refuse_stale_keys(mailing: Mailing) -> None:
@@ -279,6 +283,9 @@ class Progress:
         steps = _steps(send)
         self._accepted = {(s.group, s.copy): s for s in steps if s.kind == Step.ACCEPTED}
         self._started = {(s.group, s.copy) for s in steps if s.kind == Step.STARTED}
+        self._test = {
+            (s.group, s.copy) for s in steps if s.kind == Step.STARTED and not _is_live(s)
+        }
         self._earlier = _unresolved_keys(send)
         # Handed over by an earlier try of this send that never got an answer.
         self._unknown = self._started - set(self._accepted)
@@ -305,6 +312,7 @@ class Progress:
                 "copy": c,
                 "key": _key(self.send.token, g, c),
                 "since": self.send.requested_at.isoformat(),
+                "live": (g, c) not in self._test,
             }
             for g, c in self._started - self._refused
         }
@@ -367,6 +375,8 @@ class Progress:
             result={"live": live},
         )
         self._started.add((piece.group, piece.copy))
+        if not live:
+            self._test.add((piece.group, piece.copy))
 
     def never_taken(self) -> None:
         """The letter just asked for is not with the service without its
@@ -379,10 +389,8 @@ class Progress:
         handed without an answer kept here. A test letter is never mailed."""
         if self.send.provider in KEEPS_KEYS:
             return []
-        test = {(s.group, s.copy) for s in _steps(self.send) if not _is_live(s)}
-        return sorted(
-            {g + 1 for g, c in self._started - self._refused - test - set(self._accepted)}
-        )
+        open_ = self._started - self._refused - self._test - set(self._accepted)
+        return sorted({g + 1 for g, _c in open_})
 
     def accepted(self, piece, key: str, order_id: str) -> None:
         row = _add(
@@ -586,19 +594,19 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
     # A letter the service was handed with no answer may still print. The next
     # send asks for it with the same key; carried on until it is answered.
     open_letters = job.unresolved()
-    result = {}
-    if open_letters:
-        result["unresolved"] = open_letters
+    lost = job.lost()
+    result = {"unresolved": open_letters} if open_letters else {}
+    if left or lost:  # someone looks at the dashboard: at the unanswered letters too
+        lost = sorted({*lost, *(r["group"] + 1 for r in open_letters if r.get("live", True))})
+        result.update(left=left, lost=lost)
+        message += " " + unchecked_words({"send": send, "left": left, "lost": lost})
+    elif open_letters:
         name = print_mail.provider_name(send.provider)
         message += (
             f" {name} did not answer for {len(open_letters)} letter(s), which it may still print: "
             "sending again asks for the same letters, not new ones. To print them yourself "
             f"instead, look on {name}'s dashboard first."
         )
-    lost = job.lost()
-    if left or lost:
-        result.update(left=left, lost=lost)
-        message += " " + unchecked_words({"send": send, "left": left, "lost": lost})
     if _add(send=send, kind=Step.FAILED, message=message[:2000], result=result) is not None:
         record_event(
             "mailing.service_send_failed",
