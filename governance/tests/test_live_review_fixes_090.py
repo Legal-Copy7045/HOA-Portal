@@ -647,3 +647,64 @@ def test_a_reversed_arrival_is_left_out_of_the_minutes(w):
     checkin.not_present(m, arrival.pk, reason="Checked in from home", actor=b[0])
     _post(c[0], m, "end_review")
     assert w["owner"].person.display_name not in LiveMinutes.objects.get(meeting=m).text
+
+
+def test_a_member_marked_not_present_who_votes_is_present_again(w):
+    """0.157.0 review: a counted vote always has its member in the quorum."""
+    from governance import attendance_log
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    decision = live_meeting.open_decision(m)
+    member = b[1].person.pk
+    attendance_log.mark_not_present(m, member, actor=b[0])
+    assert member not in live_meeting.present_ids(m)
+    _post(c[1], m, "cast", choice="approve", decision=decision.pk)
+    assert member in live_meeting.latest_ballots(decision)
+    assert member in live_meeting.present_ids(m)
+
+
+def test_not_present_is_refused_once_the_member_voted_in_the_open_vote(w):
+    """0.157.0 review: the chair can't drop a voter from the quorum mid-vote."""
+    b = w["board"]
+    m, c = _running(w)
+    arrival, _new = checkin.arrive(m, checkin.current_code(m), actor=b[1])
+    item = _item(m, b[0], title="Pool signs")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "open_vote")
+    decision = live_meeting.open_decision(m)
+    _post(c[1], m, "cast", choice="object", decision=decision.pk)
+    with pytest.raises(checkin.CheckInError, match="has voted"):
+        checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
+    assert not MeetingArrivalReversal.objects.exists()
+    _post(c[0], m, "close_vote")
+    checkin.not_present(m, arrival.pk, reason="Not in the room", actor=b[0])
+    assert b[1].person.pk not in live_meeting.present_ids(m)
+
+
+def test_only_a_written_consent_adopted_by_the_meeting_shows_in_its_record(w):
+    """0.157.0 review: a failed, open or later consent is not the meeting's."""
+    from governance.models import BoardDecision, BoardDecisionResult
+
+    b = w["board"]
+    m = _meeting(b[0], ago=5)
+    day = datetime.timedelta(days=1)
+
+    def summary(outcome, at):
+        item = _item(m, b[0], title="Pool signs")
+        decision = BoardDecision.objects.create(
+            item=item, path="consent", text="Moved: signs.", rule="consent", sent_by=b[0]
+        )
+        if outcome:
+            BoardDecisionResult.objects.create(
+                decision=decision, outcome=outcome, how="signature", decided_at=at
+            )
+        return agenda._decision_summary(item, with_names=False, meeting=m)
+
+    assert summary("adopted", m.starts_at - day)["motion"] == "Moved: signs."
+    assert summary("failed", m.starts_at - day) is None
+    assert summary("adopted", m.starts_at + 2 * day) is None
+    assert summary("", None) is None

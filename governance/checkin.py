@@ -425,6 +425,12 @@ def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
         arrival = _counted(meeting).filter(pk=pk).first()
         if arrival is None:
             raise CheckInError("Choose who is not present.")
+        from governance import live_meeting
+
+        try:
+            live_meeting.refuse_not_present_after_voting(meeting, arrival.person_id)
+        except live_meeting.LiveMeetingError as exc:
+            raise CheckInError(str(exc)) from exc
         reversal = MeetingArrivalReversal.objects.create(
             arrival=arrival, reason=reason, reversed_by=actor
         )

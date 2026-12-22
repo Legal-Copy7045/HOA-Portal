@@ -193,7 +193,9 @@ def decide_refusal(actor, row: RecoveryShortening) -> str:
         return "This proposal is not waiting for a decision."
     from core import approval_rules
 
-    if actor.pk == row.proposed_by_id and approval_rules.needs_second(RULE):
+    if actor.pk == row.proposed_by_id and not approval_rules.starter_could_finish(
+        RULE, actor, started_at=row.proposed_at
+    ):
         return "A different board member must approve a shorter wait you proposed."
     if _own(actor, row.recovery):
         return conflicts.note_for(row.recovery, actor)

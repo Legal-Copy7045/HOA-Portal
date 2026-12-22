@@ -2475,18 +2475,19 @@ def _vote_rows(decision) -> list[dict]:
 def _decision_summary(item, *, with_names: bool, meeting=None) -> dict | None:
     """``meeting``: that meeting's own decision on the item, never one made
     later at another meeting (an item tabled and decided later, CodeRabbit
-    sweep); a decision without a meeting (written consent) still counts."""
+    sweep). Without one, a written consent adopted by the day of the meeting
+    counts; one that failed, is still open or came later does not."""
     if meeting is None:
         decision = latest_decision(item)
     else:
-        from django.db.models import Q
-
+        decisions = BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk")
         decision = (
-            BoardDecision.objects.filter(item=item)
-            .filter(Q(meeting=meeting) | Q(meeting__isnull=True))
-            .select_related("result")
-            .order_by("-pk")
-            .first()
+            decisions.filter(meeting=meeting).first()
+            or decisions.filter(
+                meeting__isnull=True,
+                result__outcome=DecisionOutcome.ADOPTED,
+                result__decided_at__date__lte=timezone.localtime(meeting.starts_at).date(),
+            ).first()
         )
     if decision is None:
         return None
@@ -3079,12 +3080,14 @@ def request_topic(
         raise AgendaError("Give your topic a short title.")
     with transaction.atomic():
         from community.models import Lot
+        from core.scoping import owner_era_q
 
         with system_access("lock home"):
             Lot.objects.select_for_update().filter(pk=lot.pk).exists()
         open_count = (
             TopicRequest.objects.unscoped("rate limit")
-            .filter(lot=lot, state__in=TOPIC_OPEN_STATES)
+            # This household's own: never the seller's, which a buyer can't see.
+            .filter(owner_era_q(roles_for(actor)), lot=lot, state__in=TOPIC_OPEN_STATES)
             .count()
         )
         if open_count >= MAX_OPEN_TOPIC_REQUESTS:

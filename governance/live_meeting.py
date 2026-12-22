@@ -1011,6 +1011,31 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
     return decision
 
 
+def _voting_is_present(meeting, person_id, how, *, actor, request, own: bool) -> None:
+    """A member who votes is present, even if marked "Not present" before:
+    otherwise the vote would count without its member in the quorum."""
+    from governance import attendance_log
+
+    if person_id in attendance_log.not_present_ids(meeting):
+        attendance_log.log_join(meeting, person_id, how, actor=actor, request=request, own=own)
+
+
+def refuse_not_present_after_voting(meeting, person_id) -> None:
+    """ "Not present" would drop a member whose vote is already in the open
+    vote from the quorum it is counted with: close or withdraw it first."""
+    decision = open_decision(meeting)
+    if decision is None:
+        return
+    locks.lock(BoardDecision, decision.pk)
+    if (
+        person_id in latest_ballots(decision)
+        and not BoardDecisionResult.objects.filter(decision=decision).exists()
+    ):
+        raise LiveMeetingError(
+            "This member has voted in the open vote. Close or withdraw the vote first."
+        )
+
+
 def _decision_open_for(meeting, decision_id) -> BoardDecision:
     decision = open_decision(meeting)
     if decision is None or (decision_id is not None and decision.pk != _as_id(decision_id)):
@@ -1043,6 +1068,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
                 "Confirm it's you first (Confirm it's you for this meeting, at the top of the "
                 "page): your sign-in is too old to cover the meeting."
             )
+        _voting_is_present(meeting, me.pk, "page", actor=actor, request=request, own=True)
         ballot = LiveBallot.objects.unscoped("cast: live ballots").create(
             decision=decision,
             person=me,
@@ -1089,6 +1115,8 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
                 "Only for a member marked present by phone: a member who is not present "
                 "cannot vote (this is not a proxy)."
             )
+        locks.lock(BoardDecision, decision.pk)
+        _voting_is_present(meeting, person.pk, "phone", actor=actor, request=request, own=False)
         ballot = LiveBallot.objects.unscoped("record phone vote: live ballots").create(
             decision=decision, person=person, choice=choice, how="recorded", recorded_by=actor
         )

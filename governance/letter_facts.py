@@ -1216,9 +1216,12 @@ COLLECTORS = {
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 _LONG_DIGITS = re.compile(r"\d{7,}")
-# A phone number written with spaces, dots, dashes or brackets ((610) 555-1234,
+# A phone number written with spaces, dots, dashes or brackets ((610) 555-1234, (610)555-1234,
 # 610.555.1234, +1 610 555 1234), which a digit run alone misses (CodeRabbit sweep).
-_PHONE = re.compile(r"(?<![\d$])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)")
+_PHONE = re.compile(
+    r"(?<![\d$])(?:\+?1[\s.-]?)?"
+    r"(?:\(\d{3}\)|\(?\d{3}\)?[\s.-])\s?\d{3}[\s.-]\d{4}(?!\d)"
+)
 
 
 def personal_terms() -> dict[str, set[str]]:

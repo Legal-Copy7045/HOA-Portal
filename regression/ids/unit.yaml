@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-35540
+# highest issued: UNIT-37205
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21198,3 +21198,9 @@ UNIT-35281: "community/tests/test_finish_setting_up.py::test_set_up_payments_goe
 UNIT-35282: "community/tests/test_finish_setting_up.py::test_finish_setting_up_leaves_payments_to_their_own_item"
 UNIT-35283: "community/tests/test_finish_setting_up.py::test_the_done_page_offers_set_up_payments_when_paying_was_skipped"
 UNIT-35284: "community/tests/test_finish_setting_up.py::test_a_bank_account_waiting_for_verification_counts_as_set_up"
+UNIT-37200: "governance/tests/test_live_review_fixes_090.py::test_a_member_marked_not_present_who_votes_is_present_again"
+UNIT-37201: "governance/tests/test_live_review_fixes_090.py::test_not_present_is_refused_once_the_member_voted_in_the_open_vote"
+UNIT-37202: "governance/tests/test_live_review_fixes_090.py::test_only_a_written_consent_adopted_by_the_meeting_shows_in_its_record"
+UNIT-37203: "governance/tests/test_board_agenda.py::test_the_sellers_open_topics_do_not_use_up_the_buyers_limit"
+UNIT-37204: "core/tests/test_security_review.py::test_an_office_part_too_large_to_check_is_refused"
+UNIT-37205: "core/tests/test_security_review.py::test_turning_off_the_app_takes_the_same_lock_as_removing_a_passkey"
