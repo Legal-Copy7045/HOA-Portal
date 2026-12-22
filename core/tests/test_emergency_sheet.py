@@ -174,9 +174,11 @@ def test_the_printed_install_commands_match_the_installer(admin):
         assert url.replace(f"/v{settings.APP_RELEASE}/", "/v<VERSION>/") in guide
         assert (ROOT / url.split(f"/v{settings.APP_RELEASE}/", 1)[1]).is_file()
         assert words[words.index("|") + 1 :][:2] == ["sudo", "bash"]
-    assert shlex.split(fresh.replace("\\\n", " "))[-2:] == ["sudo", "bash"]
-    options = repair.split("bash -s -- ", 1)[1].split()
-    assert options == ["--repair"]
+    host = settings.PORTAL_BASE_URL.split("://", 1)[1]
+    asked = fresh.split("bash -s -- ", 1)[1].split()
+    assert asked == ["--hostname", host]  # else the installer's default is one Enter away
+    options = [*asked, *repair.split("bash -s -- ", 1)[1].split()]
+    assert options[2:] == ["--repair"]
     # The installer itself accepts the option (--help stops it before it does anything).
     helped = subprocess.run(  # noqa: S603  # nosec B603 - --help only
         ["/bin/bash", str(ROOT / "infra/poc/install.sh"), *options, "--help"],
@@ -191,6 +193,41 @@ def test_the_printed_install_commands_match_the_installer(admin):
         assert needed in front
     script = (ROOT / "infra/poc/install.sh").read_text()
     assert "MIN_CPUS=2" in script and "24.04" in script and "a 4 GB server" in script
+
+
+def _args_of(lines: list[str]) -> list[str]:
+    return shlex.split("\n".join(lines).split("\n", 1)[1].replace("\\\n", " "))
+
+
+def test_an_unusual_sign_in_email_still_types_as_one_word():
+    lines = emergency_sheet.signin_command("casey.o'brien@example.org", "a&b@example.org")
+    words = _args_of(lines)
+    assert words[words.index("--email") + 1] == "casey.o'brien@example.org"
+    assert words[words.index("--actor") + 1] == "a&b@example.org"
+
+
+def test_an_email_too_long_for_the_paper_is_refused_not_cut(admin):
+    type(admin).objects.filter(pk=admin.pk).update(email=f"casey@{'long.' * 20}example.org")
+    with pytest.raises(emergency_sheet.SheetError, match="too long"):
+        emergency_sheet.print_sheet(admin)
+    assert not EmergencySheet.objects.exists()
+
+
+def test_the_printed_actor_is_one_the_console_accepts(admin, monkeypatch):
+    """D164: a sysadmin held back until they use a passkey is not printed."""
+    from core import elevation
+
+    held = make_member(roles=[Role.SYSADMIN])
+    people = [("A", held.email), ("B", admin.email)]
+    real = elevation.held_back_outside_session
+    monkeypatch.setattr(
+        elevation, "held_back_outside_session", lambda u: u.pk == held.pk or real(u)
+    )
+    assert emergency_sheet.printed_actor(people) == admin.email
+    assert emergency_sheet.printed_actor(people[:1]) == ""
+    monkeypatch.setattr(elevation, "held_back_outside_session", lambda u: True)
+    with pytest.raises(emergency_sheet.SheetError, match="passkey"):
+        emergency_sheet.print_sheet(admin)
 
 
 def test_every_page_and_button_a_step_names_is_there(admin, director):
@@ -249,7 +286,12 @@ def test_the_board_can_replace_a_sysadmin_as_printed(admin, director):
     services.nominate_sysadmin(person=new.person, actor=director)
     nomination = SysadminNomination.objects.unscoped("test").latest("pk")
     services.approve_sysadmin(nomination, actor=third)
-    assert RoleAssignment.objects.active().filter(person=new.person, role=Role.SYSADMIN).exists()
+    assert (
+        RoleAssignment.objects.unscoped("test")
+        .active()
+        .filter(person=new.person, role=Role.SYSADMIN)
+        .exists()
+    )
 
 
 # --- What is on the paper ---------------------------------------------------------------------
@@ -273,6 +315,25 @@ def test_every_service_says_whether_it_has_a_login():
     for service in credentials.SERVICES:
         emergency_sheet.account_for(service.key)  # KeyError: add it to ACCOUNTS
     assert set(emergency_sheet.ACCOUNTS) <= set(credentials.BY_KEY)
+
+
+def test_web_and_the_worker_list_the_same_logins(settings):
+    """Web prints, the worker reminds: a key in .env must be known to both, by
+    its value, its ``_SET`` flag or its service's name (docker-compose.yml)."""
+    text = (ROOT / "docker-compose.yml").read_text()
+    shared = text[: text.index("\nservices:")]
+    named = re.search(r"WORKER_KEY_SERVICES: \"(.*)\"", shared).group(1)
+    for service in credentials.SERVICES:
+        if service.method or not emergency_sheet.account_for(service.key):
+            continue
+        for f in service.fields:
+            if not (f.secret and f.required) or not re.search(rf"^\s+{f.name}:", text, re.M):
+                continue  # not a key .env can hold
+            known = re.search(rf"^  {f.name}(_SET)?:", shared, re.M)
+            assert known or f"${{{f.name}:+{service.key},}}" in named, f.name
+    assert "Off-site backup storage" not in emergency_sheet.accounts()
+    settings.WORKER_KEY_SERVICES = ["offsite_backup"]
+    assert "Off-site backup storage" in emergency_sheet.accounts()
 
 
 def test_no_secret_is_printed_or_kept(admin, settings):
@@ -318,6 +379,13 @@ def test_a_sysadmin_prints_the_board_confirms_nobody_else_sees_it(admin, directo
     board.post(page, {"sheet": sheet.pk, "kind": "stored"})
     event = EmergencySheetEvent.objects.get()
     assert (event.kind, event.by_id) == (Kind.STORED, director.pk)
+
+
+def test_a_crafted_sheet_number_is_refused_plainly(admin):
+    _print(admin)
+    page = reverse("emergency_sheet")
+    assert _client(admin).post(page, {"sheet": "9" * 5000, "kind": "stored"}).status_code == 302
+    assert not EmergencySheetEvent.objects.exists()
 
 
 def test_opening_the_print_address_prints_nothing(admin):
@@ -470,6 +538,9 @@ def test_the_email_goes_once_then_monthly_and_names_the_part(
     settings.PORTAL_BASE_URL = "https://moved.example.org"
     assert emergency_sheet.remind() == 2
     assert {m.to[0] for m in mail.outbox} == {admin.email, director.email}
+    subjects = {m.to[0]: m.subject for m in mail.outbox}
+    assert "Ask a sysadmin" in subjects[director.email]  # the board cannot print
+    assert "Ask a sysadmin" not in subjects[admin.email]
     body = mail.outbox[0].body
     assert "the portal's address" in body and reverse("emergency_sheet") in body
     for word in ("sudo", "docker", "manage.py", "curl"):  # D117

@@ -1496,7 +1496,7 @@ class AIUsageNotice(models.Model):
 
 class EmergencySheet(AppendOnlyModel):
     """One printed emergency access sheet (D-EMERGENCY-SHEET, owner
-    2026-12-22); its id is the number on the paper. ``facts`` holds a salted
+    2026-12-22). ``facts`` holds a salted
     fingerprint of each part as printed, never the words, so a printout that
     no longer matches the portal is noticed. The PDF is not kept."""
 
@@ -1511,8 +1511,14 @@ class EmergencySheet(AppendOnlyModel):
     class Meta:
         ordering = ["-id"]
 
+    @property
+    def number(self) -> str:
+        """The number on the paper: the id, and a random part because a
+        restored backup gives the same ids out again."""
+        return f"{self.pk}-{self.salt[:4].upper()}"
+
     def __str__(self) -> str:
-        return f"emergency sheet no. {self.pk}"
+        return f"emergency sheet no. {self.number}"
 
 
 class EmergencySheetEvent(AppendOnlyModel):

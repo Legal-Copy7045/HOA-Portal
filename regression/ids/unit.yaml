@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-39032
+# highest issued: UNIT-39037
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21796,3 +21796,8 @@ UNIT-39029: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_da
 UNIT-39030: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[emergency_sheet_print]"
 UNIT-39031: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[emergency_sheet]"
 UNIT-39032: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[emergency_sheet_print]"
+UNIT-39033: "core/tests/test_emergency_sheet.py::test_an_unusual_sign_in_email_still_types_as_one_word"
+UNIT-39034: "core/tests/test_emergency_sheet.py::test_an_email_too_long_for_the_paper_is_refused_not_cut"
+UNIT-39035: "core/tests/test_emergency_sheet.py::test_the_printed_actor_is_one_the_console_accepts"
+UNIT-39036: "core/tests/test_emergency_sheet.py::test_web_and_the_worker_list_the_same_logins"
+UNIT-39037: "core/tests/test_emergency_sheet.py::test_a_crafted_sheet_number_is_refused_plainly"

@@ -7,22 +7,23 @@
     <p class="subtitle">One sheet of paper, both sides, for a sealed envelope: how to get back in when nobody can sign in, when the sysadmin is gone or when the server is lost. It never holds a password. You write by hand where each login is kept.</p></div>
     {% if can_print %}<div class="actions"><form method="post" action="{% url 'emergency_sheet_print' %}" data-download>{% csrf_token %}<button type="submit">{% icon "file" %} Print emergency sheet</button></form></div>{% endif %}</div>
   <section class="card" id="sheet-state"><h2>Now</h2>
-    <p data-testid="sheet-state">{% if st.state == "current" %}<span class="status tone-success">Right</span> Sheet no. {{ st.envelope.pk }} is in the envelope and still matches the portal. The handwritten part is checked again after {{ st.check_due|date:"M j, Y" }}.
-      {% elif st.state == "check" %}<span class="status tone-warning">Check it</span> Sheet no. {{ st.envelope.pk }} still matches the portal. The portal can't see what is written by hand, so open the envelope and check that every line is still true.
-      {% elif st.state == "stale" %}<span class="status tone-danger">Out of date</span> Changed since sheet no. {% if st.envelope %}{{ st.envelope.pk }}{% else %}{{ st.latest.pk }}{% endif %}: {{ st.changed|join:", " }}. {% if can_print %}Print a new one and replace it.{% else %}A sysadmin prints a new one.{% endif %}
-      {% elif st.state == "unstored" %}<span class="status tone-warning">Not confirmed</span> Sheet no. {{ st.latest.pk }} was printed on {{ st.latest.printed_at|date:"M j, Y" }}, but nobody has confirmed that it is in the envelope.
+    <p data-testid="sheet-state">{% if st.state == "current" %}<span class="status tone-success">Right</span> Sheet no. {{ st.envelope.number }} is in the envelope and still matches the portal. The handwritten part is checked again after {{ st.check_due|date:"M j, Y" }}.
+      {% elif st.state == "check" %}<span class="status tone-warning">Check it</span> Sheet no. {{ st.envelope.number }} still matches the portal. The portal can't see what is written by hand, so open the envelope and check that every line is still true.
+      {% elif st.state == "stale" %}<span class="status tone-danger">Out of date</span> Changed since sheet no. {% if st.envelope %}{{ st.envelope.number }}{% else %}{{ st.latest.number }}{% endif %}: {{ st.changed|join:", " }}. {% if can_print %}Print a new one and replace it.{% else %}A sysadmin prints a new one.{% endif %}
+      {% elif st.state == "unstored" %}<span class="status tone-warning">Not confirmed</span> Sheet no. {{ st.latest.number }} was printed on {{ st.latest.printed_at|date:"M j, Y" }}, but nobody has confirmed that it is in the envelope.
       {% else %}<span class="status tone-warning">Not printed</span> No emergency sheet has been printed yet.{% endif %}</p>
     {% if can_print and kit.state != "current" %}<p class="small" data-testid="sheet-kit-first">{% if kit.state == "stale" %}The recovery kit is out of date.{% else %}No recovery kit is saved yet.{% endif %} <a href="{% url 'recovery_kit' %}">Make the recovery kit</a> first, because the sheet names the newest one.</p>{% endif %}
+    {% if can_print %}<p class="small muted">Just printed one? Reload this page to confirm it once it is in the envelope.</p>{% endif %}
     {% if can_confirm and st.can_store %}<form method="post" data-testid="sheet-store">{% csrf_token %}<input type="hidden" name="sheet" value="{{ st.latest.pk }}"><input type="hidden" name="kind" value="stored">
-      <p class="small">Only once every line is filled in, no. {{ st.latest.pk }} is sealed in the envelope and the old sheet is destroyed:</p>
-      <div class="form-actions"><button type="submit" class="secondary">No. {{ st.latest.pk }} is in the envelope</button></div></form>{% endif %}
+      <p class="small">Only once every line is filled in, no. {{ st.latest.number }} is sealed in the envelope and the old sheet is destroyed:</p>
+      <div class="form-actions"><button type="submit" class="secondary">No. {{ st.latest.number }} is in the envelope</button></div></form>{% endif %}
     {% if can_confirm and st.envelope and not st.changed %}<form method="post" data-testid="sheet-check">{% csrf_token %}<input type="hidden" name="sheet" value="{{ st.envelope.pk }}"><input type="hidden" name="kind" value="checked">
       <p class="small">Opened the envelope? If a handwritten line is wrong, print a new sheet instead.</p>
-      <div class="form-actions"><button type="submit" class="secondary">I checked no. {{ st.envelope.pk }}, it is all still right</button></div></form>{% endif %}
+      <div class="form-actions"><button type="submit" class="secondary">I checked no. {{ st.envelope.number }}, it is all still right</button></div></form>{% endif %}
   </section>
   <section class="card"><h2>How it stays right</h2>
     <ul class="small"><li>The portal compares the newest sheet with what it would print today: its address, the sysadmins, the recovery kit, the outside services and the steps.</li>
       <li>When something changes, the sysadmins and the board are emailed, and the reminder stays until a new sheet is confirmed in the envelope.</li>
       <li>Every {{ check_months }} months it asks someone to check the handwritten part.</li></ul></section>
-  {% if events %}<section class="card"><h2>History</h2><ul class="list">{% for e in events %}<li><span class="grow">No. {{ e.sheet_id }}: {{ e.get_kind_display|lower }}</span><span class="small muted">{{ e.by|person_name }}, {{ e.at|date:"M j, Y" }}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% if events %}<section class="card"><h2>History</h2><ul class="list">{% for e in events %}<li><span class="grow">No. {{ e.sheet.number }}: {{ e.get_kind_display|lower }}</span><span class="small muted">{{ e.by|person_name }}, {{ e.at|date:"M j, Y" }}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

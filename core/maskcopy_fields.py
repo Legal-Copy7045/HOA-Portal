@@ -153,6 +153,10 @@ DROPPED: frozenset[str] = frozenset(
         # Catch-up #290: production's board notices not sent yet must never go out from the
         # test box; their words may name owners.
         "comms.BoardNotice",
+        # D-EMERGENCY-SHEET: production's paper; the test box has its own address, people
+        # and keys, so production's rows would call its sheet out of date.
+        "core.EmergencySheet",
+        "core.EmergencySheetEvent",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -193,6 +197,8 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
     "comms.BoardNotice",
+    "core.EmergencySheetEvent",
+    "core.EmergencySheet",
 )
 
 K = KEEP
@@ -1392,9 +1398,6 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": K,
         "trigger": K,
     },
-    # D-EMERGENCY-SHEET: salted hashes and a version, never the words.
-    "core.EmergencySheet": {"facts": K, "release": K, "salt": K},
-    "core.EmergencySheetEvent": {"kind": K, "reason": K},
     "core.FileStoreSwitch": {"target": K},
     "core.HostTaskDecision": {"decision": K},
     "core.Incident": {"kind": K, "severity": K, "summary": TEXT, "title": TEXT},

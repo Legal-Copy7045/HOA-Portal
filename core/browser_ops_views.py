@@ -323,7 +323,7 @@ def emergency_sheet(request):
         try:
             sheets.confirm(
                 request.user,
-                int(number) if number.isascii() and number.isdigit() else 0,
+                int(number) if number.isascii() and number.isdigit() and len(number) <= 18 else 0,
                 request.POST.get("kind", ""),
                 request=request,
             )
@@ -363,7 +363,7 @@ def emergency_sheet_print(request):
         messages.error(request, str(exc))
         return redirect("emergency_sheet")
     response = HttpResponse(data, content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="emergency-sheet-{sheet.pk}.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="emergency-sheet-{sheet.number}.pdf"'
     response["Cache-Control"] = "private, no-store"
     return response
 

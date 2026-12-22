@@ -1,0 +1,142 @@
+{
+ "branch": "claude/project-thread-0z0hnw",
+ "reviewed_commit": "cf66d639b8c9f7bd5eab5c8cd096b4eb1a6f16a2",
+ "reviewed_at": "2026-12-22 17:41 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Off-site keys kept in .env are invisible to web: the printed sheet omits the backup storage login and the worker calls it out of date forever",
+   "file": "core/emergency_sheet.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "A service whose key only the worker holds is named to web too (WORKER_KEY_SERVICES); test compares docker-compose.yml with ACCOUNTS"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The steps loop between A and B when board members have passkeys on file but cannot use them or be reached",
+   "file": "core/emergency_sheet.py",
+   "line": 233,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The printed --actor can be a sysadmin the command refuses (elevation guard)",
+   "file": "core/emergency_sheet.py",
+   "line": 348,
+   "outcome": "fixed",
+   "note": "The actor is the first sysadmin the console accepts outside a session; printing is refused when there is none"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Sign-in emails are printed unquoted in a shell command run with sudo",
+   "file": "core/emergency_sheet.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "shlex.quote on both addresses, tested with an apostrophe and an ampersand"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The new-server step does not mention the installer's question about the portal's address",
+   "file": "core/emergency_sheet.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "The command carries --hostname with the portal's address, checked against the installer"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Off-site backup keys held in .env: the web page prints a sheet without the off-site backup line, and the worker calls the same sheet out of date",
+   "file": "core/emergency_sheet.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "A service whose key only the worker holds is named to web too (WORKER_KEY_SERVICES); test compares docker-compose.yml with ACCOUNTS"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Situation B refuses exactly when every board member has lost their passkey, and the sheet then sends the reader back to A",
+   "file": "core/emergency_sheet.py",
+   "line": 233,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A sign-in email with an apostrophe breaks the printed command",
+   "file": "core/emergency_sheet.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "shlex.quote on both addresses, tested with an apostrophe and an ampersand"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A long sign-in email is cut on the paper, with its trailing backslash",
+   "file": "core/emergency_sheet.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "Refused with a plain message instead of cut"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The reminder email tells board members to print a sheet they are not allowed to print",
+   "file": "core/emergency_sheet.py",
+   "line": 575,
+   "outcome": "fixed",
+   "note": "Board members who cannot print are told to ask a sysadmin"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "After printing, the page still shows the old state, without the button the manual says to press next",
+   "file": "templates/core/emergency_sheet.html",
+   "line": 8,
+   "outcome": "fixed",
+   "note": "The page says to reload after printing; the refusal names the newest number"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The masked test copy carries production's sheets, so the test box always says its sheet is out of date",
+   "file": "core/maskcopy_fields.py",
+   "line": 1396,
+   "outcome": "fixed",
+   "note": "Both tables are dropped from the masked copy"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A sheet number can be used twice after a restore",
+   "file": "core/emergency_sheet.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "The number carries a random part"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A very long sheet number in the form is a 500",
+   "file": "core/browser_ops_views.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "Length limit, tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The manual check asks for something the paper cannot do",
+   "file": "regression/manual.yaml",
+   "line": 2578,
+   "outcome": "fixed",
+   "note": "The manual check says whose address to type and when the command refuses"
+  }
+ ]
+}

@@ -771,7 +771,7 @@ One sheet of paper, both sides, for a sealed envelope that a second board member
 1. Make a current recovery kit first: the sheet names the newest one.
 2. **Print emergency sheet** downloads a numbered PDF. Print it on both sides.
 3. Fill in the lines on the back by hand: **where** each login is kept and who can open it. Never write a password on it. The portal never asks for, prints or stores these.
-4. Seal it, destroy the old sheet, then press **No. ... is in the envelope**. A board member can do this too.
+4. Seal it, destroy the old sheet, reload the page and press **No. ... is in the envelope**. A board member can do this too.
 
 **Keeping it right.** The portal compares the sheet with what it would print today: its address, the sysadmins and their sign-in emails, the recovery kit, the outside services in use, and the steps and commands. When something changes, it emails the sysadmins and the board, and System administration keeps saying the sheet is out of date until a new one is confirmed in the envelope. Printing alone does not clear it. A new release by itself does not make a sheet out of date. Every 6 months it asks someone to open the envelope and confirm the handwritten part, which the portal can't see: **I checked no. ..., it is all still right**.
 

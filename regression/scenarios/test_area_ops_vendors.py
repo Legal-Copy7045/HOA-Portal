@@ -1285,7 +1285,7 @@ def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirm
     [printed] = effects.audit("system.emergency_sheet_printed")
     assert printed.metadata == {"sheet": sheet.pk}
     page = as_(who).get(reverse("emergency_sheet")).content.decode()
-    assert f"no. {sheet.pk}" in page
+    assert f"o. {sheet.number}" in page
     as_(who).post(reverse("emergency_sheet"), {"sheet": sheet.pk, "kind": "stored"})
     assert _sheets()[1] == [("stored", world.user(who).pk)]
 

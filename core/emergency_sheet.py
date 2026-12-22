@@ -36,6 +36,7 @@ import datetime
 import hashlib
 import json
 import secrets
+import shlex
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -47,6 +48,7 @@ from core.models import EmergencySheet, EmergencySheetEvent
 
 Kind = EmergencySheetEvent.Kind
 
+LINE_CHARS = 96  # a longer command line would be cut at the edge of the paper
 CHECK_DAYS = 180  # how often someone confirms the handwritten part
 REMIND_DAYS = 30  # the same reminder is emailed again after this long
 UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is emailed about
@@ -124,11 +126,15 @@ def account_for(service_key: str) -> str:
 def _in_use(service) -> bool:
     from core import credentials
 
+    # Web prints and the worker reminds, so both must get the same answer: nothing here opens
+    # a key, and a key only the worker holds (.env) is named to both (docker-compose.yml).
     if service.method:
         # Of the email services only the one that sends counts.
-        return service.method == credentials.sending_method() and credentials.method_configured(
-            service.method
-        )
+        if service.method != credentials.sending_method():
+            return False
+        return service.method != credentials.METHOD_SMTP or credentials.method_configured("smtp")
+    if service.key in settings.WORKER_KEY_SERVICES:
+        return True
     named = [f for f in service.fields if f.kind != credentials.TEST_ONLY and f.required]
     needed = [f for f in named if f.secret] or named
     return bool(needed) and all(credentials.is_set(f.name) for f in needed)
@@ -162,6 +168,19 @@ def sysadmins() -> list[tuple[str, str]]:
     return sorted(found)
 
 
+def printed_actor(people: list[tuple[str, str]]) -> str:
+    """The sysadmin the console command is printed with: the first who may run
+    it from the console, where no session vouches for them (D164)."""
+    from accounts.models import User
+    from core import elevation
+
+    for _name, email in people:
+        user = User.objects.filter(email=email).first()
+        if user is not None and not elevation.held_back_outside_session(user):
+            return email
+    return ""
+
+
 def signin_command(email: str, actor: str) -> list[str]:
     """The console command that makes a one-time sign-in link, as the lines
     to type: each ends with a backslash, so they also work typed as one."""
@@ -169,15 +188,21 @@ def signin_command(email: str, actor: str) -> list[str]:
         f"cd {APP_DIR}",
         f"{COMPOSE} \\",
         "  exec web python manage.py breakglass_signin_link \\",
-        f"  --email {email} \\",
-        f"  --actor {actor} \\",
+        f"  --email {shlex.quote(email)} \\",
+        f"  --actor {shlex.quote(actor)} \\",
         '  --reason "Lost every way to sign in"',
     ]
 
 
-def install_command(tag: str, *, repair: bool = False) -> list[str]:
-    end = "  | sudo bash -s -- --repair" if repair else "  | sudo bash"
+def install_command(tag: str, *, address: str = "", repair: bool = False) -> list[str]:
+    """Repair this server, or set up a new one at ``address``."""
+    options = "--repair" if repair else f"--hostname {_host(address)}"
+    end = f"  | sudo bash -s -- {options}"
     return ["curl -fsSL \\", f"  {INSTALLER.format(tag=tag)} \\", end]
+
+
+def _host(address: str) -> str:
+    return address.split("://", 1)[-1].split("/", 1)[0]
 
 
 def _tag() -> str:
@@ -197,7 +222,7 @@ class Page:
 PAGES: tuple[Page, ...] = (
     Page("people", ("People",)),
     Page("person_detail", ("Start a sign-in reset", "Nominate as sysadmin")),
-    Page("decisions", ("Decisions waiting for you", "Approve and show code")),
+    Page("decisions", ("Decisions waiting for you", "Approve for the board and show code")),
     Page("recovery_kit_restore", ("Restore from a recovery kit",)),
     Page("backup_restore", ("Restore from a backup",)),
 )
@@ -218,8 +243,9 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             "Use the portal. One board member opens **People**, the person's page, "
             "**Start a sign-in reset**. A different board member opens **Decisions waiting for "
-            "you**, presses **Approve and show code** and reads the code to the person by phone "
-            "or face to face. The person signs in with their email address and types the code."
+            "you**, presses **Approve for the board and show code** and reads the code to the "
+            "person by phone or face to face. The person signs in with their email address and "
+            "types the code."
         ),
         ("formhead", "B. Nobody can approve a reset"),
         step(
@@ -252,7 +278,7 @@ def _steps(address: str, email: str, tag: str) -> list:
             "40 GB disk) and a tunnel token (Cloudflare, Zero Trust, Networks, Tunnels, the "
             "portal's tunnel). On its console type this and give your name and email when asked:"
         ),
-        *typed(install_command(tag)),
+        *typed(install_command(tag, address=address)),
         step(
             "Open the link it shows. Under System administration choose **Restore from a recovery "
             "kit** (you need the kit and its passphrase), then **Restore from a backup** and pick "
@@ -291,9 +317,14 @@ def _kit_words(kit) -> str:
 
 def parts() -> list[Part]:
     """What the sheet says now, part by part (``status`` compares these)."""
+    people = sysadmins()
     return [
         Part("address", "the portal's address", settings.PORTAL_BASE_URL),
-        Part("sysadmins", "the sysadmins or their sign-in emails", json.dumps(sysadmins())),
+        Part(
+            "sysadmins",
+            "the sysadmins or their sign-in emails",
+            json.dumps([people, printed_actor(people)]),
+        ),
         Part("kit", "the recovery kit", _kit_words(_kit())),
         Part("accounts", "the outside services in use", json.dumps(accounts())),
         Part("steps", "the steps or commands", steps_text()),
@@ -322,13 +353,19 @@ def _storage_notes() -> list:
     ]
 
 
-def render(number: int, printed_at, printed_by: str) -> bytes:
+def render(number: str, printed_at, printed_by: str) -> bytes:
     """The sheet as PDF bytes: the steps on one side, the lines on the other."""
     from community.models import CommunityProfile
 
     people = sysadmins()
     if not people:
         raise SheetError("No sysadmin has a login that works, so the sheet can't be made.")
+    actor = printed_actor(people)
+    if not actor:
+        raise SheetError(
+            "No sysadmin has used a passkey or an authenticator app yet, so the command on the "
+            "sheet would be refused. Sign in with one, then print again."
+        )
     address = settings.PORTAL_BASE_URL
     footer = (f"Emergency access sheet no. {number}", f"Printed {when_words(printed_at)}")
     named = ", ".join(f"{pdf.plain(name)} ({pdf.plain(email)})" for name, email in people)
@@ -339,14 +376,19 @@ def render(number: int, printed_at, printed_by: str) -> bytes:
             "note",
             f"Printed {when_words(printed_at)} by {pdf.plain(printed_by)}, portal version "
             f"{settings.APP_RELEASE}. Keep it sealed: with the logins it leads to, it opens the "
-            "whole portal. If a higher number exists, destroy this one.",
+            "whole portal. If a later one exists, destroy this one.",
         ),
         ("gap", ""),
         ("normal", f"**Portal:** {pdf.plain(address)}"),
         ("normal", f"**Sysadmin{'s' if len(people) > 1 else ''}:** {named}"),
         ("gap", ""),
-        *_steps(pdf.plain(address), people[0][1], _tag()),
+        *_steps(pdf.plain(address), actor, _tag()),
     ]
+    if any(style == "mono" and len(line) > LINE_CHARS for style, line in front):
+        raise SheetError(
+            "A sign-in email or the portal's address is too long to print on one line. Give the "
+            "sysadmin a shorter sign-in email, then print again."
+        )
 
     logins = accounts()
     # Room to write on every line, and still one side of paper with every service on.
@@ -404,7 +446,7 @@ def print_sheet(actor, *, request=None) -> tuple[EmergencySheet, bytes]:
             salt=salt,
             facts={p.key: _fingerprint(p, salt) for p in parts()},
         )
-        data = render(sheet.pk, sheet.printed_at, _name(actor))
+        data = render(sheet.number, sheet.printed_at, _name(actor))
         record_event(
             "system.emergency_sheet_printed",
             actor=actor,
@@ -475,10 +517,11 @@ def confirm(actor, sheet_pk: int, kind: str, *, request=None) -> EmergencySheetE
         st = status()
         if kind == Kind.STORED:
             if st["latest"] is None or st["latest"].pk != sheet_pk or not st["can_store"]:
-                raise SheetError(
-                    "That is not the newest sheet, or something on it has changed since. Print a "
-                    "new one."
-                )
+                if st["latest"] is not None and st["can_store"]:
+                    raise SheetError(
+                        f"Sheet no. {st['latest'].number} is newer: put that one in the envelope."
+                    )
+                raise SheetError("Something on that sheet has changed since. Print a new one.")
             sheet = st["latest"]
         elif kind == Kind.CHECKED:
             if st["envelope"] is None or st["envelope"].pk != sheet_pk or st["changed"]:
@@ -509,7 +552,7 @@ def words(st: dict) -> tuple[str, str]:
         )
     if st["state"] == "unstored":
         return (
-            f"Put emergency sheet no. {st['latest'].pk} in the envelope",
+            f"Put emergency sheet no. {st['latest'].number} in the envelope",
             "Printed, but nobody has confirmed that it replaced the old one",
         )
     if st["state"] == "check":
@@ -572,18 +615,22 @@ def remind() -> int:
         kind=Kind.REMINDED, sheet=sheet, reason=reason, at__gt=since
     ).exists():
         return 0
-    to = {email for _name, email in sysadmins()} | set(board_emails())
+    admins = {email for _name, email in sysadmins()}
     link = settings.PORTAL_BASE_URL + reverse("emergency_sheet")
-    sent = mail_board(
-        to,
-        subject=title,
-        body=(
-            f"{why}.\n\nThe emergency access sheet is the paper in the sealed envelope that "
-            "says how to get back into the portal. It has to be right on the day it is needed."
-            f"\n\n{title}: {link}"
-        ),
-        urgent=True,
-    )
+    # Only a sysadmin prints.
+    asked = "Ask a sysadmin to print a new emergency sheet" if st["state"] == "stale" else title
+    sent = 0
+    for to, ask in ((admins, title), (set(board_emails()) - admins, asked)):
+        sent += mail_board(
+            to,
+            subject=ask,
+            body=(
+                f"{why}.\n\nThe emergency access sheet is the paper in the sealed envelope that "
+                "says how to get back into the portal. It has to be right on the day it is needed."
+                f"\n\n{ask}: {link}"
+            ),
+            urgent=True,
+        )
     if sent:
         EmergencySheetEvent.objects.create(sheet=sheet, kind=Kind.REMINDED, reason=reason)
     return sent
