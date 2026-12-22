@@ -1,7 +1,7 @@
 {
  "branch": "part2-local",
- "reviewed_commit": "6b3fdfc5057203928e1e8f920f17f31eb775794e",
- "reviewed_at": "2026-12-22 05:41 UTC",
+ "reviewed_commit": "4b72a036c3512f75b0f20ad1ff2f960004270df6",
+ "reviewed_at": "2026-12-22 09:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -258,6 +258,69 @@
    "line": 15,
    "outcome": "fixed",
    "note": "one enrolment rule for retries, unanswered charges and approved reviews; yearly rows count from the day they were made; tests"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "In the go-live month, a failed or held first automatic payment is dropped when autopay was set up after the due day but before the first charge day",
+   "file": "payments/autopay.py",
+   "line": 1922,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "In the portal's first charge month, an owner who set up autopay after the due day is charged but never retried, and an approved or unanswered charge is dropped",
+   "file": "payments/autopay.py",
+   "line": 1922,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A signed letter can be put aside while PostGrid may still mail an uncanceled piece, and the warning then disappears",
+   "file": "documents/board_letters.py",
+   "line": 658,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A PostGrid answer the portal cannot read is reported as nothing sent, without the warning to check the dashboard",
+   "file": "documents/board_letters.py",
+   "line": 801,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A statement email offers 'Pay online, no sign-in needed' before the portal's first charge day, when the pay page refuses every payment",
+   "file": "payments/pay_codes.py",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "A vote that says a capital improvement is under the Declaration's spending limit is now refused as over the limit",
+   "file": "governance/vote_types.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "info",
+   "title": "A failed test-mode send says the letter may still be mailed",
+   "file": "documents/board_letters.py",
+   "line": 843,
+   "outcome": "fixed",
+   "note": "Fixed with a test in the same round"
   }
  ]
 }
