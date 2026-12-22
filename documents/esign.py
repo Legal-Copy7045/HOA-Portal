@@ -672,6 +672,7 @@ def send(
     supersedes=None,
     spots: list | None = None,
     spot_preset: str = "",
+    expected_version: int | None = None,
     request=None,
 ) -> SignatureEnvelope:
     """Send a document for signature. ``lines`` from the form (or resolved
@@ -679,7 +680,9 @@ def send(
     D-ESIGN-ART: where each signer's signature picture goes on the original,
     ``spots`` (one ``(page, x, y, w, h)`` or None per signer, in order: a
     letter made in the portal knows its signature lines) or ``spot_preset``
-    (``spots_for_preset``); neither: on the certificate page only."""
+    (``spots_for_preset``); neither: on the certificate page only.
+    ``expected_version``: the version the places were chosen on (D-ESIGN-PLACE);
+    refused when the document has a newer one."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -726,6 +729,11 @@ def send(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
+    if expected_version is not None and version.pk != expected_version:
+        raise EsignError(
+            "The document has a newer version than the one the signatures were placed on: put "
+            "this away and send the document again."
+        )
     _data, pages = _sendable(version)
     title = title or document.title
     if spots is None and spot_preset:
@@ -1250,6 +1258,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
     envelope.document.refresh_from_db()
+    _data, pages = _sendable(envelope.document.current_version)
     if st.is_open:
         cancel(
             envelope,
@@ -1270,8 +1279,19 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
         message=envelope.message,
         share_with_owners=envelope.share_with_owners,
         supersedes=envelope,
+        spots=[_carried(s.slot.spot, envelope.original_pages, pages) for s in st.slots],
         request=request,
     )
+
+
+def _carried(spot, pages_before: int, pages: int):
+    """A signature's place on a changed document: the same place on the same
+    page, or on the last page when it was there; none when the page is gone."""
+    if spot is None:
+        return None
+    page, *box = spot
+    page = pages if page == pages_before else page
+    return (page, *box) if page <= pages else None
 
 
 # --- Completion ---------------------------------------------------------------------------

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load portal static %}
+{% block title %}Place the signatures: {{ draft.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / Place the signatures</div>
+  <div class="page-head"><div><h1>Place the signatures</h1>
+    <p class="subtitle">{{ draft.title }} · {{ draft.pages }} page{{ draft.pages|pluralize }}. Pick a signer, then click on the page where their signature starts: it sits on the spot you click, like on a line. Drag it to move it. Nobody is asked to sign until you press Send.</p></div></div>
+  {% if warnings %}<div class="alert warning" role="alert" data-testid="signer-warnings">{% icon "alert" %}<div><strong>Check the signers before sending:</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div></div>{% endif %}
+  <noscript><div class="alert warning" role="alert">{% icon "alert" %}<span>Clicking on the pages needs JavaScript. Put this away and choose one of the other places on Send for signature.</span></div></noscript>
+  {% if not signers %}<div class="alert warning" role="alert">{% icon "alert" %}<span>Nobody would be asked to sign this now. Put it away and send the document again with other signers.</span></div>{% endif %}
+  <div class="place-layout" data-place data-pages="{{ draft.pages }}" data-page-url="{% url 'signature_place_page' draft.pk 0 %}" data-box-width="{{ box.width|floatformat:'0u' }}" data-box-height="{{ box.height|floatformat:'0u' }}" data-box-foot="{{ box.foot|floatformat:'0u' }}">
+    <div class="place-side card">
+      <h2>Signers</h2>
+      {% if sequential %}<p class="small muted">They sign in this order.</p>{% endif %}
+      <ol class="place-signers">{% for s in signers %}<li class="place-signer" data-place-signer="{{ s.person.pk }}" data-name="{{ s.person.display_name }}">
+        <button type="button" class="place-pick" data-place-pick aria-pressed="false"><span class="place-number" aria-hidden="true">{{ forloop.counter }}</span><span>{{ s.person.display_name }}<span class="small muted" data-place-where>On the certificate page only</span></span></button>
+        <button type="button" class="secondary small" data-place-toggle hidden>Put on this page</button></li>{% endfor %}</ol>
+      <p class="small muted">Every signature is also on the certificate page at the end. A signer without a place signs there only.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="places" value="{{ places }}" data-place-field>
+        <div class="form-actions">{% if signers %}<button type="submit" name="action" value="send">Send</button>{% endif %}<button type="submit" name="action" value="discard" class="secondary" formnovalidate>Put away</button></div>
+      </form>
+      <p class="hint">Put away: nobody is asked, and the PDF stays in the library.</p>
+    </div>
+    <div class="card">
+      <div class="place-bar"><button type="button" class="secondary small" data-place-back>Previous page</button><label for="place-page">Page</label><input id="place-page" type="number" inputmode="numeric" min="1" max="{{ draft.pages }}" value="{{ draft.pages }}" data-place-page><span>of {{ draft.pages }}</span><button type="button" class="secondary small" data-place-next>Next page</button></div>
+      <div class="place-nudge" data-place-nudge hidden><span class="small">Move <strong data-place-moving></strong></span><button type="button" class="secondary small" data-move="-3,0">Left</button><button type="button" class="secondary small" data-move="3,0">Right</button><button type="button" class="secondary small" data-move="0,3">Up</button><button type="button" class="secondary small" data-move="0,-3">Down</button></div>
+      <p class="sr-only" role="status" data-place-say></p>
+      <div class="place-stage" data-place-stage><p class="place-wait" data-place-wait>Opening the page…</p></div>
+    </div>
+  </div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/signature-place.js' %}"></script>{% endblock %}

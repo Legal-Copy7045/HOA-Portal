@@ -2574,3 +2574,7 @@
   check: "An owner login that signs in with codes by phone (no passkey or app): Sign-in and security, Change number, a new number, Send me a code. The next page says the code went to the current number (its last four digits) and has the box; the code arrives; typed in at once, without waiting a minute, it brings up the second box and the second code reaches the new number. Before the production switch both codes reach the test phone and each page says so. Sign out and recover my sign-in opens the recovery form."
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
+- key: "click to place signatures on an uploaded PDF"
+  check: "On the test site, as a fictional board member on a desktop and on an iPhone: Signatures -> Send for signature, upload a made-up PDF with two signature lines, pick two signers and Where the signatures appear: Where I click on the pages; the button reads Next: place the signatures. The last page opens within a few seconds. Click (tap) at the left end of the first line: the first signer's box sits on the line and the second signer is picked; place the second, drag one and nudge it with the Move buttons; Send. Both sign with a picture: in the signed PDF each signature rests on its line at a pen's size (MAN-1491, D-ESIGN-PLACE)."
+  steps: "Test site with the worker running; two fictional board members; a made-up PDF with signature lines; a desktop and an iPhone; light and dark."
+  last: "not done yet"

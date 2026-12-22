@@ -253,6 +253,7 @@ _RESET = {
         RecordsRequestDocument
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
+        SigningDraft SigningDraftPage
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
     """,
     "governance": """

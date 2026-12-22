@@ -1275,6 +1275,10 @@ PROTECTED = {
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
     "signature_new": ("GET", None),
+    # D-ESIGN-PLACE: the sender's own draft (documents/tests/test_esign_place.py).
+    "signature_place": ("GET", None),
+    "signature_place_page": ("POST", None),
+    "signature_place_picture": ("GET", None),
     "signature_standing": ("POST", None),
     "signature_detail": ("GET", None),
     "signature_action": ("POST", None),
@@ -1415,6 +1419,9 @@ PK_ONE = {
     "records_disposal_agenda",
     "records_hold_release",
     "keys_change",
+    "signature_place",
+    "signature_place_page",
+    "signature_place_picture",
     "signature_detail",
     "signature_action",
     "signature_original",
@@ -2420,6 +2427,8 @@ def _url(name, key, targets):
     elif name == "inspection_finding_action":
         kwargs["finding_id"] = targets["inspection_finding"]
         kwargs["action"] = "close"
+    elif name in ("signature_place_page", "signature_place_picture"):
+        kwargs.update(pk=1, number=1)
     elif name == "signature_style_preview":
         kwargs["style"] = "dancing"
     elif name == "task_close":

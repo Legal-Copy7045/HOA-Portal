@@ -78,15 +78,33 @@ def _overlay(text: str, width: float, height: float):
     return _reader(data).pages[0]
 
 
+def _seen(page) -> tuple[float, float, float, float]:
+    """(left, bottom, width, height) of what is seen and printed of a page:
+    its crop box, inside the page itself (a file may give a bigger one)."""
+
+    def corners(box):  # a file may name any two opposite corners
+        xs, ys = sorted((box.left, box.right)), sorted((box.bottom, box.top))
+        return xs[0], ys[0], xs[1], ys[1]
+
+    whole, crop = corners(page.mediabox), corners(page.cropbox)
+    left, bottom = max(whole[0], crop[0]), max(whole[1], crop[1])
+    right, top = min(whole[2], crop[2]), min(whole[3], crop[3])
+    if right <= left or top <= bottom:  # nothing in common: the page itself
+        left, bottom, right, top = whole
+    return float(left), float(bottom), float(right - left), float(top - bottom)
+
+
 def last_page_size(data: bytes) -> tuple[int, float, float]:
     """(pages, width, height) of a PDF's last page, rotation applied, in points."""
-    reader = _reader(data)
-    page = reader.pages[-1]
-    box = page.mediabox
-    width, height = float(box.width), float(box.height)
-    if (page.get("/Rotate") or 0) % 180:
-        width, height = height, width
-    return len(reader.pages), width, height
+    try:
+        reader = _reader(data)
+        page = reader.pages[-1]
+        _left, _bottom, width, height = _seen(page)
+        if page.rotation % 180:
+            width, height = height, width
+        return len(reader.pages), width, height
+    except Exception as exc:
+        raise PdfProblem("The file could not be read as a PDF.") from exc
 
 
 def _stamp_overlay(stamps: list, width: float, height: float):
@@ -130,13 +148,13 @@ def build(
     originals = len(source.pages)
     for i, page in enumerate(writer.pages):
         page.transfer_rotation_to_content()
-        box = page.mediabox
+        left, bottom, width, height = _seen(page)
         mine = [s for s in stamps or () if s[0] == i + 1] if i < originals else []
         if mine:
-            pictures = _stamp_overlay(mine, box.width, box.height)
-            page.merge_translated_page(pictures, float(box.left), float(box.bottom))
-        overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), box.width, box.height)
-        page.merge_translated_page(overlay, float(box.left), float(box.bottom))
+            pictures = _stamp_overlay(mine, width, height)
+            page.merge_translated_page(pictures, left, bottom)
+        overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), width, height)
+        page.merge_translated_page(overlay, left, bottom)
     writer.add_metadata(
         {
             "/Title": portal_pdf.safe_text(title)[:200],
@@ -148,6 +166,17 @@ def build(
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def page_size(data: bytes, number: int) -> tuple[float, float]:
+    """(width, height) in points of page ``number`` (from 1) as it is seen:
+    its crop box, rotation applied. The signature places count from here."""
+    try:
+        page = _reader(data).pages[number - 1]
+        _left, _bottom, width, height = _seen(page)
+        return (height, width) if page.rotation % 180 else (width, height)
+    except Exception as exc:
+        raise PdfProblem("That page could not be read.") from exc
 
 
 @dataclass

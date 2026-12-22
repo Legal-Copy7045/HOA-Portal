@@ -618,9 +618,11 @@ def tesseract(data: bytes) -> tuple[list[str], bytes | None]:
     ], searchable
 
 
-def page_image(data: bytes, number: int) -> bytes | None:
+def page_image(data: bytes, number: int, *, as_seen: bool = False) -> bytes | None:
     """One page as a grayscale PNG (Ghostscript, which OCRmyPDF installs),
-    for checking a line against it. None when it can't be drawn."""
+    for checking a line against it. None when it can't be drawn. ``as_seen``:
+    only the page's crop box, at one point per PDF unit, as the signed copy
+    counts it (documents.esign_place)."""
     gs = shutil.which("gs")
     if not gs:
         return None
@@ -637,6 +639,7 @@ def page_image(data: bytes, number: int) -> bytes | None:
                 "-dNOPAUSE",
                 "-sDEVICE=pnggray",
                 f"-r{IMAGE_DPI}",
+                *(("-dUseCropBox", "-dNoUserUnit") if as_seen else ()),
                 f"-dFirstPage={int(number)}",
                 f"-dLastPage={int(number)}",
                 f"-sOutputFile={out}",

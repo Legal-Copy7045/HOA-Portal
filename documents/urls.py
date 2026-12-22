@@ -88,6 +88,18 @@ urlpatterns = [
     # Electronic signatures (D121)
     path("signatures/", esign_views.signatures, name="signatures"),
     path("signatures/new/", esign_views.signature_new, name="signature_new"),
+    # D-ESIGN-PLACE: click where each signature goes, before sending.
+    path("signatures/place/<int:pk>/", esign_views.signature_place, name="signature_place"),
+    path(
+        "signatures/place/<int:pk>/pages/<int:number>/",
+        esign_views.signature_place_page,
+        name="signature_place_page",
+    ),
+    path(
+        "signatures/place/<int:pk>/pages/<int:number>.png",
+        esign_views.signature_place_picture,
+        name="signature_place_picture",
+    ),
     path("signatures/standing/", esign_views.signature_standing, name="signature_standing"),
     path("signatures/verify/", esign_views.signature_verify, name="signature_verify"),
     # D-VERIFY-PUBLIC: no sign-in (printed on every certificate page).
