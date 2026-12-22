@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-aqp79r",
- "reviewed_commit": "c275092e1fbfc4e80545b47fbb438b3594fde22c",
- "reviewed_at": "2026-12-22 20:16 UTC",
+ "reviewed_commit": "76060264bb8302fec10be47bf3c973a5eeb907cb",
+ "reviewed_at": "2026-12-22 20:20 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -509,6 +509,16 @@
    "line": 253,
    "outcome": "fixed",
    "note": "Fixed before the last round"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "The 'Live payments switched on' email contradicts the earlier 'Live key saved, not in use yet' email, so the board reads that no real money moves yet",
+   "file": "core/credentials.py",
+   "line": 2961,
+   "outcome": "catch-up",
+   "note": "0.163.0's email wording; its follow-ups are kept there",
+   "issue": "#480"
   }
  ]
 }
