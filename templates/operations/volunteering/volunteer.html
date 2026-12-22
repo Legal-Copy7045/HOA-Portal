@@ -2,7 +2,7 @@
 {% load portal volunteering_tags %}
 {% block title %}Volunteer · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Volunteer</h1><p class="subtitle">Jobs neighbors share by taking turns. Pick a turn, swap it or back out, and mark it done when you finish.</p></div>
+  <div class="page-head"><div><h1>Volunteer</h1><p class="subtitle">Jobs neighbors share: take a turn, sign up for a shift, or join a list and be asked when help is needed.</p></div>
     {% if can_run %}<div class="actions"><a class="btn secondary" href="{% url 'volunteer_board' %}">{% icon "rota" %} Volunteering (committee and board)</a></div>{% endif %}</div>
   {% volunteer_notice %}
 
@@ -10,11 +10,15 @@
     <div class="small muted">A neighbor asks to give you their {{ s.turn.starts_on|date:"M j" }} turn for your {{ s.target_turn.starts_on|date:"M j" }} turn · answer by {{ s.ends_at|date:"M j, g:i A" }}</div></div>
     <a class="btn small" href="{% url 'volunteer_swap' s.pk %}">Answer</a></li>{% endfor %}</ul></section>{% endif %}
 
+  {% if calls %}<section class="card"><h2>Help wanted</h2><ul class="list">{% for v in calls %}{% include "operations/volunteering/_call_row.html" %}{% endfor %}</ul></section>{% endif %}
+
+  {% if my_shifts %}<section class="card"><h2>Your shifts</h2><ul class="list">{% for p in my_shifts %}<li><div class="grow"><div class="title"><a href="{% url 'volunteer_activity' p.shift.activity_id %}">{{ p.shift.activity.title }}: {{ p.shift.day|date:"D M j" }}, {{ p.shift.start_time|date:"g:i A" }}</a></div>{% if p.shift.label %}<div class="small muted">{{ p.shift.label }}</div>{% endif %}</div></li>{% endfor %}</ul></section>{% endif %}
+
   {% if mine %}<section class="card"><h2>Your turns</h2><ul class="list">{% for t in mine %}<li><div class="grow"><div class="title"><a href="{% url 'volunteer_turn' t.pk %}">{{ t.activity.title }}: {{ t.starts_on|date:"M j" }}{% if t.ends_on != t.starts_on %} to {{ t.ends_on|date:"M j" }}{% endif %}</a></div></div></li>{% endfor %}</ul></section>{% endif %}
 
   <section class="card"><h2>Open for sign-up</h2>
     {% if activities %}<ul class="list">{% for a in activities %}<li><div class="grow"><div class="title"><a href="{% url 'volunteer_activity' a.pk %}">{{ a.title }}</a></div>{% if a.subtitle %}<div class="small muted">{{ a.subtitle }}</div>{% endif %}</div>
-      <a class="btn small" href="{% url 'volunteer_activity' a.pk %}">Pick a turn</a></li>{% endfor %}</ul>
+      <a class="btn small" href="{% url 'volunteer_activity' a.pk %}">{{ a.sign_up_label }}</a></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="helping-hand" title="Nothing to sign up for right now" %}{% endif %}
   </section>
 

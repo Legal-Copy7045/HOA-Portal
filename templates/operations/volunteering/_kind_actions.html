@@ -1,0 +1,5 @@
+{% load portal %}{# The committee's buttons on a shift or help-when-needed activity. #}
+{% if can_announce %}<a class="btn secondary" href="{% url 'announcements' %}?volunteer={{ activity.pk }}#publish">{% icon "megaphone" %} Announce sign-up</a>{% endif %}
+{% if runs %}<a class="btn secondary" href="{% url 'volunteer_edit' activity.pk %}">{% icon "pencil" %} Change</a>
+  <form method="post" action="{% url 'volunteer_state' activity.pk %}" class="inline">{% csrf_token %}{% if activity.state == "open" %}<input type="hidden" name="state" value="closed"><button type="submit" class="secondary">Close sign-up</button>{% else %}<input type="hidden" name="state" value="open"><button type="submit">{% if activity.state == "draft" %}Open for sign-up{% else %}Reopen{% endif %}</button>{% endif %}</form>{% endif %}
+{% if activity.state != "draft" %}<a class="btn secondary" href="{% url 'volunteer_activity' activity.pk %}">Volunteers' view</a>{% endif %}

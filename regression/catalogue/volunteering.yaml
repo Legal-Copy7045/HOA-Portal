@@ -30,3 +30,28 @@
 - feature: "A person runs a volunteer activity end to end on the POC, desktop and phone (MAN-1301)"
   since: "0.143.0"
   match: ["^manual:volunteering: "]
+# D-VOLUNTEER-KINDS (owner 2026-12-22).
+- feature: "Kinds of volunteer activity: take turns, shifts on a set date or help when needed, chosen first and never changed; each kind asks only for what it uses; the committee named on the activity and the board run it, another committee, owners, the manager and the auditor don't"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(each_kind_keeps|the_kind_never|the_new_activity_page|only_the_runners|another_committees|switched_off)", "^scenarios:.*volunteering.*test_(the_committee_and_the_board_add|a_visitor_reaches)"]
+- feature: "Shifts on a set date: a day, times and places; signing up needs the terms, a place, no overlap and the fair share; leave until 48 hours before, then the runners take you off; runners add and take off people; a changed or canceled shift tells the people on it; calendar file for one's own shift"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(a_shift_activity_opens|a_shift_with_wrong|signing_up_needs|nobody_is_on_two|a_shift_that_started|leaving_is_free|runners_add|changing_a_shift|the_shift_page|the_committee_runs_shifts)", "^scenarios:.*volunteering.*test_each_persona_signs_up"]
+- feature: "Help when needed: neighbors join a list; a request is emailed to the people on it who can still volunteer; I can help or Not this time until the work is recorded; nobody more once enough are coming; what a request says is only for the list, whoever answered and the board side"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(a_request_|requests_need|enough_helpers|only_the_list|a_closed_or_past|people_join_the_list|someone_who_lost)", "^scenarios:.*volunteering.*test_each_persona_signs_up"]
+- feature: "Work record of a shift or a request: once, append-only, who helped, time, note and photos; filed by the runners, or for a request by a helper who came; photos and the note only for the helpers and the board side; a failed save leaves no file"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(a_shift_is_recorded|a_helper_records|with_names_hidden|a_failed_record)"]
+- feature: "Shift and request reminders, each sent once: a week and a day before a shift, the day before a request; the backup list or the helpers who have not answered and the runners when short; the runners when nothing was recorded; a moved shift reminds for its new day"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(shift_reminders|a_moved_shift|a_short_request)"]
+- feature: "After heavy rain a help-when-needed activity can ask its list by itself: once per rainy day, not while its last rain request is open; a failure never stops the inspections"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(heavy_rain|the_rain_watch_asks|a_failed_request)"]
+- feature: "A calendar event's page links to the open shifts that belong to it, and an announcement names the way to sign up for each kind"
+  since: "0.172.0"
+  match: ["^unit:operations/tests/test_volunteer_kinds\\.py::test_(the_event_page|announcements_name)"]
+- feature: "A person runs a clean-up day and a helpers' list end to end on the POC, desktop and phone (MAN-1480)"
+  since: "0.172.0"
+  match: ["^manual:volunteering shifts and help when needed: "]

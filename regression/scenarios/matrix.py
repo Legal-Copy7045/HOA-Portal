@@ -2588,6 +2588,46 @@ FUNCTIONS += (
             "anonymous",
         ),
     ),
+    # D-VOLUNTEER-KINDS (owner 2026-12-22): shifts and help when needed.
+    F(
+        "volunteer.shift_and_call",
+        "Community",
+        "Volunteering: owners, household members and tenants sign up for a shift, join a list "
+        "and answer a request for help; the manager, the auditor, the sysadmin, view-only "
+        "contacts and former owners are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "committee_chair",
+            "other_committee",
+            "sole_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+    F(
+        "volunteer.run_kinds",
+        "Community",
+        "Volunteering: the activity's committee and the board add a shift and ask the list for "
+        "help; another committee, owners, the manager and the auditor are refused",
+        ("volunteering.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "anonymous",
+        ),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -6041,6 +6081,16 @@ DECISIONS["volunteer.run"] = D(
     "Every other owner, household member and the sysadmin hold no volunteer.run (refused like "
     "sole_owner or with no community pages); no login of their own is sent to sign in like "
     "anonymous",
+    ("volunteer.run", "volunteer.view_all"),
+)
+DECISIONS["volunteer.shift_and_call"] = D(
+    ("manager", "auditor", "sysadmin", "view_only", "former_owner", "anonymous"),
+    "Same permission and people as volunteer.take_turn",
+    ("volunteer.take_part",),
+)
+DECISIONS["volunteer.run_kinds"] = D(
+    ("manager", "auditor", "other_committee", "sole_owner", "anonymous"),
+    "Same permission and people as volunteer.run",
     ("volunteer.run", "volunteer.view_all"),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.

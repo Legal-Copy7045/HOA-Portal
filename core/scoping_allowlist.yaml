@@ -2049,6 +2049,14 @@
   "volunteers": {uses: 1, reason: "turn counts per volunteer for the board side only (volunteer_manage checks sees_board_side)"}
   "waiting_offers": {uses: 1, reason: "open swap requests on a visible activity, for the Offered chip; who asked is not shown to neighbors"}
   "withdraw_swap": {uses: 1, reason: "row-locks the swap being withdrawn; only its asker may withdraw (checked right after)"}
+"operations/volunteer_calls.py":
+  "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
+"operations/volunteer_shifts.py":
+  "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
+  "_refuse_clash": {uses: 1, reason: "whether one person is on another shift of the same activity at that time; their own when they sign up"}
+  "_refuse_over_share": {uses: 1, reason: "counts one person's shifts in one activity, for the fair-share limit; a number only"}
+"operations/volunteer_work.py":
+  "_helpers_of": {uses: 1, reason: "who helped, on records shown to the board side, the helpers and the people the request went to"}
 "operations/volunteering_views.py":
   "volunteer_terms_adopt": {uses: 1, reason: "how many people accepted the terms in force, a count for the board's terms page"}
 "operations/work_order_send.py":

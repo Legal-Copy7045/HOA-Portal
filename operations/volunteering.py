@@ -1,7 +1,10 @@
 """Volunteering (D-VOLUNTEER, owner 2026-12-18, optional feature "volunteering").
 
-Neighbors share a job by taking turns (lawn care first). Every change goes
-through here: services take an explicit ``actor`` and call
+Activities of every kind, the terms, and jobs neighbors share by taking
+turns (lawn care first). Shifts on a set date are in
+``operations.volunteer_shifts``, help when needed in
+``operations.volunteer_calls`` and their work record in
+``operations.volunteer_work`` (D-VOLUNTEER-KINDS). Services take an explicit ``actor`` and call
 ``core.policy.require()``; audit events carry ids and dates only.
 
 Who does what (owner's decisions 2026-12-18):
@@ -45,6 +48,7 @@ from core import policy
 from core.policy import SYSTEM
 from core.scoping import system_access
 from operations.volunteering_models import (
+    ActivityKind,
     ActivityState,
     GrassHeight,
     SwapState,
@@ -53,6 +57,7 @@ from operations.volunteering_models import (
     VolunteerBackup,
     VolunteerDone,
     VolunteerNotice,
+    VolunteerShift,
     VolunteerSwap,
     VolunteerTerms,
     VolunteerTermsAcceptance,
@@ -335,16 +340,29 @@ ACTIVITY_FIELDS = (
     "photo_required",
     "show_names",
     "safety_net_days",
+    "event",
+    "rain_helpers",
 )
+# What each kind asks for (D-VOLUNTEER-KINDS); a field its kind has no use for keeps
+# the value below, whatever was sent. The kind is chosen once, at the start.
+ONLY_FOR = {
+    "season_start": (ActivityKind.TURNS,),
+    "season_end": (ActivityKind.TURNS,),
+    "turn_days": (ActivityKind.TURNS,),
+    "swap_hours": (ActivityKind.TURNS,),
+    "safety_net_days": (ActivityKind.TURNS,),
+    "fair_share_max": (ActivityKind.TURNS, ActivityKind.SHIFTS),
+    "fair_share_until": (ActivityKind.TURNS, ActivityKind.SHIFTS),
+    "back_out_hours": (ActivityKind.TURNS, ActivityKind.SHIFTS),
+    "open_alert_days": (ActivityKind.TURNS, ActivityKind.SHIFTS),
+    "event": (ActivityKind.SHIFTS,),
+    "rain_helpers": (ActivityKind.ON_CALL,),
+}
+UNUSED = {"turn_days": 7, "swap_hours": 24, "back_out_hours": 48, "open_alert_days": 4}
 FIXED_ONCE_OPEN = ("season_start", "season_end", "turn_days")
 
 
-def _clean_activity(values: dict, *, actor) -> dict:
-    v = dict(values)
-    v["title"] = _text(v.get("title"), TITLE_MAX, "a title", required=True)
-    v["subtitle"] = _text(v.get("subtitle"), SUBTITLE_MAX, "the subtitle")
-    v["job_text"] = _text(v.get("job_text"), JOB_MAX, "what the job is", one_line=False)
-    v["places"] = _text(v.get("places"), PLACES_MAX, "the places")
+def _clean_season(v: dict) -> None:
     start, end = v.get("season_start"), v.get("season_end")
     if not start or not end:
         raise VolunteerError("Choose the first and last day of the season.")
@@ -355,6 +373,40 @@ def _clean_activity(values: dict, *, actor) -> dict:
         raise VolunteerError("A turn lasts 1 to 31 days.")
     if ((end - start).days // days) + 1 > MAX_TURNS:
         raise VolunteerError(f"A season has at most {MAX_TURNS} turns. Shorten it.")
+
+
+def linkable_events(user):
+    """Coming calendar events a shift activity may belong to: every member
+    sees the event, so its name on the activity tells nobody anything new."""
+    from comms.models import Audience, Event
+
+    return list(
+        Event.objects.for_user(user)
+        .filter(audience=Audience.MEMBERS, cancelled=False, starts_at__gt=timezone.now())
+        .order_by("starts_at")[:60]
+    )
+
+
+def _clean_activity(values: dict, *, actor, kind=ActivityKind.TURNS, current=None) -> dict:
+    v = dict(values)
+    for key, kinds in ONLY_FOR.items():
+        if kind not in kinds:
+            v[key] = UNUSED.get(key)
+    v["title"] = _text(v.get("title"), TITLE_MAX, "a title", required=True)
+    v["subtitle"] = _text(v.get("subtitle"), SUBTITLE_MAX, "the subtitle")
+    v["job_text"] = _text(v.get("job_text"), JOB_MAX, "what the job is", one_line=False)
+    v["places"] = _text(v.get("places"), PLACES_MAX, "the places")
+    if kind == ActivityKind.TURNS:
+        _clean_season(v)
+    event = v.get("event")
+    if (
+        event is not None
+        and event.pk != getattr(current, "event_id", None)
+        and event not in linkable_events(actor)
+    ):
+        raise VolunteerError("Choose a coming event on the community calendar.")
+    if v.get("rain_helpers") is not None and not 1 <= int(v["rain_helpers"]) <= 50:
+        raise VolunteerError("Ask for 1 to 50 helpers after heavy rain.")
     committee = v.get("committee")
     if committee is not None:
         if committee not in runnable_committees(actor):
@@ -372,7 +424,11 @@ def _clean_activity(values: dict, *, actor) -> dict:
             raise VolunteerError(f"Choose {low} to {high} for {key.replace('_', ' ')}.")
         v[key] = value
     if v.get("fair_share_max") is not None and not 1 <= int(v["fair_share_max"]) <= MAX_TURNS:
-        raise VolunteerError("A fair share is at least one turn.")
+        raise VolunteerError(
+            "A fair share is at least one shift."
+            if kind == ActivityKind.SHIFTS
+            else "A fair share is at least one turn."
+        )
     if v.get("safety_net_days") is not None and not 1 <= int(v["safety_net_days"]) <= 365:
         raise VolunteerError("Tell the board after 1 to 365 days without the job done.")
     v["photo_required"] = bool(v.get("photo_required"))
@@ -383,8 +439,11 @@ def _clean_activity(values: dict, *, actor) -> dict:
 def create_activity(*, values: dict, actor, request=None) -> VolunteerActivity:
     policy.require(actor, "volunteer.run")
     _refuse_read_only(actor)
-    clean = _clean_activity(values, actor=actor)
-    activity = VolunteerActivity.objects.create(created_by=_user(actor), **clean)
+    kind = values.get("kind") or ActivityKind.TURNS
+    if kind not in ActivityKind.values:
+        raise VolunteerError("Choose the kind of activity.")
+    clean = _clean_activity(values, actor=actor, kind=kind)
+    activity = VolunteerActivity.objects.create(created_by=_user(actor), kind=kind, **clean)
     record_event(
         "volunteer.activity_created",
         actor=actor,
@@ -405,7 +464,7 @@ def edit_activity(activity, *, values: dict, actor, request=None) -> VolunteerAc
         if activity.state != ActivityState.DRAFT:
             for key in FIXED_ONCE_OPEN:
                 merged[key] = getattr(activity, key)
-        clean = _clean_activity(merged, actor=actor)
+        clean = _clean_activity(merged, actor=actor, kind=activity.kind, current=activity)
         changed = [k for k in ACTIVITY_FIELDS if getattr(activity, k) != clean[k]]
         for key in changed:
             setattr(activity, key, clean[key])
@@ -434,8 +493,15 @@ def _make_turns(activity: VolunteerActivity) -> int:
     return made
 
 
+def _has_a_shift_ahead(activity) -> bool:
+    return VolunteerShift.objects.filter(
+        activity=activity, canceled_at__isnull=True, day__gte=timezone.localdate()
+    ).exists()
+
+
 def set_state(activity, *, state: str, actor, request=None) -> VolunteerActivity:
-    """Open (the turns are made the first time), close or reopen."""
+    """Open (the turns are made the first time; shifts need one ahead),
+    close or reopen."""
     require_runs(actor, activity)
     _refuse_read_only(actor)
     if state not in (ActivityState.OPEN, ActivityState.CLOSED):
@@ -445,7 +511,10 @@ def set_state(activity, *, state: str, actor, request=None) -> VolunteerActivity
         if activity.state == state:
             return activity
         made = 0
-        if state == ActivityState.OPEN:
+        if state == ActivityState.OPEN and activity.kind == ActivityKind.SHIFTS:
+            if not _has_a_shift_ahead(activity):
+                raise VolunteerError("Add a shift that is still ahead first.")
+        elif state == ActivityState.OPEN and activity.kind == ActivityKind.TURNS:
             with system_access("volunteering: does the activity have its turns yet"):
                 has_turns = VolunteerTurn.objects.filter(activity=activity).exists()
             if not has_turns:
@@ -635,6 +704,22 @@ def backups(activity) -> list[VolunteerBackup]:
                 "person"
             )
         )
+
+
+def shown_name(person, viewer_pid, board_side: bool) -> str:
+    """A volunteer as this reader sees them (after ``names_for`` said yes)."""
+    if viewer_pid is not None and person.pk == viewer_pid:
+        return "You"
+    return person.display_name if board_side else short_name(person)
+
+
+def names_for(user, activity) -> bool:
+    """Whether ``user`` sees who volunteers (D-VOLUNTEER-NAMES): the board
+    side always; a neighbor when the activity shows names and they accepted
+    the terms themselves."""
+    return sees_board_side(user, activity) or (
+        activity.show_names and can_take_part(user) and accepted(user) is not None
+    )
 
 
 def on_backup_list(user, activity) -> bool:
@@ -1200,6 +1285,8 @@ def mark_done(
 
 def join_backup(activity, *, actor, request=None) -> VolunteerBackup:
     pid = _ready_volunteer(actor)
+    if activity.kind != ActivityKind.TURNS and activity.state != ActivityState.OPEN:
+        raise VolunteerError("Sign-up is closed for this activity.")
     with transaction.atomic():
         from core.locks import lock
 
@@ -1372,7 +1459,7 @@ def send_reminders(today=None) -> int:
     # Closed sign-up still has its holders' turns to remind about; only open
     # activities invite people to take an open turn.
     for activity in VolunteerActivity.objects.filter(
-        state__in=(ActivityState.OPEN, ActivityState.CLOSED)
+        kind=ActivityKind.TURNS, state__in=(ActivityState.OPEN, ActivityState.CLOSED)
     ).select_related("committee"):
         done = done_by_turn(activity)
         for turn in turns(activity):
@@ -1433,6 +1520,10 @@ def send_reminders(today=None) -> int:
                 sent += 1
         # Closed sign-up still runs its season: missed turns and long gaps are told too.
         sent += _safety_net(activity, today, done)
+    from operations import volunteer_calls, volunteer_shifts
+
+    sent += volunteer_shifts.send_reminders(today)
+    sent += volunteer_calls.send_reminders(today)
     return sent
 
 
@@ -1467,3 +1558,8 @@ def _safety_net(activity, today, done) -> int:
 def linkable_activities() -> list[VolunteerActivity]:
     """Activities an announcement may link to: open ones."""
     return list(VolunteerActivity.objects.filter(state=ActivityState.OPEN))
+
+
+def activities_of_event(event) -> list[VolunteerActivity]:
+    """Open shift activities linked to a calendar event, for the event's page."""
+    return list(VolunteerActivity.objects.filter(state=ActivityState.OPEN, event_id=event.pk))

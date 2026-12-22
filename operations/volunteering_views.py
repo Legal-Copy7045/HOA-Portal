@@ -5,6 +5,7 @@ back out, swap, mark done). The committee running an activity and the
 board: Volunteering (set up, gaps, assign, work done log). Every read and
 change goes through ``operations.volunteering``, which checks who may see
 and do what (out of scope is 404). Every page shows the volunteer notice.
+Shifts on a set date and help when needed: ``operations.volunteer_kinds_views``.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ from django.views.decorators.http import require_GET, require_POST
 
 from core import policy
 from core.scoping import system_access
+from operations import volunteer_calls, volunteer_kinds_views, volunteer_shifts
 from operations import volunteering as svc
-from operations.volunteering_models import ActivityState, GrassHeight, SwapState
+from operations.volunteering_models import ActivityKind, ActivityState, GrassHeight, SwapState
 
 TONES = {
     "done": ("success", "Done"),
@@ -45,6 +47,25 @@ def _chips(rows):
 
 
 # --- Forms -------------------------------------------------------------------------------------
+
+# The shared fields, worded for a kind that has no turns (D-VOLUNTEER-KINDS).
+KIND_WORDS = {
+    ActivityKind.SHIFTS: {
+        "title": (None, "For example: Spring clean-up day."),
+        "fair_share_max": ("Most shifts each (optional)", None),
+        "fair_share_until": (None, "After this day anyone may take any open shift."),
+        "back_out_hours": ("Leave a shift until (hours before it)", None),
+        "open_alert_days": ("Ask the backup list when a shift is short (days before)", None),
+        "late_days": ("Remind the committee to record a shift (days after)", None),
+        "photo_required": ("A photo is needed to record what was done", None),
+    },
+    ActivityKind.ON_CALL: {
+        "title": (None, "For example: Storm drain helpers."),
+        "subtitle": (None, "One line under the title: what you may ask for."),
+        "late_days": ("Remind the committee to record a request (days after)", None),
+        "photo_required": ("A photo is needed to record what was done", None),
+    },
+}
 
 
 class ActivityForm(forms.Form):
@@ -124,9 +145,38 @@ class ActivityForm(forms.Form):
         max_value=365,
         required=False,
     )
+    event = forms.ChoiceField(
+        label="Part of a calendar event (optional)",
+        required=False,
+        help_text="The event's page then links to these shifts. For things to bring or do at "
+        "a party, use the event's own volunteer list instead.",
+    )
+    rain_helpers = forms.IntegerField(
+        label="Ask by itself after heavy rain: how many helpers (optional)",
+        min_value=1,
+        max_value=volunteer_calls.MAX_HELPERS,
+        required=False,
+        help_text="Heavy rain is more than the amount on an inspection plan. Leave empty to "
+        "ask only when you choose to.",
+    )
 
-    def __init__(self, *args, user, locked=False, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, *args, user, kind=ActivityKind.TURNS, activity=None, locked=False, **kw):
+        super().__init__(*args, **kw)
+        self.kind = kind
+        for key, kinds in svc.ONLY_FOR.items():
+            if kind not in kinds:
+                del self.fields[key]
+        for key, (label, help_text) in KIND_WORDS.get(kind, {}).items():
+            self.fields[key].label = label or self.fields[key].label
+            self.fields[key].help_text = help_text or self.fields[key].help_text
+        self.events = svc.linkable_events(user) if kind == ActivityKind.SHIFTS else []
+        if activity is not None and activity.event_id and activity.event not in self.events:
+            self.events.insert(0, activity.event)  # already named, now past or canceled
+        if "event" in self.fields:
+            self.fields["event"].choices = [("", "None")] + [
+                (str(e.pk), f"{timezone.localtime(e.starts_at):%b %-d, %Y}: {e.title}")
+                for e in self.events
+            ]
         self.committees = svc.runnable_committees(user)
         choices = [(str(c.pk), c.name) for c in self.committees]
         if policy.can(user, "committee.manage"):
@@ -134,7 +184,7 @@ class ActivityForm(forms.Form):
             # "The board" is the empty choice, so the field may be left empty.
             self.fields["committee"].required = False
         self.fields["committee"].choices = choices
-        if locked:
+        if locked and kind == ActivityKind.TURNS:
             for key in svc.FIXED_ONCE_OPEN:
                 self.fields[key].disabled = True
                 self.fields[key].help_text = "Fixed once the activity opened."
@@ -143,12 +193,14 @@ class ActivityForm(forms.Form):
         d = dict(self.cleaned_data)
         pk = d.get("committee")
         d["committee"] = next((c for c in self.committees if str(c.pk) == pk), None)
+        d["event"] = next((e for e in self.events if str(e.pk) == d.get("event")), None)
         return d
 
 
 def _initial(activity) -> dict:
     out = {k: getattr(activity, k) for k in svc.ACTIVITY_FIELDS}
     out["committee"] = str(activity.committee_id or "")
+    out["event"] = str(activity.event_id or "")
     return out
 
 
@@ -171,6 +223,8 @@ def volunteer(request):
             "activities": activities,
             "closed": closed,
             "mine": mine,
+            "my_shifts": volunteer_shifts.my_shifts(user),
+            "calls": volunteer_calls.waiting_for(user),
             "asked": svc.swaps_waiting_for(user),
             "accepted": svc.accepted(user),
             "can_take_part": svc.can_take_part(user),
@@ -184,6 +238,8 @@ def volunteer(request):
 def volunteer_activity(request, pk):
     user = request.user
     activity = svc.activity_for(user, pk)
+    if activity.kind != ActivityKind.TURNS:
+        return volunteer_kinds_views.activity_page(request, activity)
     season = svc.season_view(activity, user)
     _chips(season["rows"])
     accepted = svc.accepted(user)
@@ -481,13 +537,30 @@ def volunteer_swap_withdraw(request, pk):
 @require_POST
 def volunteer_backup(request, pk):
     activity = svc.activity_for(request.user, pk)
+    on_call = activity.kind == ActivityKind.ON_CALL
+    if (
+        on_call
+        and request.POST.get("leave") != "1"
+        and svc.can_take_part(request.user)
+        and svc.accepted(request.user) is None
+    ):
+        return redirect(f"/volunteer/terms/?next=/volunteer/{activity.pk}/")
     try:
         if request.POST.get("leave") == "1":
             svc.leave_backup(activity, actor=request.user, request=request)
-            messages.success(request, "You're off the backup list.")
+            messages.success(
+                request, "You're off the list." if on_call else "You're off the backup list."
+            )
         else:
             svc.join_backup(activity, actor=request.user, request=request)
-            messages.success(request, "You're on the backup list. We'll ask you when a turn opens.")
+            messages.success(
+                request,
+                {
+                    ActivityKind.ON_CALL: "You're on the list. We'll ask you when help is needed.",
+                    ActivityKind.SHIFTS: "You're on the backup list. We'll ask you when a shift "
+                    "needs people.",
+                }.get(activity.kind, "You're on the backup list. We'll ask you when a turn opens."),
+            )
     except svc.VolunteerError as exc:
         messages.error(request, str(exc))
     return redirect("volunteer_activity", activity.pk)
@@ -534,10 +607,19 @@ def volunteer_photo(request, pk, file_id):
 def volunteer_board(request):
     user = request.user
     activities = svc.board_activities_for(user)
+    shifts = volunteer_shifts.summary([a for a in activities if a.kind == ActivityKind.SHIFTS])
+    calls = volunteer_calls.summary([a for a in activities if a.kind == ActivityKind.ON_CALL])
     rows = []
     for a in activities:
-        season = svc.season_view(a, user) if a.state != ActivityState.DRAFT else None
-        rows.append({"activity": a, "season": season})
+        turns = a.kind == ActivityKind.TURNS and a.state != ActivityState.DRAFT
+        rows.append(
+            {
+                "activity": a,
+                "season": svc.season_view(a, user) if turns else None,
+                "shifts": shifts.get(a.pk),
+                "calls": calls.get(a.pk),
+            }
+        )
     return render(
         request,
         "operations/volunteering/board.html",
@@ -553,20 +635,34 @@ def volunteer_board(request):
 @login_required
 def volunteer_new(request):
     policy.require(request.user, "volunteer.run")
-    form = ActivityForm(request.POST or None, user=request.user)
+    kind = request.POST.get("kind") or request.GET.get("kind") or ""
+    if kind not in ActivityKind.values:
+        kind = ActivityKind.TURNS if request.method == "POST" else None
+    form = ActivityForm(request.POST or None, user=request.user, kind=kind or ActivityKind.TURNS)
     if not form.fields["committee"].choices:
         raise PermissionDenied("volunteer.run")
+    if kind is None:
+        return render(request, "operations/volunteering/choose_kind.html")
     if request.method == "POST" and form.is_valid():
         try:
             activity = svc.create_activity(
-                values=form.values(), actor=request.user, request=request
+                values=form.values() | {"kind": kind}, actor=request.user, request=request
             )
         except svc.VolunteerError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, "Saved as a draft. Check it, then open it for sign-up.")
+            messages.success(
+                request,
+                "Saved as a draft. Add its shifts, then open it for sign-up."
+                if kind == ActivityKind.SHIFTS
+                else "Saved as a draft. Check it, then open it for sign-up.",
+            )
             return redirect("volunteer_manage", activity.pk)
-    return render(request, "operations/volunteering/edit.html", {"form": form, "activity": None})
+    return render(
+        request,
+        "operations/volunteering/edit.html",
+        {"form": form, "activity": None, "kind": kind, "kind_name": ActivityKind(kind).label},
+    )
 
 
 @login_required
@@ -575,7 +671,12 @@ def volunteer_edit(request, pk):
     svc.require_runs(request.user, activity)
     locked = activity.state != ActivityState.DRAFT
     form = ActivityForm(
-        request.POST or None, user=request.user, locked=locked, initial=_initial(activity)
+        request.POST or None,
+        user=request.user,
+        kind=activity.kind,
+        activity=activity,
+        locked=locked,
+        initial=_initial(activity),
     )
     if request.method == "POST" and form.is_valid():
         try:
@@ -597,6 +698,8 @@ def volunteer_manage(request, pk):
     activity = svc.activity_for(user, pk)
     if not svc.sees_board_side(user, activity):
         raise Http404
+    if activity.kind != ActivityKind.TURNS:
+        return volunteer_kinds_views.manage_page(request, activity)
     season = svc.season_view(activity, user) if activity.state != ActivityState.DRAFT else None
     if season:
         _chips(season["rows"])

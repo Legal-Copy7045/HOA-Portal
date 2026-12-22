@@ -346,6 +346,7 @@ COMMUNITY_DETAIL = {
     "volunteer_turn": ("GET", "turn_open"),
     "volunteer_take": ("POST", "turn_open"),
     "volunteer_backup": ("POST", "volunteer_activity"),
+    "volunteer_shift_join": ("POST", "shift_open"),
 }
 
 # Read marks on resolutions (0.60.0): a public resolution any member may
@@ -722,6 +723,21 @@ PROTECTED = {
     "volunteer_edit": ("GET", "volunteer_activity"),
     "volunteer_state": ("POST", "volunteer_activity"),
     "volunteer_assign": ("POST", "turn_b"),
+    # D-VOLUNTEER-KINDS: another volunteer's shift, a request for help sent to a list
+    # the reader is not on, its record and photos; the committee's pages.
+    "volunteer_shift_leave": ("POST", "shift_b"),
+    "volunteer_shift_ics": ("GET", "shift_b"),
+    "volunteer_call": ("GET", "call_b"),
+    "volunteer_call_answer": ("POST", "call_b"),
+    "volunteer_call_done": ("POST", "call_b"),
+    "volunteer_work_photo": ("GET", "work_b"),
+    "volunteer_shift_new": ("POST", "shift_activity"),
+    "volunteer_shift_edit": ("GET", "shift_b"),
+    "volunteer_shift_cancel": ("POST", "shift_b"),
+    "volunteer_shift_person": ("POST", "shift_b"),
+    "volunteer_shift_record": ("POST", "shift_b"),
+    "volunteer_ask": ("POST", "call_activity"),
+    "volunteer_call_cancel": ("POST", "call_b"),
     "vendor_review_photo": ("GET", "photo_b"),
     "vendor_review_photo_add": ("POST", "review_b"),
     "vendor_review_photo_remove": ("POST", "photo_b"),
@@ -2343,6 +2359,60 @@ def _shortening_for(row, board):
     )
 
 
+def _volunteer_kind_targets(board, owner_b, grounds_b, photo: bytes) -> dict:
+    """Owner B is on a shift and on a helpers' list, with one request open and
+    one recorded with a photo; another shift is open."""
+    from datetime import time
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from documents.attachments import attachments_for
+    from operations import volunteer_calls, volunteer_shifts, volunteer_work
+    from operations import volunteering as vol
+
+    today = timezone.localdate()
+    base = {"subtitle": "", "job_text": "", "places": "", "committee": grounds_b}
+    clean_up = vol.create_activity(
+        values={**base, "kind": "shifts", "title": "Clean-up day", "back_out_hours": 48},
+        actor=board,
+    )
+    day = {"day": today + timedelta(days=20), "people_needed": 3, "label": "Entrance beds"}
+    shift_b, shift_open = (
+        volunteer_shifts.add_shift(
+            clean_up, values={**day, "start_time": time(a), "end_time": time(b)}, actor=board
+        )
+        for a, b in ((9, 11), (13, 15))
+    )
+    vol.set_state(clean_up, state="open", actor=board)
+    volunteer_shifts.join(shift_b, actor=owner_b)
+    helpers = vol.create_activity(
+        values={**base, "kind": "on_call", "title": "Storm drain helpers"}, actor=board
+    )
+    vol.set_state(helpers, state="open", actor=board)
+    vol.join_backup(helpers, actor=owner_b)
+    call_b, recorded = (
+        volunteer_calls.ask(helpers, what=what, needed_on=today, actor=board)
+        for what in ("Lot B drain is blocked", "Lot B leaves")
+    )
+    volunteer_calls.answer(recorded, come=True, actor=owner_b)
+    work_b = volunteer_work.file_record(
+        call=recorded,
+        helper_ids=[vol.person_id(owner_b)],
+        done_on=today,
+        photos=[SimpleUploadedFile("drain.jpg", photo, content_type="image/jpeg")],
+        actor=owner_b,
+    )
+    return {
+        "shift_activity": clean_up.pk,
+        "shift_b": shift_b.pk,
+        "shift_open": shift_open.pk,
+        "call_activity": helpers.pk,
+        "call_b": call_b.pk,
+        "work_b": work_b.pk,
+        "work_b_file": attachments_for(work_b).first().pk,
+    }
+
+
 def _volunteer_targets(board, owner_b, person_b) -> dict:
     """Volunteering (D-VOLUNTEER): Lot B's grounds committee runs an open
     activity; owner B holds a turn marked done with a photo and a withdrawn
@@ -2398,6 +2468,7 @@ def _volunteer_targets(board, owner_b, person_b) -> dict:
         "swap_b": swap_b.pk,
         "done_b": done_b.pk,
         "done_b_file": attachments_for(done_b).first().pk,
+        **_volunteer_kind_targets(board, owner_b, grounds_b, jpeg.getvalue()),
     }
 
 
@@ -2628,6 +2699,8 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "volunteer_photo":
         kwargs["file_id"] = targets["done_b_file"]
+    elif name == "volunteer_work_photo":
+        kwargs["file_id"] = targets["work_b_file"]
     elif name == "inbox_attachment":
         kwargs = {"pk": 1, "file_id": 1}
     elif name == "inbox_address_decide":

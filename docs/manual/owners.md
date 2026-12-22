@@ -179,6 +179,9 @@ At a board meeting or an owners' meeting, the shared screen shows a **check-in c
 - **Back out** until 48 hours before your turn starts; it opens again and the backup list is told. After that, **offer a swap** (to anyone, or a trade for someone's turn) until 24 hours before, or ask the committee. Nothing changes until someone accepts.
 - **Mark it done** with at least one photo (location and camera data are removed), what you covered and how tall the grass was.
 - **Join the backup list** to be asked when a turn opens late or is missed.
+- **Shifts on a set date** (for example a clean-up day): choose **Sign up** on a shift with places left. **Leave** until 48 hours before it starts; after that choose **I can't make it** and the committee takes you off. **Add to my calendar** on your shift. There are no swaps: leave one shift and join another. An event on the calendar may link to its shifts.
+- **Help when needed** (for example clearing storm drains): **Join the list** and you are emailed when help is needed, with what, where and when. Choose **I can help** or **Not this time**; you can change your answer until the work is recorded. Once enough neighbors are coming, nobody else needs to answer. Only the people on the list and those running it see what a request says. If you helped, you can **Record what was done**, with photos. Leave the list any time.
+- The committee starts an activity with Volunteering → **New activity** and chooses the kind first: take turns, shifts on a set date, or help when needed. It adds shifts, puts people on or takes them off, and records who came; or it asks the list for help. A help-when-needed activity can also ask by itself after heavy rain.
 - Neighbors' turns show a first name and initial once you have accepted the terms ("Taken" before), unless the committee chose to hide names for that activity.
 
 ## Help

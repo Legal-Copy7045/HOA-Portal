@@ -650,10 +650,11 @@ STEPS: list[Step] = [
     Step(
         "volunteering",
         "Volunteering",
-        "Whether neighbors may share jobs by taking turns, such as mowing the common land (off "
-        "until you switch it on). A committee writes each activity and covers any turn nobody "
-        "takes; volunteers accept the volunteer terms first. Have the association's attorney "
-        "and insurer review the terms before the first season.",
+        "Whether neighbors may share jobs: taking turns at mowing the common land, shifts on a "
+        "clean-up day, or a list to ask when help is needed (off until you switch it on). A "
+        "committee writes each activity and covers any gap; volunteers accept the volunteer "
+        "terms first. Have the association's attorney and insurer review the terms before the "
+        "first activity.",
         features=("volunteering",),
         links=(
             ("Volunteering", "volunteer_board", "volunteer.view_all"),
@@ -849,7 +850,7 @@ SKIP_NOTES: dict[str, str] = {
     "resale": "Resale certificates and the capital contribution use the defaults.",
     "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
-    "volunteering": "Neighbors cannot sign up for turns; it stays off.",
+    "volunteering": "Neighbors cannot sign up to volunteer; it stays off.",
     "help_assistant": "Nobody can ask the help assistant; it stays off.",
     "community_guide": "The guide shows Pennsylvania's extra topics; fill it in any time.",
     "records": "Renewal reminders and document retention use the defaults.",

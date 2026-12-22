@@ -25,7 +25,7 @@ def email_announcement(announcement_id: int) -> int:
     if announcement.volunteer_activity_id:
         # D-VOLUNTEER: volunteering needs a login (owner 2026-12-18).
         volunteer = (
-            "To pick a turn, sign in and choose Volunteer. Volunteering needs a login: "
+            "To sign up, sign in and choose Volunteer. Volunteering needs a login: "
             "if you don't have one, reply to this email to ask the board for one.\n\n"
         )
     body = (
