@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.163.0 — 2026-12-22
+
+Live Stripe keys can be saved before live payments are allowed, clearer counts on the Invitations page, and fixes to volunteering, inspections, the weather page and voting emails.
+
+### Added
+
+- A live Stripe key can be tested and saved on Keys and connections at any time on the production portal, during setup mode too. No payment can be taken with it until Allow live payments is on, which still needs setup mode to have ended. The board is emailed when the key is saved and again when live payments are switched on.
+- The Invitations page counts pending invitations of board members and others with no home on record apart from the homeowner numbers.
+
+### Changed
+
+- The weather page shades night from each day's sunrise and sunset, calls a tiny amount a trace, starts the next hour from now, and says when the weather is not set up.
+- System administration area pages load only what they show, and a long two-person warning is folded.
+
+### Fixed
+
+- Volunteering: a turn marked done keeps its holder, trades asked for at the same moment no longer block each other, and an offer ends when its turn changes hands or sign-up closes.
+- Inspection reminders are never sent twice or held back twice after a worker stops.
+- The inspection records PDF notes schedule changes in the period and says that costs follow the current contract.
+- Voting extension emails wait for letters that are still being tried, and one address gets one email.
+- The rain watch counts whole days correctly when the clocks change.
+- A confirmed budget line in the base calendar keeps its day and its warning.
+
+### Maintenance
+
+- Expired sign-in limit and lockout counts are removed every night.
+- The nightly walk no longer reports hidden headings or a button beside taller text.
+
 ## 0.161.0 — 2026-12-22
 
 What must be right before owners sign up and before the first portal charge: a home's account periods, yearly automatic payments, sales recorded ahead, and pay codes in statement emails.
