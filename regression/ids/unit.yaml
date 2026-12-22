@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37335
+# highest issued: UNIT-37336
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21360,3 +21360,4 @@ UNIT-37332: "core/tests/test_failfast.py::test_a_skipped_test_is_not_counted_as_
 UNIT-37333: "core/tests/test_failfast.py::test_a_module_that_does_not_collect_is_remembered"
 UNIT-37334: "core/tests/test_ci_select.py::test_a_demo_rebuild_test_that_failed_last_time_still_runs"
 UNIT-37335: "regression/tests/test_release_rerun.py::test_a_run_whose_collection_failed_is_never_recorded"
+UNIT-37336: "regression/tests/test_release_rerun.py::test_a_fix_taken_back_reruns_the_full_runs_failures"

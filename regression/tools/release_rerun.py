@@ -31,7 +31,8 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
     command or a regression tool runs everything);
   - the rerun stays under ``MAX_TESTS`` tests.
 
-  The rerun is: the last run's failures (the failfast list), the selection, every
+  The rerun is: the failures of the last run (the failfast list) and of the recorded
+  full run, the selection, every
   test file of an app whose code or templates changed (``<app>/tests/``), the test files
   naming a changed non-Python file, and the guards (``GUARDS``: the URL matrix, the
   task list, every ``*guard*`` test, the release notes, versions, IDs and
@@ -142,6 +143,9 @@ def read_record(path: Path | None) -> dict | None:
     for key in ("pr", "base", "head"):
         if not isinstance(data.get(key), str) or not data[key]:
             return None
+    failed = data.get("failed")
+    if not isinstance(failed, list) or not all(isinstance(n, str) and "::" in n for n in failed):
+        return None
     return data
 
 
@@ -251,6 +255,9 @@ def plan(out: Path) -> tuple[str, str]:
     from core.tests import failfast
 
     failed = failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
+    # The full run's own failures too: a rerun that passed emptied the list, and a later push
+    # may take that fix back, leaving no change against the recorded head.
+    failed += [n for n in rec["failed"] if n not in failed]
     if len(failed) >= failfast.LIMIT:
         return "full", f"{len(failed)} failures or more: the list may be cut short"
     gone = [n for n in failed if not (ROOT / n.partition("::")[0]).is_file()]
@@ -316,7 +323,8 @@ def record(exit_code: int) -> str:
         )
     from core.tests import failfast
 
-    if not failfast.collected_whole(failfast.file_from_environment(os.environ.get("SHARD"))):
+    kept = failfast.file_from_environment(os.environ.get("SHARD"))
+    if not failfast.collected_whole(kept):
         path.unlink(missing_ok=True)
         return "a test module did not collect (or no result was kept): record removed"
     base, head = _git("rev-parse", "HEAD^1"), _git("rev-parse", "HEAD^2")
@@ -330,6 +338,7 @@ def record(exit_code: int) -> str:
         "base": base,
         "head": head,
         "exit": exit_code,
+        "failed": failfast.read(kept),
         "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
     }
     path.parent.mkdir(parents=True, exist_ok=True)

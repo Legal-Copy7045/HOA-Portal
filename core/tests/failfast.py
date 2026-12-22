@@ -47,6 +47,7 @@ minutes and keeps every other worker waiting for it. Order only, as above.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -371,6 +372,8 @@ class Recorder:
             write(self.path, self.failed, len(self.collection_errors))
         except OSError as exc:
             print(f"failfast: not recorded ({type(exc).__name__})")
+            with contextlib.suppress(OSError):  # an older list must not pass for this run's
+                self.path.unlink(missing_ok=True)
 
 
 def _markdown_safe(text: str) -> str:

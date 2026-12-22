@@ -216,6 +216,24 @@ def test_an_interrupted_full_run_removes_the_record(repo, tmp_path):
     assert _plan(tmp_path)[0] == "full"
 
 
+def test_a_fix_taken_back_reruns_the_full_runs_failures(repo, tmp_path):
+    """PR 453 review: the rerun that passed emptied the list; the revert leaves no change
+    against the recorded head, and the known failure must still run."""
+    from core.tests import failfast
+
+    store = rr.record_path().with_name("pr-7.json")
+    failed = "shop/tests/test_more.py::test_more"
+    failfast.write(store, [failed])
+    before = (repo.path / "shop/views.py").read_text()
+    rr.record(1)
+    repo.commit("fix", {"shop/views.py": "x = 7\n"})
+    failfast.write(store, [])  # the rerun passed
+    repo.commit("take the fix back", {"shop/views.py": before})
+    mode, reason, args = _plan(tmp_path)
+    assert mode == "rerun", reason
+    assert failed in args
+
+
 def test_a_run_whose_collection_failed_is_never_recorded(repo, tmp_path):
     """PR 453 review: exit 1 alone does not prove every module collected."""
     from core.tests import failfast
