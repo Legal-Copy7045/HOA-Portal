@@ -38,6 +38,6 @@
   since: "0.85.0"
   match: ["^unit:governance/tests/test_executive_auditor.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_an_executive_session"]
 - feature: "A written consent's progress first (owner 2026-12-22): the item opens with \"1 of 5 approved\", how many more are needed by when, who has signed and who has not, and the Approve and Object buttons for those who can still sign; the motion is shown once; the count is on the Board agenda list and Decisions waiting for you"
-  since: "0.161"
+  since: "0.162.0"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_consent_count_shown.py::"]

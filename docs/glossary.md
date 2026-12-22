@@ -196,7 +196,7 @@ name here, and make its menu label match its `<h1>` (a test checks this).
 | Common area booking rules | Each common area (name, type, in use) and its booking rules, edited together, with where the rules come from. | `reservation_settings` |
 | Recurring deadlines | The Tasks and deadlines tab for filings and renewals the association must not miss (insurance, taxes, annual report), each with a reminder window (was Compliance calendar). | `tasks?tab=deadlines`, `ComplianceItem` (`compliance` redirects) |
 | Sign-in and security | Your own sign-in methods (passkey, authenticator app, recovery codes, password); also the My items group for them. Not the board's account recovery rules (Setup guide step "Account recovery rules"). | `mfa_index` |
-| Download my data | A file with your contact details, homes, your account's entries and event answers, for your records. | JSON export |
+| Download my data | A file with everything the portal holds about you, for your records. | JSON export |
 | RSVP | Your answer to a calendar event: Going, Maybe or Not going, with guests if the event allows. Other owners see counts only. | `comms.EventRsvp`, `comms/rsvp.py` |
 | Volunteers | Jobs to sign up for at an event ("Bring a dessert"), each with a number of places. | `VolunteerSlot`, `VolunteerSignup` |
 | Events I'm going to | Dashboard list of coming events you said Going to or volunteer at. | `comms.rsvp.my_upcoming` |
