@@ -189,6 +189,9 @@ def printed_actor(people: list[tuple[str, str]]) -> str:
     return ""
 
 
+LOCKED_OUT = "--board-locked-out"  # breakglass_signin_link: go ahead without the board
+
+
 def signin_command(email: str, actor: str) -> list[str]:
     """The console command that makes a one-time sign-in link, as the lines
     to type: each ends with a backslash, so they also work typed as one."""
@@ -264,8 +267,12 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             "2. It shows a link that works once, for one hour. Open it in a browser and add a new "
             "passkey or app. To let someone else in, put their sign-in email after --email and "
-            "leave --actor as it is (a sysadmin listed above). If it answers that two other board "
-            "members can sign in, use A."
+            "leave --actor as it is (a sysadmin listed above)."
+        ),
+        step(
+            "3. If it answers that two other board members can sign in, use A. If they can't sign "
+            f"in or be reached either, type it again with {LOCKED_OUT} at the end. That is logged "
+            "and the whole board is emailed."
         ),
         ("formhead", "C. The sysadmin is gone for good"),
         step(

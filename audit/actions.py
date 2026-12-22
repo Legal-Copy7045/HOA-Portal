@@ -453,6 +453,7 @@ _SPECS = [
         "One-time sign-in link made on the server",
         "user_id",
         "removed",
+        "board_skipped",  # true: made though two other board members had methods on file
     ),
     _spec("signin.console_link_used", "One-time sign-in link from the server used", "user_id"),
     _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),

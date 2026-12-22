@@ -20,6 +20,7 @@ import yaml
 from django.conf import settings
 from django.core import mail
 from django.core.management import call_command, get_commands
+from django.core.management.base import CommandError
 from django.db import DatabaseError, transaction
 from django.test import Client
 from django.urls import reverse
@@ -150,6 +151,24 @@ def test_the_printed_command_lets_someone_else_in(admin, director):
     browser = Client()
     browser.post(link)
     assert int(browser.session["_auth_user_id"]) == director.pk
+
+
+def test_the_printed_way_in_when_the_whole_board_is_locked_out(admin, director):
+    """Step 3 of B: passkeys on file that nobody can use (owner 2026-12-22)."""
+    make_member(board=True)
+    _sheet, data = _print(admin)
+    front = " ".join(_text(data)[0].split())
+    assert f"type it again with {emergency_sheet.LOCKED_OUT} at the end" in front
+    [command] = [c for c in _commands(data) if "breakglass" in c]
+    typed = _args_of(command.split("\n"))
+    name, *args = typed[typed.index("manage.py") + 1 :]
+    with pytest.raises(CommandError, match=emergency_sheet.LOCKED_OUT):
+        call_command(name, *args)
+    out = io.StringIO()
+    call_command(name, *args, emergency_sheet.LOCKED_OUT, stdout=out)
+    browser = Client()
+    browser.post(re.search(r"/signin/console/\S+", out.getvalue()).group(0))
+    assert int(browser.session["_auth_user_id"]) == admin.pk
 
 
 def test_the_printed_limits_of_the_link_are_the_real_ones(admin):

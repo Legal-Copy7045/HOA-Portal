@@ -4,6 +4,7 @@
   since: "0.162"
   match:
     - "^unit:core/tests/test_emergency_sheet.py::test_(the_printed_|an_unusual|an_email_too_long|every_page_and_button|the_board_can_replace)"
+    - "^unit:accounts/tests/test_signin_easy.py::test_the_locked_out_board"
     - "^manual:emergency sheet followed with the portal closed"
 - feature: "Emergency access sheet: one sheet both sides with every service on; every outside service says whether it has a login to write down; no secret is printed or kept"
   since: "0.162"

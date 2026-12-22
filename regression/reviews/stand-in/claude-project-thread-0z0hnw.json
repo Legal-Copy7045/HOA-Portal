@@ -20,7 +20,8 @@
    "title": "The steps loop between A and B when board members have passkeys on file but cannot use them or be reached",
    "file": "core/emergency_sheet.py",
    "line": 233,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Owner approved 2026-12-22: --board-locked-out goes ahead, audited (board_skipped), the whole board emailed; printed as step 3 of B; tested"
   },
   {
    "id": "SIR-003",
@@ -64,7 +65,8 @@
    "title": "Situation B refuses exactly when every board member has lost their passkey, and the sheet then sends the reader back to A",
    "file": "core/emergency_sheet.py",
    "line": 233,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Owner approved 2026-12-22: --board-locked-out goes ahead, audited (board_skipped), the whole board emailed; printed as step 3 of B; tested"
   },
   {
    "id": "SIR-504",
