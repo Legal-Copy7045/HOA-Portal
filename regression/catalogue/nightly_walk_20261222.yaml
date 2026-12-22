@@ -1,4 +1,4 @@
 # Nightly whole walk 2026-12-22 (D-WALK-NIGHTLY): a false finding in the "rows of buttons" rule.
 - feature: "A button centred beside a taller block of text is not reported as a row of buttons that wrapped"
-  since: "0.156.0"
+  since: "0.163"
   match: ["^unit:regression/tests/test_reported_layouts.py::test_a_button_beside_taller_text_is_not_a_wrapped_row"]
