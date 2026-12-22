@@ -4,7 +4,7 @@ Release 0.160.0 adds the PDF record of an adopted board decision and its check o
 
 The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claims and exposure) worked from `run.py brief`, scoped to the change against 0.159.0 and the paths it calls; the claims reviewer re-checked the 15 claims the change could affect, not all 52. The stand-in review's logic pass ran beside them, with a second round on the fixes; its record is `regression/reviews/stand-in/claude-project-thread-y89lgv.json`.
 
-**Counts (first round, the three reviewers):** high 0, medium 0, low 11, info 4. bandit and gitleaks are clean; pip-audit reports nothing beyond the recorded Pillow exception. 14 claims held; CLM-001's wording now lists what Verify shows for a board vote record.
+**Counts (first round, the three reviewers):** high 0, medium 0, low 12, info 3. bandit and gitleaks are clean; pip-audit reports nothing beyond the recorded Pillow exception. 14 claims held; CLM-001's wording now lists what Verify shows for a board vote record.
 
 ## Fixed in this release
 

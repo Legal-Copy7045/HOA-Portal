@@ -1,8 +1,8 @@
 {
  "branch": "claude/project-thread-y89lgv",
- "reviewed_commit": "bb07600211c1fd7cfdd09d3ee9955a8cd5e8cb49",
- "reviewed_at": "2026-12-22 14:25 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "da64f5e63dc3dd162d1815e2e1d47fcc82ff6e35",
+ "reviewed_at": "2026-12-22 14:28 UTC",
+ "reviewer": "stand-in",
  "status": "done",
  "findings": [
   {
@@ -192,6 +192,32 @@
    "outcome": "catch-up",
    "note": "Low or info, an edge case: queued",
    "issue": "#466"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "info",
+   "title": "A phone vote disputed while the vote record is being made can be missing from the PDF and never flagged",
+   "file": "governance/vote_record.py",
+   "line": 518,
+   "outcome": "fixed",
+   "note": "The record's time is set before the disputes are read"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A phone vote disputed while the vote record is being made is missed by both the file and the 'disputed since' warning",
+   "file": "governance/vote_record.py",
+   "line": 518,
+   "outcome": "fixed",
+   "note": "The record's time is set before the disputes are read; the rest of the window is the answer's own transaction"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The lost-phone card tells a login with no home or role that it has a board or staff role",
+   "file": "templates/accounts/phone_reconfirm.html",
+   "line": 37,
+   "outcome": "fixed"
   }
  ]
 }

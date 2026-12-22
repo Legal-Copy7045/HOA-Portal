@@ -505,6 +505,8 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
         existing = record_for(result)
         if existing is not None:
             return existing
+        # Before the disputes are read: one that lands meanwhile counts as later.
+        now = timezone.now()
         if _open_dispute(result.decision):
             # As the minutes wait for it (live_meeting.refuse_minutes_with_disputes).
             raise RecordError(
@@ -515,7 +517,6 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
         ref = _new_ref()
         while BoardDecisionRecord.objects.filter(ref=ref).exists():  # pragma: no cover
             ref = _new_ref()
-        now = timezone.now()
         data = render(f, ref, made_at=now)
         upload = SimpleUploadedFile(f"{ref}.pdf", data, content_type="application/pdf")
         try:
