@@ -224,10 +224,11 @@ BUDGETS = {
     ("board", "chart_of_accounts"): 239,  # D-LETTERS +1
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     # 0.112.0 +1: a waiting history close in My items.
+    # 0.161 +1 (board and manager): the written consent counts, one read for the whole list.
     (
         "board",
         "board_agenda",
-    ): 235,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    ): 236,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
     # D-NOLOGIN (0.131.0) +1: My items asks whether an email request waits.
@@ -246,7 +247,7 @@ BUDGETS = {
     (
         "manager",
         "board_agenda",
-    ): 115,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
+    ): 116,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
     ("manager", "work_orders"): 82,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     (
