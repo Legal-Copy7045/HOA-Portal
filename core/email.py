@@ -15,7 +15,8 @@ sending) or from ``with mail_kind("notice"):`` around the send.
 The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's or Amazon SES's
 HTTP API with ``EMAIL_PROVIDER=smtp2go`` / ``ses`` (comms/smtp2go.py,
 comms/ses.py; no VERP sender then: the provider handles bounces itself and
-reports them through its API).
+reports them through its API). With SES chosen and an SMTP2Go key saved,
+SMTP2Go sends what SES cannot take (comms/email_backup.py).
 Every message handed to the relay is recorded as an ``OutgoingEmail`` (the
 token, the relay's message id, the kind, ``with mail_about("arc_decision",
 pk):`` and the recipient's keyed hash; never the address or text), so its
@@ -307,7 +308,8 @@ _SMTP_KWARGS = ("host", "port", "username", "password", "use_tls", "use_ssl")
 class RedirectingBackend(BaseEmailBackend):
     """Sends through the one chosen method only (owner's report, 0.48.0):
     SMTP2Go's API or the SMTP relay, whichever ``EMAIL_PROVIDER`` names, the
-    other's settings never mixed in, so having both set up is harmless."""
+    other's settings never mixed in, so having both set up is harmless. The one
+    exception is Amazon SES's backup (comms/email_backup.py)."""
 
     def __init__(self, fail_silently: bool = False, **kwargs):
         super().__init__(fail_silently=fail_silently)
@@ -395,6 +397,10 @@ class RedirectingBackend(BaseEmailBackend):
         messages = mailhold.hold_emails(messages)
         if not messages:
             return 0
+        from comms import email_backup
+
+        if email_backup.ready():  # D-EMAIL-BACKUP: SES, or SMTP2Go when SES cannot
+            return email_backup.send(messages, fail_silently=self.fail_silently)
         try:
             sent = self._inner.send_messages(messages)
         except Exception as exc:

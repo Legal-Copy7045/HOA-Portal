@@ -2574,3 +2574,7 @@
   check: "An owner login that signs in with codes by phone (no passkey or app): Sign-in and security, Change number, a new number, Send me a code. The next page says the code went to the current number (its last four digits) and has the box; the code arrives; typed in at once, without waiting a minute, it brings up the second box and the second code reaches the new number. Before the production switch both codes reach the test phone and each page says so. Sign out and recover my sign-in opens the recovery form."
   steps: "Production or the test site with Twilio Verify connected; an owner-only login with phone codes; two phones (or the test phone)."
   last: "not done yet"
+- key: "email backup: SMTP2Go when Amazon SES is refused"
+  check: "On the test site with Amazon SES sending and an SMTP2Go key saved (Send this way unchecked), System administration, Email shows Backup: SMTP2Go, Ready. In AWS, make the portal's access key inactive. Ask for a sign-in code: it arrives, and its headers show SMTP2Go. The Email card shows In use with the reason, and a sysadmin gets the Outgoing email alert. Send me a test email says it was not sent (AWS refused the keys). Make the AWS key active again: after 15 minutes the next email goes through Amazon SES and the card shows Ready (MAN-1481, D-EMAIL-BACKUP)."
+  steps: "Test site; a sysadmin login; the AWS console; an SMTP2Go account with the sender's domain verified; a real inbox."
+  last: "not done yet"

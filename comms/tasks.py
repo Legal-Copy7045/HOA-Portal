@@ -198,8 +198,12 @@ def poll_email_activity(timestamp: int) -> dict:
     """Read SMTP2Go's or Amazon SES's delivery, bounce, spam-complaint and
     unsubscribe reports since the last cursor (0.43.0, Amazon SES 0.87.0; a
     previous provider's for a week after a switch): pull only, no webhook."""
-    from comms import delivery, usage
+    from comms import delivery, email_backup, usage
 
+    try:  # D-EMAIL-BACKUP: is a failing Amazon SES answering again?
+        email_backup.probe()
+    except Exception as exc:  # the rest still runs
+        logger.warning("email_backup.probe_failed", extra={"exc_type": type(exc).__name__})
     # The email usage counter (0.87.0, every provider): tells the board once
     # per period at 80% and 100% of a limit; never stops or delays email.
     try:

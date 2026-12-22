@@ -251,4 +251,6 @@ def message(*, person, to: str, link: str, expires_at, reminder: bool = False):
     # core.email_html builds the branded HTML from the text on the way out.
     mail.portal_buttons = {link: parts["button"]}
     mail.portal_small = (parts["note"],)
+    # A roll-out sends many: never the backup service's sign-in allowance.
+    mail.portal_can_wait = True
     return mail

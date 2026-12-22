@@ -4198,3 +4198,15 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Private decisions**: the record is marked board only, the auditor never reads it, and the public page answers "no match", as for any unknown file. Signed in, only those who read executive sessions get a match.
 
 **Trade-offs**: anyone holding a public decision's file or code sees on Verify how each member voted, which the file already says. A phone vote disputed after the file was made is not in the file: the public page says only that a vote was questioned since and to ask the board, with no name; the agenda item warns the board beside the download button; signed-in Verify gives the detail. A code only shows what the portal recorded; only the file check proves an unchanged copy. Decisions that were not adopted have no record, nor do resolutions typed in by hand or adopted through the retired consent page, because the portal holds no agenda votes for them.
+
+## D-EMAIL-BACKUP. SMTP2Go sends what Amazon SES cannot (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Build" the automatic email backup: switch to SMTP2Go when Amazon email fails, so sign-in codes still arrive.
+
+**How**: `comms/email_backup.py`. On whenever Amazon SES is the sending method and an SMTP2Go key is saved; no new setting. It works per message, so the first refused email already goes out, and the portal returns to SES by itself.
+
+**Never twice, with one exception**: after a refusal, or when no connection was made, nothing went and the backup sends. After a timeout or a server error SES may have taken the email, so an ordinary email is not handed to the backup. Its own task may try it again later, as before this change. A sign-in email is handed over even then: a second copy of the same code does no harm, while a missing one locks a person out.
+
+**The allowance**: SMTP2Go's free plan is 200 emails a day and 1,000 a month. Half the day and 300 of the month are kept for sign-in mail. Invitations count as email that can wait, since a roll-out sends many at once. The figures are fixed in the code; a paid SMTP2Go plan would need them raised.
+
+**Trade-offs**: in a long SES outage a mailing larger than the share does not all go through the backup; the rest fails and is recorded, as any failed email was before. Only SES has a backup, not the other way round.

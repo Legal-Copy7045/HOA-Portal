@@ -225,7 +225,8 @@ EMAIL_API_COMPARISON = (
     "and bounces back, so no bounce mailbox is needed; choose one. SMTP2Go is quick to set "
     "up; Amazon SES takes more set-up in AWS (a verified domain, production access, a queue "
     "for the reports) and suits higher volumes (compare their current pricing on their own "
-    "sites)."
+    "sites). With Amazon SES chosen, a saved SMTP2Go key makes SMTP2Go the backup: it sends "
+    "what Amazon SES cannot."
 )
 
 SERVICES: tuple[Service, ...] = (

@@ -35,6 +35,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
@@ -48,7 +49,16 @@ from django.core.mail.backends.base import BaseEmailBackend
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from comms.email_api import DELIVERED, HARD, SOFT, SPAM, UNSUB, EmailApiError, Event
+from comms.email_api import (
+    DELIVERED,
+    HARD,
+    SOFT,
+    SPAM,
+    UNSUB,
+    EmailApiError,
+    Event,
+    never_sent,
+)
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.smtp2go")
@@ -205,12 +215,12 @@ def post(path: str, payload: dict, *, what: str) -> dict:
     timeout = float(getattr(settings, "SMTP2GO_TIMEOUT", 15) or 15)
     try:
         status, body = transport(url, json.dumps(payload).encode(), headers, timeout)
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         logger.warning(
             "smtp2go.request_failed",
             extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
         )
-        raise Smtp2goError("network") from exc
+        raise Smtp2goError("network", unsent=never_sent(exc)) from exc
     try:
         answer = json.loads(body or b"{}")
     except (ValueError, UnicodeDecodeError):

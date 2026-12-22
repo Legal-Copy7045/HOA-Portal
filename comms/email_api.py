@@ -23,6 +23,7 @@ message the portal sent through it, as long as its key is still saved
 from __future__ import annotations
 
 import datetime
+import urllib.error
 from dataclasses import dataclass
 
 PROVIDERS = ("smtp2go", "ses")
@@ -41,12 +42,20 @@ class EmailApiError(Exception):
     status: int = 0
     FAILURE_WORDS: dict = {}
     TRANSIENT: frozenset = frozenset({"rate_limited", "server", "network"})
+    # The provider may have taken the message although no good answer came.
+    UNCLEAR: frozenset = frozenset({"server", "network", "protocol"})
     NAME = "the email provider"
 
-    def __init__(self, code: str, status: int = 0):
+    def __init__(self, code: str, status: int = 0, *, unsent: bool = False):
         super().__init__(f"{self.NAME} request failed ({code}, HTTP {status})")
         self.code = code
         self.status = status
+        self.unsent = unsent  # the request never reached the provider
+
+    @property
+    def nothing_went(self) -> bool:
+        """Certain that the provider did not take the message."""
+        return self.unsent or self.code not in self.UNCLEAR
 
     @property
     def transient(self) -> bool:
@@ -67,6 +76,13 @@ class Event:
 
     def __repr__(self) -> str:  # never the address
         return f"Event({self.email_id!r}, {self.kind!r}, {self.at.isoformat()})"
+
+
+def never_sent(exc: BaseException) -> bool:
+    """Whether a request failed before it was handed over: urllib wraps what
+    goes wrong while connecting and sending in URLError, and raises what goes
+    wrong while waiting for the answer as it is."""
+    return isinstance(exc, urllib.error.URLError) and not isinstance(exc, urllib.error.HTTPError)
 
 
 def module(name: str):
