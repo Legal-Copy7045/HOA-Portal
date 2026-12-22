@@ -2582,3 +2582,7 @@
   check: "My profile, Text messages, Add to contacts, on an iPhone (Safari and the installed app) and an Android phone: the contact opens or downloads with the association's name, logo, number, portal link and the board's email; after saving, the next text shows the association's name. On the iPhone, closing the card returns to the portal."
   steps: "The test site with a sending number set; an iPhone and an Android phone."
   last: "not done yet"
+- key: "owner setup totals on site use"
+  check: "Site use opens with Owner setup: started, finished, left partway and where they leave; Email or mail and Automatic payments side by side; then homes that never started, the reminder, problems and signing up. At 390 px every table scrolls inside its card and nothing is cut off. Changing the dates changes only the phone and computer table. After a new owner skips Automatic payments, Went on without goes up; after they set it up on My account, it moves to Set up automatic payments (MAN-1495)."
+  steps: "Test site with at least four owners through the setup steps; a board login; Settings, Site use; desktop and phone; the payment company in test mode."
+  last: "not done yet"

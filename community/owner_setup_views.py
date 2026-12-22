@@ -302,6 +302,9 @@ def owner_setup_step(request, step):
         context.update(_practice_tag(request, p))
     else:
         context.update(_STEP_CONTEXT[step](request))
+        from analytics.recorder import note_setup
+
+        note_setup(request, step, passed=False)
     return render(request, f"community/owner_setup/{step}.html", context)
 
 

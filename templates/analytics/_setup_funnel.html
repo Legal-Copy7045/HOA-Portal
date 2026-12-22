@@ -1,0 +1,69 @@
+{# Where owners stop on the way to a finished account (D-SETUP-FUNNEL). Totals only. #}
+{% load portal %}
+<section class="card" id="setup" data-testid="setup-funnel"><h2>{% icon "check" %} Owner setup: who finishes, who leaves</h2>
+  <p class="small muted">Every owner so far, whatever dates are chosen below. An owner has left once a day passes without another step; one who comes back is counted again where they are then. "–" hides a number that would give a small one away.</p>
+  {% if funnel.any %}
+  <ul class="list" data-testid="setup-overall">
+    <li><div class="grow">Started the setup steps</div><strong>{{ funnel.setup.started }}</strong></li>
+    <li><div class="grow">Finished</div><strong>{{ funnel.setup.finished }}</strong></li>
+    <li><div class="grow">Left partway</div><strong>{{ funnel.setup.left }}</strong> <span class="muted">{{ funnel.setup.left_share }}</span></li>
+    <li><div class="grow">Partway now (a step in the last day)</div><strong>{{ funnel.setup.now }}</strong></li>
+  </ul>
+  <h3>Where they leave</h3>
+  {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide data-testid="setup-steps"><thead><tr><th scope="col">Step</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Left here</th><th scope="col">Share</th></tr></thead>
+  <tbody>{% for s in funnel.steps %}<tr><th scope="row">{{ s.label }}</th><td>{{ s.opened }}</td><td>{{ s.on }}</td><td>{{ s.left }}</td><td>{{ s.left_share }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">No owner has started the setup steps yet. They start right after an owner sets up their sign-in.</p>{% endif %}
+</section>
+
+{% if funnel.any %}
+<div class="grid grid-2">
+  <div><section class="card" data-testid="setup-reach"><h2>{% icon "email" %} Email or mail</h2>
+    <p class="small muted">The step that asks how the association should reach them. Opened by {{ funnel.reach.opened }}.</p>
+    <ul class="list">
+      {% for o in funnel.reach.outcomes %}<li><div class="grow">{{ o.label }}</div><strong>{{ o.n }}</strong></li>{% endfor %}
+      <li><div class="grow">Went on without choosing</div><strong>{{ funnel.reach.skipped }}</strong></li>
+      <li><div class="grow">Left on this step</div><strong>{{ funnel.reach.left }}</strong></li>
+      <li><div class="grow">On it now</div><strong>{{ funnel.reach.now }}</strong></li>
+    </ul>
+    <p class="small muted">As things stand today: an owner who chose later on My profile counts as having chosen.</p>
+  </section>
+  <section class="card" data-testid="setup-reminder"><h2>{% icon "clock" %} After the one-week reminder</h2>
+    <ul class="list">
+      <li><div class="grow">Reminded to finish the setup steps</div><strong>{{ funnel.reminder.sent }}</strong></li>
+      <li><div class="grow">Came back and finished</div><strong>{{ funnel.reminder.back }}</strong> <span class="muted">{{ funnel.reminder.share }}</span></li>
+    </ul>
+  </section></div>
+  <section class="card" data-testid="setup-pay"><h2>{% icon "dollar" %} Automatic payments</h2>
+    <p class="small muted">The step that offers automatic payments. Opened by {{ funnel.pay.opened }}.</p>
+    {% if not funnel.autopay_on %}<p class="small" data-testid="setup-autopay-off">Automatic payments are off now, so this step can't offer them.</p>{% endif %}
+    <ul class="list">
+      {% for o in funnel.pay.outcomes %}<li><div class="grow">{{ o.label }}</div><strong>{{ o.n }}</strong></li>{% endfor %}
+      <li><div class="grow">Went on without</div><strong>{{ funnel.pay.skipped }}</strong></li>
+      <li><div class="grow">Left on this step without trying</div><strong>{{ funnel.pay.left }}</strong></li>
+      <li><div class="grow">On it now</div><strong>{{ funnel.pay.now }}</strong></li>
+    </ul>
+    <p class="small muted">As things stand today, wherever they set it up. An owner who set it up and canceled it later still counts as set up.</p>
+  </section>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card" data-testid="setup-never"><h2>{% icon "home" %} Homes that never started</h2>
+    <p class="small muted">Invited, but nobody in the home has opened the invitation. <a href="{% url 'rollout' %}">Roll-out</a> lists who.</p>
+    <ul class="list">
+      <li><div class="grow">Invited by letter</div><strong>{{ funnel.never.letter }}</strong></li>
+      <li><div class="grow">Invited by email</div><strong>{{ funnel.never.email }}</strong></li>
+    </ul>
+  </section>
+  <section class="card" data-testid="setup-problems"><h2>{% icon "alert" %} Hit a problem</h2>
+    <p class="small muted">How many times, not how many people: one person may try more than once.</p>
+    <ul class="list">{% for p in funnel.problems %}<li><div class="grow">{{ p.label }}</div><strong>{{ p.n }}</strong></li>{% endfor %}</ul>
+    <p class="small muted">Failed card and bank set-ups are under Automatic payments, once an owner has reached that step.</p>
+  </section>
+</div>
+
+{% if funnel.signups %}<section class="card" data-testid="setup-signups"><h2>{% icon "list" %} Before that: signing up</h2>
+  <p class="small muted">Owners who were invited, and how far they got before the setup steps. An open invitation may still be used.</p>
+  {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Step</th><th scope="col">Owners</th><th scope="col">Did not get this far</th><th scope="col">Share</th></tr></thead>
+  <tbody>{% for r in funnel.signups %}<tr><th scope="row">{{ r.label }}</th><td>{{ r.n }}</td><td>{{ r.lost }}</td><td>{{ r.lost_share }}</td></tr>{% endfor %}</tbody></table></div>
+</section>{% endif %}

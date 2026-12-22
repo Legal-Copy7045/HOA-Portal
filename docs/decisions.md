@@ -4240,3 +4240,15 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Trade-offs**: in setup mode one person can now choose the live Stripe account payments will later go to. That was already one sysadmin's step for the first keys (D135); the account is pinned, the board is told its last four characters, and money moves only after a second, separate, announced step. In a setup mode that two board members reopened, owners may already be paying: there a new live key stays refused, live payments on or off (D-SETUPREOPEN).
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
+
+## D-SETUP-FUNNEL. Who finishes setting up, and who leaves (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "Could we build the funnel piece ourselves instead, or is it worth adding posthog for that?" Then: "I'm mostly interested if people abandon the setup, comms preference and payment registration", and yes to three additions: homes that never started (by letter or email), who hit a problem, and who came back after the reminder.
+
+**What it does**: Site use opens with the owner setup steps: started, finished, left partway, and where. The delivery step and the automatic payments step each show who finished, who went on without and who left; payments also show failed set-ups, set-ups opened and not finished, a bank still confirming, and homes someone else already covers. Below: homes that never started, the one-week reminder, problems before a login exists, and the sign-up steps before setup.
+
+**How**: worked out when the page opens from what the portal already keeps (`analytics/setup_funnel.py`): invitations, the setup steps' times, whether a delivery choice is on record, and automatic payment set-ups. Nothing new is kept about anyone, no outside service is used, and it covers owners who signed up before this was built. Only the split by phone or computer is newly counted, as anonymous daily totals like the rest of Site use.
+
+**Choices**: an owner has left after a day without a step. Outcomes are as things stand today, so someone who skips a step and does it later moves to finished. The totals ignore the page's dates and role: Roll-out names who has passed each step but promises never to show what they chose, and a total for one day would tell it. For the same reason a small outcome hides the next smallest.
+
+**Trade-offs**: in a community this size many numbers read "fewer than 3". Problems before a login exists are counted as times, not people, because nobody is known yet. A card refused on the payment company's own page shows as "Opened the payment page, didn't finish": the portal isn't told why.

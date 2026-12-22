@@ -763,7 +763,8 @@ STEPS: list[Step] = [
         "they go next, by role and by phone or computer: daily totals only, never who, "
         "kept 13 months. Searches are counted the same way, with the words searched kept "
         "90 days (no numbers, email addresses or phone numbers, never who searched). The "
-        'board reads them on Site use (a number under 3 reads "fewer than 3"). '
+        'board reads them on Site use (a number under 3 reads "fewer than 3"), with how many '
+        "owners finish, skip or leave each step of setting up their account. "
         "Microsoft Clarity adds recordings and heatmaps of how pages are "
         "used: off until a board member or the sysadmin enters the Clarity project ID and "
         "switches it on (no second person; the board is emailed). Masking: Strict (everything "

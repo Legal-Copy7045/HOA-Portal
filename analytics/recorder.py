@@ -18,7 +18,10 @@ What one page request adds, as daily totals only (``analytics.models``):
 * ``search_opened``, ``search_result``: a result opened from the search page
   (the first one per search, and each one by its area). The result paths of
   the last search are held in the person's own session until their next
-  search, then replaced.
+  search, then replaced;
+* ``setup_opened``, ``setup_passed``: an owner setup step opened, and passed
+  (done or skipped, never which), once per step and visit (the steps this
+  visit has counted are held in the person's own session).
 
 Never an id, a query string, a user id, an IP address or a per-person trail.
 Counted by role group and device class (phone or desktop, from the user
@@ -92,6 +95,11 @@ SEARCH_KEY = "_site_use_search"
 # The request attribute the search page leaves (analytics.services.note_search).
 SEARCH_NOTE = "_site_use_search_note"
 SEARCH_PAGE = "search"
+# The owner setup steps this visit has counted, and the request attribute the
+# wizard leaves (note_setup).
+SETUP_KEY = "_site_use_setup"
+SETUP_NOTE = "_site_use_setup_note"
+SETUP_STEPS = frozenset({"home", "reach", "pay", "helper"})
 MAX_NAME = 100
 SKIP_PREFIXES = ("/static/", "/media/", "/healthz")
 
@@ -223,6 +231,7 @@ def events_for(request, response, form_errors: set) -> Counter:
     events: Counter = Counter()
     if _skipped(request):
         return events
+    _setup_events(request, response, events)
     match = getattr(request, "resolver_match", None)
     name = _url_name(match)
     status = response.status_code
@@ -259,6 +268,36 @@ def events_for(request, response, form_errors: set) -> Counter:
         if not form_errors and name and _queued_errors(request):
             events[("form_error", name, "")] += 1
     return events
+
+
+def note_setup(request, step: str, *, passed: bool) -> None:
+    """Called by the owner setup wizard when a step is shown or passed; never
+    for a practice run (never raises)."""
+    if request is None or step not in SETUP_STEPS:
+        return
+    try:
+        setattr(request, SETUP_NOTE, (step, passed))
+    except Exception:  # the wizard never fails over its counts
+        return
+
+
+def _setup_events(request, response, events: Counter) -> None:
+    note = getattr(request, SETUP_NOTE, None)
+    if note is None or response.status_code >= 400:
+        return
+    step, passed = note
+    state = request.session.get(SETUP_KEY)
+    state = state if isinstance(state, dict) else {}
+    opened, done = list(state.get("opened") or []), list(state.get("passed") or [])
+    if passed and step in opened and step not in done:
+        done.append(step)
+        events[("setup_passed", step, "")] += 1
+    elif not passed and step not in opened:
+        opened.append(step)
+        events[("setup_opened", step, "")] += 1
+    else:
+        return
+    request.session[SETUP_KEY] = {"opened": opened, "passed": done}
 
 
 def _search_events(request, note, events: Counter, signed_in: bool) -> None:

@@ -189,6 +189,16 @@ def _strong_counts(user_ids) -> dict[int, int]:
     return out
 
 
+def signed_up_user_ids(user_ids) -> set[int]:
+    """Of these logins, those with a way to sign in set up: a passkey or app,
+    or working codes by phone (as ``owner_status`` reads it)."""
+    from accounts import phone_signin
+
+    ids = set(user_ids)
+    strong = set(_strong_counts(ids))
+    return strong | phone_signin.working_user_ids(ids - strong)
+
+
 def _bounce_last(person):
     from comms import bounces
 
