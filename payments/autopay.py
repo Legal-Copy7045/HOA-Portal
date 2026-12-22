@@ -1757,6 +1757,10 @@ def charge_due(today: datetime.date | None = None) -> int:
       the credit covers costs nothing. Each month is charged once, whatever
       the schedule (monthly attempts per "YYYY-MM", annual per "YYYY")."""
     today = today or _today()
+    from ledger import go_live
+
+    if go_live.before_first_charge(today):
+        return 0  # G3 (owner 2026-12-21): nothing is charged before the first portal charge
     due_day = _due_day()
     window = datetime.timedelta(days=CHARGE_WINDOW_DAYS)
     count = 0
@@ -1767,8 +1771,9 @@ def charge_due(today: datetime.date | None = None) -> int:
         if st.schedule == ANNUAL and st.annual_month:
             due_on = datetime.date(today.year, st.annual_month, due_day)
             since = st.schedule_since or st.since
-            if due_on <= today <= due_on + window and not (
-                since and timezone.localdate(since) > due_on
+            opens = _window_opens(due_on)  # SIR-601: the first month's window
+            if due_on <= today <= opens + window and not (
+                since and timezone.localdate(since) > opens
             ):
                 first, through = annual_window(account.pk, _period(due_on))
                 if (
@@ -1798,11 +1803,12 @@ def charge_due(today: datetime.date | None = None) -> int:
             if st.status != ON or st.method is None:
                 continue
         due_on = datetime.date(today.year, today.month, due_day)
-        if not (due_on <= today <= due_on + window):
+        opens = _window_opens(due_on)
+        if not (due_on <= today <= opens + window):
             continue
         # Set up after this month's due date: it starts next month (the
         # payer pays what is already due themselves).
-        if st.since and timezone.localdate(st.since) > due_on:
+        if st.since and timezone.localdate(st.since) > opens:
             continue
         period = _period(due_on)
         if covered_by_annual(account.pk, period, st):
@@ -1821,7 +1827,7 @@ def _failed_after_window(
     Only a payment for the month's own charges (``charge_ids``), or a typed
     amount with none chosen, counts: one the owner chose for a fine or
     another month never left this month to it (0.99.0 review BUG-002)."""
-    window_end = due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    window_end = _window_opens(due_on) + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
     rows = PendingCheckout.objects.unscoped("autopay late bank failure").filter(
         account=account, method="bank", state=CheckoutState.FAILED
     )
@@ -2063,10 +2069,15 @@ def run(now=None) -> int:
         return 0
     today = timezone.localdate(now) if now else _today()
     now = now or timezone.now()
+    from payments import autopay_pause as pause
     from payments import autopay_review
 
     count = poll_attempts(now)
     autopay_review.expire_due(now)
+    if pause.paused():
+        # G6: the board paused every automatic payment; payments already
+        # sent are still followed (poll_attempts), nothing new is charged.
+        return count
     count += charge_due(today)
     count += charge_approved(now)
     count += retry_due(now)
@@ -2106,13 +2117,14 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
     """The next month's assessment that is charged monthly (not held by an
     annual charge): this month's while it can still be charged, else the
     first such month after."""
-    today = _today()
+    today = _from_day()
     due_day = _due_day()
     due_on = datetime.date(today.year, today.month, due_day)
+    opens = _window_opens(due_on)
     period = _period(due_on)
     this_month = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (st.since and timezone.localdate(st.since) > due_on)
+        today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+        and not (st.since and timezone.localdate(st.since) > opens)
         and not AutopayAttempt.objects.filter(account=account, period=period).exists()
         and not covered_by_annual(account.pk, period, st)
     )
@@ -2154,18 +2166,40 @@ def _with_installments(account, period: str, unposted_dues: int) -> int:
     return max(dues + sum(v.open_cents for v in views) + ahead - credit, 0)
 
 
+def _window_opens(due_on: datetime.date) -> datetime.date:
+    """When the month's charge window opens: its due day, or the portal's
+    first charge day when that falls later in the same month (G3; release
+    stand-in SIR-502: otherwise the first month's window could close before
+    the portal took any money, and it would never be charged)."""
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (first.year, first.month) == (due_on.year, due_on.month):
+        return max(due_on, first)
+    return due_on
+
+
+def _from_day() -> datetime.date:
+    """Today, or the portal's first charge day while it is still ahead (G3):
+    the next automatic payment is never shown before it."""
+    from ledger import go_live
+
+    return go_live.before_first_charge(_today()) or _today()
+
+
 def next_annual_date(account, st: State) -> datetime.date | None:
     """The due day of the payer's month: this year's while it can still be
     charged (not charged yet, schedule chosen before it), else next year's."""
     if not st.annual_month:
         return None
-    today = _today()
+    today = _from_day()
     due_day = _due_day()
     due_on = datetime.date(today.year, st.annual_month, due_day)
+    opens = _window_opens(due_on)
     since = st.schedule_since or st.since
     usable = (
-        today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-        and not (since and timezone.localdate(since) > due_on)
+        today <= opens + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+        and not (since and timezone.localdate(since) > opens)
         and not AutopayAttempt.objects.filter(account=account, period=f"{due_on.year:04d}").exists()
     )
     if usable:

@@ -949,6 +949,8 @@ PROTECTED = {
     # Go-live (D169): board only; owners are refused before any lookup.
     "collection_carry_over": ("POST", "lot"),
     "opening_statements": ("GET", None),
+    # G4 (go-live plan): opening balances from the previous manager (board).
+    "ledger_opening_import": ("GET", None),
     "opening_statement_sample": ("GET", None),
     "opening_statement_resend": ("POST", "account_b"),
     "double_payments": ("GET", None),
@@ -1084,6 +1086,8 @@ PROTECTED = {
     # Owner 2026-12-10: special assessments in the monthly payment.
     "autopay_installments": ("POST", "lot_id_b"),
     "autopay_review": ("POST", "autopay_review_b"),
+    # G6 (go-live plan): pause or resume every automatic payment (board).
+    "autopay_pause_all": ("POST", None),
     # Disbursements (D52): board, manager and auditor pages only.
     "disbursements": ("GET", None),
     "disbursement_new": ("GET", None),

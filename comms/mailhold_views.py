@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-from comms import mailhold, mailhold_release
+from comms import mailhold, mailhold_release, signups
 from core import fresh_mfa, policy
 
 
@@ -25,6 +25,9 @@ def _panel(request):
 @login_required
 def mail_hold(request):
     policy.require(request.user, mailhold.VIEW)
+    action = request.POST.get("action", "") if request.method == "POST" else ""
+    if action in ("signups_open", "signups_close"):
+        return _signups_post(request, action)
     if request.method == "POST":
         try:
             mailhold.switch_on(actor=request.user, request=request)
@@ -46,8 +49,56 @@ def mail_hold(request):
             "can_close": policy.can(request.user, mailhold.CLOSE),
             "sending": _panel(request),
             "expire_days": mailhold_release.EXPIRE_DAYS,
+            **_signups_context(request),
         },
     )
+
+
+def _signups_context(request) -> dict:
+    """Sign-ups open (G1/G2): the state, a waiting proposal and who may act."""
+    from core import delayed
+
+    waiting = signups.pending()
+    roles = policy.roles_for(request.user)
+    board = roles.has(policy.BOARD)
+    return {
+        "signups_waiting": delayed.state(waiting) if waiting is not None else None,
+        "signups_can_open": board and policy.can(request.user, mailhold.OPEN),
+        "signups_can_agree": bool(
+            waiting is not None and board and waiting.proposed_by_id != request.user.pk
+        ),
+        "signups_can_close": policy.can(request.user, mailhold.CLOSE),
+    }
+
+
+def _signups_post(request, action):
+    try:
+        if action == "signups_open":
+            proposal = signups.propose_open(actor=request.user, request=request)
+            from core import delayed
+
+            if delayed.state(proposal).state == delayed.APPLIED:
+                messages.success(
+                    request,
+                    "Sign-ups are open: owners now get their sign-in codes, invitations and "
+                    "home letters. Everything else stays held. The board has been told.",
+                )
+            else:
+                messages.success(
+                    request,
+                    "Asked. Sign-ups open when a different board member agrees here; the board "
+                    "has been told.",
+                )
+        else:
+            signups.close(actor=request.user, request=request)
+            messages.success(
+                request,
+                "Sign-ups are closed: account mail and home letters are held again. The board "
+                "has been told.",
+            )
+    except signups.SignupsError as exc:
+        messages.error(request, str(exc))
+    return redirect("mail_hold")
 
 
 @login_required

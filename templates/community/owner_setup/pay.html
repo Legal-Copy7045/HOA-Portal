@@ -3,6 +3,7 @@
 {% block step_title %}{% with_term "Paying your {term}" %}{% endblock %}
 {% block step %}
   <h1>{% with_term "Paying your {term}" %}</h1>
+  {% if first_charge %}<p class="wizard-first-charge" data-testid="wizard-first-charge">{% icon "info" %} <strong>{{ first_charge }}</strong></p>{% endif %}
   {% if covered %}
     <div class="wizard-covered" data-testid="household-covered">{% icon "check" %}<span><strong>{% if covered.who %}{{ covered.who }} already set up{% else %}Your household already has{% endif %} automatic payments, so you're covered.</strong>{% if covered.kind %} They're paid from a {{ covered.kind }}.{% endif %}</span></div>
     <p class="small muted">Automatic payments are one per home. To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.</p>

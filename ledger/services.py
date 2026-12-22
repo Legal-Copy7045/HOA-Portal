@@ -275,6 +275,14 @@ def upcoming_charges(
         month += 1
     if month > 12:
         year, month = year + 1, 1
+    # Months before the portal's first charge are never posted here (G3,
+    # golive.first_charge_on): not listed, and they use none of the credit
+    # (release stand-in SIR-503).
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    if first is not None and (year, month) < (first.year, first.month):
+        year, month = first.year, first.month
     first_year, first_month = year, month
     specials: list[UpcomingCharge] = []
     if installments and lot_id is not None:
@@ -683,6 +691,13 @@ def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | Non
 @internal("ledger service")
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
+    # G3 (owner 2026-12-21): nothing is posted for a month before the
+    # portal's first charge (golive.first_charge_on, cited).
+    from ledger import go_live
+
+    too_early = go_live.refusal_for_period(year, month)
+    if too_early:
+        raise LedgerError(too_early)
     amount = dues_amount_for(year, month)  # the amount in effect that month (D149)
     term = charge_term()
     if not amount:
@@ -1104,6 +1119,7 @@ def post_charge(
     request=None,
     chargeback=None,
     by_rule: str = "",
+    reference: str = "",
 ) -> LedgerEntry:
     """A charge typed on one home's account: a late fee (the board) or a
     fee priced by rule (a resale certificate fee). A free-form other charge
@@ -1152,6 +1168,7 @@ def post_charge(
         kind=kind,
         amount_cents=amount_cents,
         description=description.strip()[:200],
+        reference=(reference or "")[:40] if actor is SYSTEM else "",
         posted_by=_user(actor),
     )
     record_event(
@@ -1174,6 +1191,8 @@ def post_credit(
     actor,
     request=None,
     credit_request=None,
+    posted_on=None,
+    reference: str = "",
 ) -> LedgerEntry:
     """A credit on an owner's account. Board members post it alone; the
     manager proposes it and a board member approves (owner decision
@@ -1206,10 +1225,18 @@ def post_credit(
         how = {"how": "approved", "reversal_request_id": credit_request.pk}
     elif actor is not SYSTEM:
         how = {"how": "board"}
+    # Only the system dates a credit or gives it a reference (G4: an opening
+    # balance carried over from the previous manager, dated its as-of day).
+    if actor is not SYSTEM:
+        posted_on, reference = None, ""
+    posted_on = posted_on or timezone.localdate()
+    if posted_on != timezone.localdate():
+        _refuse_closed(posted_on, "The credit date")
     entry = LedgerEntry.objects.create(
         lot=lot,
         account_id=account_id,
-        posted_on=timezone.localdate(),
+        posted_on=posted_on,
+        reference=(reference or "")[:40],
         kind=EntryKind.CREDIT,
         amount_cents=-amount_cents,
         description=description.strip()[:200],

@@ -3712,6 +3712,37 @@ _SPECS = [
     # The test phone on Testers (b085): the setting's name only, never the number.
     _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
     _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
+    # Go-live early sign-up (D-GOLIVE-SIGNUP): settings and counts only.
+    _spec(
+        "comms.signups_changed",
+        "Owner sign-ups opened or closed during the pre-launch message hold",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "payments.autopay_pause_changed",
+        "Every automatic payment paused or resumed",
+        "setting",
+        "on",
+        "delayed_id",
+    ),
+    _spec(
+        "ledger.opening_import_sent",
+        "Opening balances from the previous manager sent for a second board member",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
+    _spec(
+        "ledger.opening_import_posted",
+        "Opening balances from the previous manager posted",
+        "delayed_id",
+        "homes",
+        "owed_cents",
+        "prepaid_cents",
+    ),
     # D173: the pre-launch message hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(

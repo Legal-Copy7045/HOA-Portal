@@ -106,6 +106,11 @@ def home(request):
     # D-PAPERFEE (owner 2026-12-17): the paper fee's notice period, dismissable.
     from comms import paper_fee
     from community import weather_now
+    from ledger import go_live
+
+    # G3 (owner 2026-12-21): before the portal's first charge, owners read
+    # when it starts and to keep paying as they do today (the home side only).
+    first_charge = "" if mode == navigation.BOARD_MODE else go_live.owner_banner(request.user)
 
     return render(
         request,
@@ -115,6 +120,7 @@ def home(request):
             "greeting": greeting,
             "stronger": stronger,
             "paper_fee_notice": paper_fee.dashboard_notice(request.user),
+            "first_charge_banner": first_charge,
             # D-WEATHER-WIDGET: the weather card, from the cache only (never the service).
             "weather_card": weather_now.widget(request.user),
         },

@@ -82,4 +82,10 @@ urlpatterns = [
         views.autopay_review,
         name="autopay_review",
     ),
+    # G6 (go-live plan): pause or resume every automatic payment.
+    path(
+        "finance/online-payments/autopay-pause/",
+        views.autopay_pause_all,
+        name="autopay_pause_all",
+    ),
 ]
