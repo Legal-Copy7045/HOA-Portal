@@ -487,14 +487,11 @@ def unchecked(mailing: Mailing) -> dict | None:
     without an answer); None when there is nothing to look for."""
     with system_access("service send left behind"):
         ends = Step.objects.filter(send__mailing=mailing, kind=Step.FAILED).select_related("send")
-        checked = set(
-            Step.objects.filter(send__mailing=mailing, kind=Step.CHECKED).values_list(
-                "send_id", flat=True
-            )
-        )
         for end in ends:
             left, lost = end.result.get("left") or [], end.result.get("lost") or []
-            if (left or lost) and end.send_id not in checked:
+            if (left or lost) and not (
+                Step.objects.filter(send=end.send, kind=Step.CHECKED).exists()
+            ):
                 return {"send": end.send, "left": left, "lost": lost}
     return None
 

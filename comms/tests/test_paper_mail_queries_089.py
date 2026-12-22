@@ -39,7 +39,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # person (documents.board_letters.my_items), once per request.
 # 0.152.0 board +2: My items' Set up payments entry costs 2 queries per request,
 # never per letter (215 with D-LETTERS above).
-BUDGET = {"board": 215, "manager": 96}
+# 0.164.0 both +1: whether a failed send may have left a letter with the service.
+BUDGET = {"board": 216, "manager": 97}
 
 
 @pytest.fixture(autouse=True)
