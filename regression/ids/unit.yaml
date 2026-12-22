@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-37331
+# highest issued: UNIT-37335
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -21356,3 +21356,7 @@ UNIT-37328: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longe
 UNIT-37329: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longer_due_is_closed_not_sent[a week later]"
 UNIT-37330: "payments/tests/test_go_live_autopay.py::test_a_held_charge_no_longer_due_is_closed_not_sent[stopped]"
 UNIT-37331: "payments/tests/test_go_live_autopay.py::test_a_held_yearly_charge_closed_unsent_leaves_its_months_to_monthly_charges"
+UNIT-37332: "core/tests/test_failfast.py::test_a_skipped_test_is_not_counted_as_passed"
+UNIT-37333: "core/tests/test_failfast.py::test_a_module_that_does_not_collect_is_remembered"
+UNIT-37334: "core/tests/test_ci_select.py::test_a_demo_rebuild_test_that_failed_last_time_still_runs"
+UNIT-37335: "regression/tests/test_release_rerun.py::test_a_run_whose_collection_failed_is_never_recorded"

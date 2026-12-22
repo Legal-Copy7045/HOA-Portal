@@ -335,6 +335,7 @@ jobs:
           READINESS: ${{ inputs.readiness && 'true' || 'false' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           CODE: ${{ steps.pytest.outputs.code }}
+          SHARD: ${{ matrix.shard }}
         run: python regression/tools/release_rerun.py record --exit-code "${CODE:-2}"
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker

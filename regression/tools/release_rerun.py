@@ -9,7 +9,7 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
   merge commit CI checks out) and its head (``HEAD^2``) are written beside the last
   run's failures (``HOA_TEST_FAILFAST_FILE``, core/tests/failfast.py), as
   ``<name>.full-run.json``. Only a run that ended with every test run (pytest exit 0
-  or 1) is recorded; any other end removes the record, so the next push runs in
+  or 1, and no module failed to collect) is recorded; any other end removes the record, so the next push runs in
   full.
 * ``plan`` (before the test run): ``mode=rerun`` only when every one of these
   holds, else ``mode=full`` with the reason printed:
@@ -314,6 +314,11 @@ def record(exit_code: int) -> str:
         return (
             f"the full run ended with exit {exit_code}: record removed, the next push runs in full"
         )
+    from core.tests import failfast
+
+    if not failfast.collected_whole(failfast.file_from_environment(os.environ.get("SHARD"))):
+        path.unlink(missing_ok=True)
+        return "a test module did not collect (or no result was kept): record removed"
     base, head = _git("rev-parse", "HEAD^1"), _git("rev-parse", "HEAD^2")
     if not base or not head:
         path.unlink(missing_ok=True)

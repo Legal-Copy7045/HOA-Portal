@@ -110,13 +110,33 @@ def read(path: Path | None) -> list[str]:
     return out
 
 
-def write(path: Path, nodeids) -> None:
-    """Replace the file with these ids (the first ``LIMIT``), atomically."""
+def collected_whole(path: Path | None) -> bool:
+    """Whether the run that wrote ``path`` collected every module: a module that did not
+    collect ran nothing and is on no list, though pytest may still end with exit 1."""
+    if path is None:
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        return False
+    return data.get("repository", "") == _repository() and data.get("collection_errors") == 0
+
+
+def write(path: Path, nodeids, collection_errors: int = 0) -> None:
+    """Replace the file with these ids (the first ``LIMIT``), atomically, and the number
+    of modules that did not collect."""
     unique: list[str] = []
     for nodeid in nodeids:
         if nodeid not in unique:
             unique.append(nodeid)
-    data = {"format": FORMAT, "repository": _repository(), "failed": unique[:LIMIT]}
+    data = {
+        "format": FORMAT,
+        "repository": _repository(),
+        "failed": unique[:LIMIT],
+        "collection_errors": collection_errors,
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f".{path.name}.{os.getpid()}.part")
     try:
@@ -260,6 +280,8 @@ class Recorder:
         self.expected: set[str] | None = None  # the earlier failures collected here
         self.finished: set[str] = set()
         self.failed: list[str] = []
+        self.skipped: set[str] = set()
+        self.collection_errors: set[str] = set()
         self.reported = False
         self.affected_hit = matcher(affected) if affected else None
         self.affected: set[str] | None = None  # the affected tests collected here
@@ -282,7 +304,18 @@ class Recorder:
         if self.affected is None and self.affected_hit is not None:
             self.affected = {n for n in ids if n not in self.expected and self.affected_hit(n)}
 
+    def pytest_collectreport(self, report):
+        if report.failed:  # under pytest-xdist each worker's collection error comes here
+            self.collection_errors.add(report.nodeid)
+
+    def _counts(self, ids: set[str], failed: list[str]) -> str:
+        skipped = len((ids & self.skipped) - set(failed))
+        passed = len(ids) - len(failed) - skipped
+        return f"{passed} passed" + (f", {skipped} skipped" if skipped else "")
+
     def pytest_runtest_logreport(self, report):
+        if getattr(report, "skipped", False):
+            self.skipped.add(report.nodeid)
         if report.failed and report.nodeid not in self.failed:
             self.failed.append(report.nodeid)
         if report.when == "teardown":  # sent after a failed setup too
@@ -297,7 +330,7 @@ class Recorder:
         again = [n for n in self.failed if n in self.expected]
         line = (
             f"failfast: the {len(self.expected)} tests that failed last time ran first: "
-            f"{len(again)} failed again, {len(self.expected) - len(again)} passed"
+            f"{len(again)} failed again, {self._counts(self.expected, again)}"
         )
         self._say(line, again, "failed again")
 
@@ -308,7 +341,7 @@ class Recorder:
         failed = [n for n in self.failed if n in self.affected]
         line = (
             f"affected: the {len(self.affected)} tests this change affects ran next: "
-            f"{len(failed)} failed, {len(self.affected) - len(failed)} passed"
+            f"{len(failed)} failed, {self._counts(self.affected, failed)}"
         )
         self._say(line, failed, "failed")
 
@@ -335,7 +368,7 @@ class Recorder:
         if exitstatus not in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
             return  # interrupted, or no tests ran: keep the earlier list
         try:
-            write(self.path, self.failed)
+            write(self.path, self.failed, len(self.collection_errors))
         except OSError as exc:
             print(f"failfast: not recorded ({type(exc).__name__})")
 

@@ -16,6 +16,8 @@ The review ran on 2026-12-22: one independent read-only reviewer on the merged c
 
 - **SIR-101 (low, round 2 on the fixes):** GitHub runners keep no failure list, so there a pull request samples the same cases on every push.
 
+- **CodeRabbit on PR 453 (3 major, 1 minor), all fixed:** two unit tests broke whenever a pull request left the demo tests out; a demo test that failed last time could be left out; a run in which a module failed to collect could count as a release's full run; skipped tests were counted as passed in the summary line.
+
 ## Not fixed here
 
 - Issue #448: **SIR-505 (low)** slow-test order beside an oversized affected module; **SEC-001 (low)** the full-run record is unauthenticated state on the PC.

@@ -9,8 +9,8 @@ test (the owner's standing rule).
 * ``HOA_TEST_DEMO_UNCHANGED=1``: the change touches no demo or seed code (group
   ``demo`` of .github/changes.yaml), so the tests marked ``demo_rebuild`` (each
   re-runs the whole demo seed to test the demo tooling itself, 100 to 220 s each)
-  are left for the weekly run. Every other test that reads the demo keeps reading
-  the run's one shared seed (core/tests/seeded_copy.py).
+  are left for the weekly run, except one that failed on the last run. Every other
+  test that reads the demo keeps reading the run's one shared seed (core/tests/seeded_copy.py).
 * ``HOA_TEST_SAMPLE=<salt>``: a builder's pull request (never a release pull
   request: those run every page) that touches none of the sweeps' own code (group
   ``sweeps``) runs about a quarter of the cases of each test marked ``page_sweep``
@@ -142,7 +142,7 @@ def _touches(case: str, apps: set[str]) -> bool:
 
 
 def failed_last_time(config) -> set[str]:
-    """The failures the last run recorded (failfast.py): never sampled away, or a push
+    """The failures the last run recorded (failfast.py): never left out, or a push
     could turn a pull request green by leaving out what just failed."""
     from core.tests import failfast
 
@@ -153,8 +153,13 @@ def select(config, items: list) -> list[str]:
     """Deselect what this pull request leaves for the weekly run; the summary lines."""
     lines: list[str] = []
     drop: list = []
+    failed = failed_last_time(config) if _flag(DEMO_ENV) or sample_salt() else set()
     if _flag(DEMO_ENV):
-        demo = [item for item in items if item.get_closest_marker("demo_rebuild")]
+        demo = [
+            item
+            for item in items
+            if item.get_closest_marker("demo_rebuild") and item.nodeid not in failed
+        ]
         if demo:
             drop += demo
             lines.append(
@@ -164,7 +169,6 @@ def select(config, items: list) -> list[str]:
     salt = sample_salt()
     if salt:
         apps = sample_apps()
-        failed = failed_last_time(config)
         cases = [
             item
             for item in items

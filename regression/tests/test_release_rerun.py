@@ -100,6 +100,9 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("PR_NUMBER", "7")
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.delenv("SHARD", raising=False)
+    from core.tests import failfast
+
+    failfast.write(store, [])  # what the full run leaves
     return r
 
 
@@ -211,6 +214,18 @@ def test_an_interrupted_full_run_removes_the_record(repo, tmp_path):
     assert not rr.record_path().exists()
     repo.commit("fix", {"shop/views.py": "x = 5\n"})
     assert _plan(tmp_path)[0] == "full"
+
+
+def test_a_run_whose_collection_failed_is_never_recorded(repo, tmp_path):
+    """PR 453 review: exit 1 alone does not prove every module collected."""
+    from core.tests import failfast
+
+    rr.record(1)
+    store = rr.record_path().with_name("pr-7.json")
+    failfast.write(store, [], collection_errors=1)
+    assert "did not collect" in rr.record(1) and not rr.record_path().exists()
+    store.unlink()
+    assert "did not collect" in rr.record(0) and not rr.record_path().exists()
 
 
 def test_a_builders_pull_request_never_records(repo, monkeypatch):

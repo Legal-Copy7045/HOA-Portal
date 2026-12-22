@@ -122,6 +122,23 @@ def test_a_sweep_case_that_failed_last_time_is_never_sampled_away(no_env, monkey
     assert dropped in {i.nodeid for i in items}
 
 
+def test_a_demo_rebuild_test_that_failed_last_time_still_runs(no_env, monkeypatch, tmp_path):
+    """PR 453 review: a fix that removes the last demo change must not hide the failure."""
+    from core.tests import failfast
+
+    monkeypatch.setenv(ci_select.DEMO_ENV, "1")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/portal")
+    store = tmp_path / "pr-7.json"
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(store))
+    failed = "community/tests/test_demo_datasets.py::test_seed"
+    failfast.write(store, [failed])
+    items = [*_items(), _Item("community/tests/test_commands.py::test_other", "demo_rebuild")]
+    config, seen = _config()
+    ci_select.select(config, items)
+    assert failed in {i.nodeid for i in items}
+    assert [i.nodeid for i in seen] == ["community/tests/test_commands.py::test_other"]
+
+
 def test_the_pages_of_a_changed_app_are_always_kept(no_env, monkeypatch):
     monkeypatch.setenv(ci_select.SAMPLE_ENV, "abc123")
     monkeypatch.setenv(ci_select.APPS_ENV, "finance")

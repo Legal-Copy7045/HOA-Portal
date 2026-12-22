@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _item(nodeid):
-    return SimpleNamespace(nodeid=nodeid)
+    return SimpleNamespace(nodeid=nodeid, get_closest_marker=lambda name: None)
 
 
 def _ids(items):
@@ -363,6 +363,44 @@ def test_this_runs_failures_replace_the_list_unless_the_run_was_interrupted(
     green, _t, _s, path = _recorder(tmp_path, ["a.py::new"], monkeypatch)
     green.pytest_sessionfinish(None, pytest.ExitCode.OK)
     assert failfast.read(path) == []
+
+
+def test_a_skipped_test_is_not_counted_as_passed(tmp_path, repo, monkeypatch):
+    rec, terminal, _s, _path = _recorder(tmp_path, ["a.py::t1", "a.py::t2"], monkeypatch)
+    rec.pytest_xdist_node_collection_finished(None, ["a.py::t1", "a.py::t2"])
+    skipped = _report("a.py::t1", "setup")
+    skipped.skipped = True
+    rec.pytest_runtest_logreport(skipped)
+    rec.pytest_runtest_logreport(_report("a.py::t1", "teardown"))
+    rec.pytest_runtest_logreport(_report("a.py::t2", "teardown"))
+    assert "0 failed again, 1 passed, 1 skipped" in "\n".join(terminal.lines)
+
+
+def test_a_module_that_does_not_collect_is_remembered(tmp_path, repo):
+    """PR 453 review: pytest-xdist can end with exit 1, as after a failed test; the run
+    was not whole and must not count as a release's full run."""
+    (tmp_path / "test_ok.py").write_text("def test_a():\n    pass\n")
+    env = {**os.environ, "PYTHONPATH": f"{tmp_path}{os.pathsep}{ROOT}"}
+    env.pop("DJANGO_SETTINGS_MODULE", None)
+    path = tmp_path / "f.json"
+    env.update({failfast.ENV: str(path), "GITHUB_REPOSITORY": "example/portal"})
+    (tmp_path / "conftest.py").write_text(
+        "from core.tests import failfast\n\ndef pytest_configure(config):\n"
+        "    failfast.configure(config)\n"
+    )
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:django",
+               "-c", os.devnull, "--rootdir", str(tmp_path), "-n", "2", "--dist", "worksteal",
+               str(tmp_path)]  # fmt: skip
+    subprocess.run(  # noqa: S603  # nosec B603 - this interpreter, a fixed command
+        command, env=env, cwd=tmp_path, capture_output=True, check=False
+    )
+    assert failfast.collected_whole(path)
+    (tmp_path / "test_bad.py").write_text("raise RuntimeError('no')\n")
+    out = subprocess.run(  # noqa: S603  # nosec B603 - this interpreter, a fixed command
+        command, env=env, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert out.returncode == 1, out.stdout  # an end release_rerun.py's record accepts
+    assert not failfast.collected_whole(path)
 
 
 def test_workers_never_record(tmp_path, monkeypatch):
