@@ -126,6 +126,7 @@
 "accounts/rollout.py":
   "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_letter_under_way": {uses: 1, reason: "which printed invitations one home letter covers, so none of its owners is sent a second one (board, invite.send); ids only"}
   "_mark_mailed": {uses: 1, reason: "a home letter went out: every open printed invitation sharing its code is marked (board, invite.send, or its Paper mail mailing closing)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
   "homes_of": {uses: 1, reason: "printed invitation: homes"}
@@ -582,6 +583,7 @@
   "pending": {uses: 1, reason: "service send"}
   "resume_stalled": {uses: 1, reason: "stalled service sends"}
   "run": {uses: 1, reason: "service send"}
+  "to_check": {uses: 1, reason: "whether a failed service send of the mailing the page shows may have left a letter (mail.print checked by the page); step kinds only"}
   "unchecked": {uses: 1, reason: "What the mailing's own failed sends may have left with the service; the caller holds the mailing after its own permission check"}
 "comms/services.py":
   "_announcement_link": {uses: 1, reason: "announcement link"}
@@ -1657,7 +1659,6 @@
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
-  "_sellers_case": {uses: 1, reason: "collection timeline"}
   "referral_packet_pdf": {uses: 3, reason: "referral packet"}
   "reminder_emails": {uses: 1, reason: "reminder recipients"}
   "timeline": {uses: 1, reason: "collection timeline"}

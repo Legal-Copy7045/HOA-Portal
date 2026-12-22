@@ -99,6 +99,7 @@ ERROR_CODES = (
     "service_unavailable",
     "delivery_uncertain",
 )
+UNCERTAIN = "delivery_uncertain"
 PIECE_ERROR_WORDS = {
     "insufficient_funds": "the DocuPost balance did not cover it: add funds in DocuPost",
     "account_suspended": "DocuPost suspended the account: contact DocuPost",
@@ -156,7 +157,8 @@ class DocuPostError(Exception):
 
     @property
     def words(self) -> str:
-        return FAILURE_WORDS.get(self.code, "the request to DocuPost failed")
+        words = FAILURE_WORDS.get(self.code) or PIECE_ERROR_WORDS.get(self.code)
+        return words or "the request to DocuPost failed"
 
 
 @dataclass(frozen=True)

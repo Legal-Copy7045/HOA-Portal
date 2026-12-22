@@ -893,10 +893,19 @@ def _letter_under_way(entry) -> bool:
     if inv.status not in ("queued", "pending"):  # queued: its code is made when it prints
         return False
     since = timezone.now() - datetime.timedelta(days=LETTER_REMAIL_DAYS)
-    # The mailing names one of the home's owners; its letter covers them all.
-    return any(
-        document_send.mailed_since("invitation", str(i.pk), since) for i in letter_siblings(inv)
-    )
+    keys = {inv.pk}
+    if inv.letter_lot_id and inv.token_hash:
+        # The mailing names one of the home's owners and its letter covers them
+        # all, also once that one's own invitation is replaced.
+        with system_access("printed invitation: one letter"):
+            keys |= set(
+                Invitation.objects.filter(
+                    channel=InvitationChannel.PAPER,
+                    letter_lot_id=inv.letter_lot_id,
+                    token_hash=inv.token_hash,
+                ).values_list("pk", flat=True)
+            )
+    return any(document_send.mailed_since("invitation", str(k), since) for k in sorted(keys))
 
 
 def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
@@ -913,7 +922,8 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request) -> dict:
     if not fresh:
         raise RolloutError(
             "Nothing was sent: these owners already have an invitation letter in Paper mail or "
-            "on its way. To send a new one, mark the letter in Paper mail as not sent first."
+            "on its way. If it is still waiting there, mark it as not sent to make a new one; if "
+            "it was mailed and got lost, use Print letters."
         )
     for lot, group in home_groups(fresh[:MAX_BATCH]):
         # One letter per home (D-OWNER-SETUP): its owners share one code.

@@ -592,14 +592,14 @@ def test_a_letter_not_canceled_stops_the_next_send_until_someone_looked(
     checked = reverse("paper_mail_service_checked", args=[mailing.pk])
     # PostGrid itself still has them, or can't be asked: nobody can say they are gone.
     with mock.patch.object(postgrid, "still_there", return_value=True):
-        client.post(checked, {"dashboard": "1"})
+        client.post(checked, {"dashboard": "1", "send": send.pk})
     assert service_send.unchecked(mailing)
     down = postgrid.PostGridError("network")
     with mock.patch.object(postgrid, "still_there", side_effect=down):
-        client.post(checked, {"dashboard": "1"})
+        client.post(checked, {"dashboard": "1", "send": send.pk})
     assert service_send.unchecked(mailing)
     with mock.patch.object(postgrid, "still_there", return_value=False):
-        client.post(checked, {"dashboard": "1"})
+        client.post(checked, {"dashboard": "1", "send": send.pk})
     assert service_send.unchecked(mailing) is None
     event = AuditEvent.objects.get(action="mailing.service_send_checked")
     assert event.actor == w["board"] and event.metadata["left"] == 2
@@ -671,7 +671,13 @@ def test_an_unanswered_letter_is_looked_up_before_the_mailing_is_closed(
     later = timezone.now() + datetime.timedelta(hours=30)
     with mock.patch("comms.service_send.timezone.now", return_value=later):
         assert service_send.panel(mailing)["check"]["lost"] == [3]
-    client.post(reverse("paper_mail_service_checked", args=[mailing.pk]), {"dashboard": "1"})
+    checked = reverse("paper_mail_service_checked", args=[mailing.pk])
+    client.post(checked, {"dashboard": "1", "send": "0"})  # not what the page said
+    assert service_send.unanswered(mailing)
+    with mock.patch.object(print_mail, "provider", return_value=print_mail.SELF):
+        assert "service-send-checked" in client.get(page).content.decode()
+    looked = service_send.to_check(mailing)["send"].pk
+    client.post(checked, {"dashboard": "1", "send": looked})
     assert service_send.to_check(mailing) is None and not service_send.unanswered(mailing)
     event = AuditEvent.objects.get(action="mailing.service_send_checked")
     assert event.metadata["lost"] == 1
@@ -787,6 +793,42 @@ def test_a_docupost_letter_canceled_there_is_not_taken_for_a_new_one(d):  # noqa
     assert press()[0]["state"] == "finished"
     with system_access("t"):
         assert ProviderPiece.objects.get().order_id != first
+
+
+def test_a_docupost_letter_perhaps_mailed_is_looked_up_first(d):  # noqa: F811
+    """DocuPost failed it without knowing whether it went out."""
+    _case, _letter, mailing = _plain_letter(d)
+    kwargs = {"actor": d["board"], "category": d["postage"]}
+    send, _ = service_send.queue(mailing, quoted_cents=_quoted(mailing), **kwargs)
+    real = docupost.create_letter
+
+    def uncertain(**asked):
+        piece = real(**asked)
+        return dataclasses.replace(piece, status="failed", error_code=docupost.UNCERTAIN)
+
+    with mock.patch.object(docupost, "create_letter", side_effect=uncertain):
+        assert service_send.run(send.pk)["state"] == "failed"
+    assert "could not confirm whether" in service_send.status(send)["words"]
+    with pytest.raises(print_mail.PrintMailError, match="has not confirmed canceling"):
+        service_send.queue(mailing, quoted_cents=_quoted(mailing), **kwargs)
+
+
+def test_a_key_changed_from_test_to_live_stops_the_send(postgrid_w, settings):  # noqa: F811
+    """A letter first asked for with the test key is never taken for a test one later."""
+    w = postgrid_w
+    mailing = _everyone(w)
+    send, _ = service_send.queue(mailing, actor=w["board"], category=w["postage"])
+    real = _fail_after(w, 2)
+    with pytest.raises(service_send.SendInterrupted):
+        service_send.run(send.pk, attempt=0)
+    postgrid.transport = real
+    _go_live(w, settings)
+    taken = len(w["fake"].orders)
+    assert service_send.run(send.pk, attempt=1)["state"] == "failed"
+    assert len(w["fake"].orders) == taken
+    words = service_send.status(send)["words"]
+    assert "between test and live" in words and "I checked" not in words
+    assert service_send.queue(mailing, actor=w["board"], category=w["postage"])[1]
 
 
 def test_the_check_is_offered_after_choosing_to_print(postgrid_w, settings, client):  # noqa: F811

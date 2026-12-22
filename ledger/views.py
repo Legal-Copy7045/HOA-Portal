@@ -2551,6 +2551,11 @@ def collection_notice_pdf(request, pk, kind):
     case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
     if kind not in ("statement", "first", "second", "final"):
         raise Http404
+    from comms import papermail
+
+    if papermail.case_account_closed(case):  # it would be addressed to today's owners
+        messages.error(request, papermail.CASE_ACCOUNT_CLOSED)
+        return redirect("collection_detail", pk=case.pk)
     data = services.generate_notice(case.lot, kind, actor=request.user, request=request)
     return pdf_response(data, f"{kind}-lot-{case.lot.number}.pdf")
 

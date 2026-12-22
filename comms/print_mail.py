@@ -1338,6 +1338,7 @@ def _send_docupost(
     # 1. Every letter queued at DocuPost; on a failure, cancel what was queued
     # (a queued letter can always be cancelled, and is never charged).
     sent: list[tuple[PlannedPiece, str, str]] = []
+    uncertain: list[str] = []  # failed there, but perhaps mailed: a person looks
     try:
         for piece in the_quote.pieces:
             if job is not None:
@@ -1357,7 +1358,11 @@ def _send_docupost(
                 description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
             )
             if queued.status in ("failed", "canceled"):  # asked for with its earlier key
-                error = docupost.DocuPostError("canceled")
+                error = docupost.DocuPostError(
+                    "canceled" if queued.status == "canceled" else queued.error_code or "rejected"
+                )
+                if queued.error_code == docupost.UNCERTAIN:
+                    uncertain.append(queued.id)
                 error.number_known = True
                 raise error
             sent.append((piece, key, queued.id))
@@ -1370,7 +1375,7 @@ def _send_docupost(
         cancelled = len(sent) - len(left)
         if job is not None:
             job.cancelled = cancelled
-            job.left = left
+            job.left = [*left, *uncertain]
         note = ""
         if sent:
             note = (

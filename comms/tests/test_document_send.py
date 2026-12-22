@@ -666,6 +666,7 @@ def test_a_waiting_invitation_letter_is_not_made_twice_until_it_is_closed(w, let
 
 def test_a_home_letter_counts_for_every_owner_it_covers(w, letters_on):
     from accounts import rollout
+    from accounts.models import Invitation
 
     niko = PersonFactory(display_name="Niko Nologin", email="")
     community.record_ownership(person=niko, lot=w["lot"], start_date=days_ago(300), actor=SYSTEM)
@@ -673,6 +674,16 @@ def test_a_home_letter_counts_for_every_owner_it_covers(w, letters_on):
     for person in (w["nora"], niko):
         with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
             rollout.mail_letters([person.pk], actor=w["board"])
+    # The mailing names one of them: replaced, that invitation still counts for the other.
+    named = int(_mailing().shared_values["document"]["key"])
+    with system_access("t"):
+        inv = Invitation.objects.get(pk=named)
+        other = niko if inv.person_id == w["nora"].pk else w["nora"]
+        Invitation.objects.filter(pk=named).update(revoked_at=timezone.now())
+    with pytest.raises(rollout.RolloutError, match="already have an invitation letter"):
+        rollout.mail_letters([other.pk], actor=w["board"])
+    with system_access("t"):
+        Invitation.objects.filter(pk=named).update(revoked_at=None)
     papermail.letters_pdf(_mailing(), duplex=False)
     papermail.record_mailed(_mailing(), actor=w["board"], mailed_on=timezone.localdate())
     for person in (w["nora"], niko):  # marked on Paper mail: the Invitations page knows

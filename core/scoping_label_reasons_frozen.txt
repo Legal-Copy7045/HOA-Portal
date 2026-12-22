@@ -979,7 +979,6 @@ ledger/collection_costs.py :: existing :: 1
 ledger/collection_policy.py :: _letter :: 1
 ledger/collection_policy.py :: _letters :: 1
 ledger/collection_policy.py :: _reminded :: 1
-ledger/collection_policy.py :: _sellers_case :: 1
 ledger/collection_policy.py :: referral_packet_pdf :: 3
 ledger/collection_policy.py :: reminder_emails :: 1
 ledger/collection_policy.py :: timeline :: 1

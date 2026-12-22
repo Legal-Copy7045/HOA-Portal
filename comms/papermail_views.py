@@ -650,7 +650,7 @@ def _left_behind(mailing, closing) -> dict | None:
     page of a board that has since chosen to print, or another service."""
     from comms import service_send
 
-    found = service_send.unchecked(mailing) if closing is None else None
+    found = service_send.to_check(mailing) if closing is None else None
     return service_send.status(found["send"]) if found is not None else None
 
 
@@ -799,7 +799,12 @@ def paper_mail_service_checked(request, pk):
     mailing = _mailing(request, pk)
     if request.POST.get("dashboard") == "1":
         try:
-            service_send.mark_checked(mailing, actor=request.user, request=request)
+            service_send.mark_checked(
+                mailing,
+                actor=request.user,
+                request=request,
+                send_id=_int(request.POST.get("send")) or 0,
+            )
         except print_mail.PrintMailError as exc:
             messages.error(request, str(exc))
         else:
