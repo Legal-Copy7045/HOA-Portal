@@ -1326,7 +1326,7 @@ def _charge(
     at ``covers_from``). Returns the attempt (or None when there was nothing
     to do, or the amount waits for the board's review)."""
     from community.models import Lot
-    from payments import autopay_review
+    from payments import autopay_pause, autopay_review
 
     if AutopayAttempt.objects.filter(
         account=account, period=period, try_number=try_number
@@ -1397,6 +1397,8 @@ def _charge(
             setup_mode.refuse_real_money("autopay_charge", livemode=cfg.livemode)
         except setup_mode.SetupModeError:
             return None
+    if autopay_pause.paused_now():
+        return None  # paused while this run was under way: nothing is recorded
     lot = Lot.objects.get(pk=account.lot_id)
     if schedule == ANNUAL:
         key = f"autopay-{account.pk}-annual-{period}-{try_number}"
@@ -1496,7 +1498,11 @@ def intent_params(attempt: AutopayAttempt, event: AutopayEvent, lot_number: str)
 @internal("autopay submit")
 def _submit(attempt: AutopayAttempt, *, late: bool = False) -> None:
     """Send the off-session PaymentIntent (same idempotency key on every
-    resend), then read it back from Stripe and act on what it says."""
+    resend), then read it back from Stripe and act on what it says. Nothing
+    is sent while the board has paused every automatic payment (G6): the
+    attempt stays open and is sent on a later run."""
+    from payments import autopay_pause
+
     event = _method_event(attempt)
     checkout = attempt.checkout
     if event is None:
@@ -1504,9 +1510,12 @@ def _submit(attempt: AutopayAttempt, *, late: bool = False) -> None:
         return
     key = attempt.idempotency_key + ("-late" if late else "")
     try:
-        created = stripe_api.create_payment_intent(
-            intent_params(attempt, event, attempt.lot.label), idempotency_key=key
-        )
+        with autopay_pause.sending() as allowed:
+            if not allowed:
+                return
+            created = stripe_api.create_payment_intent(
+                intent_params(attempt, event, attempt.lot.label), idempotency_key=key
+            )
     except stripe_api.StripeError as exc:
         if exc.status == 0 or exc.status >= 500 or exc.status == 429:
             return  # no answer: asked again on the next run (same key)
@@ -1878,12 +1887,22 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     return None
 
 
+def _before_first_charge(now) -> bool:
+    """G3: no automatic payment is sent before the first portal charge, not a
+    retry, an approved one or a resend either."""
+    from ledger import go_live
+
+    return go_live.before_first_charge(timezone.localdate(now)) is not None
+
+
 @internal("autopay retries")
 def retry_due(now=None) -> int:
     """One more try, three days after a soft decline, while automatic
     payments are still on (on the same schedule) and something is still
     owed."""
     now = now or timezone.now()
+    if _before_first_charge(now):
+        return 0
     count = 0
     for failure in AutopayEvent.objects.filter(
         kind=AutopayEventKind.FAILED,
@@ -1926,6 +1945,9 @@ def charge_approved(now=None) -> int:
     automatic payments are still on with the same schedule."""
     from payments import autopay_review
 
+    now = now or timezone.now()
+    if _before_first_charge(now):
+        return 0
     count = 0
     for review in autopay_review.approved_uncharged(now):
         account = review.account
@@ -2034,6 +2056,8 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
             if _bind(checkout, _id_of(pi)):
                 _read_back(attempt)
             return
+    if _before_first_charge(now):
+        return  # G3: looked for above, but nothing new is sent before the day
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)
     _submit(attempt, late=late)
 

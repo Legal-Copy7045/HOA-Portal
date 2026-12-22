@@ -17,6 +17,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
@@ -122,6 +123,71 @@ def test_one_board_member_pauses_every_automatic_payment(client, aw):
     assert AuditEvent.objects.filter(
         action="payments.autopay_pause_changed", metadata__on=True
     ).exists()
+
+
+def _no_answer(monkeypatch):
+    """Stripe never receives the next charge."""
+    from payments import stripe_api
+
+    def lost(*args, **kwargs):
+        raise stripe_api.StripeError(0)
+
+    monkeypatch.setattr(stripe_api, "create_payment_intent", lost)
+
+
+def test_a_charge_stripe_never_received_is_not_sent_again_while_paused(
+    client, aw, second, monkeypatch
+):
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    with monkeypatch.context() as patch:
+        _no_answer(patch)
+        autopay.run()
+    later = timezone.now() + datetime.timedelta(hours=2)
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
+    autopay.poll_attempts(later)
+    assert _intent_posts(aw["fake"]) == []
+    action = autopay_pause.propose_resume(actor=aw["board"], request=fresh(aw["board"]))
+    delayed.agree(action, actor=second, request=fresh(second))
+    autopay.poll_attempts(later)
+    assert len(_intent_posts(aw["fake"])) == 1
+
+
+def test_a_run_under_way_stops_when_the_board_pauses(client, aw, monkeypatch):
+    """The run looked at the setting before the pause: each charge looks again."""
+    from payments.models import AutopayAttempt
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    autopay_pause.pause(actor=aw["board"], request=fresh(aw["board"]), reason="Wrong amount")
+    monkeypatch.setattr(autopay_pause, "paused", lambda: False)
+    autopay.run()
+    assert _intent_posts(aw["fake"]) == []
+    assert not AutopayAttempt.objects.unscoped("t").exists()
+    # Paused between recording the charge and sending it: not sent either.
+    monkeypatch.setattr(autopay_pause, "paused_now", lambda: False)
+    autopay.run()
+    assert _intent_posts(aw["fake"]) == []
+
+
+def test_no_retry_approved_charge_or_resend_before_the_first_charge(client, aw, monkeypatch):
+    from payments import autopay_review
+
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    with monkeypatch.context() as patch:
+        _no_answer(patch)
+        autopay.run()
+    _first_charge(aw, aw["due"] + datetime.timedelta(days=40))
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(hours=2))
+    assert _intent_posts(aw["fake"]) == []
+
+    def looked(*args, **kwargs):
+        raise AssertionError("nothing is looked for before the first charge")
+
+    monkeypatch.setattr(autopay_review, "approved_uncharged", looked)
+    monkeypatch.setattr(autopay, "_is_soft", looked)
+    assert autopay.charge_approved() == 0 and autopay.retry_due() == 0
 
 
 def test_pausing_needs_a_reason_and_a_fresh_check(aw):

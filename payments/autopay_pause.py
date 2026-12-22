@@ -7,7 +7,9 @@ board needs one stop button rather than pausing home by home.
 * **Pause all**: one board member, at once, with a fresh passkey or
   authenticator check and a reason. Nothing new is charged while paused:
   ``payments.autopay.run`` skips the monthly and yearly charges, retries and
-  approved large payments. Payments already sent are still followed. Each
+  approved large payments, and ``sending`` stops a run already under way and
+  the resend of one Stripe never received. Payments already sent are still
+  followed. Each
   owner's own autopay setting is unchanged, so resuming needs nothing from
   them.
 * **Resume**: a board member asks and a different board member agrees
@@ -21,6 +23,8 @@ board needs one stop button rather than pausing home by home.
 """
 
 from __future__ import annotations
+
+import contextlib
 
 from django.db import transaction
 from django.urls import reverse
@@ -60,6 +64,27 @@ def paused() -> bool:
         return bool(request_cache.remember("autopay.pause_all", _row).paused)
     except Exception:  # unreadable (a migration pending): charge nothing
         return True
+
+
+@contextlib.contextmanager
+def sending():
+    """Held around each new automatic payment sent to Stripe: yields whether
+    it may go. The setting's row stays locked while it is sent, and ``pause``
+    takes the same lock, so once a pause has returned nothing new is sent,
+    not by a run already under way either (read from the database, never from
+    the request's cache)."""
+    from payments.models import AutopayPauseAll
+
+    with transaction.atomic():
+        row = AutopayPauseAll.objects.select_for_update().get(pk=AutopayPauseAll.get().pk)
+        yield not row.paused
+
+
+def paused_now() -> bool:
+    """``paused`` read from the database, for a run already under way."""
+    from payments.models import AutopayPauseAll
+
+    return AutopayPauseAll.objects.filter(paused=True).exists()
 
 
 def state():
