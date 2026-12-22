@@ -250,11 +250,15 @@ function ragged(args) {
     const units = items(row).filter((c) => shown(c) && (c.matches('button, a.btn, select') || c.querySelector('button, a.btn')));
     if (units.length < 2) continue;
     const rects = units.map((u) => u.getBoundingClientRect());
-    // Lines: units grouped by top.
+    // Lines: units that overlap top to bottom share a line. A button centred beside a taller
+    // block of text starts lower than it does, and is still beside it; a wrapped one starts
+    // under the line before.
     const lines = [];
     for (const r of rects) {
-      let line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
-      if (!line) lines.push((line = { top: r.top, left: r.left }));
+      let line = lines.find((l) => r.top < l.bottom - 1 && r.bottom > l.top + 1);
+      if (!line) lines.push((line = { top: r.top, bottom: r.bottom, left: r.left }));
+      line.top = Math.min(line.top, r.top);
+      line.bottom = Math.max(line.bottom, r.bottom);
       line.left = Math.min(line.left, r.left);
     }
     if (lines.length > 1 && !phone) {

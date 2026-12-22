@@ -487,6 +487,30 @@ def test_side_by_side_buttons_keep_a_gap():
     assert not found["apart"], found
 
 
+def test_a_button_beside_taller_text_is_not_a_wrapped_row():
+    """The Finish setting up row (nightly walk 2026-12-22, a view-only home): its text holds the
+    Not now links and runs to several lines, and the button beside it sits centred, so their tops
+    differ. They are side by side, not a row that wrapped."""
+    found = _run(
+        [
+            {
+                "name": "text-beside-button",
+                "width": 1280,
+                "body": '<ul class="hub-steps"><li class="hub-step"><div class="grow step-text">'
+                '<strong class="step-title">Finish setting up · 7 left</strong>'
+                '<span class="step-detail">'
+                + "Add a phone number, choose how notices reach you and check your household. "
+                * 6
+                + '<span class="step-links"><button type="button" class="link">Not now</button> · '
+                '<button type="button" class="link">Don\'t show again</button></span></span></div>'
+                '<a class="btn small step-action" href="#c">Continue</a></li></ul>',
+                "style": "",
+            }
+        ]
+    )["text-beside-button"]
+    assert not found["ragged"], found
+
+
 def test_send_buttons_join_a_decide_row():
     """Send by email / Send by paper mail inside a decide row join the row, and a row that
     wraps starts its second line at the left edge (0.110 walk: the ARC neighbor buttons)."""

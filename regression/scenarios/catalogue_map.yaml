@@ -17,6 +17,7 @@ not_persona:
   privacy_terms_exact.yaml: tooling  # 0.131.0 private-terms check on main denies only exact real values (PR 216): CI tooling, no role involved
   walk_nightly_0113.yaml: tooling  # 0.113.0 a release walks only what it changes, the whole walk nightly, the morning list (D-WALK-NIGHTLY)
   walk_lows_01202.yaml: tooling  # 0.120.2 low walk findings listed not stopping, a failed flow retried once alone, the weekly whole-suite list script (D-WALK-LOWS)
+  nightly_walk_20261222.yaml: tooling  # 0.156.0 nightly walk rule fix: a button beside taller text is not a wrapped row; no role involved
   timing_failures.yaml: tooling  # D-TIMING: a test passing when retried alone or a flow failing from timing does not block a release; flaky issues across runs; no role involved
   everyday_term_0137.yaml: layout_or_wording  # 0.137.0 everyday name for the monthly charge (D-EVERYDAY-TERM): wording owners read; the board sets it through the existing rules (governing rule permissions walked by the settings functions)
   ci_mirror.yaml: tooling  # D-MIRROR: CI pulls Docker Hub images through mirror.gcr.io with a Docker Hub fallback; no role sees it
