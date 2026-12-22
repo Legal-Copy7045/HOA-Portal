@@ -39,7 +39,8 @@ const report = (check, ok, detail = '') =>
   await page.goto(base + '/accounts/2fa/webauthn/add/?passwordless=1');
   if (page.url().includes('reauthenticate')) {
     await page.fill('input[name=password]', u.password);
-    await Promise.all([page.waitForNavigation(), page.click('main button[type=submit]')]);
+    // D-SIGNIN-EASY: the "Sign in faster on this device?" prompt (Not now) also sits in main.
+    await Promise.all([page.waitForNavigation(), page.click('form[action*="reauthenticate"] button[type=submit]')]);
   }
   const before = (await cdp.send('WebAuthn.getCredentials', { authenticatorId: auth.authenticatorId })).credentials.length;
   const name = await page.$('input[name=name]');
@@ -51,7 +52,7 @@ const report = (check, ok, detail = '') =>
   report('adds a passkey', after === before + 1, `credentials ${before} -> ${after}`);
   // 3. Sign out, then sign in with the passkey only.
   await page.goto(base + '/accounts/logout/');
-  await Promise.all([page.waitForNavigation(), page.click('main button[type=submit]')]);
+  await Promise.all([page.waitForNavigation(), page.click('form[action*="logout"] button[type=submit]')]);
   await page.goto(base + '/accounts/login/');
   await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('#passkey_login')]);
   const final = new URL(page.url()).pathname;
