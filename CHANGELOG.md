@@ -30,6 +30,10 @@ The portal can draft an agenda item's motion or full resolution with the AI, and
 - Word it as a motion is offered on the live meeting page only; agenda items have the two draft buttons instead.
 - My profile shows contact details in a card of their own across the page.
 
+### Fixed
+
+- An owner's topic that is out for written consent can no longer be put on a meeting as well, and when it is declined, withdrawn or answered, the written consent ends with it. A topic whose written consent failed or lapsed can be voted on at the meeting it is put on.
+
 ### Security
 
 - A motion with a blank still to fill in can't be sent for written consent, put on a meeting or voted on.
