@@ -1,0 +1,514 @@
+{
+ "branch": "claude/project-thread-aqp79r",
+ "reviewed_commit": "c275092e1fbfc4e80545b47fbb438b3594fde22c",
+ "reviewed_at": "2026-12-22 20:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "\"Send letters by mail\" pressed twice mails and pays for every sign-up letter twice, and kills the code in the first ones",
+   "file": "accounts/rollout.py",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A letter PostGrid never answered for does not stop printing it by hand or marking the mailing not sent, and its warning disappears after 24 hours",
+   "file": "comms/papermail.py",
+   "line": 664,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A send resumed more than 24 hours later reuses an idempotency key PostGrid has forgotten",
+   "file": "comms/service_send.py",
+   "line": 667,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A sign-up letter sent from its Paper mail page is never recorded as mailed on the roll-out",
+   "file": "comms/sendable.py",
+   "line": 381,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A worker that stops just after recording a collection letter's send never charges its mailing cost, and it cannot be entered by hand",
+   "file": "comms/print_mail.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "Send by paper mail has no already-mailed check for the board and manager",
+   "file": "comms/document_send.py",
+   "line": 501,
+   "outcome": "catch-up",
+   "note": "The board asks twice on purpose or not: a question is added later",
+   "issue": "#490"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "A seller's open collection case can still generate and email a notice to the buyers",
+   "file": "ledger/accounting.py",
+   "line": 1491,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The password lockout still counts each IPv6 address separately",
+   "file": "core/settings/base.py",
+   "line": 346,
+   "outcome": "catch-up",
+   "note": "The changelog says which limits count a network; the lockout follows later",
+   "issue": "#490"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A mailing with a letter the service never answered for can be marked not sent without a dashboard check",
+   "file": "comms/papermail.py",
+   "line": 665,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "The 'I checked the dashboard' step has no own-matter refusal",
+   "file": "comms/service_send.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "info",
+   "title": "The release notes say a board member confirms the dashboard check; the manager can too",
+   "file": "CHANGELOG.md",
+   "line": 23,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Going back to 0.163 while an owner notice waits to retry emails the whole community again",
+   "file": "comms/background_kinds.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A mailing with a letter PostGrid or DocuPost never answered for can be marked 'not sent' without the dashboard check",
+   "file": "comms/papermail.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A live letter re-asked with a failed test send's key is remembered as a test letter",
+   "file": "comms/service_send.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "Confirming the service's dashboard was checked has no own-matter check",
+   "file": "comms/service_send.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "info",
+   "title": "A lost answer in test mode stops the mailing for good after a day",
+   "file": "comms/service_send.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A mailing with letters the service never answered for can be marked not sent with no check",
+   "file": "comms/papermail.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The seller's case still generates its next notice to the buyers",
+   "file": "ledger/accounting.py",
+   "line": 1522,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A test-mode letter with no answer blocks a real send after a day",
+   "file": "comms/service_send.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A live letter with no answer keeps the test mark of an earlier send",
+   "file": "comms/service_send.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "DocuPost: a letter already canceled there is taken as newly accepted when sent again",
+   "file": "comms/print_mail.py",
+   "line": 1350,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "How each home gets it says emailed while the email service has refused the email",
+   "file": "comms/owner_comms.py",
+   "line": 1607,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A planned or fallen-through sale blocks a current owner's collection notices as if the home were sold",
+   "file": "comms/papermail.py",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "An unanswered letter's mailing has no dashboard button once the board prints itself or switches the service off",
+   "file": "comms/papermail_views.py",
+   "line": 653,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Log cleaner no longer hides secrets in escaped JSON, and long lines take minutes",
+   "file": "core/log_clean.py",
+   "line": 27,
+   "outcome": "catch-up",
+   "note": "Moved out for size: same as 0.163.0, ships with the next catch-up release",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The backup lock test takes a key without the right to delete as proof of a lock",
+   "file": "core/offsite.py",
+   "line": 257,
+   "outcome": "catch-up",
+   "note": "Moved out for size: same as 0.163.0, ships with the next catch-up release",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A co-owner can still get a second sign-up letter when the first-named owner's invitation was replaced",
+   "file": "accounts/rollout.py",
+   "line": 897,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "A mailing with an unanswered letter can't be closed once the board prints its own mail: the button it names is not on the page",
+   "file": "comms/papermail_views.py",
+   "line": 653,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "After a sale recorded later with an earlier date, the seller's case can still mail, email and print notices to the buyers",
+   "file": "comms/sendable.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "\"I checked the dashboard\" clears whatever failure is newest, not the one the person looked at",
+   "file": "comms/service_send.py",
+   "line": 575,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "A replayed DocuPost letter that 'failed' as delivery_uncertain is treated as canceled, and the next Send mails a new one",
+   "file": "comms/print_mail.py",
+   "line": 1359,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A planned sale, or a corrected closing date of an older account, stops the notices of a valid case",
+   "file": "comms/papermail.py",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The collection policy keeps offering, in My items and on Collections, a step the case now refuses",
+   "file": "ledger/collection_policy.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A send that stood still for a day says 'sending again asks for the same letters', which Send then refuses",
+   "file": "comms/service_send.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "An unanswered test-mode letter is reported as one that may still print, with a button that is not there",
+   "file": "comms/service_send.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The refusal of a second sign-up letter tells the board to do something the portal refuses once the letter was mailed",
+   "file": "accounts/rollout.py",
+   "line": 916,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A letter first asked for with a test key and then with a live key is remembered as a test letter after a restart",
+   "file": "comms/service_send.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Three shipped lock-probe tests were deleted with the postponed ones; the catalogue and check IDs still name them",
+   "file": "regression/catalogue/cr_sweep_part2.yaml",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "Fixed before the third round"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "With the log cleaner fix postponed, quoted secrets are only partly hidden and one long line can stall the cleaner",
+   "file": "core/log_clean.py",
+   "line": 27,
+   "outcome": "catch-up",
+   "note": "Moved out for size: same as 0.163.0, ships with the next catch-up release",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A test-mode send after a live letter went unanswered erases the 'may still be mailed' warning and closes the mailing as not sent",
+   "file": "comms/service_send.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "case_account_closed no longer sees a sale while the home has no new owner on record, so a cost lands on no account",
+   "file": "comms/papermail.py",
+   "line": 589,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "medium",
+   "title": "A live letter PostGrid never answered for is forgotten when the mailing is sent again with a test key",
+   "file": "comms/service_send.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "medium",
+   "title": "A seller's case counts as the buyers' again when a planned sale is moved earlier after the case was opened",
+   "file": "comms/papermail.py",
+   "line": 587,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "Legal costs and payment plans still treat a late-recorded sale's case as the buyers'",
+   "file": "ledger/legal.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A send stopped by a change of service still says sending again asks for the same letters",
+   "file": "comms/service_send.py",
+   "line": 661,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A missing or refused live key is reported as a change between test and live",
+   "file": "comms/service_send.py",
+   "line": 329,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "After a change from test to live the board is told to cancel test letters on the dashboard",
+   "file": "comms/service_send.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "Fixed before the fourth round (legal and mailing costs; plan and carried stage: #490)"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "The case page still offers Reprint and Charge postage, which are now refused after a sale",
+   "file": "templates/ledger/collection_detail.html",
+   "line": 34,
+   "outcome": "catch-up",
+   "note": "Refused when pressed; hidden later",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "medium",
+   "title": "Seller's collection costs still land on the buyers when they have since sold the home",
+   "file": "comms/papermail.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "Fixed before the last round"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "Correcting an earlier owner's end date turns the current owners' own case into 'the previous owner's'",
+   "file": "comms/papermail.py",
+   "line": 591,
+   "outcome": "catch-up",
+   "note": "Errs on the safe side: notices are refused; not reachable from the pages",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-530",
+   "severity": "medium",
+   "title": "A seller's case cost still lands on the buyers' account when the late-recorded sale left a gap, or on the first buyers after a second sale",
+   "file": "comms/papermail.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "Fixed before the last round"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "low",
+   "title": "Correcting an old seller's end date makes the current owners' own case count as the previous owner's",
+   "file": "comms/papermail.py",
+   "line": 586,
+   "outcome": "catch-up",
+   "note": "Errs on the safe side: notices are refused; not reachable from the pages",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "The case page still offers 'Charge to the owner's account' for a legal cost the service now always refuses",
+   "file": "ledger/legal.py",
+   "line": 190,
+   "outcome": "catch-up",
+   "note": "Refused when pressed; hidden later",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "A payment plan can still be made with the buyers from the seller's case after a sale recorded late",
+   "file": "ledger/payment_plans.py",
+   "line": 210,
+   "outcome": "catch-up",
+   "note": "Older than this release",
+   "issue": "#490"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "_asks_again takes 'no usable PostGrid key' for test mode and asks for a dashboard check it need not",
+   "file": "comms/service_send.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "Fixed before the last round"
+  }
+ ]
+}
