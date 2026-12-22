@@ -4251,3 +4251,20 @@ CodeRabbit's whole-repository review found places where an email or letter could
 4. **A print-and-mail letter with no answer for more than a day is looked up by a person.** The services remember a letter's key for a day, so sending again after that could print it twice. The same goes for an accepted letter whose cancel the service did not confirm after a failed send: the mailing waits until someone presses "I checked the dashboard" (`mail.print`, audited; refused while PostGrid itself says it still has the letter, and on one's own matter). A mailing with a letter that was never answered for is not marked "not sent" before that either: prepared again, it would be a new letter to the service.
 5. **A notice DocuPost could not send to every owner stays open** until someone marks each failed letter as dealt with; its cost is recorded at once.
 6. **An owner whose sign-up letter went to Paper mail in the last 30 days gets no second one** from the Invitations page, unless that letter was marked not sent: a second letter costs a second time and stops the code in the first.
+
+## D-MOTION-DRAFT. The AI drafts an agenda item's motion or resolution (owner, 2026-12-22)
+
+**Owner's request** (Steve, 2026-12-22): "let's have a feature that allows for gemini to craft the draft of a motion/resolution so that it is professional in nature for each one."
+
+**How**: two buttons under every motion box of an agenda item (Add an item, on the Board agenda and on a meeting, Edit the draft, Send for board approval): **Draft a motion** (one sentence) and **Draft a full resolution** (the reasons, then what is decided). They write from the item's title, description and the box. The draft fills the box, with Undo; a person edits it and sends it as before. The live page keeps the quicker **Word it as a motion** (D-MEETING-FIXES-1220), which these replace on the agenda item.
+
+**Choices made** (the recommended ones, taken without waiting, owner 2026-12-19):
+
+- **Plain English only** (Steve, same day, on seeing the "WHEREAS" wording: "Is that way too formal?", and on seeing both styles: "I think Resolved, that the board approves is fine, but we don't need WHEREAS and all the confusion surrounding that"). A drafted motion reads "The Board approves ..."; a resolution has a short "Background." paragraph, then "The Board resolves to:" and numbered actions. There is no traditional form and no style to pick. The portal's own ready-made motions keep "Resolved, that the board approves ...".
+- **The AI adds nothing.** It returns clauses, and the portal writes the set wording around them and checks each one. A reason with a number, an Act, a code, or a Bylaws or Declaration reference the board did not give is dropped; in the resolution itself it becomes a blank. A made-up legal citation in an adopted resolution is worse than a missing one.
+- **Blanks stop the motion.** "[fill in: ...]" can't be sent for written consent, put on a meeting or voted on.
+- **Private items send only the box**, never the title or description, and the page says so.
+- **The manager may draft too** (`agenda.prepare`), as they already write these items' motions; only the board sends and decides.
+- Recording what was already adopted (Record a resolution, Motion as voted) has no draft button: those are records of words the board has voted on.
+
+**Trade-offs**: names on the register come back as blanks to fill in by hand, and a name that is not on the register (a contractor) does go to the AI, as with Word it as a motion. The check can't tell whether a reason in plain words is true, so the page asks the person to read each one. Usage counts under "Motion wording" and the monthly AI limit.

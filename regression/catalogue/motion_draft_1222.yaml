@@ -1,0 +1,9 @@
+# The AI drafts an agenda item's motion or resolution (D-MOTION-DRAFT), owner 2026-12-22. `match` runs over "<stage>:<check>".
+- feature: "Draft a motion / Draft a full resolution under every agenda-item motion box (board and manager): written from the title, description and box, laid out by the portal in plain English; names out, amounts and dates exact; a number or law the board did not give is dropped or left blank; a private item sends only the box"
+  since: "0.163"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_motion_draft\\.py::", "^unit:core/tests/test_url_matrix\\.py::test_.*agenda_draft_motion", "^manual:motion drafts read well"]
+- feature: "A motion with a blank still to fill in is never sent for written consent, put on a meeting or voted on, live or recorded"
+  since: "0.163"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_motion_draft\\.py::test_(a_motion_with_a_blank|votes_are_not_opened)"]

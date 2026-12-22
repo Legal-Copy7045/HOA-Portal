@@ -1877,6 +1877,7 @@ FUNCTIONS += (
             "review_fixes_0850.yaml",
             "record_sources_091.yaml",
             "vote_record_1222.yaml",
+            "motion_draft_1222.yaml",
         ),
         (*SIGNED_IN, "anonymous"),
     ),

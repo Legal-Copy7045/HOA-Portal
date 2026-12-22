@@ -816,6 +816,8 @@ PROTECTED = {
     "phone_votes": ("GET", None),
     # Owner 2026-12-20: "Word it as a motion" (the board's; JSON only).
     "word_motion": ("POST", None),
+    # D-MOTION-DRAFT: "Draft a motion / a full resolution" (board and manager; JSON only).
+    "agenda_draft_motion": ("POST", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
     # (an executive session is 404 to owners); the minutes' review is the
