@@ -4,7 +4,7 @@ scripts run up to that check against a fake docker; nothing is restored.
 Fictional data only."""
 
 import shutil
-import subprocess
+import subprocess  # nosec B404 - runs the repository's own scripts
 import sys
 from pathlib import Path
 
