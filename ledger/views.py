@@ -204,7 +204,7 @@ def _attach_receipts(user, lot_id, rows) -> None:
 def _attach_refund_receipts(user, lot_id, rows) -> None:
     """The same receipt icon on each line that is an online refund (owner
     2026-12-19, D-REFUND-RECEIPT), scoped exactly like payment receipts:
-    refunds of payments the viewer's scope reaches, paid on today's account;
+    refunds of payments the viewer's scope reaches, booked on today's account;
     ``refund_receipt`` checks again."""
     from django.urls import reverse
 

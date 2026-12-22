@@ -112,7 +112,7 @@ def flags() -> list[Flag]:
         EntryKind,
         LedgerEntry,
     )
-    from payments.models import StripePayment
+    from payments.services import online_entry_ids
 
     w = window()
     if w is None:
@@ -138,11 +138,8 @@ def flags() -> list[Flag]:
         if not groups:
             return []
         accounts = {a for a, _m in groups}
-        portal = set(
-            StripePayment.objects.filter(
-                entry_id__in=[p.pk for v in groups.values() for p in v]
-            ).values_list("entry_id", flat=True)
-        )
+        # The copy of a moved online payment came through the portal too (stand-in SIR-983).
+        portal = online_entry_ids()
         month_start = first.replace(day=1)
         charges: dict[tuple[int, str], int] = defaultdict(int)
         for account_id, posted_on, cents in LedgerEntry.objects.filter(

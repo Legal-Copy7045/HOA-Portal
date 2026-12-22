@@ -327,6 +327,10 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
         ("we're on twelve birch court", ("twelve", "birch")),
         # Stand-in SIR-955: after "my address is".
         ("my address is twelve birch court", ("twelve", "birch")),
+        # Stand-in SIR-962/984: a hundred or more.
+        ("my address is one hundred twelve birch court", ("one", "hundred", "twelve", "birch")),
+        ("I live at two hundred and five Birch Lane", ("two", "hundred", "five", "Birch")),
+        ("One Twelve Oak Court", ("One", "Twelve", "Oak")),
     ):
         text = assistant.scrub(question, register=([], [], []))
         for leak in leaks:
@@ -335,6 +339,8 @@ def test_punctuated_street_names_and_spelled_counts_never_leave_a_fragment():
     register = (["Birch Court"], [], [])
     text = assistant.scrub("can twelve birch court have a shed", register=register)
     assert "twelve" not in text and "birch" not in text and "have a shed" in text
+    text = assistant.scrub("can two hundred birch court have a shed", register=register)
+    assert "two" not in text and "hundred" not in text and "birch" not in text
     text = assistant.scrub("I bought my house twenty-two years ago", register=([], [], []))
     assert "-two" not in text and "years ago" in text
 

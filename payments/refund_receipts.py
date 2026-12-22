@@ -220,8 +220,8 @@ def refund_id_of(entry) -> str:
 
 @internal("refund receipt")
 def recorded_entry(event):
-    """The refund entry this refund became on the account the payment was
-    paid on, or None (not recorded, or all surcharge)."""
+    """The refund entry this refund became, on whichever account the payment was
+    paid on or moved to, or None (not recorded, or all surcharge)."""
     from ledger.models import LedgerEntry
     from ledger.services import online_refund_description, with_moved_copies
 
@@ -284,13 +284,17 @@ def status_words(event) -> tuple[str, str]:
     )
 
 
-def where_words(event) -> str:
+def where_words(event, entry=None) -> str:
     """Where the money went: the kind of card or bank account the payment
-    was made with, and its last four digits when Stripe gave them."""
+    was made with, and its last four digits when Stripe gave them. Not the
+    digits when the refund (``entry``) is on another account than the payment
+    was made on: its people may not be the payer (stand-in SIR-982)."""
     payment = event.payment
     kind = _METHOD_WORDS.get(payment.method, "The card or bank account")
     row = latest(event)
     last4 = row.last4 if row is not None else ""
+    if entry is not None and entry.account_id != payment.entry.account_id:
+        last4 = ""
     if last4:
         return f"{kind} ending {last4}"
     return f"{kind} used for the payment"
@@ -313,7 +317,7 @@ def receipt_pdf(event, entry) -> bytes:
         ("heading", "REFUND RECEIPT"),
         ("normal", payment.lot.label),
         ("normal", f"Refunded on {entry.posted_on:%B %-d, %Y}"),
-        ("normal", f"Refunded to: {where_words(event)}"),
+        ("normal", f"Refunded to: {where_words(event, entry)}"),
         ("normal", f"Status: {status}"),
         ("normal", f"Refund number: {event.receipt_number}"),
         (

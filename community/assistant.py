@@ -221,6 +221,12 @@ _ORDINALS = (
 )
 # "twenty two", "twenty-two" and "twentytwo" (review SIR-008).
 NUMBER_WORD = rf"(?:(?:{_TENS})(?:[\s-]*(?:{_DIGITS}))?|{_TEENS}|{_DIGITS})"
+# A house number in words, hundreds included ("one hundred twelve", "twelve hundred and
+# five", "one twelve"; stand-in SIR-962). At most six parts, so it never backtracks far.
+_HOUSE_NUMBER = (
+    rf"(?:(?:a\s+hundred|{NUMBER_WORD})"
+    rf"(?:[\s-]+(?:and\s+)?(?:hundred|thousand|{NUMBER_WORD})){{0,5}})"
+)
 # A digit or a word, so a mixed list ("lot 12 and thirteen") goes whole (review SIR-008).
 _ANY_NUMBER = rf"(?:\d{{1,4}}[a-z]?|{NUMBER_WORD})"
 # Words after a number that make it a count, not a lot ("my home one of the lots",
@@ -388,7 +394,7 @@ def scrub(text: str, register=None) -> str:
     for street in streets:
         # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
         text = re.sub(
-            rf"\b(?:\d+[a-z]?|{NUMBER_WORD})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
             REMOVED,
             text,
             flags=re.I,
@@ -406,14 +412,14 @@ def scrub(text: str, register=None) -> str:
     # A street kind that is also an everyday word needs a capitalized name ("one parking
     # place" stays; "twelve Oak Court" goes; catch-up #325).
     text = re.sub(
-        rf"\b(?i:{NUMBER_WORD})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)(?:{_NAME_WORD})\s+){{1,2}}"
+        rf"\b(?i:{_HOUSE_NUMBER})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)(?:{_NAME_WORD})\s+){{1,2}}"
         rf"(?i:{_PLAIN_STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,
     )
     text = re.sub(
-        rf"\b(?i:{NUMBER_WORD})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)"
+        rf"\b(?i:{_HOUSE_NUMBER})\s+(?:(?!(?i:{_NOT_A_STREET_NAME})\b)"
         rf"(?:(?:St|Mt|Ft)\.|[A-Z][A-Za-z'\u2019-]*)\s+){{1,2}}(?i:{_EVERYDAY_STREET_WORDS})\b\.?",
         REMOVED,
         text,
@@ -421,7 +427,7 @@ def scrub(text: str, register=None) -> str:
     # Typed in lower case, an everyday street kind is an address after "at", "on",
     # "address is" or "lives" ("my mother lives at fourteen maple hollow"; stand-in SIR-512).
     text = re.sub(
-        rf"\b(at|on|off|near|lives?|living|address(?:\s+is|:)?)\s+{NUMBER_WORD}\s+"
+        rf"\b(at|on|off|near|lives?|living|address(?:\s+is|:)?)\s+{_HOUSE_NUMBER}\s+"
         rf"(?:(?!(?:{_NOT_A_STREET_NAME})\b){_NAME_WORD}\s+){{1,2}}(?:{_EVERYDAY_STREET_WORDS})\b\.?",
         lambda m: f"{m.group(1)} {REMOVED}",
         text,

@@ -544,7 +544,11 @@ def test_a_moved_payments_refund_receipt_goes_to_the_account_it_is_on(client, w)
         event = StripeEvent.objects.get(stripe_id="re_test000952")
     url = reverse("refund_receipt", args=[event.pk])
     assert url in _page(client, buyer)
-    assert client.get(url).status_code == 200
+    opened = client.get(url)
+    assert opened.status_code == 200
+    # Never the payer's card digits on another account's receipt (stand-in SIR-982).
+    text = pdf_text(_body(opened))
+    assert "Refunded to:" in text and "ending" not in text
     client.force_login(w["owner"])
     assert client.get(url).status_code == 404
 
@@ -571,3 +575,8 @@ def test_a_moved_payments_alert_concerns_the_account_it_moved_to(client, w):  # 
     with system_access("t"):
         alert = PaymentAlert.objects.get(kind=AlertKind.REFUND)
     assert {before, copy.account_id} <= alert.account_ids()
+    # The same for a Stripe difference about that payment (stand-in SIR-961).
+    from payments import differences
+
+    lots, accounts = differences._ties(payment.payment_intent_id)
+    assert lots == {payment.lot_id} and {before, copy.account_id} <= accounts
