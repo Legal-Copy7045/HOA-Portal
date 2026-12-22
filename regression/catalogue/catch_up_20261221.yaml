@@ -42,3 +42,6 @@
 - feature: "Weather page: a reading keeps the place it was read for, the next hour shades the minutes it no longer knows and drops the old summary, a trace in the days reads as words (catch-up #337/#338 review)"
   since: "0.163"
   match: ["^unit:community/tests/test_weather_page\\.py::test_(a_reading_read_in_the_same_place|the_next_hour_says_how_much|a_trace_in_the_days|a_later_look_shades)"]
+- feature: "Volunteering: trades asked for at once never wait on each other, a closed activity offers no Accept button, an offer whose turn changed hands ends, and a photo whose record fails is removed (0.163 review)"
+  since: "0.163"
+  match: ["^unit:operations/tests/test_volunteering\\.py::(test_an_attachment_whose_audit_line_fails_leaves_no_file|test_asking_for_a_trade_locks_both_turns_in_one_order|test_no_accept_button_once_sign_up_is_closed|test_an_offer_whose_turn_changed_hands_ends)$"]
