@@ -126,6 +126,8 @@ BACKGROUND_SIGNED_IN = frozenset(
         "pay_guest",
         "pay_guest_return",
         "pay_guest_account",
+        # D-VERIFY-PUBLIC: the no-sign-in Verify page.
+        "public_verify",
     }
 )
 

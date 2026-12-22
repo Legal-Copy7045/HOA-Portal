@@ -114,6 +114,9 @@ variants:
   owner_comms.prelaunch:
     persona: "board member"
     variant: "Send an announcement past the pre-launch message hold: nothing can be changed (fixed at two board members, each with a fresh check); the page shows the row with no other choice, the writer is refused, and one approval sends nothing."
+  board_letters.agree:
+    persona: "board member"
+    variant: "Agree the wording of a board letter: set Who approves to 'one board member'; the writer agrees their own version alone, recorded."
   vendor.activate:
     persona: "board member"
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."

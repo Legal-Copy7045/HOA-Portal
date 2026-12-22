@@ -1935,16 +1935,18 @@ FUNCTIONS += (
         "Governance",
         "E-signatures: the board sends from the send page, each signer signs only their own slot "
         "(name, consent, fingerprint), decline/replace/cancel/remind, certified PDF; everyone else "
-        "404, no session to sign-in",
-        ("esign.yaml",),
+        "404, no session to sign-in; signature pictures and board letters (D-ESIGN-ART, "
+        "D-LETTERS: board only, everyone else 404)",
+        ("esign.yaml", "esign_letters_1221.yaml"),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
     ),
     F(
         "esign.verify",
         "Governance",
-        "Verify a signed document: every signed-in persona checks a copy (nothing stored); the "
-        "signers are shown to the board only; a changed copy is not genuine",
+        "Verify a signed document: every signed-in persona checks a copy (nothing stored); a "
+        "completed signing's code shows its signers to everyone who may verify; a changed copy "
+        "is not genuine",
         ("esign.yaml",),
         ALL,
     ),

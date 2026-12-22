@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{% if letter %}Change letter {{ letter.ref }}{% else %}New letter{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'board_letters' %}">Board letters</a> / {% if letter %}<a href="{% url 'board_letter' letter.pk %}">{{ letter.ref }}</a> / Change{% else %}New letter{% endif %}</div>
+  <div class="page-head"><div><h1>{% if letter %}Change letter {{ letter.ref }}{% else %}New letter{% endif %}</h1>
+    <p class="subtitle">{% if letter %}Saving makes version {{ st.version.number|add:1 }}: the board agrees the new wording before it goes for signing.{% else %}It is saved as a draft. Other board members read it, comment and agree the wording before anyone signs.{% endif %} It prints on the association's letterhead with the address at the envelope window, today's date when it goes for signing, and a signature line for each signer.</p></div></div>
+  {% include "partials/form_errors.html" %}
+  <form method="post" class="card" data-testid="letter-form">{% csrf_token %}
+    {% for f in form %}{% if not f.name|slice:":7" == "signer_" %}<div class="field">{% if f.widget_type == "checkbox" %}<label class="checkbox">{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="hint">{{ f.help_text }}</p>{% endif %}{% endif %}{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}{% endfor %}
+    <fieldset class="field"><legend>Who signs</legend>
+      <p class="hint">By office (whoever holds it when it goes for signing), a board member by name, or all board members. Each signer gets a signature line, in this order.</p>
+      <div class="grid grid-2">{% for f in form.signer_fields %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}</div>
+    </fieldset>
+    <div class="form-actions"><button type="submit">{% if letter %}Save as a new version{% else %}Save the draft{% endif %}</button><a class="btn secondary" href="{% if letter %}{% url 'board_letter' letter.pk %}{% else %}{% url 'board_letters' %}{% endif %}">Cancel</a></div>
+  </form>
+{% endblock %}

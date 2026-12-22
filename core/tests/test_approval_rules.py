@@ -194,6 +194,8 @@ def test_the_registry_covers_every_inventory_action():
         "payments.refund_request",
         # D-PRELAUNCH (owner 2026-12-18): an announcement past the message hold.
         "owner_comms.prelaunch",
+        # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
+        "board_letters.agree",
     }
 
 
@@ -439,6 +441,8 @@ OLD = {
     # D-PRELAUNCH (owner 2026-12-18): two board members, no fallbacks; the
     # fresh check is always asked (not a setting).
     "owner_comms.prelaunch": [(TWO, None, None, None, None)] * 3,
+    # D-LETTERS (owner 2026-12-21): new; a different board member, setup mode alone.
+    "board_letters.agree": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,
