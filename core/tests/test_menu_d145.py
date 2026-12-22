@@ -95,6 +95,8 @@ def test_the_board_sidebar_groups(client, board):
             "Board agenda",
             "Votes and surveys",
             "Announcements",
+            "Board letters",
+            "Signatures",
             "Calendar",
             "Documents",
             "Resolutions and policies",

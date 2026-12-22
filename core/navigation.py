@@ -663,24 +663,6 @@ SECTION_HUBS = {
                 "Letters, envelopes and labels for owners who get paper.",
                 False,
             ),
-            # Documents to sign (D121): envelopes, standing acknowledgements.
-            (
-                "Signatures",
-                "signatures",
-                "signature",
-                "esign.view",
-                "Documents to sign and standing acknowledgments.",
-                False,
-            ),
-            # D-LETTERS: letters to people and companies outside the owner list.
-            (
-                "Board letters",
-                "board_letters",
-                "email",
-                "letters.view",
-                "Write a letter, agree the wording, sign it here and mail it.",
-                False,
-            ),
         ],
     ),
     "publish_hub": (
@@ -746,6 +728,24 @@ SECTION_HUBS = {
                 "letter.manage",
                 "The yearly letter to owners after the year-end close.",
                 False,
+            ),
+            # D-LETTERS: letters to people and companies outside the owner list.
+            (
+                "Board letters",
+                "board_letters",
+                "email",
+                "letters.view",
+                "Write a letter, agree the wording, sign it here and mail it.",
+                True,
+            ),
+            # Documents to sign (D121): envelopes, standing acknowledgements.
+            (
+                "Signatures",
+                "signatures",
+                "signature",
+                "esign.view",
+                "Documents to sign and standing acknowledgments.",
+                True,
             ),
             # D140: the board checks each vendor review before it shows; the
             # manager reads the queue, never decides.
@@ -947,6 +947,10 @@ SECTIONS = [
             # Surveys tile is the same list filtered to surveys.
             ("Votes and surveys", "voting_manage", "vote", "vote.manage"),
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            # Letters and signing are what the board sends out, so they sit
+            # here and in the menu (owner 2026-12-22).
+            ("Board letters", "board_letters", "email", "letters.view"),
+            ("Signatures", "signatures", "signature", "esign.view"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the

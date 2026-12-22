@@ -224,7 +224,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Signatures (D121)
 
-**Where:** Board Mode → Association → **Signatures**. Board only. Feature: Electronic signatures (on by default).
+**Where:** Board Mode → Publish & decide → **Signatures**. Board only. Feature: Electronic signatures (on by default).
 
 1. **Send for signature**: a library PDF or an upload; signer lines by name (board members), office (today's holder), all board members or a committee's members. Warnings (an empty office, one person in two slots, no login) show before sending; "Send anyway" goes on. Any order or sequential; due date, message, and "share the signed copy with owners".
 2. **Signing**: only the login on that slot can open the signing page. The signer agrees to the consent text (ESIGN and PA UETA), types their full name as on file while signed in to their own account (no extra passkey or app check since D168; a fresh one, if there was one, is recorded), and checks the fingerprint. Or declines with a reason.
@@ -235,7 +235,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Board letters (D-LETTERS)
 
-**Where:** Board Mode → Association → **Board letters**. Board only (owners and the manager get Not found). Feature: Electronic signatures.
+**Where:** Board Mode → Publish & decide → **Board letters**. Board only (owners and the manager get Not found). Feature: Electronic signatures.
 
 1. **New letter**: recipient name and mailing address, subject, greeting, body, closing, an optional certified-mail line, and up to six signers (a board member by name or an office). **See it as printed** shows the PDF on the letterhead with the address in the envelope window.
 2. **Agree the wording**: other board members comment and press **Agree the wording of version N**. The writer of a version can't agree it alone (Settings → Approval rules, "Agree the wording of a board letter"). **Change the wording** after agreement makes a new version that needs agreeing again; old versions stay listed.
