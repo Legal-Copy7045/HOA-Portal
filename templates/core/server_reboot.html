@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Restart the server · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Restart the server</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Restart the server</div>
   <div class="page-head"><div><h1>Restart the server</h1>
     <p class="subtitle">Restarts the whole server, for kernel and security updates that need it. The portal only asks; the server's own agent does it and reports back here when the server is up again.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
@@ -19,7 +19,7 @@
         <label class="choice"><input type="radio" name="when" value="now" checked> Now</label>
         <label class="choice"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
       <div class="field"><label for="id_confirm">Type {{ spec.word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
-      <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
+      <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>
   </section>
   <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not restarted from here yet." %}</section>
