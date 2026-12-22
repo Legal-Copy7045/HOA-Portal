@@ -32,6 +32,7 @@ The portal can draft an agenda item's motion or full resolution with the AI, and
 
 ### Fixed
 
+- The Privacy policy link under the sign-in card is white, so it can be read on the background picture.
 - An owner's topic that is out for written consent can no longer be put on a meeting as well, and when it is declined, withdrawn or answered, the written consent ends with it. A topic whose written consent failed or lapsed can be voted on at the meeting it is put on.
 
 ### Security

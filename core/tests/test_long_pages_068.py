@@ -6,9 +6,12 @@ Presentation only: who may see or start anything is unchanged."""
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -355,3 +358,14 @@ def test_status_keeps_online_payments_on_the_page_without_finance(client, admin,
         reverse("sysadmin_area", args=["health"]) + "#health"
     )
     assert reverse("online_payments") not in response.content.decode()
+
+
+def test_the_link_under_the_sign_in_card_is_white_on_the_picture(client):
+    """Owner 2026-12-22: the Privacy policy link was dark on the background picture."""
+    page = client.get(reverse("account_login")).content.decode()
+    assert re.search(r'<p class="auth-foot">[^<]*<a href="[^"]*" data-testid="privacy-link">', page)
+    css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
+    for state in ("", ":visited", ":hover"):
+        assert re.search(
+            rf"\.auth\.has-bg \.auth-foot a{state}(?:,[^{{]*)? \{{ color: inherit; \}}", css
+        )

@@ -22349,3 +22349,4 @@ UNIT-39068: "governance/tests/test_motion_draft.py::test_a_topic_whose_consent_e
 UNIT-39069: "governance/tests/test_motion_draft.py::test_a_topic_whose_consent_ended_can_be_voted_on_at_the_meeting[failed]"
 UNIT-39070: "governance/tests/test_motion_draft.py::test_a_topic_closed_while_out_for_consent_ends_the_consent[declined]"
 UNIT-39071: "governance/tests/test_motion_draft.py::test_a_topic_closed_while_out_for_consent_ends_the_consent[withdrawn]"
+UNIT-39072: "core/tests/test_long_pages_068.py::test_the_link_under_the_sign_in_card_is_white_on_the_picture"

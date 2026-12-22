@@ -3287,7 +3287,7 @@ def _tell_requester_accepted(req, meeting) -> None:
 def _lock_topic(req) -> None:
     """Inside the transaction: the item's row lock, always taken before the request changes,
     then the request as it is now, so two answers at once never both count."""
-    _items().select_for_update(of=("self",)).get(pk=req.agenda_item_id)
+    AgendaItem.objects.unscoped("lock").select_for_update().get(pk=req.agenda_item_id)
     req.refresh_from_db()
     if req.state not in TOPIC_OPEN_STATES:
         raise AgendaError("This request has already been answered.")
