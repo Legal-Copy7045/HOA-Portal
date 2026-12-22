@@ -398,7 +398,7 @@
   steps: "After updating to 0.43.0: grep COMPOSE_FILE /opt/hoa-portal/.env; run the recreate; open the site; sudo docker inspect -f '{{json .NetworkSettings.Networks}}' on the cloudflared container; check System status."
   last: ""
 - key: restart the portal from system status
-  check: "As a sysadmin on the POC, System status -> Restart... asks for the password or passkey, shows the confirmation page, and Restart the portal now restarts web and worker within a minute or two; the page then shows Done with the result; a second restart within 10 minutes is refused; the tunnel keeps working (D91)."
+  check: "As a sysadmin on the POC, System status -> Restart... asks for the password or passkey, shows the confirmation page, and Restart the portal now restarts web and worker within a minute or two; the page then shows Done with the result; a second restart within 10 minutes is refused; the tunnel works (D91), started again only when it was stopped or a newer connector is installed."
   steps: "POC, signed in as the sysadmin; System status -> Restart...; confirm; refresh after a minute; try again at once; open the site from outside."
 - key: panel plus and icon buttons line up
   check: "On a desktop and a 390 px phone, the '+' box of 'File in a folder' on a document page (and every other disclosure panel) sits centred on the label's line, turns into '−' when open, and icon buttons such as 'Ask the board' show the icon and label on one centred line; the Getting started steps show the bold title with the description on its own line below; on Checks (To pay) and Records retention each row's checkbox can be ticked with a thumb (about 44x44); the setup wizard's percent boxes show '%' after them and the Common areas step saves with no areas."
@@ -1802,7 +1802,7 @@
   steps: "POC: two board members' inboxes (the test mailbox)."
   last: "not done yet"
 - key: "ses with a real account: keys saved, test email delivered and reported"
-  check: "On the test system a sysadmin enters the association's real Amazon SES values on Keys and connections (Test passes, showing sandbox or production and the quota, and sends nothing), chooses SES, and sends a test email from System status: it arrives with the branded HTML and the logo, System status shows Amazon SES (HTTP API), a last send and, within 10 minutes, a last read of delivery reports; the board got the key-change email. This also confirms the AWS request and answer shapes (MAN-750, 0.87.0)."
+  check: "On the test system a sysadmin enters the association's real Amazon SES values on Keys and connections (Test passes, showing sandbox or production and the quota, and sends nothing), chooses SES, and sends a test email from System status: it arrives with the branded HTML and the logo, System status shows Amazon SES (HTTP API), a last send and, within 10 minutes, a last read of delivery reports; the board got the key-change email. This also confirms the AWS request and answer shapes (MAN-750, 0.87.0). From 0.167.0, with ses:ApplyTrackingConfigurationOverrides in the policy and Test pressed again: the links in the test email start with the portal's own address, not awstrack.me, and System administration, Email names no missing permission."
   steps: "Test system with an SES account in the region chosen; sign in as a sysadmin with a passkey; Keys and connections > Amazon SES; then System status."
   last: "not done yet"
 - key: "ses domain verified: dkim, mail from spf and dmarc pass"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Restarts the portal's web server and background worker (System status ->
+# Restarts the portal's web server and background worker, and starts the tunnel
+# connector when it is stopped or a newer one is installed (System status ->
 # Restart the portal, decision D91). Run by the VM agent as the restart_app
 # server task (infra/poc/host-tasks.sh); safe to run by hand:
 #
@@ -51,7 +52,8 @@ for _ in $(seq 1 36); do
   sleep 5
 done
 
-"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null 2>&1 || true
+"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null 2>&1 \
+  || echo "WARNING: the tunnel connector could not be started; see docker compose logs cloudflared." >&2
 cloudflared_edge_only
 egress_firewall_refresh   # web may have been recreated (D101)
 

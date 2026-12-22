@@ -39,6 +39,7 @@ import base64
 import contextlib
 import json
 import logging
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -297,14 +298,18 @@ class TwilioVerify(Provider):
         # Twilio refused such a request a moment ago: it isn't asked again (one
         # call fewer while the person's row is locked, #444). Each check is
         # still asked on its own, so one approved since then is used at once.
-        if not cache.get(WHOLE_REFUSED_KEY):
+        # The end is kept in the value: reading an expired row deletes it, and it would
+        # stay locked for everyone during the calls below (0.167.0 review BUG-001).
+        if (cache.get(WHOLE_REFUSED_KEY) or 0) <= time.time():
             status, data = self._lookup(number, fields, params)
             if not _package_refused(status, data):
                 return status, data, ()
             # After the caller's transaction: the cache is a database table, and its
             # row would stay locked for everyone during the calls below (SIR-5102).
             transaction.on_commit(
-                lambda key=WHOLE_REFUSED_KEY: cache.set(key, True, WHOLE_REFUSED_SECONDS)
+                lambda key=WHOLE_REFUSED_KEY: cache.set(
+                    key, time.time() + WHOLE_REFUSED_SECONDS, timeout=None
+                )
             )
         optional = [key for key in fields if key in OPTIONAL_PACKAGES]
         merged: dict = {}

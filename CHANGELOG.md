@@ -36,7 +36,7 @@ Email sent through Amazon no longer has its links rewritten to follow clicks. Fi
 - Scanned documents: a later reading finds the searchable copy already filed, Read again never uses up the automatic tries, a line checked while a new reading is being saved is not lost, and a reading that is not kept leaves no files behind.
 - A board letter that is refused for signing leaves no file behind. When the malware scanner does not answer, the page says that nothing was sent.
 - Finish setting up counts only the steps that are not optional.
-- A Docker update is no longer undone because Cloudflare has an outage; the result says that the tunnel could not be checked. A weekly update that has never run is reported as late.
+- A Docker update is no longer undone when the server can't reach Cloudflare; the result says that the tunnel could not be checked. A weekly update that has never run is reported as late.
 - A dispute of a vote recorded by phone is either in the PDF record of the decision or noted after it.
 - Figures in a board letter's facts are no longer taken for phone numbers.
 - A wrong clock on the server no longer stops the page Updates and restarts from opening.
@@ -45,12 +45,12 @@ Email sent through Amazon no longer has its links rewritten to follow clicks. Fi
 
 - Removing passwords while the message hold is on keeps the password of anyone whose only other way in is an emailed code that the hold keeps back.
 - Reports of canceled passkey sign-ins have a daily limit for everyone together, besides the one for each address.
-- Opening the check page of a scanned document is recorded in the audit log.
+- Opening the check page of a scanned document, or one of its page pictures, is recorded in the audit log and shows in the document's access history.
 - An approval by a sole board member on their own matter is recorded only when the step goes ahead, for payout checks and for matching an owner's deposit.
 
 ### Maintenance
 
-- The prepared test database is built apart from pull requests' files, and one made on GitHub's machines is never used on the project's own build machine, nor the other way round.
+- The prepared test database is built apart from pull requests' files, and a pull request's own copy is used only on the kind of machine that made it.
 - A review that ends after a newer change was pushed no longer cancels that change's checks.
 - Tests that start in the last half hour of the day, and very large changed test files, run in the right order.
 

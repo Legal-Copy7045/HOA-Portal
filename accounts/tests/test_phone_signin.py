@@ -672,6 +672,15 @@ def test_a_lookup_refused_as_a_whole_is_not_asked_again_for_a_few_minutes(
         twilio_verify.TwilioVerify, "_request", lambda self, url, data=None: answers.pop(0)
     )
     assert client.lookup(NUMBER).code == "sim_swap" and answers == []
+    # Once the few minutes are over it is asked as a whole again; the kept row never
+    # expires by itself (reading an expired one deletes and locks it, BUG-001).
+    from django.core.cache import cache
+
+    assert cache.get(twilio_verify.WHOLE_REFUSED_KEY) > time.time()
+    cache.set(twilio_verify.WHOLE_REFUSED_KEY, time.time() - 1, timeout=None)
+    client, asked = _lookup_client(monkeypatch, settings, [(200, mobile)])
+    client.lookup(NUMBER)
+    assert len(asked) == 1
 
 
 def test_the_keys_test_reads_each_check_from_twilio(monkeypatch, settings):

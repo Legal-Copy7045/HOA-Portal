@@ -329,8 +329,7 @@ def check():
     if info["paused"]:
         return False, (
             "The weekly update of the container engine and intrusion monitoring is paused on the "
-            "server (the file /etc/hoa-portal/host-updates-paused). Whoever paused it removes "
-            "that file to go on."
+            "server. Whoever paused it can start it again."
         )
     if info["weekly_late"]:
         return False, (

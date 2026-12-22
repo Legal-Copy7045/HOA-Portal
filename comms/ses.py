@@ -55,6 +55,7 @@ import datetime
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -385,14 +386,16 @@ def tracking_refused() -> bool:
     the permission (the setup guide's policy names it)."""
     from django.core.cache import cache
 
-    return bool(cache.get(TRACKING_REFUSED_KEY))
+    # The end is kept in the value: reading an expired row of the database cache deletes
+    # it, which locks it for every other sender until this transaction ends (BUG-001).
+    return (cache.get(TRACKING_REFUSED_KEY) or 0) > time.time()
 
 
 def _note_tracking_refused(refused: bool) -> None:
     from django.core.cache import cache
 
     if refused:
-        cache.set(TRACKING_REFUSED_KEY, True, TRACKING_REFUSED_SECONDS)
+        cache.set(TRACKING_REFUSED_KEY, time.time() + TRACKING_REFUSED_SECONDS, timeout=None)
     else:
         cache.delete(TRACKING_REFUSED_KEY)
 

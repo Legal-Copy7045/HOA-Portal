@@ -73,7 +73,8 @@ RESTART_CONFIRM_TEXT = (
     "The portal's web server and background worker are stopped and started again "
     "(with both compose files, so the tunnel keeps reaching the site). Everyone is "
     "unavailable for up to a minute; anything being typed into a form at that moment "
-    "may need to be sent again. The database, files, scanner and tunnel keep running."
+    "may need to be sent again. The database, files and scanner keep "
+    "running, and the tunnel too, unless a newer connector is waiting to start."
 )
 
 
