@@ -113,6 +113,9 @@ def test_the_verb_before_a_name_is_not_part_of_it():
 def test_a_lead_is_taken_off_and_a_sentence_kept():
     assert motion_draft._clause("RESOLVED, That the Board pays.") == "the Board pays"
     assert motion_draft._clause("That contract ended.") == "That contract ended"
+    assert motion_draft._clause("Therefore, the Board pays.") == "the Board pays"
+    assert motion_draft._clause("The Board resolves to approve it.") == "approve it"
+    assert motion_draft._action("The Board adopts the plan and pays $9") == ""
 
 
 def test_the_plain_form_blanks_what_the_board_did_not_give(live_w, usable):  # noqa: F811

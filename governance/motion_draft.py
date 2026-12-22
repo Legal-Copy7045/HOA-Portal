@@ -102,7 +102,8 @@ ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
 # with its capital and no lead before it starts a sentence ("That contract ended"), and stays.
 LEAD = re.compile(
     r"^\s*(?:whereas\b[\s,:]*(?:that\s+)?|(?:now\b[\s,]*)?(?:therefore\b[\s,]*)?(?:be\s+it\s+)?"
-    r"(?:further\s+)?resolved\b[\s,:]*(?:that\s+)?)?(?-i:that\s+)?",
+    r"(?:further\s+)?resolved\b[\s,:]*(?:that\s+)?|(?:now\b[\s,]*)?therefore\b[\s,]*)?(?-i:that\s+)?"
+    r"(?:the\s+board(?:\s+of\s+directors)?\s+resolves\s+(?:to|that)\s+)?",
     re.I,
 )
 # What a board does, as "The Board approves" and as the action "Approve". Only these are ever
@@ -300,7 +301,11 @@ def _action(decision: str) -> str:
     verb = VERBS.get(m.group(1).lower()) if m else None
     if not verb:
         return ""
-    return verb + AND_DOES.sub(lambda a: a.group(1) + VERBS[a.group(2)], decision[m.end() :])
+    rest = AND_DOES.sub(lambda a: a.group(1) + VERBS[a.group(2)], decision[m.end() :])
+    # "and pays ...": it may be a noun ("and repairs"), so the sentence stays as written.
+    if any(w.lower() in VERBS for w in re.findall(r"\band\s+(\w+)", rest)):
+        return ""
+    return verb + rest
 
 
 def _build(reasons: list[str], decisions: list[str]) -> str:

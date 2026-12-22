@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-l5fvg2",
- "reviewed_commit": "eadab5a5907007c0a81ed1853e99e6992b0f7a0f",
- "reviewed_at": "2026-12-22 18:45 UTC",
+ "reviewed_commit": "4aad6ebb2be011b4bb60c7e09d8c9d8826b3fef2",
+ "reviewed_at": "2026-12-22 19:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -199,8 +199,11 @@
    "severity": "low",
    "title": "_action garbles 'The Board ...' decisions whose next word is not a plain verb, or that have a second verb",
    "file": "governance/motion_draft.py",
-   "line": 222,
+   "line": 177,
    "outcome": "fixed",
+   "history": [
+    "fixed: Fixed on this branch, with a test"
+   ],
    "note": "Fixed on this branch, with a test"
   },
   {
@@ -227,6 +230,15 @@
    "title": "An amount or year the draft dropped is not listed when it is the end or start of another one in the draft",
    "file": "governance/motion_draft.py",
    "line": 358,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A 'Therefore,' or 'The Board resolves to ...' the AI writes anyway is doubled with the portal's own lead",
+   "file": "governance/motion_draft.py",
+   "line": 103,
    "outcome": "fixed",
    "note": "Fixed on this branch, with a test"
   }
