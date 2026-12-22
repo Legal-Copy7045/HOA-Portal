@@ -21,7 +21,7 @@
     <h2>{% icon "check" %} The file checks clean</h2>
     <p>{{ result.homes }} home{{ result.homes|pluralize }}: <strong>{{ result.owed_cents|cents }}</strong> owed and <strong>{{ result.prepaid_cents|cents }}</strong> paid ahead, as of {{ checked.as_of }}. Send it, and a different board member posts it.</p>
     {% if own_left_out %}<p class="small" data-testid="opening-import-own-left-out">{% icon "info" %} Your own home{{ own_left_out|pluralize }} ({{ own_left_out|join:", " }}) {{ own_left_out|pluralize:"is,are" }} left out: a different board member checks this file again and loads {{ own_left_out|pluralize:"it,them" }}.</p>{% endif %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="send">
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="send"><input type="hidden" name="draft" value="{{ checked.draft }}">
       <label>Citation (the board resolution that loads these balances) <input type="text" name="citation" maxlength="120" required data-testid="opening-import-citation"></label>
       <div class="form-actions"><button type="submit" data-testid="opening-import-send-button">Send for a second board member</button></div>
     </form>

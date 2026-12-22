@@ -674,12 +674,16 @@ def ledger_home(request):
         auto["reason_text"] = missed["reason_text"] if missed else ""
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month.
-    month_options = services.assessment_months(today)
     default_period = f"{next_month:%Y-%m}"
     from ledger import go_live
 
-    # Months before the portal's first charge are never posted (G3): never
-    # the default (release stand-in SIR-506; posting one is refused anyway).
+    # Months before the portal's first charge are never posted (G3): not
+    # offered (#452; posting one is refused anyway), unless already posted.
+    month_options = [
+        m
+        for m in services.assessment_months(today)
+        if m["posted"] or not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
+    ]
     open_months = [
         m["value"]
         for m in month_options
@@ -691,6 +695,8 @@ def ledger_home(request):
         default_period = later[0] if later else (open_months[-1] if open_months else "")
     # The amount in effect for the month shown (D149): each option names its own.
     shown = auto["period"] if auto is not None else default_period
+    if not default_period and go_live.before_first_charge():
+        shown = f"{go_live.first_charge_on():%Y-%m}"
     dues = services.dues_amount_for_period(shown) if shown else 0
     if not dues:
         dues = max((m["amount_cents"] for m in month_options), default=0)
@@ -712,6 +718,10 @@ def ledger_home(request):
             "total_credit": -sum(v for v in bal.values() if v < 0),
             "default_period": default_period,
             "month_options": month_options,
+            # Only while its month is not offered yet (SIR-507).
+            "first_charge_on": go_live.before_first_charge()
+            if shown not in {m["value"] for m in month_options}
+            else None,
             "auto_post": auto_post,
             "auto": auto,
             "can_change_settings": policy.can(request.user, "community.manage_rules"),
@@ -761,6 +771,7 @@ def lot_ledger(request, pk):
     page = paginate(request, entries[::-1], LEDGER_PAGE_SIZE)
     # D-REFUND-REQUEST: "Refund this payment" on an online payment, and the
     # home's refund requests (the board's; payments.manage asks).
+    from payments import pay_codes
     from payments import services as payment_services
 
     refundable = (
@@ -791,6 +802,7 @@ def lot_ledger(request, pk):
         {
             "lot": lot,
             "waiting_reversals": waiting_reversals,
+            "pay_codes_working": 0 if own else pay_codes.working_count(request.user, lot),
             "refund_requests": payment_services.refund_requests_for_lot(request.user, lot.pk),
             "waiting_reversal_entry_ids": {r.entry_id for r in waiting_reversals},
             "credit_is_proposal": not policy.can(request.user, "ledger.credit_owner"),
@@ -984,6 +996,15 @@ def lot_ledger_action(request, pk, action):
             lambda: services.check_move_notice(notice, actor=actor, request=request),
             "Moved entries marked checked.",
         )
+    elif action == "cancelpaycodes":
+        from payments import pay_codes
+
+        if pay_codes.cancel_all(actor, lot, request=request):
+            messages.success(
+                request, "Pay codes canceled. This home's next statement brings a new one."
+            )
+        else:
+            messages.info(request, "No pay code of this home works now. Nothing to cancel.")
     elif action == "collection":
         # "Open collection case": go to the lot's open case, creating it if
         # there is none yet.

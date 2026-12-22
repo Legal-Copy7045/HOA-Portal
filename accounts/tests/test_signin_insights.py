@@ -230,7 +230,8 @@ def test_system_administration_has_the_card(admin):
 # --- passkey canceled ----------------------------------------------------------------------
 
 
-def test_a_canceled_passkey_is_counted_with_the_country_only():
+def test_a_canceled_passkey_is_counted_with_the_country_only(settings):
+    settings.TRUSTED_PROXY_CIDRS = ["127.0.0.0/8"]
     c = Client(enforce_csrf_checks=False)
     r = c.post(reverse("passkey_canceled"), HTTP_CF_IPCOUNTRY="GB")
     assert r.status_code == 204
@@ -372,3 +373,17 @@ def test_an_unknown_choice_changes_nothing(admin):
     _client(admin).post(reverse("password_purge"), {"who": "99999"})
     assert User.objects.get(pk=target.pk).has_usable_password()
     assert not AuditEvent.objects.filter(action="password.removed").exists()
+
+
+@pytest.mark.parametrize(("proxy", "kept"), [("127.0.0.1", True), ("203.0.113.9", False)])
+def test_the_country_is_read_only_behind_the_trusted_proxy(settings, proxy, kept):
+    """#446 SEC-004: a visitor reaching the portal another way can't choose it."""
+    from django.test import RequestFactory
+
+    from accounts.signals import country
+    from core.net import TrustedProxyMiddleware
+
+    settings.TRUSTED_PROXY_CIDRS = ["127.0.0.0/8"]
+    request = RequestFactory().get("/", HTTP_CF_IPCOUNTRY="US", REMOTE_ADDR=proxy)
+    TrustedProxyMiddleware(lambda r: None)(request)
+    assert country(request) == ({"country": "US"} if kept else {})

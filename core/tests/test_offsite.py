@@ -210,6 +210,10 @@ def test_the_drill_records_itself_on_the_live_portal_only_when_signed():
     assert drill.index("Restore drill passed") < record
     assert drill.rindex("${#VERIFY_ARGS[@]} -eq 0", 0, record) > drill.index("Restore drill passed")
     assert "-f docker-compose.tunnel.yml" in drill[drill.rindex("LIVE=(", 0, record) : record]
+    # Not recorded by a running portal: the task fails instead of looking done
+    # (#456); with the portal down there is nothing to record it in.
+    assert "ps -q --status running web" in drill[:record]
+    assert "exit 1" in drill[record:] and "could not be recorded" in drill[record:]
 
 
 def test_scripts_record_backups_and_drill_from_offsite():

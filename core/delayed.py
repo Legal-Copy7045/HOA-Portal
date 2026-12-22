@@ -428,7 +428,8 @@ def agree(action, *, actor, request=None):
             )
         alone = True
     if _sensitive(action.kind) and (request is None or not _fresh(action.kind, request)):
-        raise DelayedError(fresh_mfa.refusal(request))
+        seconds = approval_rules.fresh_seconds(key, request) if key else None
+        raise DelayedError(fresh_mfa.refusal(request, seconds=seconds))
     alone = alone or _alone(action.kind, actor, request)
     try:
         with transaction.atomic():

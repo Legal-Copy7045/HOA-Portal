@@ -388,7 +388,7 @@ def test_the_one_off_statement_email_has_no_signed_in_links_without_a_login(mail
     casey, morgan = by_to["casey.m@example.com"], by_to["morgan.f@example.com"]
     for path in ("/my/account", "/my/profile", "my_account", "my_profile"):
         assert path not in casey
-    assert "ask the association for an invitation" in casey
+    assert "Set up your portal account" in casey
     assert "To get them by mail again, contact the association" in casey
     assert "See your account online:" in morgan and "My profile" in morgan
 

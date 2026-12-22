@@ -132,6 +132,7 @@ def _recipients(lot: Lot):
         # D44: an owner's own postal address (structured, else one typed
         # before D44), else the home's address.
         from community.services import home_mailing_address, postal_address
+        from ledger.accounts import current_account_id
 
         mailing = ""
         for p in people:
@@ -139,7 +140,8 @@ def _recipients(lot: Lot):
             if source in ("structured", "old"):
                 mailing = address
                 break
-        account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, also once a later sale is on record (0.161 review SEC-003).
+        account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"
     address = mailing or home_mailing_address(lot)
@@ -211,6 +213,15 @@ def _activity_text(entry, online: dict[int, str] | None = None) -> str:
     return _one_line(text)
 
 
+def _online_from() -> str:
+    """What a statement made before the portal takes any money adds to "Pay
+    online": the first day it does (#457 SIR-536); "" from then on."""
+    from ledger import go_live
+
+    first = go_live.before_first_charge()
+    return f" from {first:%B} {first.day}, {first.year}" if first else ""
+
+
 def _pay_online(lot: Lot):
     """The "Pay online" QR block, or None when online payments are not
     usable or the site address is unknown (D43)."""
@@ -225,7 +236,7 @@ def _pay_online(lot: Lot):
     return pdf.QrBlock(
         matrix(url),
         caption=(
-            "**Pay online: the quickest way to pay**",
+            f"**Pay online{_online_from()}: the quickest way to pay**",
             f"Scan the code, or sign in at {pdf.portal_address()} and open My account.",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
             "Card payments usually clear within a day, bank transfers within a few business days.",
@@ -251,7 +262,7 @@ def _pay_code_block(lot: Lot, account: int | None = None):
     return pdf.QrBlock(
         matrix(pay_codes.open_url(raw)),
         caption=(
-            "**Pay online: no sign-in needed**",
+            f"**Pay online{_online_from()}: no sign-in needed**",
             f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
             f"**{format_code(raw)}**.",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
@@ -275,9 +286,9 @@ def _pay_page_block():
     return pdf.QrBlock(
         matrix(pay_codes.entry_url()),
         caption=(
-            "**Pay online: no sign-in needed**",
+            f"**Pay online{_online_from()}: no sign-in needed**",
             f"Scan the code, or go to {pdf.short_address(pay_codes.entry_url())} and type "
-            f"the pay code from a mailed statement. {ask}",
+            f"the pay code from your latest statement or statement email. {ask}",
             f"Pay {ONLINE_METHODS}. {fee_summary()}",
         ),
     )
@@ -330,7 +341,7 @@ def _no_check_how_to_pay(profile) -> str:
 
     if online_payments_enabled():
         return (
-            f"**Pay online:** go to {pdf.portal_address()}, sign in and open "
+            f"**Pay online{_online_from()}:** go to {pdf.portal_address()}, sign in and open "
             f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()

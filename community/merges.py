@@ -601,6 +601,19 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     return moved
 
 
+def _refresh_closings(dup: Person, keeper: Person, actor, request) -> None:
+    """The closing dates of the homes' accounts follow the moved ownerships."""
+    from community.services import refresh_account_closings
+
+    # Held now, or ended by the merge itself (today, or on the day they begin).
+    ids = set(
+        Ownership.objects.filter(person__in=[dup, keeper])
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=today()))
+        .values_list("account_id", flat=True)
+    )
+    refresh_account_closings(ids, actor=actor, request=request)
+
+
 def _move_back(merge: PersonMerge, actor) -> list[dict]:
     """Undo exactly what ``merge`` moved, by new records: what the keeper
     still holds from the merge goes back to the duplicate; anything since
@@ -613,14 +626,19 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
         kind, old, new = item.get("kind"), item.get("from"), item.get("to")
         if kind == "ownership":
             o = Ownership.objects.get(pk=old)
-            still = True
+            still, planned = True, None
             if new:
                 row = Ownership.objects.get(pk=new)
                 still = row.end_date is None or row.end_date > on
                 if still:
+                    planned = row.end_date  # a sale already recorded ahead stays
                     Ownership.objects.filter(pk=new).update(end_date=max(on, row.start_date))
             else:
-                still = _open(Ownership.objects.filter(person=keeper, lot_id=o.lot_id)).exists()
+                held = _open(Ownership.objects.filter(person=keeper, lot_id=o.lot_id))
+                row = held.order_by("-start_date").first()
+                still = row is not None
+                # Beside the co-owner they were: a sale on record ends both.
+                planned = row.end_date if row else None
             if still:
                 restored = _create(
                     Ownership,
@@ -629,6 +647,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                     account_id=o.account_id,
                     ownership_type=o.ownership_type,
                     start_date=max(o.end_date or on, o.start_date),
+                    end_date=planned,
                     recorded_by=by,
                 )
                 back.append({"kind": kind, "from": new, "to": restored.pk})
@@ -636,8 +655,10 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
             c = AccountContact.objects.get(pk=old)
             if new and not _open(AccountContact.objects.filter(pk=new)).exists():
                 continue
+            planned = None
             if new:
                 row = AccountContact.objects.get(pk=new)
+                planned = row.end_date
                 AccountContact.objects.filter(pk=new).update(end_date=max(on, row.start_date))
             start = max(on, c.end_date or on)
             restored = _create(
@@ -646,6 +667,7 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                 person=dup,
                 kind=c.kind,
                 start_date=start,
+                end_date=planned,
                 recorded_by=by,
             )
             back.append({"kind": kind, "from": new, "to": restored.pk})
@@ -790,6 +812,7 @@ def _do_merge(dup_pk, keeper_pk, *, actor, request, how, proposal=None) -> Perso
                 "the merge."
             )
         moved = _move_items(dup, keeper, actor)
+        _refresh_closings(dup, keeper, actor, request)
         Person.objects.filter(pk=dup.pk).update(merged_into=keeper, merged_at=timezone.now())
         row = PersonMerge.objects.create(
             action=MergeAction.MERGE,
@@ -845,6 +868,7 @@ def _do_unmerge(merge_pk, *, actor, request, how, proposal=None) -> PersonMerge:
             raise MergeError(words)
         lock(Person, *sorted([merge.duplicate_id, merge.keeper_id]))
         back = _move_back(merge, actor)
+        _refresh_closings(merge.duplicate, merge.keeper, actor, request)
         Person.objects.filter(pk=merge.duplicate_id).update(merged_into=None, merged_at=None)
         row = PersonMerge.objects.create(
             action=MergeAction.UNMERGE,

@@ -129,6 +129,7 @@ def _check_fresh(request) -> None:
                 request,
                 "Confirm it's you again with your passkey or authenticator app: nothing was "
                 f"saved. The check lasts {fresh_mfa.window_words(request)}.",
+                seconds=approval_rules.fresh_seconds(RULE),
             )
         )
 

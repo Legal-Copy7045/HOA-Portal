@@ -1145,7 +1145,13 @@ def feature_settings(request):
 
                 messages.info(request, str(features.FreshCheckNeeded()))
                 return fresh_mfa.resume_prompt(request, reverse("setup_step", args=["features"]))
-            proposal = features.set_feature(key, on, actor=request.user, request=request)
+            try:
+                proposal = features.set_feature(key, on, actor=request.user, request=request)
+            except features.FreshCheckNeeded as exc:  # it went stale just now (#456)
+                from core import fresh_mfa
+
+                messages.info(request, str(exc))
+                return fresh_mfa.resume_prompt(request, reverse("setup_step", args=["features"]))
             label = features.BY_KEY[key].label
             if proposal is not None:  # review BUG-005: a second board member agrees first
                 messages.info(

@@ -230,6 +230,7 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
                         request,
                         "Keeping fewer backups than the defaults needs a fresh check: confirm "
                         "it's you with your passkey or authenticator app, then save again.",
+                        seconds=approval_rules.fresh_seconds(RULE),
                     )
                 )
             if pending_lowering() is not None:

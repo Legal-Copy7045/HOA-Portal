@@ -610,16 +610,19 @@ FEATURES: list[Feature] = [
     # exception to "no anonymous page" for paying one home's amount due.
     _f(
         "statement_pay_codes",
-        "Pay codes on paper statements",
-        "Each paper statement for a home where no owner has a login carries a new "
-        "16-character pay code and a QR code. Anyone holding the statement can pay that "
+        "Pay codes on statements",
+        "Each statement mailed or emailed to a home where no owner has a login carries a new "
+        "16-character pay code, with a QR code on paper and a link in the email. Anyone "
+        "holding the statement or reading the email can pay that "
         "home's amount due online without signing in, at the pay page the statement names: "
         "the page shows the home and the amount "
         "only, never history, and offers bank, debit or credit as usual. Autopay "
         "and saved banks still need an account, and the page offers to make one (it lists "
         "the home's owners without a login by first name and last initial, with part of "
         "the email hidden behind dots when two read the same). A code "
-        "works for the days set under Online payments. Needs online payments.",
+        "works for the days set under Online payments, and stops when an owner signs up, "
+        "when someone leaves the home's account, or when the board cancels it on the home's "
+        "account page. Needs online payments.",
         {"pay_code", "pay_code_open", "pay_guest", "pay_guest_return", "pay_guest_account"},
         default=False,
     ),

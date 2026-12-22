@@ -6,13 +6,14 @@ never typed twice, and no page says a code went where it didn't."""
 # ruff: noqa: F811 - pytest fixtures imported by name
 
 import datetime
+import html
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts import phone_signin, twilio_verify
-from accounts.models import PhoneSignIn
+from accounts.models import PhoneCodeEvent, PhoneCodeEventKind, PhoneSignIn
 from accounts.tests.test_phone_signin import (  # noqa: F401 - fixtures
     CODE,
     NUMBER,
@@ -81,8 +82,67 @@ def test_the_new_number_is_never_typed_twice(client, owner, fake):
     assert row.usable_from > timezone.now() + datetime.timedelta(hours=23)
 
 
-def test_within_the_minute_the_number_waits_filled_in(client, owner, fake):
+def _confirm_first(client):
+    return client.post(
+        reverse(RECHECK), {"action": "verify", "code": CODE, "next": reverse(SETUP)}, follow=True
+    )
+
+
+def test_the_second_code_goes_at_once_after_the_first_is_confirmed(client, owner, fake):
     _ask(client)
+    response = _confirm_first(client)  # no wait
+    assert response.redirect_chain[-1][0] == reverse(CONFIRM)
+    assert fake.sent == [(NUMBER, "sms"), (OTHER, "sms")]
+    assert 'name="code"' in response.content.decode()
+
+
+def test_the_wait_is_skipped_once_only(client, owner, fake):
+    _ask(client)
+    _confirm_first(client)
+    page = _ask(client).content.decode()  # asking again at once: the wait stands
+    assert phone_signin.WORDS["cooldown"] in html.unescape(page)
+    assert len(fake.sent) == 2
+
+
+def test_a_wrong_first_code_skips_no_wait(client, owner, fake):
+    _ask(client)
+    client.post(reverse(RECHECK), {"action": "verify", "code": "000000", "next": reverse(SETUP)})
+    client.post(reverse(RECHECK), {"action": "send", "channel": "sms", "next": reverse(SETUP)})
+    assert fake.sent == [(NUMBER, "sms")]
+
+
+def test_the_hourly_limit_still_stops_the_second_code(client, owner, fake):
+    _ask(client)
+    with system_access("t"):
+        for _ in range(2):
+            PhoneCodeEvent.objects.create(
+                user=owner,
+                kind=PhoneCodeEventKind.SENT,
+                at=timezone.now() - datetime.timedelta(minutes=30),
+            )
+    page = html.unescape(_confirm_first(client).content.decode())
+    assert fake.sent == [(NUMBER, "sms")]
+    assert "Too many codes were asked for" in page
+    assert f'value="{phones.display(OTHER)}"' in page
+
+
+def test_within_the_minute_the_number_waits_filled_in(client, owner, fake, monkeypatch):
+    """Another code went out after the one just typed back (a sign-in on another
+    device): the wait stands, and the new number is still filled in."""
+    with system_access("t"):
+        PhoneCodeEvent.objects.filter(user=owner).delete()  # room under the hourly limit
+    _ask(client)
+    real = phone_signin.check_reconfirm_code
+
+    def confirmed_then_another_send(user, code, *, request):
+        ok = real(user, code, request=request)
+        with system_access("t"):
+            PhoneCodeEvent.objects.create(
+                user=user, kind=PhoneCodeEventKind.SENT, at=timezone.now()
+            )
+        return ok
+
+    monkeypatch.setattr(phone_signin, "check_reconfirm_code", confirmed_then_another_send)
     response = client.post(
         reverse(RECHECK), {"action": "verify", "code": CODE, "next": reverse(SETUP)}, follow=True
     )

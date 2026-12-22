@@ -48,7 +48,7 @@
   match: ["^unit:ledger/tests/test_statement_layout\\.py::test_(new_charges_alone_leave_out|a_payment_a_brought_forward)"]
 - feature: "Refunds and returns of moved or re-made payments, pay-code pages with no answer, look-alike owner names, failure email links, autopay after a recorded sale (stand-in review of catch-up part 3)"
   since: "0.159"
-  match: ["^unit:payments/tests/test_refund_receipt\\.py::test_(a_failed_refund_that_was_made_again|a_bank_return_reverses_the_copy)", "^unit:payments/tests/test_pay_codes\\.py::test_(an_older_page_with_no_answer|two_owners_with_the_same_short|a_failure_email_never_links|autopay_is_refused_before)"]
+  match: ["^unit:payments/tests/test_refund_receipt\\.py::test_(a_failed_refund_that_was_made_again|a_bank_return_reverses_the_copy)", "^unit:payments/tests/test_pay_codes\\.py::test_(an_older_page_with_no_answer|two_owners_with_the_same_short|a_failure_email_never_links|yearly_autopay_is_refused_before)"]
 - feature: "Moved online payments count as online on the account they moved to: never cash to deposit, their refund receipt opens for that account's owner, an alert is the own matter of both accounts; a pay page closes when the amount due changed while it was made; Acorn's \"never\" stays a refusal (0.159 release review)"
   since: "0.159"
   match: ["^unit:payments/tests/test_refund_receipt\\.py::test_a_moved_", "^unit:payments/tests/test_pay_codes\\.py::test_a_payment_recorded_while", "^unit:community/tests/test_acorn_approval\\.py::test_a_never_stays"]

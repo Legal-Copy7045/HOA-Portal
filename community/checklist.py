@@ -551,10 +551,12 @@ def _autopay_offer(user, roles, request) -> tuple[list, bool] | None:
         return None
     from community.models import Account
     from core.scoping import system_access
+    from ledger.accounts import current_account_id
     from payments.models import AutopaySetup, SetupState
 
     with system_access("own checklist autopay"):
-        accounts = list(Account.objects.filter(lot_id__in=lots, closed_on__isnull=True))
+        # The accounts open today, never a planned sale's next one (SIR-1505).
+        accounts = list(Account.objects.filter(pk__in=[current_account_id(pk) for pk in lots]))
         # A bank account waiting for its verification counts as set up (stand-in SIR-501:
         # "Autopay: Being set up" elsewhere; asking again would start a second set-up).
         waiting = AutopaySetup.objects.filter(

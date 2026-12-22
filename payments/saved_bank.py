@@ -273,7 +273,7 @@ def _keep(checkout: PendingCheckout, details: dict) -> SavedBankEvent | None:
     pm_id = details["payment_method_id"]
     with transaction.atomic():
         account = Account.objects.select_for_update().filter(pk=checkout.account_id).first()
-        if account is None or account.closed_on is not None:
+        if account is None or not account.is_active:
             # Sold while the payment was on its way: nothing carries over.
             _not_saved(checkout, "account_closed")
             transaction.on_commit(lambda: _detach(pm_id, account_id=checkout.account_id))
@@ -466,12 +466,12 @@ def remove(user, lot, *, request=None) -> None:
 @internal("saved bank ownership ended")
 def ownership_changed(lot_id: int) -> int:
     """A sale or ended ownership: every closed account's saved bank ends and
-    is detached at Stripe. Accounts are per ownership period, so a buyer
+    is detached at Stripe, on the day of the sale. Accounts are per ownership period, so a buyer
     never sees or uses the seller's."""
     from community.models import Account
 
     count = 0
-    for account in Account.objects.filter(lot_id=lot_id, closed_on__isnull=False):
+    for account in Account.objects.filter(lot_id=lot_id, closed_on__lte=timezone.localdate()):
         with transaction.atomic():
             event = current(account.pk)
             if event is not None:
@@ -778,7 +778,8 @@ def _still_current(checkout: PendingCheckout) -> bool:
     account is still open (security review SB-3)."""
     from community.models import Account
 
-    open_account = Account.objects.filter(pk=checkout.account_id, closed_on__isnull=True).exists()
+    account = Account.objects.filter(pk=checkout.account_id).first()
+    open_account = account is not None and account.is_active
     kept = current(checkout.account_id) if checkout.account_id else None
     return open_account and kept is not None and kept.pk == checkout.saved_bank_id
 

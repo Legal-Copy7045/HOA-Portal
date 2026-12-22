@@ -11,6 +11,46 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.161.0 — 2026-12-22
+
+What must be right before owners sign up and before the first portal charge: a home's account periods, yearly automatic payments, sales recorded ahead, and pay codes in statement emails.
+
+### Added
+
+- Statement emails to a home where no owner has a login carry a pay code and a Pay online button when Pay codes on statements is on, with a Set up my account button that leads to the sign-up page. The feature stays off until the board turns it on.
+- A board member can cancel a home's pay codes on the home's account page. The next statement brings a new code.
+
+### Changed
+
+- Pay codes stop working when an owner of the home signs up, when an owner or contact leaves the home's account, and when the board changes an email address that may have received one.
+- A sale recorded ahead leaves the seller's monthly automatic payments running until the day of the sale. No yearly payment is taken, and the payer is told.
+- Before the first portal charge, pages, statements, their cover letters and emails say from which day to pay online instead of offering a payment that the portal does not take yet.
+- Months before the first portal charge are no longer offered when posting monthly charges.
+- When a member changes the phone number for sign-in codes, the code to the new number goes out as soon as the first code is confirmed, without the one-minute wait.
+
+### Fixed
+
+- A home's account closes on the day its last owner leaves, in whatever order the dates are recorded. A planned sale that falls through gives the sellers their account back.
+- A contact removed while a transfer is being recorded stays removed.
+- Closing owner sign-ups and agreeing to open them at the same moment no longer block each other.
+- Yearly automatic payments: a failed or unsent try, a changed payment method, a board pause and a late first charge day no longer charge a month twice or skip one.
+- An automatic payment stays with the set-up it was made under when the due day changes.
+- A returned yearly bank payment no longer counts its months as paid, and a seller is not charged for a special assessment installment due after the sale.
+- A sale dated before a later sale that is already recorded is refused, instead of putting two sets of owners on one account.
+- Before a planned sale, the seller's statement shows the seller's account number, not the buyer's.
+- Opening balances match the full address, and files checked in two tabs are kept apart.
+- When a sign-in check becomes too old midway through a change, the page asks for it again and keeps the change.
+- An invitation is no longer offered from a pay code to an address that bounces.
+
+### Security
+
+- An action from an executive session on a public item is withheld from the board member recused from that item.
+- Sign-in insights read a visitor's country only from the trusted proxy.
+
+### Maintenance
+
+- The server's restore drill reports a failure when its result cannot be recorded on the running portal.
+
 ## 0.160.0 — 2026-12-22
 
 A PDF record of an adopted board decision that can be checked against the portal, and a clearer way to change a phone number.

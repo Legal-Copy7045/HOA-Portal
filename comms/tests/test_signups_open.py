@@ -440,3 +440,57 @@ def test_canceling_a_waiting_ask_says_sign_ups_stay_closed(client, production, p
     assert "Canceled: sign-ups stay closed." in page
     assert "held again" not in page
     assert signups.pending() is None and not mailhold.signups_open()
+
+
+@pytest.mark.parametrize("how", ["close", "switch_on", "ensure_on"])
+def test_the_proposal_is_locked_before_the_hold(production, people, how):
+    """#440 SIR-1153: an agreement locks the proposal, then the hold; closing
+    takes them in the same order, so the two never wait for each other."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    signups.propose_open(actor=people["a"], request=fresh(people["a"]))
+    if how != "close":
+        MailHold.objects.update(on=False)
+    with CaptureQueriesContext(connection) as queries:
+        if how == "close":
+            signups.close(actor=people["b"])
+        else:  # ensure_on: Make this the production site (SIR-1003)
+            getattr(mailhold, how)(actor=people["b"])
+    sql = [q["sql"] for q in queries]
+    advisory = next(i for i, q in enumerate(sql) if "pg_advisory_xact_lock" in q)
+    row = next(i for i, q in enumerate(sql) if "FOR UPDATE" in q and "mailhold" in q)
+    assert advisory < row
+    assert signups.pending() is None
+
+
+@pytest.mark.parametrize("how", ["close", "switch_on"])
+def test_a_proposal_that_ended_a_moment_earlier_is_no_error(production, people, monkeypatch, how):
+    from core import delayed
+
+    signups.propose_open(actor=people["a"], request=fresh(people["a"]))
+    if how == "switch_on":
+        MailHold.objects.update(on=False)
+
+    def ended(*args, **kwargs):
+        raise delayed.DelayedError("This has already ended.")
+
+    monkeypatch.setattr(delayed, "cancel", ended)
+    if how == "close":
+        with pytest.raises(signups.SignupsError, match="already closed"):
+            signups.close(actor=people["b"])
+    else:
+        mailhold.switch_on(actor=people["b"])
+        assert mailhold.setting_on()
+
+
+def test_holding_mail_twice_at_once_is_no_error(production, people, monkeypatch):
+    """SIR-1607: switched on between the look and the lock."""
+
+    def taken(**kwargs):
+        MailHold.objects.update(on=True)
+        raise mailhold.MailHoldError("The message hold is already on.")
+
+    MailHold.objects.update(on=False)
+    monkeypatch.setattr(mailhold, "switch_on", taken)
+    assert mailhold.ensure_on(actor=people["b"]) is False

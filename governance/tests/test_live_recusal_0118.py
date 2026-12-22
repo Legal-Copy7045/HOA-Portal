@@ -125,3 +125,27 @@ def test_a_member_recused_after_the_draft_was_filed_is_withheld_when_it_is_edite
     AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(subject_lot=w["lots"][1])
     c[0].post(review, {"action": "edit", "text": minutes.text + "\nA correction."})
     assert not Document.objects.for_user(b[1]).filter(pk=minutes.document_id).exists()
+
+
+def test_an_executive_action_on_a_public_item_is_withheld_from_its_recused_member(w):
+    """#456: it stood in the board-only part without its item, so nothing
+    kept it from the member the item is about."""
+    from governance.models_live import ActionItem
+
+    m, c, item = _own_item_meeting(w)
+    other_item = _item(m, w["board"][0], title="Fictional mowing")
+    due = m.starts_at.date()
+    for text, about in (("Write to the fence owner", item), ("Call the mower", other_item)):
+        ActionItem.objects.create(
+            meeting=m, item=about, text=text, assignee=w["board"][0], due_on=due, private=True,
+            created_by=w["board"][0],
+        )  # fmt: skip
+    _post(c[0], m, "end_review")
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert "Write to the fence owner" not in minutes.text
+    assert TITLE in minutes.private and "Write to the fence owner" in minutes.private
+    mine = live_minutes.text_for(m, w["board"][1], minutes.private, private=True)
+    assert "Write to the fence owner" not in mine and live_minutes.RECUSED_LINE in mine
+    assert "Call the mower" in mine
+    theirs = live_minutes.text_for(m, w["board"][2], minutes.private, private=True)
+    assert "Write to the fence owner" in theirs

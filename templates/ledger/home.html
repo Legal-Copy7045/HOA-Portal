@@ -34,6 +34,8 @@
       {% if auto.missed %}<div class="alert warning" data-testid="auto-post-missed">{% icon "alert" %}<span>{{ auto.month|date:"F" }} hasn't been posted yet{% if auto.homes %} to every home{% endif %}; the automatic posting may have failed.{% if auto.reason_text %} ({{ auto.reason_text }}.){% endif %}</span></div>
       <form method="post" class="inline-form" data-confirm="Charge every home {{ dues_cents|cents }} for {{ auto.month|date:'F Y' }}? Homes already charged for that month are skipped.">{% csrf_token %}<input type="hidden" name="period" value="{{ auto.period }}"><button type="submit">Post {{ auto.month|date:"F Y" }} to every home</button></form>{% endif %}
       </div>
+      {% elif dues_cents and first_charge_on and not default_period %}
+      <p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. That month can be posted here closer to the day.</p>
       {% elif dues_cents %}
       <form method="post" class="inline-form" data-confirm="Charge {{ dues_lots }} homes the amount shown for the month you chose? Homes already charged for that month are skipped.">{% csrf_token %}
         <div><label for="dperiod">Month to charge <span class="required-mark" aria-hidden="true">*</span></label><select id="dperiod" name="period" required>{% for m in month_options %}<option value="{{ m.value }}"{% if m.value == default_period %} selected{% endif %}{% if m.posted %} disabled{% endif %}>{{ m.label }}{% if m.amount_cents %} ({{ m.amount_cents|cents }} each){% endif %}{% if m.posted %} — already posted{% elif m.partly %} — posted to some homes{% endif %}</option>{% endfor %}</select></div>

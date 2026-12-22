@@ -322,7 +322,7 @@ def test_the_page_checks_sends_and_the_second_board_member_posts(client, w):
     ).content.decode()
     assert 'data-testid="opening-import-send"' in page
     assert "$120.00" in page and "$40.00" in page
-    client.post(url, {"step": "send", "citation": "Board resolution 2027-03"})
+    client.post(url, _send_post(client))
     waiting = opening_import.pending()
     assert waiting is not None and _entries(w["alpha"]) == []
     _fresh_client(client, w["b"])
@@ -379,3 +379,59 @@ def test_the_finance_overview_counts_only_balances_not_reversed(w, monkeypatch):
     monkeypatch.setattr(opening_import, "loaded_lot_ids", lambda: {w["alpha"].pk})
     monkeypatch.setattr(opening_import, "pending", lambda: None)
     assert finance_overview._opening_import(None) == "Loaded for 1 home."
+
+
+def _send_post(client, draft=None):
+    draft = draft or client.session["ledger_opening_import"]["draft"]
+    return {"step": "send", "draft": draft, "citation": "Board resolution 2027-03"}
+
+
+def _checked(client, w, rows):
+    data = SimpleUploadedFile("balances.csv", _csv(w, rows), content_type="text/csv")
+    client.post(
+        reverse("ledger_opening_import"),
+        {"step": "check", "as_of": AS_OF.isoformat(), "file": data},
+    )
+    return client.session["ledger_opening_import"]["draft"]
+
+
+def test_a_file_checked_in_another_tab_is_not_sent_for_this_one(client, w):
+    """#452: the balances sent are the ones the page showed."""
+    _fresh_client(client, w["a"])
+    first = _checked(client, w, [("1 Alpha Way", "10.00", "")])
+    second = _checked(client, w, [("1 Alpha Way", "99.00", "")])
+    assert first != second
+    response = client.post(reverse("ledger_opening_import"), _send_post(client, first))
+    assert response.status_code == 400 and opening_import.pending() is None
+    assert "Another file was checked after this one" in response.content.decode()
+
+
+def test_a_long_address_is_looked_up_in_full(w):
+    lot = w["alpha"]
+    lot.street_address = "1 " + "Very Long Fictional Name " * 4 + "Lane"
+    lot.save(update_fields=["street_address"])
+    result = opening_import.check(
+        f"Home,Owed,Paid\n{lot.street_address},5.00,".encode(), as_of=AS_OF
+    )
+    assert result.ok and result.rows[0].lot_id == lot.pk and len(result.rows[0].home) == 80
+
+
+def test_agreeing_to_what_can_no_longer_be_posted_says_why(client, w, monkeypatch):
+    """#452: "Agreed." hid that nothing was posted."""
+    _fresh_client(client, w["a"])
+    _checked(client, w, None)
+    client.post(reverse("ledger_opening_import"), _send_post(client))
+    waiting = opening_import.pending()
+
+    def closed(*args, **kwargs):
+        from ledger.services import LedgerError
+
+        raise LedgerError("the month was closed")
+
+    monkeypatch.setattr(opening_import, "_post_lines", closed)
+    _fresh_client(client, w["b"])
+    page = client.post(
+        reverse("delayed_action", args=[waiting.pk, "agree"]), follow=True
+    ).content.decode()
+    assert "Not done: Nothing was posted: the month was closed" in page
+    assert _entries(w["alpha"]) == []

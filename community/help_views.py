@@ -304,11 +304,14 @@ def _payments_extra(user, request) -> list[dict]:
     """What each home this person may pay for owes, with the three options
     of Make a Payment (My account). The person's own homes only."""
     from community.models import Lot
+    from ledger import go_live
     from ledger import services as ledger
     from payments import hub
     from payments.checkout import payable_lot_ids
 
     roles = policy.roles_for(user)
+    # No one-time payment before the portal's first charge (#440 SIR-951).
+    early = go_live.before_first_charge() is not None
     ids = sorted(payable_lot_ids(user) & roles.owned_lot_ids)
     out = []
     for lot in sorted(Lot.objects.for_user(user).filter(pk__in=ids), key=lambda x: x.sort_key):
@@ -318,7 +321,7 @@ def _payments_extra(user, request) -> list[dict]:
                 # Today's owners' account only, as Make a payment shows it: a
                 # former owner's balance is never the buyer's (0.54.0 BUG-004).
                 "owed": max(0, ledger.balance(lot.pk, account=ledger.CURRENT)),
-                "pay": hub.option_url(lot.pk, hub.PAY),
+                "pay": "" if early else hub.option_url(lot.pk, hub.PAY),
                 "monthly": hub.option_url(lot.pk, hub.MONTHLY),
                 "annual": hub.option_url(lot.pk, hub.ANNUAL),
             }
@@ -337,6 +340,7 @@ def _flow_choices(user, request, key: str) -> dict[str, str]:
             f"{option}-{p['lot'].pk}": p[option]
             for p in _payments_extra(user, request)
             for option in ("pay", "monthly", "annual")
+            if p[option]
         }
     return {}
 
@@ -416,6 +420,7 @@ def getting_started_step(request, key):
                     **{
                         option: _go_url(key, f"{option}-{p['lot'].pk}")
                         for option in ("pay", "monthly", "annual")
+                        if p[option]
                     },
                 }
                 for p in (_payments_extra(request.user, request) if key == "autopay" else [])

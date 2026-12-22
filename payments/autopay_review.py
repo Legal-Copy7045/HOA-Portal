@@ -90,7 +90,51 @@ def status(review: AutopayReview | None) -> str:
     if review is None:
         return ""
     decision = AutopayReviewDecision.objects.filter(review=review).first()
-    return decision.outcome if decision else WAITING
+    if decision is None:
+        return WAITING
+    if decision.outcome == APPROVED and review.pk in stopped_by_sale(review.account_id):
+        return CLOSED
+    return decision.outcome
+
+
+SALE_REASON = "A sale of the home is on record."
+
+
+def _sale_key(review_id) -> str:
+    return f"sale-review-{review_id}"
+
+
+@internal("autopay review stopped")
+def stopped_by_sale(account_id) -> set[int]:
+    """Yearly payments ``close_for_sale`` stopped: not made any more, even
+    when the sale falls through (SIR-1703, SIR-1755). One waiting for the board
+    was closed with ``SALE_REASON``; for one approved, the board's alert is the
+    record of it."""
+    from payments.models import PaymentAlert
+
+    ids = AutopayReview.objects.filter(
+        account_id=account_id, schedule=AutopaySchedule.ANNUAL, decision__outcome=APPROVED
+    ).values_list("pk", flat=True)
+    stopped = set(
+        AutopayReview.objects.filter(
+            account_id=account_id, decision__outcome=CLOSED, decision__reason=SALE_REASON
+        ).values_list("pk", flat=True)
+    )
+    keys = {_sale_key(pk): pk for pk in ids}
+    if not keys:
+        return stopped
+    told = PaymentAlert.objects.filter(key__in=keys).values_list("key", flat=True)
+    return stopped | {keys[key] for key in told}
+
+
+@internal("autopay review stopped years")
+def stopped_years(account_id) -> set[str]:
+    """The years a sale stopped the yearly payment of: paid month by month."""
+    return set(
+        AutopayReview.objects.filter(pk__in=stopped_by_sale(account_id)).values_list(
+            "period", flat=True
+        )
+    )
 
 
 @internal("autopay review hold")
@@ -166,7 +210,7 @@ def approved_uncharged(now=None) -> list[AutopayReview]:
     ).select_related("account__lot"):
         if not AutopayAttempt.objects.filter(
             account_id=review.account_id, period=review.period, try_number=1
-        ).exists():
+        ).exists() and review.pk not in stopped_by_sale(review.account_id):
             out.append(review)
     return out
 
@@ -300,9 +344,64 @@ def close_waiting(account, *, code: str) -> int:
     return count
 
 
-def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
+@internal("autopay review sale")
+def close_for_sale(account) -> None:
+    """A sale of the home is on record: no yearly payment is made any more. One
+    waiting for the board is closed; one approved and not made yet stays
+    approved, with an alert for the board. The payers are told once."""
+    from payments import autopay
+    from payments.checkout import _alert
+    from payments.models import AlertKind
+
+    st = autopay.state(account.pk)
+
+    def expected(review) -> bool:
+        """Whether its payer still counts on it, as ``charge_approved`` has it
+        (SIR-1705, SIR-1756)."""
+        return (
+            st.status != autopay.OFF
+            and st.schedule == AutopaySchedule.ANNUAL
+            and autopay._still_owns(st, review)
+        )
+
+    for review in AutopayReview.objects.filter(
+        account=account, decision__isnull=True, schedule=AutopaySchedule.ANNUAL
+    ):
+        try:
+            with transaction.atomic():
+                _decide(review, CLOSED, reason=SALE_REASON)
+                if expected(review):
+                    _email(review, sale=True)
+        except ReviewError:
+            continue
+        _audit("payments.autopay_review_expired", review, code="sale_recorded")
+    for review in approved_uncharged():
+        if review.account_id != account.pk or review.schedule != AutopaySchedule.ANNUAL:
+            continue
+        if not expected(review):
+            continue
+        reached = autopay.payer_emails(review.account_id, still_pays=True)
+        with transaction.atomic():
+            told = _alert(
+                AlertKind.AUTOPAY,
+                _sale_key(review.pk),
+                lot_id=review.lot_id,
+                amount=review.total_cents,
+                detail=f"The approved yearly automatic payment for {review.lot.label} is not "
+                "made: a sale of the home is on record. "
+                + (
+                    "The payer was told."
+                    if reached
+                    else "Nobody was told: the person who set it up no longer pays for the home."
+                ),
+            )
+            if told is not None:
+                _email(review, sale=True)
+
+
+def _email(review: AutopayReview, *, declined_reason: str = "", sale: bool = False) -> None:
     from comms.notify import send_now
-    from payments.autopay import payer_emails
+    from payments import autopay, autopay_pause
 
     lot = review.lot
     amount = format_cents(review.total_cents)
@@ -314,6 +413,24 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
             "",
             f"The board's reason: {declined_reason}",
         ]
+    elif sale:
+        subject = f"[{short_name()}] Your yearly payment will not be charged"
+        lines = [
+            f"A sale of {lot.label} is on record, so the yearly automatic payment of {amount} "
+            f"({what_text(review)}) will not be charged. Nothing was charged.",
+            "",
+        ]
+        if not review.account.is_active:
+            lines.append("If anything is still owed up to the sale, please ask the board.")
+        elif (
+            autopay.state(review.account_id).status == autopay.ON and not autopay_pause.paused_now()
+        ):
+            lines.append(
+                "Until the sale, each month that comes due is paid automatically instead. Please "
+                "check My account for any month that is already past due."
+            )
+        else:
+            lines.append("Please pay each month that comes due from My account until the sale.")
     else:
         subject = f"[{short_name()}] Your automatic payment was not charged"
         lines = [
@@ -321,7 +438,7 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
             f"waited for the board's review and was not decided within {REVIEW_DAYS} days, "
             "so nothing was charged.",
         ]
-    if review.schedule == AutopaySchedule.ANNUAL:
+    if review.schedule == AutopaySchedule.ANNUAL and not sale:
         lines += [
             "",
             "Automatic payments stay set up once a year; monthly payments do not start by "
@@ -329,13 +446,15 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
         ]
     lines += [
         "",
-        "Please pay from My account instead:",
+        "My account:" if sale else "Please pay from My account instead:",
         settings.PORTAL_BASE_URL + reverse("my_account"),
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
     send_now(
-        payer_emails(review.lot_id, account_id=review.account_id),
+        # The sale's news only to people who still may pay for the home (0.161
+        # review EXP-001: someone removed from the account had set it up).
+        autopay.payer_emails(review.account_id, still_pays=sale),
         subject=subject,
         body="\n".join(lines),
     )

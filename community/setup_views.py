@@ -1472,6 +1472,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                 },
             )
 
+    notes = []  # said only once everything is saved (SIR-1511)
     try:
         with transaction.atomic():
             if profile_form is not None:
@@ -1491,7 +1492,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     )
                 zone_notice = site_time.change_notice(zone_before, site_time.name())
                 if zone_notice:
-                    messages.warning(request, zone_notice)
+                    notes.append((messages.WARNING, zone_notice))
                 letters = {f: cleaned[f] for f in LETTER_FIELDS}
                 if any((getattr(profile, f) or "") != (letters[f] or "").strip() for f in letters):
                     services.update_letter_settings(actor=request.user, request=request, **letters)
@@ -1513,7 +1514,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     # A loosened control or a longer confirm window waits.
                     from core import rule_guard
 
-                    messages.info(request, rule_guard.proposal_words(result))
+                    notes.append((messages.INFO, rule_guard.proposal_words(result)))
             if adding_area:
                 services.save_common_area(
                     actor=request.user, request=request, **area_form.cleaned_data
@@ -1521,11 +1522,18 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
             for key, on in changes.items():
                 waiting = features.set_feature(key, on, actor=request.user, request=request)
                 if waiting is not None:
-                    messages.info(
-                        request,
+                    words = (
                         f"{features.BY_KEY[key].label} goes on once another board member "
-                        "agrees (it is in their My items).",
+                        "agrees (it is in their My items)."
                     )
+                    notes.append((messages.INFO, words))
+    except features.FreshCheckNeeded as exc:
+        # The check went stale after the one above (#456): nothing was saved,
+        # and what was typed is kept for after it.
+        from core import fresh_mfa
+
+        messages.info(request, str(exc))
+        return fresh_mfa.resume_prompt(request, reverse("setup_step", args=[s.key]))
     except CommunityError as exc:
         form = profile_form or rule_form or area_form
         if form is not None:
@@ -1533,6 +1541,8 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
         else:
             messages.error(request, str(exc))
         return again()
+    for level, words in notes:
+        messages.add_message(request, level, words)
     return None
 
 

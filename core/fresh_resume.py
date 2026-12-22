@@ -50,6 +50,7 @@ REENTER = (
 )
 GONE = "That change wasn't kept (it is kept for a few minutes only, once): make it again."
 _REFUSED_ATTR = "_fresh_check_refused"
+_SECONDS_ATTR = "_fresh_check_seconds"
 _SENT_ATTR = "_fresh_resume_sent"
 
 
@@ -123,12 +124,14 @@ def resume_url(record: dict) -> str:
     return reverse("fresh_resume", args=[record["id"]])
 
 
-def mark_refused(request, words: str) -> str:
+def mark_refused(request, words: str, *, seconds: int | None = None) -> str:
     """A service refused for want of a fresh check: the middleware asks for
-    it and keeps the change (the view's own refusal note is dropped)."""
+    it and keeps the change (the view's own refusal note is dropped).
+    ``seconds``: the window the check missed, when a rule sets its own."""
     if request is not None:
         with contextlib.suppress(AttributeError):
             setattr(request, _REFUSED_ATTR, words)
+            setattr(request, _SECONDS_ATTR, seconds)
     return words
 
 
@@ -161,7 +164,8 @@ def after_refusal(request, response):
         or response.status_code >= 500
         or not getattr(getattr(request, "user", None), "is_authenticated", False)
         or fresh_mfa._switched(request)
-        or fresh_mfa.is_fresh(request)  # refused for another reason: leave it
+        # Refused for another reason: leave it.
+        or fresh_mfa.is_fresh(request, seconds=getattr(request, _SECONDS_ATTR, None))
     ):
         return response
     _drop_message(request, words)

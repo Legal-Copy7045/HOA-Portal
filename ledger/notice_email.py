@@ -117,6 +117,13 @@ def account_recipients(account_id: int) -> list[str]:
     return sorted(out)
 
 
+def current_owner_recipients(lot_id: int, account_id: int) -> list[str]:
+    """``recipients`` of the home who are also on the deed of ``account_id``:
+    a sale recorded while the email is being made never sends the seller's
+    receipt to the buyer (catch-up #331)."""
+    return sorted(set(recipients(lot_id)) & set(account_recipients(account_id)))
+
+
 def recipients_by_lot() -> dict[int, list[str]]:
     """``recipients`` for every home at once (lot id -> addresses), in a
     fixed number of queries (the opening statement run, D169)."""

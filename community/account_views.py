@@ -244,8 +244,11 @@ def _home_documents_at_a_sale(user, lot) -> dict:
 
 def my_account_people(user, lot_id) -> dict:
     """What an owner or contact sees about their own account."""
+    from ledger.accounts import current_account_id
+
     with system_access("my account people"):
-        account = Account.objects.filter(lot_id=lot_id, closed_on__isnull=True).first()
+        # The account open today, never a planned sale's next one (#456).
+        account = Account.objects.filter(pk=current_account_id(lot_id)).first()
         if account is None:
             return {}
         owners = [o.person for o in account.ownerships.select_related("person") if o.is_active()]

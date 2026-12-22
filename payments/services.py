@@ -6,8 +6,13 @@ Integer cents throughout."""
 
 from __future__ import annotations
 
+import datetime
+
+from django.utils import timezone
+
 from community.rules import rule, rule_with_citation
 from core.money import format_cents
+from core.scoping import internal
 
 BANK, DEBIT, CREDIT = "bank", "debit", "credit"
 SURCHARGE_RULE = "payments.credit_card_surcharge_bp"
@@ -284,9 +289,16 @@ def email_pay_lines(
     link on its own line (the HTML part makes it a button), the ways to pay,
     autopay; then "Paying by check?" only while checks are accepted. Empty
     when neither applies (the email then says nothing about paying)."""
+    from ledger import go_live
+
     if online is None:
         online = online_payments_enabled(request)
     lines: list[str] = []
+    first = go_live.before_first_charge() if online else None
+    if first is not None:
+        # The portal takes nothing yet (G3; 0.161 review SIR-3501).
+        lines += [f"You can pay online from {first:%B} {first.day}, {first.year}:", pay_link]
+        online = False
     if online:
         lines += [
             "The quickest way to pay is online:",
@@ -598,6 +610,27 @@ def ownership_changed(lot_id: int) -> int:
 
     # D-SAVED-BANK: saved banks of closed accounts end too (detached).
     return cancel_closed(lot_id) + end_saved_banks(lot_id)
+
+
+def revoke_pay_codes(account_id, *, reason: str, actor=None, request=None) -> int:
+    """Someone left the account: the statement pay codes they may have seen
+    stop working (``payments.pay_codes.revoke``)."""
+    from payments import pay_codes
+
+    return pay_codes.revoke(account_id, reason=reason, actor=actor, request=request)
+
+
+@internal("payments daily")
+def end_sold_accounts() -> int:
+    """Daily: a sale recorded ahead whose day has come ends the seller's
+    automatic payments and saved bank (#457 BUG-009)."""
+    from community.models import Account
+
+    today = timezone.localdate()
+    lots = Account.objects.filter(
+        closed_on__lte=today, closed_on__gte=today - datetime.timedelta(days=60)
+    ).values_list("lot_id", flat=True)
+    return sum(ownership_changed(lot_id) for lot_id in sorted(set(lots)))
 
 
 # --- The help assistant's "how do I pay" answer (D-ASSISTANT-CONTEXT, owner 2026-12-18) --------

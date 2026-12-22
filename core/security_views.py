@@ -106,8 +106,13 @@ def delayed_action(request, pk, decision):
         raise Http404
     try:
         if decision == "agree":
-            delayed.agree(action, actor=request.user, request=request)
-            messages.success(request, "Agreed.")
+            after = delayed.agree(action, actor=request.user, request=request)
+            if after.state == delayed.FAILED:
+                # Agreed, but it could not be carried out (#452): say why.
+                why = getattr(after.ended, "note", "") or "It could not be carried out."
+                messages.error(request, f"Not done: {why}")
+            else:
+                messages.success(request, "Agreed.")
         else:
             delayed.cancel(
                 action, actor=request.user, request=request, note=request.POST.get("note", "")

@@ -1,9 +1,11 @@
 """Statement pay codes (D-PAY-CODE, owner 2026-12-19: "1 but nudges them to an
-account"; "a page to enter the payment code"; "just as unguessable").
+account"; "a page to enter the payment code"; "just as unguessable"; emailed
+statements too, owner 2026-12-22).
 
-Every paper statement printed while the feature ``statement_pay_codes`` is on
-carries a NEW 16-character code (the printed invitation's alphabet, about 79
-bits; only its SHA-256 is kept) and a QR code to ``pay_code_open``. Whoever holds
+Every statement mailed or emailed to a home where nobody has signed up while
+the feature ``statement_pay_codes`` is on carries a NEW 16-character code (the
+printed invitation's alphabet, about 79 bits; only its SHA-256 is kept) and a
+QR code (or a link) to ``pay_code_open``. Whoever holds
 the statement may pay THAT home's amount due online without signing in, and
 nothing else:
 
@@ -13,7 +15,8 @@ nothing else:
   be pushed onto the account and no amount typed;
 - no autopay, no saved bank (``checkout_payer_or_pay_code`` in the database);
 - a code works for ``statements.pay_code_days`` and only while the account it
-  was printed for is still the home's account (a sale ends it);
+  was printed for is still the home's account (a sale ends it), until an
+  owner signs up, someone leaves the account, or the board cancels it;
 - entry is rate limited per client and per code; the code leaves the address
   bar at once (a session marker, 30 minutes);
 - the receipt goes to the home's owners who chose email.
@@ -36,18 +39,18 @@ import time
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
+from core import conflicts, policy
 from core.money import format_cents
-from core.scoping import system_access
+from core.scoping import internal, system_access
 from payments.models import CheckoutState, Method, PendingCheckout, StatementPayCode
 
 FEATURE = "statement_pay_codes"
-# Codes in emailed statements wait for the owner's answer (release 0.158.0,
-# #419 BUG-003): paper statements only until this is True.
-EMAIL_CODES = False
 DAYS_RULE = "statements.pay_code_days"
 SESSION_KEY = "pay_code"
 SESSION_SECONDS = 30 * 60
@@ -57,6 +60,8 @@ SESSION_SECONDS = 30 * 60
 RETURN_KEY = "pay_code_returns"
 RETURNS_KEPT = 5
 MAX_STARTS_PER_HOUR = 5
+# On a code's link: straight to "Which owner are you?", not the amount due.
+SIGNUP_LINK = "?next=account"
 
 
 class PayCodeError(ValueError):
@@ -136,9 +141,14 @@ def issue(lot, *, account=None, actor=None) -> str:
     from accounts.rollout import new_code
     from community.models import Account
     from community.rules import rule
+    from ledger import go_live
     from ledger.accounts import current_account_id
 
     days = int(rule(DAYS_RULE) or 60)
+    # Before the first portal charge the days count from it: the statement says to
+    # pay from then (0.161 review SIR-3504).
+    first = go_live.before_first_charge()
+    wait = (first - timezone.localdate()).days if first else 0
     with system_access("statement pay code"):
         # The account open today, also once a later sale is on record (SIR-502).
         open_account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
@@ -153,7 +163,7 @@ def issue(lot, *, account=None, actor=None) -> str:
             lot=lot,
             account=account,
             token_hash=_hash(raw),
-            expires_at=timezone.now() + datetime.timedelta(days=days),
+            expires_at=timezone.now() + datetime.timedelta(days=wait + days),
         )
     metadata = {"lot_id": lot.pk, "days": days}
     mailing = _ISSUING.get()
@@ -180,20 +190,19 @@ def entry_url() -> str:
 
 def email_lines(lot, account_id) -> list[str]:
     """How to pay without signing in, for an emailed statement of a home
-    where no owner has signed up (catch-up #419 BUG-003, built on
-    our recommendation: the email carries the same kind of code a
-    mailed statement prints, as a /pay link holding it and the code to
-    type). One new code for each send (the caller issues it once for every
-    address of the send, never per click or preview), for the account open
-    today only (SIR-501: a former owner's statement never pays the buyer's
-    account). Empty while the feature or online payments are off, when an
-    owner has a sign-in, when no code could be issued, or while
-    ``EMAIL_CODES`` is off."""
+    where no owner has signed up (catch-up #419 BUG-003, owner 2026-12-22:
+    the email carries the same kind of code a mailed statement prints, as a
+    /pay link holding it and the code to type). One new code for each send
+    (the caller issues it once for every address of the send, never per click
+    or preview), for the account open today only (SIR-501: a former owner's
+    statement never pays the buyer's account). Empty while the feature or
+    online payments are off, when an owner has a sign-in, or when no code
+    could be issued."""
     from accounts.rollout import format_code
     from ledger import go_live
     from ledger.accounts import current_account_id
 
-    if not EMAIL_CODES or not enabled() or home_has_login(lot.pk):
+    if not enabled() or home_has_login(lot.pk):
         return []
     if go_live.before_first_charge():  # the pay page takes nothing yet (SIR-526)
         return []
@@ -207,7 +216,38 @@ def email_lines(lot, account_id) -> list[str]:
         open_url(raw),
         f"Or go to {entry_url()} and type {format_code(raw)}.",
         "Keep this email private: the code pays this home's amount due.",
+        "",
+        *_signup_lines(lot, raw),
     ]
+
+
+def _signup_lines(lot, raw: str) -> list[str]:
+    """Owner 2026-12-22: "Make sure the email encourages the portal sign up".
+    The link goes to "Which owner are you?", or, when no owner can start
+    there (no email on file), to asking for an invitation."""
+    from payments.services import autopay_on
+
+    autopay = "turn on automatic payments, " if autopay_on() else ""
+    why = (
+        f"With an account you can {autopay}see your statements and payments at any time and "
+        "send requests to the board."
+    )
+    if not signup_owners(lot.pk):
+        return [f"{why} Ask the association for your invitation to sign up."]
+    return [
+        "Set up your portal account, it takes about two minutes:",
+        open_url(raw) + SIGNUP_LINK,
+        f"{why} If your name isn't on that page, ask the association for an invitation.",
+    ]
+
+
+def email_buttons(lines) -> dict[str, str]:
+    """The words on the email's buttons for ``email_lines``' links."""
+    start = settings.PORTAL_BASE_URL + reverse("pay_code") + "code/"
+    links = [line for line in lines if line.startswith(start)]
+    return {
+        url: "Set up my account" if url.endswith(SIGNUP_LINK) else "Pay online" for url in links
+    }
 
 
 def _usable(row: StatementPayCode | None) -> StatementPayCode | None:
@@ -219,7 +259,124 @@ def _usable(row: StatementPayCode | None) -> StatementPayCode | None:
     # with no account pays nothing (SIR-004).
     if row.account_id is None or current_account_id(row.lot_id) != row.account_id:
         return None
+    # Once an owner has signed up, the household signs in to pay: codes
+    # printed before that stop working too (catch-up #345).
+    if _signed_up_since(row) or _someone_left_since(row):
+        return None
     return row
+
+
+@internal("pay code: someone left the account since")
+def _someone_left_since(row: StatementPayCode) -> bool:
+    """An owner or contact whose last day was planned ahead has left the
+    account since the code was made; one who leaves at once has the codes
+    canceled then (``revoke``)."""
+    from community.models import AccountContact, Ownership
+
+    left = {
+        "account_id": row.account_id,
+        "end_date__gt": timezone.localdate(row.created_at),
+        "end_date__lte": timezone.localdate(),
+    }
+    gone = set()
+    for model in (Ownership, AccountContact):
+        gone |= set(
+            model.objects.filter(**left)
+            .exclude(end_date=F("start_date"))
+            # A duplicate record merged into another counts as the one kept: it
+            # left only when that one did (SIR-2001, SIR-2051).
+            .values_list(Coalesce("person__merged_into_id", "person_id"), flat=True)
+        )
+    # Someone recorded again on the same account (a spouse added) did not leave.
+    return bool(
+        gone
+        - {
+            person_id
+            for model in (Ownership, AccountContact)
+            for person_id in model.objects.active()
+            .filter(account_id=row.account_id)
+            .values_list("person_id", flat=True)
+        }
+    )
+
+
+def _live(account_id):
+    return StatementPayCode.objects.filter(
+        account_id=account_id, revoked_at__isnull=True, expires_at__gt=timezone.now()
+    )
+
+
+def revoke(account_id, *, reason: str, actor=None, request=None) -> int:
+    """Cancel every working code of an account now (#457 EXP-001): someone
+    who had its statements left it (``contact_ended``, ``owner_left``), or the
+    board canceled them (``board``). Audited once, with how many."""
+    if account_id is None:
+        return 0
+    with transaction.atomic(), system_access("cancel statement pay codes"):
+        # Never ``start``'s lock: a sale holds the home's row here, which ``start``
+        # takes after it (SIR-2053). A payment started at this very moment only
+        # pays the home's own amount due.
+        rows = list(_live(account_id).values_list("pk", "lot_id"))
+        if not rows:
+            return 0
+        StatementPayCode.objects.filter(pk__in=[pk for pk, _lot in rows]).update(
+            revoked_at=timezone.now()
+        )
+        record_event(
+            "pay_code.revoked",
+            actor=actor,
+            request=request,
+            metadata={
+                "lot_id": rows[0][1],
+                "account_id": account_id,
+                "count": len(rows),
+                "reason": reason,
+            },
+        )
+    return len(rows)
+
+
+def working_count(user, lot) -> int:
+    """How many codes of the home still open the pay page, for the board's
+    page of the home's account."""
+    from ledger.accounts import current_account_id
+
+    if not policy.can(user, "payments.manage") or not enabled():
+        return 0
+    with system_access("statement pay codes: how many work"):
+        return sum(1 for row in _live(current_account_id(lot.pk)) if _usable(row))
+
+
+def cancel_all(user, lot, *, request=None) -> int:
+    """The board cancels the home's codes: a statement went astray, or an
+    email was passed on. The next statement brings a new one."""
+    from ledger.accounts import current_account_id
+
+    policy.require(user, "payments.manage")
+    conflicts.refuse(user, lot, area="ledger", action="cancel_pay_codes", request=request)
+    return revoke(current_account_id(lot.pk), reason="board", actor=user, request=request)
+
+
+@internal("pay code: an owner signed up since")
+def _signed_up_since(row: StatementPayCode) -> bool:
+    """A code is only printed for a home with no working login (``issue``'s
+    callers), so one now means an owner signed up after it was printed. A
+    sign-in reset later doesn't bring the code back (0.161 review SEC-001)."""
+    from audit.models import AuditEvent
+    from community.models import Ownership
+
+    if home_has_login(row.lot_id):
+        return True
+    owners = (
+        Ownership.objects.active()
+        .filter(lot_id=row.lot_id, person__user__isnull=False)
+        .values_list("person__user_id", flat=True)
+    )
+    return AuditEvent.objects.filter(
+        action__in=("mfa.authenticator_added", "phone_signin.number_set"),
+        actor__in=list(owners),
+        occurred_at__gte=row.created_at,
+    ).exists()
 
 
 def find(raw: str) -> StatementPayCode | None:
@@ -604,7 +761,7 @@ def short_names(people) -> dict[int, str]:
     return names
 
 
-def signup_owners(row: StatementPayCode) -> list:
+def signup_owners(lot_id: int) -> list:
     """The owners on record of the home who have no login yet and an email on
     file (for "Make my account"; release 0.146 review SIR-001: never a no-email
     sign-up from a code), oldest ownership first."""
@@ -613,7 +770,7 @@ def signup_owners(row: StatementPayCode) -> list:
     with system_access("pay code: owners without a login"):
         rows = (
             Ownership.objects.active()
-            .filter(lot_id=row.lot_id, person__user__isnull=True)
+            .filter(lot_id=lot_id, person__user__isnull=True)
             .exclude(person__email__isnull=True)
             .exclude(person__email="")
             .select_related("person")
@@ -621,7 +778,13 @@ def signup_owners(row: StatementPayCode) -> list:
         )
         people = [o.person for o in rows]
     from accounts.home_signup import holds_a_seat_office_or_role
+    from comms.bounces import bouncing
 
     # A seat, office or role holder is invited by the board itself (CLM-009): never
     # offered here, where every press would be refused (stand-in SIR-004/SIR-528).
-    return [p for p in people if not holds_a_seat_office_or_role(p.pk)]
+    # An address that bounces gets no invitation either (catch-up #329 SIR-515).
+    def bounces(person) -> bool:
+        address = person.email.strip().lower()
+        return any(b["address"].strip().lower() == address for b in bouncing(person))
+
+    return [p for p in people if not holds_a_seat_office_or_role(p.pk) and not bounces(p)]
