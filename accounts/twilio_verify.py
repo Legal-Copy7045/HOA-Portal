@@ -11,10 +11,15 @@ redirects refused (urllib would carry the Basic credentials to another host):
 * ``GET lookups /v2/PhoneNumbers/{number}`` with ``line_type_intelligence``,
   ``sim_swap`` and ``reassigned_number``: the number is refused when Twilio
   reports it as VoIP, a SIM change in its recent period, or a number given
-  to someone else since it was last verified. A package that gives no answer
-  (an error code inside its field, a missing field, or the account not
-  approved for it) refuses the code: the checks fail closed (Aikido #1,
-  owner 2026-12-16). The Keys and connections test says which checks answer.
+  to someone else since it was last verified. A check that gives no answer
+  (an error code inside its field or a missing field) refuses the code: the
+  checks fail closed (Aikido #1, owner 2026-12-16). One exception (D164
+  addendum, owner 2026-12-22): the SIM change and reassigned number checks
+  are skipped while Twilio says this account is not approved for them
+  (error 60606, "Lookup Package is Not Enabled"), and used again by
+  themselves once Twilio approves them. The line type check is never
+  skipped. The Keys and connections test says which checks answer and which
+  are off.
 
 Keys come only from Keys and connections (``core.credentials.get``; the
 service ``twilio_verify``: Account SID, auth token, Verify Service SID); there
@@ -82,11 +87,22 @@ class VerifyError(Exception):
         self.code = code
 
 
+# Twilio's error 60606, "Lookup Package is Not Enabled": the account is not
+# approved for that package (https://www.twilio.com/docs/api/errors/60606).
+# Any other error code (a carrier that did not answer, incomplete data, a
+# passing fault) is no answer and still refuses.
+NOT_ENABLED = 60606
+# The checks that may be off while Twilio has not approved them (D164
+# addendum, owner 2026-12-22). The line type check is never optional.
+OPTIONAL_PACKAGES = ("sim_swap", "reassigned_number")
+
+
 @dataclass(frozen=True)
 class LineCheck:
     ok: bool
     code: str = "ok"  # ok, voip, sim_swap, reassigned, invalid, unavailable, checks_missing
     landline: bool = False  # texts cannot reach it: voice calls only
+    off: tuple[str, ...] = ()  # checks skipped: not approved for this Twilio account
 
 
 class Provider:
@@ -254,12 +270,21 @@ class TwilioVerify(Provider):
             fields.append("reassigned_number")
             params["LastVerifiedDate"] = last_verified.strftime("%Y%m%d")
         status, data = self._lookup(real, fields, params)
+        off: tuple[str, ...] = ()
+        if _package_refused(status, data):
+            # Twilio refused the whole request because a package is not
+            # approved for this account: ask again for the line type alone,
+            # and count the other checks as off (D164 addendum).
+            off = tuple(key for key in fields if key in OPTIONAL_PACKAGES)
+            status, data = self._lookup(real, ["line_type_intelligence"], {})
         if status is None:  # BUG-003: unreachable is a refusal, not a 500
             return LineCheck(False, data or "unreachable")
         if 200 <= status < 300:
-            return read_lookup(data, reassigned_asked=last_verified is not None)
-        # A package the account was not approved for can refuse the whole
-        # request: no code without every check (Aikido #1).
+            check = read_lookup(data, reassigned_asked=last_verified is not None, off=off)
+            if check.off:
+                logger.info("phone_signin.lookup_checks_off", extra={"checks": list(check.off)})
+            return check
+        # Any other refusal of the whole request: no code (Aikido #1).
         return LineCheck(False, "checks_missing" if status in (400, 403) else "unavailable")
 
     def _lookup(self, number: str, fields: list[str], params: dict):
@@ -272,11 +297,13 @@ class TwilioVerify(Provider):
         except VerifyError as exc:
             return None, exc.code or "unreachable"
 
-    def lookup_checks(self) -> dict[str, bool] | None:
-        """The Keys and connections test: which line checks answer for this
-        account (line type, SIM change, reassigned number), asked about the
-        test phone; None when no test phone is set (no real person's number
-        is ever used for this)."""
+    def lookup_checks(self) -> dict[str, str] | None:
+        """The Keys and connections test: for each line check (line type,
+        SIM change, reassigned number) whether it ``ANSWERS``, is ``OFF``
+        (Twilio has not approved it for this account, so codes skip it) or
+        gives ``NO_ANSWER`` (codes are refused). Asked about the test phone;
+        None when no test phone is set (no real person's number is ever used
+        for this)."""
         from comms import testphone
 
         number = testphone.number()
@@ -284,9 +311,15 @@ class TwilioVerify(Provider):
             return None
         params = {"LastVerifiedDate": timezone.localdate().strftime("%Y%m%d")}
         status, data = self._lookup(number, list(PACKAGES), params)
+        if _package_refused(status, data):
+            status, data = self._lookup(number, ["line_type_intelligence"], {})
+            if status is None or not 200 <= status < 300:
+                return dict.fromkeys(PACKAGES, NO_ANSWER)
+            line = _state(data.get("line_type_intelligence"), "line_type_intelligence")
+            return {"line_type_intelligence": line, **dict.fromkeys(OPTIONAL_PACKAGES, OFF)}
         if status is None or not 200 <= status < 300:
-            return dict.fromkeys(PACKAGES, False)
-        return {key: _answered(data.get(key), key) for key in PACKAGES}
+            return dict.fromkeys(PACKAGES, NO_ANSWER)
+        return {key: _state(data.get(key), key) for key in PACKAGES}
 
     def check_service(self) -> bool:
         """The Keys and connections test: Twilio accepts the keys and knows
@@ -305,15 +338,55 @@ PACKAGES = {
 }
 
 
+ANSWERS, OFF, NO_ANSWER = "answers", "off", "no_answer"
+
+
 def _answered(field, key: str = "") -> bool:
     if not (isinstance(field, dict) and field and not field.get("error_code")):
         return False
     return key != "line_type_intelligence" or field.get("type") in LINE_TYPES
 
 
-def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
+def _error_code(field) -> int | None:
+    if not isinstance(field, dict):
+        return None
+    try:
+        return int(field.get("error_code"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _not_enabled(field, key: str) -> bool:
+    """Twilio says this account is not approved for an optional package
+    (error 60606 in its field). Only these may be skipped."""
+    return key in OPTIONAL_PACKAGES and _error_code(field) == NOT_ENABLED
+
+
+def _state(field, key: str) -> str:
+    if _answered(field, key):
+        return ANSWERS
+    return OFF if _not_enabled(field, key) else NO_ANSWER
+
+
+def _package_refused(status, data) -> bool:
+    """Twilio refused the whole Lookup because a package is not approved
+    for this account (HTTP 400 or 403 with error 60606)."""
+    if status not in (400, 403) or not isinstance(data, dict):
+        return False
+    try:
+        return int(data.get("code")) == NOT_ENABLED  # Twilio's error body: {"code": ...}
+    except (TypeError, ValueError):
+        return False
+
+
+def read_lookup(data: dict, *, reassigned_asked: bool = False, off=()) -> LineCheck:
     """Lookup's answer as a refusal or a pass (pure, for tests). A check
-    that did not answer refuses (fail closed, Aikido #1)."""
+    that did not answer refuses (fail closed, Aikido #1), except a SIM change
+    or reassigned number check Twilio has not approved for this account
+    (error 60606), which is skipped and named in ``off`` (D164 addendum,
+    owner 2026-12-22). ``off`` also names checks already known to be off
+    (Twilio refused the whole request for them)."""
+    skipped = [key for key in OPTIONAL_PACKAGES if key in off]
     if data.get("valid") is False:
         return LineCheck(False, "invalid")
     line = data.get("line_type_intelligence")
@@ -322,21 +395,29 @@ def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
     kind = line.get("type")
     if kind in VOIP_TYPES:
         return LineCheck(False, "voip")
-    swap = data.get("sim_swap")
-    if not _answered(swap):
-        # A landline has no SIM card: nothing to change, nothing to check.
-        if kind != "landline":
+    if "sim_swap" not in skipped:
+        swap = data.get("sim_swap")
+        if _answered(swap):
+            if (swap.get("last_sim_swap") or {}).get("swapped_in_period") is True:
+                return LineCheck(False, "sim_swap")
+        elif _not_enabled(swap, "sim_swap"):
+            skipped.append("sim_swap")
+        elif kind != "landline":
+            # A landline has no SIM card: nothing to change, nothing to check.
             return LineCheck(False, "checks_missing")
-        swap = {}
-    if (swap.get("last_sim_swap") or {}).get("swapped_in_period") is True:
-        return LineCheck(False, "sim_swap")
-    if reassigned_asked:
+    if reassigned_asked and "reassigned_number" not in skipped:
         reassigned = data.get("reassigned_number")
-        if not _answered(reassigned):
+        if _answered(reassigned):
+            if reassigned.get("is_number_reassigned") == "yes":
+                return LineCheck(False, "reassigned")
+        elif _not_enabled(reassigned, "reassigned_number"):
+            skipped.append("reassigned_number")
+        else:
             return LineCheck(False, "checks_missing")
-        if reassigned.get("is_number_reassigned") == "yes":
-            return LineCheck(False, "reassigned")
-    return LineCheck(True, "ok", landline=kind == "landline")
+    if not reassigned_asked and "reassigned_number" in skipped:
+        skipped.remove("reassigned_number")
+    order = [key for key in OPTIONAL_PACKAGES if key in skipped]
+    return LineCheck(True, "ok", landline=kind == "landline", off=tuple(order))
 
 
 def provider() -> Provider:

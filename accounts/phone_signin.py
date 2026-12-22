@@ -402,6 +402,7 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
     ip_hash = _ip_hash(request)
     now = timezone.now()
     refused = ""
+    checks_off = ""
     with transaction.atomic(), system_access("phone code send"):
         _lock(user)
         last = _events().filter(user=user, kind=PhoneCodeEventKind.SENT).order_by("-at").first()
@@ -440,6 +441,9 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
                 # Counted before the call, so a failing provider cannot be
                 # hammered either.
                 _note(PhoneCodeEventKind.SENT, user, ip_hash)
+                # D164 addendum (owner 2026-12-22): checks Twilio has not
+                # approved for this account are skipped and named here.
+                checks_off = ",".join(check.off)
     if refused:
         raise _refuse(user, request, refused, purpose)
     try:
@@ -452,7 +456,7 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         request=request,
         actor=user if getattr(user, "is_authenticated", False) else None,
         target=user,
-        metadata={"channel": channel, "purpose": purpose},
+        metadata={"channel": channel, "purpose": purpose, "checks_off": checks_off},
     )
 
 

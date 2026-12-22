@@ -21097,3 +21097,8 @@ UNIT-35281: "community/tests/test_finish_setting_up.py::test_set_up_payments_goe
 UNIT-35282: "community/tests/test_finish_setting_up.py::test_finish_setting_up_leaves_payments_to_their_own_item"
 UNIT-35283: "community/tests/test_finish_setting_up.py::test_the_done_page_offers_set_up_payments_when_paying_was_skipped"
 UNIT-35284: "community/tests/test_finish_setting_up.py::test_a_bank_account_waiting_for_verification_counts_as_set_up"
+UNIT-37201: "accounts/tests/test_phone_signin.py::test_the_keys_test_passes_and_names_checks_twilio_has_not_turned_on"
+UNIT-37202: "accounts/tests/test_phone_signin.py::test_checks_twilio_has_not_approved_are_skipped_and_named"
+UNIT-37203: "accounts/tests/test_phone_signin.py::test_a_whole_lookup_refused_for_an_unapproved_package_asks_for_the_line_type_alone"
+UNIT-37204: "accounts/tests/test_phone_signin.py::test_the_keys_test_reads_each_check_from_twilio"
+UNIT-37205: "accounts/tests/test_phone_signin.py::test_a_code_sent_with_a_check_off_names_it_in_the_audit"
