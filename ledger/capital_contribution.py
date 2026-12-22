@@ -198,10 +198,11 @@ def date_words(t: Terms) -> str:
 
     words = f" This is the amount for a transfer on {date_format(t.on, 'F j, Y')}"
     change = dues.next_change(t.on)
-    if change and change["amount_cents"]:
+    if change:
+        cents = t.months * (change["amount_cents"] or 0)
         words += (
             f"; for a transfer from {date_format(change['month'], 'F j, Y')} it is "
-            f"{format_cents(t.months * change['amount_cents'])}"
+            f"{format_cents(cents) if cents else 'nothing'}"
         )
     return words + "."
 

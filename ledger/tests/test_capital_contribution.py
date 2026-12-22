@@ -609,4 +609,5 @@ def test_a_month_the_schedule_sets_to_nothing_charges_nothing(w):
             created_by=w["board"],
         )
     assert cc.terms(TODAY).amount_cents == 36000
+    assert "it is nothing." in cc.date_words(cc.terms(TODAY))  # the certificate says so
     assert cc.terms(later) is None
