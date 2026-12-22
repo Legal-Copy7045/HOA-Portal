@@ -266,7 +266,8 @@
    "title": "The referral packet calls charges posted during an all-charges grace period 'carried over from before the portal took payments'",
    "file": "ledger/collection_policy.py",
    "line": 555,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ef5b16e5"
   },
   {
    "id": "SIR-541",
@@ -274,7 +275,8 @@
    "title": "The referral packet says a home's recent charges were carried over from before the portal took payments when the grace period covers every charge",
    "file": "ledger/collection_policy.py",
    "line": 554,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ef5b16e5"
   }
  ]
 }
