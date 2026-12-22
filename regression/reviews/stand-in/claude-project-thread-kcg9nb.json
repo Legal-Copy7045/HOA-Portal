@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kcg9nb",
- "reviewed_commit": "959a4278d370de1fd3ebbb5a7e60d3c59d2fedd8",
- "reviewed_at": "2026-12-22 17:10 UTC",
+ "reviewed_commit": "4d206448ac6f45b8187cc28509cf0a9a9af9425f",
+ "reviewed_at": "2026-12-22 17:14 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -121,6 +121,51 @@
    "line": 11,
    "outcome": "fixed",
    "note": "4d20644"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "No dues reminder for a yearly autopay home whose yearly payment was declined or expired, though its months must be paid by hand",
+   "file": "payments/autopay.py",
+   "line": 1222,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "No dues reminder when the board approved a yearly payment but it can no longer be charged",
+   "file": "payments/autopay.py",
+   "line": 1220,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An owner is reminded to pay by hand on the day the new yearly payment is charged, after a declined year and a change of month",
+   "file": "payments/autopay.py",
+   "line": 1219,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The privacy policy names no contact when the sign-in help contact is a phone number or a name",
+   "file": "community/privacy_views.py",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "005e476"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A STOP reply to a reminder or payment text is recorded as 'Urgent text messages turned off'",
+   "file": "comms/texts.py",
+   "line": 355,
+   "outcome": "fixed",
+   "note": "005e476"
   }
  ]
 }

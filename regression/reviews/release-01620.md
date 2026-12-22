@@ -10,11 +10,14 @@ The review ran on 2026-12-22. Three independent read-only reviewers (bugs, claim
 
 - **BUG-002 / SEC-001 / EXP-001 / SIR-501 (medium):** when the board declines an automatic payment or lets it expire, only people who may still pay for the home are told, by email and by text. Someone removed from the account is not.
 - **BUG-001 / SIR-502 (medium):** an owner whose yearly payment the board did not approve gets the reminder for each month they must pay by hand.
-- **EXP-002 (low):** the public privacy policy shows only the sign-in help contact's email, never the letters' contact.
+- **SIR-001 / SIR-508 / SIR-509 (low, second round):** the same reminder when an approved yearly payment was never charged in time, and none for the month the next yearly payment takes.
+- **EXP-002 (low):** the public privacy policy shows only the sign-in help contact's email, never the letters' contact; a help contact without an email is shown as it is (SIR-510).
 - **SIR-503 (low):** the reminder can be set to at most 28 days ahead.
 - **SIR-504 (low):** a seller is not reminded of a payment due on or after the day of the sale.
 - **SEC-002 / SIR-506 (low):** a STOP reply found while sending a reminder or payment text is in the audit log.
 - **SIR-507 (low):** the note about the old number shows while a new one waits for its code, whichever texts are on.
+
+- **SIR-511 (low):** the audit log names a STOP as every text turned off, not only urgent ones.
 
 ## Not a fault
 
