@@ -56,6 +56,7 @@ from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
 from governance.models import (
+    OWNER_MEETING_KINDS,
     AgendaItem,
     AgendaState,
     BoardDecision,
@@ -432,6 +433,50 @@ def _executive_meeting(meeting) -> bool:
     return meeting.kind == MeetingKind.EXECUTIVE
 
 
+# Owner 2026-12-20: "Any type of meeting should be able to be run online as well." Board
+# meetings and executive sessions run with board votes on motions; an owners' meeting (annual,
+# special) or a committee meeting runs its agenda, attendance, notes and minutes live, and
+# decides nothing by board vote: owners vote through the meeting's own votes and elections.
+BOARD_DECIDES = (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+NO_BOARD_VOTES = (
+    "At an owners' or committee meeting the board doesn't vote on motions here: owners vote "
+    "through the meeting's votes and elections."
+)
+
+
+def board_decides(meeting) -> bool:
+    return meeting.kind in BOARD_DECIDES
+
+
+def refuse_board_vote(meeting) -> None:
+    if not board_decides(meeting):
+        raise LiveMeetingError(NO_BOARD_VOTES)
+
+
+def _typed_items(meeting, actor, request) -> int:
+    """An owners' or committee meeting's typed agenda becomes its items when it starts, so the
+    chair takes them one by one (a board meeting's typed lines become items when it is
+    scheduled, minutes_item.add_standard_items). Not "added at the meeting": they were in the
+    notice. Returns how many were added."""
+    if agenda.meeting_items(meeting):
+        return 0
+    intro, lines = agenda.text_agenda(meeting.agenda)
+    if not lines:
+        return 0
+    for line in lines:
+        item = agenda.add_item(
+            title=line[:200],
+            kind=agenda.PROCEDURAL_KIND,
+            meeting=meeting,
+            needs_decision=False,
+            actor=actor,
+            request=request,
+        )
+        agenda._items().filter(pk=item.pk).update(added_at_meeting=False)
+    Meeting.objects.filter(pk=meeting.pk).update(agenda=intro)
+    return len(lines)
+
+
 # --- The chair's steps --------------------------------------------------------------------------
 
 
@@ -441,8 +486,6 @@ def start(meeting, *, actor, request=None) -> LiveMeeting:
     _serving_person(actor)
     with transaction.atomic():
         m = _meeting_locked(meeting)
-        if m.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
-            raise LiveMeetingError("Only a board meeting or executive session is run here.")
         if m.status != MeetingStatus.SCHEDULED:
             raise LiveMeetingError("Only a scheduled meeting can be started.")
         if timezone.now() < m.starts_at - datetime.timedelta(minutes=START_EARLY_MINUTES):
@@ -457,6 +500,8 @@ def start(meeting, *, actor, request=None) -> LiveMeeting:
             chair=actor,
             executive=_executive_meeting(m),
         )
+        if not board_decides(m):
+            _typed_items(m, actor, request)
         _audit("meeting.live_started", actor, request, m, executive=live.executive)
     return live
 
@@ -854,6 +899,8 @@ def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
         _require_chair(live, actor, request)
         if _executive_meeting(meeting):
             raise LiveMeetingError("This whole meeting is an executive session.")
+        if not board_decides(meeting) and executive:
+            raise LiveMeetingError("Only a board meeting has an executive session.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("Close the open vote first.")
         if bool(executive) == live.executive:
@@ -893,6 +940,7 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
     stands ("Ask the board to approve"). Needs the quorum of the members who
     may vote on it. ``text_prefix``: "Put to an owner vote" asks the board to
     approve sending the question (0.90.0, live_chair.ask_owner_vote)."""
+    refuse_board_vote(meeting)
     _refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
     with transaction.atomic():
         live = _running(meeting)
@@ -1613,12 +1661,19 @@ def board_view(meeting, user, request) -> dict:
         "chair_name": "",
         "needs_confirm": False,
         "votes_until": votes_until(meeting),
+        "board_votes": board_decides(meeting),
+        "owners_quorum": None,
     }
+    if meeting.kind in OWNER_MEETING_KINDS:
+        from governance import elections
+
+        out["owners_quorum"] = elections.quorum_status(meeting)
     # Open page = can vote (owner 2026-12-17): a serving member is covered
     # while their sign-in lasts the meeting; else the page asks them to
     # confirm it's them now, before the meeting starts or as they open it.
     may_vote_here = (
-        out["serving"]
+        out["board_votes"]
+        and out["serving"]
         and out["can_decide"]
         and meeting.status == MeetingStatus.SCHEDULED
         and (live is None or is_running(live))

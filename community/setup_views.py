@@ -1794,14 +1794,20 @@ def _documents_status(request, docs_form=None, docs_error="", proposal_errors=No
 
     listed = docread.sources()
 
+    from community import scantext
+
     def row(kind, label, document):
         ok, why = docread.readable(document) if document is not None else (False, "")
+        scan = scantext.status(document) if document is not None else None
+        if scan and scan["reading"] is not None and scan["reading"].pages:
+            scan["url"] = reverse("setup_scan_check", args=[scan["reading"].pk])
         return {
             "kind": kind,
             "label": label,
             "document": document,
             "readable": ok,
             "why": why,
+            "scan": scan,
             "url": reverse("document_detail", args=[document.pk]) if document is not None else "",
         }
 

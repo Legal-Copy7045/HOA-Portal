@@ -11,6 +11,84 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.153.0 — 2026-12-22
+
+Scanned governing documents are now read by the portal and checked by the board, any meeting can be run live, amendment ballots are easier to draft and to read, and joining an online meeting opens the video link.
+
+### Added
+
+- Scanned governing documents are read twice in the background, once by text recognition and once by the AI service, and compared word by word; the board checks each line where the two readings disagree against a picture of the page, and only agreed or checked text is used by the help assistant, search and the amendment tools.
+- A scanned document gets a searchable copy as its next version, with the text added over the unchanged page pictures.
+- The Governing documents step shows each scan's reading, the lines left to check, and Read the scanned pages again when a reading was incomplete.
+- Owners' (annual and special) and committee meetings can be run on the live page, with their typed agenda, attendance, notes, the owners' quorum of homes and the meeting's votes, elections and amendment ballots; the board takes no motions and holds no executive session there.
+- Word it as a motion asks the AI service to phrase a typed topic as a formal motion in the box for the board to edit, with names and addresses left out and amounts and dates kept.
+- Download the booklet on an amendment ballot gives a color booklet with a cover, At a glance and one amendment per page; mailed ballots carry a black-and-white edition.
+- Each amendment may carry a one-line summary, used on the booklet, the ballot page and the voting page.
+- The chair can bring forward several agenda items at once, up to 20; either all are brought forward or none.
+
+### Changed
+
+- The amendment form asks first what the change does (change, rewrite, strike, add or move) and then shows only the boxes that kind of change needs; a move goes to the other document and may also reword the section.
+- A section moved and reworded says so plainly on the owners' page, the booklet, the paper ballot, the cover letter and the signed copy; a section moved without changes says it moves word for word.
+- The voting page follows the booklet's layout, with At a glance links and large For and Against buttons.
+- When the portal has no sections of a governing document, the amendment ballot says exactly why, with a link to fix it, and for a scan says where the portal's reading of it stands.
+- Before the meeting's notice is sent, and while there is still time, opening an amendment ballot shows the date the notice must go out as a step to do rather than an error.
+- The vote form no longer has a separate box for amending the Bylaws; the vote type Amend the Bylaws carries those rules.
+- Minutes of an owners' or committee meeting are titled with the meeting's kind, and only board meetings table items.
+
+### Fixed
+
+- Join online opens the meeting's video link in a new tab instead of a blank page.
+- Marked changes in an amendment keep the spaces between words.
+- The booklet keeps paragraph and clause breaks and wraps long headings.
+
+### Security
+
+- The text recognition tools run only on board-uploaded files that passed the malware scan, in the background worker, with fixed arguments, time limits and no shell; page pictures are served privately to the board only.
+
+### Maintenance
+
+- The server image adds the text recognition tools.
+- Tests for scanned documents, live owners' and committee meetings, the amendment form, the booklet and motion wording, and person-only checks for each.
+
+## 0.152.0 — 2026-12-21
+
+Signing in takes fewer steps: nobody is asked for a password at sign-up, owners stay signed in longer and may remember a device, setup reminders wait for a later visit, and sysadmins can see why sign-ins fail and who still has a password.
+
+### Added
+
+- System administration has a Sign-in insights page for sysadmins: failed sign-ins by reason, per day, by network and country, with a verdict of likely friction or likely attack, and counts only for homeowners.
+- Sign-in insights lists board and staff who still have a password, with their other ways in, and homeowners as a count; Remove password and Remove all passwords remove a password only where another way in remains, after a fresh check, emailing each person and recording it in the audit log.
+- After signing in without a passkey on a device that can make one, the page asks once whether to add a passkey on this device; Not now is remembered on that browser.
+- My profile, Sign-in and security, has Add a passkey as its first button; board members and staff with only one passkey or app see Add a backup way to sign in.
+- Owners may tick Remember this device for 90 days after an emailed code and their app or text code; on that browser the emailed code alone then signs them in.
+- Two new board rules set how long owners stay signed in and how long a device is remembered, each 90 days by default.
+- Whoever runs the server can make a one-time sign-in link from the server console for a sysadmin who has lost every sign-in method; the person and the board are emailed and it is recorded in the audit log.
+- Every kind of failed sign-in step is recorded with the country, including unknown email addresses, wrong emailed codes, wrong app codes and refused or canceled passkeys.
+
+### Changed
+
+- Nobody is offered a password at sign-up, the first sysadmin included; sign-up adds a passkey, an authenticator app or, for owners where the board allows it, text codes, and the first sysadmin's setup asks for a second method as a backup. Passwords set earlier keep working.
+- Owners stay signed in for 90 days from their last visit; board members and staff are unchanged.
+- An emailed sign-in code lasts 15 minutes and allows 5 tries; 10 wrong passwords for one email from one connection lock it out for 15 minutes.
+- Set up payments is a dashboard to-do from the start and on every visit while automatic payments can be set up for an owner's home and are not on; it cannot be snoozed or hidden, it leads the helper's welcome, and the last owner setup screen has a Set up payments button when the step was skipped.
+- New owners see no other setup reminder right after the owner setup steps; from a visit about eight hours later the dashboard shows one item, Finish setting up with the number of steps left, naming up to three of them, with Not now (30 days) and Don't show again.
+- Owners get no separate to-do about a backup sign-in; a passkey or authenticator app stays an optional setup step.
+- The helper's welcome points to Finish setting up after Set up payments.
+- The statement email's automatic payment line goes only to homes without automatic payments.
+- A skipped payment step shows no check mark on the owner setup done page.
+- The helper's welcome card is full width, and Other sign-in options on the sign-in page is lighter, with the site's chevron.
+
+### Security
+
+- Any change to a login's passkeys, apps, recovery codes, password or phone codes forgets every remembered device, and a passkey or app added from a remembered or phone-code session starts working after 24 hours, with an email.
+- Board members and staff are never remembered on a device and never get the longer owner session; a new board or staff role shortens a long session to the usual 12 hours within 15 minutes.
+
+### Maintenance
+
+- Tests for passwordless sign-up, remembered devices, sign-in insights, password removal, the console sign-in link and the Finish setting up item, with person-only checks for the passkey prompt and the console link.
+- The administrator guide, server runbook and installer say to press Continue without a password and add a second sign-in method.
+
 ## 0.151.0 — 2026-12-21
 
 The weather page gains a radar map and the dashboard weather card flags weather alerts, each statement carries one QR code with an email note worded for the home, and the server keeps its tunnel connector and other software up to date with automatic recovery.

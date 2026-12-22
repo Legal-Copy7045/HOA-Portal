@@ -146,6 +146,13 @@ AREAS: tuple[Area, ...] = (
         url_name="helper_insights",
     ),
     Area(
+        "signins",
+        "Sign-in insights",
+        "system.signin_insights",
+        "Failed sign-ins: friction or an attack, and who still has a password.",
+        url_name="signin_insights",
+    ),
+    Area(
         "history",
         "Task history",
         "system.view_tasks",

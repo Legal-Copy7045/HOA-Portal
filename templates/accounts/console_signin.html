@@ -1,0 +1,14 @@
+{% extends "account/base_entrance.html" %}
+{% load portal %}
+{% block head_title %}Sign in once · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Sign in once</h1>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
+  {% else %}
+  <p>This link was made on the portal's server. It signs you in once so you can add a new passkey or authenticator app and save new recovery codes.</p>
+  <form method="post" data-testid="console-signin">{% csrf_token %}
+    <div class="form-actions"><button type="submit" class="block">Continue</button></div>
+  </form>
+  {% endif %}
+{% endblock %}

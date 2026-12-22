@@ -1893,6 +1893,10 @@ FUNCTIONS += (
             "live_bring_forward.yaml",
             "live_now.yaml",
             "live_one_agenda.yaml",
+            # Meetings and amendment voting fixes (owner 2026-12-20/21): owners' and
+            # committee meetings live, the join page, bring forward, word it as a motion;
+            # the amendment booklet and form checks are in governance/tests.
+            "meeting_fixes_1220.yaml",
         ),
         (*_BOARD, "manager", "sole_owner", "joint_a"),
     ),
@@ -1978,7 +1982,7 @@ FUNCTIONS += (
         "Setup wizard Governing documents: the board lists them for owners, reading needs the "
         "Gemini key and runs on the worker, a board member confirms, edits or rejects each "
         "proposal (append-only, audited without text); everyone else 403",
-        ("governing_docs_048.yaml",),
+        ("governing_docs_048.yaml", "scan_text.yaml"),
         # variants: Gemini key absent/present
         ALL,
     ),
@@ -2457,6 +2461,17 @@ FUNCTIONS += (
         "Helper insights: the sysadmin sees which helper people use, what they ask and what it "
         "costs, as counts only; everyone else is refused",
         ("helper_insights.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    ),
+)
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights (test_signin_insights_scenarios.py)
+FUNCTIONS += (
+    F(
+        "sysadmin.signin_insights",
+        "Staff",
+        "Sign-in insights and removing passwords: the sysadmin sees failed sign-ins as counts "
+        "and who still has a password (homeowners as a count); everyone else is refused",
+        ("owner_setup_wizard.yaml",),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )
@@ -6026,4 +6041,10 @@ DECISIONS["sysadmin.helper_insights"] = D(
     ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     _NOT_WALKED,
     ("system.helper_insights",),
+)
+# D-SIGNIN-EASY (owner 2026-12-21): Sign-in insights and removing passwords, sysadmins only.
+DECISIONS["sysadmin.signin_insights"] = D(
+    ("president", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
+    _NOT_WALKED,
+    ("system.signin_insights", "system.password_purge"),
 )

@@ -142,7 +142,8 @@ def test_failed_login_for_known_account_names_the_target(client, owner):
     assert event.actor is None
 
 
-def test_five_failures_lock_the_account_from_that_address(client, owner):
+def test_five_failures_lock_the_account_from_that_address(client, owner, settings):
+    settings.AXES_FAILURE_LIMIT = 5  # the default is 10 (D-SIGNIN-EASY); allauth's own is 10/min
     for _ in range(5):
         _password_login(client, owner.email, "wrong password here")
     response = _password_login(client, owner.email)  # even the right password

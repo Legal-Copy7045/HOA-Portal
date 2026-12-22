@@ -323,3 +323,43 @@ def test_the_band_is_readable_on_a_projector_in_every_scheme():
         for mode in ("light", "dark"):
             band = palettes.band_tokens(p, mode)["--band-bg"]
             assert palettes.contrast("#ffffff", band) >= 7, (p.key, mode)
+
+
+# --- Several at once (owner 2026-12-20) -----------------------------------------------------------
+
+
+def test_the_chair_brings_several_items_forward_at_once(w):
+    b = w["board"]
+    first = _waiting(b[0], title="Mailbox replacement")
+    second = _waiting(b[0], title="Snow removal contract")
+    m, c = _now_running(w)
+    page = _forward_page(c[0], m)
+    assert 'type="checkbox" name="choice"' in page and 'type="radio"' not in page
+    r = c[0].post(
+        reverse("meeting_live_action", args=[m.pk, "forward"]),
+        {"choice": [f"item:{first.pk}", f"item:{second.pk}", f"item:{first.pk}"]},
+    )
+    assert r.status_code == 302
+    for item in (first, second):
+        item.refresh_from_db()
+        assert item.meeting_id == m.pk and item.brought_forward
+    events = AuditEvent.objects.filter(action="meeting.item_brought_forward")
+    assert events.count() == 2  # one per item, the repeated choice once
+
+
+def test_one_refused_choice_brings_none_forward(w):
+    b = w["board"]
+    good = _waiting(b[0], title="Mailbox replacement")
+    m, c = _now_running(w)
+    c[0].post(
+        reverse("meeting_live_action", args=[m.pk, "forward"]),
+        {"choice": [f"item:{good.pk}", "item:999999"]},
+    )
+    good.refresh_from_db()
+    assert good.meeting_id is None and not good.brought_forward
+    with pytest.raises(live_chair.LiveMeetingError):
+        live_chair.bring_forward_many(m, [], actor=b[0])
+    with pytest.raises(live_chair.LiveMeetingError):
+        live_chair.bring_forward_many(
+            m, [f"item:{n}" for n in range(live_chair.FORWARD_MAX + 1)], actor=b[0]
+        )

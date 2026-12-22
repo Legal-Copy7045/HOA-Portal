@@ -111,7 +111,7 @@ Copy the secrets from `.env` into the association's password manager only if you
 
 Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
 
-1. **Choose a password**: open **Rather use a password?** (below the Continue button; email may not work yet, so don't skip it) and choose one: at least 12 characters, with capital and lower-case letters, a number and a symbol; common and breached passwords are refused. Then **Save password and continue**.
+1. **Continue**: no password is needed (owner 2026-12-21: passwordless for everyone, the first sysadmin too). Email may not work yet, so after the recovery codes add a **second** passkey or an authenticator app as a backup (the portal asks). If you ever lose every method, whoever has the server runs `manage.py breakglass_signin_link --email <you> --actor <you> --reason "..."` on it for a one-time sign-in link (section 8).
 2. **Add a second check**:
    - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
    - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.
@@ -537,6 +537,8 @@ The association's identity and the lines printed on letters and statements.
 Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed type adds a version.
 
 **With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
+
+**Scanned documents** (D-SCAN-TEXT): a PDF that is a scan (pictures of printed pages, no text) is read in the background, twice: by the server's own text reader (Tesseract) and by Gemini. Its row then says "Reading the scanned pages", then either "Scanned pages read and checked" or "N lines to check against the page". **Check the lines** opens a list of the lines where the two readings disagree, each beside the page's picture with the differing words marked: choose the reading that matches the page, or type the line as printed. Until a line is checked, the help assistant, search and the amendment tools show "[line not checked yet]" in its place. A searchable copy of the PDF (same page pictures, hidden text added) becomes the document's next version, so owners can search the copy they download. Without the Gemini key, or when Gemini is busy, the pages are read once and marked "read once, not compared"; **Read the scanned pages again** compares them later.
 
 ### Step 3. Branding (D126)
 
