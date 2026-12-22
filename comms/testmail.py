@@ -703,6 +703,8 @@ def sms_target(number: str) -> str:
 
 
 def wrap_sms(inner):
+    from dataclasses import replace
+
     from comms.sms import SendResult, SmsProvider
 
     class TestersSmsProvider(SmsProvider):
@@ -717,8 +719,12 @@ def wrap_sms(inner):
             target = sms_target(to)
             if not target:
                 logger.info("testmail.sms_dropped", extra={"count": 1})
-                return SendResult(ok=False)
-            return self.inner.send(target, "[TEST] " + body)
+                return SendResult(ok=False, reason="no_test_phone")
+            result = self.inner.send(target, "[TEST] " + body)
+            return replace(result, redirected=target != to)
+
+        def refusal(self, ref: str) -> str | None:
+            return self.inner.refusal(ref)
 
     return TestersSmsProvider()
 

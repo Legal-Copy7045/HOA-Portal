@@ -347,8 +347,14 @@ def render_meeting(
         )
         minutes_version = doc.current_version if doc else None
     can_upload = can_manage and policy.can(user, "document.manage")
+    from governance import vote_record
+
     minutes_choices = (
-        Document.objects.for_user(user).filter(category="minutes") if can_manage else []
+        Document.objects.for_user(user)
+        .filter(category="minutes")
+        .exclude(pk__in=vote_record.record_document_ids())
+        if can_manage
+        else []
     )
     deadlines, deadline_default = (
         services.notice_deadlines(meeting)

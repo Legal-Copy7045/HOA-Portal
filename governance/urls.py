@@ -24,6 +24,9 @@ urlpatterns = [
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
     path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
+    # D-VOTE-RECORD (owner 2026-12-22): the decision's PDF record, made on
+    # its first download and kept.
+    path("board/agenda/<int:pk>/vote-record/", av.agenda_vote_record, name="agenda_vote_record"),
     path(
         "board/agenda/from/<slug:key>/<int:pk>/",
         av.put_source_on_agenda,

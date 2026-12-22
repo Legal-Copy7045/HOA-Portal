@@ -1872,7 +1872,12 @@ FUNCTIONS += (
         "items, publishing, owners' topics",
         # review_fixes_0850.yaml: the 0.85.0 review fixes; its auditor case (M1) is
         # walked here (test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes).
-        ("board_agenda.yaml", "review_fixes_0850.yaml", "record_sources_091.yaml"),
+        (
+            "board_agenda.yaml",
+            "review_fixes_0850.yaml",
+            "record_sources_091.yaml",
+            "vote_record_1222.yaml",
+        ),
         (*SIGNED_IN, "anonymous"),
     ),
     F(

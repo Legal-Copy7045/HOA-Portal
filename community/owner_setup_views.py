@@ -419,7 +419,7 @@ def _act_reach(request, action):
                 return redirect("owner_setup_step", step=wiz.REACH)
         if request.POST.get("texts") == "on" and wiz.texts_offered(request):
             try:
-                sms.start_verification(
+                verification = sms.start_verification(
                     user=request.user, number=request.POST.get("number", ""), request=request
                 )
             except ValidationError as exc:
@@ -428,8 +428,8 @@ def _act_reach(request, action):
             except sms.SmsError as exc:
                 messages.error(request, str(exc))
                 return redirect("owner_setup_step", step=wiz.REACH)
-            messages.info(request, "We texted you a 6-digit code. Type it here to turn texts on.")
-            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+            messages.info(request, sms.sent_words(verification))
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         return None
     if action == "verify_text":
         try:
@@ -438,7 +438,7 @@ def _act_reach(request, action):
             )
         except sms.SmsError as exc:
             messages.error(request, str(exc))
-            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#texts")
+            return redirect(reverse("owner_setup_step", args=[wiz.REACH]) + "#text-code")
         # Back to the step, not on: the delivery choice on the page is saved
         # by Continue (the code form carries only the code).
         messages.success(

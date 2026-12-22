@@ -404,7 +404,6 @@ comms/services.py :: mailing_outcome :: 1
 comms/services.py :: paper_copy_of_case_letter :: 1
 comms/services.py :: send_if_service_ready :: 1
 comms/sms.py :: confirm :: 2
-comms/sms.py :: start_verification :: 2
 comms/social.py :: _bring_rows :: 1
 comms/social.py :: _claimed :: 1
 comms/social.py :: _current_owner :: 1

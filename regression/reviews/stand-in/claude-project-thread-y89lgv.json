@@ -1,0 +1,233 @@
+{
+ "branch": "claude/project-thread-y89lgv",
+ "reviewed_commit": "8c7669347b1779a552849eafee470e5feaa29220",
+ "reviewed_at": "2026-12-22 15:34 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A vote record made before a phone vote is disputed can never state the dispute, and nothing warns the next downloader",
+   "file": "governance/vote_record.py",
+   "line": 491,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The vote record states the wrong rule for a guided-meeting vote",
+   "file": "governance/vote_record.py",
+   "line": 425,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The vote record and the Resolutions page give different adoption dates for votes typed in after the meeting",
+   "file": "governance/vote_record.py",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Change number tells a person with a passkey or app that a code goes to their current phone, but none does",
+   "file": "templates/accounts/phone_setup.html",
+   "line": 11,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Asking for another code can lose the new number the page promised to keep",
+   "file": "accounts/phone_views.py",
+   "line": 125,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "The lost-phone card sends board and staff logins to a recovery that never answers them",
+   "file": "templates/accounts/phone_reconfirm.html",
+   "line": 31,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "info",
+   "title": "A slow reply from the text service is now reported as 'no code was sent' after the text was accepted",
+   "file": "comms/sms.py",
+   "line": 156,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The public Verify claim and its reference text no longer describe what Verify shows",
+   "file": "documents/public_verify.py",
+   "line": 78,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "Public Verify shows a vote dispute raised after the record was made, which the file does not say",
+   "file": "documents/public_verify.py",
+   "line": 88,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A signed copy of a private vote record is confirmed, with its title, on the public Verify page",
+   "file": "documents/public_verify.py",
+   "line": 50,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A pull request's cache written on GitHub's runners is later unpacked on the owner's PC, bypassing the 'pins' isolation",
+   "file": ".github/workflows/ci.yml",
+   "line": 267,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Main's shared cache is now filled from the persistent PC, where pull request code runs as the same user",
+   "file": ".github/workflows/test-template.yml",
+   "line": 26,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "Asking for a text-alert code holds a web thread for seconds, and the hourly limit can be raced",
+   "file": "comms/sms.py",
+   "line": 319,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "Verify shows later disputes and replacements that the vote record itself does not state",
+   "file": "documents/public_verify.py",
+   "line": 95,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "info",
+   "title": "The PC runner's guide does not say that every merge to main now runs on the PC",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 1026,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "\"No code? Try again\" forgets the new number and fills in the contact phone instead",
+   "file": "accounts/phone_views.py",
+   "line": 259,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "An abandoned allauth re-check swallows the second code of a number change",
+   "file": "accounts/phone_views.py",
+   "line": 200,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A private decision's PDF sends board members to a Verify page that may be switched off",
+   "file": "governance/vote_record.py",
+   "line": 405,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The vote record's adoption date can differ from the resolution register's for the same resolution",
+   "file": "governance/vote_record.py",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A phone vote disputed after the first download never holds back or marks the kept PDF",
+   "file": "governance/vote_record.py",
+   "line": 492,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Stopping texts leaves the change-of-number code waiting and the page opens on its box",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 45,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The test box says the code did not go to your number even when it did",
+   "file": "comms/sms.py",
+   "line": 222,
+   "outcome": "catch-up",
+   "note": "Low or info, an edge case: queued",
+   "issue": "#466"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "info",
+   "title": "A phone vote disputed while the vote record is being made can be missing from the PDF and never flagged",
+   "file": "governance/vote_record.py",
+   "line": 518,
+   "outcome": "fixed",
+   "note": "The record's time is set before the disputes are read"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A phone vote disputed while the vote record is being made is missed by both the file and the 'disputed since' warning",
+   "file": "governance/vote_record.py",
+   "line": 518,
+   "outcome": "fixed",
+   "note": "The record's time is set before the disputes are read; the rest of the window is the answer's own transaction"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The lost-phone card tells a login with no home or role that it has a board or staff role",
+   "file": "templates/accounts/phone_reconfirm.html",
+   "line": 37,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "The manual says board members can check a private vote record signed in, without saying that needs Electronic signatures on",
+   "file": "docs/manual/board.md",
+   "line": 60,
+   "outcome": "catch-up",
+   "note": "Info, one manual sentence: queued",
+   "issue": "#470"
+  }
+ ]
+}

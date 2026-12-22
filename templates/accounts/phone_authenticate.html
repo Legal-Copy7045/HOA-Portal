@@ -5,6 +5,7 @@
 {% block content %}
   <h1>One more step</h1>
   <p>We'll send a one-time code to the phone number you set up for signing in.</p>
+  {% if test_phone %}<div class="alert warning" data-testid="test-phone-note">{% icon "alert" %}<span>This is not the live portal yet, so codes go to the test phone, not to your own number.</span></div>{% endif %}
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <form method="post" novalidate>{% csrf_token %}
     <input type="hidden" name="action" value="send">

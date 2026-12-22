@@ -1519,6 +1519,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "rule_citation": K,
         "text": TEXT,
     },
+    # D-VOTE-RECORD: the random R- code and the file's hash, as SignedDocument.
+    "governance.BoardDecisionRecord": {"ref": K, "sha256": K},
     "governance.BoardDecisionResult": {"executive_number": K, "how": K, "outcome": K},
     "governance.BoardVote": {"choice": K, "how": K, "note": TEXT},
     "governance.LiveBallot": {"choice": K, "how": K},

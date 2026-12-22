@@ -163,6 +163,35 @@ def test_sign_in_mail_to_a_board_member_goes_out(production, people):
     assert _sent_to() == ["board.one@example.com"]
 
 
+def test_the_first_invitation_reaches_a_board_member_without_a_login(production, people):
+    """The coordinator's report, 2026-12-22: the first invitation to a seat
+    holder with no login yet goes out while sign-ups are closed; an owner's is
+    held, and so is everything else for them."""
+    from accounts import services as accounts
+    from accounts.tasks import send_invitation
+    from community import services as community
+    from community.models import SeatType
+    from community.tests.factories import PersonFactory, days_ago
+    from core.policy import SYSTEM
+
+    seat = PersonFactory(user=None, email="Board.Two@example.com")
+    community.record_board_seat(
+        person=seat, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(20), actor=SYSTEM
+    )
+    owner = PersonFactory(user=None, email="owner.new@example.com")
+    community.record_ownership(
+        person=owner, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
+    )
+    mail.outbox.clear()
+    invitation = accounts.create_invitation(person=seat, actor=people["board"])
+    send_invitation(invitation_id=invitation.pk)
+    assert [a.lower() for a in _sent_to()] == ["board.two@example.com"]
+    invitation = accounts.create_invitation(person=owner, actor=people["board"])
+    send_invitation(invitation_id=invitation.pk)
+    _send("board.two@example.com")
+    assert len(mail.outbox) == 1
+
+
 def test_a_message_marked_as_the_inbox_test_without_the_check_is_held(production, people):
     """Only ``mark_inbox_tests`` (the in-process mark, the current token)
     lets the inbox's connection test through; a mark set anywhere else is

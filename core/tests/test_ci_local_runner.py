@@ -170,6 +170,60 @@ def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     assert migrations["if"] == "startsWith(matrix.shard, '0/')"  # once per run, either runner
 
 
+def test_each_run_gets_a_docker_network_of_its_own():
+    """2026-12-22: two Docker engines on the PC (one per WSL distribution, one shared
+    network) both gave their database 172.17.0.2, and one run reached the other's server."""
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert 'docker network create --subnet "$subnet" "$PG_NAME"' in script
+    assert 'docker run -d --name "$PG_NAME" --network "$PG_NAME"' in script
+    assert "ip -4 route" in script  # another engine's networks show only there
+    for workflow in ("ci.yml", "mutation.yml", "test-template.yml"):
+        text = (Path(".github/workflows") / workflow).read_text()
+        removed = re.findall(
+            r"docker (rm -f|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
+        )
+        assert [r[0] for r in removed] == ["rm -f", "network rm"], workflow  # in this order
+        assert len({r[1] for r in removed}) == 1, workflow
+
+
+def test_main_refreshes_the_test_template_after_each_merge():
+    """Owner 2026-12-22: one small job of its own workflow, never the suite, never holding a
+    release back (review SIR-515/520: in ci.yml it kept main's push run open)."""
+    text = Path(".github/workflows/test-template.yml").read_text()
+    workflow = yaml.safe_load(text)
+    assert workflow[True] == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    assert workflow["permissions"] == {"contents": "read"}
+    (job,) = workflow["jobs"].values()
+    assert job["runs-on"] == ["self-hosted", "hoa-local"]
+    assert job["if"] == "github.ref == 'refs/heads/main' && vars.LOCAL_RUNNER != 'off'"
+    shard = _ci()["jobs"]["test-shard"]
+    runs = [s["run"] for s in job["steps"] if "pytest" in s.get("run", "")]
+    assert len(runs) == 1 and runs[0].count("::") == 1  # one test, which makes the template
+    folder = "regression/out/test-template"
+
+    def caches(steps):
+        found = [s for s in steps if s.get("with", {}).get("path") == folder]
+        assert all(s["continue-on-error"] is True for s in found)
+        return [(s["uses"].split("@")[0].rsplit("/", 1)[1], s["with"]) for s in found]
+
+    # Main keeps main's; a pull request reads main's, then its own, and keeps only its own.
+    main_reads, main_keeps = caches(job["steps"])
+    assert main_reads[1]["restore-keys"] == "test-template-main-"
+    assert main_keeps[0] == "save" and main_keeps[1]["key"].startswith("test-template-main-")
+    reads, own, keeps = caches(shard["steps"])
+    pull = "test-template-pr-${{ github.event.pull_request.number }}-"
+    assert reads[1]["restore-keys"] == "test-template-main-" and own[1]["restore-keys"] == pull
+    assert keeps[0] == "save" and keeps[1]["key"].startswith(pull)
+    # The same database, roles and image, or the fingerprints would never match.
+    assert job["env"].items() <= shard["env"].items()
+    images = [
+        next(s for s in steps if s.get("name") == "Throwaway database in memory")["env"]["PG_IMAGE"]
+        for steps in (job["steps"], shard["steps"])
+    ]
+    assert images[0] == images[1]
+
+
 def test_the_owner_and_developer_docs_explain_the_runner():
     manual = Path("docs/manual/sysadmin-setup.md").read_text()
     for words in ("LOCAL_RUNNER", "hoa-local", "Require approval for all external contributors"):

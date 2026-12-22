@@ -127,6 +127,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "governance/live_minutes.py:_pdf": (NOT_MAILED, "meeting minutes"),
     "governance/attendance_log.py:as_pdf": (NOT_MAILED, "a meeting's attendance log, board only"),
+    "governance/vote_record.py:render": (
+        NOT_MAILED,
+        "the board's record of an adopted decision, downloaded from its item",
+    ),
     "ledger/books/itemized.py:paragraphs": (
         NOT_MAILED,
         "a financial report filed in Documents for every owner (G-03)",
