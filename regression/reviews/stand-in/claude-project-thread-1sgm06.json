@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "5c5ef11469c85d62a57f6f6c087866b3775bcfc8",
- "reviewed_at": "2026-12-22 06:41 UTC",
+ "reviewed_commit": "c3a737db6da6a21556068b620ab209c7d3d7b601",
+ "reviewed_at": "2026-12-22 06:44 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -476,12 +476,14 @@
   },
   {
    "id": "SIR-1553",
-   "severity": "medium",
+   "severity": "low",
    "title": "After a large yearly charge is closed unsent, its months are not charged monthly as the code says",
    "file": "payments/autopay.py",
-   "line": 1108,
-   "outcome": "fixed",
-   "note": "fixed in 909b4b9"
+   "line": 1105,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed in 909b4b9"
+   ]
   },
   {
    "id": "SIR-1554",
@@ -510,6 +512,66 @@
    "line": 3086,
    "outcome": "fixed",
    "note": "fixed in 909b4b9"
+  },
+  {
+   "id": "SIR-1601",
+   "severity": "low",
+   "title": "The board is told a whole year is still owed when a yearly charge is closed unsent",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1603",
+   "severity": "info",
+   "title": "The test for a yearly charge held after a switch to monthly passes without the schedule check",
+   "file": "payments/tests/test_go_live_autopay.py",
+   "line": 226,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1651",
+   "severity": "medium",
+   "title": "Closing a held yearly charge tells the board the whole year is 'still owed' and to ask the owner to pay it, while the portal charges those months monthly",
+   "file": "payments/autopay.py",
+   "line": 2091,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1652",
+   "severity": "medium",
+   "title": "After a large yearly charge is closed unsent, its months are not charged monthly as the code says (the retry, try 2)",
+   "file": "payments/autopay.py",
+   "line": 1107,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1653",
+   "severity": "low",
+   "title": "A held charge closed because the home was sold tells the board to ask 'the owner' to pay on My account",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
+  },
+  {
+   "id": "SIR-1654",
+   "severity": "low",
+   "title": "A held charge closed as not due can leave the month unpaid with nobody told, when the bank payment that covered it then fails",
+   "file": "payments/autopay.py",
+   "line": 2122,
+   "outcome": "catch-up",
+   "note": "yearly payer, lost answer and a pause together; before April 1",
+   "issue": "#452"
   }
  ]
 }
