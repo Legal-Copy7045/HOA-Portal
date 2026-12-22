@@ -11,7 +11,8 @@
    "title": "Notice page's letter PDF no longer catches PaperMailError from the notice's own source",
    "file": "comms/owner_comms_views.py",
    "line": 104,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "2d23071: the view catches PaperMailError too; tested"
   },
   {
    "id": "SIR-502",
@@ -19,7 +20,8 @@
    "title": "The preview accepts an expiry date that Publish then refuses",
    "file": "comms/services.py",
    "line": 169,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "2d23071: the preview checks the expiry; tested"
   }
  ]
 }
