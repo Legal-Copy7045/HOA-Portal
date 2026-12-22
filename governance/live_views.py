@@ -253,7 +253,14 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "forward":
-            live_chair.bring_forward(meeting, post.get("choice", ""), actor=user, request=request)
+            brought = live_chair.bring_forward_many(
+                meeting, post.getlist("choice"), actor=user, request=request
+            )
+            if len(brought) > 1:
+                done = (
+                    f"{len(brought)} items brought forward from the floor. They are now on "
+                    "this meeting's agenda."
+                )
         elif action == "action_add":
             live_chair.add_action(
                 meeting,
@@ -573,6 +580,10 @@ def meeting_leave(request, pk):
     return redirect(_after_checkin(request.user, meeting))
 
 
+# The join page without JavaScript: the link is offered once this session has joined online.
+_JOINED_KEY = "meeting_joined_online_{}"
+
+
 @login_required
 def meeting_join(request, pk):
     """The portal's join page (owner 2026-12-16): what invitations link to,
@@ -587,11 +598,38 @@ def meeting_join(request, pk):
             attendance_log.join_by_link(meeting, where=where, actor=request.user, request=request)
         except attendance_log.AttendanceError as exc:
             messages.error(request, str(exc))
+            if request.headers.get("X-Requested-With") == "fetch":
+                return JsonResponse({"ok": False}, status=400)
             return redirect("meeting_join", pk=meeting.pk)
         if where == "online":
-            # The stored link only (https, checked when saved): never one
-            # taken from the request.
-            return redirect(meeting.join_url)
+            # Owner 2026-12-20: a redirect to the video link after a form post is blocked by
+            # the site's form-action policy (an untitled blank page). The page's script posts
+            # in the background and opens the link this answer gives in the window it opened;
+            # without the script this page comes back offering the link. The link is given
+            # only once the join is logged (review SIR-504), and it is the stored one (https,
+            # checked when saved), never one from the request. A login with no person in the
+            # directory can't be logged and gets the link as before (review SIR-512).
+            fetch = request.headers.get("X-Requested-With") == "fetch"
+            state = _join_state(meeting, request.user)
+            if state == "out":
+                messages.info(
+                    request, "The meeting isn't open to join yet. Come back near the start."
+                )
+                if fetch:
+                    return JsonResponse({"ok": False}, status=409)
+                return redirect("meeting_join", pk=meeting.pk)
+            if state in ("room", "phone"):
+                # Already in another way: the log keeps that (reviews SIR-515, SIR-517).
+                messages.info(
+                    request,
+                    "You're checked in in the room. The online link opens too."
+                    if state == "room"
+                    else "You're logged as attending by phone. The online link opens too.",
+                )
+            if fetch:
+                return JsonResponse({"ok": True, "url": meeting.join_url})
+            request.session[_JOINED_KEY.format(meeting.pk)] = True
+            return redirect("meeting_join", pk=meeting.pk)
         return redirect(_after_checkin(request.user, meeting))
     return render(
         request,
@@ -603,8 +641,25 @@ def meeting_join(request, pk):
             "early": not attendance_log.join_open(meeting) and not checkin.ended(meeting),
             "meeting_url": _after_checkin(request.user, meeting),
             "me_in": _me_in(meeting, request.user),
+            # Only while they are still in (review SIR-504: not after leaving).
+            "join_state": _join_state(meeting, request.user),
+            "joined_online": meeting.is_online
+            and bool(request.session.get(_JOINED_KEY.format(meeting.pk)))
+            and _join_state(meeting, request.user) != "out",
         },
     )
+
+
+def _join_state(meeting, user) -> str:
+    """ "none" (a login with no person: can't be logged), "out", or where the
+    open visit is: "online", "room", "phone", or "in" for another way in."""
+    me = checkin._person(user)
+    if me is None:
+        return "none"
+    where = attendance_log.where_in(meeting, me.pk)
+    if where is None:
+        return "out"
+    return where if where in ("online", "room", "phone") else "in"
 
 
 def _me_in(meeting, user) -> bool:
@@ -729,3 +784,19 @@ def action_item(request, pk):
             messages.success(request, "Action item done.")
         return redirect("action_item", pk=action.pk)
     return render(request, "governance/live/action_item.html", {"a": action})
+
+
+@login_required
+@require_POST
+def word_motion(request):
+    """The "Word it as a motion" button (owner 2026-12-20): the typed topic back as a formal
+    motion, for the board to read and edit in the box. JSON only; nothing is saved."""
+    from governance import motion_words
+
+    try:
+        motion = motion_words.word(
+            request.POST.get("text", ""), actor=request.user, request=request
+        )
+    except motion_words.MotionWordsError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse({"ok": True, "motion": motion})

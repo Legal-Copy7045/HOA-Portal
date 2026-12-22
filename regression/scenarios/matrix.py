@@ -1893,6 +1893,10 @@ FUNCTIONS += (
             "live_bring_forward.yaml",
             "live_now.yaml",
             "live_one_agenda.yaml",
+            # Meetings and amendment voting fixes (owner 2026-12-20/21): owners' and
+            # committee meetings live, the join page, bring forward, word it as a motion;
+            # the amendment booklet and form checks are in governance/tests.
+            "meeting_fixes_1220.yaml",
         ),
         (*_BOARD, "manager", "sole_owner", "joint_a"),
     ),
@@ -1978,7 +1982,7 @@ FUNCTIONS += (
         "Setup wizard Governing documents: the board lists them for owners, reading needs the "
         "Gemini key and runs on the worker, a board member confirms, edits or rejects each "
         "proposal (append-only, audited without text); everyone else 403",
-        ("governing_docs_048.yaml",),
+        ("governing_docs_048.yaml", "scan_text.yaml"),
         # variants: Gemini key absent/present
         ALL,
     ),

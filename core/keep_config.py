@@ -206,6 +206,7 @@ _RESET = {
         OwnerSetupProgress
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
+        ScanReading ScanPage ScanLine ScanLineCheck
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
         ReviewReport ReportDecision VendorMerge VendorMergeMember PersonMerge
         PersonMergeProposal DeliveryRequest DeliveryRequestDecision

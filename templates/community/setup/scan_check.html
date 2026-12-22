@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Check the scanned text · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{{ back }}">Governing documents</a> / Check the scanned text</div>
+  <div class="page-head"><div><h1>Check the scanned text</h1>
+    <p class="subtitle">{{ document.title }}: {{ reading.pages }} page{{ reading.pages|pluralize }} read{% if reading.readers == "both" %} twice, by the server's own reader and by Gemini, and compared word by word{% else %} once, by the server's own reader{% endif %}.</p></div></div>
+  {# Owner 2026-12-18: what needs the board goes first. #}
+  {% if replaced %}<div class="alert warning" role="status" data-testid="scan-replaced">{% icon "alert" %}<span>A newer reading of this document replaced this one. <a href="{{ back }}">Open the newer list</a>.</span></div>{% endif %}
+  {% if open %}<div class="alert warning" role="status" data-testid="scan-open">{% icon "alert" %}<span><strong>{{ open }} line{{ open|pluralize }} to check.</strong> The two readings disagree on these lines. Look at the page and choose the reading that matches it, or type the line as printed. Until a line is checked, the help assistant, search and the amendment tools show "[line not checked yet]" in its place.</span></div>
+  {% elif pages %}<div class="alert success" role="status" data-testid="scan-all-checked">{% icon "check" %}<span>Every line is checked. The text is in use.</span></div>
+  {% else %}<div class="alert success" role="status" data-testid="scan-agreed">{% icon "check" %}<span>{% if reading.readers == "both" and not once %}The two readings agree on every page. The text is in use.{% else %}Nothing to compare yet.{% endif %}</span></div>{% endif %}
+  {% if once %}<div class="alert info" role="status" data-testid="scan-once">{% icon "info" %}<span>{{ once }} page{{ once|pluralize }} {% if once == 1 %}was{% else %}were{% endif %} read once only, so {% if once == 1 %}it wasn't{% else %}they weren't{% endif %} compared{% if reading.second_note %} ({{ reading.second_note }}){% endif %}. That text is used as read. <form method="post" action="{% url 'setup_scan_read_again' document.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="small secondary">Read again and compare</button></form></span></div>{% endif %}
+
+  {% for p in pages %}<section class="card" id="page-{{ p.page.number }}" data-testid="scan-page">
+    <h2>Page {{ p.page.number }} <span class="small muted">{% if p.open %}{{ p.open }} to check{% else %}checked{% endif %}</span></h2>
+    <div class="split">
+      <div>
+        {% for l in p.lines %}<div class="scan-line" data-testid="scan-line">
+          <h3 class="small">Line {{ l.number }}{% if l.obj.count > 1 %} to {{ l.number|add:l.obj.count|add:"-1" }}{% endif %}{% if l.check %} <span class="status tone-success">Checked: {{ l.check.get_choice_display|lower }}</span>{% else %} <span class="status tone-warning">To check</span>{% endif %}</h3>
+          <form method="post" action="{% url 'setup_scan_check_line' l.obj.pk %}">{% csrf_token %}
+            <fieldset><legend class="sr-only">Which reading matches the page</legend>
+              <label class="choice"><input type="radio" name="choice" value="{{ Choice.TESSERACT }}"{% if l.check.choice == Choice.TESSERACT %} checked{% endif %} required> <span><strong>First reading</strong> (the server's)<br><span class="scan-reading">{% for w, differs in l.first %}{% if differs %}<mark>{{ w }}</mark>{% else %}{{ w }}{% endif %} {% empty %}<em>(nothing read)</em>{% endfor %}</span></span></label>
+              <label class="choice"><input type="radio" name="choice" value="{{ Choice.GEMINI }}"{% if l.check.choice == Choice.GEMINI %} checked{% endif %}> <span><strong>Second reading</strong> (Gemini's)<br><span class="scan-reading">{% for w, differs in l.second %}{% if differs %}<mark>{{ w }}</mark>{% else %}{{ w }}{% endif %} {% empty %}<em>(nothing read)</em>{% endfor %}</span></span></label>
+              <label class="choice"><input type="radio" name="choice" value="{{ Choice.TYPED }}"{% if l.check.choice == Choice.TYPED %} checked{% endif %}> <span><strong>Neither: type it as printed</strong></span></label>
+              <div class="field"><label for="scan-text-{{ l.obj.pk }}" class="small">The line as printed (only for "type it")</label><textarea id="scan-text-{{ l.obj.pk }}" name="text" rows="2" maxlength="4000">{% if l.check.choice == Choice.TYPED %}{{ l.check.text }}{% endif %}</textarea></div>
+            </fieldset>
+            <button type="submit" class="small">{% if l.check %}Change{% else %}Save{% endif %}</button>
+          </form>
+        </div>{% endfor %}
+      </div>
+      <aside class="scan-picture">{% if p.page.image %}<a href="{% url 'setup_scan_page_picture' p.page.pk %}" target="_blank" rel="noopener"><img src="{% url 'setup_scan_page_picture' p.page.pk %}" alt="Page {{ p.page.number }} of the scan" loading="lazy" width="935" height="1210"></a><p class="small muted">Open the picture to zoom in.</p>{% else %}<p class="small muted">The page's picture couldn't be drawn: open the <a href="{% url 'document_detail' document.pk %}">document</a> at page {{ p.page.number }}.</p>{% endif %}</aside>
+    </div>
+  </section>{% endfor %}
+  <p><a href="{{ back }}">Back to Governing documents</a></p>
+{% endblock %}

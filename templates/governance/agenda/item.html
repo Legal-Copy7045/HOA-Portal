@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load static portal %}
 {% block title %}{{ item.title }} · Board agenda · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'board_agenda' %}">Board agenda</a> / Item</div>
@@ -41,7 +41,7 @@
         {% if can_send and sendable and not blocked %}
           <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
             <h4>Send for board approval</h4>
-            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>
+            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>{% include "governance/_word_motion.html" with target="motion" %}
             <fieldset><legend class="field-label">How the board decides</legend>
               {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent" checked> Decide by written consent (no meeting): open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
               <label class="choice"><input type="radio" name="path" value="meeting"{% if not consent_offered %} checked{% endif %}> Put it on {% if next_meeting %}the next meeting's agenda ({{ next_meeting.starts_at|date:"M j" }}){% else %}a meeting's agenda{% endif %}</label>
@@ -88,3 +88,4 @@
     </div>
   </div>
 {% endblock %}
+{% block extra_body %}<script src="{% static 'js/word-motion.js' %}"></script>{% endblock %}

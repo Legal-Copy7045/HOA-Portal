@@ -1864,6 +1864,13 @@ _SPECS = [
         "item_id",
         "from_meeting_id",
     ),
+    # Owner 2026-12-20: a topic worded as a motion by the AI (lengths only, never the text).
+    _spec(
+        "meeting.motion_worded",
+        "Motion worded by the AI",
+        "topic_chars",
+        "motion_chars",
+    ),
     # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item made a motion.
     _spec(
         "meeting.item_made_motion",
@@ -3412,6 +3419,24 @@ _SPECS = [
         "setup.governing_document_removed", "Governing document taken off the setup list", "kind"
     ),
     _spec("setup.document_reading_requested", "Governing documents sent for reading", "documents"),
+    # D-SCAN-TEXT: a scanned governing document read twice and checked (ids and counts only).
+    _spec(
+        "setup.scan_text_requested",
+        "Scanned governing document queued for reading",
+        "reading",
+        "version",
+        "again",
+    ),
+    _spec(
+        "setup.scan_text_done",
+        "Scanned governing document read",
+        "reading",
+        "outcome",
+        "readers",
+        "pages",
+        "to_check",
+    ),
+    _spec("setup.scan_line_checked", "Scanned text line checked", "reading", "line", "choice"),
     _spec(
         "setup.document_reading_done",
         "Governing documents read",
