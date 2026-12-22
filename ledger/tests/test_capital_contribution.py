@@ -94,7 +94,7 @@ def _contribution(account) -> CapitalContribution:
 
 def test_no_rule_no_contribution(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
-    assert cc.terms() is None
+    assert cc.terms(TODAY) is None
     _old, new, _buyer = _sell(w)
     assert _entries(new) == []
     with system_access("t"):
@@ -105,14 +105,14 @@ def test_months_of_assessments_and_fund(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
     _rule("dues.monthly_cents", "15000", "Budget 2026")
     _rule("resale.capital_contribution_months", "2")
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.amount_cents == 30000 and t.fund == "reserve"
     assert "2 months of the $150.00" in t.basis
     assert t.citation == "Declaration §8.12 (test)"
 
 
 def test_the_fund_defaults_to_the_reserve_and_the_exemptions_to_the_declarations_list(w):
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.fund == "reserve"
     assert [k for k, _ in t.exemptions] == ["spouse", "trust", "estate"]
 
@@ -507,7 +507,7 @@ def test_capital_contributions_always_go_to_the_reserve_fund(w):
     GoverningRule.objects.update_or_create(
         key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
-    assert cc.terms().fund == "reserve"
+    assert cc.terms(TODAY).fund == "reserve"
 
 
 def test_months_of_assessments_use_the_amount_in_effect_today(w):
@@ -530,7 +530,7 @@ def test_months_of_assessments_use_the_amount_in_effect_today(w):
         citation="Resolution 2026-9 (test)",
         created_by=w["board"],
     )
-    t = cc.terms()
+    t = cc.terms(TODAY)
     assert t.amount_cents == 36000
     assert "$180.00" in t.basis
 
