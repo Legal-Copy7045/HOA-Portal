@@ -521,15 +521,16 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     from community.models import CommunityProfile
     from core import pdf
     from ledger import letters
-    from ledger.go_live import amount_to_ask
+    from ledger.go_live import past_due_not_held
     from ledger.models import LedgerEntry
     from ledger.services import balance, past_due
 
     profile = CommunityProfile.get()
     lot = case.lot
     names, _salutation, address, account_number = letters._recipients(lot)
-    # What the notices asked for; a balance held at go-live is named apart (SIR-514).
-    owed = amount_to_ask(lot.pk, account=CURRENT)
+    # A balance held at go-live is named apart, also when it is all there is (SIR-514,
+    # SIR-521).
+    owed = past_due_not_held(lot.pk, account=CURRENT)
     held = past_due(lot.pk, account=CURRENT) - owed
     t = timeline(lot, case=case)
     paras: list = [*letters._statement_letterhead(profile), ("gap", "")]

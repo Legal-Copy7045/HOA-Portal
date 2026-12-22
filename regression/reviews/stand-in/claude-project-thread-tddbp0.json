@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-tddbp0",
- "reviewed_commit": "b430bc1dbec181acff943e23affb619cd3a2347b",
- "reviewed_at": "2026-12-22 22:10 UTC",
+ "reviewed_commit": "cd8d683d0231f6b7ed61588b72825231e2c17a78",
+ "reviewed_at": "2026-12-22 22:12 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -244,9 +244,19 @@
    "severity": "low",
    "title": "The referral packet for counsel pairs the whole past-due amount, held balance included, with the age of the part not held",
    "file": "ledger/collection_policy.py",
-   "line": 530,
-   "outcome": "fixed",
-   "note": "3b854082"
+   "line": 532,
+   "outcome": "open",
+   "history": [
+    "fixed: 3b854082"
+   ]
+  },
+  {
+   "id": "SIR-021",
+   "severity": "low",
+   "title": "The referral packet shows a wholly held balance as past due, with no word that it is held",
+   "file": "ledger/collection_policy.py",
+   "line": 532,
+   "outcome": "open"
   }
  ]
 }

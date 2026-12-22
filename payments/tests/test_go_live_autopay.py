@@ -1007,7 +1007,9 @@ def test_no_retry_is_promised_for_a_month_a_yearly_payment_holds(client, aw, mon
         assert autopay._retry_on(st) is None
 
 
-def test_the_decline_email_promises_no_try_for_a_month_a_year_holds(client, aw, monkeypatch):
+def test_the_decline_email_promises_no_try_for_a_month_a_year_holds(
+    client, aw, monkeypatch, django_capture_on_commit_callbacks
+):
     """Release 0.166 review SIR-511: the email said "We will try once more on" a day."""
     from django.core import mail
 
@@ -1016,7 +1018,8 @@ def test_the_decline_email_promises_no_try_for_a_month_a_year_holds(client, aw, 
     attempt = _unsent(aw, monkeypatch)
     monkeypatch.setattr(autopay, "covered_by_annual", lambda *_args: True)
     mail.outbox.clear()
-    autopay._failed(attempt, "insufficient_funds")
+    with django_capture_on_commit_callbacks(execute=True):
+        autopay._failed(attempt, "insufficient_funds")
     assert mail.outbox and not any("try once more" in m.body for m in mail.outbox)
 
 
