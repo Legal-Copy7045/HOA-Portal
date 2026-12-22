@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "d04dc1c15528e9347ff1b8b12180285b59470f0c",
- "reviewed_at": "2026-12-22 05:58 UTC",
+ "reviewed_commit": "2d07578af4a916f75c1bf9c02aace08175f67210",
+ "reviewed_at": "2026-12-22 06:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -318,12 +318,14 @@
   },
   {
    "id": "SIR-1202",
-   "severity": "low",
+   "severity": "info",
    "title": "Manual check MAN-1010 and the bill page and reference still describe the old behavior",
    "file": "docs/claude/comms.md",
    "line": 28,
-   "outcome": "fixed",
-   "note": "fixed in 1e7b129"
+   "outcome": "open",
+   "history": [
+    "fixed: fixed in 1e7b129"
+   ]
   },
   {
    "id": "SIR-1251",
@@ -351,6 +353,36 @@
    "line": 10,
    "outcome": "fixed",
    "note": "fixed in 1e7b129"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "info",
+   "title": "The board's in-app reason still says phone codes are held until go-live, not until sign-ups are opened",
+   "file": "accounts/phone_signin.py",
+   "line": 664,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "440"
+  },
+  {
+   "id": "SIR-1351",
+   "severity": "medium",
+   "title": "With sign-ups open, the sign-in security notices to owners without phone codes are still held",
+   "file": "accounts/new_methods.py",
+   "line": 277,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "440"
+  },
+  {
+   "id": "SIR-1352",
+   "severity": "info",
+   "title": "Manual check MAN-695, the hold page and the manuals still say phone codes wait for go-live whenever the hold is on",
+   "file": "accounts/phone_signin.py",
+   "line": 664,
+   "outcome": "catch-up",
+   "note": "queued; before sign-ups open to owners",
+   "issue": "440"
   }
  ]
 }
