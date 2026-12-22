@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-iq7b6n",
- "reviewed_commit": "2cf8eaaeee1f985d8294b1eb6d64bc1cdd340409",
- "reviewed_at": "2026-12-22 02:14 UTC",
+ "reviewed_commit": "0485ecedcc0205562e1f197acd78edafef9d6358",
+ "reviewed_at": "2026-12-22 03:28 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -279,6 +279,76 @@
    "line": 1943,
    "outcome": "fixed",
    "note": "2e69e12c"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "render_parts and flow_pages do not carry the new signature pictures: a placed PlacedImage points at an image the PDF does not have, and a flow signature picture is silently dropped",
+   "file": "core/pdf.py",
+   "line": 2448,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "render_parts drops a placed part's signature pictures: the page draws /Im1 with no such image in the file",
+   "file": "core/pdf.py",
+   "line": 2448,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "info",
+   "title": "flow_pages refuses a letterhead but silently drops a signature box's picture",
+   "file": "core/pdf.py",
+   "line": 2511,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "Every board page's My items rebuilds the full state of up to 100 letters, a growing query count the budget test cannot see",
+   "file": "documents/board_letters.py",
+   "line": 849,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "A non-numeric expense line on 'Send through PostGrid' is a 500",
+   "file": "documents/board_letter_views.py",
+   "line": 236,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "Spots and stamps use the MediaBox; on a PDF with a smaller CropBox the picture can fall outside what viewers show",
+   "file": "documents/esign_pdf.py",
+   "line": 81,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "info",
+   "title": "The matrix says signature pictures are board only; committee members who sign open My signature",
+   "file": "regression/scenarios/matrix.py",
+   "line": 1938,
+   "outcome": "catch-up",
+   "note": "low/info, no current caller or edge case",
+   "issue": "#436"
   }
  ]
 }
