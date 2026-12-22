@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-csxjw5",
- "reviewed_commit": "d6234687f42d61342224999b67669f2882b12c5e",
- "reviewed_at": "2026-12-21 23:25 UTC",
+ "reviewed_commit": "fc1f3fb23369ea9e9f91f6e4653a16b0c61f1799",
+ "reviewed_at": "2026-12-22 00:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -925,6 +925,15 @@
    "line": 4,
    "outcome": "catch-up",
    "issue": "#431"
+  },
+  {
+   "id": "SIR-1409",
+   "severity": "info",
+   "title": "The sign-out step clicks the sidebar's Sign out, not the logout page's own button",
+   "file": "regression/passkey.js",
+   "line": 54,
+   "outcome": "not-real",
+   "note": "both forms sign out; check stays valid"
   }
  ]
 }
