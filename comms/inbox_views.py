@@ -582,7 +582,8 @@ def inbox_email(request, pk):
             "tag_choices": list(inbox_tags.active_tags()) if may_act else [],
             "may_create_tag": inbox_tags.may_manage(user),
             "find": find,
-            "new_kinds": inbox_ui.new_kinds_for(user),
+            # An email that is part of an item already makes no second one.
+            "new_kinds": [] if inbox_ui.on_an_item(email) else inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
             "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
             if may_act and link_to in ("anyone", "correct")
@@ -670,6 +671,9 @@ def inbox_new_item(request, pk):
     kinds = inbox_ui.new_kinds_for(user)
     if not kinds:
         raise PermissionDenied("inbox new item")
+    if inbox_ui.on_an_item(email):
+        messages.error(request, inbox_ui.ON_AN_ITEM)
+        return redirect("inbox_email", pk=email.pk)
     kind = request.POST.get("kind") or request.GET.get("kind") or inbox_ui.default_kind(email)
     if kind not in dict(kinds):
         kind = kinds[0][0]

@@ -20,6 +20,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 
+from comms import mailhold
 from core.scoping import system_access
 
 MODES = ("daily", "weekly")
@@ -85,10 +86,12 @@ def send_digests(mode: str) -> int:
                 # D164: the guard holds their role back; the backend swaps
                 # this digest for the content-free notice (core/elevation.py).
                 visible = items
+            if visible and mailhold.active() and not mailhold.address_allowed(user.email):
+                continue  # the pre-launch hold: the items wait for mail to open
             if visible:
                 try:
                     with mail_kind(BOARD):
-                        send_mail(
+                        taken = send_mail(
                             f"[Board] Your {mode} board digest",
                             build_body(visible, mode=mode),
                             None,
@@ -96,6 +99,9 @@ def send_digests(mode: str) -> int:
                         )
                 except Exception:
                     failures += 1  # items stay; the retry sends them
+                    continue
+                if not taken and not mailhold.held_on_purpose(user.email):
+                    failures += 1  # nothing took it: the same
                     continue
                 sent += 1
             with transaction.atomic():

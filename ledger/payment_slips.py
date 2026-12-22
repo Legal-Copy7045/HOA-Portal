@@ -96,11 +96,13 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
     ]
     if online_payments_enabled():
         # Online first (owner 2026-12-04): these slips are only for checks.
+        from ledger.go_live import online_from
+
         out.append(
             (
                 "note",
-                f"**The quickest way to pay is online:** sign in at {pdf.portal_address()} and "
-                "open My account"
+                f"**The quickest way to pay{online_from()} is online:** sign in at "
+                f"{pdf.portal_address()} and open My account"
                 + (", where you can also set up autopay." if autopay_on() else ".")
                 + " No slip needed.",
             )
