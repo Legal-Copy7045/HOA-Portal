@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}{{ spec.label }} · System administration · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / {{ spec.label }}</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / {{ spec.label }}</div>
   <div class="page-head"><div><h1>{{ spec.label }}</h1>
     <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by|audit_name }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
   <section class="card"><h2>What it does</h2><p>{{ spec.effect }}</p>

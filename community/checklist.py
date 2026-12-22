@@ -496,8 +496,7 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
             "sys_tasks",
             "Backups and updates",
             "Backups, restore drills, updates and other server work.",
-            # System administration's Backups area (the old Server tasks address only redirects).
-            "sysadmin_area:backups",
+            "server_tasks",
             "system.view_tasks",
         ),
     ):
@@ -507,7 +506,7 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
                     key,
                     title,
                     detail,
-                    reverse(name.split(":")[0], args=name.split(":")[1:]),
+                    reverse(name),
                     (K.OPENED, key) in marks,
                     title,
                     action=f"seen_{key}",

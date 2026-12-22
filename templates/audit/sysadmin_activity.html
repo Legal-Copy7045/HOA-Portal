@@ -7,7 +7,7 @@
     <div class="actions"><a class="btn secondary" href="{% url 'incidents' %}">{% icon "alert" %} Incidents</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
   {% if server_backups %}{# The board's view of server tasks (WT-007): read-only; sysadmins start them. #}
   <section class="card" id="server-tasks" aria-labelledby="server-tasks-h">
-    <div class="card-head"><h2 id="server-tasks-h">System administration</h2>{% if server_tasks_more %}<a class="small" href="{% sysadmin_url %}">All server tasks</a>{% endif %}</div>
+    <div class="card-head"><h2 id="server-tasks-h">System administration</h2>{% if server_tasks_more %}<a class="small" href="{% url 'server_tasks' %}">All server tasks</a>{% endif %}</div>
     <p class="small"><span class="status tone-{% if server_backups.ok %}success{% else %}danger{% endif %}">Backups {% if server_backups.ok %}OK{% else %}need attention{% endif %}</span> {{ server_backups.detail }}</p>
     {% if server_tasks %}<ul class="list">{% for row in server_tasks %}<li><div class="grow"><div class="title">{{ row.label }} {% status row.task.state row.task.get_state_display %}</div><div class="small muted">Asked by {{ row.task.requested_by|audit_name }} · {{ row.task.requested_at|date:"M j, Y g:i A" }}{% if row.summary %} · {{ row.summary }}{% endif %}</div></div></li>{% endfor %}</ul>
     {% else %}<p class="small muted">No server tasks yet. Sysadmins start backups, restore drills and other upkeep; each one is listed here.</p>{% endif %}

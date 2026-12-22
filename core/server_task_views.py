@@ -76,9 +76,9 @@ def server_tasks(request):
     # D-SYSADMIN (owner 2026-12-18): the tasks live on System administration's
     # area pages; the board, which reads them without health figures (D9),
     # lands on Task history.
-    from core import sysadmin
-
-    return redirect(sysadmin.home_url(request.user))
+    if policy.can(request.user, "system.view_status"):
+        return redirect("sysadmin_home")
+    return redirect("sysadmin_area", slug="history")
 
 
 def tasks_context(request) -> dict:

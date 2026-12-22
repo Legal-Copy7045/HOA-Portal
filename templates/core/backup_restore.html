@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Restore from a backup · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Restore from a backup</div>
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">System administration</a> / Restore from a backup</div>
   <div class="page-head"><div><h1>Restore from a backup</h1>
     <p class="subtitle">Puts the whole portal back to one backup point: its database and its files. The portal only asks; the server's own agent checks the backup point against the backups it really has and does the restore.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="A restore asked for now waits until it is back." %}{% endif %}
@@ -44,7 +44,7 @@
       <div class="field"><label for="id_confirm">{{ form.confirm.label }}</label>{{ form.confirm }}{% if form.confirm.errors %}<p class="error">{{ form.confirm.errors|join:" " }}</p>{% endif %}
         <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last {{ window_minutes|default:5 }} minutes; after that you are asked again.</p></div>
       <div class="inline-form"><button type="submit" class="danger"{% if current %} disabled title="A server task is waiting or running"{% endif %}>Restore this backup</button>
-        <a class="btn secondary" href="{% sysadmin_url %}">Cancel</a></div>
+        <a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>
   </section>
 
