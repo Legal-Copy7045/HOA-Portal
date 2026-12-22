@@ -8,7 +8,7 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
   <input name="title" value="Plowing"><textarea name="description">Snow.</textarea>
   <input type="checkbox" name="needs_decision"><input type="checkbox" name="private" checked>
   <textarea id="box" name="motion_text" rows="3">my notes</textarea>
-  <div data-draft-motion="box" data-url="/board/agenda/draft-motion/" data-item="7">
+  <div data-draft-motion="box" data-url="/board/agenda/draft-motion/" data-item="7" data-no-blanks>
     <button type="button" data-draft-style="motion">Draft a motion</button>
     <button type="button" data-draft-style="resolution">Draft a full resolution</button>
     <button type="button" data-draft-undo hidden>Undo</button>
@@ -43,6 +43,30 @@ const PAGE = `<form><input name="csrfmiddlewaretoken" value="tok" type="hidden">
   await undo.click();
   assert.equal(await page.inputValue('#box'), 'my notes');
   assert.equal(await undo.isVisible(), false);
+  assert.equal(await page.isChecked('[name=needs_decision]'), false);
+
+  // Two drafts, two steps back: the person's own words are never lost.
+  for (const style of ['motion', 'resolution']) {
+    await page.click(`[data-draft-style=${style}]`);
+    await page.waitForFunction(() => /^Draft ready/.test(document.querySelector('[data-draft-status]').textContent));
+    await page.evaluate(() => { window.answer.motion += ' again'; });
+  }
+  await undo.click();
+  assert.match(await page.inputValue('#box'), /that b\.$/);
+  await undo.click();
+  assert.equal(await page.inputValue('#box'), 'my notes');
+
+  // A blank stops the form before it is sent.
+  await page.evaluate(() => {
+    window.went = 0;
+    document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); window.went += 1; });
+  });
+  await page.fill('#box', 'pay [fill in: amount]');
+  await page.evaluate(() => document.querySelector('form').requestSubmit());
+  assert.match(await status.textContent(), /Fill in the blanks.*\[fill in: amount\]/);
+  await page.fill('#box', 'my notes');
+  await page.evaluate(() => document.querySelector('form').requestSubmit());
+  assert.equal(await page.evaluate(() => window.went), 1);
 
   // A refusal keeps the person's text and leaves the buttons usable.
   await page.evaluate(() => { window.answer = { ok: false, error: 'Not now.' }; });

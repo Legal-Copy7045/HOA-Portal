@@ -1,0 +1,153 @@
+{
+ "branch": "claude/project-thread-l5fvg2",
+ "reviewed_commit": "d0b9bdc017d0a5c7270e695d1896241bd585c004",
+ "reviewed_at": "2026-12-22 17:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A motion with a blank can still be put on a meeting and printed in its packets",
+   "file": "governance/agenda.py",
+   "line": 459,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A private item's title can still go to the AI through the portal's own prefilled motion",
+   "file": "governance/motion_draft.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An invented law passes the check when its name is part of another word, or is not in the patterns",
+   "file": "governance/motion_draft.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Undo loses the person's own text after a second draft, and leaves Needs a decision ticked",
+   "file": "static/js/draft-motion.js",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A private item's title still goes to the AI when the title in the form was changed",
+   "file": "governance/motion_draft.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A month and year ('by March 2027') is broken into a wrong date and turned into a blank",
+   "file": "governance/motion_draft.py",
+   "line": 138,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A motion with a blank can be put on a meeting through Add an item to this meeting",
+   "file": "governance/agenda.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "An invented law passes the check when its name is part of another word",
+   "file": "governance/motion_draft.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Invented terms and dates in words pass the number check",
+   "file": "governance/motion_draft.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Amounts inside brackets or followed by a letter are reported as 'Not in the draft' although they are",
+   "file": "governance/motion_draft.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A comma after an amount is kept with it, and a clause's own final period is lost",
+   "file": "governance/motion_draft.py",
+   "line": 247,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Amounts written without $ come back as 'name or detail left out' and are never listed",
+   "file": "governance/motion_draft.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Undo gives back only the previous draft after two drafts",
+   "file": "static/js/draft-motion.js",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Undo leaves Needs a decision ticked",
+   "file": "static/js/draft-motion.js",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A full resolution runs together as one paragraph on the live vote, minutes and archive pages",
+   "file": "governance/motion_draft.py",
+   "line": 170,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The new manual check names an ID that was never issued",
+   "file": "regression/manual.yaml",
+   "line": 2578,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where it can be tested"
+  }
+ ]
+}

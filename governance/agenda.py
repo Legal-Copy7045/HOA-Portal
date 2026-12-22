@@ -458,6 +458,7 @@ def add_item(
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)
+        refuse_blanks(motion_text)  # its packet and notice print the motion
     locked = subject_lot is not None
     if locked and not private:
         private, private_topic = True, private_topic or "personnel"
@@ -567,6 +568,8 @@ def update_item(
         private, private_topic, private_reason, locked=item.private_locked
     )
     refuse_public_on_executive(private, item.meeting)
+    if item.meeting_id:
+        refuse_blanks(motion_text)
     with transaction.atomic():
         # Again under the item's lock, which a written consent's send takes
         # too: an edit never follows a consent sent meanwhile (Aikido #36).

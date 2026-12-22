@@ -2025,6 +2025,38 @@ def test_b_only_the_board_and_manager_download_a_vote_record(world, as_, effects
     assert effects.emails == []
 
 
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize(
+    "who", [*P.BOARD, "manager", *B_HOMEOWNERS, *B_HOUSEHOLD, "former_owner", "auditor", "sysadmin"]
+)
+def test_b_only_the_board_and_manager_draft_a_motion_with_the_ai(world, as_, effects, who):
+    """D-MOTION-DRAFT: a draft for the box, from the item's words; nothing is saved."""
+
+    item = _b_item(world)
+    effects.mark()
+    clauses = {"whereas": [], "resolved": ["the Board of Directors adopts the policy"]}
+    with (
+        mock.patch("core.ai_usage.usable", return_value=True),
+        mock.patch("core.ai.draft_resolution", return_value=clauses) as ai,
+    ):
+        response = as_(who).post(
+            reverse("agenda_draft_motion"), {"style": "motion", "item": item.pk}
+        )
+    if who in (*P.BOARD, "manager"):
+        assert response.status_code == 200
+        assert response.json()["motion"] == (
+            "Resolved, that the Board of Directors adopts the policy."
+        )
+        assert len(effects.audit("agenda.motion_drafted")) == 1
+    else:
+        assert response.status_code == 403
+        ai.assert_not_called()
+        assert effects.audit("agenda.motion_drafted") == []
+    item.refresh_from_db()
+    assert item.motion_text == f"Moved: {B_POLICY}." and item.state == "proposed"
+    assert effects.emails == []
+
+
 @pytest.mark.scenario("board.agenda", persona="director")
 def test_b_director_objects_and_a_unanimous_consent_lapses_to_the_next_meeting(
     world, as_, b_consent
@@ -3557,7 +3589,6 @@ def _b_source_item(source_key):
 def _b_sign_with_the_worker(as_, effects, item, members=P.BOARD):
     """Each member signs on the page; what the adoption queues for the worker runs as the
     worker would once the request commits (as the unit suite's background_worker)."""
-    from unittest import mock
 
     from core import background
 

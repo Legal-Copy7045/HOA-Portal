@@ -92,11 +92,19 @@ def test_a_resolution_with_no_reasons_has_no_therefore(live_w, usable):  # noqa:
         "the Bylaws require it",
         "state law requires it",
         "the last repair cost KEPT9",
+        "the Act requires a contract",
+        "Article IV requires it",
+        "the governing documents require it",
+        "the term is one year",
+        "it is due on the fifth of each month",
+        "the board meets on Friday",
     ],
 )
 def test_a_reason_with_an_invented_number_or_law_is_dropped(live_w, usable, invented):  # noqa: F811
     with _ai(["snow blocks the road", invented]):
-        text = _draft(live_w, description="Snow blocks the road.")["motion"]
+        text = _draft(
+            live_w, description="Snow blocks the road; the board should act on the contract."
+        )["motion"]
     assert text.count("WHEREAS") == 1 and "snow blocks the road" in text
 
 
@@ -126,6 +134,44 @@ def test_what_the_board_gave_is_kept(live_w, usable):  # noqa: F811
             description="Bylaws Section 4.2, Planned Community Act. thirty-six months, 12 visits",
         )
     assert clause in out["motion"] and out["blanks"] == 0
+
+
+@pytest.mark.parametrize(
+    ("given", "clause"),
+    [
+        ("Under the By-laws, by March 2027", "the Bylaws ask for it by KEPT1"),
+        ("PLANNED COMMUNITY ACT", "the Planned Community Act allows it"),
+        ("a one-year term from the first of the month", "it runs for one year"),
+        ("due March 15, 2027", "the work ends in March"),
+        ("every Friday", "crews come on Fridays"),
+    ],
+)
+def test_the_same_thing_in_other_words_is_kept(given, clause):
+    protected, kept = motion_draft._protect(given)
+    assert motion_draft._check(clause, protected, kept) == (clause, False)
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ("by March 2027", ["March 2027"]),
+        ("up to $2,400, from reserves", ["$2,400"]),
+        ("about $5k or 250 dollars", ["$5k", "250 dollars"]),
+        ("not over 1,250.00 in all", ["1,250.00"]),
+        ("Section 8.10 and 36 months", []),
+    ],
+)
+def test_amounts_and_dates_are_held_back_whole(given, kept):
+    assert list(motion_draft._protect(given)[1].values()) == kept
+
+
+def test_periods_and_brackets_come_out_right(live_w, usable):  # noqa: F811
+    with _ai(resolved=["the Board of Directors hires Plowco Inc. for [KEPT1] and [KEPT8]"]):
+        out = _draft(live_w, description="Plowco Inc., $900")
+    assert out["motion"].endswith("[fill in: $900] and [fill in: amount or date].")
+    assert out["left_out"] == []
+    with _ai(resolved=["the Board of Directors hires Plowco Inc."]):
+        assert _draft(live_w, style="motion")["motion"].endswith("hires Plowco Inc.")
 
 
 # --- What is sent --------------------------------------------------------------------------------
@@ -179,6 +225,17 @@ def test_a_private_item_sends_only_the_box(live_w, usable):  # noqa: F811
         )
         assert r.status_code == 200
         assert sent.call_args.args[0] == "NOTES: accept the offer"
+        # A changed title, or words typed after the portal's own: the title still stays here.
+        r = c.post(
+            reverse(URL),
+            {
+                "style": "motion",
+                "item": item.pk,
+                "title": "Culvert claim",
+                "notes": agenda.draft_motion(item) + " Accept it.",
+            },
+        )
+        assert sent.call_args.args[0] == "NOTES: Accept it."
         # A new item ticked private, not saved yet.
         r = c.post(
             reverse(URL),
@@ -282,10 +339,23 @@ def test_a_motion_with_a_blank_is_not_sent(live_w):  # noqa: F811
             agenda.send(item, path=path, motion_text=BLANK, meeting=m, actor=b)
     with pytest.raises(agenda.AgendaError, match=r"Plowing.*blanks"):
         agenda.send_many_to_meeting([item.pk], m, actor=b)
+    with pytest.raises(agenda.AgendaError, match="blanks"):
+        agenda.add_item(title="Salt", motion_text=BLANK, meeting=m, actor=b)
     item.refresh_from_db()
     assert item.state == "proposed" and not BoardDecision.objects.filter(item=item).exists()
     agenda.send(item, path=DecisionPath.CONSENT, motion_text="Resolved, that it is so.", actor=b)
     assert BoardDecision.objects.filter(item=item).exists()
+
+
+def test_a_draft_may_keep_its_blanks_until_it_is_on_a_meeting(live_w):  # noqa: F811
+    b = live_w["board"][0]
+    data = {"title": "Plowing", "description": "", "needs_decision": True, "private": False}
+    item = agenda.add_item(title="Plowing", needs_decision=True, actor=b)
+    agenda.update_item(item, motion_text=BLANK, actor=b, **data)
+    assert item.motion_text == BLANK
+    onto = _item(_meeting(b, ago=-60 * 24), b)
+    with pytest.raises(agenda.AgendaError, match="blanks"):
+        agenda.update_item(onto, motion_text=BLANK, actor=b, **data)
 
 
 def test_votes_are_not_opened_or_recorded_on_a_blank(live_w):  # noqa: F811

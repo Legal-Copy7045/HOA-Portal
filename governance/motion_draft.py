@@ -36,9 +36,11 @@ DRAFT_LIMIT = 4500  # under the motion box's 5,000
 DETAIL_BLANK = "[fill in: name or detail left out]"
 NUMBER_BLANK = "[fill in: number]"
 AUTHORITY_BLANK = "[fill in: authority]"
+DATE_BLANK = "[fill in: date]"
 AMOUNT_BLANK = "[fill in: amount or date]"
 # What is never checked: a blank in brackets, and a held-back amount or date.
-SET_ASIDE = re.compile(r"(\[[^\[\]]*\]|\bKEPT\d+\b)")
+KEPT_KEY = re.compile(r"KEPT\d+")
+SET_ASIDE = re.compile(r"(\[[^\[\]]*\]|KEPT\d+)")
 DIGITS = re.compile(r"\d+(?:[.,]\d+)*")
 _UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 _TEENS = [
@@ -65,15 +67,31 @@ NUMBER_WORDS = re.compile(
     rf"|{'|'.join(_TEENS)}|{'|'.join(_UNITS[1:])}|hundred|thousand|million)\b",
     re.I,
 )
+# "one year" is a term; "one" anywhere else is an everyday word.
+ONE_OF_A_UNIT = re.compile(
+    r"\bone(?=[\s-]+(?:calendar\s+|business\s+|full\s+)?"
+    r"(?:years?|months?|weeks?|days?|hours?|quarters?|percent)\b)",
+    re.I,
+)
+# A day or a month in words: a deadline nobody gave.
+DAY_WORDS = re.compile(
+    r"\b(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|"
+    r"July|August|September|October|November|December)s?\b"
+    r"|\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|fifteenth|"
+    r"twentieth|thirtieth|last)(?=\s+(?:day\s+)?of\s+(?:the|each|every)\s+"
+    r"(?:month|quarter|year)\b)"
+)
 # An authority named in capitals with the words before it ("Uniform Planned Community Act").
 NAMED_LAW = re.compile(
     r"\b(?:[A-Z][\w'\u2019]*\s+(?:(?:of|and|for)\s+)?)*(?:Act|Code|Statute|Ordinance|Regulation)s?\b"
     r"|\b(?:[A-Z]\w*\s+)*C\.\s?S\.(?:\s?A\.)?"
     r"|\bRobert(?:'|\u2019)s\s+Rules(?:\s+of\s+Order)?"
+    r"|\bUPCA\b|\b(?:Article|Chapter|Title|Exhibit)\s+[IVXLC]+\b"
 )
 # The community's own documents, and the law in general.
 NAMED_DOCUMENT = re.compile(
     r"\bby-?laws?\b|\bdeclaration\b|\bcovenants\b|\barticles\s+of\s+incorporation\b"
+    r"|\bgoverning\s+documents?\b"
     r"|\b(?:pennsylvania|state|federal|township|county|municipal|local|applicable)\s+laws?\b",
     re.I,
 )
@@ -106,60 +124,91 @@ def _word_value(words: str) -> str:
     return parts[0]  # hundred, thousand, million
 
 
+def _same(text: str) -> str:
+    """Spaces and the two spellings of Bylaws made one, to compare names."""
+    return re.sub(r"\bby-?laws?\b", "bylaws", " ".join(text.split()), flags=re.I)
+
+
+def _named(name: str, given: str) -> bool:
+    """Whether ``given`` names this authority: whole words only, and a single word such as
+    "Act" with its capital ("the board should act" names no law)."""
+    pattern = rf"(?<!\w){re.escape(name)}(?!\w)"
+    if " " in name or name.lower() == name or not NAMED_LAW.fullmatch(name):
+        return re.search(pattern, given, re.I) is not None
+    return re.search(pattern, given) is not None or re.search(pattern.upper(), given) is not None
+
+
 def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
     """(the clause with a blank for everything the board did not give, whether there was any)."""
-    plain = re.sub(r"\[removed\]|\bKEPT\d+\b", " ", given)
-    numbers, words = _numbers(plain), " ".join(plain.split()).casefold()
+    plain = _same(re.sub(r"\[removed\]|KEPT\d+", " ", given))
+    numbers = _numbers(plain)
+    # A day or month held back is one the board gave ("March 15, 2027" and "in March").
+    days = f"{plain} {' '.join(kept.values())}".casefold()
     added = False
 
-    def authority(m):
+    def blank(words):
         nonlocal added
+        added = True
+        return words
+
+    def authority(m):
         name = m.group(0)
         article = ARTICLE.match(name)
         lead = article.group(0) if article else ""
-        if " ".join(name[len(lead) :].split()).casefold() in words:
+        if _named(_same(name[len(lead) :]), plain):
             return name
-        added = True
-        return lead + AUTHORITY_BLANK
+        return blank(lead + AUTHORITY_BLANK)
 
-    def number(value):
-        def one(m):
-            nonlocal added
-            if value(m.group(0)) in numbers:
-                return m.group(0)
-            added = True
-            return NUMBER_BLANK
+    def digits(m):
+        return m.group(0) if m.group(0).replace(",", "") in numbers else blank(NUMBER_BLANK)
 
-        return one
+    def number_words(m):
+        return m.group(0) if _word_value(m.group(0)) in numbers else blank(NUMBER_BLANK)
+
+    def one(m):
+        known = "1" in numbers or ONE_OF_A_UNIT.search(plain)
+        return m.group(0) if known else blank(NUMBER_BLANK)
+
+    def day(m):
+        known = re.search(rf"\b{re.escape(m.group(0).rstrip('s').casefold())}", days)
+        return m.group(0) if known else blank(DATE_BLANK)
 
     out = []
     for part in SET_ASIDE.split(clause):
-        if part.startswith("KEPT") and SET_ASIDE.fullmatch(part):
+        if KEPT_KEY.fullmatch(part):
             if part not in kept:
-                added, part = True, AMOUNT_BLANK
+                part = blank(AMOUNT_BLANK)
         elif part.startswith("[") and SET_ASIDE.fullmatch(part):
+            part = KEPT_KEY.sub(lambda m: m[0] if m[0] in kept else "amount or date", part)
             if part == "[removed]":
                 part = DETAIL_BLANK
             elif part not in given and not part.lower().startswith("[fill in"):
                 part = f"[fill in: {part[1:-1].strip() or 'detail'}]"
         else:
-            # Numbers first: a blank put in for an authority holds none.
-            part = DIGITS.sub(number(lambda v: v.replace(",", "")), part)
-            part = NUMBER_WORDS.sub(number(_word_value), part)
-            part = NAMED_LAW.sub(authority, part)
-            part = NAMED_DOCUMENT.sub(authority, part)
+            # Authorities last: the blanks put in before hold none.
+            for pattern, check in (
+                (DIGITS, digits),
+                (NUMBER_WORDS, number_words),
+                (ONE_OF_A_UNIT, one),
+                (DAY_WORDS, day),
+                (NAMED_LAW, authority),
+                (NAMED_DOCUMENT, authority),
+            ):
+                part = pattern.sub(check, part)
         out.append(part)
     return "".join(out), added
 
 
 def _clause(text) -> str:
     text = TAIL.sub("", LEAD.sub("", " ".join(str(text).split()), count=1))
+    if re.search(r"\b(?:Inc|Co|Corp|Ltd)$", text):
+        text += "."  # the abbreviation's own period
     return re.sub(r"^(The|A|An|It|This)\b", lambda m: m.group(0).lower(), text)
 
 
 def _build(style: str, whereas: list[str], resolved: list[str]) -> str:
     if style == MOTION:
-        return f"Resolved, that {resolved[0]}."
+        return f"Resolved, that {resolved[0].removesuffix('.')}."
     lines = [
         f"WHEREAS, {c}{'; and' if n < len(whereas) else ';'}" for n, c in enumerate(whereas, 1)
     ]
@@ -167,20 +216,24 @@ def _build(style: str, whereas: list[str], resolved: list[str]) -> str:
         lead = "BE IT FURTHER RESOLVED" if n > 1 else "BE IT RESOLVED"
         if n == 1 and whereas:
             lead = "NOW, THEREFORE, BE IT RESOLVED"
-        lines.append(f"{lead}, that {c}{'; and' if n < len(resolved) else '.'}")
+        end = "; and" if n < len(resolved) else "."
+        lines.append(f"{lead}, that {c.removesuffix('.') if end == '.' else c}{end}")
     return "\n\n".join(lines)
 
 
-def _source(title: str, description: str, notes: str, private: bool) -> str:
-    """What the draft is written from, before anything is taken out."""
+def _source(title: str, description: str, notes: str, private: bool, saved: str = "") -> str:
+    """What the draft is written from, before anything is taken out. ``saved``: the item's
+    title as saved, which the box's ready-made words carry when the form's title was changed."""
     title = " ".join((title or "").split())[:TITLE_LIMIT]
     description, notes = (description or "").strip(), (notes or "").strip()
     if len(description) > TEXT_LIMIT or len(notes) > TEXT_LIMIT:
         raise MotionWordsError(
             f"Keep the description and the motion under {TEXT_LIMIT} characters."
         )
-    if notes == default_text(title):
-        notes = ""
+    # The portal's own words are nobody's notes, and carry a private item's title.
+    for known in (title, saved):
+        if known:
+            notes = notes.replace(default_text(known), "").strip()
     if private:
         if not notes:
             raise MotionWordsError(
@@ -221,7 +274,7 @@ def draft(
         except agenda.AgendaError as exc:
             raise MotionWordsError(str(exc)) from exc
         private = private or item.private
-    source = _source(title, description, notes, private)
+    source = _source(title, description, notes, private, item.title if item is not None else "")
     if not available():
         raise MotionWordsError("The AI isn't available right now. Write the motion yourself.")
     # Phone numbers and emails go first, as in motion_words.word (release review BUG-001).
@@ -242,7 +295,7 @@ def draft(
     if not resolved:
         raise MotionWordsError("The draft came back empty. Try again, or write it yourself.")
     text = _build(style, whereas, resolved)
-    used = set(SET_ASIDE.findall(text))
+    used = set(KEPT_KEY.findall(text))
     left_out = list(dict.fromkeys(v for k, v in kept.items() if k not in used))
     text = _restore(text, kept)
     if len(text) > DRAFT_LIMIT:

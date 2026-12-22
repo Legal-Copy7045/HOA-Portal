@@ -4,7 +4,8 @@
 // Nothing is saved or sent for approval until the form is submitted as before.
 (function () {
   "use strict";
-  var before = new WeakMap(); // the box -> its text before the last draft
+  var BLANK = /\[(?:fill in\b[^\]]*|removed)\]/i;
+  var before = new WeakMap(); // the box -> what each draft replaced, the newest last
 
   function csrf(form) {
     var input = (form || document).querySelector("input[name=csrfmiddlewaretoken]");
@@ -12,8 +13,9 @@
   }
 
   function fit(box) {
+    var wide = Math.max(20, Math.floor(box.clientWidth / 8.5)); // letters on a line
     var lines = box.value.split("\n").reduce(function (n, line) {
-      return n + 1 + Math.floor(line.length / 70);
+      return n + 1 + Math.floor(line.length / wide);
     }, 0);
     box.rows = Math.max(box.rows, Math.min(lines + 1, 20));
   }
@@ -23,6 +25,25 @@
     fit(box);
     box.dispatchEvent(new Event("input", { bubbles: true }));
   }
+
+  function tick(checkbox, on) {
+    checkbox.checked = on;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  // The portal refuses a blank on its way to the board; said here first, so nothing typed is lost.
+  document.addEventListener("submit", function (event) {
+    var area = event.target.querySelector("[data-draft-motion][data-no-blanks]");
+    var box = area && document.getElementById(area.getAttribute("data-draft-motion"));
+    var blank = box && BLANK.exec(box.value);
+    if (!blank) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    area.querySelector("[data-draft-status]").textContent =
+      "Fill in the blanks in the motion first: " + blank[0];
+    box.focus();
+    box.setSelectionRange(blank.index, blank.index + blank[0].length);
+  }, true);
 
   function message(data) {
     var words = "Draft ready. Check that every statement in it is true, then edit it as you like.";
@@ -51,9 +72,13 @@
     var say = function (text) { status.textContent = text; };
 
     if (button === undo) {
-      if (before.has(box)) put(box, before.get(box));
-      before.delete(box);
-      undo.hidden = true;
+      var steps = before.get(box) || [];
+      var last = steps.pop();
+      if (last) {
+        put(box, last.text);
+        if (last.ticked) tick(last.ticked, false);
+      }
+      undo.hidden = !steps.length;
       say("Your earlier text is back.");
       box.focus();
       return;
@@ -90,18 +115,18 @@
         say((data && data.error) || "That didn't work. Write it yourself, or try again.");
         return;
       }
-      before.set(box, old);
       put(box, data.motion);
       undo.hidden = false;
-      // A motion is something the board votes on.
+      // A motion is something the board votes on; Undo takes the tick back.
       var decision = form && form.querySelector("input[type=checkbox][name=needs_decision]");
-      if (decision && !decision.checked) {
-        decision.checked = true;
-        decision.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      var ticked = decision && !decision.checked ? decision : null;
+      if (ticked) tick(ticked, true);
+      if (!before.has(box)) before.set(box, []);
+      before.get(box).push({ text: old, ticked: ticked });
       say(message(data));
       box.focus();
       box.setSelectionRange(0, 0);
+      box.scrollTop = 0;
     }).catch(function () {
       say("That didn't work. Write it yourself, or try again.");
     }).then(function () { busy(false); box.readOnly = false; });
