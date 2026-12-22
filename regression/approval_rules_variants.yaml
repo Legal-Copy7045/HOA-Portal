@@ -122,7 +122,7 @@ variants:
     variant: "Post opening balances: set Who approves to 'one board member'; the one who checked the file posts it alone, recorded."
   payments.autopay_resume:
     persona: "board member"
-    variant: "Resume automatic payments after a pause of all: set Who approves to 'one board member'; the one who asks resumes them alone, recorded."
+    variant: "Resume automatic payments after the board paused them all: set Who approves to 'one board member'; the one who asks resumes them alone, recorded."
   vendor.activate:
     persona: "board member"
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
