@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kcg9nb",
- "reviewed_commit": "a98ef19ce69189aaf11d7890d98c9410ffcb2167",
- "reviewed_at": "2026-12-22 17:16 UTC",
+ "reviewed_commit": "c72d12fae9ee2970d789debf33ec0a4487cab665",
+ "reviewed_at": "2026-12-22 18:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -175,6 +175,16 @@
    "line": 1225,
    "outcome": "catch-up",
    "note": "Needs an approval left uncharged for over 30 days, then a new yearly month the same year; only an optional reminder text is wrong",
+   "issue": "#475"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A reminder text says \"monthly monthly\" when the official charge name starts with Monthly",
+   "file": "comms/texts.py",
+   "line": 77,
+   "outcome": "catch-up",
+   "note": "Only when the official name starts with Monthly and no everyday name is set; wording only",
    "issue": "#475"
   }
  ]
