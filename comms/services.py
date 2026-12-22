@@ -187,7 +187,13 @@ def _mailed_announcement_text(
 
 
 def preview_mailed_announcement(
-    *, title: str, body: str, audience: str = Audience.MEMBERS, prelaunch: bool = False, actor
+    *,
+    title: str,
+    body: str,
+    audience: str = Audience.MEMBERS,
+    expires_at=None,
+    prelaunch: bool = False,
+    actor,
 ) -> bytes:
     """The PDF of the letters :func:`draft_mailed_announcement` would mail
     once approved, to read before submitting (owner 2026-12-22). Nothing is
@@ -197,6 +203,7 @@ def preview_mailed_announcement(
     subject, body = _mailed_announcement_text(
         title=title, body=body, audience=audience, prelaunch=prelaunch, actor=actor
     )
+    _expiry(expires_at)  # refused here too, not first on Publish
     try:
         return owner_comms.preview_letters(
             actor=actor, subject=subject, body=body, prelaunch=prelaunch

@@ -1,0 +1,25 @@
+{
+ "branch": "claude/project-thread-l2rsp4",
+ "reviewed_commit": "c0d311ffcb0d9764c35df50174d21c4fced7e003",
+ "reviewed_at": "2026-12-22 19:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "Notice page's letter PDF no longer catches PaperMailError from the notice's own source",
+   "file": "comms/owner_comms_views.py",
+   "line": 104,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "info",
+   "title": "The preview accepts an expiry date that Publish then refuses",
+   "file": "comms/services.py",
+   "line": 169,
+   "outcome": "open"
+  }
+ ]
+}

@@ -272,6 +272,7 @@ def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: b
             title=data["title"],
             body=data["body"],
             audience=data["audience"],
+            expires_at=data.get("expires_at"),
             prelaunch=prelaunch,
             actor=request.user,
         )

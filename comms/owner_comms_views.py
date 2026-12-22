@@ -95,6 +95,8 @@ def owner_communication(request, pk):
 @login_required
 def owner_communication_letter(request, pk):
     """The letter as it would print, before it goes out (nothing recorded)."""
+    from comms import papermail
+
     comm = _comm(request, pk)
     policy.require(request.user, "mail.print")
     subject, body = owner_comms.letter_text(comm)
@@ -106,7 +108,7 @@ def owner_communication_letter(request, pk):
             body=body,
             prelaunch=owner_comms.is_prelaunch(comm),
         )
-    except owner_comms.CommunicationError as exc:
+    except (owner_comms.CommunicationError, papermail.PaperMailError) as exc:
         messages.error(request, str(exc))
         return redirect("owner_communication", pk=comm.pk)
     return pdf_response(data, f"owner-notice-{comm.pk}-letter-preview.pdf")

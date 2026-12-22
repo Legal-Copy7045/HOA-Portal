@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-7127
+# highest issued: SCN-7242
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6662,3 +6662,5 @@ SCN-7124: "scenarios: area_governance::test_b_only_the_board_and_manager_downloa
 SCN-7125: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[former_owner]"
 SCN-7126: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[auditor]"
 SCN-7127: "scenarios: area_governance::test_b_only_the_board_and_manager_download_a_vote_record[sysadmin]"
+SCN-7241: "scenarios: owner_comms_083::test_the_letter_can_be_previewed_before_submitting[paper_owner]"
+SCN-7242: "scenarios: owner_comms_083::test_the_letter_can_be_previewed_before_submitting[paper_no_login]"

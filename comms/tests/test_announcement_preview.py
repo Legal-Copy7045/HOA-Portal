@@ -144,6 +144,7 @@ def test_the_volunteer_sentence_is_in_the_preview(client, w):  # noqa: F811
         ({"also_mail": ""}, "Check the box to mail this announcement"),
         ({"audience": "board"}, "Only an announcement to members is mailed."),
         ({"body": ""}, "This field is required."),
+        ({"expires_at": "2020-01-01"}, "The expiry must be after it is published."),
         ({"body": "x" * (papermail.MAX_BODY + 1)}, "The letter is too long"),
     ],
 )
@@ -154,6 +155,21 @@ def test_a_preview_that_cannot_be_made_says_why_and_keeps_the_text(client, w, ch
     assert response["Content-Type"].startswith("text/html")
     assert words in page and 'value="Pool opening"' in page
     _nothing_made()
+
+
+def test_the_notice_page_says_why_its_letter_cannot_be_made(client, w):  # noqa: F811
+    client.force_login(w["board"])
+    _post(client, FORM)
+    with system_access("t"):
+        comm = OwnerCommunication.objects.get(kind="announcement")
+    url = reverse("owner_communication_letter", args=[comm.pk])
+    assert client.get(url)["Content-Type"] == "application/pdf"
+    for name in ("_mailing_defaults", "preview_letters"):
+        with mock.patch.object(
+            owner_comms, name, side_effect=papermail.PaperMailError("No notice to print.")
+        ):
+            response = client.get(url, follow=True)
+        assert response.status_code == 200 and b"No notice to print." in response.content
 
 
 def test_owners_cannot_preview(client, w):  # noqa: F811
