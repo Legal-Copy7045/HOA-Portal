@@ -29,6 +29,7 @@ Signers can add a picture of their signature, the board writes, agrees, signs an
 
 - The consent to sign electronically now says the signer types their full name while signed in to their own account, which is what happens; signatures already given keep the wording they agreed to, and the certificate page prints each wording its signers agreed to.
 - Signature pictures are drawn at the size of a pen signature on letters, documents and the certificate page sent from now on.
+- Board letters place the signature blocks side by side, as many to a row as fit, in signer order; a block never splits across a page.
 
 ### Security
 
