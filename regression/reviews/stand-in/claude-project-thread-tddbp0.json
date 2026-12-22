@@ -92,7 +92,8 @@
    "title": "A home named by a lot number in words is sent to the AI when 'yard', 'foot', 'feet' or 'miles' follows",
    "file": "community/assistant.py",
    "line": 267,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "BUG-002",
@@ -100,7 +101,8 @@
    "title": "An owner who becomes board or staff on a remembered device is signed out up to 15 minutes later, not at once",
    "file": "accounts/owner_session.py",
    "line": 92,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "BUG-003",
@@ -108,7 +110,8 @@
    "title": "The board's to-do for a former owner's notice pairs the amount not held with the age of the held balance",
    "file": "ledger/former_owners.py",
    "line": 750,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SEC-001",
@@ -116,7 +119,8 @@
    "title": "A lot or house number in words before 'yard', 'foot', 'inch' or 'acre' now goes to the AI (0.165 removed it)",
    "file": "community/assistant.py",
    "line": 267,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SEC-002",
@@ -124,7 +128,8 @@
    "title": "A remembered-device owner who joins the board is not signed out 'at once': up to 15 minutes with board powers on an emailed code alone",
    "file": "accounts/owner_session.py",
    "line": 92,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SEC-003",
@@ -132,7 +137,8 @@
    "title": "Refund own-matter check misses an account the payment passed through between the first and the current one",
    "file": "payments/refund_requests.py",
    "line": 317,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SEC-004",
@@ -140,7 +146,8 @@
    "title": "The refund receipt still shows the people now on the account the earlier owner's payment total, method and date",
    "file": "payments/refund_receipts.py",
    "line": 338,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "EXP-001",
@@ -148,7 +155,8 @@
    "title": "A lot or house number written in words now reaches the AI when a word like \"yard\", \"foot\" or \"acres\" follows it",
    "file": "community/assistant.py",
    "line": 267,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SIR-501",
@@ -156,7 +164,8 @@
    "title": "A current owner's notice and reminder still demand the balance held at go-live once anything else is past due",
    "file": "ledger/accounting.py",
    "line": 1527,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SIR-502",
@@ -164,7 +173,8 @@
    "title": "A second try is promised for a month that a yearly payment now holds",
    "file": "payments/autopay.py",
    "line": 3002,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SIR-503",
@@ -172,7 +182,8 @@
    "title": "A retry date is still promised when the new method's surcharge takes the second try over the board's review limit",
    "file": "payments/autopay.py",
    "line": 3019,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SIR-504",
@@ -180,7 +191,8 @@
    "title": "The former owner's to-do pairs the amount not held with the age of the held balance",
    "file": "ledger/former_owners.py",
    "line": 750,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   },
   {
    "id": "SIR-505",
@@ -188,7 +200,8 @@
    "title": "The 'yearly payment was not made' email can reach someone who no longer pays for the home",
    "file": "payments/autopay.py",
    "line": 1385,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "552f0ca1"
   }
  ]
 }
