@@ -4240,3 +4240,17 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 **Trade-offs**: in setup mode one person can now choose the live Stripe account payments will later go to. That was already one sysadmin's step for the first keys (D135); the account is pinned, the board is told its last four characters, and money moves only after a second, separate, announced step. In a setup mode that two board members reopened, owners may already be paying: there a new live key stays refused, live payments on or off (D-SETUPREOPEN).
 
 **The server's own setting**: `PAYMENTS_LIVE_ALLOWED=false` in the `.env` stays a hard brake, and the pages and the save of Allow live payments now say so. `true` there no longer allows anything by itself (it was an override of the portal's switch, D136): otherwise a key saved early would have started taking payments, unannounced, when setup mode ended. Only Allow live payments in the portal does, with the board told. A server that relied on the `.env`'s `true` needs the switch once, after updating. This only tightens the brake.
+
+## D-ADD-DOC. One place to add any document (owner, 2026-12-22)
+
+**Asked**: "would that extend to any document? Upload it, Gemini works out what it is, it suggests what to do with it?" and "yeah do that - and I'd want it to suggest, then if agreed, prepopulate whatever is needed."
+
+**How**: Add a document (`document.add`, board and manager; `documents/add_document.py`, `add_places.py`, `add_views.py`). The file is checked, scanned and kept privately (`AddedDocument`). Gemini says what kind it is and copies out a few facts (`core.ai.sort_document`); bank files are recognized without it. The person agrees or picks another place, and the portal's own form opens filled in. Saving that form files the document, once, under that form's own permission and approvals.
+
+**Two rules the owner approved**: it only suggests, and a person confirms before anything is filed, sent or shown to owners; and the page says the file goes to Google Gemini, with a choice to file it by hand.
+
+**The answer is data**: a fixed list of kinds, strict dates and amounts, short single-line words, long numbers removed, nothing the model was under 70% sure of. Text in a document can't choose a place outside the list, set who sees it, or press a button.
+
+**Choices made**: only places the person may use are offered. Only the uploader sees an upload. It is kept 7 days, then the file and what was read are deleted; once filed, the sorter's copy goes at once. Only the first 15 pages of a PDF are sent. A letter from someone with no login can't be a request in their name, so it becomes a board task. A notice's task has a checked box to email the board; the email never quotes the notice. No feature switch and no setup step: without an AI key the same page works by hand.
+
+**Trade-offs**: a bill, an insurance policy and a PDF statement are read twice, once to sort them and once by their own reader, which knows that paper better; both count toward the monthly AI limit. A file sent there by hand is not sent to Gemini without a second, plain warning. No approval-rules entry: the page takes no elevated action of its own.

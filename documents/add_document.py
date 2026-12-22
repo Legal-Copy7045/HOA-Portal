@@ -356,7 +356,11 @@ def clean(raw) -> tuple[str, dict]:
 
     for name, limit in TEXT_LIMITS.items():
         # Long numbers (an account, a card, a tax number) are never kept.
-        text = redact_numbers(value(name), limit) if value(name) else ""
+        said = value(name)
+        if name == "reference":  # a masked one is no use; one with few digits is no account
+            text = said if sum(c.isdigit() for c in said) <= 8 else ""
+        else:
+            text = redact_numbers(said, limit) if said else ""
         if text:
             details[name] = text[:limit]
     for name in DATES:

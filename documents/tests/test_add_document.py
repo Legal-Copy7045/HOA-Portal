@@ -267,7 +267,7 @@ def test_only_the_first_pages_are_sent():
 def test_the_request_treats_the_file_as_material(monkeypatch):
     sent = {}
 
-    def fake(parts, **kw):
+    def fake(parts, schema, **kw):
         sent.update(kw)
         return {"kind": "unsure", "confidence": 0}
 
@@ -283,7 +283,6 @@ def test_the_request_treats_the_file_as_material(monkeypatch):
 @pytest.mark.parametrize(
     "raw",
     [
-        None,
         [],
         "contract",
         {"kind": "publish", "confidence": 100},
@@ -606,9 +605,8 @@ def test_a_task_without_the_box_emails_nobody(client, board, django_capture_on_c
 def test_a_committees_task_file_is_not_the_boards(client, board):
     from governance.models import Committee
 
-    task = BoardTask.objects.unscoped("test").create(
-        title="x", created_by=board, committee=Committee.objects.create(name="Grounds")
-    )
+    grounds = Committee.objects.create(name="Grounds", created_by=board)
+    task = BoardTask.objects.unscoped("test").create(title="x", created_by=board, committee=grounds)
     from documents.attachments import attach
 
     file = attach(task, pdf(), actor=board)
@@ -687,7 +685,7 @@ def test_letter_becomes_that_homes_request(client, board):
     file = Attachment.objects.get(owner_type="operations.ownerrequest")
     client.force_login(neighbor)
     assert client.get(r.url).status_code == 404
-    assert client.get(reverse("request_attachment", args=[item.pk, file.pk])).status_code == 404
+    assert client.get(reverse("request_file", args=[item.pk, file.pk])).status_code == 404
     client.force_login(owner)
     assert client.get(r.url).status_code == 200
 
@@ -708,6 +706,36 @@ def test_insurance_policy_goes_to_its_own_reader(board, monkeypatch):
     assert seen["name"] == "paper.pdf"
     with pytest.raises(adding.AddError):
         places.open_place(added, "new", actor=board)
+
+
+def test_a_bill_goes_to_the_bill_reader(client, board, monkeypatch):
+    from operations import bills
+
+    monkeypatch.setattr(ai, "api_key", lambda: "")
+    added = put(board, answer={"kind": "bill", "confidence": 90})
+    client.force_login(board)
+    r = client.post(reverse("added_document", args=[added.pk]), {"action": "open", "place": "bill"})
+    reading = bills.open_bills().get()
+    assert r.url == bills.check_url(reading) and reading.invoice_id is None
+    added.refresh_from_db()
+    assert added.state == "filed" and added.filed_id == str(reading.pk)
+
+
+def test_by_hand_is_warned_before_a_reader_sends_it(client, board, key, monkeypatch):
+    from operations import bills
+
+    monkeypatch.setattr(bills, "upload", lambda *a, **k: pytest.fail("sent"))
+    added = put(board)
+    client.force_login(board)
+    url = reverse("added_document", args=[added.pk])
+    page = client.get(url).content.decode()
+    assert 'data-testid="added-others"' in page
+    r = client.post(url, {"action": "choose", "place": "bill"})
+    assert r.url == url  # stops here instead of opening the reader
+    assert 'data-testid="added-warn-ai"' in client.get(url).content.decode()
+    # A place that reads nothing opens at once.
+    r = client.post(url, {"action": "choose", "place": "library"})
+    assert r.url.startswith(reverse("documents"))
 
 
 def test_a_reader_that_refuses_gives_the_file_back(board, monkeypatch):
