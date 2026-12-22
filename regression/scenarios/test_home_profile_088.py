@@ -263,7 +263,9 @@ def test_a_board_member_selling_their_own_home_never_records_it(world, as_, effe
 )
 def test_my_profile_is_six_cards_without_install_the_app(world, as_, effects, who):
     page = as_(who).get(reverse("my_profile")).content.decode()
-    anchors = ["about", "reach", "choices", "security", "words", "appearance"]
+    # A tenant has no notices choice, so no "How we reach you" card; everyone has Contact details.
+    reach = [] if who == "tenant" else ["reach"]
+    anchors = ["about", *reach, "contact", "choices", "security", "words", "appearance"]
     positions = [page.index(f'id="{a}"') for a in anchors]
     assert positions == sorted(positions)
     assert "Install the app" not in page and "data-install-app" not in page

@@ -4197,7 +4197,7 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **The public page** (`/texting/`): phone companies refuse to carry texts from a sender without a privacy promise and terms they can open, so the page needs no sign-in and answers before texting is switched on. Fixed words, no form, nothing about an owner; it shows the association's name, the sending number and the sign-in help contact.
 
-**Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank.
+**Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank. Contact details (what is on file and Edit contact details, once inside How we reach you) is its own card across the page: opened, its forms sit two by two, so nothing beside them is left empty (owner 2026-12-22).
 
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
 

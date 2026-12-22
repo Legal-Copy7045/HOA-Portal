@@ -1,7 +1,7 @@
 {% load portal %}
 {% if sms_on %}
-<div class="text-alerts" id="texts">
-  <h4>Text alerts</h4>
+<div class="reach-section text-alerts" id="texts">
+  <h3>Text alerts</h3>
   {# The answer to what was just pressed, here and not at the top of the page: this section is far down and folded. #}
   {% if note %}<div class="alert {{ note.level }}" role="{% if note.level == 'danger' %}alert{% else %}status{% endif %}" data-testid="texts-note">{% if note.level == "danger" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}<span>{{ note.text }}</span></div>{% endif %}
   {% if sms_pending and sms_ready %}
@@ -39,8 +39,8 @@
   {% endif %}
 </div>
 {% elif sms_number %}
-<div class="text-alerts" id="texts">
-  <h4>Text alerts</h4>
+<div class="reach-section text-alerts" id="texts">
+  <h3>Text alerts</h3>
   <p class="small">Texts are switched off for the community right now. Your cell number {{ sms_number }} is still stored{% if texts_wanted %}, and texts would go to it again if they are switched back on{% endif %}.</p>
   <form method="post" action="{% url 'sms_stop' %}">{% csrf_token %}<button type="submit" class="secondary small">Stop texts and remove my number</button></form>
 </div>

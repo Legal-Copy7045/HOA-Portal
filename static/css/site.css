@@ -164,6 +164,9 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
   .grid-tall > .tall { grid-column: 2; grid-row: 1 / span 2; }
   .profile-grid.grid-tall > .card:last-child:nth-child(odd) { grid-column: 1; }
 }
+/* An odd last block takes the whole row, so nothing is blank beside it (My profile, Contact details). */
+.grid-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 960px) { .grid-fill { grid-template-columns: minmax(0, 1fr); } }
 /* On/off switches (D-TEXT-CHOICES): a checkbox drawn as a switch, its words on the left, each in its own box. */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: .65rem .8rem; margin: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
 .switch-words { display: grid; gap: .15rem; min-width: 0; }
