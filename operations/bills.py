@@ -17,8 +17,9 @@ draft invoice goes to the board for approval, for any vendor's bill.
 4. ``confirm``: one transaction makes the draft invoice through
    ``operations.services.create_invoice`` and files the bill on it. Nothing is
    submitted, approved or paid here. The confirmed warnings are kept
-   (``flags``) and shown to the board before it approves; such an invoice is
-   never pre-approved under a contract.
+   (``flags``) and shown to the board before it approves. An invoice made
+   from an uploaded bill always goes to the board: a contract never
+   pre-approves it.
 
 Logs and audit carry ids, states, field names and warning keys, never a value
 from the bill.
@@ -43,7 +44,7 @@ from core.policy import can, require
 from core.text import single_line
 from operations.bill_models import BillReading, BillState
 from operations.bill_reader import BillRead, read
-from operations.models import Contract, Invoice, Vendor
+from operations.models import ApprovalDecision, Contract, Invoice, Vendor
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +66,11 @@ MESSAGES = {
 }
 READ_FAILED = "The bill is attached but could not be read: enter the details by hand."
 
+INFECTED = (
+    "The bill's file did not pass its malware scan, so it can't be opened or entered: set it "
+    "aside and ask the vendor for a new copy."
+)
+
 # Warning keys -> (group, the sentence the approver sees). Groups are what a
 # person confirms: "payment" (who and where the money goes) and "duplicate".
 PAYMENT, DUPLICATE = "payment", "duplicate"
@@ -73,6 +79,9 @@ APPROVER_WORDS = {
     "pay_to_name": "The bill asks for payment to a different name than the vendor's.",
     "vendor_name": "The name on the bill doesn't match the vendor it was entered for.",
     "payment_change": "The bill says the vendor's payment details have changed.",
+    "pay_to_unclear": "Who or where the bill asks to be paid could not be read clearly.",
+    "address_unknown": "The vendor has no address on record to compare with the bill's.",
+    "bank_details": "The bill prints bank or payment app details for the first time.",
     "duplicate": "This bill looked like one already entered.",
     "service_posted": "The portal may already have entered this service's cost.",
 }
@@ -148,32 +157,54 @@ def match_vendor(name: str) -> tuple[Vendor | None, bool]:
     return (close[0], False) if len(close) == 1 else (None, False)
 
 
-def _address_key(text: str) -> tuple[str, str]:
-    """(the number the address starts with, its ZIP code)."""
-    numbers = re.findall(r"\d+", re.sub(r"(\d{5})-\d{4}\b", r"\1", text or ""))
-    zips = [n for n in numbers if len(n) == 5]
-    first = numbers[0] if numbers else ""
-    return first, zips[-1] if zips else ""
+_SHORT = {
+    "street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "lane": "ln", "court": "ct",
+    "boulevard": "blvd", "place": "pl", "highway": "hwy", "parkway": "pkwy", "circle": "cir",
+    "north": "n", "south": "s", "east": "e", "west": "w",
+}  # fmt: skip
+
+
+def _address_key(text: str) -> tuple | None:
+    """(PO box or street, the first word of the street, every number in it):
+    None without a ZIP code at the end."""
+    text = re.sub(r"[.'\u2019]", "", (text or "").casefold())
+    text = re.sub(r"(?<=\d{5})-\d{4}(?!\d)", "", text)
+    text, boxes = re.subn(r"\b(?:p\s?o|post office)\s*box\b|\bpob\b|\bbox\b", " ", text)
+    numbers = re.findall(r"\d+", text)
+    if len(numbers) < 2 or len(numbers[-1]) != 5:
+        return None
+    after = re.search(r"\d+[a-z]?[\s,]+(.*)", text, re.DOTALL)
+    words = [_SHORT.get(w, w) for w in re.findall(r"[a-z]+", after.group(1) if after else "")]
+    # A box needs no street; a street must be the same street.
+    street = "" if boxes else " ".join(words[:2])
+    return bool(boxes), street, tuple(numbers)
 
 
 def same_address(a: str, b: str) -> bool:
-    """Whether two addresses are plainly the same place: the same street or
-    box number and ZIP code, or the same letters and digits."""
+    """Whether two addresses are plainly the same place: both a PO box or
+    both a street, with the same street and all the same numbers (house, box,
+    unit and ZIP code). Written by whoever sent the bill, so anything left
+    over is a difference: a needless question costs a call, a missed one the
+    payment."""
     x, y = _address_key(a), _address_key(b)
-    if all(x) and all(y) and x[0] != x[1] and y[0] != y[1]:
+    if x and y:
         return x == y
     plain = [re.sub(r"[^a-z0-9]", "", (t or "").casefold()) for t in (a, b)]
     return bool(plain[0]) and plain[0] == plain[1]
 
 
 def _approved_bills(vendor) -> list[dict]:
-    """What this vendor's bills said, for the invoices the board approved
-    (with any warning shown to it first)."""
+    """What this vendor's bills said, for the invoices a board member
+    approved (with any warning shown to them first)."""
     return [
         p or {}
         for p in BillReading.objects.filter(
-            invoice__vendor=vendor, invoice__state__in=("approved", "paid")
-        ).values_list("proposal", flat=True)[:50]
+            invoice__vendor=vendor,
+            invoice__state__in=("approved", "paid"),
+            invoice__approvals__decision=ApprovalDecision.APPROVE,
+        )
+        .distinct()
+        .values_list("proposal", flat=True)[:50]
     ]
 
 
@@ -338,6 +369,14 @@ def ai_ready() -> bool:
     return bool(ai.api_key()) and ai_usage.available()
 
 
+def can_open(att) -> bool:
+    """Whether the file may be shown (the same rule as every stored file)."""
+    from documents.attachments import current_scan
+    from documents.services import scan_allows_download
+
+    return att is not None and scan_allows_download(current_scan(att))
+
+
 def attachment(reading: BillReading):
     from documents.attachments import attachments_for
 
@@ -405,7 +444,9 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
     proposal: dict = {}
     model = ""
     # Strictly clean: an unscanned file or a scanner error is never sent.
-    if att is None or current_scan(att) != ScanResult.CLEAN:
+    if att is not None and current_scan(att) == ScanResult.INFECTED:
+        state, message = BillState.NOT_SCANNED, INFECTED
+    elif att is None or current_scan(att) != ScanResult.CLEAN:
         state, message = BillState.NOT_SCANNED, MESSAGES[BillState.NOT_SCANNED]
     elif not ai.api_key():
         state, message = BillState.AI_OFF, MESSAGES[BillState.AI_OFF]
@@ -423,11 +464,24 @@ def _read(reading: BillReading, *, actor, request, reader) -> BillReading:
             proposal, model = bill.as_json(), bill.model_name[:64]
             state, message = BillState.READ, ""
     names = ",".join(found_fields(proposal))
-    # Only a bill still open: another person may have entered it meanwhile.
-    open_bills().filter(pk=reading.pk).update(
-        state=state, proposal=proposal, fields_found=names[:300], model_name=model, message=message
+    # Only a bill still open and not read yet: another person may have entered
+    # it meanwhile, and a slower try that failed never replaces a good reading
+    # (its warnings would go with it).
+    kept = (
+        open_bills()
+        .filter(pk=reading.pk)
+        .exclude(state=BillState.READ)
+        .update(
+            state=state,
+            proposal=proposal,
+            fields_found=names[:300],
+            model_name=model,
+            message=message,
+        )
     )
     reading.refresh_from_db()
+    if not kept:
+        return reading
     record_event(
         "invoice.bill_read",
         actor=actor,
@@ -463,11 +517,10 @@ def found_fields(proposal: dict) -> list[str]:
 
 def _usual(vendor):
     """(expense line, fund) this vendor's invoices usually go to: the most
-    used of its last five, the newest winning a tie."""
+    used of the last five the board approved, the newest winning a tie."""
     rows = [
         (i.category, i.fund)
-        for i in Invoice.objects.filter(vendor=vendor)
-        .exclude(state__in=("void", "rejected"))
+        for i in Invoice.objects.filter(vendor=vendor, state__in=("approved", "paid"))
         .select_related("category")
         .order_by("-invoice_date", "-pk")[:5]
         if i.category.active
@@ -534,7 +587,8 @@ def _suggest_books(vendor, bill: BillRead, initial: dict, why: dict) -> None:
     if len(contracts) == 1:
         initial["contract"] = contracts[0].pk
         why["contract"] = (
-            "This vendor's only active contract. Clear it if the bill is for other work."
+            "This vendor's only active contract. Clear it if the bill is for other work. An "
+            "uploaded bill still goes to the board."
         )
     if category is not None:
         initial["category"], initial["fund"] = category.pk, fund
@@ -571,10 +625,14 @@ class Caution:
     link: str = ""
 
 
+PAY_TO = ("vendor_name", "pay_to_name", "pay_to_address", "payment_change", "bank_details")
+
+
 def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
     out = []
     names = _vendor_names(vendor)
-    for earlier in _approved_bills(vendor):
+    approved = _approved_bills(vendor)
+    for earlier in approved:
         names += [earlier.get("vendor_name") or "", earlier.get("pay_to_name") or ""]
     if bill.vendor_name and not any(same_name(bill.vendor_name, n) for n in names):
         out.append(
@@ -597,6 +655,17 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
             )
         )
     known = known_addresses(vendor)
+    if bill.pay_to_address and not known:
+        out.append(
+            Caution(
+                "address_unknown",
+                PAYMENT,
+                f"The bill says to pay at {bill.pay_to_address}. {vendor.name} has no address on "
+                "file to compare it with.",
+                reverse("vendor_detail", args=[vendor.pk]),
+                "Vendor's record",
+            )
+        )
     if (
         bill.pay_to_address
         and known
@@ -618,7 +687,31 @@ def _payment_warnings(bill: BillRead, vendor) -> list[Caution]:
                 "payment_change", PAYMENT, "The bill says the vendor's payment details changed."
             )
         )
+    if any(key in bill.unclear for key in PAY_TO):
+        # Printed but not readable is never treated as "not printed".
+        out.append(
+            Caution(
+                "pay_to_unclear",
+                PAYMENT,
+                "The portal could not read clearly who or where the bill asks to be paid. Compare "
+                f"the bill with {vendor.name}'s record.",
+                reverse("vendor_detail", args=[vendor.pk]),
+                "Vendor's record",
+            )
+        )
+    if bill.bank_details and not any(p.get("bank_details") for p in approved):
+        out.append(
+            Caution(
+                "bank_details",
+                PAYMENT,
+                "The bill prints bank or payment app details, and no bill the board approved from "
+                f"{vendor.name} had any.",
+            )
+        )
     return out
+
+
+STRIPE = ("Stripe", "Stripe Payments", "Stripe Payments Company")
 
 
 def _service_warning(bill: BillRead, vendor) -> list[Caution]:
@@ -646,7 +739,7 @@ def _service_warning(bill: BillRead, vendor) -> list[Caution]:
                 "The portal already enters an invoice for each mailing sent through this service.",
             )
         ]
-    if any(_words(n)[:1] == ("stripe",) for n in names):
+    if any(same_name(n, p) for n in names for p in STRIPE):
         return [
             Caution(
                 "service_posted",
@@ -679,7 +772,7 @@ def warnings(
     return out
 
 
-def notes(reading: BillReading, vendor=None) -> list[str]:
+def notes(reading: BillReading) -> list[str]:
     """What is worth knowing but needs no confirmation."""
     bill = bill_of(reading)
     out = list(bill.warnings)
@@ -688,11 +781,6 @@ def notes(reading: BillReading, vendor=None) -> list[str]:
             "The bill prints bank or payment app details. The portal doesn't keep them, so it "
             "can't tell whether they changed. Compare them with the vendor's last bill before "
             "paying that way."
-        )
-    if vendor is not None and bill.pay_to_address and not known_addresses(vendor):
-        out.append(
-            f"{vendor.name} has no address on file to compare with the bill's. The bill says to "
-            f"pay at {bill.pay_to_address}."
         )
     return out
 
@@ -734,9 +822,9 @@ def confirm(reading: BillReading, *, confirmed: dict, actor, request=None, **fie
     require(actor, "invoice.enter")
     upload_copy = _file_copy(reading)
     with transaction.atomic():
-        # One bill at a time for a vendor, so two people can't enter the same
-        # one side by side, each before the other's shows.
-        lock(Vendor, fields["vendor"].pk)
+        # One bill at a time (key 0 is no bill's), so two people can't enter the
+        # same one side by side, for one vendor or two, before the other's shows.
+        lock(BillReading, 0)
         reading = BillReading.objects.select_for_update().get(pk=reading.pk)
         if reading.invoice_id or reading.set_aside_at:
             raise BillError("This bill is already dealt with.")
@@ -791,10 +879,11 @@ def reading_of(invoice) -> BillReading | None:
     return BillReading.objects.select_related("confirmed_by").filter(invoice=invoice).first()
 
 
-def flagged(invoice) -> bool:
-    """Whether a warning was confirmed when the bill was entered: then a
-    contract never pre-approves it, so a board member looks at it."""
-    return BillReading.objects.filter(invoice=invoice).exclude(flags="").exists()
+def from_bill(invoice) -> bool:
+    """Whether the invoice was made from an uploaded bill. A contract never
+    pre-approves one: its author is an outsider and the portal can't see every
+    trick (a new bank account with no word about it), so the board looks."""
+    return BillReading.objects.filter(invoice=invoice).exists()
 
 
 def approver_warnings(invoice) -> list[tuple[str, str]]:
@@ -812,12 +901,20 @@ def approver_warnings(invoice) -> list[tuple[str, str]]:
     ]
 
 
+UNREAD = (
+    "The portal could not read this bill, so nothing on it was compared with the vendor's record. "
+    "Open the file and check who it asks to pay, and where."
+)
+
+
 def bill_view(invoice) -> dict | None:
     """What the portal read on the bill beside what was entered, for the
     people who approve it."""
     reading = reading_of(invoice)
-    if reading is None or reading.state != BillState.READ:
+    if reading is None:
         return None
+    if reading.state != BillState.READ:
+        return {"bill": None, "amount_differs": False, "notes": [UNREAD]}
     bill = bill_of(reading)
     return {
         "bill": bill,

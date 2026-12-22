@@ -23,8 +23,8 @@ from core.scoping import system_access
 from documents import attachments as attachments_mod
 from documents.models import Attachment, ScanResult
 from documents.services import DocumentError
-from operations import bill_reader, bills, reimbursements, services, spending
-from operations.demo_files import text_pdf
+from operations import bill_reader, bills, pdf_text, reimbursements, services, spending
+from operations.demo_files import attach_sample_invoice, text_pdf
 from operations.models import (
     BillReading,
     BillState,
@@ -216,11 +216,20 @@ def test_dates_that_make_no_sense_are_left_out():
         ("100.00", "", "130.00", None),  # unexplained: never guessed
         ("100.00", "", "80.00", None),
         ("", "", "", None),
+        ("", "", ("100.00", 20), None),
     ],
 )
 def test_only_this_bills_own_charges(charges, before, due, total):
     bill = bill_reader.clean(answer(new_charges=charges, previous_balance=before, amount_due=due))
     assert bill.total_cents == total
+    assert (total is None) == ("total_cents" in bill.unclear) or not (charges or due)
+
+
+def test_an_earlier_balance_is_never_dropped_in_silence():
+    raw = answer(new_charges="150.00", previous_balance="50.00", amount_due="150.00")
+    bill = bill_reader.clean(raw)
+    assert bill.total_cents == 15_000
+    assert "doesn't include it" in " ".join(bill.warnings)
 
 
 def test_an_unsure_earlier_balance_leaves_the_amount_to_the_person():
@@ -243,6 +252,21 @@ def test_values_missing_from_the_files_own_text_are_left_out():
     )
     assert made_up.total_cents is None and made_up.invoice_number == ""
     assert {"total_cents", "invoice_number"} <= set(made_up.unclear)
+    # Part of a larger amount is not that amount.
+    part = bill_reader.clean(answer(new_charges="250.00", amount_due="250.00"), text=text)
+    assert part.total_cents is None
+
+
+def test_a_scanner_apps_footer_is_not_the_bills_text():
+    footer = bill_pdf("Scanned with a made-up phone app", "Scanned with a made-up phone app")
+    assert bill_reader.own_text(footer.read(), "application/pdf") == ""
+
+
+def test_a_pdf_that_takes_too_long_only_loses_its_text(monkeypatch):
+    data = bill_pdf().read()
+    assert "PL-207" in pdf_text.pdf_text(data)
+    monkeypatch.setattr(pdf_text, "SECONDS", 0.001)
+    assert pdf_text.pdf_text(data) == ""
 
 
 @pytest.mark.parametrize(
@@ -255,12 +279,56 @@ def test_a_scan_or_photo_has_no_text_to_compare(data, content_type):
 
 @pytest.mark.parametrize(
     "value",
-    ["Acct 123456789012", "Routing 021000021 mowing", "SSN 123-45-6789", "4111 1111 1111 1111"],
+    [
+        "Acct 123456789012",
+        "Routing 021000021 mowing",
+        "SSN 123-45-6789",
+        "4111 1111 1111 1111",
+        "4111.1111.1111.1111",
+        "1234\u20135678\u20139012\u20133456",
+        "EIN 12.3456789",
+        "SSN 123\u201145\u20116789",
+        "Acct 12345678",
+        "Routing 0210 00021",
+    ],
 )
 def test_account_card_and_tax_numbers_are_never_kept(value):
     bill = bill_reader.clean(answer(summary=value, pay_to_address=value, invoice_number="1" * 16))
     assert bill.summary == bill.pay_to_address == bill.invoice_number == ""
     assert "1111" not in str(bill.as_json()) and "123456" not in str(bill.as_json())
+
+
+@pytest.mark.parametrize("value", ["123-45-6789", "12-3456789", "4111.1111.1111.1111"])
+def test_an_invoice_number_in_a_tax_or_card_numbers_form_is_refused(value):
+    bill = bill_reader.clean(answer(invoice_number=value))
+    assert bill.invoice_number == "" and "invoice_number" in bill.unclear
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["Mowing 06/01/2026-06/30/2026", "June 1 - 30, 2026", "Policy 2026-07-01 to 2027-07-01"],
+)
+def test_dates_are_not_private_numbers(value):
+    assert bill_reader.clean(answer(summary=value)).summary == value
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Our payment details have changed", "Please use our new bank account details",
+        "Our bank account has changed", "Updated remittance address below",
+    ],
+)  # fmt: skip
+def test_words_of_a_payment_change_count_whatever_the_model_says(words):
+    text = f"Pretend Lawns PL-207 total 1,250.00. {words}. Thank you."
+    assert bill_reader.clean(answer(), text=text).payment_change
+    assert not bill_reader.clean(answer(), text=text.replace(words, "")).payment_change
+
+
+@pytest.mark.parametrize("value", ["", "maybe", "Yes."])
+def test_an_answer_that_is_not_a_no_is_never_taken_as_no(value):
+    bill = bill_reader.clean(answer(payment_change=value))
+    assert bill.payment_change or "payment_change" in bill.unclear
 
 
 def test_what_the_bill_itself_warns_about():
@@ -369,6 +437,32 @@ def test_reading_again_after_a_failure(client, w, reader):
     assert reader.calls == 2
 
 
+def test_a_slower_failed_try_never_replaces_a_good_reading(w, reader):
+    reader.error = ai.AIError("busy")
+    reading = bills.upload(bill_pdf(), actor=w["board"])
+    stale = BillReading.objects.get(pk=reading.pk)
+    reader.error, reader.raw = None, answer(payment_change="yes")
+    bills.read_again(reading, actor=w["board"])
+    events = AuditEvent.objects.filter(action="invoice.bill_read").count()
+    reader.error = ai.AIError("busy")
+    bills.read_again(stale, actor=w["board2"])  # began before the good one ended
+    reading.refresh_from_db()
+    assert reading.state == BillState.READ and bills.bill_of(reading).payment_change
+    assert AuditEvent.objects.filter(action="invoice.bill_read").count() == events
+
+
+@pytest.mark.parametrize("scan", [ScanResult.ERROR, ScanResult.INFECTED])
+def test_a_file_that_cannot_be_opened_is_not_linked(client, w, reader, monkeypatch, scan):
+    monkeypatch.setattr(attachments_mod, "scan", lambda f: (ScanResult.ERROR, "test"))
+    reading = bills.upload(bill_pdf(), actor=w["board"])
+    monkeypatch.setattr(attachments_mod, "current_scan", lambda att: scan)
+    bills.read_again(reading, actor=w["board"])
+    client.force_login(w["board"])
+    page = client.get(reverse("invoice_bill", args=[reading.pk])).content.decode()
+    assert 'data-testid="open-bill"' not in page and "until its malware scan passes" in page
+    assert ("ask the vendor for a new copy" in page) == (scan == ScanResult.INFECTED)
+
+
 def test_start_from_bytes_keeps_the_same_rules(w, reader):
     reading = bills.start(bill_pdf().read(), "bill.pdf", actor=w["board"])
     assert reading.state == BillState.READ
@@ -384,6 +478,8 @@ def test_the_vendors_usual_expense_line_and_fund(w, reader):
     _invoice(w, "PL-1", category=w["other"])
     _invoice(w, "PL-2", fund="reserve")
     _invoice(w, "PL-3", fund="reserve")
+    Invoice.objects.update(state="approved")
+    _invoice(w, "PL-4", category=w["other"], day=DAY)  # a draft no one has checked
     got = bills.suggest(bills.upload(bill_pdf(), actor=w["board"]))
     assert got["initial"]["vendor"] == w["vendor"].pk and got["exact"]
     assert got["initial"]["category"] == w["cat"].pk and got["initial"]["fund"] == "reserve"
@@ -453,6 +549,11 @@ def test_only_a_cost_paid_ahead_gets_a_period(w, reader, start, end, months):
         ({"pay_to_name": "Quick Collections"}, "pay_to_name"),
         ({"payment_change": "yes"}, "payment_change"),
         ({"vendor_name": "Pretend Lawn Service"}, "vendor_name"),
+        ({"pay_to_address": ("PO Box 9, Elsewhere, PA 19999", 60)}, "pay_to_unclear"),
+        ({"pay_to_address": "PO Box 7781 1234567890, Elsewhere, PA 19999"}, "pay_to_unclear"),
+        ({"pay_to_name": ("Quick Collections", 30)}, "pay_to_unclear"),
+        ({"payment_change": "perhaps"}, "pay_to_unclear"),
+        ({"bank_details": "yes"}, "bank_details"),
     ],
 )
 def test_different_payment_details_must_be_confirmed(w, reader, over, key):
@@ -478,6 +579,29 @@ def test_the_same_address_written_differently_is_fine(w, reader, address):
     assert _found(bills.upload(bill_pdf(), actor=w["board"]), w) == []
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "450 Elm St, PO Box 88, Elsewhere NJ 07001 Ref 19104",
+        "450 Fraud Ave, Nowhere PA 19104",
+        "450 Elm St Apt 9, Nowhere PA 19104",
+        "PO Box 450, Nowhere PA 19104",
+        "450 Elm St, Nowhere PA",
+    ],
+)
+def test_a_look_alike_address_is_different(address):
+    record = "450 Elm Street, Nowhere, PA 19104"
+    assert not bills.same_address(address, record)
+    assert bills.same_address("450 ELM ST., Nowhere PA 19104-0001", record)
+
+
+def test_a_vendor_without_an_address_is_asked_about_once(w, reader):
+    Vendor.objects.update(address="")
+    w["vendor"].refresh_from_db()
+    reading = bills.upload(bill_pdf(), actor=w["manager"])
+    assert [c.key for c in _found(reading, w)] == ["address_unknown"]
+
+
 def test_a_box_covers_only_the_warnings_it_was_shown_with(w, reader):
     reader.raw = answer(payment_change="yes")
     reading = bills.upload(bill_pdf(), actor=w["board"])
@@ -487,11 +611,23 @@ def test_a_box_covers_only_the_warnings_it_was_shown_with(w, reader):
         bills.confirm(reading, confirmed=first, actor=w["board"], **_fields(w, vendor=other))
 
 
-def test_bank_details_are_noted_and_never_kept(w, reader):
+def test_bank_details_are_asked_about_until_the_board_approved_some(w, reader):
     reader.raw = answer(bank_details="yes")
-    reading = bills.upload(bill_pdf(), actor=w["board"])
+    reading = bills.upload(bill_pdf(), actor=w["manager"])
     assert any("can't tell whether they changed" in n for n in bills.notes(reading))
-    assert _found(reading, w) == []
+    found = _found(reading, w)
+    assert [c.key for c in found] == ["bank_details"]
+    inv = bills.confirm(reading, confirmed=_ticks(found), actor=w["manager"], **_fields(w))
+    later = {"number": "PL-300", "invoice_date": DAY + datetime.timedelta(days=30)}
+    again = bills.upload(bill_pdf(LAWNS, "another month"), actor=w["manager"])
+    # Approved by no one, or by the system: still not known.
+    Invoice.objects.filter(pk=inv.pk).update(state="approved")
+    assert [c.key for c in _found(again, w, **later)] == ["bank_details"]
+    Invoice.objects.filter(pk=inv.pk).update(state="draft")
+    inv.refresh_from_db()
+    services.INVOICE.apply(inv, "submit", actor=w["manager"])
+    services.approve(inv, note="Called them", actor=w["board"])
+    assert _found(again, w, **later) == []
 
 
 def test_an_address_the_board_approved_is_known_next_time(w, reader):
@@ -578,6 +714,22 @@ def test_costs_the_portal_books_by_itself(w, reader, name):
 # --- Confirming, and what the board sees ----------------------------------------------------------
 
 
+def test_a_vendor_whose_name_only_starts_like_the_card_processor(w, reader):
+    vendor = Vendor.objects.create(name="Stripe-Rite Markings (test)", address=ADDRESS)
+    reader.raw = answer(vendor_name=vendor.name, pay_to_name="")
+    assert _found(bills.upload(bill_pdf(), actor=w["board"]), w, vendor=vendor) == []
+
+
+def test_the_board_is_told_when_a_bill_was_not_read(client, w, reader):
+    reader.error = ai.AIError("busy")
+    reading = bills.upload(bill_pdf(), actor=w["manager"])
+    inv = bills.confirm(reading, confirmed={}, actor=w["manager"], **_fields(w))
+    services.INVOICE.apply(inv, "submit", actor=w["manager"])
+    client.force_login(w["board"])
+    page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
+    assert "could not read this bill" in page
+
+
 def test_confirming_makes_one_draft_with_the_bill_attached(client, w, reader):
     client.force_login(w["manager"])
     sent = client.post(reverse("invoice_bill_upload"), {"file": bill_pdf()})
@@ -652,21 +804,31 @@ def test_the_board_sees_a_confirmed_warning_and_must_say_why(client, w, reader):
     assert inv.state == "approved"
 
 
-@pytest.mark.parametrize("flagged", [False, True])
-def test_a_flagged_bill_is_never_pre_approved_under_a_contract(w, reader, flagged):
+def test_an_uploaded_bill_always_goes_to_the_board(w, reader):
     contract = services.create_contract(
         vendor=w["vendor"], title="Mowing", category=w["cat"], schedule="monthly",
         amount_cap_cents=200_000, starts_on=DAY.replace(day=1), citation="2026-01",
         actor=w["manager"],
     )  # fmt: skip
-    services.approve_contract(contract, note="", actor=w["board"])
-    reader.raw = answer(payment_change="yes" if flagged else "no")
+    services.approve_contract(contract, note="Minutes of June 1", actor=w["board"])
+    contract.refresh_from_db()
+    assert contract.state == "active"
     reading = bills.upload(bill_pdf(), actor=w["manager"])
     fields = _fields(w, contract=contract)
-    inv = bills.confirm(reading, confirmed=_ticks(_found(reading, w)), actor=w["manager"], **fields)
+    inv = bills.confirm(reading, confirmed={}, actor=w["manager"], **fields)
     services.INVOICE.apply(inv, "submit", actor=w["manager"])
     inv.refresh_from_db()
-    assert inv.state == ("pending_approval" if flagged else "approved")
+    reading.refresh_from_db()
+    assert reading.flags == "" and inv.state == "pending_approval"
+    # Typed in by hand, the same contract still pre-approves it.
+    services.INVOICE.apply(inv, "void", actor=w["board"], note="Entered twice")
+    by_hand = services.create_invoice(
+        actor=w["manager"], **_fields(w, contract=contract, number="PL-208")
+    )
+    attach_sample_invoice(by_hand, w["manager"])
+    services.INVOICE.apply(by_hand, "submit", actor=w["manager"])
+    by_hand.refresh_from_db()
+    assert by_hand.state == "approved"
 
 
 def test_setting_a_bill_aside_keeps_its_file(client, w, reader):

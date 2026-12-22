@@ -1,0 +1,270 @@
+{
+ "branch": "claude/project-thread-kfbz64",
+ "reviewed_commit": "de6822b9e2aa1214dd350e544b7ffe9fb2e07bda",
+ "reviewed_at": "2026-12-22 22:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A payee name or address the reader drops as unclear raises no warning and shows as \"not found\"",
+   "file": "operations/bills.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "pay_to_unclear caution and flag; not clear shown; anything but a clear no counts"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "same_address() treats different places as the same when the first number and ZIP code match",
+   "file": "operations/bills.py",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "same kind, street and all numbers must agree"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "With no address on file a bill's address gets only a note, and contract pre-approval then makes it the trusted one",
+   "file": "operations/bills.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "board approval needed to make an address known; address_unknown caution"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The check of an amount against the bill's own text matches inside a larger number",
+   "file": "operations/bill_reader.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "whole amounts compared"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The vendor's only contract is preselected, and the help no longer says this means pre-approval",
+   "file": "operations/bills.py",
+   "line": 535,
+   "outcome": "fixed",
+   "note": "an uploaded bill is never pre-approved; help says so"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new catalogue file is not mapped, so the catalogue guard test fails",
+   "file": "regression/scenarios/matrix.py",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "invoice.bill scenario added"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A slow failed reading overwrites a finished good one and removes its fraud warnings",
+   "file": "operations/bills.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "a read bill is never overwritten"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "An address no board member saw becomes a known address, and approvers are not told there was nothing to compare",
+   "file": "operations/bills.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "see SIR-003; an unread bill says so to the approver"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A pay-to address or name the reader was unsure of is shown as \"not found\", with no warning",
+   "file": "templates/operations/_bill_says.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "shown as printed, but not clear, with a caution"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The check against the file's own text accepts part of a larger amount",
+   "file": "operations/bill_reader.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "as SIR-004"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A scan with a small app watermark counts as having its own text",
+   "file": "operations/bill_reader.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "text counts only with an amount in it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A contradictory carried-over balance is silently dropped and the full amount kept",
+   "file": "operations/bill_reader.py",
+   "line": 321,
+   "outcome": "fixed",
+   "note": "balance kept and noted"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Open the bill and the photo lead to a 404 when the scan did not finish",
+   "file": "templates/operations/invoice_bill.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "link hidden until the scan passes; infected has its own message"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A different street or PO box with the same number and ZIP code counts as the same address",
+   "file": "operations/bills.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "as SIR-002"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Any vendor whose name starts with Stripe is treated as the card processor",
+   "file": "operations/bills.py",
+   "line": 649,
+   "outcome": "fixed",
+   "note": "exact names only"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "An unsure amount due leaves the amount blank without marking it",
+   "file": "operations/bill_reader.py",
+   "line": 314,
+   "outcome": "fixed",
+   "note": "amount marked unclear"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A reading that was discarded is still audited as if it was saved",
+   "file": "operations/bills.py",
+   "line": 431,
+   "outcome": "fixed",
+   "note": "audited only when kept"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Suggested expense line and fund come from drafts too, not only approved invoices",
+   "file": "operations/bills.py",
+   "line": 464,
+   "outcome": "fixed",
+   "note": "approved invoices only"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "Docstring says PostGrid's monthly bill uses the reader, but it does not",
+   "file": "operations/bill_reader.py",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "docstring corrected"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "info",
+   "title": "The demo bill does not show the changed-address warning its guide describes",
+   "file": "community/demo/states/operations.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "demo vendor given an address"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "high",
+   "title": "Payment-details warnings fail open when the payee or address is unclear, dropped or omitted",
+   "file": "operations/bill_reader.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "as SIR-001; every value required; words of a change on the file count whatever the model says"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "high",
+   "title": "A bill with new bank details but no \"changed\" wording is pre-approved with no board member",
+   "file": "operations/services.py",
+   "line": 345,
+   "outcome": "fixed",
+   "note": "never pre-approved; first bank details are a caution"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "medium",
+   "title": "The address match can be forged by the bill's author",
+   "file": "operations/bills.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "as SIR-002"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "medium",
+   "title": "A bill that was not read gives no warning, to the person or the approver",
+   "file": "operations/bills.py",
+   "line": 819,
+   "outcome": "fixed",
+   "note": "always to the board, which is told the bill was not read"
+  },
+  {
+   "id": "SEC-005",
+   "severity": "medium",
+   "title": "A tiny PDF ties up the web server",
+   "file": "operations/bill_reader.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "read in a separate process with time, processor and memory limits"
+  },
+  {
+   "id": "SEC-006",
+   "severity": "medium",
+   "title": "Account, card and tax numbers written with other separators are stored, contrary to the docs",
+   "file": "operations/bill_reader.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "separators normalized; tax and card forms refused in invoice numbers; docs say best effort"
+  },
+  {
+   "id": "SEC-007",
+   "severity": "low",
+   "title": "A slower second read can erase a good reading and its warnings",
+   "file": "operations/bills.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "as SIR-502"
+  },
+  {
+   "id": "SEC-008",
+   "severity": "low",
+   "title": "A bill can go to Google with no notice first",
+   "file": "templates/operations/invoice_bill.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "Gemini sentence beside the button"
+  },
+  {
+   "id": "SEC-009",
+   "severity": "low",
+   "title": "The same bill can be entered twice at the same moment under two vendors",
+   "file": "operations/bills.py",
+   "line": 712,
+   "outcome": "fixed",
+   "note": "one lock for all bill confirmations"
+  }
+ ]
+}

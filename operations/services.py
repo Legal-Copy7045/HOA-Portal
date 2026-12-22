@@ -348,8 +348,8 @@ def _contract_period(invoice) -> str:
         return ""
     from operations import bills
 
-    if bills.flagged(invoice):
-        return ""  # D-BILL-READ: a warning was confirmed on its bill: the board looks at it
+    if bills.from_bill(invoice):
+        return ""  # D-BILL-READ: an uploaded bill always goes to the board
     contract = Contract.objects.get(pk=invoice.contract_id)
     from operations.vendor_onboarding import is_active as vendor_is_active
 

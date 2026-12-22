@@ -8,6 +8,7 @@
     <div><h1>Check the bill</h1><p class="subtitle">{% if reading.state == "read" %}The portal filled this in from the bill. Compare each value with it, then save the draft invoice.{% else %}Fill this in from the bill, then save the draft invoice.{% endif %}</p></div>
     {% if file %}<div class="actions"><a class="btn secondary" href="{% url 'invoice_bill_file' reading.pk %}" target="_blank" rel="noopener" data-testid="open-bill">{% icon "file" %} Open the bill</a></div>{% endif %}
   </div>
+  {% if not file %}<div class="alert info" role="status" data-testid="bill-not-open">{% icon "info" %}<span>The bill can't be opened here until its malware scan passes. Use your own copy meanwhile.</span></div>{% endif %}
   {% if reading.message %}<div class="alert info" role="status" data-testid="bill-message">{% icon "info" %}<span>{{ reading.message }}</span></div>{% endif %}
   {% if vendor_missing %}<div class="alert warning" role="status" data-testid="bill-vendor-missing">{% icon "alert" %}<div>{% if bill.vendor_name %}<strong>{{ bill.vendor_name }}</strong> doesn't match one vendor on your list.{% else %}The vendor's name isn't clear on the bill.{% endif %} Choose the vendor below. If it is new, add it under <a href="{% url 'vendors' %}">Vendors</a> first; this bill waits for you on Invoices. The portal never adds a vendor from a bill.</div></div>{% endif %}
   {% for n in notes %}<div class="alert info" role="status" data-testid="bill-note">{% icon "info" %}<span>{{ n }}</span></div>{% endfor %}
@@ -34,7 +35,7 @@
         <p class="small muted">Read by AI, which can be wrong. The bill itself is what counts.</p>
       </section>{% endif %}
       <section class="card"><h2>Not a bill to enter?</h2>
-        {% if can_read_again %}<form method="post" action="{% url 'invoice_bill_action' reading.pk 'again' %}">{% csrf_token %}<button type="submit" class="secondary small">Try reading it again</button></form>{% endif %}
+        {% if can_read_again %}<form method="post" action="{% url 'invoice_bill_action' reading.pk 'again' %}">{% csrf_token %}<button type="submit" class="secondary small">Try reading it again</button></form>{% if ai_ready %}<p class="small muted">After its malware scan, the bill is sent to Google Gemini to be read, with a fixed instruction and nothing else.</p>{% endif %}{% endif %}
         <p class="small">Set it aside if it is a duplicate, a credit or not a bill. No invoice is made and the file is kept.</p>
         <form method="post" action="{% url 'invoice_bill_action' reading.pk 'set_aside' %}">{% csrf_token %}<button type="submit" class="secondary small" data-confirm="Set this bill aside? No invoice is made from it.">Set aside</button></form>
       </section>

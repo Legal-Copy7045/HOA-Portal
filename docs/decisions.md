@@ -4247,9 +4247,11 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Decision**: yes, for any vendor's bill, on the Invoices page. Google Gemini reads the scanned-clean file; the board or the manager sees the bill beside a filled-in form, corrects it and saves a draft invoice with the bill attached. The invoice then follows the ordinary approval: nothing is submitted, approved or paid by the reading.
 
-**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. A flagged bill is never approved ahead under a contract. The reader never adds a vendor or touches a vendor's record.
+**Fraud and mistakes**: a bill is an outsider's document. Its payee, its address and any notice of changed bank details are compared with the vendor on record; a difference, or a possible duplicate, stops the save until the person confirms those exact warnings, and the approving board member sees them again and must write why. Values the reader could not make out clearly count as a difference, never as "not printed". The first bill with an address or bank details the board has not seen is a warning too. The reader never adds a vendor or touches a vendor's record.
 
-**What is kept**: the file, the values read and who confirmed or set it aside. Never an account, card or tax number: such digits are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
+**Always to the board**: an invoice made from an uploaded bill is never approved ahead under a contract, unlike one typed in by hand. The portal can't see every trick (a new bank account with no word about it), and the owner asked for the draft to go to the board.
+
+**What is kept**: the file, the values read and who confirmed or set it aside. Not an account, card or tax number: digits that look like one are dropped, and only "bank details are printed on it" is kept. The portal therefore cannot tell whether a printed bank account differs from last time, and says so on the page.
 
 **Only new charges**: a balance brought forward was already entered with its own bill, so it is shown and never added. When a bill's figures do not add up, the amount is left empty for the person.
 

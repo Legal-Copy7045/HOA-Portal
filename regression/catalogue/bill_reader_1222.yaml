@@ -3,19 +3,19 @@
 - feature: "Bill reader: every value the model gives is checked (exact dollars, real dates, confidence, the file's own text), only this bill's new charges count, account, card and tax numbers are never kept, and only the file and a fixed instruction are sent"
   since: "0.172.0"
   docs: docs/decisions.md
-  match: ["^unit:operations/tests/test_bills\\.py::test_(a_bill_is_read|a_malformed|amounts_are|unsure_values|dates_that|only_this_bills|an_unsure_earlier|another_currency|values_missing|a_scan_or_photo|account_card|what_the_bill_itself|a_warning_counts|only_the_bill)"]
+  match: ["^unit:operations/tests/test_bills\\.py::test_(a_bill_is_read|a_malformed|amounts_are|unsure_values|dates_that|only_this_bills|an_unsure_earlier|another_currency|values_missing|a_scan_or_photo|a_scanner_apps|a_pdf_that|an_earlier_balance|an_invoice_number_in|dates_are_not|words_of|an_answer_that|account_card|what_the_bill_itself|a_warning_counts|only_the_bill)"]
 - feature: "Upload a bill: scanned first, kept private, nothing entered; AI off, busy or over its limit leaves the form for typing by hand; read again; set aside with the file kept; waiting bills in My items"
   since: "0.172.0"
   docs: docs/decisions.md
-  match: ["^unit:operations/tests/test_bills\\.py::test_(upload_reads|a_file_without|an_infected|ai_off|reading_again|start_from_bytes|setting_a_bill_aside|the_database_refuses|waiting_bills|a_bill_without_a_number|only_a_cost_paid_ahead)"]
+  match: ["^unit:operations/tests/test_bills\\.py::test_(upload_reads|a_file_without|an_infected|ai_off|reading_again|start_from_bytes|setting_a_bill_aside|the_database_refuses|waiting_bills|a_bill_without_a_number|a_slower_failed|a_file_that_cannot|only_a_cost_paid_ahead)"]
 - feature: "The draft starts with the vendor on record and its usual expense line, fund and contract; a vendor is matched by name, never created or changed from a bill"
   since: "0.172.0"
   docs: docs/decisions.md
   match: ["^unit:operations/tests/test_bills\\.py::test_(the_vendors_usual|the_contract_suggests|vendors_are_matched|two_close_vendors)"]
-- feature: "Payment details that differ from the vendor on record, and possible duplicates, must be confirmed before a draft is saved; the approving board member sees them and must write a note; never pre-approved under a contract"
+- feature: "Payment details that differ from the vendor on record, and possible duplicates, must be confirmed before a draft is saved; the approving board member sees them and must write a note; an uploaded bill is never pre-approved under a contract"
   since: "0.172.0"
   docs: docs/decisions.md
-  match: ["^unit:operations/tests/test_bills\\.py::test_(different_payment|the_same_address|a_box_covers|bank_details_are|an_address_the_board|bills_already|void_invoices|the_same_bill|the_same_file|a_members_expense|costs_the_portal|the_page_asks|the_board_sees|a_flagged_bill)", "^manual:real vendor bills read into draft invoices"]
+  match: ["^unit:operations/tests/test_bills\\.py::test_(different_payment|the_same_address|a_box_covers|bank_details_are_asked|a_look_alike|a_vendor_without|a_vendor_whose|the_board_is_told|an_address_the_board|bills_already|void_invoices|the_same_bill|the_same_file|a_members_expense|costs_the_portal|the_page_asks|the_board_sees|an_uploaded_bill_always)", "^manual:real vendor bills read into draft invoices"]
 - feature: "Confirming a read bill makes exactly one draft invoice with the bill attached; only those who may enter invoices open, read, confirm or set aside a bill; words on a bill are never markup"
   since: "0.172.0"
   docs: docs/decisions.md

@@ -159,6 +159,8 @@ def seed(c) -> None:
     invoice(green, "GL-M1", 85000, "5200", contract=mowing)
 
     # An uploaded bill nobody has checked yet, asking for payment elsewhere.
+    green.address = "PO Box 100, Nowhere, PA 19000"
+    green.save(update_fields=["address"])
     sample_bill(green, number="GL-64", day=c.t.replace(day=1), actor=manager)
 
     # Tasks and deadlines: open (first part), done, dropped, overdue.
