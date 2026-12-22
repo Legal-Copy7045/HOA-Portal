@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1sgm06",
- "reviewed_commit": "4a8092c1a13a6c613f3164d4e1b818b9ba28e781",
- "reviewed_at": "2026-12-22 02:23 UTC",
+ "reviewed_commit": "b0b93e8a48f972906a8287dbc2295afabc98ea61",
+ "reviewed_at": "2026-12-22 03:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -194,7 +194,10 @@
    "title": "Two unrelated page-width tests were deleted along with the rewrite of test_page_width.py",
    "file": "core/tests/test_page_width.py",
    "line": 55,
-   "outcome": "fixed"
+   "outcome": "open",
+   "history": [
+    "fixed:"
+   ]
   },
   {
    "id": "SIR-1051",
@@ -218,6 +221,14 @@
    "title": "Owner manual, security reference and manual check describe only the old passkey question",
    "file": "docs/manual/security.md",
    "line": 18,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1151",
+   "severity": "low",
+   "title": "The Pillow audit exception is missing from regression/profile.yaml and the documented command",
+   "file": "regression/profile.yaml",
+   "line": 9,
    "outcome": "fixed"
   }
  ]
