@@ -64,6 +64,10 @@ REFUSED_WORDS = {
         "The phone companies blocked the text, because the association's texting number is "
         "not registered with them yet. No code is on its way. Please tell the board."
     ),
+    "opted_out": (
+        "That phone replied STOP to our texts, so no code was sent. Text START to our number "
+        "from that phone, then ask for a new code."
+    ),
     "undelivered": (
         "The phone company refused the text, so no code is on its way. Check the number, "
         "or try another one."
@@ -377,6 +381,8 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
         SmsVerification.objects.unscoped("sms: not sent").filter(pk=verification.pk).update(
             used_at=timezone.now()
         )
+        if result.opted_out:
+            reason = "opted_out"
         raise SmsError(REFUSED_WORDS.get(reason, REFUSED_WORDS[""]))
     _audit("sms.code_sent", actor=user, request=request)
     verification.redirected = result.redirected
@@ -403,8 +409,17 @@ def pending(user) -> SmsVerification | None:
     )
 
 
-def confirm(*, user, code: str, request=None) -> str:
-    """Check the code; on success the number is saved and texts are on."""
+def forget_old_codes(now=None) -> int:
+    """Codes are only for the hourly limit once used or expired: the rows,
+    which hold the number typed, go after a day."""
+    old = (now or timezone.now()) - timedelta(days=1)
+    return SmsVerification.objects.unscoped("sms: old codes").filter(created_at__lt=old).delete()[0]
+
+
+def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
+    """Check the code; on success the number is saved. Urgent texts are on for
+    a first number, or when the person asked for them here (``urgent``); a
+    changed number keeps its switches (D-TEXT-CHOICES)."""
     from community import services as community
 
     _require_owner(user)
@@ -430,8 +445,12 @@ def confirm(*, user, code: str, request=None) -> str:
             SmsVerification.objects.unscoped("sms: used").filter(pk=verification.pk).update(
                 used_at=timezone.now()
             )
-            community.set_sms_number(user=user, number=verification.number)
-            _audit("sms.opted_in", actor=user, request=request)
+            turned_on = community.set_sms_number(
+                user=user, number=verification.number, urgent=urgent
+            )
+            _audit(
+                "sms.opted_in" if turned_on else "sms.number_changed", actor=user, request=request
+            )
     if not ok:
         raise SmsError("That code doesn't match. Check the text and try again.")
     return verification.number
@@ -479,6 +498,11 @@ def compose(message: str, path: str) -> str:
         f"{settings.SITE_NAME} urgent: {message} "
         f"Sign in to read more: {settings.PORTAL_BASE_URL}{path} {STOP_NOTE}"
     )
+
+
+def is_urgent(body: str) -> bool:
+    """A text of an urgent notice (``notice_text``'s first words)."""
+    return body.startswith(f"{settings.SITE_NAME} urgent:")
 
 
 def check_message(message: str) -> str:

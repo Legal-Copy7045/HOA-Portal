@@ -1818,8 +1818,8 @@ def _failed(attempt: AutopayAttempt, code: str) -> None:
         _email_failure(attempt, checkout, retry=retry, paused=paused)
 
 
-def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]:
-    """The owners of one ownership account with a sign-in, plus ``user`` (or
+def payers(account_id, user=None, *, still_pays: bool = False) -> dict[int, str]:
+    """Login id to email: the owners of one ownership account with a sign-in, plus ``user`` (or
     the person who set up its automatic payments). After a sale these are the
     sellers, never the buyers of the home (SIR-1601, SIR-1704); a co-owner who
     left the deed earlier is not one of them (SIR-1702). ``still_pays``: that
@@ -1827,7 +1827,7 @@ def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]
     from community.models import Account, AccountContact, ContactKind, Ownership
 
     with system_access("autopay emails"):
-        emails = set(
+        found = dict(
             Ownership.objects.filter(
                 Q(end_date__isnull=True)
                 | Q(end_date__gt=timezone.localdate())
@@ -1837,7 +1837,7 @@ def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]
                 person__user__is_active=True,
             )
             .exclude(end_date=F("start_date"))
-            .values_list("person__user__email", flat=True)
+            .values_list("person__user_id", "person__user__email")
         )
         if user is None:
             st = state(account_id)
@@ -1853,8 +1853,12 @@ def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]
             if lot_id not in flow.payable_lot_ids(user) and not until_the_sale.exists():
                 user = None
         if user is not None and user.is_active:
-            emails.add(user.email)
-    return emails
+            found[user.pk] = user.email
+    return found
+
+
+def payer_emails(account_id, user=None, *, still_pays: bool = False) -> set[str]:
+    return set(payers(account_id, user, still_pays=still_pays).values())
 
 
 def _payer_emails(attempt: AutopayAttempt) -> set[str]:
@@ -1914,11 +1918,22 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
             f"-- \n{settings.SITE_NAME}",
         ]
     )
+    text_payers(attempt.account_id, attempt.checkout.user, key=f"attempt:{attempt.pk}:failed")
     send_now(
         _payer_emails(attempt),
         subject=f"[{short_name()}] Your automatic payment didn't go through",
         body=body,
     )
+
+
+def text_payers(
+    account_id, user=None, *, key: str, about: str = "autopay_failed", still_pays: bool = False
+) -> None:
+    """The same people as ``payer_emails``, by text, if they chose payment
+    texts (D-TEXT-CHOICES)."""
+    from comms import texts
+
+    texts.payment_event(about, user_ids=payers(account_id, user, still_pays=still_pays), key=key)
 
 
 def _attempt_what(attempt: AutopayAttempt) -> str:

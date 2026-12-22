@@ -1,0 +1,6 @@
+{% load portal %}
+{# The number our texts come from, with a contact card (owner 2026-12-22). #}
+{% if text_from %}<div class="actions-row" data-testid="text-sender">
+  <span>Our texts come from <strong>{{ text_from }}</strong>.</span>
+  <a class="btn secondary small" href="{% url 'text_contact' %}" data-testid="text-contact">{% icon "user" %} Add to contacts</a>
+</div>{% endif %}

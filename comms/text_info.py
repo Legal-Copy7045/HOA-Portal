@@ -1,0 +1,104 @@
+"""Who the portal's texts come from, for owners (D-TEXT-CHOICES, owner
+2026-12-22): the sending number in words and as a contact card (a vCard, which
+iPhones, Android phones and computers all open), so a text shows the
+association's name and logo instead of an unknown number.
+
+The card holds only what the association already publishes to its owners: its
+name, the sending number, the logo, the portal's address and the board's email
+when the Community settings carry one. Nothing about the person downloading it.
+"""
+
+from __future__ import annotations
+
+import base64
+import re
+
+from django.conf import settings
+from django.http import HttpResponse
+
+VCARD_TYPE = "text/vcard; charset=utf-8"
+LOGO_SIZE = 192
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
+
+
+def sending_number() -> str:
+    """The number texts come from (+1...), or "" while none is set."""
+    from core import credentials
+
+    return (credentials.get("SMS_FROM") or "").strip()
+
+
+def shown_number() -> str:
+    """The sending number as people read it: (215) 555-0100."""
+    from core import phones
+
+    return phones.display(sending_number())
+
+
+def board_email() -> str:
+    """The first email address in the board's contact lines (Community
+    settings: the sign-in help contact, else the letters' contact), or ""."""
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    for line in (profile.signin_help_contact, profile.letter_contact):
+        found = _EMAIL.search(line or "")
+        if found:
+            return found.group()
+    return ""
+
+
+# --- The contact card (vCard 3.0, RFC 2426: the version every phone reads) -------------
+
+
+def _escape(value: str) -> str:
+    """A text value: one that can't end its line or start another property."""
+    value = " ".join(value.split())
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+
+
+def _fold(line: str) -> str:
+    """Lines of at most 75 octets, continued with a space, never splitting a
+    character."""
+    out, size = [], 0
+    for char in line:
+        width = len(char.encode())
+        if size + width > 75:
+            out.append("\r\n ")
+            size = 1
+        out.append(char)
+        size += width
+    return "".join(out)
+
+
+def vcard() -> str:
+    from community import branding
+
+    name = _escape(settings.SITE_NAME)
+    lines = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        f"N:{name};;;;",
+        f"FN:{name}",
+        f"ORG:{name}",
+        "X-ABSHOWAS:COMPANY",
+        f"TEL;TYPE=CELL:{sending_number()}",
+    ]
+    email = board_email()
+    if email:
+        lines.append(f"EMAIL;TYPE=INTERNET:{_escape(email)}")
+    lines.append(f"URL:{settings.PORTAL_BASE_URL}")
+    lines.append("NOTE:" + _escape("Text messages from the portal come from this number."))
+    logo = base64.b64encode(branding.icon_png(LOGO_SIZE)).decode()
+    lines.append(f"PHOTO;ENCODING=b;TYPE=PNG:{logo}")
+    lines.append("END:VCARD")
+    return "\r\n".join(_fold(line) for line in lines) + "\r\n"
+
+
+def vcard_response() -> HttpResponse:
+    response = HttpResponse(vcard(), content_type=VCARD_TYPE)
+    # Inline: an iPhone then opens the card with its own Add button at once;
+    # other phones and computers download it and open it in their contacts app.
+    response["Content-Disposition"] = 'inline; filename="contact.vcf"'
+    response["Cache-Control"] = "private, no-store"
+    return response

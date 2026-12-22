@@ -169,6 +169,11 @@ def remove_photo(*, actor, request=None) -> None:
         transaction.on_commit(lambda: _delete_file(old))
 
 
+def delete_after_commit(name: str) -> None:
+    """The stored file of a photo already taken off its profile."""
+    transaction.on_commit(lambda: _delete_file(name))
+
+
 def _profile(person_id: int) -> ContactProfile | None:
     with system_access("profile photo: whose photo"):
         return ContactProfile.objects.filter(person_id=person_id).first()
