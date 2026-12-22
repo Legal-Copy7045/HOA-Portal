@@ -463,6 +463,14 @@ def test_a_sale_recorded_late_ends_the_sellers_case_everywhere(w, client):
         legal.post_cost(cost, actor=w["board"])
     _owe(w, lot, 40)  # the buyers' own: no step for them from the seller's case
     assert not cp.timeline(lot).next_key
+    # Nor does it land on them once they have sold too.
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=30)):
+        third = make_member(email="third@example.test")
+        with system_access("test"):
+            third = Person.objects.get(user=third)
+        community.transfer_lot(lot, new_owners=[third], transfer_date=ago(1), actor=SYSTEM)
+        with pytest.raises(legal.LegalError, match="previous owner"):
+            legal.post_cost(cost, actor=w["board"])
 
 
 def test_a_sale_still_ahead_leaves_the_case_with_its_owners(w):

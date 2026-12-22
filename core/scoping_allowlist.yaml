@@ -505,6 +505,7 @@
   "_pieces": {uses: 2, reason: "mail pieces"}
   "audit_printed": {uses: 1, reason: "mail pieces"}
   "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
+  "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
   "meeting_status": {uses: 1, reason: "meeting paper notices"}
   "open_mailings": {uses: 1, reason: "open mailings"}

@@ -245,11 +245,16 @@ def _key_cutoff() -> str:
 def _asks_again(provider: str, letters: list[dict]) -> bool:
     """Send now would ask ``provider`` for these same letters: it still knows
     their keys, is the board's service and is not in test mode, which has
-    letters of its own."""
+    letters of its own (no usable key is not test mode)."""
+    test = (
+        provider != print_mail.DOCUPOST
+        and print_mail.configured(provider)[0]
+        and print_mail.test_mode(provider)
+    )
     return (
         provider == print_mail.provider()
         and all(r["since"] > _key_cutoff() for r in letters)
-        and (provider == print_mail.DOCUPOST or print_mail.test_mode(provider) is not True)
+        and not test
     )
 
 

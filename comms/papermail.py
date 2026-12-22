@@ -594,11 +594,20 @@ def case_account_closed(case) -> bool:
 
 
 def case_costs_misplaced(case) -> bool:
-    """A cost of the case would go to today's owners although it is about the
-    sellers: their sale was recorded later with a date before the case."""
+    """A cost of the case would go to later owners although it is about the
+    sellers: their sale was recorded after the case, with a date before it."""
+    from community.models import Account
     from ledger.accounts import case_account_id, current_account_id
 
-    return case_account_id(case) == current_account_id(case.lot_id) and case_account_closed(case)
+    if case_account_id(case) is None and current_account_id(case.lot_id) is not None:
+        return True  # nobody's day: the entry would go to today's account
+    with system_access("collection case: sold since"):
+        return Account.objects.filter(
+            lot_id=case.lot_id,
+            closed_on__gt=F("opened_on"),
+            closed_on__lte=timezone.localdate(case.opened_at),
+            closed_recorded_at__gte=case.opened_at,
+        ).exists()
 
 
 def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
