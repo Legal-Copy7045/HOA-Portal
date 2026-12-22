@@ -3289,17 +3289,20 @@ def accept_topic(
     if meeting is None or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         raise AgendaError("Choose a scheduled board meeting.")
     _check_meeting_open(meeting)
-    item = req.agenda_item
-    private = private or item.private
-    private, topic, _reason = _clean_private(
-        private, private_topic or item.private_topic or "personnel", ""
-    )
-    # Checked before anything is saved or the owner is emailed.
-    refuse_public_on_executive(private, meeting)
-    refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
-        locked = _items().select_for_update(of=("self",)).get(pk=item.pk)
-        refuse_blanks(locked.motion_text)  # the meeting's packet prints the motion
+        # Checked before anything is saved or the owner is emailed, on the rows as they are
+        # under the lock: never both on a meeting and out for written consent.
+        _lock_sendable(req.agenda_item)
+        req.refresh_from_db()
+        if req.state not in TOPIC_OPEN_STATES:
+            raise AgendaError("This request has already been answered.")
+        item = _items().get(pk=req.agenda_item_id)
+        private, topic, _reason = _clean_private(
+            private or item.private, private_topic or item.private_topic or "personnel", ""
+        )
+        refuse_public_on_executive(private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+        refuse_blanks(item.motion_text)  # the meeting's packet prints the motion
         _items().filter(pk=item.pk).update(
             meeting=meeting,
             position=_next_position(meeting),

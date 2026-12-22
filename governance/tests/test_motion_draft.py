@@ -124,13 +124,47 @@ def test_the_verb_before_a_name_is_not_part_of_it():
         ("pay half by year-end", "pay [fill in: number] by [fill in: date]"),
         ("follow Section B", "follow [fill in: authority]"),
         ("the third quarter report", None),
+        ("double the late fee", "[fill in: number] the late fee"),
+        ("twice the fee", "[fill in: number] the fee"),
+        ("pay one dollar", "pay [fill in: number] dollar"),
+        ("hire them for a year", "hire them for [fill in: date]"),
+        ("give twenty-one days", None),
+        ("a double gate for a day", "a double gate for [fill in: date]"),
+        ("finish within a week", None),
     ],
-    ids=["one-hundred", "two-hundred", "250", "may", "first", "half", "section", "ordinal"],
+    ids=[
+        "one-hundred",
+        "two-hundred",
+        "250",
+        "may",
+        "first",
+        "half",
+        "section",
+        "ordinal",
+        "double",
+        "twice",
+        "dollar",
+        "a-year",
+        "twenty-one",
+        "gate",
+        "a-week",
+    ],
 )
 def test_whole_amounts_months_and_loose_words_are_compared(clause, checked):
-    given = "Owners may park there. Spend two hundred dollars on 250 chairs and first aid."
+    given = (
+        "Owners may park there. Spend two hundred dollars on 250 chairs and first aid, on behalf "
+        "of the association, within 21 days. It is a one-week job."
+    )
     out = motion_draft._check(clause, given, {})
     assert out == (checked or clause, checked is not None)
+
+
+def test_a_number_inside_another_is_not_the_boards_word():
+    """ "behalf" gives no half, and "twenty-one days" no one year (0.165 second review)."""
+    check = motion_draft._check
+    assert check("pay half", "on behalf of the owners", {}) == ("pay [fill in: number]", True)
+    assert check("for one year", "for twenty-one days", {}) == ("for [fill in: number] year", True)
+    assert check("the board doubles the fee", "Double the fee", {})[1] is False
 
 
 def test_a_second_action_or_a_statement_is_left_as_written():
@@ -511,10 +545,32 @@ def test_no_way_onto_a_meeting_takes_a_blank_along(live_w):  # noqa: F811
     tabled = _item(m, b)
     rows.filter(pk=tabled.pk).update(motion_text=BLANK)
     _post(clients[0], m, "item", item=tabled.pk)
-    _post(clients[0], m, "table")
+    said = clients[0].post(reverse("meeting_live_action", args=[m.pk, "table"]), follow=True)
+    assert b"goes back to the Board agenda" in said.content
     _post(clients[0], m, "end_review")
     tabled.refresh_from_db()
     assert tabled.meeting_id is None and "blank to fill in" in tabled.outcome_note
+
+
+def test_a_topic_out_for_written_consent_goes_on_no_meeting(live_w):  # noqa: F811
+    """Never on both paths, and never suggested for a meeting's agenda (0.165 second review)."""
+    from governance import agenda_suggest
+
+    m, _clients = _running(live_w)
+    b, owner = live_w["board"][0], live_w["owner"]
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Speed bumps", actor=owner)
+    key = f"topic:{req.pk}"
+    assert key in [s.key for s in agenda_suggest._topics(m, b)]
+    item = AgendaItem.objects.unscoped("test").get(pk=req.agenda_item_id)
+    AgendaItem.objects.unscoped("test").filter(pk=item.pk).update(needs_decision=True)
+    item.refresh_from_db()
+    agenda.send(item, path=DecisionPath.CONSENT, motion_text="Resolved, that it is so.", actor=b)
+    req.refresh_from_db()
+    with pytest.raises(agenda.AgendaError, match="already been sent"):
+        agenda.accept_topic(req, meeting=m, actor=b)
+    item.refresh_from_db()
+    assert item.meeting_id is None
+    assert key not in [s.key for s in agenda_suggest._topics(m, b)]
 
 
 def test_a_blank_is_seen_without_its_closing_bracket():

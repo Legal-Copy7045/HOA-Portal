@@ -345,6 +345,23 @@ def test_many_sysadmins_still_fit_on_one_sheet(admin, monkeypatch):
     assert f"({people[6][1]})" in front and "and 4 more" in front
 
 
+def test_a_sysadmin_the_sheet_does_not_name_never_makes_it_out_of_date(admin, monkeypatch):
+    people = [(f"Casey {n}", f"casey.{n}@example.com") for n in range(5)]
+    monkeypatch.setattr(emergency_sheet, "sysadmins", lambda: people)
+    monkeypatch.setattr(emergency_sheet, "printed_actor", lambda _people: people[0][1])
+
+    def said():
+        return next(p.text for p in emergency_sheet.parts() if p.key == "sysadmins")
+
+    before = said()
+    people[4] = ("Casey 4", "new.address@example.com")
+    assert said() == before
+    people[1] = ("Casey 1", "new.address@example.com")
+    assert said() != before
+    people.append(("Casey 5", "casey.5@example.com"))
+    assert "2" in said().split("]], ")[1]  # how many more there are is printed too
+
+
 def test_every_service_says_whether_it_has_a_login():
     for service in credentials.SERVICES:
         emergency_sheet.account_for(service.key)  # KeyError: add it to ACCOUNTS

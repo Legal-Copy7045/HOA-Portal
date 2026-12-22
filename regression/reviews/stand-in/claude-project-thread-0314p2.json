@@ -1,0 +1,135 @@
+{
+ "branch": "claude/project-thread-0314p2",
+ "reviewed_commit": "c5744d4aad6de160a802063e936acf43d4383dd4",
+ "reviewed_at": "2026-12-22 20:43 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A private item's earlier title still goes to the AI after the item was renamed and saved",
+   "file": "governance/motion_draft.py",
+   "line": 341,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An invented amount in words or an invented month can pass the drafting check without a blank",
+   "file": "governance/motion_draft.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An owner's topic with a blank in its motion can still be put on a meeting",
+   "file": "governance/agenda.py",
+   "line": 3291,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A tabled item with a blank moves to the next meeting's agenda with the blank",
+   "file": "governance/live_chair.py",
+   "line": 650,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "update_item checks for blanks against the meeting as it was before the lock",
+   "file": "governance/agenda.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A motion refused for a blank loses everything typed when the draft buttons are not shown",
+   "file": "governance/agenda_views.py",
+   "line": 621,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An invented 'by May' or 'by March' passes the check when the item uses the ordinary word",
+   "file": "governance/motion_draft.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Fractions, 'dozen' and 'year end' are not checked as numbers or dates",
+   "file": "governance/motion_draft.py",
+   "line": 62,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A statement that starts with a verb-like noun is garbled as 'The Board resolves to repair costs are paid ...'",
+   "file": "governance/motion_draft.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "With five or more sysadmins the emergency sheet runs onto a third page",
+   "file": "core/emergency_sheet.py",
+   "line": 400,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A resolution action with a second verb after a comma or 'and also' is half reworded into broken English",
+   "file": "governance/motion_draft.py",
+   "line": 295,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The draft check lets some numbers, deadlines and authorities the item never gave through",
+   "file": "governance/motion_draft.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "A blank without its closing bracket is not seen as a blank",
+   "file": "governance/agenda.py",
+   "line": 1917,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The sheet has whoever holds it act under a sysadmin's name, and the board's email doesn't say so",
+   "file": "core/emergency_sheet.py",
+   "line": 270,
+   "outcome": "fixed",
+   "note": "Fixed before the second round"
+  }
+ ]
+}

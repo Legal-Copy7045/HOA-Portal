@@ -190,6 +190,12 @@ def printed_actor(people: list[tuple[str, str]]) -> str:
     return ""
 
 
+def printed_people(people: list[tuple[str, str]], actor: str) -> tuple[list, int]:
+    """(the sysadmins listed by name, how many more there are). The one in the command comes
+    first: the steps call them "a sysadmin listed above"."""
+    return sorted(people, key=lambda p: p[1] != actor)[:NAMED], max(len(people) - NAMED, 0)
+
+
 LOCKED_OUT = "--board-locked-out"  # breakglass_signin_link: go ahead without the board
 
 
@@ -334,6 +340,7 @@ def _kit_words(kit) -> str:
 def parts() -> list[Part]:
     """What the sheet says now, part by part (``status`` compares these)."""
     people = sysadmins()
+    actor = printed_actor(people)
     kit = _kit()
     # Ubuntu Pro is only the server's last report, which can miss a day: listed when it is
     # reported, never a reason to print again.
@@ -343,7 +350,7 @@ def parts() -> list[Part]:
         Part(
             "sysadmins",
             "the sysadmins or their sign-in emails",
-            json.dumps([people, printed_actor(people)]),
+            json.dumps([*printed_people(people, actor), actor]),
         ),
         Part("kit", "the recovery kit", _kit_words(kit) if kit is None else str(kit.pk)),
         Part("accounts", "the outside services in use", json.dumps(compared)),
@@ -388,11 +395,10 @@ def render(number: str, printed_at, printed_by: str) -> bytes:
         )
     address = settings.PORTAL_BASE_URL
     footer = (f"Emergency access sheet no. {number}", f"Printed {when_words(printed_at)}")
-    # The one in the command first: the steps call them "a sysadmin listed above".
-    listed = sorted(people, key=lambda p: p[1] != actor)[:NAMED]
+    listed, more = printed_people(people, actor)
     named = ", ".join(f"{pdf.plain(name)} ({pdf.plain(email)})" for name, email in listed)
-    if len(people) > NAMED:
-        named += f" and {len(people) - NAMED} more"
+    if more:
+        named += f" and {more} more"
     front = [
         *pdf.letterhead(CommunityProfile.get().legal_name or None, footer=footer),
         ("title", f"Emergency access sheet no. {number}"),
