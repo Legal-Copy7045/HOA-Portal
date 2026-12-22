@@ -1,0 +1,67 @@
+{
+ "branch": "claude/ci-runner-share-179793577924366",
+ "reviewed_commit": "bf6a37de57f790eb58a8e9a7fb6bb59ab434bee0",
+ "reviewed_at": "2026-12-22 10:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A runner's stale local failure list outlives a newer green full run on the other runner and forces another full run",
+   "file": "regression/tools/release_rerun.py",
+   "line": 339,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The manual says runners in two distributions can run side by side with nothing to set up, but the simulation and walk databases still use Docker's default address pool",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 1040,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The shared cache is also missed when only one of the two runners has zstd, which the set-up steps do not mention",
+   "file": ".github/workflows/ci.yml",
+   "line": 262,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "docs/claude/development.md still describes the full-run record as kept only beside the failfast list",
+   "file": "docs/claude/development.md",
+   "line": 38,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "'A cache miss or fault is the full run' is not true on a runner that has its own older record",
+   "file": "regression/tools/release_rerun.py",
+   "line": 44,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "info",
+   "title": "A network left by a killed job is never cleared: the next run's name differs",
+   "file": ".github/workflows/ci.yml",
+   "line": 383,
+   "outcome": "catch-up",
+   "note": "container leak predates this change; killed jobs only",
+   "issue": "#448"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "info",
+   "title": "An error in the share step turns a green suite red",
+   "file": "regression/tools/release_rerun.py",
+   "line": 468,
+   "outcome": "fixed"
+  }
+ ]
+}

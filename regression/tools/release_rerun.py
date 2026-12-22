@@ -41,7 +41,8 @@ about 40 minutes on the owner's PC, on every push: red, fix, run everything agai
 * ``share`` (after either run): the record and the last failures are copied to
   ``regression/out/full-run``, which CI keeps in the pull request's own GitHub cache and
   puts back before ``plan``, so the PC's other runner has them too (2026-12-22). ``plan``
-  takes the newer record of the two and the failures of both; no copy is the full run.
+  takes the newer record of the two and the failures of both; with no copy it goes by this runner's own
+  record, and with neither it is the full run.
 
 The weekly Sunday run still runs every test, and the full run on the release pull
 request and the next release's full run run every test but the demo-seed rebuild
@@ -186,6 +187,15 @@ def newest_record(pr: str) -> dict | None:
     if newest is not None and str(newest.get("at", "")) <= _removed_at(pr):
         return None
     return newest
+
+
+def _written_after(path: Path | None, rec: dict) -> bool:
+    """Whether the list at ``path`` is newer than the full run ``rec``; any doubt is yes."""
+    try:
+        at_ = datetime.datetime.fromisoformat(str(rec.get("at", "")))
+        return path is None or path.stat().st_mtime >= at_.timestamp()
+    except (OSError, ValueError, TypeError):
+        return True
 
 
 def _now() -> str:
@@ -336,7 +346,10 @@ def plan(out: Path) -> tuple[str, str]:
         return "full", f"shared test set-up or environment changed: {', '.join(shared[:5])}"
     from core.tests import failfast
 
-    failed = failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
+    # This runner's last failures, unless a later full run (on either runner) replaced them:
+    # that run's own failures are in its record.
+    kept = failfast.file_from_environment(os.environ.get("SHARD"))
+    failed = failfast.read(kept) if _written_after(kept, rec) else []
     # The other runner's last failures (share).
     others = failfast.read(ROOT / SHARED / SHARED_FAILURES)
     failed += [n for n in others if n not in failed]

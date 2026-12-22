@@ -258,7 +258,7 @@ jobs:
       # The full-run record and the last failures travel with the pull request (D-CI-HALF
       # follow-up, 2026-12-22): the PC's two runners keep separate folders, so a fix push
       # taken by the other one found no record and ran everything. GitHub's cache for this
-      # pull request only (its own ref); a miss is the full run. A relative path: the cache
+      # pull request only (its own ref); a miss leaves this runner's own record, else the full run. A relative path: the cache
       # is found again only under the same path text.
       - name: Full-run record of this pull request (from either runner)
         if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
@@ -354,6 +354,7 @@ jobs:
       # failures are the newest list).
       - name: Share the full-run record
         id: share
+        continue-on-error: true  # never turns a green suite red
         if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' && github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
         env:
           CODE: ${{ steps.pytest.outputs.code }}

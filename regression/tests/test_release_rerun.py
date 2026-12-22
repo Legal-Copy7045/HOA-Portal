@@ -406,6 +406,25 @@ def test_a_run_cut_short_never_drops_the_shared_failures(repo, tmp_path, monkeyp
     assert failfast.read(repo.path / rr.SHARED / rr.SHARED_FAILURES) == []
 
 
+def test_a_later_full_run_replaces_this_runners_older_failures(repo, tmp_path, monkeypatch):
+    """Review SIR-508: an old list naming a test since removed forced the full run."""
+    import os
+
+    from core.tests import failfast
+
+    first = rr.record_path().with_name("pr-7.json")
+    failfast.write(first, ["shop/tests/test_gone.py::test_old"])
+    os.utime(first, (1, 1))
+    _other_runner(monkeypatch, tmp_path)
+    failfast.write(rr.record_path().with_name("pr-7.json"), [])
+    rr.record(0)
+    rr.share(0)
+    monkeypatch.setenv("HOA_TEST_FAILFAST_FILE", str(first))
+    repo.commit("fix", {"shop/views.py": "x = 11\n"})
+    mode, reason, _ = _plan(tmp_path)
+    assert mode == "rerun", reason
+
+
 @pytest.mark.parametrize(("name", "value"), [("PR_NUMBER", "8"), ("GITHUB_REPOSITORY", "o/r")])
 def test_another_pull_requests_copy_is_never_used(repo, tmp_path, monkeypatch, name, value):
     rr.record(1)
