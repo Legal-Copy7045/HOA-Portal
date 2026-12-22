@@ -663,6 +663,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "operations.InspectionNote": {"text": TEXT},
     "operations.RainReading": {"station": K},
+    "operations.InspectionReminderMark": {"reason": K, "kind": K},
     "operations.InspectionPhoto": {"item_key": K, "caption": TEXT},
     "operations.Finding": {
         "item_key": K,

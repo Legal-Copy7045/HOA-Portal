@@ -250,11 +250,15 @@ function ragged(args) {
     const units = items(row).filter((c) => shown(c) && (c.matches('button, a.btn, select') || c.querySelector('button, a.btn')));
     if (units.length < 2) continue;
     const rects = units.map((u) => u.getBoundingClientRect());
-    // Lines: units grouped by top.
+    // Lines: units that overlap top to bottom share a line. A button centred beside a taller
+    // block of text starts lower than it does, and is still beside it; a wrapped one starts
+    // under the line before.
     const lines = [];
     for (const r of rects) {
-      let line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
-      if (!line) lines.push((line = { top: r.top, left: r.left }));
+      let line = lines.find((l) => r.top < l.bottom - 1 && r.bottom > l.top + 1);
+      if (!line) lines.push((line = { top: r.top, bottom: r.bottom, left: r.left }));
+      line.top = Math.min(line.top, r.top);
+      line.bottom = Math.max(line.bottom, r.bottom);
       line.left = Math.min(line.left, r.left);
     }
     if (lines.length > 1 && !phone) {
@@ -383,9 +387,19 @@ function overdraw(args) {
     }
     return out;
   };
+  // Only headings a reader sees (nightly walk 2026-12-20: 59 false findings): a heading in a
+  // folded <details> (its summary excepted) or a screen-reader-only one (.sr-only, a 1 px
+  // box that clips its text) is drawn nowhere, though its text still reports a box.
+  const shown = (h) => {
+    const fold = h.closest('details:not([open])');
+    if (fold && !h.closest('summary')) return false;
+    if (h.checkVisibility && !h.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) return false;
+    const r = h.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
   const heads = [...main.querySelectorAll('h1, h2, h3, h4')].filter((h) => {
     const cs = getComputedStyle(h);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && h.getBoundingClientRect().width > 0;
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && shown(h);
   });
   if (!heads.length) return found;
   for (const svg of main.querySelectorAll('svg')) {

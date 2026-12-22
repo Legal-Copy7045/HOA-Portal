@@ -28,6 +28,7 @@ WORDS = {
     "health_alerts": "The health checks and alert emails",
     "purge_server_errors": "Removing old server error counts",
     "purge_issue_records": "Removing error report entries older than a week",
+    "purge_expired_cache": "Removing expired sign-in limit and lockout counts",
     "expire_update_logs": "Clearing update logs fetched more than a week ago",
     "purge_expired_ips": "Removing expired IP addresses from the audit log",
     "remove_old_jobs": "Removing old finished background jobs",

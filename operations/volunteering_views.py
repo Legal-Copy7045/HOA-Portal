@@ -283,8 +283,20 @@ def volunteer_turn(request, pk):
         and not r["mine"]
         and r["turn"].pk != turn.pk
         and now < svc.swap_until(r["turn"], activity)
+        and not r["done"]  # a done turn keeps its holder (catch-up #309)
     ]
     offer = row["offer"]
+    # The request page opens only for those svc.swap_for lets in: no link to a
+    # named trade for a neighbor outside it (catch-up #309).
+    offer_link = offer is not None and (
+        (pid is not None and pid in (offer.asker_id, offer.target_person_id))
+        or (
+            offer.target_turn_id is None
+            and offer.state == SwapState.WAITING
+            and svc.can_take_part(user)
+        )
+        or season["board_side"]
+    )
     return render(
         request,
         "operations/volunteering/turn.html",
@@ -292,12 +304,14 @@ def volunteer_turn(request, pk):
             "activity": activity,
             "turn": turn,
             "row": row,
+            "offer_link": offer_link,
             "mine": mine,
             "runs": runs,
             "done": done,
             "done_photos": done_photos,
             "show_detail": show_detail,
-            "swappable": now < svc.swap_until(turn, activity),
+            "swappable": activity.state == ActivityState.OPEN
+            and now < svc.swap_until(turn, activity),
             "can_mark_done": done is None
             and (mine or runs)
             and turn.starts_on - datetime.timedelta(days=3) <= today,
@@ -314,6 +328,8 @@ def volunteer_turn(request, pk):
             "offer": offer,
             "offer_mine": offer is not None and offer.asker_id == pid,
             "can_take_offer": offer is not None
+            and activity.state == ActivityState.OPEN
+            and done is None
             and offer.target_turn_id is None
             and offer.asker_id != pid
             and svc.can_take_part(user),
@@ -430,7 +446,9 @@ def volunteer_swap(request, pk):
             "is_asker": swap.asker_id == pid,
             "is_asked": swap.target_person_id is not None and swap.target_person_id == pid,
             "live": live,
+            "sign_up_open": activity.state == ActivityState.OPEN,
             "can_take_offer": live
+            and activity.state == ActivityState.OPEN
             and swap.target_turn_id is None
             and swap.asker_id != pid
             and svc.can_take_part(user),

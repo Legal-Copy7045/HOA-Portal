@@ -296,3 +296,41 @@ class RainReading(models.Model):
 
     def __str__(self) -> str:
         return f"{self.station} {self.day.isoformat()}"
+
+
+class InspectionReminderMark(models.Model):
+    """A reminder for one round, on one day, already handled (catch-up #265):
+    ``held`` once per board member whose copy went to their digest, ``done``
+    once the day's email went. Kept in the database, so a cache eviction or a
+    worker that stops never sends or holds it twice. The ids only."""
+
+    HELD = "held"
+    DONE = "done"
+
+    plan = models.ForeignKey(InspectionPlan, on_delete=models.CASCADE, related_name="+")
+    reason = models.CharField(max_length=20)
+    due_on = models.DateField()
+    sent_on = models.DateField()
+    kind = models.CharField(max_length=10)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["plan", "reason", "due_on", "sent_on", "kind", "user"],
+                condition=models.Q(user__isnull=False),
+                name="inspection_reminder_held_once",
+            ),
+            models.UniqueConstraint(
+                fields=["plan", "reason", "due_on", "sent_on", "kind"],
+                condition=models.Q(user__isnull=True),
+                name="inspection_reminder_done_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"inspection reminder #{self.pk}"

@@ -86,6 +86,17 @@ def purge_server_errors(timestamp: int) -> int:
     return purge()
 
 
+@schedule.local("26 3 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="purge_expired_cache")
+def purge_expired_cache(timestamp: int) -> int:
+    """Expired rows of the shared cache (sign-in lockouts, rate limits) are deleted
+    nightly: with room for a million entries a cull rarely runs, so they would otherwise
+    stay (release 0.145 stand-in SIR-512, catch-up #325). Live entries are never touched."""
+    from core.cache_purge import purge
+
+    return purge()
+
+
 @schedule.local("29 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_issue_records")
 def purge_issue_records(timestamp: int) -> int:

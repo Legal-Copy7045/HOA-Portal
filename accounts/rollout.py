@@ -286,6 +286,19 @@ def overview(now=None) -> Overview:
     return Overview(homes, list(entries.values()), counts, len(entries), signed)
 
 
+def others_waiting(ov: Overview) -> int:
+    """How many people who are not owners on record (a board member invited before the
+    homes are loaded, a household member) have an invitation waiting: ``ov`` counts
+    homeowners only (owner 2026-12-22: the page said 0 waiting above four pending
+    invitations). Board only: the caller checks ``invite.send``."""
+    owners = {e["person"].pk for e in ov.owners}
+    with system_access("roll-out"):
+        waiting = list(Invitation.objects.pending())
+    return len(
+        {inv.person_id or f"invitation {inv.pk}" for inv in waiting if inv.person_id not in owners}
+    )
+
+
 def filter_homes(ov: Overview, key: str) -> list:
     """Homes with only the owners matching a filter (``FILTERS`` key, a
     single status, or "stale"); no filter: every home."""
