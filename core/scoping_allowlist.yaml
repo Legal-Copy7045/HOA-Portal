@@ -436,6 +436,7 @@
   "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
+  "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home sign-up letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
@@ -1056,6 +1057,9 @@
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
 "core/views.py":
   "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
+"documents/board_letters.py":
+  "live_service_category": {uses: 1, reason: "postgrid true-up: the expense line of the month's latest board letter mailed live"}
+  "live_service_estimates_cents": {uses: 1, reason: "postgrid true-up: the month's total of estimates for board letters mailed live (a sum only)"}
 "documents/demo_renewals.py":
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
@@ -1700,6 +1704,8 @@
   "notice_emails": {uses: 1, reason: "former owner: notices by email"}
   "standing": {uses: 1, reason: "former owner standing"}
   "take_step": {uses: 1, reason: "former owner notice"}
+"ledger/golive_views.py":
+  "_own_left_out": {uses: 1, reason: "opening balances: labels of the board member's own homes in the file they checked (board page)"}
 "ledger/insights.py":
   "_homes_total": {uses: 1, reason: "insights: homes"}
   "collections_at": {uses: 1, reason: "insights: collection totals"}
@@ -1729,6 +1735,13 @@
   "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}
   "recipients": {uses: 1, reason: "collection notice email recipients"}
   "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
+"ledger/opening_import.py":
+  "_apply": {uses: 1, reason: "opening balances: the homes in a proposal a second board member agreed to, posted as the system"}
+  "_clean_lines": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
+  "_lots": {uses: 1, reason: "opening balances: every home's number and address to match the file's rows (board only)"}
+  "loaded_lot_ids": {uses: 2, reason: "opening balances: which homes already carry a carried-over balance (ids only)"}
+  "posted": {uses: 2, reason: "opening balances: carried-over entries on record, on the board's page"}
+  "waiting_lines": {uses: 1, reason: "opening balances: home labels of a waiting proposal, for the board member asked to agree"}
 "ledger/opening_statements.py":
   "_accounts_not_reached": {uses: 1, reason: "opening statements not reached"}
   "_sent_accounts": {uses: 1, reason: "opening statements sent"}

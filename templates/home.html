@@ -31,6 +31,10 @@
   {% endwith %}
   {% acorn_newcomer as newcomer %}{% if newcomer %}{% include "community/assistant/newcomer.html" %}{% endif %}
 
+  {% if first_charge_banner %}<section class="card tone-info" id="first-charge" role="status" data-testid="first-charge-banner">
+    <div class="card-head"><h2>{% icon "info" %} Nothing is due through the portal yet</h2></div>
+    <p>{{ first_charge_banner }}</p>
+  </section>{% endif %}
   {% if stronger %}<section class="card tone-info" id="stronger-signin" role="status" data-testid="stronger-signin">
     <div class="card-head"><h2>{% icon "shield" %} Make your sign-in safer</h2></div>
     <p>You sign in with a code sent to your phone. {{ stronger.why }}</p>

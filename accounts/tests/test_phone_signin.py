@@ -457,7 +457,8 @@ def test_lookup_answers_are_read():
     assert read({"line_type_intelligence": mobile, "sim_swap": ok_swap})
     # Aikido #1 (owner 2026-12-16): a check that gives no answer refuses.
     for data in (
-        {"sim_swap": {"error_code": 60606}, "line_type_intelligence": mobile},
+        {"sim_swap": {"error_code": 60607}, "line_type_intelligence": mobile},
+        {"sim_swap": {"error_code": 60620}, "line_type_intelligence": mobile},
         {"line_type_intelligence": mobile},
         {"line_type_intelligence": {"error_code": 60600}, "sim_swap": ok_swap},
         {},
@@ -470,6 +471,10 @@ def test_lookup_answers_are_read():
     assert read({"line_type_intelligence": landline, "sim_swap": {"error_code": 60606}}).landline
     asked = {"line_type_intelligence": mobile, "sim_swap": ok_swap}
     assert read(asked, reassigned_asked=True).code == "checks_missing"
+    assert (
+        read({**asked, "reassigned_number": {"error_code": 60600}}, reassigned_asked=True).code
+        == "checks_missing"
+    )
     assert read(
         {**asked, "reassigned_number": {"is_number_reassigned": "no", "error_code": None}},
         reassigned_asked=True,
@@ -496,11 +501,191 @@ def test_the_keys_test_names_each_line_check(monkeypatch, settings):
 
     monkeypatch.setattr(tv, "TwilioVerify", Client)
     assert credential_checks._twilio_verify().ok
-    Client.checks = {"line_type_intelligence": True, "sim_swap": True, "reassigned_number": True}
-    assert credential_checks._twilio_verify().ok
-    Client.checks = {**Client.checks, "sim_swap": False}
+    on, none = tv.ANSWERS, tv.NO_ANSWER
+    Client.checks = {"line_type_intelligence": on, "sim_swap": on, "reassigned_number": on}
+    result = credential_checks._twilio_verify()
+    assert result.ok and "off" not in result.words
+    Client.checks = {**Client.checks, "sim_swap": none}
     result = credential_checks._twilio_verify()
     assert not result.ok and "Recent SIM card change: NO ANSWER" in result.words
+
+
+def test_the_keys_test_passes_and_names_checks_twilio_has_not_turned_on(monkeypatch):
+    """D164 addendum (owner 2026-12-22): the owner's test phone showed the
+    line type answering and the other two off; codes now work, and the test
+    says which checks are off and what that leaves uncaught."""
+    from accounts import twilio_verify as tv
+    from core import credential_checks
+
+    class Client:
+        available = True
+        checks = {
+            "line_type_intelligence": tv.ANSWERS,
+            "sim_swap": tv.OFF,
+            "reassigned_number": tv.OFF,
+        }
+
+        def check_service(self):
+            return True
+
+        def lookup_checks(self):
+            return self.checks
+
+    monkeypatch.setattr(tv, "TwilioVerify", Client)
+    result = credential_checks._twilio_verify()
+    assert result.ok
+    assert "Recent SIM card change: off (not approved" in result.words
+    assert "Number given to someone else: off (not approved" in result.words
+    assert "Line type (internet phone numbers): answers" in result.words
+    assert "SIM swap" in result.words and "uses it by itself" in result.words
+    # With one check off, only its own risk is named as not caught.
+    Client.checks = {**Client.checks, "sim_swap": tv.ANSWERS}
+    words = credential_checks._twilio_verify().words
+    assert "so a number given to someone else is not caught" in words
+    assert "a SIM swap" not in words
+    # The line type check is never optional: off or silent, the test fails.
+    for state in (tv.OFF, tv.NO_ANSWER):
+        Client.checks = {**Client.checks, "line_type_intelligence": state}
+        assert not credential_checks._twilio_verify().ok
+
+
+def test_checks_twilio_has_not_approved_are_skipped_and_named():
+    """D164 addendum (owner 2026-12-22): error 60606 (Lookup Package is Not
+    Enabled) in the SIM change or reassigned number field skips that check;
+    the line type check still decides, so internet numbers are refused."""
+    read = twilio_verify.read_lookup
+    mobile = {"type": "mobile", "error_code": None}
+    not_enabled = {"error_code": 60606, "last_sim_swap": None}
+    owners_phone = {"line_type_intelligence": mobile, "sim_swap": not_enabled}
+    check = read(owners_phone)
+    assert check.ok and check.off == ("sim_swap",)
+    both = {**owners_phone, "reassigned_number": {"error_code": "60606"}}
+    check = read(both, reassigned_asked=True)
+    assert check.ok and check.off == ("sim_swap", "reassigned_number")
+    # Still refused: an internet number, an unknown line, the line type
+    # package itself "not enabled", and a swap Twilio does report.
+    assert read({**both, "line_type_intelligence": {"type": "nonFixedVoip"}}).code == "voip"
+    assert read({**both, "line_type_intelligence": {"type": "unknown"}}).code == "checks_missing"
+    assert read({**both, "line_type_intelligence": {"error_code": 60606}}).code == "checks_missing"
+    swapped = {"last_sim_swap": {"swapped_in_period": True}, "error_code": None}
+    assert read({**both, "sim_swap": swapped}, reassigned_asked=True).code == "sim_swap"
+    reassigned = {"is_number_reassigned": "yes", "error_code": None}
+    assert read({**both, "reassigned_number": reassigned}, reassigned_asked=True).code == (
+        "reassigned"
+    )
+    # Once Twilio approves a check it is used again, with no change here.
+    ok_swap = {"last_sim_swap": {"swapped_in_period": False}, "error_code": None}
+    check = read({"line_type_intelligence": mobile, "sim_swap": ok_swap})
+    assert check.ok and check.off == ()
+
+
+def _lookup_client(monkeypatch, settings, answers):
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    asked = []
+
+    def request(self, url, data=None):
+        asked.append(url)
+        return answers.pop(0)
+
+    monkeypatch.setattr(twilio_verify.TwilioVerify, "_request", request)
+    client = twilio_verify.TwilioVerify()
+    client.account, client.token, client.service, client.available = "AC1", "t", "VA1", True
+    return client, asked
+
+
+def test_a_whole_lookup_refused_for_an_unapproved_package_asks_for_the_line_type_alone(
+    monkeypatch, settings
+):
+    mobile = {"line_type_intelligence": {"type": "mobile", "error_code": None}}
+    refused = (403, {"code": 60606})
+    client, asked = _lookup_client(
+        monkeypatch, settings, [refused, refused, refused, (200, mobile)]
+    )
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.ok and check.off == ("sim_swap", "reassigned_number")
+    assert "sim_swap" in asked[0] and "reassigned_number" in asked[0]
+    assert "sim_swap" in asked[1] and "reassigned_number" not in asked[1]
+    assert "reassigned_number" in asked[2] and "LastVerifiedDate" in asked[2]
+    assert asked[3].endswith("Fields=line_type_intelligence")
+    # SIR-501: an approved SIM check is still used when only the reassigned
+    # number check is not approved: a swapped SIM is refused.
+    swapped = {
+        **mobile,
+        "sim_swap": {"last_sim_swap": {"swapped_in_period": True}, "error_code": None},
+    }
+    client, asked = _lookup_client(monkeypatch, settings, [refused, (200, swapped), refused])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.code == "sim_swap" and len(asked) == 3
+    calm = {**swapped, "sim_swap": {"last_sim_swap": {"swapped_in_period": False}}}
+    client, asked = _lookup_client(monkeypatch, settings, [refused, (200, calm), refused])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.ok and check.off == ("reassigned_number",)
+    # Twilio's real answers list the packages not asked for as null: the
+    # second answer's null never erases the first check's answer.
+    good = {
+        "line_type_intelligence": mobile["line_type_intelligence"],
+        "sim_swap": {"last_sim_swap": {"swapped_in_period": False}},
+        "reassigned_number": None,
+    }
+    other = {**good, "sim_swap": None, "reassigned_number": {"is_number_reassigned": "no"}}
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (200, good), (200, other)])
+    check = client.lookup(NUMBER, last_verified=datetime.date(2026, 12, 1))
+    assert check.ok and check.off == ()
+    # A check asked alone that fails for another reason still refuses.
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (503, {"code": 60607})])
+    assert client.lookup(NUMBER).code == "unavailable"
+    # The line type still decides: an internet number is refused.
+    voip = {"line_type_intelligence": {"type": "nonFixedVoip", "error_code": None}}
+    client, _ = _lookup_client(
+        monkeypatch, settings, [(400, {"code": 60606}), (400, {"code": 60606}), (200, voip)]
+    )
+    assert client.lookup(NUMBER).code == "voip"
+    # Any other refusal of the whole request still refuses, with no retry.
+    client, asked = _lookup_client(monkeypatch, settings, [(403, {"code": 20003})])
+    assert client.lookup(NUMBER).code == "checks_missing" and len(asked) == 1
+
+
+def test_the_keys_test_reads_each_check_from_twilio(monkeypatch, settings):
+    from comms import testphone
+
+    monkeypatch.setattr(testphone, "number", lambda: NUMBER)
+    answer = {
+        "line_type_intelligence": {"type": "mobile", "error_code": None},
+        "sim_swap": {"error_code": 60606},
+        "reassigned_number": {"error_code": 60607},
+    }
+    client, _ = _lookup_client(monkeypatch, settings, [(200, answer)])
+    assert client.lookup_checks() == {
+        "line_type_intelligence": twilio_verify.ANSWERS,
+        "sim_swap": twilio_verify.OFF,
+        "reassigned_number": twilio_verify.NO_ANSWER,
+    }
+    mobile = {"line_type_intelligence": {"type": "mobile", "error_code": None}}
+    refused = (403, {"code": 60606})
+    sim = {**mobile, "sim_swap": {"last_sim_swap": {"swapped_in_period": False}}}
+    client, _ = _lookup_client(monkeypatch, settings, [refused, (200, sim), refused])
+    assert client.lookup_checks() == {
+        "line_type_intelligence": twilio_verify.ANSWERS,
+        "sim_swap": twilio_verify.ANSWERS,
+        "reassigned_number": twilio_verify.OFF,
+    }
+    client, _ = _lookup_client(monkeypatch, settings, [refused, refused, refused, (200, mobile)])
+    assert client.lookup_checks() == {
+        "line_type_intelligence": twilio_verify.ANSWERS,
+        "sim_swap": twilio_verify.OFF,
+        "reassigned_number": twilio_verify.OFF,
+    }
+
+
+def test_a_code_sent_with_a_check_off_names_it_in_the_audit(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    fake.line = LineCheck(True, off=("sim_swap",))
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    event = AuditEvent.objects.filter(action="phone_signin.code_sent").latest("id")
+    assert event.metadata["checks_off"] == "sim_swap"
+    assert NUMBER not in json.dumps(event.metadata)
 
 
 # --- Notices when details change -----------------------------------------------------------

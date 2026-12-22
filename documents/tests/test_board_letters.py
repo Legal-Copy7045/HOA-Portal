@@ -17,7 +17,7 @@ from pypdf import PdfReader
 
 from audit.models import AuditEvent
 from comms import postgrid
-from comms.tests.test_print_mail import TEST_KEY, FakePostGrid
+from comms.tests.test_print_mail import LIVE_KEY, TEST_KEY, FakePostGrid
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core import features
@@ -326,6 +326,30 @@ def test_postgrid_test_mode_takes_a_certified_letter_and_mails_nothing(
     assert audit.metadata["how"] == "mailed_service" and audit.metadata["live"] is False
     bl.mailed_by_hand(signed, actor=board, mailed_on=None, mail_class=bl.CERTIFIED)
     assert bl.state(signed).status == bl.MAILED
+
+
+def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
+    board, signed, fake_postgrid, settings
+):
+    """The live letter's estimate was already entered as PostGrid's invoice,
+    so the month's true-up counts it and never invoices it again (#443)."""
+    from django.utils import timezone
+
+    from comms import postgrid_trueup as trueup
+
+    month = timezone.localdate().replace(day=1)
+    assert trueup.estimated_cents(month) == 0
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Legal notices", actor=board)
+    event = bl.mail_by_service(signed, actor=board, mail_class=bl.FIRST_CLASS, category=line)
+    assert event.live is True and event.estimated_cents > 0 and event.invoice is not None
+    assert trueup.estimated_cents(month) == event.estimated_cents
+    # A lower bill credits the line the letter's invoice used.
+    assert trueup._expense_account(month) == "5390 Legal notices"
+    # A bill equal to the estimates enters nothing more.
+    row = trueup.record(month=month, bill_cents=event.estimated_cents, actor=board)
+    assert row.difference_cents == 0 and row.invoice is None
 
 
 def test_a_failure_after_postgrid_accepts_cancels_the_pieces(

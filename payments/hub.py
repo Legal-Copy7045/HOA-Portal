@@ -79,6 +79,11 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
     year = auto.yearly_cents()
     due = flow.payable_cents(lot.pk)
     info = autopay_info
+    # Release 0.155 stand-in SIR-506: no one-time Pay before the portal's
+    # first charge (checkout refuses it; My account says nothing is due yet).
+    from ledger import go_live
+
+    first = go_live.before_first_charge()
     out = {
         "lot": lot,
         "anchor": anchor(lot.pk),
@@ -95,6 +100,7 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "buttons": [
             {"option": o, "label": _button(o, info), "url": option_url(lot.pk, o)}
             for o in ((PAY, MONTHLY, ANNUAL) if info is not None else (PAY,))
+            if not (o == PAY and first)
         ],
         "disclosure": fees.disclosure(),
         # Truthy only when a credit card payment can carry a surcharge.
@@ -109,7 +115,11 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         # Owner 2026-12-10: "include special assessments" opened from a notice.
         "include": request.GET.get("include") == "1",
     }
-    if option == PAY:
+    if first:
+        # Release 0.155 stand-in SIR-951: a Pay link from elsewhere (dashboard,
+        # My items, the sidebar) lands here and reads why there is no Pay.
+        out["first_charge_words"] = go_live.nothing_due_words(first)
+    if option == PAY and not first:
         out.update(_one_time(request, lot, due, **state))
         out.update(_pay_options(out.get("quote"), out["saved_bank"]))
     elif option in AUTOPAY_OPTIONS and info is not None:

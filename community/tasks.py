@@ -45,6 +45,13 @@ NOTICES = {
     "mail_hold_on": "The pre-launch message hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch message hold under Settings to see it.",
+    "signups_opened": "Sign-ups were opened while the pre-launch message hold is on: owners "
+    "now get their sign-in codes, invitations and account emails, and home sign-up letters may "
+    "go through the print-and-mail service. Statements, notices and everything else stay held. "
+    "Open Pre-launch message hold under Settings to see it.",
+    "signups_closed": "Sign-ups were closed: account emails and home sign-up letters to owners "
+    "are held again with everything else while the pre-launch message hold is on. Open "
+    "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
     "two board members approved one announcement, which is now emailed to the owners with an "
     "email address on file and queued on paper for the rest. Everything else stays held. Open "
@@ -128,6 +135,11 @@ NEXT = {
         "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "signups_opened": (
+        "mail_hold",
+        "nothing, if you expected it; if not, close sign-ups and talk to the board.",
+    ),
+    "signups_closed": ("mail_hold", "nothing, if you expected it."),
     "prelaunch_sent": (
         "owner_communications",
         "nothing, if you expected it; if not, talk to the board right away.",
@@ -157,6 +169,9 @@ URGENT_KINDS = frozenset(
         "mail_hold_on",
         # D-PRELAUNCH: an announcement went past the hold.
         "prelaunch_sent",
+        # G1: account mail passes the hold, or is held again.
+        "signups_opened",
+        "signups_closed",
     }
 )
 
@@ -183,6 +198,8 @@ SUBJECTS = {
     "mail_hold_off": "Mail to the community opened (pre-launch message hold off)",
     "mail_hold_on": "Pre-launch message hold switched back on",
     "prelaunch_sent": "Pre-launch announcement sent to owners",
+    "signups_opened": "Owner sign-ups opened",
+    "signups_closed": "Owner sign-ups closed",
 }
 
 

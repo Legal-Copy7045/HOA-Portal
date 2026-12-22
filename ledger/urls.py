@@ -151,6 +151,12 @@ urlpatterns = [
         golive_views.opening_statements_page,
         name="opening_statements",
     ),
+    # G4 (go-live plan): each home's opening balance.
+    path(
+        "finance/opening-balances/",
+        golive_views.opening_import_page,
+        name="ledger_opening_import",
+    ),
     path(
         "finance/opening-statements/sample.pdf",
         golive_views.opening_statement_sample,

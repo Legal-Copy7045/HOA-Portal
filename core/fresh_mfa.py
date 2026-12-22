@@ -370,6 +370,9 @@ REGISTRY: dict[str, str] = {
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",
+    # D-GOLIVE-SIGNUP (G6, owner 2026-12-21): one board member stops every
+    # automatic payment at once (release 0.155 review SEC-001).
+    "payments.autopay_pause:pause": "Pause every automatic payment",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",

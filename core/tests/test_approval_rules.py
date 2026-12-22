@@ -194,6 +194,10 @@ def test_the_registry_covers_every_inventory_action():
         "payments.refund_request",
         # D-PRELAUNCH (owner 2026-12-18): an announcement past the message hold.
         "owner_comms.prelaunch",
+        # Go-live plan (owner 2026-12-21): G1 sign-ups, G4 opening balances, G6 resume.
+        "mail_hold.signups_open",
+        "ledger.opening_import",
+        "payments.autopay_resume",
         # D-LETTERS (owner 2026-12-21): another board member agrees a letter's wording.
         "board_letters.agree",
     }
@@ -441,6 +445,10 @@ OLD = {
     # D-PRELAUNCH (owner 2026-12-18): two board members, no fallbacks; the
     # fresh check is always asked (not a setting).
     "owner_comms.prelaunch": [(TWO, None, None, None, None)] * 3,
+    # Go-live plan (owner 2026-12-21), new: a different board member, fresh check.
+    "mail_hold.signups_open": [(OTHER, None, None, True, True)] * 3,
+    "ledger.opening_import": [(OTHER, None, None, True, True)] * 3,
+    "payments.autopay_resume": [(OTHER, None, None, True, True)] * 3,
     # D-LETTERS (owner 2026-12-21): new; a different board member, setup mode alone.
     "board_letters.agree": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
