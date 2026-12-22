@@ -3653,11 +3653,15 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .signature-pick { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; }
 .signature-pick legend { font-weight: 600; padding: 0 4px; }
 .signature-options { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.signature-option { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
+.signature-option { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
 .signature-option:has(input:checked) { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); }
-.signature-option .signature-img, .signature-option .small { grid-column: 2; }
+/* The picture wraps under its label on a phone, never past the box. */
+.signature-option .signature-img { flex: 0 1 auto; min-width: 0; }
+.signature-option .small { flex: 1 1 12em; }
 .signature-img, .signature-saved { background: var(--paper, #fff); border-radius: 4px; padding: 2px 4px; max-width: 100%; }
-.signature-img { max-height: 54px; }
+.signature-img { max-height: 54px; height: auto; object-fit: contain; object-position: left center; justify-self: start; }
+/* A long fingerprint or code wraps on a phone rather than widening the page. */
+p code { overflow-wrap: anywhere; }
 .signature-saved { max-height: 80px; padding: 6px 10px; }
 .signature-pad { margin-top: 10px; }
 .signature-pad canvas { width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: var(--paper, #fff); color: var(--paper-ink, #111827); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); touch-action: none; display: block; }
