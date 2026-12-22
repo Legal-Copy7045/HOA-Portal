@@ -1,2 +1,2 @@
 {# D-CLARITY-SIGNUP: said on the page itself wherever it is recorded while someone is setting up. #}
-{% if clarity_id %}<p class="small muted" data-testid="clarity-note">We use Microsoft Clarity to see how this page is used (taps, clicks and scrolling), so we can make it easier. Your details and anything you type are hidden from it. <a href="{% url 'privacy_policy' %}">Privacy policy</a></p>{% endif %}
+{% if clarity_id %}<div class="form-actions" data-testid="clarity-note"><p class="small muted">We use Microsoft Clarity to see how this page is used (taps, clicks and scrolling), so we can make it easier. Your details and anything you type are hidden from it. <a href="{% url 'privacy_policy' %}">Privacy policy</a></p></div>{% endif %}
