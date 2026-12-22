@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-3g6ro5",
- "reviewed_commit": "2ab1941e6e56353bb181b24170035c0bc8ac91a5",
- "reviewed_at": "2026-12-22 11:48 UTC",
+ "reviewed_commit": "a800f71bfd666c40a8a5c37481e6148353007cd9",
+ "reviewed_at": "2026-12-22 11:54 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -374,6 +374,78 @@
    "line": 562,
    "outcome": "fixed",
    "note": "Fixed in the commit after the release review"
+  },
+  {
+   "id": "SIR-961",
+   "severity": "low",
+   "title": "The own-matter check on a Stripe difference still ignores the account a moved payment lives on (sibling of BUG-004)",
+   "file": "payments/differences.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-962",
+   "severity": "low",
+   "title": "A house number of a hundred or more in words still partly or wholly reaches the AI (SIR-955's fix is incomplete)",
+   "file": "community/assistant.py",
+   "line": 391,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-981",
+   "severity": "low",
+   "title": "The own-matter check on Stripe differences still ignores the account a moved payment now lives on",
+   "file": "payments/differences.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-982",
+   "severity": "low",
+   "title": "The refund receipt of a moved payment shows the new account's owner the payer's card or bank last four digits and payment receipt number",
+   "file": "payments/views.py",
+   "line": 326,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-983",
+   "severity": "low",
+   "title": "A moved online payment is still called paid outside the portal in the double-payment check",
+   "file": "ledger/double_payments.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-984",
+   "severity": "low",
+   "title": "A house number in the hundreds written as words still leaves part or all of the number in the text sent to the AI",
+   "file": "community/assistant.py",
+   "line": 391,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
+  },
+  {
+   "id": "SIR-985",
+   "severity": "info",
+   "title": "The amount read again under the home's lock is not one snapshot, so a bank payment settling at that moment gives a wrong refusal",
+   "file": "payments/pay_codes.py",
+   "line": 387,
+   "outcome": "catch-up",
+   "issue": "#462"
+  },
+  {
+   "id": "SIR-986",
+   "severity": "info",
+   "title": "The finance reference and docstrings still say a refund receipt goes to the account the payment was paid on",
+   "file": "docs/claude/finance.md",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed in the commit after round 2"
   }
  ]
 }
