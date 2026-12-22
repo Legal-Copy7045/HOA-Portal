@@ -1,0 +1,120 @@
+{
+ "branch": "claude/project-thread-ojqygq",
+ "reviewed_commit": "b751d350f795d2ef6b335410d187aa852be95879",
+ "reviewed_at": "2026-12-22 22:42 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The restart confirmation still says the tunnel keeps running, but a restart may now recreate it",
+   "file": "infra/poc/restart-portal.sh",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The refusal to remove the only passkey still promises a fixed 24-hour wait",
+   "file": "accounts/mfa_views.py",
+   "line": 23,
+   "outcome": "catch-up",
+   "note": "Words only, wrong only when the board changes the wait",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Voiding or clearing a refund check still records a sole board member's own-matter step before the step can be refused",
+   "file": "ledger/disbursements.py",
+   "line": 1374,
+   "outcome": "catch-up",
+   "note": "Older code outside this release; a sole board member's own matter only",
+   "issue": "#503"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "No manual check covers the new Amazon permission and unrewritten links",
+   "file": "regression/manual.yaml",
+   "line": 1804,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "The changelog says a prepared database is never shared between the two kinds of machine, but main's is",
+   "file": "CHANGELOG.md",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Reading the expired \"refused as a whole\" mark locks its cache row during the Twilio calls",
+   "file": "accounts/twilio_verify.py",
+   "line": 300,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "info",
+   "title": "Release notes say a test database made on the project's build machine is never used on GitHub's machines, but main's still is",
+   "file": "CHANGELOG.md",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The paused-updates health message names a server path, and the guard test for that rule fails",
+   "file": "core/updates_panel.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The restart task now also starts or recreates the tunnel connector, but the claim and D91 still say web and worker only",
+   "file": "infra/poc/restart-portal.sh",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A scanned page's picture opened by its own address is not recorded, and the new record is missing from the document's access history",
+   "file": "community/scantext_views.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A scanned page's picture can be opened without the new audit record",
+   "file": "community/scantext_views.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "Fixed, with a test where behavior changed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "A Cloudflare outage that still accepts connections undoes a Docker security update",
+   "file": "infra/poc/host-updates.sh",
+   "line": 110,
+   "outcome": "catch-up",
+   "note": "The way back is safe; the update is tried again a week later",
+   "issue": "#503"
+  }
+ ]
+}
