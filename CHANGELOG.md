@@ -25,7 +25,7 @@ The second set of fixes from the review of the whole code base: automatic paymen
 - An automatic payment that never reached the payment service is told to the payer and tried again on their new payment method; one from before an owner turned automatic payments off is never charged to a later set-up.
 - Automatic payments set up between the due day and the first portal charge day keep their second try.
 - A letter the print-and-mail service may still mail is never sent twice: a piece it has not confirmed canceling is named on the page and holds any other send until it is settled or the letter is marked as mailed.
-- When the print-and-mail service's answer is lost, the page says that it may have taken the letter and to check its dashboard before sending again.
+- When the print-and-mail service gives no clear answer to a send, the page says that it may have taken the letter and to check its dashboard before sending again.
 - Re-recording the same household, for example to add a spouse, keeps its authorized contacts and tenants.
 - A sale recorded ahead of its date leaves statements, and the statement pay code, with the seller's account until that date.
 - A credit proposed for an empty home never goes to a later owner.

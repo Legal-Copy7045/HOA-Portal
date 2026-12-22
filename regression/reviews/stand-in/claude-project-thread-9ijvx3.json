@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9ijvx3",
- "reviewed_commit": "5aa6ce8561f53ef6dcde08084be0aaaaa59fee79",
- "reviewed_at": "2026-12-22 10:24 UTC",
+ "reviewed_commit": "65604b3442c182d7ebbd385188cd3bf30fa6c0ea",
+ "reviewed_at": "2026-12-22 10:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -546,6 +546,36 @@
    "outcome": "catch-up",
    "note": "Older code.",
    "issue": "#458"
+  },
+  {
+   "id": "SIR-551",
+   "severity": "medium",
+   "title": "A lost answer in an earlier try of the same send is forgotten: the final refusal says nothing about PostGrid's dashboard",
+   "file": "comms/print_mail.py",
+   "line": 775,
+   "outcome": "catch-up",
+   "note": "Pre-production: no letter is mailed live yet; must be done before live mailing, with BUG-007.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-552",
+   "severity": "low",
+   "title": "A PostGrid answer cut off in transfer, or not valid HTTP, escapes as an unexpected error, so the new warning is not shown",
+   "file": "comms/postgrid.py",
+   "line": 127,
+   "outcome": "catch-up",
+   "note": "Pre-production: no letter is mailed live yet; must be done before live mailing, with BUG-007.",
+   "issue": "#457"
+  },
+  {
+   "id": "SIR-553",
+   "severity": "low",
+   "title": "A piece kept and canceled because of the wrong mode is still reported as one more letter PostGrid may have taken",
+   "file": "comms/print_mail.py",
+   "line": 775,
+   "outcome": "catch-up",
+   "note": "Pre-production: no letter is mailed live yet; must be done before live mailing, with BUG-007.",
+   "issue": "#457"
   }
  ]
 }
