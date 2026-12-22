@@ -52,8 +52,9 @@ for _ in $(seq 1 36); do
   sleep 5
 done
 
-"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null 2>&1 \
-  || echo "WARNING: the tunnel connector could not be started; see docker compose logs cloudflared." >&2
+TUNNEL_NOTE=""   # in the last line: System administration shows that one
+"${COMPOSE[@]}" up -d --no-deps --pull never cloudflared >/dev/null \
+  || TUNNEL_NOTE=" The tunnel connector could not be started: people may not reach the site."
 cloudflared_edge_only
 egress_firewall_refresh   # web may have been recreated (D101)
 
@@ -61,4 +62,4 @@ if [ "$STATE" != "healthy" ]; then
   echo "Restarted, but the web server is not answering yet (${STATE:-unknown}); see docker compose logs web." >&2
   exit 1
 fi
-echo "Restarted the web server and the background worker; the site answers."
+echo "Restarted the web server and the background worker; the site answers.$TUNNEL_NOTE"

@@ -752,6 +752,8 @@ def test_opening_the_check_page_is_on_record_with_ids_only(client, board, ai_key
     assert event.metadata == {"reading": reading.pk} and event.actor_id == board.pk
     history = client.get(reverse("document_access", args=[document.pk]))
     assert event in history.context["events"]
+    assert "Looked at the scanned pages" in history.content.decode()
+    assert client.get(reverse("setup_scan_check", args=[reading.pk])).status_code == 200
     # Its pictures add nothing; one opened by its own address in a new session does.
     picture = ScanPage.objects.filter(reading=reading).exclude(image="").first()
     url = reverse("setup_scan_page_picture", args=[picture.pk])
