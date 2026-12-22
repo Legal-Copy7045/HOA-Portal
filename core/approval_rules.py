@@ -917,7 +917,7 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "ledger.opening_import",
         A_BOOKS,
-        "Post opening balances carried over at the hand-over",
+        "Post opening balances",
         "One person loading wrong balances onto every home's account.",
         approvers=OTHER,
         fresh=True,
