@@ -65,7 +65,7 @@
   match: ["^unit:ledger/tests/test_statement_send\\.py::(test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date)"]
 - feature: "An unanswered autopay charge is not sent again after the payer cancels (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:payments/tests/test_autopay\\.py::(test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels|test_an_unanswered_charge_moves_to_the_payers_new_method|test_a_second_try_never_sent_does_not_pause_the_new_method|test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment)"]
+  match: ["^unit:payments/tests/test_autopay\\.py::(test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels|test_an_unanswered_charge_moves_to_the_payers_new_method|test_a_second_try_never_sent_does_not_pause_the_new_method|test_a_charge_from_before_the_payer_cancelled_is_not_moved_to_a_new_enrolment|test_set_up_again_on_the_due_day_still_pays_an_unanswered_month|test_a_declined_month_is_not_retried_on_a_later_enrolment)"]
 - feature: "Emailed statements of a home with no sign-in carry one pay code per send, only to people who may pay (#419 BUG-003)"
   since: "0.158"
   match: ["^unit:payments/tests/test_pay_codes\\.py::(test_an_emailed_statement_of_a_home_with_no_sign_in_carries_one_working_code|test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code|test_no_code_in_the_email_while_the_feature_is_off|test_no_code_in_the_email_when_nothing_is_due|test_email_lines_never_pay_a_former_owners_account|test_someone_who_may_only_view_the_account_is_never_emailed_a_code|test_a_statement_sent_now_carries_a_code_only_for_todays_amount|test_a_sale_recorded_ahead_leaves_the_seller_their_code|test_the_email_with_a_code_never_says_paying_needs_an_invitation)"]

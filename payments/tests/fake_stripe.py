@@ -63,6 +63,7 @@ class FakeStripe:
         self.outcomes: dict[str, list[str]] = {}
         self.idempotent: dict[tuple[str, str], tuple[int, dict]] = {}
         self.drop_responses = 0  # answer the next N POSTs with 500 after doing them
+        self.refuse_posts = 0  # answer the next N POSTs with 500, doing nothing
         self._ids = itertools.count(1000)
 
     def _id(self, prefix: str) -> str:
@@ -86,6 +87,9 @@ class FakeStripe:
             status, payload = self.fail_next
             self.fail_next = None
             return status, json.dumps(payload).encode()
+        if method == "POST" and self.refuse_posts:
+            self.refuse_posts -= 1
+            return 500, b'{"error": {"type": "api_error"}}'
         key = (parsed.path, headers.get("Idempotency-Key", ""))
         if method == "POST" and key in self.idempotent:
             status, payload = self.idempotent[key]  # Stripe replays the first answer

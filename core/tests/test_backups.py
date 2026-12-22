@@ -123,6 +123,7 @@ def test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited(tmp_pa
     assert event.metadata["count"] == 0
 
 
+@pytest.mark.django_db
 def test_a_restore_that_stops_part_way_records_how_many_files_it_stored(tmp_path, monkeypatch):
     """Stand-in SIR-510."""
     from audit.models import AuditEvent

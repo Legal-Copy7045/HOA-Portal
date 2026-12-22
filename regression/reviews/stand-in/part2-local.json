@@ -1,7 +1,7 @@
 {
  "branch": "part2-local",
- "reviewed_commit": "80e3eaf1e8bbbbcb530fde2bf9c95671a904e3c2",
- "reviewed_at": "2026-12-22 04:59 UTC",
+ "reviewed_commit": "1ffd8d24fe43127e0c92d166e5b87e79687b0df8",
+ "reviewed_at": "2026-12-22 05:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -12,7 +12,7 @@
    "file": ".github/scripts/privacy_guard.py",
    "line": 262,
    "outcome": "fixed",
-   "note": "fixed with test"
+   "note": "One rule (_still_owns) for the retry and the unanswered charge, same as charge_due; tests added"
   },
   {
    "id": "SIR-002",
@@ -198,9 +198,11 @@
    "severity": "low",
    "title": "A charge from before the payer turned autopay off is retried on their new enrollment",
    "file": "payments/autopay.py",
-   "line": 2036,
-   "outcome": "fixed",
-   "note": "fixed with test"
+   "line": 1898,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with test"
+   ]
   },
   {
    "id": "SIR-517",
@@ -219,6 +221,15 @@
    "line": 309,
    "outcome": "fixed",
    "note": "fixed with test"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Turning autopay off and on again on the due day drops that month without telling the payer",
+   "file": "payments/autopay.py",
+   "line": 2045,
+   "outcome": "fixed",
+   "note": "One rule (_still_owns) for the retry and the unanswered charge, same as charge_due; tests added"
   }
  ]
 }

@@ -1878,6 +1878,23 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
     return None
 
 
+def _still_owns(st: State, attempt: AutopayAttempt) -> bool:
+    """Whether the automatic payments on now still cover this attempt's month
+    (or year): the same rule as ``charge_due``. Set up again after its due
+    date, they start with the next one (stand-in SIR-001, SIR-519)."""
+    due_day = _due_day()
+    if attempt.schedule == ANNUAL:
+        if st.schedule != ANNUAL or not st.annual_month:
+            return False
+        due_on = datetime.date(int(attempt.period), st.annual_month, due_day)
+        since = st.schedule_since or st.since
+    else:
+        year, month = (int(x) for x in attempt.period.split("-"))
+        due_on = datetime.date(year, month, due_day)
+        since = st.since
+    return not (since and timezone.localdate(since) > due_on)
+
+
 @internal("autopay retries")
 def retry_due(now=None) -> int:
     """One more try, three days after a soft decline, while automatic
@@ -1897,7 +1914,7 @@ def retry_due(now=None) -> int:
         st = state(failure.account_id)
         if st.status != ON or st.method is None:
             continue
-        if attempt.schedule == ANNUAL and st.schedule != ANNUAL:
+        if not _still_owns(st, attempt):
             continue
         if attempt.schedule == MONTHLY and covered_by_annual(
             attempt.account_id, attempt.period, st
@@ -2042,8 +2059,7 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     stands = (
         st.status == ON
         and enroller is not None
-        # The same enrolment: one begun since starts with its own month.
-        and not (st.since and st.since > attempt.created_at)
+        and _still_owns(st, attempt)
         and attempt.lot_id in flow.payable_lot_ids(enroller)
     )
     if stands and st.method.payment_method_id != event.payment_method_id:

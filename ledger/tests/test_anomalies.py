@@ -854,7 +854,7 @@ def test_whoever_entered_either_duplicate_never_dismisses_it(w):
         category=w["cat"],
         actor=w["board"],
     )
-    _invoice(w, "INV-7001", 12345, approve=False)
+    _invoice(w, "INV 7001", 12345, approve=False)  # the same number, written otherwise
     anomalies.run()
     f = AnomalyFinding.objects.unscoped("t").get(rule="duplicate_invoice")
     assert w["board"].pk in {f.subject_user_id, f.other_user_id}, first.pk
