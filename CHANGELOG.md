@@ -30,6 +30,10 @@ Owners can sign up and set up their payments before the portal takes any money: 
 - Sign-in and security, and the pages opened from it, use the normal page width; they stay narrow only as first-time setup steps.
 - The question about adding a passkey on this device no longer shows on Sign-in and security, and a login that already has a passkey is told it may be on another device.
 
+### Security
+
+- Sign-in codes by phone work while the phone company service has not yet approved the SIM swap and reassigned number checks for the account: those two checks are skipped, named in the audit log and on Keys and connections, and used by themselves once approved; internet phone numbers are always refused.
+
 ### Maintenance
 
 - The dependency audit ignores one image-library advisory that has no fixed version and does not affect the portal, until January 15, 2027.

@@ -638,7 +638,10 @@ FEATURES: list[Feature] = [
         "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
         "is weaker than a passkey or an app; each text or call costs a few cents. The "
         "portal limits codes per person and per address, checks the number with the phone "
-        "company first, waits 24 hours before a new number works and emails the owner when "
+        "company first (internet phone numbers are always refused; the SIM swap and "
+        "reassigned number checks are skipped while Twilio has not approved them for the "
+        "account, which leaves those two risks uncaught, and used once it does), waits 24 "
+        "hours before a new number works and emails the owner when "
         "their phone, email or payment details change. Switching it off stops these "
         "sign-ins: owners who use only codes by phone then need account recovery.",
         set(),
