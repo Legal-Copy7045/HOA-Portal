@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-0314p2",
- "reviewed_commit": "c5744d4aad6de160a802063e936acf43d4383dd4",
- "reviewed_at": "2026-12-22 20:43 UTC",
+ "reviewed_commit": "932a8e250713c57eb5835aeceef340c54e073e97",
+ "reviewed_at": "2026-12-22 20:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "findings": [
@@ -109,9 +109,11 @@
    "severity": "low",
    "title": "The draft check lets some numbers, deadlines and authorities the item never gave through",
    "file": "governance/motion_draft.py",
-   "line": 87,
-   "outcome": "fixed",
-   "note": "Fixed before the second round"
+   "line": 79,
+   "outcome": "open",
+   "history": [
+    "fixed: Fixed before the second round"
+   ]
   },
   {
    "id": "SEC-002",
@@ -130,6 +132,136 @@
    "line": 270,
    "outcome": "fixed",
    "note": "Fixed before the second round"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "An owner's topic out for written consent can still be put on a meeting",
+   "file": "governance/agenda.py",
+   "line": 3301,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The review-fixes commit takes the emergency sheet and Contact details text out of the docs",
+   "file": "docs/claude/operations.md",
+   "line": 13,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "21 days written as 'twenty-one days' becomes 'twenty-[fill in: number] days'",
+   "file": "governance/motion_draft.py",
+   "line": 90,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "'On behalf of' in the item lets an invented 'half' through",
+   "file": "governance/motion_draft.py",
+   "line": 314,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "An invented 'for a year' or 'within a month' passes the draft check",
+   "file": "governance/motion_draft.py",
+   "line": 82,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "A number or day the board gave is blanked when the AI writes it another way",
+   "file": "governance/motion_draft.py",
+   "line": 101,
+   "outcome": "catch-up",
+   "issue": "#495"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A change to a sysadmin the sheet no longer names still makes the sheet out of date",
+   "file": "core/emergency_sheet.py",
+   "line": 346,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "low",
+   "title": "The chair is told a tabled item goes to the next meeting when its blank keeps it back",
+   "file": "governance/live_chair.py",
+   "line": 652,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-040",
+   "severity": "low",
+   "title": "An invented 'one year' passes when the word before it ends in 'ty' (warranty, property, penalty)",
+   "file": "governance/motion_draft.py",
+   "line": 99,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-042",
+   "severity": "low",
+   "title": "A term the board gave as 'a year' is blanked when the AI writes 'one year'",
+   "file": "governance/motion_draft.py",
+   "line": 310,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-043",
+   "severity": "low",
+   "title": "An owner's topic out for written consent can still be put on a meeting: a decline or withdrawal at the same moment still crosses the accept",
+   "file": "governance/agenda.py",
+   "line": 3328,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-540",
+   "severity": "medium",
+   "title": "An owner's topic whose written consent lapsed or failed can be put on a meeting but not voted on there",
+   "file": "governance/agenda.py",
+   "line": 3308,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-541",
+   "severity": "low",
+   "title": "Answering a topic two ways at once still ends in a deadlock or a declined topic on a meeting (SIR-520 fix incomplete)",
+   "file": "governance/agenda.py",
+   "line": 3295,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-542",
+   "severity": "low",
+   "title": "'For one year' is blanked when the board wrote 'for a year'",
+   "file": "governance/motion_draft.py",
+   "line": 308,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-543",
+   "severity": "low",
+   "title": "An invented 'one year' passes after a word ending in 'ty', such as warranty or property",
+   "file": "governance/motion_draft.py",
+   "line": 99,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-544",
+   "severity": "low",
+   "title": "'For a month-to-month lease' becomes 'for [fill in: date]-to-month lease'",
+   "file": "governance/motion_draft.py",
+   "line": 91,
+   "outcome": "fixed"
   }
  ]
 }

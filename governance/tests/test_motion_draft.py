@@ -129,7 +129,7 @@ def test_the_verb_before_a_name_is_not_part_of_it():
         ("pay one dollar", "pay [fill in: number] dollar"),
         ("hire them for a year", "hire them for [fill in: date]"),
         ("give twenty-one days", None),
-        ("a double gate for a day", "a double gate for [fill in: date]"),
+        ("a double-check for a day", "a double-check for [fill in: date]"),
         ("finish within a week", None),
     ],
     ids=[
@@ -164,6 +164,10 @@ def test_a_number_inside_another_is_not_the_boards_word():
     check = motion_draft._check
     assert check("pay half", "on behalf of the owners", {}) == ("pay [fill in: number]", True)
     assert check("for one year", "for twenty-one days", {}) == ("for [fill in: number] year", True)
+    for clause in ("Extend the warranty one year", "The fee is doubled", "Double late fees"):
+        assert check(clause, "the late fee and the warranty", {})[1] is True
+    assert check("hire them for one year", "for a year", {})[1] is False
+    assert check("for a month-to-month lease", "a lease", {})[1] is False
     assert check("the board doubles the fee", "Double the fee", {})[1] is False
 
 
@@ -571,6 +575,23 @@ def test_a_topic_out_for_written_consent_goes_on_no_meeting(live_w):  # noqa: F8
     item.refresh_from_db()
     assert item.meeting_id is None
     assert key not in [s.key for s in agenda_suggest._topics(m, b)]
+
+
+@pytest.mark.parametrize("state", ["lapsed", "failed"])
+def test_a_topic_whose_consent_ended_can_be_voted_on_at_the_meeting(live_w, state):  # noqa: F811
+    m, _clients = _running(live_w)
+    b, owner = live_w["board"][0], live_w["owner"]
+    req = agenda.request_topic(lot=agenda.topic_lots(owner)[0], title="Speed bumps", actor=owner)
+    rows = AgendaItem.objects.unscoped("test").filter(pk=req.agenda_item_id)
+    rows.update(needs_decision=True, state=state, motion_text="Resolved, that it is so.")
+    req = type(req).objects.unscoped("test").get(pk=req.pk)
+    stale = type(req).objects.unscoped("test").get(pk=req.pk)
+    agenda.accept_topic(req, meeting=m, actor=b)
+    assert rows.get().state == "sent" and rows.get().meeting_id == m.pk
+    # Another tab's answer, opened before this one, no longer counts.
+    with pytest.raises(agenda.AgendaError, match="already been answered"):
+        agenda.decline_topic(stale, reason="No room", actor=b)
+    assert rows.get().state == "sent"
 
 
 def test_a_blank_is_seen_without_its_closing_bracket():

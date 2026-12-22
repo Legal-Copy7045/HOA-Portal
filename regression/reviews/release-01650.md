@@ -27,3 +27,11 @@ The second round read the fixes and the wider contact details card: critical 0, 
 - **SIR-527, fixed:** the chair is told at once when a tabled item goes back to the Board agenda because of a blank.
 
 Left for the catch-up release, #495: SIR-504, SIR-521 and SIR-525, all low.
+
+## Third round
+
+The third round read the second round's fixes: critical 0, high 0, medium 1, low 8, all fixed.
+
+- **SIR-540 (medium):** an owner's topic whose written consent had failed or lapsed could be put on a meeting but not voted on there.
+- **SIR-043, SIR-541:** declining or withdrawing a topic now reads it again under the same lock as accepting it, so two answers at once never both count.
+- **SIR-040, SIR-041, SIR-042, SIR-542, SIR-543, SIR-544:** more wordings of "one", "a year" and "double" in the draft check.

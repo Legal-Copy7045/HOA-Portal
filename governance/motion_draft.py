@@ -79,7 +79,7 @@ NUMBER_WORDS = re.compile(
 LOOSE_NUMBER = re.compile(
     r"\b(?:half|dozens?|thirds|quarters|(?<=one )(?:third|quarter)|(?<=one-)(?:third|quarter)"
     r"|(?:third|quarter)(?=\s+of\b)|twice|thrice"
-    r"|(?:doubl|tripl)(?:es?|ed|ing)(?=\s+(?:the|its|their|each|every|all|any)\b))\b",
+    r"|(?:doubl|tripl)(?:es?|ed|ing)(?!-))\b",
     re.I,
 )
 LOOSE_DATE = re.compile(
@@ -90,14 +90,15 @@ LOOSE_DATE = re.compile(
 # "for a year": a term, known when the board gave one year, week or so in any of these words.
 A_TERM = re.compile(
     r"\b((?:for|within|after|in|by)\s+)an?\s+(?:full\s+|calendar\s+)?"
-    r"(day|week|month|quarter|year)\b(?!\s+of\b)",
+    r"(day|week|month|quarter|year)\b(?!-|\s+of\b)",
     re.I,
 )
 # "one year" is a term; "one" anywhere else is an everyday word, and in "twenty-one" or
 # "hundred and one" it is part of a number.
 ONE_OF_A_UNIT = re.compile(
-    r"(?<!ty[\s-])(?<!hundred[\s-])(?<!thousand[\s-])(?<!million[\s-])"
-    r"(?<!hundred and )(?<!thousand and )(?<!million and )\bone"
+    "".join(rf"(?<!\b{word}[\s-])" for word in [*_TENS, *BIG_VALUES])
+    + "".join(rf"(?<!\b{word} and )" for word in BIG_VALUES)
+    + r"\bone"
     r"(?=[\s-]+(?:calendar\s+|business\s+|full\s+)?"
     r"(year|month|week|day|hour|quarter|percent|dollar)s?\b)",
     re.I,
@@ -305,9 +306,14 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
     def number_words(m):
         return m.group(0) if _word_value(m.group(0)) in numbers else blank(NUMBER_BLANK)
 
+    def unit_given(unit):
+        """The board said one of it: "one year", "a year" or "1-year"."""
+        return unit.lower() in {u.lower() for u in ONE_OF_A_UNIT.findall(plain)} or re.search(
+            rf"\b(?:an?|1)[\s-]+(?:full\s+|calendar\s+|business\s+)?{unit}\b", plain, re.I
+        )
+
     def one(m):
-        unit = m.group(1).lower()
-        known = "1" in numbers or unit in {u.lower() for u in ONE_OF_A_UNIT.findall(plain)}
+        known = "1" in numbers or unit_given(m.group(1))
         return m.group(0) if known else blank(NUMBER_BLANK)
 
     def day(m):
@@ -321,10 +327,7 @@ def _check(clause: str, given: str, kept: dict) -> tuple[str, bool]:
         return word if known else blank(DATE_BLANK)
 
     def term(m):
-        known = re.search(
-            rf"\b(?:an?|one|1)[\s-]+(?:full\s+|calendar\s+)?{m.group(2)}\b", plain, re.I
-        )
-        return m.group(0) if known else m.group(1) + blank(DATE_BLANK)
+        return m.group(0) if unit_given(m.group(2)) else m.group(1) + blank(DATE_BLANK)
 
     def same_words(words):
         def check(m):

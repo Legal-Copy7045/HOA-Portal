@@ -3277,6 +3277,15 @@ def _tell_requester_accepted(req, meeting) -> None:
     )
 
 
+def _lock_topic(req) -> None:
+    """Inside the transaction: the item's row lock, always taken before the request changes,
+    then the request as it is now, so two answers at once never both count."""
+    _items().select_for_update(of=("self",)).get(pk=req.agenda_item_id)
+    req.refresh_from_db()
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("This request has already been answered.")
+
+
 def accept_topic(
     req, *, meeting, private: bool = False, private_topic: str = "", actor, request=None
 ):
@@ -3293,9 +3302,7 @@ def accept_topic(
         # Checked before anything is saved or the owner is emailed, on the rows as they are
         # under the lock: never both on a meeting and out for written consent.
         _lock_sendable(req.agenda_item)
-        req.refresh_from_db()
-        if req.state not in TOPIC_OPEN_STATES:
-            raise AgendaError("This request has already been answered.")
+        _lock_topic(req)
         item = _items().get(pk=req.agenda_item_id)
         private, topic, _reason = _clean_private(
             private or item.private, private_topic or item.private_topic or "personnel", ""
@@ -3310,6 +3317,10 @@ def accept_topic(
             private_topic=topic,
             tags="" if private else item.tags,
         )
+        if item.state != AgendaState.PROPOSED:
+            # A written consent failed or lapsed: the meeting may decide it now.
+            state = AgendaState.SENT if item.needs_decision else AgendaState.PROPOSED
+            _set_state(item, state, f"On the agenda of the meeting of {_day(meeting.starts_at)}")
         TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
             state=TopicRequestState.ACCEPTED, decided_by=actor, decided_at=timezone.now()
         )
@@ -3336,6 +3347,7 @@ def decline_topic(req, *, reason: str, actor, request=None):
     if not reason:
         raise AgendaError("Tell the owner why the board declines it.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("decline").filter(pk=req.pk).update(
             state=TopicRequestState.DECLINED,
             decline_reason=reason,
@@ -3370,6 +3382,7 @@ def withdraw_topic(req, *, actor, request=None):
     if req.state not in TOPIC_OPEN_STATES:
         raise AgendaError("The board has already answered this request.")
     with transaction.atomic():
+        _lock_topic(req)
         TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
             state=TopicRequestState.WITHDRAWN
         )
