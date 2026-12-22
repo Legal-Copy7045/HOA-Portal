@@ -2,52 +2,52 @@
 # found issues", 2026-12-19/20): each item is a catch-up issue. `match` runs over "<stage>:<check>".
 # `since` is set by the release that ships it.
 - feature: "Refund failure board item: raised on every report of a failed refund (a reversal made after the first report still counts), never for a payment moved to another account or a bank return (catch-up #309)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_refund_receipt\\.py::test_a_(reversal_made_after|payment_moved_to_another|bank_return_is_not|full_refund_recorded_on_a_moved|failed_refund_is_asked_about)"]
 - feature: "Acorn's plain Help helper and days of remembrance have two lines or more for every daft question, so a line never repeats back to back (catch-up #309)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:community/tests/test_acorn_daft\\.py::test_the_plain_words_never_come_twice"]
 - feature: "Refunds on a moved payment are recorded on the copy it lives as now; the move's own reversal is no refund (catch-up #326)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_refund_receipt\\.py::test_part_of_a_moved_payment_refunded", "^unit:payments/tests/test_refund_requests\\.py::test_a_payment_moved_since_the_approval"]
 - feature: "Co-owner invitations: a taken-address try is audited without the address, counted over a rolling day, its notice limited per address; role holders refused on the address-on-record path; a queued invitation shows Invited (catch-up #323, #325)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:accounts/tests/test_home_signup_limits\\.py::test_(a_taken_address_try_is_audited|a_role_holder_with_an_address|one_address_hears_of_taken|taken_address_tries_age_out|an_invitation_waiting_for_its_send|the_wizard_offers_no_invite)"]
 - feature: "Board notices: retries only to current board members, the claim renewed before each address, a send accepted for no one retried unless held on purpose (catch-up #325)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:comms/tests/test_board_notice\\.py::test_a_(retry_never_goes_to_someone|send_accepted_for_no_one|copy_held_on_purpose|try_that_lost_its_claim|try_that_stops_part_way)"]
 - feature: "Acorn: the mode switch sends the side drawn (choosing it keeps the conversation), carried answers drop AI-only follow-ups while the AI is down, the scrub keeps everyday street-kind phrases and removes punctuated street names (catch-up #325)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:community/tests/test_acorn_carry\\.py::test_(choosing_the_unstored_default|the_mode_switch_sends_the_side|a_carried_answer_drops_its_ai_only)", "^unit:community/tests/test_assistant_b\\.py::test_punctuated_street_names"]
 - feature: "Walk layout rules: every rule in layout_rules.js RULE_CHECKS is a low (non-blocking) finding without being listed anywhere else (catch-up #336)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:regression/tests/test_walk_baseline\\.py::"]
 - feature: "Pay codes: a new start expires the code's earlier unpaid checkout (or stops if it was paid), the amount due is one snapshot and re-checked at Pay, checkouts carry the code's own account and today's account before a future-dated sale, limits under locks, failures emailed to the home's owners, return page on its own grant (catch-up #328, #331)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(a_new_start_closes|an_earlier_checkout_already_paid|a_start_that_finds_a_newer|a_refused_start_never_closes|an_older_page_stripe_cannot_find|the_return_page_without_the_marker|a_pay_code_failure_email|a_pay_code_checkout_carries|a_future_dated_sale|signed_in_checkout_and_autopay|the_amount_due_reads|a_changed_amount|a_failed_pay_code_bank|the_return_page_outlives)", "^unit:payments/tests/test_stripe\\.py::test_the_portal_has_no_way_to_write_refunds"]
 - feature: "Pay codes, Make my account: short names, the real refusal, only started sign-ups count, never a board seat holder, a pending invitation re-checked under the person's lock (catch-up #328, #329, #331)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(make_my_account_never_offers|a_board_seat_holder|a_refused_sign_up|a_pending_invitation_is_checked|a_short_name|make_my_account_lists)"]
 - feature: "Pay codes on statements: only the copy the print-and-mail service is sent makes a code, and pay_code.issued names the mailing and its maker (catch-up #329, SIR-512)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_a_service_page_count_makes_no_code"]
 - feature: "Pay codes (release 0.146 reviews): plain downloads, previews and reprints make no code, a former owner's statement and a code without an account pay nothing, payments on their way aren't asked again, pending invitations kept, the online payments switch, no buyer receipts"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:payments/tests/test_pay_codes\\.py::test_(an_owner_with_no_email|a_download_preview|a_former_owners|a_code_without_an_account|a_bank_payment_on_its_way|the_code_holder_never_cancels|an_autopay_debit|downloading_a_statement|the_online_payments_switch|a_receipt_after_a_sale)"]
 - feature: "Owner setup practice runs: forms bound to their run (a practice form after it ended saves nothing real), texts offered as a new owner would see them (catch-up #331)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:community/tests/test_owner_setup\\.py::test_a_(practice_form_sent_after|real_step_form_sent_during|practice_run_offers_texts)"]
 - feature: "Acorn approval answers: an outright no stays a no; a no that only needs approval says what is needed (catch-up #329 BUG-002)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:community/tests/test_acorn_approval\\.py::test_an?_(outright_no|no_that_only_needs)"]
 - feature: "Community guide export: switched-off topics keep their answers, two answers to one question both come back, the largest guide imports (1 MB) (catch-up #328, #331)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:community/tests/test_community_guide\\.py::test_(two_answers_to_one_question|the_largest_guide|an_older_export_never)"]
 - feature: "Cloudflare: the statement pay-code pages under /pay/ get the country challenge and the sign-in rate limit (catch-up #329 EXP-002)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_each_country_check_path_is_a_real_sign_in_page\\[pay\\]"]
 - feature: "Statements: \"What this amount is made of\" is left out when it only repeats Account activity; a payment, a balance brought forward or a resale certificate keeps it (catch-up #343)"
-  since: "0.146"
+  since: "0.159"
   match: ["^unit:ledger/tests/test_statement_layout\\.py::test_(new_charges_alone_leave_out|a_payment_a_brought_forward)"]
 - feature: "Refunds and returns of moved or re-made payments, pay-code pages with no answer, look-alike owner names, failure email links, autopay after a recorded sale (stand-in review of catch-up part 3)"
   since: "0.159"
