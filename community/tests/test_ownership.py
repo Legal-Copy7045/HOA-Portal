@@ -205,3 +205,15 @@ def test_a_continuing_household_keeps_its_contacts_and_tenants(board_user):
         transfer_lot(lot, new_owners=[owner, spouse], transfer_date=today(), actor=board_user)
     policy.invalidate_roles(contact)
     assert lot.pk in policy.roles_for(contact).account_lot_ids
+    # A contact who joins the deed is an owner from then on, no longer also a
+    # contact: leaving the deed later ends their access (stand-in SIR-507).
+    from community.models import AccountContact
+
+    with mock.patch("community.tasks.notify_board.defer"):
+        transfer_lot(
+            lot,
+            new_owners=[owner, spouse, contact.person],
+            transfer_date=today(),
+            actor=board_user,
+        )
+    assert not AccountContact.objects.filter(person=contact.person, end_date__isnull=True).exists()

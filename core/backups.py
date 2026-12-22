@@ -73,8 +73,10 @@ def export_files(fileobj, storage=None) -> int:
     return count
 
 
-def import_files(fileobj, storage=None, *, overwrite: bool = False) -> int:
-    """Restore objects from a tar stream made by export_files."""
+def import_files(fileobj, storage=None, *, overwrite: bool = False, on_file=None) -> int:
+    """Restore objects from a tar stream made by export_files. ``on_file``:
+    called with the count after each stored object, so a caller knows how far
+    a run that stops part way got."""
     storage = storage or default_storage
     count = 0
     with tarfile.open(fileobj=fileobj, mode="r|") as tar:
@@ -97,4 +99,6 @@ def import_files(fileobj, storage=None, *, overwrite: bool = False) -> int:
                 storage.delete(saved)
                 raise RuntimeError("The file store renamed a restored object.")
             count += 1
+            if on_file is not None:
+                on_file(count)
     return count

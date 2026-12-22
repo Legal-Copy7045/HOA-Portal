@@ -123,6 +123,8 @@ SOFT_DECLINES = frozenset(
         "reenter_transaction",
         "do_not_honor",
         "call_issuer",
+        # Never reached the provider, and the payer has a new method since.
+        "not_sent",
     }
 )
 
@@ -2036,12 +2038,17 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
     # changed the method or lost access to the home.
     st = state(attempt.account_id)
     enroller = st.method.user if st.method else None
-    if (
-        st.status != ON
-        or st.method.payment_method_id != event.payment_method_id
-        or enroller is None
-        or attempt.lot_id not in flow.payable_lot_ids(enroller)
-    ):
+    stands = (
+        st.status == ON
+        and enroller is not None
+        and attempt.lot_id in flow.payable_lot_ids(enroller)
+    )
+    if stands and st.method.payment_method_id != event.payment_method_id:
+        # The month is still owed: recorded as a failed try, so the payer is
+        # told and the retry charges the new method (stand-in SIR-501).
+        _failed(attempt, "not_sent")
+        return
+    if not stands:
         with transaction.atomic():
             locked = PendingCheckout.objects.select_for_update().get(pk=checkout.pk)
             if locked.state == CheckoutState.OPEN:
@@ -2052,8 +2059,8 @@ def _resolve_unanswered(attempt: AutopayAttempt, now) -> None:
             lot_id=checkout.lot_id,
             amount=checkout.total_cents,
             detail=f"Automatic payment #{checkout.pk} ({attempt.period}) got no answer from "
-            "Stripe and was not sent again: automatic payments were turned off or changed "
-            "since. Check the Stripe dashboard that nothing was charged.",
+            "Stripe and was not sent again: automatic payments were turned off or the "
+            "payer lost access since. Check the Stripe dashboard that nothing was charged.",
         )
         return
     late = checkout.created_at < now - datetime.timedelta(hours=REPOST_HOURS)

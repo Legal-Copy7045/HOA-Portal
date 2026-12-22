@@ -54,3 +54,13 @@ def test_unbudgeted_activity_is_listed_with_a_zero_budget(monkeypatch):
     assert snow[0][2:] == [registry.money(0)] * 3
     assert snow[1][-1] == registry.money(250)
     assert len(head) == 2 + len(MONTHS) + 1
+
+
+def test_lines_sharing_a_name_say_which_is_which_in_the_rows(monkeypatch):
+    """Stand-in SIR-506: the PDF groups rows by name, so an income and an
+    expense line of one name are told apart; a name used once stays plain."""
+    _patch(monkeypatch)
+    _head, rows = registry.budget_spread(2026)
+    names = [r[0] for r in rows]
+    assert names.count("Landscaping (Income)") == names.count("Landscaping (Expense)") == 3
+    assert "Landscaping" not in names and "Snow removal (not in the budget)" in names

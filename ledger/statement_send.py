@@ -658,12 +658,16 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     monthly statement email says."""
     from community.terms import charge_term
     from ledger import go_live, services
-    from ledger.statement_email import NO_LOGIN_LINES, WHY_LINES_NO_LOGIN
+    from ledger.statement_email import (
+        NO_LOGIN_LINES,
+        NO_LOGIN_LINES_WITH_CODE,
+        WHY_LINES_NO_LOGIN,
+    )
 
     online = (
         ["See your account online:", base_url(reverse("my_account"))]
         if has_login
-        else [*NO_LOGIN_LINES, base_url("/")]
+        else [*(NO_LOGIN_LINES_WITH_CODE if code_lines else NO_LOGIN_LINES), base_url("/")]
     )
     why = (
         [

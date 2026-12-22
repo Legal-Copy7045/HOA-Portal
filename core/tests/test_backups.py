@@ -120,6 +120,26 @@ def test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited(tmp_pa
         call_command("import_files", source=str(broken))
     event = AuditEvent.objects.get(action="backup.files_imported")
     assert event.outcome == "failure" and event.metadata["failed"] is True
+    assert event.metadata["count"] == 0
+
+
+def test_a_restore_that_stops_part_way_records_how_many_files_it_stored(tmp_path, monkeypatch):
+    """Stand-in SIR-510."""
+    from audit.models import AuditEvent
+    from core.management.commands import import_files as command
+
+    def stops_after_two(fileobj, *, overwrite, on_file):
+        on_file(1)
+        on_file(2)
+        raise RuntimeError("cut off")
+
+    monkeypatch.setattr(command, "import_files", stops_after_two)
+    archive = tmp_path / "a.tar"
+    archive.write_bytes(b"")
+    with pytest.raises(RuntimeError):
+        call_command("import_files", source=str(archive))
+    event = AuditEvent.objects.get(action="backup.files_imported")
+    assert event.metadata["count"] == 2 and event.outcome == "failure"
 
 
 def test_backup_scripts_keep_the_password_off_the_command_line():

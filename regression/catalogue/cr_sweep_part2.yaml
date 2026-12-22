@@ -14,7 +14,7 @@
   match: ["^unit:core/tests/test_backup_schedule\\.py::(test_a_failed_backup_never_stands_in_for_todays|test_a_refused_request_leaves_today_to_try_again)"]
 - feature: "Backup and export files: a cut-off archive never replaces a good one, exports are the owner's only, a failed import is audited (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:core/tests/test_backups\\.py::(test_a_cut_off_archive_never_removes_the_file_it_would_replace|test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited)"]
+  match: ["^unit:core/tests/test_backups\\.py::(test_a_cut_off_archive_never_removes_the_file_it_would_replace|test_an_export_file_is_the_owners_only_and_a_failed_import_is_audited|test_a_restore_that_stops_part_way_records_how_many_files_it_stored)"]
 - feature: "A recovery kit made before a key rotation shows as out of date (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_browser_ops\\.py::(test_a_rotation_between_making_and_downloading_the_kit_makes_it_stale)"]
@@ -29,7 +29,7 @@
   match: ["^unit:core/tests/test_pdf_letterhead\\.py::(test_a_number_after_a_close_path_is_refused_not_looped_on)"]
 - feature: "The privacy guard reads quoted patch paths (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:core/tests/test_privacy_guard\\.py::(test_a_quoted_patch_path_is_read)"]
+  match: ["^unit:core/tests/test_privacy_guard\\.py::(test_a_quoted_patch_path_is_read|test_no_added_line_escapes_the_patch_reader)"]
 - feature: "An empty HSTS value gets the one-year default (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_production_settings\\.py::(test_an_empty_hsts_value_from_the_tunnel_overlay_gets_the_year)"]
@@ -65,16 +65,16 @@
   match: ["^unit:ledger/tests/test_statement_send\\.py::(test_a_sale_recorded_ahead_keeps_the_sellers_account_until_its_date)"]
 - feature: "An unanswered autopay charge is not sent again after the payer cancels (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:payments/tests/test_autopay\\.py::(test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels)"]
+  match: ["^unit:payments/tests/test_autopay\\.py::(test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels|test_an_unanswered_charge_moves_to_the_payers_new_method)"]
 - feature: "Emailed statements of a home with no sign-in carry one pay code per send, only to people who may pay (#419 BUG-003)"
   since: "0.158"
-  match: ["^unit:payments/tests/test_pay_codes\\.py::(test_an_emailed_statement_of_a_home_with_no_sign_in_carries_one_working_code|test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code|test_no_code_in_the_email_while_the_feature_is_off|test_no_code_in_the_email_when_nothing_is_due|test_email_lines_never_pay_a_former_owners_account|test_someone_who_may_only_view_the_account_is_never_emailed_a_code|test_a_statement_sent_now_carries_a_code_only_for_todays_amount)"]
+  match: ["^unit:payments/tests/test_pay_codes\\.py::(test_an_emailed_statement_of_a_home_with_no_sign_in_carries_one_working_code|test_an_emailed_statement_of_a_home_with_a_sign_in_carries_no_code|test_no_code_in_the_email_while_the_feature_is_off|test_no_code_in_the_email_when_nothing_is_due|test_email_lines_never_pay_a_former_owners_account|test_someone_who_may_only_view_the_account_is_never_emailed_a_code|test_a_statement_sent_now_carries_a_code_only_for_todays_amount|test_a_sale_recorded_ahead_leaves_the_seller_their_code|test_the_email_with_a_code_never_says_paying_needs_an_invitation)"]
 - feature: "Update logs hide secrets with quoted names (CodeRabbit sweep)"
   since: "0.158"
   match: ["^unit:core/tests/test_update_log_task\\.py::(test_the_review_shapes_are_hidden)"]
 - feature: "Budget spread keeps same-name lines apart and lists unbudgeted activity at zero (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget)"]
+  match: ["^unit:reports/tests/test_budget_spread\\.py::(test_lines_sharing_a_name_keep_their_own_kind|test_unbudgeted_activity_is_listed_with_a_zero_budget|test_lines_sharing_a_name_say_which_is_which_in_the_rows)"]
 - feature: "Report PDFs: authorization matches the CSV, owners and anonymous get none, open invoices as of a past date count only payments made by then (CodeRabbit sweep)"
   since: "0.158"
-  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then)"]
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::(test_every_report_renders_a_pdf|test_financial_reports_have_a_signature_line|test_pdf_authorization_is_the_csv_authorization|test_owners_and_anonymous_get_no_pdf|test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then|test_an_invoice_paid_by_the_date_is_not_open_after_its_check_is_voided_later)"]

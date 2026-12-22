@@ -187,6 +187,8 @@ def special_assessment_detail(request, pk):
             **info,
             "shares": special_assessments.shares(sa),
             "can_levy": policy.can(request.user, "special_assessment.levy"),
+            "can_cancel": policy.can(request.user, "special_assessment.levy")
+            and not special_assessments.on_own_home(sa, request.user),
             "can_post": policy.can(request.user, "ledger.manage"),
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
             "can_print": policy.can(request.user, "mail.print"),

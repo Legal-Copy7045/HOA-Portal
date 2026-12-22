@@ -12,6 +12,8 @@ import subprocess  # nosec B404 - runs git and the guard in a temporary reposito
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github" / "scripts" / "privacy_guard.py"
 
@@ -150,6 +152,38 @@ def test_an_exact_real_value_still_fails_main_without_repeating_it(tmp_path):
     assert result.returncode == 1
     assert f"private term #{len(FORMATS) + 1}" in result.stdout
     assert EXACT not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("fictional \u00e9 x.txt", "owner = '{}'\n"),
+        ("fictional-notes.txt", "++ a list item\nowner = '{}'\n"),
+    ],
+    ids=["non_ascii_and_a_space", "a_line_like_a_header"],
+)
+def test_no_added_line_escapes_the_patch_reader(tmp_path, name, text):
+    """Stand-in SIR-001 and SIR-511: git ends a spaced path with a tab, and
+    an added line may itself look like a file header."""
+    env = _repo(tmp_path, "nothing private\n")
+
+    def git(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["git", "-C", str(tmp_path), *args],  # noqa: S607
+            check=True,
+            env=env,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    (tmp_path / name).write_text(text.format(EXACT))
+    git("add", ".")
+    git("commit", "-qm", "add")
+    git("rm", "-q", name)
+    git("commit", "-qm", "rm")
+    result = _run(tmp_path, {**env, "BASE": base}, [*FORMATS, EXACT])
+    assert result.returncode == 1, result.stdout
 
 
 def test_a_quoted_patch_path_is_read(tmp_path):

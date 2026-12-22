@@ -539,7 +539,11 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
             list(
                 AccountContact.objects.filter(
                     account_id=current[0].account_id, end_date__isnull=True
-                ).values_list("pk", flat=True)
+                )
+                # A contact who becomes an owner now is no longer one: their
+                # access ends with their ownership (stand-in SIR-507).
+                .exclude(person_id__in=[p.pk for p in new_owners])
+                .values_list("pk", flat=True)
             )
             if continuing
             else []

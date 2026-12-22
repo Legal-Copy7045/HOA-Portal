@@ -111,10 +111,12 @@ def issue(lot, *, account=None, actor=None) -> str:
     from accounts.rollout import new_code
     from community.models import Account
     from community.rules import rule
+    from ledger.accounts import current_account_id
 
     days = int(rule(DAYS_RULE) or 60)
     with system_access("statement pay code"):
-        open_account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
+        # The account open today, also once a later sale is on record (SIR-502).
+        open_account = Account.objects.filter(pk=current_account_id(lot.pk)).first()
         if open_account is None or (account is not None and int(account) != open_account.pk):
             return ""
         account = open_account

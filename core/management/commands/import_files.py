@@ -37,19 +37,24 @@ class Command(BreakGlassCommand):
             # Recorded before anything is replaced (CodeRabbit sweep), so a
             # run that stops part way is still on the record.
             self.audit(actor, opts, "file store")
+        done = [0]
+
+        def on_file(count):
+            done[0] = count
+
         try:
             if source == "-":
-                count = import_files(sys.stdin.buffer, overwrite=overwrite)
+                count = import_files(sys.stdin.buffer, overwrite=overwrite, on_file=on_file)
             else:
                 with open(source, "rb") as fh:
-                    count = import_files(fh, overwrite=overwrite)
+                    count = import_files(fh, overwrite=overwrite, on_file=on_file)
         except Exception:
             record_event(
                 "backup.files_imported",
                 actor=actor,
                 channel=Channel.CLI,
                 outcome="failure",
-                metadata={"count": 0, "overwrite": overwrite, "failed": True},
+                metadata={"count": done[0], "overwrite": overwrite, "failed": True},
             )
             raise
         record_event(

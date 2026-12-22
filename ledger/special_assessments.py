@@ -708,6 +708,20 @@ def _refuse_own_homes(sa: SpecialAssessment, actor, action: str, request=None) -
         )
 
 
+def on_own_home(sa: SpecialAssessment, actor) -> bool:
+    """Whether ``cancel_future`` would refuse ``actor``: one of the homes it
+    is levied on is theirs. A check only, it records nothing."""
+    from community.models import Lot
+    from core import conflicts
+
+    lot_ids = letter_matter_lots(sa)
+    if not lot_ids:
+        return False
+    with system_access("special assessment: homes it is levied on"):
+        lots = list(Lot.objects.filter(pk__in=lot_ids))
+    return any(conflicts.own_matter(actor, lot) for lot in lots)
+
+
 def letter_matter_lots(sa: SpecialAssessment) -> list[int]:
     """The homes whose own matter the notice is: those sharing an assessment
     levied on only some homes; none for one on every home (a

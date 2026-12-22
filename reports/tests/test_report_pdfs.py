@@ -295,6 +295,30 @@ def test_open_invoices_as_of_a_past_date_counts_only_payments_made_by_then(data)
     assert not [r for r in rows if r[1] == "1001"]
 
 
+def test_an_invoice_paid_by_the_date_is_not_open_after_its_check_is_voided_later(data):
+    """Stand-in SIR-505: it reads as paid on a date before the void, and as
+    open again from the void on."""
+    from operations.models import Invoice, InvoicePayment
+
+    report = REPORTS["open_invoices"]
+    today = timezone.localdate()
+    paid_on = today - datetime.timedelta(days=5)
+    inv = Invoice.objects.get(number="1001")
+    Invoice.objects.filter(pk=inv.pk).update(invoice_date=paid_on, state="approved")
+    manager = make_member(roles=[Role.MANAGER])
+    # Paid in full five days ago; today that check (and the sample payment
+    # dated today) is reversed.
+    for on, amount in ((paid_on, 30000), (today, -40000)):
+        InvoicePayment.objects.create(
+            invoice=inv, paid_on=on, method="check", amount_cents=amount, recorded_by=manager
+        )
+    _head, rows = report.build(as_of=today - datetime.timedelta(days=1))
+    assert not [r for r in rows if r[1] == "1001"]
+    _head, rows = report.build(as_of=today)
+    (row,) = [r for r in rows if r[1] == "1001"]
+    assert row[7] == report_money(30000)
+
+
 def report_money(c):
     from reports.registry import money
 

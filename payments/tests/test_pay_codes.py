@@ -771,3 +771,25 @@ def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on):
     assert not statement_send._gets_code({"has_login": True, "may_pay": True})
     assert not statement_send._gets_code({"has_login": False, "may_pay": False})
     assert statement_send._gets_code({"has_login": False, "may_pay": True})
+
+
+def test_a_sale_recorded_ahead_leaves_the_seller_their_code(on):
+    """Stand-in SIR-502: the seller's account is still the one open today."""
+    from community.models import Account
+
+    _no_login(on)
+    with system_access("t"):
+        account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
+        Account.objects.filter(pk=account.pk).update(
+            closed_on=timezone.localdate() + datetime.timedelta(days=20)
+        )
+    raw = pay_codes.issue(on["lot"], account=account.pk)
+    assert raw and pay_codes.find(raw) is not None
+
+
+def test_the_email_with_a_code_never_says_paying_needs_an_invitation(on, monkeypatch):
+    """Stand-in SIR-504."""
+    _no_login(on)
+    payer, viewer = _email_send(on, monkeypatch, second_may_pay=False)
+    assert "see your account or pay online" not in payer.body
+    assert "see your account or pay online" in viewer.body

@@ -196,7 +196,8 @@ def _body(
         ]
     else:
         # D-NOLOGIN (owner 2026-12-17): a login is the owner's choice.
-        lines += ["", *NO_LOGIN_LINES, base + "/"]
+        no_login = NO_LOGIN_LINES_WITH_CODE if code_lines and may_pay else NO_LOGIN_LINES
+        lines += ["", *no_login, base + "/"]
     lines += [
         "",
         "Your statement is attached (PDF).",
@@ -213,6 +214,11 @@ def _body(
 NO_LOGIN_LINES = [
     "You have no portal login, and you don't need one to get these emails. If you'd like "
     "to see your account or pay online, ask the association for an invitation to sign up:",
+]
+# With a pay code in the email, paying needs no invitation (#419 BUG-003).
+NO_LOGIN_LINES_WITH_CODE = [
+    "You have no portal login, and you don't need one to get these emails or to pay. If "
+    "you'd like to see your account online, ask the association for an invitation to sign up:",
 ]
 WHY_LINES_NO_LOGIN = [
     "You are getting this email because you asked for notices, statements and letters by "

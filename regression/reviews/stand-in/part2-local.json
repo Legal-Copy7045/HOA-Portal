@@ -1,0 +1,155 @@
+{
+ "branch": "part2-local",
+ "reviewed_commit": "843694a1334f64f9e228647381274f78b7f30156",
+ "reviewed_at": "2026-12-22 04:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Privacy guard still skips a quoted patch path that also contains a space",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 262,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An unanswered autopay charge dropped after a method change leaves the month uncharged and the payer untold",
+   "file": "payments/autopay.py",
+   "line": 2047,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A contact who becomes an owner in a continuing transfer keeps the contact row, and with it access after leaving the deed",
+   "file": "community/services.py",
+   "line": 553,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "No emailed pay code for the present owner once a future-dated sale is recorded",
+   "file": "payments/pay_codes.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Open invoices as of a past date lists a fully paid invoice with nothing remaining when its check was voided later",
+   "file": "reports/registry.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "fixed with test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An unanswered automatic payment is dropped for the month after the payer replaces the payment method, and the payer is never told",
+   "file": "payments/autopay.py",
+   "line": 2039,
+   "outcome": "fixed",
+   "note": "autopay-new-method-retried"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "No pay code is emailed (or printed) once a sale is recorded ahead of its date",
+   "file": "payments/pay_codes.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "account-open-today"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A login that never finished setting up sign-in gets neither a pay code nor a usable pay link by email",
+   "file": "ledger/statement_email.py",
+   "line": 256,
+   "outcome": "catch-up",
+   "note": "low, edge case",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The same email offers paying with no sign-in and then says to ask for an invitation in order to pay online",
+   "file": "ledger/statement_email.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "wording"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Open invoices as of a past date lists invoices that were already fully paid then, with $0.00 remaining",
+   "file": "reports/registry.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "paid-by-the-date-skipped"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Budget lines that share a name are still merged and cannot be told apart in the report",
+   "file": "reports/registry.py",
+   "line": 771,
+   "outcome": "fixed",
+   "note": "kind-named"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A contact who becomes an owner in a continuing transfer keeps an open contact record as well",
+   "file": "community/services.py",
+   "line": 554,
+   "outcome": "fixed",
+   "note": "new-owner-not-kept-as-contact"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A board meeting can still adopt a full approval without the permit, and the refusal then suggests a choice that is no longer possible",
+   "file": "arc/services.py",
+   "line": 2249,
+   "outcome": "catch-up",
+   "note": "low, edge case",
+   "issue": "#411"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The Cancel installments form is shown to a board member the service now always refuses",
+   "file": "ledger/finance_gaps_views.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "form-hidden"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A restore that stops part way is recorded as 0 files",
+   "file": "core/management/commands/import_files.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "count-recorded"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "An added line starting with '++ ' is still read as a file header, so the rest of that file's added lines go unchecked",
+   "file": ".github/scripts/privacy_guard.py",
+   "line": 261,
+   "outcome": "fixed",
+   "note": "header-state"
+  }
+ ]
+}

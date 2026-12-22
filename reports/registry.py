@@ -4,7 +4,7 @@ integer cents and formatted for display/CSV by the view."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -364,7 +364,8 @@ def open_invoices(as_of):
             )["s"]
             or 0
         )
-        if i.state == "paid" and paid >= i.amount_cents:
+        # Paid in full by then, whatever happened since (a check voided later).
+        if paid >= i.amount_cents and (i.state == "paid" or paid > 0):
             continue
         rows.append(
             [
@@ -764,11 +765,17 @@ def budget_spread(fiscal_year):
     budget = _budget(fiscal_year)
     if budget is None:
         return ["Line"], []
+    from ledger.models import LineKind
+
     found, lines = _spread_rows(budget)
     months = [f"{m:02d}/{y}" for y, m in found]
     head = ["Line", "Measure", *months, "Total"]
     rows = []
-    for name, _kind, planned, actual in lines:
+    names = Counter(name for name, *_rest in lines)
+    kinds = dict(LineKind.choices)
+    for name, kind, planned, actual in lines:
+        if names[name] > 1:  # the PDF groups by name: say which line it is
+            name = f"{name} ({kinds.get(kind, kind)})"
         variance = [a - p for a, p in zip(actual, planned, strict=True)]
         for label, values in (
             ("Budget", planned),

@@ -713,3 +713,28 @@ def test_an_unanswered_charge_is_not_sent_again_after_the_payer_cancels(client, 
     assert not aw["fake"].intents and not _payments()
     with system_access("t"):
         assert PaymentAlert.objects.filter(key=f"unsent-{attempt.checkout_id}").exists()
+
+
+def test_an_unanswered_charge_moves_to_the_payers_new_method(client, aw):
+    """Stand-in SIR-501: the first request never reached the provider and the
+    payer then changed the method. The month isn't dropped: it is a failed
+    try, the payer is told, and the retry charges the new method."""
+    _enrol(client, aw, "card")
+    _post_dues(aw)
+    aw["fake"].fail_next = (500, {"error": {"type": "api_error"}})
+    autopay.run()
+    with system_access("t"):
+        attempt = AutopayAttempt.objects.get()
+    old_method = attempt.payment_method_id
+    _enrol(client, aw, "card")
+    new_method = autopay.state(attempt.account_id).method.payment_method_id
+    assert new_method != old_method
+    mail.outbox.clear()
+    autopay.poll_attempts(timezone.now() + datetime.timedelta(minutes=11))
+    assert not aw["fake"].intents
+    assert any("didn't go through" in m.subject for m in mail.outbox)
+    assert autopay.state(attempt.account_id).status == autopay.ON
+    assert autopay.retry_due(timezone.now() + datetime.timedelta(days=4)) == 1
+    with system_access("t"):
+        second = AutopayAttempt.objects.get(try_number=2)
+    assert second.period == attempt.period and second.payment_method_id == new_method

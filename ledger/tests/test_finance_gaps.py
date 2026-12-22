@@ -804,4 +804,7 @@ def test_a_board_member_never_cancels_an_assessment_levied_on_their_own_home(w):
     sa = _levy(w, total=1000, custom={own.pk: 700, other.pk: 300})
     with pytest.raises(sa_service.SpecialAssessmentError, match="your own home"):
         sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board_owner"])
+    # The page doesn't offer them what the service refuses (stand-in SIR-509).
+    assert sa_service.on_own_home(sa, w["board_owner"])
+    assert not sa_service.on_own_home(sa, w["board2"])
     sa_service.cancel_future(sa, from_number=1, reason="Grant received", actor=w["board2"])
